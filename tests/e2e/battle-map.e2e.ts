@@ -1,6 +1,8 @@
 // The battle map (src/views/map.js, its scene from src/core/combat/map-view.ts) on the GM's phone and a player's: the
 // same tokens on both, a move picked from the movement area and confirmed, the GM's long-press drag, a pan, and an
 // ability used from the hotbar with its reach, targets, splash and ring.
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { abilityId } from '../../src/core/combat/ability-types.ts';
@@ -8,6 +10,7 @@ import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, fightRow, answerWindow, chooseList, startGoblinDenFight, PHONE } from './helpers.ts';
 
 const HUNTER = 'Kai Map', MONSTER = 'Cave Rat', BRAKK = 'Brakk Ironhide';
+const MOVE_AND_HIT_SHOT = process.env.MOVE_AND_HIT_SHOT || '.lead-scratch/move-and-hit.png';
 /** Every die rolls its lowest face: a reaction d20 of 1 is caught and a crit, so a use lands. */
 const lowestDice = (page: Page) => page.evaluate(() => Object.defineProperty(crypto, 'getRandomValues', { configurable: true, value: (a: Uint32Array) => a.fill(0) }));
 /** The share of HP a token's ring shows (`--f` of its ring). */
@@ -220,7 +223,8 @@ test('a player 4 tiles from a rat walks 3 closer and keeps the turn, then strike
     await expect(combat(player).locator('.tb-mine')).toHaveCount(0);
     for (const p of [gm, player]) await expect(token(p, rats[0]!)).toHaveClass(/\bnow\b/);
     await expect(token(gm, kai)).not.toHaveClass(/\bnow\b/);
-    await player.screenshot({ path: '/workspace/sg-tools/design/move-turn/phase2/move-and-hit.png' });
+    await mkdir(dirname(MOVE_AND_HIT_SHOT), { recursive: true });
+    await player.screenshot({ path: MOVE_AND_HIT_SHOT });
   });
 });
 
