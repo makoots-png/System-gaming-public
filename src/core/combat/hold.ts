@@ -1,11 +1,13 @@
 // hold.ts: a player's turn held on this phone while its last command waits (audit SMX-views-5). The GM's phone takes one
-// command of a player at each `now` of the fight (`onTurn`, src/core/protocol.ts), so a second tap before the GM's
-// answer would be turned down: from the tap until the GM's phone publishes a fight doc after it, the turn's buttons are
-// off. The hold is `free`; `picking`, a command tapped and not posted yet (a use's target window is open, or its post has
-// not answered); or `sent` from the doc at `from` as the outbox entry `id`. A sent command lets go when a doc of another
-// `at` arrives (the GM's phone answered it), when the room refuses it, when a full outbox drops it, or when the phone
-// leaves the room. src/views/uses.js keeps the one value and moves it only through `turnHoldStep`; every command of the
-// turn, from the table, the Skills panel or the Bag, goes through it (`app.api.uses.command`). Pure.
+// command of a player at a time, and a free walk keeps the turn (`onTurn`, src/core/protocol.ts: the walk leaves `now`
+// as it was), so a tap sent before the walk's answer would act on a doc that is behind. From the tap until the GM's
+// phone publishes a fight doc after it, the turn's buttons are off. The hold frees when that next doc arrives (it
+// watches the doc's stamp `at`, not `now`, which a walk does not change), and the player can then act. The hold is
+// `free`; `picking`, a command tapped and not posted yet (a use's target window is open, or its post has not answered);
+// or `sent` from the doc at `from` as the outbox entry `id`. A sent command lets go when a doc of another `at` arrives
+// (the GM's phone answered it), when the room refuses it, when a full outbox drops it, or when the phone leaves the
+// room. src/views/uses.js keeps the one value and moves it only through `turnHoldStep`; every command of the turn, from
+// the table, the Skills panel or the Bag, goes through it (`app.api.uses.command`). Pure.
 
 /** The turn on this phone: free to act, a command being picked or posted, or a command sent and not answered. */
 export type TurnHold =

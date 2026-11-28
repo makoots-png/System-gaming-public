@@ -14,6 +14,7 @@ import { wornAbilityId } from '../src/core/registry/abilities.ts';
 import { reduce } from '../src/core/combat/fight.ts';
 import type { Running } from '../src/core/combat/fight.ts';
 import { CAP_ROUNDS, playBegin, playOver, playStep } from '../src/core/combat/play.ts';
+import { noSecondWalk } from '../src/core/combat/policy.ts';
 import type { Body } from '../src/core/combat/effect-ops.ts';
 import { answering, runSoloMythic, scripted } from './models/fight-sim.ts';
 import type { SimRow } from './models/fight-sim.ts';
@@ -31,12 +32,12 @@ import {
 const SOLO_BUDGET = workBudget(250);
 const TALLY_SEEDS = 15;
 
-/** Exact recorded solo win baselines for Dreadnought. */
+/** Exact recorded solo win baselines for Dreadnought after Move + Action rebalance. */
 const DREADNOUGHT_BASELINES: Readonly<Record<MythicScriptId, number>> = {
-  plain: 184,
-  'angel-of-the-last-trumpet': 195,
+  plain: 194,
+  'angel-of-the-last-trumpet': 181,
   'zaratan-the-island-that-wakes': 167,
-  'the-fourth-rider': 151,
+  'the-fourth-rider': 182,
 };
 
 function tallyDreadnoughtH1(baseHero: SimRow, mythicId: MythicScriptId): readonly TallyCheck[] {
@@ -50,7 +51,7 @@ function tallyDreadnoughtH1(baseHero: SimRow, mythicId: MythicScriptId): readonl
     [boss.row.id as string, boss.policy],
   ]);
   const policyOf = (me: Body) => (f: Running, row: Body, R: typeof SOLO_MYTHIC_RULES) =>
-    policies.get(row.id)!(f, row, { channel: 'none' }, R);
+    noSecondWalk(f, policies.get(row.id)!(f, row, { channel: 'none' }, R));
 
   let fightsWithWrath = 0;
   let allOutCasts = 0;

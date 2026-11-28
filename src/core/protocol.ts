@@ -1010,8 +1010,9 @@ export function grantRefusalEvent(body: EventBody<'classGrantRefused'>): RoomEve
 /**
  * The row a player's `step`, `cast` or `pass` moves in the GM's fight: the row of the hunter of `p.by`, when the fight is running,
  * it is that row's turn and `p.at` is the fight's `now`. Else null, and the GM's phone does nothing. A turn is one
- * `currentId` at one `now` (time moves on after every use), so a message replayed after its turn, or sent from a stale
- * view, never acts twice.
+ * `currentId` at one `now`, and a free walk does not move `now` (the turn goes on), so a replayed step passes here and
+ * the reducer stops it with `alreadyMoved`. A cast or a pass ends the turn and time moves on after it, so a replay of
+ * one, or a message sent from a stale view, is not on turn and acts nothing.
  */
 export function onTurn(f: Fight | null, p: Pick<StepPayload | CastPayload | PassPayload, 'by' | 'at'>): CombatantId | null {
   if (f?.phase !== 'running' || f.now !== p.at) return null;
@@ -1019,6 +1020,17 @@ export function onTurn(f: Fight | null, p: Pick<StepPayload | CastPayload | Pass
   // a summon is commanded by its owner's phone (kits design 1.9.2)
   const who = row?.kind === 'summon' ? f.rows.find(r => r.id === row.owner) : row;
   return row && who?.holder?.kind === 'remote' && parseSheetKey(who.holder.remote) === p.by ? row.id : null;
+}
+
+/**
+ * Whether a step is one the fight has taken already: `id` is the current row, it has walked this turn (`turnMoved` above
+ * 0) and it stands on the step's tile. A step heard twice passes `onTurn` both times, so the GM's phone drops the second
+ * with this, not with an `alreadyMoved` refusal the player never earned.
+ */
+export function sameStep(f: Fight | null, id: CombatantId, p: Pick<StepPayload, 'place'>): boolean {
+  if (f?.phase !== 'running' || f.currentId !== id || !(f.turnMoved && f.turnMoved > 0)) return false;
+  const at = f.rows.find(r => r.id === id)?.place;
+  return !!at && at.x === p.place.x && at.y === p.place.y;
 }
 
 /**
@@ -1084,10 +1096,12 @@ export type { Band, DocDodge, DocRefusal, FightDoc, FightDocRow, TableRefusal } 
  * omitted from `wire.defs` when they match `RULES` and reconstructed on read (`keystoneStatusDef`), costing 0 bytes in
  * `defs` and only their status refs on rows (119 characters for 4 longest-key enemy NPC keystones, 166 for 5 awakened
  * hunter keystones). With 4 awakened hunters holding 5 keystones each, 4 hunter-like enemy rows holding 4 keystones
- * each, and 22 monsters (4 mythics), the worst case is 47,103 (built-in defs) and 53,976 (full defs table), leaving
- * 1,135 to spare under 55,111. Even 30 keystone-holding enemy rows fit under `DOC_MAX` at 51,308 (built-in) and 58,181
- * (full defs table). Variable Grievous Wounds uses a compact `h` cut field (`"h":100`, 7 characters) instead of inline
- * `b` (up to 51 characters) when a row's cut differs from `defs[k]`, so the full-defs-table worst case is unchanged.
+ * each, 22 monsters (4 mythics), the last refusal's `text` (up to 120 characters, 130 with its key) and `turnMoved` (the
+ * tiles the current row walked, `"turnMoved":64` with its comma, 15), the worst case measures 47,285 (built-in defs) and
+ * 54,982 (full defs table), leaving 129 to spare under 55,111 (it was 274 before the refusal text and `turnMoved`). Even
+ * 30 keystone-holding enemy rows fit under `DOC_MAX` at 51,490 (built-in) and 59,187 (full defs table). Variable
+ * Grievous Wounds uses a compact `h` cut field (`"h":100`, 7 characters) instead of inline `b` (up to 51 characters)
+ * when a row's cut differs from `defs[k]`, so the full-defs-table worst case is unchanged.
  */
 export const DOC_MAX = 62000;
 /**
@@ -1432,8 +1446,13 @@ function fightDocOf(o: Rec): FightDoc {
     rows: withinMythics(listOf(own(o, 'rows'), DOC_ROWS, v => fightRow(v, defs))), log: listOf(own(o, 'log'), DOC_LOG, text(LOG_LINE_MAX)),
     refused: attempt(() => opt(own(o, 'refused'), nullOr(docRefusal), null)),
     ready: docReady(own(o, 'ready')), ...docLeft(own(o, 'left')), ...docIds('armed', own(o, 'armed')), ...docIds('spent', own(o, 'spent')), ...docReacts(own(o, 'reacts')),
-    ...docBurst(own(o, 'burst')), ...docDodge(own(o, 'dodge'), grid),
+    ...docBurst(own(o, 'burst')), ...docDodge(own(o, 'dodge'), grid), ...docTurnMoved(own(o, 'turnMoved')),
   };
+}
+/** The tiles the current row has walked this turn, clamped to 0 to `MAX_TILE + 1`; absent or 0, nothing; a value that is not a number refuses the doc. */
+function docTurnMoved(v: unknown): { turnMoved?: number } {
+  const n = opt(v, int(0, MAX_TILE + 1), 0);
+  return n > 0 ? { turnMoved: n } : {};
 }
 /** An open dodge prompt on the wire (fight-doc.ts `dodgeWire`), bounded to `DOC_DODGE_RUNS` per blast run string; malformed reads as absent. */
 function docDodge(v: unknown, grid: DocGrid): { dodge?: DocDodge } {

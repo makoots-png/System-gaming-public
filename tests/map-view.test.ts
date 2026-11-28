@@ -22,7 +22,7 @@ import type { FightDocRow } from '../src/core/combat/fight-doc.ts';
 import { aims } from '../src/core/combat/fight-view.ts';
 import { mythicScriptOf } from '../src/core/registry/mythics.ts';
 import type { MythicScriptId, OmenKey } from '../src/core/combat/mythic-types.ts';
-import { EVERYTHING, NO_CHOICE, PINS, choose, docBodies, docDodge, docGround, eyesChoices, fightBodies, fightDodge, fightGround, frameOf, hotbar, labelOf, mapScene, outline, packLetter, shortOf, tapOn, turnWords, viewAsOf } from '../src/core/combat/map-view.ts';
+import { EVERYTHING, NO_CHOICE, PINS, choose, docBodies, docDodge, docGround, eyesChoices, fightBodies, fightDodge, fightGround, frameOf, hotbar, labelOf, mapScene, outline, packLetter, shortOf, tapOn, reachLeft, viewAsOf } from '../src/core/combat/map-view.ts';
 import { fightDoc, fightWire } from '../src/core/combat/fight-doc.ts';
 import type { FightDoc } from '../src/core/combat/fight-doc.ts';
 import { DOCS } from '../src/core/protocol.ts';
@@ -134,13 +134,13 @@ describe('moving on the map', () => {
   test('a tile in the stride draws the walk to it and its cost in words; a tile only a dash reaches draws the dash', () => {
     const d = draw(['.......', '...@...', '.......'], { stride: 3, dash: 6 });
     const walk = scene(d, { kind: 'move', to: place(5, 1) }).focus;
-    // two tiles: each costs a sixth of a standard action (RULES.fight.moveCost, six tiles a turn), so a third
-    expect(walk.kind === 'move' && walk.path).toEqual({ to: place(5, 1), tiles: [place(4, 1), place(5, 1)], steps: 2, dash: false, words: '2 tiles: a third of your turn' });
+    // two tiles of the turn's free walk: it costs no time, so the words say the hunter can still act
+    expect(walk.kind === 'move' && walk.path).toEqual({ to: place(5, 1), tiles: [place(4, 1), place(5, 1)], steps: 2, dash: false, words: 'Move 2 tiles. You can still act.' });
     const dash = scene(d, { kind: 'move', to: place(0, 1) }).focus;
     expect(dash.kind === 'move' && dash.path && [dash.path.dash, dash.path.steps, dash.path.tiles.length]).toEqual([false, 3, 3]);
     const far = draw(['........', '@.......', '........'], { stride: 3, dash: 6 });
     const run = scene(far, { kind: 'move', to: place(6, 1) }).focus;
-    expect(run.kind === 'move' && run.path).toMatchObject({ dash: true, steps: 6, words: `Dash 6 tiles: all of your turn and ${RULES.fight.dashFatigue} fatigue` });
+    expect(run.kind === 'move' && run.path).toMatchObject({ dash: true, steps: 6, words: `Dash 6 tiles. Ends your turn. ${RULES.fight.dashFatigue} fatigue.` });
   });
 
   test('a tile outside the area cannot be chosen: it draws no way, and a tap on it does not pick it', () => {
@@ -159,8 +159,74 @@ describe('moving on the map', () => {
     expect(tapOn(s, place(1, 0))).toEqual({ kind: 'nothing' });
   });
 
-  test('the words for a share of a turn are the nearest of the fractions a table says', () => {
-    expect([1 / 6, 0.33, 0.5, 0.7, 1].map(turnWords)).toEqual(['a sixth of your turn', 'a third of your turn', 'half of your turn', 'two thirds of your turn', 'all of your turn']);
+  test('a path\'s words say that a walk keeps the turn and a dash ends it, one tile in the singular, with the rules\' fatigue', () => {
+    const one = draw(['@....'], { stride: 3, dash: 4 }), walk = scene(one, { kind: 'move', to: place(1, 0) }).focus;
+    expect(walk.kind === 'move' && walk.path?.words).toBe('Move 1 tile. You can still act.');
+    // after a walk the stride is gone and the dash is what is left: a single tile of it is one tile
+    const left = draw(['@....'], { stride: 0, dash: 2 }), run = scene(left, { kind: 'move', to: place(1, 0) }).focus;
+    expect(run.kind === 'move' && run.path).toMatchObject({ dash: true, steps: 1, words: `Dash 1 tile. Ends your turn. ${RULES.fight.dashFatigue} fatigue.` });
+  });
+
+  test('after a move only the dash is drawn, for what is left: no stride, and every tile of the dash within the rest of the move', () => {
+    const d = draw(['.......', '...@...', '.......'], { stride: 0, dash: 2 });
+    expect(picture(scene(d), d)).toEqual([
+      '.ddddd.',
+      '.dd@dd.',
+      '.ddddd.',
+    ]);
+    const f = scene(d).focus;
+    expect(f.kind === 'move' && [f.stride.length, f.dash.length > 0]).toEqual([0, true]);
+    expect(tapOn(scene(d), place(5, 1))).toEqual({ kind: 'moveTo', to: place(5, 1) });
+    expect(tapOn(scene(d), place(6, 1)).kind).not.toBe('moveTo');
+  });
+
+  test('a body with no stride and no dash left draws nothing, and a rooted body draws nothing whether or not it walked', () => {
+    const none = draw(['.....', '..@..', '.....'], { stride: 0, dash: 0 });
+    expect(scene(none).focus).toEqual({ kind: 'move', stride: [], dash: [], path: null });
+    expect(scene(none).shades).toEqual([]);
+    // the helper: a rooted body (stride 0) keeps neither reach, on any turn; a body whose walk used all of its move has no dash
+    expect([reachLeft(0, 6, false, 0), reachLeft(0, 6, true, 3), reachLeft(3, 6, true, 6), reachLeft(3, 6, true, 9)]).toEqual([
+      { stride: tiles(0), dash: tiles(0) }, { stride: tiles(0), dash: tiles(0) }, { stride: tiles(0), dash: tiles(0) }, { stride: tiles(0), dash: tiles(0) },
+    ]);
+  });
+
+  test('the helper gives the full reach before a walk and to a row that is not the current one, and the rest of the move after it', () => {
+    expect([reachLeft(3, 6.9, true, 0), reachLeft(3, 6, false, 3), reachLeft(3, 6, true, 3), reachLeft(3, 6.9, true, 1)]).toEqual([
+      { stride: tiles(3), dash: tiles(6) }, { stride: tiles(3), dash: tiles(6) }, { stride: tiles(0), dash: tiles(3) }, { stride: tiles(0), dash: tiles(5) },
+    ]);
+  });
+
+  describe('the reach left on the two phones', () => {
+    const origin: Origin = { kind: 'hunter', build: { stats: baseStats(RULES.fight), level: 1, gear: kitGear('light', RULES), perks: {} } };
+    const hunter = (name: string, side: Side): NewRow => ({
+      id: id(name), name, side, ...lifeAt(side === 'party' ? 'hunter' : 'monster', 20), origin, tier: 0, place: null, mana: 0, fatigue: 0, shield: null, stagger: null,
+      channel: null, threat: side === 'foe' ? {} : null, statuses: [], readyAt: {}, abilities: [STRIKE], intent: null,
+      holder: side === 'party' ? { kind: 'remote', remote: `d-1:${name}` } : null, xp: 0, mythic: null,
+    } as NewRow);
+    const begun = (): Fight => {
+      const added = reduce(null, { type: 'add', fightId: fightId('f'), rows: [hunter('A', 'party'), hunter('B', 'party'), hunter('M', 'foe')], openings: [] }, { rules: RULES }).fight as Fight;
+      return reduce(added, { type: 'start', openings: [['A', 20], ['B', 15], ['M', 10]].map(([n, d20]) => ({ id: id(n as string), d20: d20 as number, tie: 0 })) }, { rules: RULES }).fight as Fight;
+    };
+    /** The reach of every party row as each phone's builder gives it: [id, stride, dash]. */
+    const reaches = (f: Fight): { gm: (readonly [string, number, number])[]; doc: (readonly [string, number, number])[] } => {
+      const doc = fightDoc(f, RULES, { by: 'd-gm' as DeviceId, at: 'now', was: null, keyOf: () => null });
+      const read = DOCS.fight(JSON.parse(JSON.stringify(fightWire(doc!)))) as FightDoc;
+      if (read.ended) throw new Error('not a live doc');
+      const party = (list: readonly MapBody[]) => list.filter(b => b.side === 'party').map(b => [b.id, b.stride, b.dash] as const);
+      return { gm: party(fightBodies(f, RULES, () => false, EVERYTHING)), doc: party(docBodies(read.rows, () => false, openGrid(20, 14), [], read.currentId, read.turnMoved ?? 0)) };
+    };
+
+    test('the doc builder and the fight builder agree on stride and dash, before and after a walk', () => {
+      const f = begun(), before = reaches(f);
+      expect(before.doc).toEqual(before.gm);
+      expect(before.gm).toEqual([['A', 3, 6], ['B', 3, 6]]);
+      const walked = reduce(f, { type: 'move', by: id('A'), to: place(0, 5) }, { rules: RULES });
+      expect(walked.effects.some(e => e.type === 'refused')).toBe(false);
+      const after = reaches(walked.fight as Fight);
+      expect(after.doc).toEqual(after.gm);
+      // the row that walked has only the rest of its move as a dash (6 less 3); the other party row keeps its whole reach
+      expect(after.gm).toEqual([['A', 0, 3], ['B', 3, 6]]);
+    });
   });
 });
 

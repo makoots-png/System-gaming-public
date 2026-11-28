@@ -193,6 +193,8 @@ export type FightDocRow = DocRowBase & (
  */
 export const TABLE_REFUSALS = [
   'range', 'notYourTurn', 'cooldown', 'mana', 'taunted', 'noTarget', 'unknownAbility', 'down', 'rooted', 'blocked', 'tooFar', 'noMove', 'offGrid', 'taken',
+  // a second walk in one turn
+  'alreadyMoved',
   // the kits' (kits design 1.4): a gate that does not hold, uses spent, an HP price at the HP it would take, too few stacks, no zone to end
   'gated', 'noUses', 'hp', 'stacks', 'zone',
   // wave 2's (kits design 8.6, 8.7): a second extra action in a round, a hide while a foe sees the tile
@@ -268,6 +270,11 @@ export type FightDoc =
      * never create holes in `tiles` or move `auto`). Absent when no dodge is open.
      */
     readonly dodge?: DocDodge;
+    /**
+     * The tiles the current row has walked this turn (the fight's `turnMoved`): its free walk is spent, so a phone shows
+     * no move reach and a second step would be refused `alreadyMoved`. Absent at 0 and for a turn that has not walked.
+     */
+    readonly turnMoved?: number;
   };
 /** The thresholds that went off in one command: its count on the GM's phone, and their bearers. */
 export type DocBurst = { readonly n: number; readonly ids: readonly CombatantId[] };
@@ -332,6 +339,7 @@ export function fightDoc(f: Fight | null, R: Rules, o: DocContext): FightDoc | n
     ready: readyOf(f.rows.find(b => b.id === currentId), now), ...leftOf(f.rows.find(b => b.id === currentId)), ...armedOf(seen, R),
     ...(o.burst ? { burst: { n: o.burst.n, ids: o.burst.ids.filter(id => ids.has(id)).slice(0, R.fight.kit.doArmed) } } : {}),
     ...(dodge ? { dodge } : {}),
+    ...(f.phase === 'running' && f.turnMoved ? { turnMoved: f.turnMoved } : {}),
   };
 }
 /**
@@ -601,6 +609,7 @@ export function fightWire(d: FightDoc): Record<string, unknown> {
     zones: d.zones.map(zoneWire), rows: d.rows.map(r => rowWire(r, defs)), log: d.log, refused: d.refused, ready: d.ready,
     ...(d.left ? { left: d.left } : {}), ...(d.armed ? { armed: d.armed } : {}), ...(d.spent ? { spent: d.spent } : {}), ...(d.reacts ? { reacts: d.reacts } : {}), ...(d.burst ? { burst: d.burst } : {}),
     ...(d.dodge ? { dodge: dodgeWire(d.dodge) } : {}),
+    ...(d.turnMoved ? { turnMoved: d.turnMoved } : {}),
     ...(Object.keys(defs).length ? { defs } : {}),
   };
 }

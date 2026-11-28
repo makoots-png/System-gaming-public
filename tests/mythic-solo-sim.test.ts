@@ -34,26 +34,26 @@ import {
 const DIAG_RUNS = 100;
 const SOLO_BUDGET = workBudget(250);
 
-/** Exact recorded solo win baselines for Hemomancer across 0/120, 84/120, and 120/120 Crimson Vessels. */
+/** Exact recorded solo win baselines for Hemomancer across 0/120, 84/120, and 120/120 Crimson Vessels after Move + Action rebalance. */
 const HEMO_BEFORE_BASELINE: Readonly<Record<MythicScriptId, number>> = {
-  plain: 187,
+  plain: 186,
   'angel-of-the-last-trumpet': 158,
-  'zaratan-the-island-that-wakes': 171,
-  'the-fourth-rider': 182,
+  'zaratan-the-island-that-wakes': 193,
+  'the-fourth-rider': 183,
 };
 
 const HEMO_VESSELS_84_BASELINE: Readonly<Record<MythicScriptId, number>> = {
-  plain: 187,
-  'angel-of-the-last-trumpet': 160,
-  'zaratan-the-island-that-wakes': 182,
-  'the-fourth-rider': 182,
+  plain: 186,
+  'angel-of-the-last-trumpet': 158,
+  'zaratan-the-island-that-wakes': 196,
+  'the-fourth-rider': 184,
 };
 
 const HEMO_VESSELS_120_BASELINE: Readonly<Record<MythicScriptId, number>> = {
-  plain: 187,
-  'angel-of-the-last-trumpet': 160,
-  'zaratan-the-island-that-wakes': 178,
-  'the-fourth-rider': 182,
+  plain: 186,
+  'angel-of-the-last-trumpet': 158,
+  'zaratan-the-island-that-wakes': 196,
+  'the-fourth-rider': 184,
 };
 
 describe('soloRow helper contract and fail-capable negative self-tests', () => {

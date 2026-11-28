@@ -91,13 +91,15 @@ export const MYTHICS = {
 
   // "The fight should be a countdown to one note that ends it, with no way to survive the note."
   'angel-of-the-last-trumpet': mythicScript({
-    name: 'The Angel of the Last Trumpet', hp: 1.21,
+    name: 'The Angel of the Last Trumpet', hp: 1.20,
     shape: 'Every phase has a short timer. When a timer runs out, it uses The Final Note every other turn.',
     moves: {
       // 1.0 at the farthest and sure, not 0.55 at the crowd: the walk in stepped off the crowd's tile, at 0.55 a party
       // that never stepped won 0.83 of B1 (MY5 fifth pass), and after burning met Resist a dodgeable blast let hunters
-      // reaction-dodge out of the radius-2 impact instead of stepping off the center tile (row B5, sim-log.md)
-      'stars-fall': { name: 'Stars Fall', kind: 'blast', type: 'arcane', reach: 2, range: 12, hits: 1, sure: true,
+      // reaction-dodge out of the radius-2 impact instead of stepping off the center tile (row B5, sim-log.md).
+      // 1.4 after Move + Action: with a free walk before every hit a party that never stepped won 0.854 of B1's share
+      // (row B5, bound 0.80); at 1.4 the step answer is worth more and the ratio is 0.72
+      'stars-fall': { name: 'Stars Fall', kind: 'blast', type: 'arcane', reach: 2, range: 12, hits: 1.4, sure: true,
         applies: { status: 'burning', rounds: 2 }, leaves: { name: 'Fallen stars', rounds: 2, status: 'burning' }, self: null },
       // 1.2, not 0.35: a shield on the hunter it names cancels it, so its hit is the cost of no shield, as the Sinking's
       // is of not stepping off. At 0.35 three cannons, who hold no shield, lost little to it and won 0.17 of their
@@ -127,14 +129,17 @@ export const MYTHICS = {
         interrupt: { by: ['hold'], outcome: 'weaken' }, stagger: 'none', burst: 'none', shield: 'none', step: 'none' },
     },
     phases: [
+      // Clock 3, not 4, after Move + Action: the party reached the second phase before anyone fell, and the first phase
+      // held 0.073 of the first falls (row B7, floor 0.10); at 3 it holds about 0.2. hp 1.20, not 1.21, and the haste of
+      // the two phases after it 15%, not 20%, keep B1 and the solo ceilings (Dawnbringer 98%) where they were.
       { name: 'The Trumpet Raised', line: 'It lifts the trumpet. Each phase has a short timer. When a timer runs out, it starts using The Final Note.',
-        from: 1, ends: 'gate', clock: 4, worn: [], bar: 1,
+        from: 1, ends: 'gate', clock: 3, worn: [], bar: 1,
         acts: ['Roll Up the Sky', 'Appointed Hour'], rotation: [act, omen('weighed'), act, omen('stars')] },
       { name: 'The First Breath', line: 'It draws breath. It is faster, and the note is closer.',
-        from: 0.65, ends: 'gate', clock: 4, worn: [drawn(20, 'Drawn Breath')], bar: 1.25,
+        from: 0.65, ends: 'gate', clock: 4, worn: [drawn(15, 'Drawn Breath')], bar: 1.25,
         acts: ['Roll Up the Sky', 'Appointed Hour'], rotation: [omen('breath'), act, omen('weighed'), act] },
       { name: 'The Note', line: 'The trumpet sounds. Stun it before The Final Note to weaken the hit.',
-        from: 0.3, ends: 'gate', clock: 2, worn: [drawn(20, 'Drawn Breath'), fury(25, 'Last Hour')], bar: 0.75,
+        from: 0.3, ends: 'gate', clock: 2, worn: [drawn(15, 'Drawn Breath'), fury(25, 'Last Hour')], bar: 0.75,
         acts: ['Roll Up the Sky'], rotation: [act, omen('note')] },
     ],
     enraged: [omen('note')],
@@ -142,21 +147,23 @@ export const MYTHICS = {
 
   // "The hunters stand on it, so it should be able to end the fight by going under."
   'zaratan-the-island-that-wakes': mythicScript({
-    name: 'Zaratan, the Island That Wakes', hp: 0.75,
+    name: 'Zaratan, the Island That Wakes', hp: 0.82,
     shape: 'Each Sinking of the Shore floods tiles for the rest of the fight. During The Dive, you cannot hurt it and must survive until it surfaces.',
     moves: {
       // 1.0, not 0.5: leaving the tile it aims at cancels it (decision 43), so it is the cost of not answering, and at 0.5
       // the party that answered no omen won 0.027 of its fights against 0.070 (sim-log.md, MY5 fifth pass)
       'sinking': { name: 'Sinking of the Shore', kind: 'blast', type: 'physical', reach: 3, range: 10, hits: 1, sure: false,
         applies: { status: 'prone', rounds: 1 }, leaves: { name: 'Rising sea', rounds: 20, status: 'slowed' }, self: null },
-      // 1.65 at the weakest (raised from 0.8 for geared parties): keeps the Dive lethal enough that phase 3 stays under 60% of first falls (row B7) and three cannons stay under 15% (row B4)
-      'rising': { name: 'The Sea Rises', kind: 'blast', type: 'physical', reach: 2, range: 16, hits: 1.65, sure: false,
-        applies: null, leaves: { name: 'Rising sea', rounds: 20, status: 'slowed' }, self: null },
+      // 1.9 at the weakest (raised from 1.65 after Move + Action when Dive tides shortened from 20 to 5 rounds): keeps The Dive
+      // lethal enough that phase 3 stays under 60% of first falls (row B7) and three cannons stay under 15% (row B4)
+      'rising': { name: 'The Sea Rises', kind: 'blast', type: 'physical', reach: 2, range: 16, hits: 1.9, sure: false,
+        applies: null, leaves: { name: 'Rising sea', rounds: 5, status: 'slowed' }, self: null },
       // 1.2, not 0.75, for the same reason as the Sinking: a step off its tile weakens it, and a stun cancels it
       'trench': { name: 'Breath of the Deep Trench', kind: 'blast', type: 'arcane', reach: 2, range: 16, hits: 1.2, sure: false,
         applies: { status: 'stunned', rounds: 1 }, leaves: null, self: null },
+      // Leaves 3-round Rising sea after Move + Action so stepping off Trench still creates short-lived slowed ground in phase 1 and 3.
       'spray': { name: 'Spray of the Trench', kind: 'blast', type: 'arcane', reach: 2, range: 16, hits: 0.5, sure: false,
-        applies: null, leaves: null, self: null },
+        applies: null, leaves: { name: 'Rising sea', rounds: 3, status: 'slowed' }, self: null },
       'go-under': { name: 'It Goes Under', kind: 'blast', type: 'physical', reach: 'field', range: 0, hits: 2.2, sure: true,
         applies: { status: 'prone', rounds: 1 }, leaves: null, self: CRESCENDO },
     },
@@ -196,7 +203,10 @@ export const MYTHICS = {
         applies: null, leaves: null, self: null },
       'struck': { name: 'Struck from the Book', kind: 'curse', type: 'arcane', reach: 0, range: 24, hits: 0.45, sure: true,
         applies: { status: 'frightened', rounds: 2 }, leaves: null, self: null },
-      'pale-wake': { name: 'Pale Wake', kind: 'blast', type: 'arcane', reach: 2, range: 12, hits: 1.15, sure: true,
+      // 1.0, not 1.15, after Move + Action: the Rider walks and strikes on one beat and now reaches a lone hunter sooner.
+      // At 1.15 Rifthunter won 42.5% and Starforger 56% of their solo fights (floor 75%); with the reach, clock and haste
+      // below, 76% and 85%. Three hunters keep B1 at 0.07 and B3 under 0.01 (sim-log.md, "Mythic balance")
+      'pale-wake': { name: 'Pale Wake', kind: 'blast', type: 'arcane', reach: 2, range: 12, hits: 1.0, sure: true,
         applies: { status: 'plague', rounds: 3 }, leaves: { name: 'Pale wake', rounds: 3, status: 'plague' }, self: null },
       'all-end': { name: 'All Things End', kind: 'blast', type: 'arcane', reach: 'field', range: 0, hits: 1.25, sure: true,
         applies: { status: 'frightened', rounds: 2 }, leaves: null, self: null },
@@ -217,14 +227,17 @@ export const MYTHICS = {
         interrupt: { by: [], outcome: 'none' }, stagger: 'none', burst: 'none', shield: 'none', step: 'none' },
     },
     phases: [
+      // Clock 6, not 5, after Move + Action: the Rider's extra strikes ended Dreadnought's long solo fights at The Reaping
+      // (71 to 57%); one more round puts it at 91%. His Reaping Stroke reaches 10 ft, not 20 (monsters.ts), and the two
+      // phases after this one are 5% faster, not 15% (a free walk already makes him quicker).
       { name: 'The Pale Horse', line: 'He opens the book. Stop him or shield the target before Named in the Book lands.',
-        from: 1, ends: 'gate', clock: 5, worn: [], bar: 1,
+        from: 1, ends: 'gate', clock: 6, worn: [], bar: 1,
         acts: ['Reaping Stroke', 'Not Yet'], rotation: [act, omen('named'), act] },
       { name: 'The Book Opens', line: 'He is never late, and he is faster now.',
-        from: 0.55, ends: 'gate', clock: 4, worn: [drawn(15, 'Never Late')], bar: 1,
+        from: 0.55, ends: 'gate', clock: 4, worn: [drawn(5, 'Never Late')], bar: 1,
         acts: ['Reaping Stroke', 'Not Yet'], rotation: [omen('wake'), act, omen('named')] },
       { name: 'All Things End', line: 'The last page. Every name is in it.',
-        from: 0.35, ends: 'gate', clock: 4, worn: [drawn(15, 'Never Late'), fury(10, 'The Last Page')], bar: 0.75,
+        from: 0.35, ends: 'gate', clock: 4, worn: [drawn(5, 'Never Late'), fury(10, 'The Last Page')], bar: 0.75,
         acts: ['Reaping Stroke'], rotation: [omen('named'), omen('allEnd')] },
     ],
     enraged: [omen('reaping')],

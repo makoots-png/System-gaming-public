@@ -413,6 +413,13 @@ export const stepToward = (spots: readonly Spot[], by: CombatantId, target: Comb
 export const stepAway = (spots: readonly Spot[], by: CombatantId, target: CombatantId, stride: Tiles, grid: Grid): MoveReach | null =>
   stepBy(spots, by, target, stride, grid, (d, best) => d > best);
 
+/**
+ * The line under YOUR TURN on a player's phone, from the doc's `turnMoved` and the hunter's `stride`: the turn's free walk
+ * is still there (move, then act), it is taken (the hunter still acts), or the hunter is rooted (it can only act).
+ */
+export const turnLine = (turnMoved: number | undefined, stride: number | undefined): string =>
+  (turnMoved ?? 0) > 0 ? 'You moved. You can still act.' : stride === 0 ? 'You cannot move. You can act.' : 'You can move and act.';
+
 // ── a mythic's strip and omen banner (notes-11-keystones.md B.5, unit MY7) ──
 
 /** A tile as the doc carries it: plain numbers. */

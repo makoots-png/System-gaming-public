@@ -98,10 +98,11 @@ export const delayed = <T extends Clock>(row: T, ticks: Tick): T => ({ ...row, a
 
 /**
  * An extra-turn refund after an action that took `spent` ticks: `pct` (0 to 100) of it comes back, but the next turn is
- * still after `now`, so no turn starts twice at one time.
+ * still after `now`, so no turn starts twice at one time. A row whose turn is now (`at <= now`) has nothing to bring
+ * back, so it is returned as it is: a free walk's trigger that kills cannot end the turn through a refund.
  */
 export const refunded = <T extends Clock>(row: T, now: Tick, spent: Tick, pct: number): T =>
-  ({ ...row, at: tick(Math.max(now + 1, row.at - Math.round(spent * pct / 100))) });
+  row.at <= now ? row : { ...row, at: tick(Math.max(now + 1, row.at - Math.round(spent * pct / 100))) };
 
 /** The round `now` falls in, from 1, for the log's `R` prefix. */
 export const roundOf = (now: Tick, rules: TimelineRules): number => Math.floor(now / rules.round) + 1;

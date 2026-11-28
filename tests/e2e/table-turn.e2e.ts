@@ -110,6 +110,10 @@ test('a player\'s step on their turn moves their token on the GM\'s order', asyn
   await combat(player).locator('[data-step="1"]').tap();
   await expect.poll(async () => (await fightRow(gm, HUNTER)).place, { timeout: 15_000 }).toEqual({ x: 1, y: 5 });
   await expect.poll(() => player.evaluate(n => hunterApp.api.sync.doc('fight').rows.find((r: any) => r.name === n).place, HUNTER)).toEqual({ x: 1, y: 5 });
+  // the walk keeps the turn: it is still theirs, the line says so, and a second walk is off
+  await expect(combat(player).locator('.tb-mine')).toContainText('You moved. You can still act.');
+  await expect(combat(player).locator('[data-step="1"]')).toBeDisabled();
+  await expect(combat(player).locator('[data-step="-1"]')).toBeDisabled();
 });
 
 test('a GM\'s −5 on a fighting player\'s card on the party board takes 5 from the fight\'s row, and the player\'s sheet shows it after the next turn', async ({ device }) => {

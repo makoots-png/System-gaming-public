@@ -61,7 +61,7 @@ test('a fight with no map shows the order ahead, a Toward step brings Brakk next
     await expect(currentRow(page)).toContainText('Brakk Ironhide');
   });
 
-  await test.step('Brakk steps toward the nearest goblin, turn by turn, until his attack reaches it', async () => {
+  await test.step('Brakk steps toward the nearest goblin, a walk each turn, until his attack reaches it', async () => {
     for (let i = 0; i < 40; i++) {
       if ((await currentName(page)) !== 'Brakk Ironhide') { await next(page); continue; }
       // the save says it is Brakk's turn a frame before the screen does: until then the card is the last row's
@@ -73,8 +73,11 @@ test('a fight with no map shows the order ahead, a Toward step brings Brakk next
       await toward.evaluate((el: any) => el.scrollIntoView({ block: 'center' }));
       await toward.tap();
       await expect.poll(async () => JSON.stringify((await fightRow(page, 'Brakk Ironhide')).place)).not.toBe(JSON.stringify(before.place));
-      // the card is drawn again after the save changes: its foe's distance is the new one, or the turn has moved on
+      // the card is drawn again after the save changes: its foe's distance is the new one
       await expect.poll(async () => { const now = await foe.allInnerTexts(); return now.length === 0 || now[0] !== was; }).toBe(true);
+      // a walk keeps the turn and Step toward is off for the rest of it: End turn hands it on
+      await expect(toward).toBeDisabled();
+      await next(page);
     }
     await expect(currentRow(page)).toContainText('Brakk Ironhide');
     await expect(brakk.locator('[data-toward]')).toBeDisabled();

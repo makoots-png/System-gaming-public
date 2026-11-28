@@ -2,9 +2,10 @@
 // callers are the odds engine (odds.ts, every row on `sensible`) and the balance simulator (tests/models/fight-sim.ts,
 // its archetype policies). Nothing here works out a rule: each turn the row's policy chooses, `needs` says what dice
 // the choice asks for, the seeded source rolls them (draws.ts) with the fight's own weights (fudge.ts), `reduce`
-// decides, and every die the fight then waits for (`owed`) is paid at once, as the GM's phone does. A refusal throws: a
-// policy asks the rules' own checks first, so a refusal is a bug in the policy. Pure: the whole state of a play, the
-// dice source's included, is the `Play` value.
+// decides, and every die the fight then waits for (`owed`) is paid at once, as the GM's phone does. A turn can be two
+// steps: a free walk that keeps the turn, then one action that ends it (a policy's second walk is a pass, policy.ts
+// `noSecondWalk`). A refusal throws: a policy asks the rules' own checks first, so a refusal is a bug in the policy.
+// Pure: the whole state of a play, the dice source's included, is the `Play` value.
 import type { Rules } from '../rules.ts';
 import type { CombatantId } from './ability-types.ts';
 import type { ItemId } from '../ids.ts';

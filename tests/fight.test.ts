@@ -21,7 +21,7 @@ import { summonStep } from '../src/core/combat/summons.ts';
 import { SUMMON_WALK } from './models/summon-events.ts';
 import { usesStep } from '../src/core/combat/uses.ts';
 import { USES_WALK } from './models/uses-events.ts';
-import { interval, tick } from '../src/core/combat/timeline.ts';
+import { interval, tick, walkCost } from '../src/core/combat/timeline.ts';
 import { CHANNEL_EVENTS, CHANNEL_STATES, channelState, channelStep, released } from '../src/core/combat/fight-channel.ts';
 import type { ChannelEvent } from '../src/core/combat/fight-channel.ts';
 import { REACT_STATES, reactStep } from '../src/core/combat/fight-react.ts';
@@ -260,8 +260,8 @@ describe('act: one use, then the next turn', () => {
 });
 
 describe('move: a walk on the turn (4.6)', () => {
-  test('three tiles cost round(100 * 3 / 6) = 50 hundredths: a speed-100 walker waits 500 ticks', () => {
-    const r = play(...duel(), { type: 'move', by: id('A'), to: place(0, 5) });
+  test('three tiles cost round(100 * 3 / 6) = 50 hundredths: a speed-100 walker who then ends the turn waits 500 ticks', () => {
+    const r = play(...duel(), { type: 'move', by: id('A'), to: place(0, 5) }, pass('A'));
     expect([body(r.fight, 'A').place, body(r.fight, 'A').at]).toEqual([place(0, 5), tick(500)]);
     expect(r.effects).toContainEqual({ type: 'moved', id: id('A'), to: place(0, 5) });
   });
@@ -299,6 +299,123 @@ describe('move: a walk on the turn (4.6)', () => {
     expect(body(play(add(row('A', 'party'), row('B', 'party', { place: place(0, 4) }), row('M', 'foe')), start(['A', 20], ['B', 1], ['M', 1]),
       { type: 'move', by: id('A'), to: place(1, 5) }).fight, 'A').place).toEqual(place(1, 5));
     refuses(play(...duel({ statuses: [st('root', null, { op: 'root' })] })).fight, { type: 'move', by: id('A'), to: place(0, 4), dash: true }, 'rooted');
+  });
+
+  // A turn is one free walk, then one action that ends it (Option 1: "when a character moves it uses their entire turn basically").
+  const walk = (by: string, x: number, y: number, dash = false): Command => ({ type: 'move', by: id(by), to: place(x, y), ...(dash ? { dash: true } : {}) });
+
+  test('a walk keeps the turn and the time: the same row is current at the same now and at, and turnMoved is its steps', () => {
+    const still = play(...duel()), r = play(...duel(), walk('A', 0, 5));
+    expect([running(r).currentId, running(r).now, body(r.fight, 'A').at, running(r).turnMoved, body(r.fight, 'A').place])
+      .toEqual([id('A'), running(still).now, body(still.fight, 'A').at, 3, place(0, 5)]);
+    expect(r.effects).toContainEqual({ type: 'moved', id: id('A'), to: place(0, 5) });
+    expect(r.effects.filter(e => e.type === 'turnStarted')).toHaveLength(1);
+  });
+
+  test('a second walk is refused alreadyMoved and changes nothing', () => {
+    const r = play(...duel(), walk('A', 0, 4));
+    refuses(r.fight, walk('A', 0, 5), 'alreadyMoved');
+    refuses(r.fight, walk('A', 0, 4), 'alreadyMoved');
+    expect([REFUSAL_WORDS.alreadyMoved, TABLE_REFUSAL_WORDS.alreadyMoved]).toEqual(['Already moved this turn.', 'You already moved this turn.']);
+  });
+
+  test('the action after a walk ends the turn, and costs what the action costs plus walkCharge of the walk', () => {
+    const plain = play(...duel(), hit('A', 'M')), r = play(...duel(), walk('A', 0, 5), hit('A', 'M'));
+    // speed 100: a hundredth of a standard action is 10 ticks
+    const charge = Math.round(RULES.fight.walkCharge * walkCost(tiles(3), RULES.fight) * 10);
+    expect([running(r).currentId, running(r).turnMoved, body(r.fight, 'A').at, body(r.fight, 'A').place])
+      .toEqual([id('M'), undefined, tick(body(plain.fight, 'A').at + charge), place(0, 5)]);
+  });
+
+  test('a dash after a walk reaches only the rest of the move, and ends the turn', () => {
+    // move 6, a walk of 3 leaves 3
+    const walked = play(...duel(), walk('A', 0, 5));
+    refuses(walked.fight, walk('A', 0, 9, true), 'tooFar');
+    const d = play(...duel(), walk('A', 0, 5), walk('A', 0, 8, true)), a = body(d.fight, 'A');
+    expect([a.place, a.at, a.fatigue, running(d).currentId, running(d).turnMoved]).toEqual([place(0, 8), tick(1000), RULES.fight.dashFatigue, id('M'), undefined]);
+    expect(running(d).log.some(l => l.text.includes('A dashes 3 tiles.'))).toBe(true);
+  });
+
+  test('End turn after a walk costs the walk, and with no walk a standard action', () => {
+    const plain = play(...duel(), pass('A')), r = play(...duel(), walk('A', 0, 5), pass('A'));
+    expect([body(r.fight, 'A').at, body(plain.fight, 'A').at, running(r).turnMoved]).toEqual([tick(500), tick(1000), undefined]);
+  });
+
+  test('a monster\'s walk is counted too', () => {
+    const first = [add(row('A', 'party'), row('M', 'foe')), start(['A', 10], ['M', 20])] as const;
+    const r = play(...first, walk('M', 0, 7));
+    expect([running(r).currentId, running(r).turnMoved, 'moved' in body(r.fight, 'M')]).toEqual([id('M'), 3, false]);
+    refuses(r.fight, walk('M', 0, 6), 'alreadyMoved');
+    refuses(r.fight, walk('M', 0, 3, true), 'tooFar');
+    const d = play(...first, walk('M', 0, 7), walk('M', 0, 4, true));
+    expect([running(d).currentId, running(d).turnMoved]).toEqual([id('A'), undefined]);
+  });
+});
+
+// `RULES.fight.walkCharge`: this share of the free walk's `walkCost` (hundredths of a standard action) is added to the
+// time of the action that ends the turn. A walk of 3 tiles is walkCost 50, so at 0.5 the action takes 125 hundredths and
+// a speed-100 row waits round(1000 * 125 / 100) = 1250 ticks, not 1000.
+describe('walkCharge: walking before an action delays the next turn a little', () => {
+  const charged = (walkCharge: number): Ctx => ({ rules: { ...RULES, fight: { ...RULES.fight, walkCharge } } });
+  const playWith = (c: Ctx, ...commands: Command[]): { fight: Fight | null; effects: Effect[] } => {
+    let fight: Fight | null = null;
+    const effects: Effect[] = [];
+    for (const cmd of commands) {
+      const r = reduce(fight, cmd, c);
+      const no = r.effects.find(e => e.type === 'refused');
+      if (no) throw new Error(`${cmd.type} refused: ${JSON.stringify(no)}`);
+      effects.push(...r.effects);
+      fight = r.fight;
+    }
+    return { fight, effects };
+  };
+  const walk = (by: string, x: number, y: number, dash = false): Command => ({ type: 'move', by: id(by), to: place(x, y), ...(dash ? { dash: true } : {}) });
+  const cool = ability('strike', 'cool', '10', { ...FAR, cost: { ...HIT.cost, cooldown: tick(3000) } });
+
+  test('the default is 0.5, so a walk before an action adds half its time to the action', () => {
+    expect(RULES.fight.walkCharge).toBe(0.5);
+  });
+
+  test('with walkCharge 0 the action after a walk costs what it costs with no walk', () => {
+    const none = playWith(charged(0), ...duel(), hit('A', 'M')), r = playWith(charged(0), ...duel(), walk('A', 0, 5), hit('A', 'M'));
+    expect([body(r.fight, 'A').at, body(none.fight, 'A').at]).toEqual([tick(1000), tick(1000)]);
+  });
+
+  test('with walkCharge 0.5 a walk of 3 then a standard action adds half the walk\'s time to the action', () => {
+    const none = playWith(charged(0.5), ...duel(), hit('A', 'M')), r = playWith(charged(0.5), ...duel(), walk('A', 0, 5), hit('A', 'M'));
+    expect(running(playWith(charged(0.5), ...duel(), walk('A', 0, 5))).now, 'the walk itself spends no time').toBe(tick(0));
+    // walkCost(3) = 50 hundredths; half of it is 25; the action takes 125 hundredths: round(1000 * 125 / 100) ticks
+    expect([body(none.fight, 'A').at, body(r.fight, 'A').at, running(r).currentId, running(r).turnMoved]).toEqual([tick(1000), tick(1250), id('M'), undefined]);
+    // a walk of 1 tile is walkCost 17 (rounded), a charge of 8.5, and the action takes 108.5: 1085 ticks
+    expect(body(playWith(charged(0.5), ...duel(), walk('A', 0, 3), hit('A', 'M')).fight, 'A').at).toBe(tick(1085));
+  });
+
+  test('a forced act out of turn is not charged for the current row\'s walk', () => {
+    const forceM: Command = { ...hit('M', 'A'), force: true } as Command;
+    const plain = playWith(charged(0.5), ...duel(), forceM), r = playWith(charged(0.5), ...duel(), walk('A', 0, 5), forceM);
+    expect([running(r).currentId, running(r).turnMoved, body(r.fight, 'M').at]).toEqual([id('A'), 3, body(plain.fight, 'M').at]);
+  });
+
+  test('a dash and End turn are not charged by walkCharge', () => {
+    const c = charged(0.5);
+    const dashed = playWith(c, ...duel(), walk('A', 0, 5), walk('A', 0, 8, true)), ended = playWith(c, ...duel(), walk('A', 0, 5), pass('A'));
+    // a dash takes `dashTime` (a standard action), and End turn after a walk takes the walk: 50 hundredths, 500 ticks
+    expect([body(dashed.fight, 'A').at, body(ended.fight, 'A').at]).toEqual([tick(1000), tick(500)]);
+  });
+
+  test('a refund after a walk refunds the ability\'s own time only', () => {
+    const refunding = st('refunding', null, { op: 'refund', pct: 50, chance: 100 });
+    const c = charged(0.5), first = [add(row('A', 'party', { statuses: [refunding] }), row('M', 'foe')), start(['A', 20], ['M', 10])] as const;
+    const r = playWith(c, ...first, walk('A', 0, 5), hit('A', 'M')), none = playWith(c, ...first, hit('A', 'M'));
+    // no walk: 1000 - round(1000 * 50 / 100); after the walk: 1250 less the same 500 (the ability's own 100 hundredths), not half of 1250
+    expect([body(none.fight, 'A').at, body(r.fight, 'A').at]).toEqual([tick(500), tick(750)]);
+  });
+
+  test('the cooldown still counts from now after a charged walk', () => {
+    const cooling = (name: string): NewRow => row(name, name === 'A' ? 'party' : 'foe', { abilities: [cool] });
+    const first = [add(cooling('A'), cooling('M')), start(['A', 20], ['M', 10])] as const;
+    const r = playWith(charged(0.5), ...first, walk('A', 0, 5), hit('A', 'M', cool)), none = playWith(charged(0.5), ...first, hit('A', 'M', cool));
+    expect([body(r.fight, 'A').at, body(r.fight, 'A').readyAt[cool.id], body(none.fight, 'A').readyAt[cool.id]]).toEqual([tick(1250), tick(3000), tick(3000)]);
   });
 });
 
@@ -1100,7 +1217,14 @@ describe('a zone on the ground (4.7)', () => {
     const startA = body(play(...duel()).fight, 'A'), hp0 = rowHp(startA), dealt = afterDefence(5, 'physical', NO_PEN, startA.sheet, RULES);
     expect(hp0 - rowHp(body(asA(step(1)), 'A'))).toBe(dealt);
     expect(hp0 - rowHp(body(asA(step(1), pass('A'), pass('A')), 'A'))).toBe(dealt);
-    expect(hp0 - rowHp(body(asA(step(1), step(2), step(1)), 'A'))).toBe(2 * dealt);
+    expect(hp0 - rowHp(body(asA(step(1), pass('A'), step(2), pass('A'), step(1)), 'A'))).toBe(2 * dealt);
+  });
+
+  test('a walk into a zone that downs the mover passes the turn', () => {
+    const pit = zone('Pit', [[1, 3]], [{ op: 'damage', type: 'physical', amount: N(99999), when: 'use' }]);
+    const r = play(add(row('A', 'party'), row('B', 'party'), row('M', 'foe')), start(['A', 20], ['B', 5], ['M', 10]), pit, { type: 'move', by: id('A'), to: place(1, 3) });
+    expect([rowHp(body(r.fight, 'A')), running(r).phase, running(r).currentId, running(r).turnMoved]).toEqual([0, 'running', id('M'), undefined]);
+    expect(r.effects).toContainEqual({ type: 'turnStarted', id: id('M'), hunterId: null, now: running(r).now });
   });
 
   test('two slowing zones on one tile apply the stronger slow, not both, and a slow holds only while the body stands inside', () => {
@@ -1207,7 +1331,7 @@ describe('a zone on the ground (4.7)', () => {
     const came = onA(r.fight, step(1, 2));
     expect(hp0 - rowHp(body(came, 'M'))).toBe(dealt);
     expect(inAura(came, 'A')).toBe(false);
-    const stayed = onA(came, step(1, 3), { type: 'endTurn', by: id('A') });
+    const stayed = onA(came, { type: 'endTurn', by: id('A') }, step(1, 3), { type: 'endTurn', by: id('A') });
     expect(hp0 - rowHp(body(stayed, 'M'))).toBe(dealt);
   });
 
@@ -2408,6 +2532,35 @@ describe('turn economy: an extra action, a hasten (kits design 8.6, table 8.9.6)
     refuses(r.fight, hit('A', 'M', SURGE), 'extra');
   });
 
+  test('an extra action\'s turn has its own move, and a second extra in the round is refused', () => {
+    const base = duel({ abilities: [HIT, SURGE] }), now0 = running(play(...base)).now;
+    const r = running(play(...base, { type: 'move', by: id('A'), to: place(0, 5) }, hit('A', 'M', SURGE)));
+    expect([r.currentId, r.now, r.turnMoved]).toEqual([id('A'), tick(now0 + 1), undefined]);
+    const again = play(...base, { type: 'move', by: id('A'), to: place(0, 5) }, hit('A', 'M', SURGE), { type: 'move', by: id('A'), to: place(0, 6) });
+    expect([running(again).currentId, running(again).turnMoved]).toEqual([id('A'), 1]);
+    refuses(again.fight, hit('A', 'M', SURGE), 'extra');
+  });
+
+  test('a full kill refund starts a turn with a move', () => {
+    const rend = { ...st('rend', null), def: { label: 'Rend', desc: '', ops: [], triggers: [{ on: 'kill', tag: null, to: 'self', limit: { kind: 'round' }, ops: [{ op: 'refund', pct: 100 }] }] } } as Status;
+    const begin = [add(row('A', 'party', { statuses: [rend] }), row('M', 'foe'), row('N', 'foe')), start(['A', 20], ['M', 10], ['N', 1])] as const;
+    const now0 = running(play(...begin)).now;
+    const kill = play(...begin, { type: 'move', by: id('A'), to: place(0, 5) }, hit('A', 'M', BIG));
+    expect([rowHp(body(kill.fight, 'M')), running(kill).currentId, running(kill).now, running(kill).turnMoved]).toEqual([0, id('A'), tick(now0 + 1), undefined]);
+    const next = play(...begin, { type: 'move', by: id('A'), to: place(0, 5) }, hit('A', 'M', BIG), { type: 'move', by: id('A'), to: place(0, 6) });
+    expect(running(next).turnMoved).toBe(1);
+  });
+
+  test('a hasten on a row whose turn is now changes nothing and is not spent', () => {
+    // B holds the turn at now; A, out of turn, hastens it: there is no turn of B's to bring earlier
+    const begin = [add(row('A', 'party', { abilities: [TRANSFER] }), row('B', 'party'), row('M', 'foe')), start(['B', 20], ['A', 10], ['M', 1])] as const;
+    const before = play(...begin);
+    expect(running(before).currentId).toBe(id('B'));
+    const r = play(...begin, { type: 'act', by: id('A'), ability: TRANSFER.id, aim: id('B'), rolls: rolls(), force: true });
+    expect(body(r.fight, 'B')).toEqual(body(before.fight, 'B'));
+    expect('hastened' in body(r.fight, 'B')).toBe(false);
+  });
+
   test('a hasten of 1 gives an ally the giver\'s standard action, once between its turns, never before the next tick', () => {
     const begin = [add(row('A', 'party', { abilities: [TRANSFER] }), row('B', 'party'), row('M', 'foe')), start(['A', 20], ['B', 1], ['M', 10])] as const;
     const before = body(play(...begin).fight, 'B').at;
@@ -3192,6 +3345,41 @@ describe('a mythic plays its script (notes-11-keystones.md, design B.3 and B.4)'
   // Decision 43: Stars Fall aims at the tile of the hunter farthest from it, and leaving that tile cancels it. The
   // Trumpet Raised announces Weighed first and Stars Fall on its fourth turn, as its 4-round clock runs out, so A first
   // answers Weighed with a shield on itself, which winds the clock back.
+  test('a step off the aimed tile cancels the omen and keeps the turn', () => {
+    const weighed = until(begun(mythic('angel-of-the-last-trumpet', place(5, 5)), hunter('A', place(8, 5), { abilities: [HIT, GUARD] })), omenUp);
+    const shielded = running(go(until(weighed.fight, turnOf('A')).fight, hit('A', 'A', GUARD)));
+    const told = until(shielded, f => { const s = standing(f); return s.at !== 'calm' && s.omen === 'stars'; });
+    const f1 = until(told.fight, turnOf('A')).fight;
+    const r = go(f1, { type: 'move', by: id('A'), to: place(9, 5) });
+    expect(standing(r.fight).at).toBe('calm');
+    expect(r.effects.some(e => e.type === 'omenAnswered' && e.how === 'step' && e.outcome === 'cancel')).toBe(true);
+    const g = running(r);
+    expect([g.currentId, g.now, g.turnMoved]).toEqual([id('A'), f1.now, 1]);
+    const struck = running(go(g, hit('A', 'X')));
+    // the strike ended the turn: time moved on, and the next turn (A's, hasted, or X's) starts with no walk recorded
+    expect([struck.now > g.now, struck.turnMoved]).toEqual([true, undefined]);
+  });
+
+  test('turnMoved is cleared when a turn starts, past a held row and a mythic\'s announce', () => {
+    const f0 = until(begun(mythic('the-fourth-rider', place(5, 5)), hunter('A', place(8, 5))), turnOf('A')).fight;
+    const step = (x: number): Command => ({ type: 'move', by: id('A'), to: place(x, 5) });
+    // a held row: A walks, then the GM stuns it, and the turn passes with no walk on it
+    const stun: Command = { type: 'status', id: id('A'), add: { key: statusKey('stun'), def: { label: 'Stun', desc: '', ops: [{ op: 'hold' }] }, duration: tick(800), tier: 0 } };
+    const walked = running(go(f0, step(9)));
+    expect(walked.turnMoved).toBe(1);
+    const held = running(go(walked, stun));
+    expect([held.currentId === id('A'), held.turnMoved]).toEqual([false, undefined]);
+    expect(logs(held)).toContain('A cannot act and loses the turn.');
+    // a mythic's announce: A walks and passes, X's turn announces its omen and spends itself, and A's next turn has its move
+    const f1 = until(held, turnOf('A')).fight;
+    const walked1 = running(go(f1, step(8)));
+    expect(walked1.turnMoved).toBe(1);
+    const told = until(running(go(walked1, pass('A'))), omenUp);
+    const again = until(told.fight, turnOf('A')).fight;
+    expect(again.turnMoved).toBeUndefined();
+    expect(go(again, step(9)).effects.some(e => e.type === 'refused')).toBe(false);
+  });
+
   test('the hunter on the tile Stars Fall aims at cancels it by stepping off, and not by staying', () => {
     const weighed = until(begun(mythic('angel-of-the-last-trumpet', place(5, 5)), hunter('A', place(8, 5), { abilities: [HIT, GUARD] })), omenUp);
     expect(standing(weighed.fight)).toMatchObject({ omen: 'weighed', aim: id('A') });
@@ -3451,8 +3639,10 @@ describe('dodge-tile picker in the fight reducer', () => {
       add(row('A', 'party', { place: place(5, 5) }), row('M', 'foe', { place: place(1, 5) })),
       start(['A', 20], ['M', 19]),
     ));
-    const fWalked = running(reduce(fSeq, { type: 'move', by: id('A'), to: place(7, 5) }, ctx));
-    expect(fWalked.currentId).toBe(id('M'));
+    const fFree = running(reduce(fSeq, { type: 'move', by: id('A'), to: place(7, 5) }, ctx));
+    expect([fFree.currentId, fFree.turnMoved]).toEqual([id('A'), 2]);
+    const fWalked = running(reduce(fFree, pass('A'), ctx));
+    expect([fWalked.currentId, fWalked.turnMoved]).toEqual([id('M'), undefined]);
     expect(body(fWalked, 'A').kind === 'hunter' && body(fWalked, 'A').moved).toBe(2);
     expect(parseFight(JSON.parse(JSON.stringify(fWalked)), RULES)).toEqual(fWalked);
 
@@ -3465,7 +3655,7 @@ describe('dodge-tile picker in the fight reducer', () => {
     expect(parseFight(JSON.parse(JSON.stringify(fSlow)), RULES)).toEqual(fSlow);
 
     // Monster walks 3 tiles -> never carries moved; when A's turn returns, A's moved resets to undefined
-    const fMobWalk = running(reduce(fWalked, { type: 'move', by: id('M'), to: place(4, 5) }, ctx));
+    const fMobWalk = running(reduce(running(reduce(fWalked, { type: 'move', by: id('M'), to: place(4, 5) }, ctx)), pass('M'), ctx));
     expect('moved' in body(fMobWalk, 'M')).toBe(false);
     expect(fMobWalk.currentId).toBe(id('A'));
     expect('moved' in body(fMobWalk, 'A')).toBe(false);

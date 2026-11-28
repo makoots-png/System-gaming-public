@@ -19,7 +19,7 @@ import { abilityOf } from '../src/core/registry/ability-kinds.ts';
 import { reduce } from '../src/core/combat/fight.ts';
 import type { Command, Ctx, Fight, NewRow, Opening, Running } from '../src/core/combat/fight.ts';
 import type { Rolls } from '../src/core/combat/resolve.ts';
-import { aims, answersBy, cardOf, docSpots, mythicHand, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, order, readyIn, spotOf, statusGrant, stepAway, stepToward, waitChoices } from '../src/core/combat/fight-view.ts';
+import { aims, answersBy, cardOf, docSpots, mythicHand, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, order, readyIn, spotOf, statusGrant, stepAway, stepToward, turnLine, waitChoices } from '../src/core/combat/fight-view.ts';
 import type { MythicSeen } from '../src/core/combat/fight-view.ts';
 import { ANSWERS, answerOutcome } from '../src/core/combat/mythic.ts';
 import type { MythicScriptId, Omen, OmenKey } from '../src/core/combat/mythic-types.ts';
@@ -292,13 +292,29 @@ describe('the move control: a step toward or away from a picked body', () => {
     expect(stepAway(spots, id('A'), id('M'), tiles(3), GRID)).toBeNull();
   });
 
-  test('the toward step is a move the fight takes: the hunter stands on that tile and waits 50 hundredths of a turn for 3 tiles (4.6)', () => {
+  test('the toward step is a move the fight takes: the hunter stands on that tile, keeps the turn, and a pass then waits 50 hundredths of a turn for 3 tiles (4.6)', () => {
     const fight = running(play(add(row('A', 'party'), row('M', 'foe')), start(['A', 20], ['M', 1])));
     const a = body(fight, 'A'), step = stepToward(fight.rows.map(spotOf), a.id, id('M'), a.sheet.stride, fight.grid)!;
     expect(step.steps).toBe(tiles(3));
     const r = reduce(fight, { type: 'move', by: a.id, to: step.place }, ctx);
     expect(r.effects.filter(e => e.type === 'refused')).toEqual([]);
-    expect([body(r.fight!, 'A').place, body(r.fight!, 'A').at]).toEqual([step.place, tick(500)]);
+    expect([body(r.fight!, 'A').place, body(r.fight!, 'A').at, running(r.fight!).currentId]).toEqual([step.place, body(fight, 'A').at, id('A')]);
+    const passed = reduce(r.fight, { type: 'endTurn', by: a.id }, ctx);
+    expect(body(passed.fight!, 'A').at).toBe(tick(500));
+  });
+});
+
+describe('turnLine: the words under YOUR TURN', () => {
+  test('before a walk the hunter is told it can move and act, and after a walk that it can still act', () => {
+    const fight = running(play(add(row('A', 'party'), row('M', 'foe')), start(['A', 20], ['M', 1])));
+    const a = body(fight, 'A'), step = stepToward(fight.rows.map(spotOf), a.id, id('M'), a.sheet.stride, fight.grid)!;
+    const walked = running(reduce(fight, { type: 'move', by: a.id, to: step.place }, ctx).fight!);
+    expect([turnLine(fight.turnMoved, a.sheet.stride), turnLine(walked.turnMoved, a.sheet.stride)]).toEqual(['You can move and act.', 'You moved. You can still act.']);
+  });
+
+  test('a rooted hunter is told it can only act, and a walk is told as a walk whatever the stride is', () => {
+    expect([turnLine(undefined, 0), turnLine(0, 0), turnLine(3, 0), turnLine(3, 3), turnLine(undefined, undefined)])
+      .toEqual(['You cannot move. You can act.', 'You cannot move. You can act.', 'You moved. You can still act.', 'You moved. You can still act.', 'You can move and act.']);
   });
 });
 

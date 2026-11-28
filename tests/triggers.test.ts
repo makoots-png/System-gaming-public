@@ -11,7 +11,8 @@ import { kitGear } from '../src/core/hunter/derive.ts';
 import { parseFormula } from '../src/core/formula.ts';
 import { place, tiles } from '../src/core/combat/space.ts';
 import type { Side } from '../src/core/combat/space.ts';
-import { tick } from '../src/core/combat/timeline.ts';
+import { tick, walkCost } from '../src/core/combat/timeline.ts';
+import { KEYSTONES } from '../src/core/registry/keystones.ts';
 import { abilityId, combatantId, tag } from '../src/core/combat/ability-types.ts';
 import type { Ability, Outcome } from '../src/core/combat/ability-types.ts';
 import { describeStatus, modified, statusKey } from '../src/core/combat/effect-ops.ts';
@@ -1086,5 +1087,75 @@ describe('Hook H2: overhealed event and over count', () => {
     expect(hpMax - rowHp(body(reactFight, 'M'))).toBe(tapDealt + afterSmite);
     expect(reactFight.rows.every(r => r.overhealed === undefined)).toBe(true);
     expect(parseFight(JSON.parse(JSON.stringify(reactFight)), RULES)).toEqual(reactFight);
+  });
+});
+
+describe('a moved trigger on the free move (move + action: a walk keeps the turn)', () => {
+  const ROUND = RULES.fight.round, STANDARD = RULES.fight.cost.standard;
+  const walk = (by: string, x: number, y: number, dash = false): Command => ({ type: 'move', by: id(by), to: place(x, y), ...(dash ? { dash: true } : {}) });
+  const SURGE = ability('surge', '1', { ops: [{ op: 'extra' }] });
+  const movedStep = (label: string, limit: Limit, ...ops: LandOp[]): Status => on(label.toLowerCase(), worn(label, { on: 'moved', to: 'self', limit, ops }));
+  /** What a standard action takes a row of `speed`, in ticks (`interval`). */
+  const takes = (speed: number): number => Math.round(ROUND * STANDARD / speed);
+  const poised = (): LandOp => ({ op: 'applyStatus', key: statusKey('poised'), def: { label: 'Poised', desc: '', ops: [{ op: 'speed', pct: 10 }] }, duration: tick(ROUND) });
+
+  test('a kill by a moved trigger on a row with a kill refund keeps the turn', () => {
+    const rend = on('rend', worn('Rend', { on: 'kill', tag: null, to: 'self', limit: { kind: 'round' }, ops: [{ op: 'refund', pct: 100 }] }));
+    const slay = on('slay', worn('Slay', { on: 'moved', to: { kind: 'area', radius: tiles(3), on: 'foes' }, limit: { kind: 'each' }, ops: [{ op: 'damage', type: 'physical', amount: f('999'), when: 'use' }] }));
+    const begin = duel(row('A', 'party', [rend, slay]), row('M', 'foe', [], { place: place(2, 4) }), row('N', 'foe', [], { place: place(0, 12) }));
+    const before = play(...begin), fight = play(...begin, walk('A', 1, 3));
+    if (fight.phase !== 'running' || before.phase !== 'running') throw new Error('not running');
+    expect(rowHp(body(fight, 'M'))).toBe(0);
+    expect([fight.currentId, fight.now, body(fight, 'A').at, fight.turnMoved]).toEqual([id('A'), before.now, body(before, 'A').at, 1]);
+    // the turn is still the mover's: its action ends it
+    const next = play(...begin, walk('A', 1, 3), use('A', 'N'));
+    expect(next.phase === 'running' && [next.currentId, next.turnMoved]).toEqual([id('N'), undefined]);
+  });
+
+  test('a moved trigger fires on the free move and its status is on the row for the same turn\'s action', () => {
+    const step = movedStep('Measured Step', { kind: 'round' }, poised());
+    const fight = play(...duel(row('A', 'party', [step]), row('M', 'foe')), walk('A', 0, 3));
+    if (fight.phase !== 'running') throw new Error('not running');
+    expect([fight.currentId, fight.turnMoved, body(fight, 'A').statuses.map(s => s.key), body(fight, 'A').speed]).toEqual([id('A'), 1, ['measured step', 'poised'], 110]);
+  });
+
+  test('Fleet gained on the move times the same turn\'s action at the faster speed', () => {
+    const step = movedStep('Trailworn', { kind: 'round' }, { op: 'applyStatus', key: statusKey('fleet'), def: { label: 'Fleet', desc: '', ops: [{ op: 'speed', pct: 10 }] }, duration: tick(ROUND) });
+    const begin = duel(row('A', 'party', [step]), row('M', 'foe'));
+    const slow = play(...begin, use('A', 'M')), fleet = play(...begin, walk('A', 0, 3), use('A', 'M'));
+    const start = play(...begin);
+    if (start.phase !== 'running') throw new Error('not running');
+    // the use after the walk also carries walkCharge of the walk's time (resolve.ts `actionTime`), timed at the faster speed
+    const charged = Math.round(ROUND * (STANDARD + RULES.fight.walkCharge * walkCost(tiles(1), RULES.fight)) / 110);
+    expect([body(slow, 'A').at - start.now, body(fleet, 'A').at - start.now]).toEqual([takes(100), charged]);
+    expect(charged).toBeLessThan(Math.round(ROUND * (STANDARD + RULES.fight.walkCharge * walkCost(tiles(1), RULES.fight)) / 100));
+  });
+
+  test('a moved trigger with a round limit fires once in a round over two turns', () => {
+    const step = movedStep('Endless Stride', { kind: 'round' }, addPain());
+    const begin = duel(row('A', 'party', [step], { abilities: [HIT, SURGE] }), row('M', 'foe'));
+    const one = play(...begin, walk('A', 0, 3));
+    expect(stacksOf(body(one, 'A'), 'pain')).toBe(1);
+    // the extra action is a second turn of the same round, with its own move: the trigger is spent
+    const two = play(...begin, walk('A', 0, 3), use('A', 'M', SURGE), walk('A', 0, 4));
+    if (two.phase !== 'running') throw new Error('not running');
+    expect([two.currentId, two.turnMoved, stacksOf(body(two, 'A'), 'pain')]).toEqual([id('A'), 1, 1]);
+  });
+
+  test('a walk then a dash raise moved twice', () => {
+    const momentum = on('momentum', KEYSTONES.confluence['str+agi'](RULES).worn!);
+    const fight = play(...duel(row('A', 'party', [momentum]), row('M', 'foe')), walk('A', 0, 3), walk('A', 0, 6, true));
+    expect(stacksOf(body(fight, 'A'), 'keystone-momentum')).toBe(2);
+    expect(fight.phase === 'running' && fight.turnMoved).toBeUndefined();
+  });
+
+  test('Vanguard on a free move brings the ally next to the mover 20% sooner and the mover keeps its turn', () => {
+    const vanguard = on('vanguard', KEYSTONES.confluence['agi+pre'](RULES).worn!);
+    const begin = duel(row('A', 'party', [vanguard]), row('M', 'foe'), row('B', 'party', [], { place: place(1, 2) }));
+    const before = play(...begin), fight = play(...begin, walk('A', 0, 3));
+    if (fight.phase !== 'running' || before.phase !== 'running') throw new Error('not running');
+    expect(body(fight, 'B').at).toBe(tick(body(before, 'B').at - Math.round(0.2 * takes(100))));
+    expect(body(fight, 'B').hastened).toBe(true);
+    expect([fight.currentId, fight.now, body(fight, 'A').at, body(fight, 'A').hastened]).toEqual([id('A'), before.now, body(before, 'A').at, undefined]);
   });
 });

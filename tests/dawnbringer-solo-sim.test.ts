@@ -19,6 +19,7 @@ import { reduce } from '../src/core/combat/fight.ts';
 import type { Running } from '../src/core/combat/fight-types.ts';
 import { rowHp } from '../src/core/combat/row-hp.ts';
 import { CAP_ROUNDS, playBegin, playOver, playStep } from '../src/core/combat/play.ts';
+import { noSecondWalk } from '../src/core/combat/policy.ts';
 import { answering, runSoloMythic, scripted } from './models/fight-sim.ts';
 import type { SimRow } from './models/fight-sim.ts';
 import { SOLO_RUNS, soloRow } from './models/mythic-row.ts';
@@ -36,12 +37,12 @@ const TALLY_SEEDS = 30;
 const SMITE_TRIP_KEY = tripKey(statusKey('dawn-avatar'), 3);
 const SMITE_FIGHT_FLOOR = 0.8;
 
-/** Exact recorded solo win baselines for Dawnbringer on the Wave 5 integrated tree. */
+/** Exact recorded solo win baselines for Dawnbringer after Move + Action rebalance. */
 const DAWNBRINGER_BASELINES: Readonly<Record<MythicScriptId, number>> = {
-  plain: 184,
-  'angel-of-the-last-trumpet': 184,
-  'zaratan-the-island-that-wakes': 171,
-  'the-fourth-rider': 169,
+  plain: 174,
+  'angel-of-the-last-trumpet': 196,
+  'zaratan-the-island-that-wakes': 160,
+  'the-fourth-rider': 179,
 };
 
 /**
@@ -57,7 +58,7 @@ function tallyDawnbringerH2(player: SimRow, mythicId: MythicScriptId): readonly 
     [boss.row.id as string, boss.policy],
   ]);
   const policyOf = (_me: Body) => (f: Running, row: Body, R: typeof SOLO_MYTHIC_RULES) =>
-    policies.get(row.id)!(f, row, { channel: 'none' }, R);
+    noSecondWalk(f, policies.get(row.id)!(f, row, { channel: 'none' }, R));
 
   let asc3Fights = 0;
   let overhealSmites = 0;

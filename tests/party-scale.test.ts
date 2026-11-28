@@ -110,16 +110,16 @@ describe('partyScaleFactor and gateFoeScale', () => {
   });
 
   test('clamps invalid or <= 1 headcounts to 1, and linearly interpolates fractional headcounts', () => {
-    const one = partyScaleFactor(1, 'boss', 'C', RULES);
-    expect(partyScaleFactor(0, 'boss', 'C', RULES)).toEqual(one);
-    expect(partyScaleFactor(-3, 'boss', 'C', RULES)).toEqual(one);
-    expect(partyScaleFactor(Number.NaN, 'boss', 'C', RULES)).toEqual(one);
-    expect(partyScaleFactor(Number.POSITIVE_INFINITY, 'boss', 'C', RULES)).toEqual(one);
-    expect(partyScaleFactor(0.4, 'boss', 'C', RULES)).toEqual(one);
+    const one = partyScaleFactor(1, 'boss', 'B', RULES);
+    expect(partyScaleFactor(0, 'boss', 'B', RULES)).toEqual(one);
+    expect(partyScaleFactor(-3, 'boss', 'B', RULES)).toEqual(one);
+    expect(partyScaleFactor(Number.NaN, 'boss', 'B', RULES)).toEqual(one);
+    expect(partyScaleFactor(Number.POSITIVE_INFINITY, 'boss', 'B', RULES)).toEqual(one);
+    expect(partyScaleFactor(0.4, 'boss', 'B', RULES)).toEqual(one);
 
-    // Linear interpolation between 1 and 2 at 1.25 (Rank C has rankScale = 1.00)
+    // Linear interpolation between 1 and 2 at 1.25 (Rank B has rankScale = 1.00, so no unwinding)
     const cfg = RULES.fight.partyScale;
-    const at125Boss = partyScaleFactor(1.25, 'boss', 'C', RULES);
+    const at125Boss = partyScaleFactor(1.25, 'boss', 'B', RULES);
     expect(at125Boss.hp).toBeCloseTo(cfg.hp[0]! + 0.25 * (cfg.hp[1]! - cfg.hp[0]!), 8);
     expect(at125Boss.dealt).toBeCloseTo(cfg.dealt[0]! + 0.25 * (cfg.dealt[1]! - cfg.dealt[0]!), 8);
 
@@ -136,7 +136,7 @@ describe('partyScaleFactor and gateFoeScale', () => {
       expect(f.dealt).toBeCloseTo(cfg.packDealt[n - 1]!, 8);
     }
     for (let n = 1; n <= 6; n++) {
-      const fc = partyScaleFactor(n, 'boss', 'C', RULES);
+      const fc = partyScaleFactor(n, 'boss', 'B', RULES);
       expect(fc.hp).toBeCloseTo(cfg.hp[n - 1]!, 8);
       expect(fc.dealt).toBeCloseTo(cfg.dealt[n - 1]!, 8);
     }
@@ -159,8 +159,8 @@ describe('partyScaleFactor and gateFoeScale', () => {
 
   test('extends linearly past 6 people using hpStep/dealtStep (boss) and packHpStep/packDealtStep (pack)', () => {
     const cfg = RULES.fight.partyScale;
-    const at6 = partyScaleFactor(6, 'boss', 'C', RULES);
-    const at8 = partyScaleFactor(8, 'boss', 'C', RULES);
+    const at6 = partyScaleFactor(6, 'boss', 'B', RULES);
+    const at8 = partyScaleFactor(8, 'boss', 'B', RULES);
     expect(at8.hp).toBeCloseTo(at6.hp + 2 * cfg.hpStep, 8);
     expect(at8.dealt).toBeCloseTo(at6.dealt + 2 * cfg.dealtStep, 8);
 
@@ -226,8 +226,8 @@ describe('partyScaleFactor and gateFoeScale', () => {
         },
       },
     });
-    expect(partyScaleFactor(4, 'boss', 'C', custom)).toEqual({ hp: 1.6, dealt: 1.05 });
-    expect(partyScaleFactor(7, 'boss', 'C', custom)).toEqual({ hp: 3.9, dealt: 1.28 });
+    expect(partyScaleFactor(4, 'boss', 'B', custom)).toEqual({ hp: 1.6, dealt: 1.05 });
+    expect(partyScaleFactor(7, 'boss', 'B', custom)).toEqual({ hp: 3.9, dealt: 1.28 });
     expect(partyScaleFactor(1, 'normal', 'C', custom)).toEqual({ hp: 0.7, dealt: 0.7 });
     expect(partyHeadcount([{ kind: 'hunter', side: 'party' }, ...gateNpcHeadcountRows([{ side: 'party', count: 1, preset: 'boss' }], custom)], custom)).toBe(1.7);
   });

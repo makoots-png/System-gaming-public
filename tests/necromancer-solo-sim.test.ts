@@ -71,16 +71,16 @@ const AT = '2026-11-26T12:00:00.000Z';
 const ADDS_RUNS = 100;
 const SOLO_BUDGET = workBudget(250);
 
-/** Exact recorded solo-army win baselines for Necromancer (Fork 2: plain uses ceiling 1.0 + pinned shadow-attrition pressure floor). */
+/** Exact recorded solo-army win baselines for Necromancer after Move + Action rebalance (Fork 2: plain uses ceiling 1.0 + pinned shadow-attrition pressure floor). */
 const NECROMANCER_BASELINES: Readonly<Record<MythicScriptId, number>> = {
   plain: 200,
-  'angel-of-the-last-trumpet': 193,
-  'zaratan-the-island-that-wakes': 154,
-  'the-fourth-rider': 168,
+  'angel-of-the-last-trumpet': 196,
+  'zaratan-the-island-that-wakes': 190,
+  'the-fourth-rider': 194,
 };
 const PLAIN_SHADOW_HP_THRESHOLD = 0.85;
-const PLAIN_SHADOW_LOSS_BASELINE = 105;
-const PLAIN_ANY_SHADOW_HURT_BASELINE = 153;
+const PLAIN_SHADOW_LOSS_BASELINE = 104;
+const PLAIN_ANY_SHADOW_HURT_BASELINE = 160;
 const PLAIN_HERO_UNDER_70_BASELINE = 0;
 
 const itemId = (s: string): ItemId => parseSaveId<'i'>(s)!;

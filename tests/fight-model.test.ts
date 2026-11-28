@@ -111,6 +111,14 @@ function check(before: Fight | null, cmd: Command, after: Fight | null, effects:
     const who = after.rows.find(r => r.id === ask.who);
     if (!who || who.kind !== 'hunter' || !isUp(who) || Object.hasOwn(after.dodge.to, ask.who)) return `open dodge asks invalid target ${ask.who}`;
   }
+  // the free walk (fight.ts `move`): its record is a whole number of tiles, only while the row whose turn it is still holds the turn, and gone when a turn starts
+  if (after.phase === 'running' && after.turnMoved !== undefined) {
+    if (!Number.isInteger(after.turnMoved) || after.turnMoved < 1) return `invalid turnMoved ${after.turnMoved}`;
+    if (effects.some(e => e.type === 'turnStarted')) return 'a turn started with its move already spent';
+    if (cmd.type === 'move' && cmd.dash === true && !refused) return 'a dash left the move spent';
+    const cur = after.rows.find(r => r.id === after.currentId);
+    if (cur && cur.at > after.now) return `${cur.id} has walked and its turn is past now`;
+  }
   const told = toldWrong(after, effects, mem);
   if (told) return told;
   const ids = after.rows.map(r => r.id);
@@ -657,6 +665,43 @@ describe('what random play found', () => {
     const afterSela = r.fight!.rows.find(x => x.id === 'c-sela')!;
     expect(afterSela.place).toEqual(deadSela.place);
     expect(r.effects.filter(e => 'id' in e && e.id === cid('c-sela') && (e.type === 'moved' || e.type === 'crit'))).toEqual([]);
+  });
+});
+
+describe('a free walk is stored with the fight (fight.ts `move`)', () => {
+  /** The roster's first mover at the start, and the fight after it takes a one-tile walk to the first free neighbour. */
+  const walked = (): { before: Fight; after: Fight; by: string } => {
+    const r = replay(opening('c-mira'));
+    const before = r.fight!, who = before.rows.find(x => x.id === 'c-mira')!;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]] as const) {
+      const out = reduce(before, { type: 'move', by: who.id, to: place(who.place.x + dx, who.place.y + dy) }, ctx);
+      if (!out.effects.some(e => e.type === 'refused')) return { before, after: out.fight!, by: who.id };
+    }
+    throw new Error('Mira has no free neighbour to walk to');
+  };
+  const stored = (f: Fight): unknown => JSON.parse(json(f));
+
+  test('a fight stored with a walk reads back with turnMoved, and one stored without it reads back without it', () => {
+    const { before, after } = walked();
+    expect(after.phase === 'running' && after.turnMoved).toBe(1);
+    expect(parseFight(stored(after), RULES)).toEqual(after);
+    expect('turnMoved' in before).toBe(false);
+    const read = parseFight(stored(before), RULES);
+    expect(read).toEqual(before);
+    expect(read && 'turnMoved' in read).toBe(false);
+  });
+
+  test('a turnMoved that is not a whole number from 0 up is no fight', () => {
+    const { after } = walked();
+    for (const bad of [-1, 1.5, 'x', null, {}]) expect(parseFight({ ...(stored(after) as object), turnMoved: bad }, RULES)).toBeNull();
+    expect(parseFight({ ...(stored(after) as object), turnMoved: 0 }, RULES)).not.toBeNull();
+  });
+
+  test('the walk keeps the turn and the time, and the pass after it starts a turn with no walk recorded', () => {
+    const { after, by } = walked();
+    expect(after.phase === 'running' && [after.currentId, after.now]).toEqual([by, 0]);
+    const next = reduce(after, { type: 'endTurn', by: combatantId(by) }, ctx).fight!;
+    expect(next.phase === 'running' && [next.now > 0, next.turnMoved]).toEqual([true, undefined]);
   });
 });
 

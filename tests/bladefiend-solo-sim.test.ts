@@ -9,12 +9,12 @@ import { BLADEFIEND_SOLO_SPEC, SOLO_MYTHIC_RULES, buildMythicSoloRow } from './f
 
 const SOLO_BUDGET = workBudget(250);
 
-/** Exact recorded solo win baselines for Bladefiend after the Wave 5 B3 ceiling pass. */
+/** Exact recorded solo win baselines for Bladefiend after Move + Action rebalance. */
 const BLADEFIEND_BASELINES: Readonly<Record<MythicScriptId, number>> = {
-  plain: 193,
-  'angel-of-the-last-trumpet': 194,
-  'zaratan-the-island-that-wakes': 178,
-  'the-fourth-rider': 152,
+  plain: 194,
+  'angel-of-the-last-trumpet': 192,
+  'zaratan-the-island-that-wakes': 194,
+  'the-fourth-rider': 174,
 };
 
 describe('Bladefiend solo vs Mythic bosses (200 runs each, 75%..98% via soloRow)', () => {

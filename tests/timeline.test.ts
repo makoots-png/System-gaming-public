@@ -176,6 +176,15 @@ describe('what moves a turn', () => {
     expect(next([again, row('b', 100, 3500)])?.id).toBe('a');
     expect(next([again, row('b', 100, 3000)])?.id).toBe('b');
   });
+
+  test('a refund on a row whose turn is now changes nothing', () => {
+    // a free walk's trigger that kills asks the refund of the row whose turn it is: at is now, and there is no wait to give back
+    const current = row('a', 100, 3000);
+    expect(refunded(current, tick(3000), tick(1000), 100)).toBe(current);
+    const late = row('a', 100, 2500);
+    expect(refunded(late, tick(3000), tick(1000), 50)).toBe(late);
+    expect(refunded(row('a', 100, 3001), tick(3000), tick(1000), 100).at).toBe(tick(3001));
+  });
 });
 
 describe('properties over seeded fights', () => {

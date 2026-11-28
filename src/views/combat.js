@@ -44,7 +44,7 @@ import { place } from '../core/combat/space.ts';
 import { cryptoRandom, rollNeeds, rollOpenings, rollSettle } from '../edge/roll.ts';
 import { openingWeights, settleWeights, weightsFor } from '../core/combat/fudge.ts';
 import { weighable } from '../core/combat/odds.ts';
-import { onDodge, onTurn } from '../core/protocol.ts';
+import { onDodge, onTurn, sameStep } from '../core/protocol.ts';
 import { fightId, parseSheetKey } from '../core/ids.ts';
 import { LOOT_WORDS, dropDealt, dropLine, encounterAwards, lootMoreLine, lootOffered, planEncounter, pays, settleEncounter } from '../core/gates/pay.ts';
 import { PARTY_SCALE_WORDS, gateNpcHeadcountRows, partyHeadcount } from '../core/gates/party-scale.ts';
@@ -423,9 +423,12 @@ export function register(app) {
   }
   /** The foe the move control is on: the one picked, else the nearest. `foes` is `foesOf(f, row)`. */
   const pickedFoe = (row, foes) => { const id = picks.get(row.id); return (foes.find(x => x.target.id === id) || foes[0] || null); };
-  /** The move control: a full stride or less toward or away from `foe` (fight-view.ts), or null when no tile is better. */
+  /**
+   * The move control: a full stride or less toward or away from `foe` (fight-view.ts), or null when no tile is better or
+   * the current row has walked this turn already (`turnMoved`: a second walk is refused).
+   */
   function stepOf(f, row, dir, foe = pickedFoe(row, foesOf(f, row))) {
-    if (!foe) return null;
+    if (!foe || (running(f) && f.currentId === row.id && (f.turnMoved ?? 0) > 0)) return null;
     return (dir > 0 ? stepToward : stepAway)(spots(f), row.id, foe.target.id, row.sheet.stride, f.grid);
   }
   function walk(row, dir) {
@@ -544,32 +547,40 @@ export function register(app) {
   }
 
   /**
-   * Executes one planned automatic turn for monster or NPC `by` at tick `at`, rolling only the dice `autoTurnOf`
-   * requests through `drawnFor` so fudge applies identically to hand rolls and dodge prompts pause as usual.
+   * Executes the planned automatic turn for monster or NPC `by` at tick `at`, rolling only the dice `autoTurnOf`
+   * requests through `drawnFor` so fudge applies identically to hand rolls and dodge prompts pause as usual. A turn is a
+   * free walk and then an action, so `whole` (the GM's tap) may send two commands: the second only when the first was a
+   * walk the fight took, asked no dodge, and left the same row current at the same time. The NPC timer sends one command
+   * per firing, so the table sees the step before the hit (the timer arms again after the walk, in `sendAll`).
    * @param {import('../core/combat/ability-types.ts').CombatantId} by
    * @param {import('../core/combat/timeline.ts').Tick | undefined} at
+   * @param {boolean} [whole]
    */
-  function playAutoTurn(by, at) {
-    const g = fight();
-    const plan = plannedFor(g, by, at);
-    if (plan.kind === 'refused') { toast(REFUSAL_WORDS[plan.reason], 'warning'); return; }
-    if (!running(g)) return;
-    const cmd = plan.kind === 'ready' ? plan.command : plan.command(drawnFor(g, plan.by, plan.needs));
-    const fx = send(cmd);
-    if (refused(fx) || fx.some(x => x.type === 'dodgeAsked')) return;
-    const used = fx.filter(x => x.type === 'used');
-    if (used.length) { for (const x of used) if (x.type === 'used') { const said = x.line; afterFrame(() => toast(said)); } }
-    else if (plan.note) { const said = plan.note; afterFrame(() => toast(said)); }
+  function playAutoTurn(by, at, whole = false) {
+    for (let n = 0; n < (whole ? 2 : 1); n++) {
+      const g = fight();
+      const plan = plannedFor(g, by, at);
+      if (plan.kind === 'refused') { if (n === 0) toast(REFUSAL_WORDS[plan.reason], 'warning'); return; }
+      if (!running(g)) return;
+      const cmd = plan.kind === 'ready' ? plan.command : plan.command(drawnFor(g, plan.by, plan.needs));
+      const fx = send(cmd);
+      if (refused(fx) || fx.some(x => x.type === 'dodgeAsked')) return;
+      const used = fx.filter(x => x.type === 'used');
+      if (used.length) { for (const x of used) if (x.type === 'used') { const said = x.line; afterFrame(() => toast(said)); } }
+      else if (plan.note) { const said = plan.note; afterFrame(() => toast(said)); }
+      const h = fight();
+      if (cmd.type !== 'move' || cmd.dash || !running(h) || h.currentId !== g.currentId || h.now !== g.now) return;
+    }
   }
   /** Runs the scheduled automatic NPC turn once `NPC_AUTO_MS` elapses, re-verifying every guard before acting. */
   function runNpcAuto(by, at) {
     if (!canRun() || store.readOnly || !npcAutoOn() || awaitingDocs() || otherGMRunning() || document.visibilityState !== 'visible') return;
     const g = fight();
     if (!running(g) || autoDue(g) !== by || g.now !== at) return;
-    playAutoTurn(by, at);
+    playAutoTurn(by, at, false);
   }
   /**
-   * Runs monster or NPC `by`'s current turn on GM tap (`Auto turn` for monsters, `Step once` for NPCs).
+   * Runs monster or NPC `by`'s current turn on GM tap (`Auto turn` for monsters, `Step once` for NPCs): its walk and the action after it.
    * @param {import('../core/combat/ability-types.ts').CombatantId} by
    * @param {import('../core/combat/timeline.ts').Tick | undefined} at
    * @param {{ disabled: boolean } | null} [btn]
@@ -582,7 +593,7 @@ export function register(app) {
       if (!ok) return;
     }
     cancelNpcAuto();
-    playAutoTurn(by, at);
+    playAutoTurn(by, at, true);
   }
 
   // ── a player's tap from another phone (`step`, `cast`, `pass` and `dodge`) ──
@@ -641,6 +652,8 @@ export function register(app) {
       if (no && no.type === 'refused') turnDown(id, no.reason, cmd ? refusalLine(no.reason, f, [cmd], 'player') : undefined);
     };
     if (event.type === 'pass') { const c = /** @type {const} */ ({ type: 'endTurn', by: id }); told(send(c), c); return; }
+    // a step heard twice is the walk taken already: dropped here, so the player is not told it moved twice
+    if (event.type === 'step' && sameStep(f, id, event.payload)) return;
     if (event.type === 'step') { const s = event.payload, c = /** @type {const} */ ({ type: 'move', by: id, to: place(s.place.x, s.place.y), ...(s.dash ? { dash: true } : {}) }); told(send(c), c); return; }
     const p = event.payload;
     const u = rowOf(f, id), a = u && u.abilities.find(x => x.id === p.ability); if (!u || !a) { turnDown(id, 'unknownAbility'); return; }

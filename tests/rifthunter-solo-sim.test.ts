@@ -9,12 +9,12 @@ import { RIFTHUNTER_SOLO_SPEC, SOLO_MYTHIC_RULES, buildMythicSoloRow } from './f
 
 const SOLO_BUDGET = workBudget(250);
 
-/** Exact recorded solo win baselines for Rifthunter after the Wave 5 B3 ceiling pass. */
+/** Exact recorded solo win baselines for Rifthunter after Move + Action rebalance. */
 const RIFTHUNTER_BASELINES: Readonly<Record<MythicScriptId, number>> = {
-  plain: 188,
-  'angel-of-the-last-trumpet': 192,
-  'zaratan-the-island-that-wakes': 167,
-  'the-fourth-rider': 152,
+  plain: 187,
+  'angel-of-the-last-trumpet': 194,
+  'zaratan-the-island-that-wakes': 190,
+  'the-fourth-rider': 153,
 };
 
 describe('Rifthunter solo vs Mythic bosses (200 runs each, 75%..98% via soloRow)', () => {

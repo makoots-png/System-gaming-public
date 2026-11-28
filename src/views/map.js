@@ -174,7 +174,7 @@ export function register(app) {
 .mp-hot,.mp-drawer{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mp-dt{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:min(320px,52dvh);overflow-y:auto}
 .mp-dt:empty{display:none}
-.mp-dt .dt{margin:0;cursor:pointer;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));box-shadow:0 -8px 22px rgba(0,0,0,.6)}
+.mp-dt .dt{margin:0;padding:6px 10px;line-height:1.3;cursor:pointer;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));box-shadow:0 -8px 22px rgba(0,0,0,.6)}
 .mp-hb{flex:1 0 72px;width:72px;min-height:calc(var(--control-h) + 10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 6px;line-height:1.15;scroll-snap-align:start}
 .mp-slot{flex:1 0 104px;min-width:104px;min-height:calc(var(--control-h) + 10px);display:flex;align-items:stretch;scroll-snap-align:start}
 .mp-slot .mp-hb{flex:1 1 auto;width:auto;min-width:60px;min-height:0;padding:3px 2px 3px 6px;scroll-snap-align:none;border-right:none}
@@ -473,7 +473,7 @@ export function register(app) {
       const at = ptOf(ev), tok = control ? null : tokenAt(ev);
       const cb = control ? /** @type {any} */ (/** @type {Element} */ (ev.target).closest('button, [data-mapdt]')) : null, cr = cb ? cb.getBoundingClientRect() : null;
       const press = control
-        ? { on: 'control', control, area: { x0: cr.left - box.left, y0: cr.top - box.top, x1: cr.right - box.left, y1: cr.bottom - box.top }, off: !!cb.disabled, hold: control.startsWith('ab:') || control.startsWith('arm:') ? motion.ms('hold') : null }
+        ? { on: 'control', control, area: { x0: Math.min(cr.left - box.left, at.x), y0: Math.min(cr.top - box.top, at.y), x1: Math.max(cr.right - box.left, at.x), y1: Math.max(cr.bottom - box.top, at.y) }, off: !!cb.disabled, hold: control.startsWith('ab:') || control.startsWith('arm:') ? motion.ms('hold') : null }
         : { on: 'map', mode: scene && scene.focus.kind === 'dodge' ? 'look' : brush ? 'paint' : src.place ? 'arrange' : 'look', target: tok ? targetOf(tok) : { tok: null, tile: tileOf(at) } };
       feed({ kind: 'down', id: ev.pointerId, t: ev.timeStamp, at, view: { ...view }, press: /** @type {any} */ (press) });
     });

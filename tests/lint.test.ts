@@ -763,7 +763,7 @@ test('a mythic\'s standing has one writer', async () => {
 test('only the fight\'s fudge command writes a fight\'s fudge', async () => {
   // The GM's hidden weight on the fight's dice (docs/agent-handoff/features/notes-8-fudge.md section 2) is one piece of
   // state with one writer: `fudgeStep` in src/core/combat/fudge.ts, which fight.ts calls for the `fudge` command, for a
-  // row that leaves and for the forces a command's dice read (`spent`). A second writer could set a weight no command
+  // row that leaves (the GM's remove, or a summon that fades: `unweighed`) and for the forces a command's dice read (`spent`). A second writer could set a weight no command
   // sent, or carry one past the fight's end, where `Ended` holds none. fight-parse.ts makes whole new fights, which this rule does not see.
   const owner = 'src/core/combat/fudge.ts', caller = 'src/core/combat/fight.ts';
   const copy = /\{\s*\.\.\.[^,{}]+,[^{}]*(?<![.\w$])fudge\s*[:,}]/;
@@ -777,7 +777,7 @@ test('only the fight\'s fudge command writes a fight\'s fudge', async () => {
   const lines = (await sourceLines('src')).filter(line => !isComment(line.text));
   const hits = lines.filter(line => line.file !== owner && writes(line.text));
   const permitted = (line: Line) => line.file === caller && /(?<![.\w$])fudge:\s*fudgeStep\(/.test(line.text);
-  expect(hits.filter(permitted).length, 'the rule sees the fudge command\'s write, a leaving row\'s and the spent forces\'').toBe(3);
+  expect(hits.filter(permitted).length, 'the rule sees the fudge command\'s write, a leaving row\'s, a faded summon\'s and the spent forces\'').toBe(4);
   expect(report(hits.filter(line => !permitted(line))), 'a fight\'s fudge changes only as `fudge: fudgeStep(f.fudge, event)` in src/core/combat/fight.ts. Send the GM\'s `fudge` command through send() in combat.js.').toEqual([]);
   const calls = lines.filter(line => /\bfudgeStep\s*\(/.test(line.text) && line.file !== owner);
   expect(report(calls.filter(line => line.file !== caller)), 'only fight.ts calls fudgeStep').toEqual([]);

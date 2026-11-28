@@ -15,7 +15,7 @@ import type { StatKey, Stats } from '../../src/core/stats.ts';
 import { kitGear, NO_TWEAK, pointsAt, referenceBonus, sheetOf, split } from '../../src/core/hunter/derive.ts';
 import type { Archetype as MonsterArchetype, SheetBasis, Kit, MonsterKind, MonsterTrait } from '../../src/core/hunter/derive.ts';
 import { diceOf, parseFormula } from '../../src/core/formula.ts';
-import { dist, inShape, openGrid, place, reachable, straightCost, tiles } from '../../src/core/combat/space.ts';
+import { dist, inShape, openGrid, pathCost, place, reachable, straightCost, tiles } from '../../src/core/combat/space.ts';
 import type { Place } from '../../src/core/combat/space.ts';
 import { interval, paceCost, tick, walkCost } from '../../src/core/combat/timeline.ts';
 import type { Tick } from '../../src/core/combat/timeline.ts';
@@ -41,7 +41,7 @@ import { reduce, runningState } from '../../src/core/combat/fight.ts';
 import type { Ctx, Effect, Ended, Fight, Fudge, FudgeSet, NewRow, Running } from '../../src/core/combat/fight.ts';
 import { CAP_ROUNDS, playBegin, playOver, playStep } from '../../src/core/combat/play.ts';
 import type { Limits, Play } from '../../src/core/combat/play.ts';
-import { answerChoice, beatUses, keptOut, sensible } from '../../src/core/combat/policy.ts';
+import { answerChoice, beatUses, keptOut, noSecondWalk, sensible } from '../../src/core/combat/policy.ts';
 import type { Policy as TurnPolicy, TurnChoice } from '../../src/core/combat/policy.ts';
 import { ANSWERS, enraged, scriptOf } from '../../src/core/combat/mythic.ts';
 import type { Answer } from '../../src/core/combat/mythic.ts';
@@ -238,23 +238,38 @@ function taunter(f: Running, me: Body): Body | undefined {
   const src = t && f.rows.find(r => r.id === t.by);
   return src && up(src) ? src : undefined;
 }
-/** A step toward `target`: the tile within a stride that is nearest it, fewest steps on a tie; null when none is nearer. */
+/**
+ * A step toward `target`: the tile within a stride that is nearest it, fewest steps on a tie. When no tile is nearer in
+ * a straight line (fallen bodies or a wall stand between), the tile that shortens the walk around them (`pathCost`), so
+ * two rows boxed in by the dead do not wait each other out to the cap; a pass when none is.
+ */
 function toward(f: Running, me: Body, target: Body): Choice {
   const others = f.rows.filter(r => r.id !== me.id && (up(r) || r.kind === 'hunter')).map(r => r.place);
   const now = dist(me.place, target.place);
-  const best = reachable(me.place, me.sheet.stride, f.grid, others)
-    .filter(r => r.steps > 0)
-    .sort((a, b) => dist(a.place, target.place) - dist(b.place, target.place) || a.steps - b.steps)[0];
-  return best && dist(best.place, target.place) < now ? { type: 'move', to: best.place } : { type: 'pass' };
+  const options = reachable(me.place, me.sheet.stride, f.grid, others).filter(r => r.steps > 0);
+  const best = [...options].sort((a, b) => dist(a.place, target.place) - dist(b.place, target.place) || a.steps - b.steps)[0];
+  if (best && dist(best.place, target.place) < now) return { type: 'move', to: best.place };
+  const open = others.filter(p => p.x !== target.place.x || p.y !== target.place.y);
+  let left = pathCost(me.place, target.place, f.grid, open) ?? Infinity, around: Place | null = null;
+  for (const o of options) { const c = pathCost(o.place, target.place, f.grid, open); if (c !== null && c < left) { left = c; around = o.place; } }
+  return around ? { type: 'move', to: around } : { type: 'pass' };
 }
 /**
- * A charge at `target` (design 4.6), when it is the quicker way in: the tile within the whole move, on a clear straight
- * line, that puts `target` within `a`'s range, taken only when the dash costs less time than walking those tiles and
- * its fatigue leaves the body under its capacity. Null when no such charge exists.
+ * A charge at `target` (design 4.6), when it is the quicker way in: the tile on a clear straight line within the move
+ * left this turn (the whole `move` less the tiles already walked, as the reducer caps a dash) that puts `target` within
+ * `a`'s range, taken only when its fatigue leaves the body under its capacity and the dash is strictly quicker to the
+ * first use than walking. A dash is the turn's action, so the first use comes at the row's next turn, `dashTime` away.
+ * Walking is free each turn up to a stride and a pass after a walk costs only that walk, so the first use comes after
+ * the passes of every turn but the last: the walk already taken (a pass costs it), then one full stride's walk for each
+ * further stride of the line but the last, which is walked and used in the same turn. The line needs
+ * `ceil(steps / stride)` turns of walking. A tie walks. Under the default numbers a dash needs a line of more than three
+ * strides to win, so it is rare. It is offered after a walk too: the reach is cut by the tiles walked and the walk's
+ * pass is in the cost. A row that walked a full stride toward a target it did not charge before gets the same answer
+ * again, since the passes it still faces are the same ones. Null when no such charge exists. A row that cannot walk never dashes either (the reducer refuses a rooted row both).
  */
 function charge(f: Running, me: Body, a: Ability, target: Body, rules: Rules): Choice | null {
-  const R = rules.fight, far = Math.floor(me.sheet.move);
-  if (me.fatigue + R.dashFatigue >= me.sheet.fatigueMax) return null;
+  const R = rules.fight, walked = f.turnMoved ?? 0, far = Math.floor(me.sheet.move) - walked, stride = me.sheet.stride;
+  if (stride <= 0 || far <= 0 || me.fatigue + R.dashFatigue >= me.sheet.fatigueMax) return null;
   const others = f.rows.filter(r => r.id !== me.id && (up(r) || r.kind === 'hunter')).map(r => r.place);
   let best: { to: Place; steps: number } | null = null;
   for (let y = me.place.y - far; y <= me.place.y + far; y++) for (let x = me.place.x - far; x <= me.place.x + far; x++) {
@@ -262,7 +277,9 @@ function charge(f: Running, me: Body, a: Ability, target: Body, rules: Rules): C
     if (steps === null || steps > far || dist(to, target.place) > a.range) continue;
     if (!best || steps < best.steps) best = { to, steps };
   }
-  return best && R.dashTime < walkCost(tiles(best.steps), R) ? { type: 'move', to: best.to, dash: true } : null;
+  if (!best) return null;
+  const walking = (walked > 0 ? walkCost(tiles(walked), R) : 0) + (Math.ceil(best.steps / stride) - 1) * walkCost(tiles(stride), R);
+  return R.dashTime < walking ? { type: 'move', to: best.to, dash: true } : null;
 }
 /** Use `a` on `target` if the rules allow it now, else walk toward it. */
 const attackOr = (f: Running, me: Body, a: Ability, target: Body): Choice =>
@@ -406,6 +423,27 @@ export const turnsPolicy: Policy = (f, me, plan, R) => {
   if (surge && taken < R.fight.kit.extraPerRound && usable(f, me, surge, target.place)) return { type: 'act', ability: surge, aim: target.id };
   if (t && cannon && !cannon.hastened && usable(f, me, t, cannon.place)) return { type: 'act', ability: t, aim: cannon.id };
   return bruiserPolicy(f, me, plan, R);
+};
+
+/**
+ * A kiter (row K1): before its policy's act, a row that has not walked this turn steps to the tile within its stride
+ * that keeps the act's target in the act's range and lies farthest from the nearest foe, as a ranger backs away before
+ * each shot, and then plays `policy`'s act on the next ask. It stays put when no such tile lies farther than its own,
+ * and it walks before no act on itself, a move, a pass or a release. A tie in distance takes the fewer steps, then the
+ * lower row and column, so the choice is the same on every run.
+ */
+export const kiting = (policy: Policy): Policy => (f, me, plan, R) => {
+  const choice = policy(f, me, plan, R);
+  if (choice.type !== 'act' || (f.turnMoved ?? 0) > 0 || me.sheet.stride <= 0 || choice.ability.aim === 'self') return choice;
+  const target = typeof choice.aim === 'string' ? f.rows.find(r => r.id === choice.aim)?.place : choice.aim;
+  const foes = foesOf(f, me);
+  if (!target || !foes.length) return choice;
+  const clear = (p: Place): number => Math.min(...foes.map(b => dist(p, b.place)));
+  const others = f.rows.filter(r => r.id !== me.id && (up(r) || r.kind === 'hunter')).map(r => r.place);
+  const back = reachable(me.place, me.sheet.stride, f.grid, others)
+    .filter(r => r.steps > 0 && inRange(choice.ability, r, target))
+    .sort((a, b) => clear(b.place) - clear(a.place) || a.steps - b.steps)[0];
+  return back && clear(back.place) > clear(me.place) ? { type: 'move', to: back.place } : choice;
 };
 
 /**
@@ -784,7 +822,7 @@ export function playFight(setup: Setup, seed: number): FightRecord {
   const begun = playBegin(added, seed, R);
   heard(begun.effects, begun.play.fight);
   // a summon plays as a monster does (kits design 1.9: its owner's phone commands it)
-  const policyOf = (me: Body): TurnPolicy => (f, m, rules) => (policies.get(me.id) ?? monsterPolicy)(f, m, plan, rules);
+  const policyOf = (me: Body): TurnPolicy => (f, m, rules) => noSecondWalk(f, (policies.get(me.id) ?? monsterPolicy)(f, m, plan, rules));
   let p: Play = begun.play;
   beginFight();
   while (!playOver(p)) {

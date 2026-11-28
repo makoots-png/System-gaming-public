@@ -541,6 +541,21 @@ describe('Bug 1: refused uses never end or spend the turn', () => {
     expect(tooLowChecked).toBeGreaterThan(0);
   });
 
+  test('after a free walk a refused act leaves turnMoved and the turn as they are', () => {
+    const costly: Ability = { ...abilityOf('strike', { id: abilityId('costly'), name: 'Costly' }, RULES), cost: { ...abilityOf('strike', { id: abilityId('costly'), name: 'Costly' }, RULES).cost, mana: 500 } };
+    const base = buildRunningFight(costly);
+    const walked = reduce(base, { type: 'move', by: heroId, to: place(3, 2) }, ctx);
+    expect(walked.effects.find(e => e.type === 'refused')).toBeUndefined();
+    const f = walked.fight;
+    if (f?.phase !== 'running') throw new Error('Expected running fight');
+    expect([f.currentId, f.now, f.turnMoved]).toEqual([heroId, base.now, 1]);
+    assertRefusedNoOp(f, costly, 'mana', 'a refused act after a free walk');
+    // a second walk is refused too, and the fight is the same fight
+    const again = reduce(f, { type: 'move', by: heroId, to: place(4, 2) }, ctx);
+    expect(again.effects).toEqual([{ type: 'refused', reason: 'alreadyMoved' }]);
+    expect(again.fight).toBe(f);
+  });
+
   test('sync refusal path carries exact reason text over wire, keeps the turn, and releases TurnHold', () => {
     const hemoPool = CLASS_SIGNATURES.Hemomancer!.actives!.find(a => a.name === 'Sanguine Pool')!;
     const f = buildRunningFight(hemoPool, { heroHp: 12 });

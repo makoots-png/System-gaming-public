@@ -1,7 +1,7 @@
 // A mythic's standing in its script as a machine, and the readers of what follows from it (src/core/combat/mythic.ts;
 // notes-11-keystones.md, design B.3 and B.4). Every expected value is read from B.3's table and from the scripts' own
 // words in registry/mythics.ts: the Angel's First Breath begins at 65% of its max HP and its Note at 30%; its Trumpet
-// Raised has a clock of 4 rounds and the rotation act, Weighed, act, Stars Fall; Zaratan's Dive is a clock phase of
+// Raised has a clock of 3 rounds and the rotation act, Weighed, act, Stars Fall; Zaratan's Dive is a clock phase of
 // 4 rounds between the Shore and the Island Wakes, which begins at 55%.
 import { fightId } from '../src/core/ids.ts';
 import { describe, expect, test } from 'bun:test';
@@ -107,10 +107,10 @@ describe('the readers', () => {
 
   test('a gate phase past its clock is enraged and a clock phase is over', () => {
     const raised = calm(ANGEL, 0, 1, 2000), at = (rounds: number): Tick => tick(2000 + rounds * ROUND);
-    expect([clockOut(raised, tick(at(4) - 1), RULES), enraged(raised, tick(at(4) - 1), RULES)]).toEqual([false, false]);
-    expect([clockOut(raised, at(4), RULES), enraged(raised, at(4), RULES)]).toEqual([true, true]);
+    expect([clockOut(raised, tick(at(3) - 1), RULES), enraged(raised, tick(at(3) - 1), RULES)]).toEqual([false, false]);
+    expect([clockOut(raised, at(3), RULES), enraged(raised, at(3), RULES)]).toEqual([true, true]);
     // Enraged, a gate phase still ends only at its gate.
-    expect(phaseOver(row(raised, 900), at(4), RULES)).toBe(false);
+    expect(phaseOver(row(raised, 900), at(3), RULES)).toBe(false);
     expect(phaseOver(row(raised, 650), tick(2000), RULES)).toBe(true);
     const dive = calm(ZARATAN, 1, 1, 2000);
     expect([phaseOver(row(dive, 550), tick(at(4) - 1), RULES), phaseOver(row(dive, 550), at(4), RULES)]).toEqual([false, true]);
@@ -125,11 +125,11 @@ describe('the readers', () => {
     // Decision 40, read from the rule: a cancel winds it back `answerTime.cancel` rounds, a weaken `answerTime.weaken`.
     const T = RULES.fight.mythic.answerTime, raised = calm(ANGEL, 0, 1, 2000), late = tick(2000 + 9 * ROUND);
     expect([answerBack(raised, 'cancel', late, RULES), answerBack(raised, 'weaken', late, RULES)]).toEqual([tick(T.cancel * ROUND), tick(T.weaken * ROUND)]);
-    // Half a round into the phase, the clock is wound back to the phase's start and no further: it never holds more than its 4 rounds.
+    // Half a round into the phase, the clock is wound back to the phase's start and no further: it never holds more than its 3 rounds.
     const early = tick(2000 + ROUND / 2);
     expect(answerBack(raised, 'cancel', early, RULES)).toBe(tick(Math.min(T.cancel * ROUND, ROUND / 2)));
     // An enraged phase answered is no longer past its clock once its clock is wound back past now.
-    const enragedAt = tick(2000 + 4 * ROUND), back = answerBack(raised, 'cancel', enragedAt, RULES);
+    const enragedAt = tick(2000 + 3 * ROUND), back = answerBack(raised, 'cancel', enragedAt, RULES);
     expect([enraged(raised, enragedAt, RULES), enraged({ ...raised, since: tick(raised.since + back) }, enragedAt, RULES)]).toEqual([true, T.cancel === 0]);
     // Zaratan's Dive is a clock to survive: an answer there buys no time.
     expect(answerBack(calm(ZARATAN, 1, 1, 2000), 'cancel', late, RULES)).toBe(tick(0));

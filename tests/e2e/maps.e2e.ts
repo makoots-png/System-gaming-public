@@ -145,7 +145,7 @@ test('a hunter cannot walk through a wall: the way to the tile beyond goes round
   await tapTile(player, 9, 5);
   const confirm = map(player).locator('[data-confirm]');
   // round the wall: a diagonal step up and one down, the second diagonal costing 2 by the 5-10-5 count (design 5.1)
-  await expect(confirm.locator('[data-words]')).toHaveText('3 tiles: half of your turn');
+  await expect(confirm.locator('[data-words]')).toHaveText('Move 3 tiles. You can still act.');
   await confirm.locator('[data-go]', { hasText: 'Move' }).tap();
   for (const p of [gm, player]) await expect.poll(() => placeOf(p, kai)).toEqual([9, 5]);
   expect(await gm.evaluate(() => hunterApp.store.get().fight.log.some((l: { text: string }) => l.text.includes('moves 3 tiles')))).toBe(true);

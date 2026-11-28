@@ -450,11 +450,17 @@ const SPEC = {
     // Time (design 1.2)
     round: whole(1000, 100, 10_000, 'combat ticks per round. Must be at least 100 to avoid speed rounding errors'), // ticks in a round, the time a speed-100 combatant needs for one standard action; 1000 keeps rounding under 0.1%
     cost: { quick: of(70, COST), standard: of(100, COST), heavy: of(150, COST) }, // hundredths of a standard action: two quick actions cost more than one standard, a heavy one half a turn more
-    moveCost: real(100 / 6, 1, 100, 'movement time per tile in hundredths of a standard action, from 1 to 100'), // one tile walked: six tiles cost a standard action, so everyone walks `move` tiles a round
-    // A dash (design 4.6) runs the whole `move` in one straight line, twice a stride, for `dashTime` hundredths of a
-    // standard action (the lead's standard action) and twice a strike's fatigue: a charge is how a heavy fighter closes
-    // on an archer, and it costs breath. A walk already covers 6 tiles in a standard action's time at any speed, so at
-    // 100 a dash is quicker than walking only for a body over speed 100 (sim-log.md, round three).
+    moveCost: real(100 / 6, 1, 100, 'time End turn costs for each tile walked this turn, in hundredths of a standard action, from 1 to 100'), // what ending a turn after a walk and no action costs, a tile at a time: six tiles cost a standard action. A walk followed by an action costs no time of its own
+    // A turn's free walk keeps the turn (`Running.turnMoved`). This share of the walk's `walkCost` is added to the time of the
+    // action that ends the turn (`actionTime` in combat/resolve.ts), so walking before an action delays the next turn a
+    // little. At 0 walking is free. The cap is 0.5: a stride of 3 tiles walks half a standard action, so a full stride
+    // then costs at most a quarter of a turn, and above that moving eats the turn again. A dash and End turn are not
+    // charged (End turn already costs the walk).
+    walkCharge: real(0.5, 0, 0.5, "share of the walk's time added to the action after it, from 0 to 0.5"),
+    // A dash (design 4.6) is a turn's action: a straight run of up to the whole `move`, less the tiles already walked this
+    // turn, for `dashTime` hundredths of a standard action and twice a strike's fatigue. A charge is how a heavy fighter
+    // closes on an archer, and it costs breath. A walk is free and a dash ends the turn, so a dash beats walking and then
+    // acting only when a stride is not enough to arrive.
     dashTime: of(100, COST), dashFatigue: of(16, USE_FATIGUE),
     // A consumable used in a fight (registry/abilities.ts `itemAbility`) takes `consumableTime` hundredths of a standard
     // action, whatever its kind: the owner (Nov 22), "not a full turn, but should cost something". At half a standard
@@ -492,7 +498,7 @@ const SPEC = {
     bulkExp: real(0.15, 0.05, 5, 'curve exponent for heavy gear bulk above base carry. 1 is linear, and lower values apply more slow to partial heavy armor'),
     speedBase: whole(100, 10, 1000, 'base combat speed before Agility and gear weight. 100 equals one standard action per round'), speedCap: of(90, STAT_CAP), // Agility alone takes a body to at most 190 before load
     moveBase: whole(6, 1, 40, 'base movement tiles per round at speed 100, from 1 to 40'), // tiles a round at speed 100: 30 feet, the pace the old text assumes
-    strideShare: real(0.5, 0.1, 1, 'share of full movement allowed in one move command, from 0.1 to 1'), // one move command walks at most half of `move`, so a turn is never one long walk
+    strideShare: real(0.5, 0.1, 1, 'share of full movement allowed in the one free walk of a turn, from 0.1 to 1'), // a turn's free walk covers at most half of `move`, so only a dash, which is the turn's action, crosses the whole of it
     armorVitCap: of(30, STAT_CAP), // gear carries most armor, so the tank pays weight for it; Vitality gives a little to every body
     resistDisCap: of(40, STAT_CAP), // the arcane twin of armor, from the will stat, so the tank in plate is open to magic
     // Penetration in whole percent of the armor or resist a hit meets (rule 12, balance plan section 9). Control's curve
@@ -663,7 +669,7 @@ const SPEC = {
     shieldLife: whole(2, 0, 20, 'default duration of a shield in rounds, from 0 to 20'), // rounds: a shield buys a turn, not a fight
     // Space (design 5.1 to 5.3)
     tileFeet: whole(5, 1, 100, 'feet represented by one map tile. Must be at least 1'), // 21 monster abilities already give distances in feet, and a portrait phone fits about 20 by 14 tiles
-    lineGap: whole(8, 1, 36, 'starting tile gap between the party and monster lines, from 1 to 36'), // tiles between the two default lines: two or three turns of walking for a slow build, one for a fast one
+    lineGap: whole(8, 1, 36, 'starting tile gap between the party and monster lines, from 1 to 36'), // tiles between the two default lines: a slow melee build walks for two or three turns and attacks on the turn it arrives, a fast one arrives sooner
     lineBack: whole(2, 0, 10, 'rows behind the party front line for back-row positioning, from 0 to 10'), // rows behind the party's front line, so a reserve stands behind it; the foes' front at 10 leaves them 3 rows on a grid 14 high
     // a fight with no map: 100 by 70 feet, a room or a clearing
     grid: {
@@ -910,13 +916,17 @@ const SPEC = {
       // Centered at 1.0 at default level 5 so balanced packs and mythic odds (5 to 10%) stay untouched by default.
       pack: each([0.72, 0.79, 0.86, 0.93, 1.00, 1.15, 1.32, 1.52, 1.75, 2.05], DIFFICULTY_FACTOR),
       // Per-rank multiplier on `boss[level - 1]` so geared parties at all six ranks align on the 95/75% anchors.
+      // Move + Action (a free walk, then one action) let a boss walk and strike in one turn, and the three-hunter win at
+      // difficulty 5 fell by 3 to 8 points (party-scale sim, 300 runs, se 2.6): E 0.84 to 0.79, C 1.00 to 0.955, A 1.025 to
+      // 0.99, S 1.02 to 1.01. D1 stays under 0.82 (E 0.810, C 0.813); the C steps also bring "difficulty 7 and 8 at C"
+      // back in band (0.380 to 0.465, 0.240 to 0.347). Rank B (1.00) and D (0.91) read the same in the sim and stay.
       rankScale: {
-        E: of(0.84, DIFFICULTY_FACTOR),
+        E: of(0.79, DIFFICULTY_FACTOR),
         D: of(0.91, DIFFICULTY_FACTOR),
-        C: of(1.00, DIFFICULTY_FACTOR),
+        C: of(0.955, DIFFICULTY_FACTOR),
         B: of(1.00, DIFFICULTY_FACTOR),
-        A: of(1.025, DIFFICULTY_FACTOR),
-        S: of(1.02, DIFFICULTY_FACTOR),
+        A: of(0.99, DIFFICULTY_FACTOR),
+        S: of(1.01, DIFFICULTY_FACTOR),
       },
       // Per-rank upper slope exponent (0.1 to 1) applied above default level 5 (`k5 * (boss[level-1] / boss[4])^rankSpread`).
       // Die variance shrinks with rank (k10/k5 compresses from 1.75x at E to 1.23x at S); keeping spread <= 1 guarantees
@@ -942,9 +952,12 @@ const SPEC = {
     // foe NPCs). Index `n - 1` covers headcounts 1 to 6 with linear interpolation between whole heads and linear
     // growth (`hpStep` / `dealtStep`) past 6. Headcount 3 is pinned to exact 1 / 1 so the 3-hunter difficulty anchor
     // (~75% at level 5) holds unchanged. Bosses read `hp`/`dealt`; non-bosses and foe NPCs read `packHp`/`packDealt`.
+    // Move + Action: the boss entries for 1, 2 and 6 people moved so the party-scale sim holds its order again once the
+    // ranks' 3-hunter anchor moved (above): `hp[1]` 0.745 to 0.77, `dealt[0]` 0.2905 to 0.2875, `dealt[1]` 0.536 to
+    // 0.531 and `hp[5]` 2.94 to 2.9 (a duo no more than 4 points over three people at E, six no less than five at A).
     partyScale: {
-      hp: each([0.335, 0.745, 1, 1.54, 2.2, 2.94], PARTY_SCALE_FACTOR),
-      dealt: each([0.2905, 0.536, 1, 1.01, 1.08, 1.11], PARTY_SCALE_FACTOR),
+      hp: each([0.335, 0.77, 1, 1.54, 2.2, 2.9], PARTY_SCALE_FACTOR),
+      dealt: each([0.2875, 0.531, 1, 1.01, 1.08, 1.11], PARTY_SCALE_FACTOR),
       hpStep: real(0.75, 0, 5, 'extra boss max HP multiplier added per party member past 6, from 0 to 5'),
       dealtStep: real(0.05, 0, 1, 'extra boss outgoing damage multiplier added per party member past 6, from 0 to 1'),
       packHp: each([0.65, 0.82, 1, 1.28, 1.56, 1.85], PARTY_SCALE_FACTOR),
@@ -960,7 +973,9 @@ const SPEC = {
     },
     // NPC builder (t190u): Support ally preset on top of `normal` (~0.65x HP and damage of a same-rank hunter),
     // custom ability cap, default skill step (3 Steady), and the 5-step skill curve (`skip` chance to skip heals or
-    // omen answers, `temp` softmax temperature over legal damaging actions).
+    // omen answers, `temp` softmax temperature over legal damaging actions). Move + Action (a free walk, then one action):
+    // the 3v3 mirror's win(4) against Steady trailed win(5) by 5.1 points before it and 6.9 after (2000 runs, se 1), and
+    // its 400-run row read 8.2 against a limit of 8. Sharp's `temp` went from 0.08 to 0.06: 3.1 at 2000 runs, 2.2 at 400.
     npc: {
       defaultSkill: whole(3, 1, 5, 'default NPC skill step, from 1 (Sloppy) to 5 (Optimal)'),
       abilities: whole(4, 0, 11, 'maximum custom abilities on one NPC template, from 0 to 11'),
@@ -973,7 +988,7 @@ const SPEC = {
         1: { skip: of(0.65, SHARE), temp: of(0.85, NPC_TEMP) },
         2: { skip: of(0.42, SHARE), temp: of(0.45, NPC_TEMP) },
         3: { skip: of(0.2, SHARE), temp: of(0.22, NPC_TEMP) },
-        4: { skip: of(0, SHARE), temp: of(0.08, NPC_TEMP) },
+        4: { skip: of(0, SHARE), temp: of(0.06, NPC_TEMP) },
         5: { skip: of(0, SHARE), temp: of(0, NPC_TEMP) },
       },
     },

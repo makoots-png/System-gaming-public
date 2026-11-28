@@ -61,7 +61,7 @@ describe('NPC rules and ids', () => {
       1: { skip: 0.65, temp: 0.85 },
       2: { skip: 0.42, temp: 0.45 },
       3: { skip: 0.2, temp: 0.22 },
-      4: { skip: 0, temp: 0.08 },
+      4: { skip: 0, temp: 0.06 },
       5: { skip: 0, temp: 0 },
     });
     expect(NPC_SKILLS.map(s => NPC_SKILL_INFO[s].name)).toEqual(['Sloppy', 'Careless', 'Steady', 'Sharp', 'Optimal']);

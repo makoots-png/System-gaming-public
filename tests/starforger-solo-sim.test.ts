@@ -14,6 +14,7 @@ import { wornAbilityId } from '../src/core/registry/abilities.ts';
 import { reduce } from '../src/core/combat/fight.ts';
 import type { Running } from '../src/core/combat/fight.ts';
 import { CAP_ROUNDS, playBegin, playOver, playStep } from '../src/core/combat/play.ts';
+import { noSecondWalk } from '../src/core/combat/policy.ts';
 import type { Body } from '../src/core/combat/effect-ops.ts';
 import { pricedZones } from '../src/core/combat/zones.ts';
 import { answering, runSoloMythic, scripted } from './models/fight-sim.ts';
@@ -28,12 +29,12 @@ const SOLO_BUDGET = workBudget(250);
 const TALLY_SEEDS = 15;
 const STAR_PRICE = { name: 'Star', take: 'all' } as const;
 
-/** Exact recorded solo win baselines for Starforger. */
+/** Exact recorded solo win baselines for Starforger after Move + Action rebalance. */
 const STARFORGER_BASELINES: Readonly<Record<MythicScriptId, number>> = {
-  plain: 173,
-  'angel-of-the-last-trumpet': 188,
-  'zaratan-the-island-that-wakes': 173,
-  'the-fourth-rider': 174,
+  plain: 176,
+  'angel-of-the-last-trumpet': 191,
+  'zaratan-the-island-that-wakes': 151,
+  'the-fourth-rider': 170,
 };
 
 function tallySupernovaHook1(baseHero: SimRow, mythicId: MythicScriptId): readonly TallyCheck[] {
@@ -45,7 +46,7 @@ function tallySupernovaHook1(baseHero: SimRow, mythicId: MythicScriptId): readon
     [boss.row.id as string, boss.policy],
   ]);
   const policyOf = (me: Body) => (f: Running, row: Body, R: typeof SOLO_MYTHIC_RULES) =>
-    policies.get(row.id)!(f, row, { channel: 'none' }, R);
+    noSecondWalk(f, policies.get(row.id)!(f, row, { channel: 'none' }, R));
 
   let used = 0;
   let landed = 0;

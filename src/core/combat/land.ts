@@ -206,9 +206,13 @@ function putFor(t: Body, op: Pick<Extract<Op, { op: 'applyStatus' }>, 'key' | 'd
   return { target: b, put: true, threat, breaks, fired: c.fired };
 }
 
-/** A hasten (kits design 8.6.2): `t`'s next turn earlier by `share` of `user`'s standard action, once between its turns, never on oneself. */
+/**
+ * A hasten (kits design 8.6.2): `t`'s next turn earlier by `share` of `user`'s standard action, once between its turns, never on oneself.
+ * A row whose turn is now (`at <= now`: the current row between its free walk and its action) has no turn to bring
+ * earlier, so it is returned as it is, and the hasten is not spent.
+ */
 export function hasteOn(user: Body, t: Body, share: number, now: Tick, R: OpRules): Body {
-  if (t.id === user.id || !hasteStep(t.hastened ? 'hastened' : 'waiting', { type: 'hastened' }).moves) return t;
+  if (t.id === user.id || t.at <= now || !hasteStep(t.hastened ? 'hastened' : 'waiting', { type: 'hastened' }).moves) return t;
   return { ...hastened(t, now, share * interval(user.speed, paceCost('standard', R.fight), R.fight)), hastened: true };
 }
 

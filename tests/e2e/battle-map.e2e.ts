@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, fightRow, answerWindow, chooseList, startGoblinDenFight } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, fightRow, answerWindow, chooseList, startGoblinDenFight, PHONE } from './helpers.ts';
 
 const HUNTER = 'Kai Map', MONSTER = 'Cave Rat', BRAKK = 'Brakk Ironhide';
 /** Every die rolls its lowest face: a reaction d20 of 1 is caught and a crit, so a use lands. */
@@ -185,10 +185,43 @@ test('a player taps a tile inside their movement area and confirms, and their to
   await expect(map(player).locator('[data-shade="stride"]').first()).toBeAttached();
   await tapTile(player, 4, 2);
   const confirm = map(player).locator('[data-confirm]');
-  await expect(confirm.locator('[data-words]')).toHaveText('2 tiles: a third of your turn');
+  await expect(confirm.locator('[data-words]')).toHaveText('Move 2 tiles. You can still act.');
   await confirm.locator('[data-go]', { hasText: 'Move' }).tap();
   await expect.poll(() => fightRow(gm, HUNTER).then(r => [r.place.x, r.place.y])).toEqual([4, 2]);
   for (const p of [gm, player]) await expect.poll(() => placeOf(p, kai)).toEqual([4, 2]);
+});
+
+test('a player 4 tiles from a rat walks 3 closer and keeps the turn, then strikes: the rat is hit and the turn passes on both phones', async ({ device }) => {
+  const { gm, player } = await room(label => device(label, { viewport: PHONE }));
+  const { kai, rats } = await fight(gm, player, [{ x: 2, y: 6 }]);
+  await lowestDice(gm); await lowestDice(player);
+  const hp = (await fightRow(gm, MONSTER)).hp;
+  await expect(map(player).locator('[data-shade="stride"]').first()).toBeAttached();
+
+  await test.step('the player walks 3 tiles toward the rat: the token moves on both phones and the turn is still theirs', async () => {
+    await tapTile(player, 2, 5);
+    const confirm = map(player).locator('[data-confirm]');
+    await expect(confirm.locator('[data-words]')).toHaveText('Move 3 tiles. You can still act.');
+    await confirm.locator('[data-go]', { hasText: 'Move' }).tap();
+    for (const p of [gm, player]) await expect.poll(() => placeOf(p, kai)).toEqual([2, 5]);
+    await expect(combat(player).locator('.tb-mine')).toContainText('YOUR TURN');
+    await expect(combat(player).locator('.tb-mine')).toContainText('You moved. You can still act.');
+    await expect(token(player, kai)).toHaveClass(/\bnow\b/);
+    await expect(token(gm, kai)).toHaveClass(/\bnow\b/);
+    await expect(map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' })).toBeEnabled();
+  });
+
+  await test.step('the player strikes the rat from there: it loses HP and the turn passes on both phones', async () => {
+    await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+    await tapTile(player, 2, 6);
+    await expect(map(player).locator('[data-words]')).toHaveText(`Hits ${MONSTER}.`);
+    await map(player).locator('[data-go]').tap();
+    await expect.poll(() => fightRow(gm, MONSTER).then(r => r.hp)).toBeLessThan(hp);
+    await expect(combat(player).locator('.tb-mine')).toHaveCount(0);
+    for (const p of [gm, player]) await expect(token(p, rats[0]!)).toHaveClass(/\bnow\b/);
+    await expect(token(gm, kai)).not.toHaveClass(/\bnow\b/);
+    await player.screenshot({ path: '/workspace/sg-tools/design/move-turn/phase2/move-and-hit.png' });
+  });
 });
 
 test('a tile outside the player\'s movement area cannot be chosen', async ({ device }) => {
@@ -686,7 +719,7 @@ test('a double tap frames the map and chooses no tile', async ({ device }) => {
   await expect(map(player).locator('[data-confirm]')).toBeHidden();
   await expect(map(player).locator('[data-shade="path"], [data-path]')).toHaveCount(0);
   await tapTile(player, 4, 2);
-  await expect(map(player).locator('[data-confirm] [data-words]')).toHaveText('2 tiles: a third of your turn');
+  await expect(map(player).locator('[data-confirm] [data-words]')).toHaveText('Move 2 tiles. You can still act.');
 });
 
 /**

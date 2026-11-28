@@ -13,8 +13,8 @@ import type { KindRules } from '../registry/ability-kinds.ts';
 import type { Rules } from '../rules.ts';
 import { dist, dodge, dodgeOptions, inShape, sees, shovePath, terrain, TERRAIN, tiles, tilesOf } from './space.ts';
 import type { Dodge, DodgeTile, Grid, Place, Side, Tiles } from './space.ts';
-import { acted, delayed, extraNow, extraStep, interval, notBefore, refunded, tick } from './timeline.ts';
-import type { Tick } from './timeline.ts';
+import { acted, cost, delayed, extraNow, extraStep, interval, notBefore, refunded, tick, walkCost } from './timeline.ts';
+import type { Cost, Tick } from './timeline.ts';
 import { isDamage } from './damage-type.ts';
 import type { Ability, AbilityEffectType, Avoid, CombatantId, DamageType, Outcome } from './ability-types.ts';
 import type { LifeState } from '../hunter/vitals.ts';
@@ -379,9 +379,18 @@ export function leftZone(a: Ability, user: Body, at: Place, grid: Grid, now: Tic
   };
 }
 
-// Rule 19: the user's next turn, then any delay on it, then any extra-turn refund; the ability's cooldown.
-function userTime(a: Ability, user: Body, now: Tick, refundRoll: number | undefined, R: ResolveRules): Body {
-  let u = acted(user, now, a.cost.time, R.fight);
+/**
+ * The time the action that ends a turn takes, in hundredths of a standard action (a `Cost`, as `walkCost` and
+ * `Ability.cost.time` are): the ability's own time, plus `RULES.fight.walkCharge` of the `walkCost` of `walked`, the tiles
+ * its user walked free this turn (`Running.turnMoved`). Nothing walked, or a charge of 0, is the ability's own time.
+ */
+export const actionTime = (a: Pick<Ability, 'cost'>, walked: Tiles, R: Pick<ResolveRules, 'fight'>): Cost =>
+  walked > 0 && R.fight.walkCharge > 0 ? cost(a.cost.time + R.fight.walkCharge * walkCost(walked, R.fight)) : a.cost.time;
+
+// Rule 19: the user's next turn (the action's time after the turn's walk, `actionTime`), then any delay on it, then any
+// extra-turn refund (of the ability's own time, never the walk's charge); the ability's cooldown, from `now`.
+function userTime(a: Ability, user: Body, now: Tick, refundRoll: number | undefined, walked: Tiles, R: ResolveRules): Body {
+  let u = acted(user, now, actionTime(a, walked, R), R.fight);
   const ops = opsOf(user);
   const delay = ops.reduce((n, { op, tier }) => op.op === 'delay' ? n + atTier(op.ticks, tier) : n, 0);
   if (delay) u = delayed(u, tick(delay));
@@ -604,22 +613,23 @@ export function usable(a: Ability, user: Body, bodies: readonly Body[], aim: Aim
  * fight, the user among them, and `fog` its fog; the result holds them all, changed where the use changed them. Rule 1
  * (whose turn it is) and rule 20 (the log) are the reducer's.
  */
-export function resolve(a: Ability, user: Body, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog?: Fog | null): Resolved;
-export function resolve(a: Ability, user: Body, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog: Fog | null, picks: DodgePick): ResolvedOrAsk;
-export function resolve(a: Ability, user: Body, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog: Fog | null = null, picks?: DodgePick): ResolvedOrAsk {
+export function resolve(a: Ability, user: Body, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog?: Fog | null, picks?: undefined, walked?: Tiles): Resolved;
+export function resolve(a: Ability, user: Body, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog: Fog | null, picks: DodgePick, walked?: Tiles): ResolvedOrAsk;
+export function resolve(a: Ability, user: Body, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog: Fog | null = null, picks?: DodgePick, walked: Tiles = tiles(0)): ResolvedOrAsk {
   const r = ready(a, user, bodies, aim, grid, now, R, fog);
   if (typeof r === 'string') return { ok: false, reason: r };
-  return picks ? landUse(a, user, r, bodies, aim, grid, rolls, now, R, fog, picks) : landUse(a, user, r, bodies, aim, grid, rolls, now, R, fog);
+  return picks ? landUse(a, user, r, bodies, aim, grid, rolls, now, R, fog, picks, walked) : landUse(a, user, r, bodies, aim, grid, rolls, now, R, fog, undefined, walked);
 }
 /**
  * Rules 5b to 19: a use that `ready` let through lands. A channel's release lands this way with what its begin paid, so
  * nothing is asked or paid twice; it can still be refused for a missing roll, a blink with nowhere to stand, or no body
  * in its shape for an ally ability or an aimed body. With `picks` given, a hunter with two or more dodge tiles pauses
- * before damage or statuses land (`DodgeAsked`).
+ * before damage or statuses land (`DodgeAsked`). `walked` is the tiles the user walked free this turn, when this use is its
+ * turn's action (`actionTime` charges them); 0 for any use out of its turn.
  */
-export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog?: Fog | null): Resolved;
-export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog: Fog | null, picks: DodgePick): ResolvedOrAsk;
-export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog: Fog | null = null, picks?: DodgePick): ResolvedOrAsk {
+export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog?: Fog | null, picks?: undefined, walked?: Tiles): Resolved;
+export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog: Fog | null, picks: DodgePick, walked?: Tiles): ResolvedOrAsk;
+export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body[], aim: Aim, grid: Grid, rolls: Rolls, now: Tick, R: ResolveRules, fog: Fog | null = null, picks?: DodgePick, walked: Tiles = tiles(0)): ResolvedOrAsk {
   const { at } = ok, hiding = hides(a);
   const f = field(a, user, ok.paid, bodies, aim, at, grid, now, R);
   if (typeof f === 'string') return { ok: false, reason: f };
@@ -721,7 +731,7 @@ export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body
   if (rollsReaction(a)) spendEdges(a, rows.get(user.id)!, [...hit, ...ring].map(b => rows.get(b.id)!), rows, now, R);
   const shoved = [...swapped(a, user.id, outcomes, rows, grid, R), ...pushed(a, user.id, at, outcomes, rows, grid, R)];
   const stole = drained(rows.get(user.id)!, lost, now, R);
-  rows.set(user.id, userTime(a, stole.user, now, rolls.refund, R));
+  rows.set(user.id, userTime(a, stole.user, now, rolls.refund, walked, R));
   return { ok: true, outcomes, bodies: bodies.map(b => rows.get(b.id)!), bursts, shoved, reacted: f.reacted, drained: stole.healed, stored: stole.stored };
 }
 

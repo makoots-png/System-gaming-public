@@ -17,6 +17,7 @@ import { reduce } from '../src/core/combat/fight.ts';
 import type { LogLine, Running } from '../src/core/combat/fight-types.ts';
 import { CAP_ROUNDS, playBegin, playOver, playStep } from '../src/core/combat/play.ts';
 import type { Play } from '../src/core/combat/play.ts';
+import { noSecondWalk } from '../src/core/combat/policy.ts';
 import type { Policy as TurnPolicy } from '../src/core/combat/policy.ts';
 import { answering, runSoloMythic, scripted } from './models/fight-sim.ts';
 import type { SimRow } from './models/fight-sim.ts';
@@ -30,12 +31,12 @@ const SOLO_BUDGET = workBudget(300);
 const TALLY_SEEDS = 50;
 const ANGEL_NON_STEPPING_FLOOR = 2;
 
-/** Exact recorded solo win baselines for Nullweaver. */
+/** Exact recorded solo win baselines for Nullweaver after Move + Action rebalance. */
 const NULLWEAVER_BASELINES: Readonly<Record<MythicScriptId, number>> = {
-  plain: 180,
-  'angel-of-the-last-trumpet': 177,
-  'zaratan-the-island-that-wakes': 175,
-  'the-fourth-rider': 189,
+  plain: 174,
+  'angel-of-the-last-trumpet': 173,
+  'zaratan-the-island-that-wakes': 173,
+  'the-fourth-rider': 191,
 };
 
 /** Per-boss Erase Field zone-erasure floors on full-answering gating runs (0 declared on plain and gated Angel). */
@@ -58,7 +59,7 @@ function tallyFightErasures(player: SimRow, boss: SimRow, R: Rules, seeds: numbe
     [player.row.id, player.policy],
     [boss.row.id, boss.policy],
   ]);
-  const policyOf = (me: Body): TurnPolicy => (f, m, rules) => policies.get(me.id)!(f, m, plan, rules);
+  const policyOf = (me: Body): TurnPolicy => (f, m, rules) => noSecondWalk(f, policies.get(me.id)!(f, m, plan, rules));
 
   let casts = 0;
   let erased = 0;

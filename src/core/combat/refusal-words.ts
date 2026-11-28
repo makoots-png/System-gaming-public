@@ -13,7 +13,7 @@ export const REFUSAL_WORDS: { readonly [R in Refusal]: string } = {
   tooLow: 'Their rank is too high for that consumable. Use one of their rank or higher.',
   noTarget: 'Nobody there.', needsRoll: 'The dice did not match.', notNow: 'Not now.', notYourTurn: 'It is not their turn.', down: 'They are out of the fight.',
   needBothSides: 'Each side needs someone still fighting.', tooMany: 'Too many in the fight.', duplicate: 'Already in the fight.', noPlace: 'No free place on the map.',
-  rooted: 'Rooted. Cannot move.', blocked: 'The way is blocked.', tooFar: 'Too far for one move.', noMove: 'Already there.', taken: 'That place is taken.',
+  alreadyMoved: 'Already moved this turn.', rooted: 'Rooted. Cannot move.', blocked: 'The way is blocked.', tooFar: 'Too far for one move.', noMove: 'Already there.', taken: 'That place is taken.',
   noChange: 'Nothing to change.', unknownAbility: 'They do not have that ability.', cutOff: 'Someone would be off the map.', noAttempts: 'No attempts left on this corpse.',
   gated: 'That cannot be used now.', noUses: 'No uses left.', hp: 'Not enough HP to pay for it.', stacks: 'Not enough stacks.',
   extra: 'Only one extra action a round.', zone: 'They have no field with that name.', seen: 'A foe sees them. They cannot hide.',
@@ -39,7 +39,7 @@ export const REFUSAL_WORDS: { readonly [R in Refusal]: string } = {
 export const TABLE_REFUSAL_WORDS: { readonly [R in TableRefusal]: string } = {
   range: 'Out of reach. Step closer first.', notYourTurn: 'It is not your turn.', cooldown: 'Not ready yet.', mana: 'Not enough mana.',
   taunted: 'You are taunted. Aim at your taunter.', noTarget: 'Nobody is there.', unknownAbility: 'You did not have that when the fight began.',
-  down: 'You are out of the fight.', rooted: 'You are rooted and cannot move.', blocked: 'The way is blocked.', tooFar: 'Too far for one move.',
+  down: 'You are out of the fight.', alreadyMoved: 'You already moved this turn.', rooted: 'You are rooted and cannot move.', blocked: 'The way is blocked.', tooFar: 'Too far for one move.',
   noMove: 'You are already there.', offGrid: 'That is off the map.', taken: 'That place is taken.',
   gated: 'That cannot be used now.', noUses: 'No uses left.', hp: 'Not enough HP to pay for it.', stacks: 'Not enough stacks.',
   zone: 'You have no field to end.', extra: 'Only one extra action a round.', seen: 'A foe sees you. You cannot hide.',

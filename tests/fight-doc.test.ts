@@ -387,6 +387,26 @@ describe('the kits on the table (kits design 1.11)', () => {
   test('a player\'s tap the kits refuse is news the table can name: a gate, uses spent, an HP price, too few stacks, no zone', () => {
     for (const r of ['gated', 'noUses', 'hp', 'stacks', 'zone'] as const) expect(TABLE_REFUSALS).toContain(r);
   });
+
+  test('a second walk in one turn is news the table can name: alreadyMoved is a table refusal', () => {
+    expect(TABLE_REFUSALS).toContain('alreadyMoved');
+  });
+
+  test('the doc carries turnMoved only after a move: absent before, the steps after a walk, absent again after the action', () => {
+    const walk: Command = { type: 'move', by: id('A'), to: place(0, 5) };
+    const asked = (...more: Command[]) => live(fightDoc(play(add(row('A', 'party'), row('M', 'foe')), start(['A', 20], ['M', 10]), ...more), RULES, docCtx()));
+    expect('turnMoved' in asked()).toBe(false);
+    expect('turnMoved' in (fightWire(asked()) as object)).toBe(false);
+    const walked = asked(walk);
+    expect([walked.currentId, walked.turnMoved]).toEqual(['A', 3]);
+    const wire = fightWire(walked) as { turnMoved?: number };
+    expect(wire.turnMoved).toBe(3);
+    expect(live(DOCS.fight(JSON.parse(JSON.stringify(wire))) as FightDoc).turnMoved).toBe(3);
+    const g = play(add(row('A', 'party'), row('M', 'foe')), start(['A', 20], ['M', 10]), walk) as Running;
+    const hit: Command = { type: 'act', by: id('A'), ability: HIT.id, aim: id('M'), rolls: drawNeeds(needs(HIT, g.rows.find(r => r.id === 'A')!, g.rows, id('M'), g.grid, g.now, RULES), seededSource(1).random) };
+    const acted = live(fightDoc(reduce(g, hit, ctx).fight, RULES, docCtx()));
+    expect([acted.currentId, 'turnMoved' in acted, 'turnMoved' in (fightWire(acted) as object)]).toEqual(['M', false, false]);
+  });
 });
 
 describe('a hidden foe (kits design 8.7)', () => {

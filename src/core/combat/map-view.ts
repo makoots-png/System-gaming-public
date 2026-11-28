@@ -10,7 +10,7 @@ import type { Rules } from '../rules.ts';
 import { ATTACK_ID, itemOfAbility } from '../registry/abilities.ts';
 import { dist, percent, place, reachable, seenBy, straightPath, tiles, tilesOf, walkPath } from './space.ts';
 import type { Dodge, DodgeTile, Grid, Place, MoveReach, Shape, Side, Terrain, Tiles } from './space.ts';
-import { cost, roundsOf, tick, walkCost } from './timeline.ts';
+import { roundsOf, tick } from './timeline.ts';
 import type { Tick } from './timeline.ts';
 import { costOf, hpPriceTotal } from './charge.ts';
 import { inRange, whoIsIn } from './resolve.ts';
@@ -44,7 +44,8 @@ export type Ring = { readonly share: number; readonly band: Band | null };
 export type Bars = { readonly hp: readonly [number, number]; readonly mana: readonly [number, number] | null; readonly fatigue: readonly [number, number] | null };
 /**
  * A body as the map reads it, from the fight or from the room doc. `stride` is the tiles one move may walk and `dash` the
- * tiles a dash may run (the sheet's `move`, whole), both 0 when rooted and when the viewer does not know them.
+ * tiles a dash may run (the sheet's `move`, whole), both 0 when rooted and when the viewer does not know them. On the
+ * current row's turn after its free walk (`reachLeft`) `stride` is 0 and `dash` is what the walk left of `move`.
  */
 export type MapBody = Spot & {
   readonly name: string;
@@ -144,6 +145,18 @@ const viewerOf = (f: Pick<Fight, 'rows'>, as: ViewAs): Body | null => (as.kind =
 const otherSide = (s: Side): Side => (s === 'party' ? 'foe' : 'party');
 
 /**
+ * The reach a body has left this turn, the one rule both map builders use. Before its turn's free walk it has its `stride`
+ * and, as a dash, its whole `move` (whole tiles). On the current row after the walk (`turnMoved` above 0) it has no stride,
+ * and a dash reaches only `move` less the tiles walked, never below 0 (fight.ts `move`). A rooted body (`stride` 0) has
+ * neither, and a row that is not the current one keeps its full reach.
+ */
+export function reachLeft(stride: number, move: number, current: boolean, turnMoved: number): { stride: Tiles; dash: Tiles } {
+  if (stride <= 0) return { stride: tiles(0), dash: tiles(0) };
+  if (current && turnMoved > 0) return { stride: tiles(0), dash: tiles(Math.max(0, Math.floor(move) - turnMoved)) };
+  return { stride: tiles(stride), dash: tiles(Math.floor(move)) };
+}
+
+/**
  * The GM's phone: the rows of the fight that `as` shows (all under everything; under a row, those it perceives), each
  * `unseen` under everything when the other side has a body up and none of its bodies perceives it (sight.ts
  * `perceivedBy`). A party row's HP ring is exact, a foe's shows its band (as players see it). `hunterOf` finds the sheet
@@ -156,6 +169,7 @@ export function fightBodies(f: Fight, R: Rules, mine: (b: Body) => boolean, as: 
   const unseen = (b: Body): boolean => !viewer && f.rows.some(o => o.side !== b.side && isUp(o)) && !perceivedBy(otherSide(b.side), b, f);
   const moved = f.phase === 'running' && f.dodge ? f.dodge.to : null;
   const ask = f.phase === 'running' && f.dodge ? dodgeAsk(f, R) : null;
+  const walked = f.phase === 'running' ? f.turnMoved ?? 0 : 0;
   const askPlaces = ask ? new Map(ask.bodies.map(b => [b.id, b.place] as const)) : null;
   return shown.map(b => {
     const sp = spotOf(b), atPlace = askPlaces?.get(b.id) ?? (moved && Object.hasOwn(moved, b.id) ? moved[b.id]! : sp.place);
@@ -164,7 +178,7 @@ export function fightBodies(f: Fight, R: Rules, mine: (b: Body) => boolean, as: 
     const area = i && to && a && a.shape.kind === 'radius' ? (({ hit, ring }) => [...hit, ...ring])(tilesOf(a.shape, atPlace, to, f.grid)) : null;
     return {
       id: sp.id, side: sp.side, kind: sp.kind, place: atPlace, down: sp.down, name: b.name, ring: ringOf(b.side === 'party', k.hp, k.hpMax), statuses: k.statuses.length > 0, mine: mine(b),
-      stride: b.sheet.stride, dash: tiles(Math.floor(b.sheet.move)),
+      ...reachLeft(b.sheet.stride, b.sheet.move, f.phase === 'running' && f.currentId === b.id, walked),
       bars: { hp: [k.hp, k.hpMax], mana: k.manaMax > 0 ? [k.mana, k.manaMax] : null, fatigue: k.fatigueMax > 0 ? [k.fatigue, k.fatigueMax] : null },
       extras: {
         shield: k.shield !== null && k.hpMax > 0 ? Math.min(1, k.shield / k.hpMax) : null,
@@ -217,9 +231,13 @@ export function docDodge(e: Extract<FightDoc, { ended: false }>): MapDodge | nul
 /**
  * A player's phone: the room doc's rows on `grid`. A hunter's or shadow's HP is exact; a monster's is its band, and its
  * shield a full pale ring (its share of a max HP the player does not see). An intent's area is drawn only once revealed.
- * `spent`: the doc's party rows whose reaction fired since their turn began.
+ * `spent`: the doc's party rows whose reaction fired since their turn began. `currentId` and `turnMoved` are the doc's: the
+ * current row's reach after its free walk is `reachLeft`'s, the same as `fightBodies` gives it.
  */
-export function docBodies(rows: readonly FightDocRow[], mine: (r: FightDocRow) => boolean, grid: Grid, spent: readonly CombatantId[] = []): MapBody[] {
+export function docBodies(
+  rows: readonly FightDocRow[], mine: (r: FightDocRow) => boolean, grid: Grid, spent: readonly CombatantId[] = [],
+  currentId: CombatantId | null = null, turnMoved = 0,
+): MapBody[] {
   const at = (aim: CombatantId | { readonly x: number; readonly y: number }): Place | null => {
     if (typeof aim !== 'string') return place(aim.x, aim.y);
     const r = rows.find(x => x.id === aim);
@@ -244,7 +262,7 @@ export function docBodies(rows: readonly FightDocRow[], mine: (r: FightDocRow) =
     if (r.hp === undefined) {
       return { ...base, ring: { share: BAND_SHARE[r.band], band: r.band }, stride: tiles(0), dash: tiles(0), bars: null, aim: null };
     }
-    return { ...base, ring: ringOf(true, r.hp, r.hpMax), stride: tiles(r.stride), dash: tiles(r.move), bars: { hp: [r.hp, r.hpMax], mana: null, fatigue: null }, aim: null };
+    return { ...base, ring: ringOf(true, r.hp, r.hpMax), ...reachLeft(r.stride, r.move, r.id === currentId, turnMoved), bars: { hp: [r.hp, r.hpMax], mana: null, fatigue: null }, aim: null };
   });
 }
 
@@ -587,27 +605,23 @@ export function labelOf(name: string): string {
   return (first[0]! + (last.length === 1 ? last : words[1]![0]!)).toUpperCase();
 }
 
-const FRACTIONS: readonly (readonly [number, string])[] = [
-  [1 / 6, 'a sixth'], [1 / 4, 'a quarter'], [1 / 3, 'a third'], [1 / 2, 'half'], [2 / 3, 'two thirds'], [3 / 4, 'three quarters'], [5 / 6, 'five sixths'], [1, 'all'],
-];
-/** A share of a standard action as words: the nearest of the fractions a table says, "a third of your turn". */
-export function turnWords(share: number): string {
-  let best = FRACTIONS[0]!;
-  for (const f of FRACTIONS) if (Math.abs(f[0] - share) < Math.abs(best[0] - share)) best = f;
-  return `${best[1]} of your turn`;
-}
+/**
+ * The words under a chosen way. A walk is the turn's free move, so the hunter still acts. A dash is the action: it ends the
+ * turn and costs the rules' `dashFatigue`.
+ */
 const pathWords = (steps: number, dash: boolean, R: MapRules): string => dash
-  ? `Dash ${steps} tile${steps === 1 ? '' : 's'}: ${turnWords(cost(R.fight.dashTime) / R.fight.cost.standard)} and ${R.fight.dashFatigue} fatigue`
-  : `${steps} tile${steps === 1 ? '' : 's'}: ${turnWords(walkCost(tiles(steps), R.fight) / R.fight.cost.standard)}`;
+  ? `Dash ${steps} tile${steps === 1 ? '' : 's'}. Ends your turn. ${R.fight.dashFatigue} fatigue.`
+  : `Move ${steps} tile${steps === 1 ? '' : 's'}. You can still act.`;
 
 /**
  * Where the actor can go (design 4.6): the tiles a walk reaches in at most its stride around walls and the other bodies
- * on the map, and, lighter, the tiles past them a dash reaches (its whole `move` in a straight line with nothing on it).
- * The tile it stands on is in neither. A rooted body has neither.
+ * on the map, and, lighter, the tiles past them a dash reaches (its `move` in a straight line with nothing on it). After
+ * the turn's walk the stride is 0, so only the dash is drawn, for the tiles it has left. The tile it stands on is in
+ * neither. A rooted body has neither.
  */
 function area(user: MapBody, others: readonly Place[], grid: Grid): { walks: MoveReach[]; stride: Place[]; dash: Place[] } {
-  if (user.stride <= 0) return { walks: [], stride: [], dash: [] };
-  const walks = reachable(user.place, user.stride, grid, others).filter(r => r.steps > 0), stride = walks.map(r => r.place);
+  if (user.stride <= 0 && user.dash <= 0) return { walks: [], stride: [], dash: [] };
+  const walks = user.stride > 0 ? reachable(user.place, user.stride, grid, others).filter(r => r.steps > 0) : [], stride = walks.map(r => r.place);
   const walked = new Set(stride.map(p => p.y * grid.w + p.x)), dash: Place[] = [];
   for (let y = Math.max(0, user.place.y - user.dash); y <= Math.min(grid.h - 1, user.place.y + user.dash); y++) {
     for (let x = Math.max(0, user.place.x - user.dash); x <= Math.min(grid.w - 1, user.place.x + user.dash); x++) {

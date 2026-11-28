@@ -17,6 +17,7 @@ import { reduce } from '../src/core/combat/fight.ts';
 import type { LogLine, Running } from '../src/core/combat/fight-types.ts';
 import { CAP_ROUNDS, playBegin, playOver, playStep } from '../src/core/combat/play.ts';
 import type { Play } from '../src/core/combat/play.ts';
+import { noSecondWalk } from '../src/core/combat/policy.ts';
 import type { Policy as TurnPolicy } from '../src/core/combat/policy.ts';
 import { answering, runSoloMythic, scripted } from './models/fight-sim.ts';
 import type { SimRow } from './models/fight-sim.ts';
@@ -29,12 +30,12 @@ import { USURPER_HIJACK_ID, USURPER_SOLO_SPEC } from './fixtures/usurper-solo.ts
 const SOLO_BUDGET = workBudget(300);
 const TALLY_SEEDS = 50;
 
-/** Exact recorded solo win baselines for Usurper on the Wave 5 integrated tree. */
+/** Exact recorded solo win baselines for Usurper after Move + Action rebalance. */
 const USURPER_BASELINES: Readonly<Record<MythicScriptId, number>> = {
-  plain: 191,
-  'angel-of-the-last-trumpet': 191,
-  'zaratan-the-island-that-wakes': 158,
-  'the-fourth-rider': 188,
+  plain: 195,
+  'angel-of-the-last-trumpet': 190,
+  'zaratan-the-island-that-wakes': 182,
+  'the-fourth-rider': 194,
 };
 
 const TALLY_FLOORS: Readonly<Record<MythicScriptId, { readonly minDamagingShare: number; readonly minOmenShare: number }>> = {
@@ -63,7 +64,7 @@ function tallyFightUsurps(
     [player.row.id, player.policy],
     [boss.row.id, boss.policy],
   ]);
-  const policyOf = (me: Body): TurnPolicy => (f, m, rules) => policies.get(me.id)!(f, m, plan, rules);
+  const policyOf = (me: Body): TurnPolicy => (f, m, rules) => noSecondWalk(f, policies.get(me.id)!(f, m, plan, rules));
   const omenMoveNames = new Set(Object.values(MYTHICS[mythicId].moves).map(m => m.name));
   const usurpRe = new RegExp(`^R\\d+: ${player.row.name} usurps (.+) \\(.+ (\\d+)\\)\\.$`);
 

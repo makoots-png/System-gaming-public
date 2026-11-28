@@ -211,11 +211,15 @@ export const SEEDS: readonly MonsterSeed[] = [
     ['It has held the trumpet to its lips since the beginning and waits for the word.'],
     'A figure whose feet stand on the earth and whose head is above the sky, with a great horn raised. When it blows, everything is over.'],
   ['zaratan-the-island-that-wakes', 'Zaratan, the Island That Wakes', 'S', 'Aquatic', 'brute', 'mythic', { script: 'zaratan-the-island-that-wakes' },
-    [{ kind: 'strike', name: 'Jaws Like a Harbor', feet: 30, heavy: true, applies: status('restrained') }, { kind: 'shield', name: 'Shell of a Thousand Years' }],
+    // 20 ft, not 30, after Move + Action: with a free 3-tile walk before its bite, 30 ft let Zaratan root ranged hunters
+    // from 9 tiles away on turn 1. At 20 ft (4 tiles + 3 stride = 7), ranged hunters keep their positioning (mythics.ts).
+    [{ kind: 'strike', name: 'Jaws Like a Harbor', feet: 20, heavy: true, applies: status('restrained') }, { kind: 'shield', name: 'Shell of a Thousand Years' }],
     ['The fight takes place on its back, and it can dive.'],
     'A sea turtle so large that forests and ruins stand on its shell. Sailors land on it and light fires, and then it dives back into the sea.'],
   ['the-fourth-rider', 'The Fourth Rider', 'S', 'Spirit', 'skirmisher', 'mythic', { script: 'the-fourth-rider' },
-    [{ kind: 'strike', name: 'Reaping Stroke', feet: 20, heavy: true }, { kind: 'shield', name: 'Not Yet' }],
+    // 10 ft, not 20, after Move + Action: he walks and strikes on one beat, so a 20 ft reach let him strike a ranged hunter
+    // from nearly anywhere. At 10 ft Rifthunter's solo row rose from 42% to 64% alone (registry/mythics.ts, the-fourth-rider).
+    [{ kind: 'strike', name: 'Reaping Stroke', feet: 10, heavy: true }, { kind: 'shield', name: 'Not Yet' }],
     ['He comes for everyone in the end and has never been late.'],
     'A thin rider on a horse the color of a corpse. He does not hurry.'],
 ];

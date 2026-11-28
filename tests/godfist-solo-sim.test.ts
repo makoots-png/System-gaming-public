@@ -17,6 +17,7 @@ import { reduce } from '../src/core/combat/fight.ts';
 import type { Running } from '../src/core/combat/fight-types.ts';
 import { CAP_ROUNDS, playBegin, playOver, playStep } from '../src/core/combat/play.ts';
 import type { Play } from '../src/core/combat/play.ts';
+import { noSecondWalk } from '../src/core/combat/policy.ts';
 import type { Policy as TurnPolicy } from '../src/core/combat/policy.ts';
 import { dist } from '../src/core/combat/space.ts';
 import { answering, runSoloMythic, scripted } from './models/fight-sim.ts';
@@ -34,12 +35,12 @@ import {
 const SOLO_BUDGET = workBudget(260);
 const TALLY_SEEDS = 30;
 
-/** Exact recorded solo win baselines for Godfist. */
+/** Exact recorded solo win baselines for Godfist after Move + Action rebalance. */
 const GODFIST_BASELINES: Readonly<Record<MythicScriptId, number>> = {
-  plain: 169,
-  'angel-of-the-last-trumpet': 189,
-  'zaratan-the-island-that-wakes': 164,
-  'the-fourth-rider': 157,
+  plain: 172,
+  'angel-of-the-last-trumpet': 191,
+  'zaratan-the-island-that-wakes': 158,
+  'the-fourth-rider': 171,
 };
 
 type GodfistTally = {
@@ -64,7 +65,7 @@ function tallyGodfistLoop(player: SimRow, boss: SimRow, R: Rules, seeds: number)
     [player.row.id, player.policy],
     [boss.row.id, boss.policy],
   ]);
-  const policyOf = (me: Body): TurnPolicy => (f, m, rules) => policies.get(me.id)!(f, m, plan, rules);
+  const policyOf = (me: Body): TurnPolicy => (f, m, rules) => noSecondWalk(f, policies.get(me.id)!(f, m, plan, rules));
 
   let suplexCaught = 0;
   let suplexMoved2 = 0;

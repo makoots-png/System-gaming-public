@@ -62,12 +62,14 @@ export type DodgeWait = { readonly n: number; readonly use: HeldUse; readonly to
  * Under way: `now` is the time of the current turn, `currentId` whose it is. `pending` are the per-round ops due at a
  * turn start whose dice the edge has been asked to roll (a `rollSettle` effect) and that a `settle` command pays.
  * `dodge`, when present, holds a use waiting for a caught hunter to pick its dodge tile; `dodges` counts prompts opened
- * so every prompt gets a fresh monotonic `n`. `sizedFor`, when present, is the weighted party headcount locked at
- * `start` for a gate fight; mid-fight joins never change it.
+ * so every prompt gets a fresh monotonic `n`. `turnMoved`, when present, is the tiles the current row has walked this
+ * turn (absent means 0): a walk keeps the turn, so this is the one record that it spent its move. It is cleared where a
+ * turn starts (`startTurn`) and read by `move`, `endTurn`, and a dash's reach. `sizedFor`, when present, is the weighted
+ * party headcount locked at `start` for a gate fight; mid-fight joins never change it.
  */
 export type Running = Shared & {
   readonly phase: 'running'; readonly now: Tick; readonly currentId: CombatantId; readonly pending: readonly DueTurn[]; readonly fudge: Fudge;
-  readonly dodge?: DodgeWait; readonly dodges?: number; readonly sizedFor?: number;
+  readonly dodge?: DodgeWait; readonly dodges?: number; readonly turnMoved?: number; readonly sizedFor?: number;
 };
 /**
  * Over: a side had nobody up, or the GM ended it. The rows and the log stay for the summary screen until `clear`. It
@@ -271,6 +273,8 @@ export type Refusal = UseRefusal
   | 'tooFar' | 'noMove' | 'offGrid' | 'taken' | 'noChannel' | 'notMonster' | 'nothingDue' | 'noChange' | 'noIntent' | 'cutOff'
   /** A zone price (kits design 1.4.3) and the user holds no zone of that name. */
   | 'zone'
+  /** A walk when the current row has walked already this turn: one free move a turn. */
+  | 'alreadyMoved'
   /** A use that hides its user while a foe that is up sees its tile (kits design 8.7.2). */
   | 'seen'
   /** A corpse with no extraction attempt left, or one that rose or crumbled already. */

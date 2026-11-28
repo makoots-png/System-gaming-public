@@ -5,6 +5,9 @@
 // monster plays its intent when it may, else on the target its threat table suggests (`threatOf`, the GM's card's rule).
 // A row chooses among the foes its side perceives (sight.ts `perceivedBy`, rule 2's question); a row whose side perceives
 // none walks toward the nearest it would see with no fog (`soughtOf`), else passes.
+// A turn is one free walk, then one action that ends it (fight.ts `move`): a walk is refused once the row has walked this
+// turn, so `noSecondWalk` turns a second walk into a pass, and a row out of reach after its walk waits the turn out
+// (the pass costs the walk's share of a turn). The omen's step answer is the turn's walk, so a row that has walked acts.
 // A mythic plays its script (notes-11-keystones.md, design B.4): on its landing turn the omen's move at its aim, on an act
 // beat only its phase's `acts`. A party row facing a standing omen answers it first (`answerChoice`), and does not walk
 // back into the omen's tiles (`keptOut`).
@@ -54,6 +57,8 @@ const HURT = 0.5;
 const byId = (a: Body, b: Body): number => (a.id < b.id ? -1 : 1);
 const nearest = (me: Body, list: readonly Body[]): Body | undefined =>
   [...list].sort((a, b) => dist(me.place, a.place) - dist(me.place, b.place) || rowHp(a) - rowHp(b) || byId(a, b))[0];
+/** Whether the current row has used its free walk this turn (`Running.turnMoved`): a second walk is refused `alreadyMoved`. */
+const walked = (f: Running): boolean => (f.turnMoved ?? 0) > 0;
 /** The foes a row may choose: up, not warded from it, and perceived by its side (sight.ts `perceivedBy`, as rule 2 asks). */
 const foesOf = (f: Running, me: Body): Body[] => f.rows.filter(r => r.side !== me.side && isUp(r) && !warded(r, me.side) && perceivedBy(me.side, r, f));
 /**
@@ -294,7 +299,7 @@ export function answerChoice(f: Running, me: Body, R: Rules, kinds: readonly Ans
   const ws = facing(f, me, R);
   if (!ws.length) return null;
   const uses = me.abilities.filter(playable), on = (k: Answer): boolean => kinds.includes(k);
-  if (on('step')) {
+  if (on('step') && !walked(f)) {
     const off = ws.some(w => changes(w, 'step') && aimTile(w, me.place));
     const out = off || ws.some(w => inArea(f, w, me.side, me.place) && drops(w, me, R)) ? stepOut(f, me, ws, off) : null;
     if (out) return out;
@@ -319,8 +324,11 @@ export function keptOut(f: Running, me: Body, R: Rules, choice: TurnChoice, kind
   return ws.some(w => inArea(f, w, me.side, choice.to) && !inArea(f, w, me.side, me.place)) ? PASS : choice;
 }
 
-/** The general policy: plays any row from what it holds (see the header). */
-export const sensible: Policy = (f, me, R) => {
+/** A walk (a move that is not a dash) after the row has already walked this turn is a pass, which the reducer allows; every other choice stands. */
+export const noSecondWalk = (f: Running, choice: TurnChoice): TurnChoice => choice.type === 'move' && !choice.dash && walked(f) ? PASS : choice;
+
+/** What `sensible` chooses before `noSecondWalk` is applied. */
+const choose: Policy = (f, me, R) => {
   const landing = me.mythic && me.mythic.at !== 'calm' ? omenMove(me, R) : null;
   if (landing) return { type: 'act', ability: landing.ability, aim: landing.aim };
   if (me.channel?.state === 'holding') {
@@ -332,6 +340,12 @@ export const sensible: Policy = (f, me, R) => {
   const uses = me.abilities.filter(playable);
   return me.threat ? monsterChoice(f, me, uses, foes, R) : answerChoice(f, me, R) ?? keptOut(f, me, R, partyChoice(f, me, uses, foes, R));
 };
+
+/**
+ * The general policy: plays any row from what it holds (see the header). It never dashes, and never walks twice in a
+ * turn: a row out of reach walks (free), is asked again, then acts if it is now in reach, else passes.
+ */
+export const sensible: Policy = (f, me, R) => noSecondWalk(f, choose(f, me, R));
 
 const sameAim = (x: Aim, y: Aim): boolean =>
   typeof x === 'string' && typeof y === 'string' ? x === y

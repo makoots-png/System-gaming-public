@@ -139,6 +139,74 @@ describe('the policy answers a mythic\'s omen (design B.4)', () => {
   });
 });
 
+describe('a turn is one walk then one action (Move + Action)', () => {
+  const M = combatantId('M');
+  const goblin = (at: Place): NewRow => ({
+    ...monsterRows(statBlock(ON, 'E', { name: 'Goblin', archetype: 'brute', kind: 'normal' }), [M], ON)[0]!,
+    place: at,
+  });
+  const LIMITS = { capRounds: 40, endAtRounds: null };
+  /** The play of `f` with every row on `sensible`, its first `n` commands played. */
+  function played(f: Running, n: number) {
+    let p: Play = playBegin(f, 7, ON).play;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const s = playStep(p as Play & { readonly fight: Running }, () => sensible, LIMITS, ON);
+      out.push(s);
+      p = s.play;
+    }
+    return out;
+  }
+
+  test('sensible never returns a walk after a move', () => {
+    for (const a of ['bruiser', 'speed', 'cannon', 'tank'] as const) {
+      const f = begun('A', party(a, 'A', place(1, 1)), goblin(place(19, 1)));
+      const first = sensible(f, body(f, 'A'), ON);
+      if (first.type !== 'move') throw new Error(`${a} chose ${first.type} out of reach`);
+      const walked = sent(f, { type: 'move', by: combatantId('A'), to: first.to });
+      expect(walked.turnMoved, `${a} has walked`).toBeGreaterThan(0);
+      expect(sensible(walked, body(walked, 'A'), ON).type, `${a} after its walk`).not.toBe('move');
+    }
+  });
+
+  test('a row out of reach after its move passes', () => {
+    const f = begun('A', party('bruiser', 'A', place(1, 1)), goblin(place(19, 1)));
+    const [walk, wait] = played(f, 2);
+    expect(walk!.choice?.type).toBe('move');
+    expect(wait!.choice?.type).toBe('pass');
+    expect(wait!.before.currentId, 'the walk kept the turn').toBe(walk!.before.currentId);
+    expect(wait!.before.now).toBe(walk!.before.now);
+    const me = wait!.play.fight.rows.find(r => r.id === 'A')!;
+    expect(me.at, 'the pass costs the walk').toBeGreaterThan(wait!.before.now);
+  });
+
+  test('a row in reach after its move acts', () => {
+    const f = begun('A', party('bruiser', 'A', place(1, 1)), goblin(place(5, 1)));
+    const [walk, hit] = played(f, 2);
+    expect(walk!.choice?.type).toBe('move');
+    expect(hit!.choice?.type).toBe('act');
+    expect(hit!.before.currentId, 'the walk kept the turn').toBe(walk!.before.currentId);
+    expect(hit!.before.turnMoved).toBeGreaterThan(0);
+  });
+
+  test('after its step answer the row acts', () => {
+    // Stars Fall's step answer cancels the omen: the bruiser stepped off the aimed tile still stands by the mythic and strikes it
+    const f = omened(begun('A', mythic('angel-of-the-last-trumpet', place(5, 5)), party('bruiser', 'A', place(6, 5))), 'stars', place(6, 5));
+    const step = sensible(f, body(f, 'A'), ON);
+    if (step.type !== 'move') throw new Error(`the hunter chose ${step.type}`);
+    const off = sent(f, { type: 'move', by: combatantId('A'), to: step.to });
+    expect(off.currentId, 'the step keeps the turn').toBe(combatantId('A'));
+    const next = sensible(off, body(off, 'A'), ON);
+    expect(next.type, 'then the row acts').toBe('act');
+    // an omen the step does not cancel stands: the row that stepped out of its tiles does not step again
+    const g = omened(begun('A', mythic('angel-of-the-last-trumpet', place(5, 5)), atHp(party('bruiser', 'A', place(10, 5)), 1), party('cannon', 'C', place(20, 5))), 'stars', place(11, 5));
+    const out = sensible(g, body(g, 'A'), ON);
+    if (out.type !== 'move') throw new Error(`the hunter chose ${out.type}`);
+    const stepped = sent(g, { type: 'move', by: combatantId('A'), to: out.to });
+    expect(sensible(stepped, body(stepped, 'A'), ON).type, 'a second step is not chosen').not.toBe('move');
+  });
+});
+
 describe('autoMonsterTurn builds a legal command and its dice needs for a monster turn (unit A6)', () => {
   const M = combatantId('M'), M2 = combatantId('M2'), H = combatantId('H');
   const brute = (id = M, at = place(5, 5)): NewRow => ({
@@ -185,9 +253,15 @@ describe('autoMonsterTurn builds a legal command and its dice needs for a monste
     expect(moved.plan.kind).toBe('ready');
     expect(moved.cmd.type).toBe('move');
     expect(moved.result.effects.some(e => e.type === 'refused')).toBe(false);
-    // A stale tap carrying the old tick is rejected even if the same monster still acts next.
-    if (moved.result.fight?.phase === 'running' && moved.result.fight.currentId === M) {
-      expect(autoMonsterTurn(moved.result.fight, M, ON, fFar.now)).toEqual({ kind: 'refused', reason: 'notYourTurn' });
+    // The walk keeps the turn: the monster is still current at the same tick, out of reach, so its next tap waits the turn out.
+    const kept = moved.result.fight;
+    expect(kept?.phase === 'running' && [kept.currentId, kept.now, kept.turnMoved]).toEqual([M, fFar.now, 3]);
+    const waited = runAuto(kept as Running, M, 3, fFar.now);
+    expect(waited.cmd.type).toBe('endTurn');
+    expect(waited.result.effects.some(e => e.type === 'refused')).toBe(false);
+    // A stale tap carrying the old tick is rejected once the turn has passed, even if the same monster acts next.
+    if (waited.result.fight?.phase === 'running') {
+      expect(autoMonsterTurn(waited.result.fight, M, ON, fFar.now)).toEqual({ kind: 'refused', reason: 'notYourTurn' });
     }
 
     // Adjacent melee attack with forced d20 = 20 on the monster (forces target reaction d20 to 1 -> crit).

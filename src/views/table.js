@@ -8,7 +8,7 @@
 import { WAYS_BACK } from '../core/hunter/vitals.ts';
 import { lifeWord } from '../core/combat/row-life.ts';
 import { isUp } from '../core/combat/row-hp.ts';
-import { WAIT_WORDS, aims, answersBy, docCantAfford, docSpots, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, readyIn, stepAway, stepToward, waitChoices } from '../core/combat/fight-view.ts';
+import { WAIT_WORDS, aims, answersBy, docCantAfford, docSpots, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, readyIn, stepAway, stepToward, turnLine, waitChoices } from '../core/combat/fight-view.ts';
 import { MYTHIC_CSS, mythicBox } from './mythic-html.js';
 import { docBodies, docDodge, docGround, myPinKey } from '../core/combat/map-view.ts';
 import { parseTold, toldAfter } from '../core/combat/table-news.ts';
@@ -92,7 +92,10 @@ export function register(app) {
     .tb-death{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--life);padding:8px 10px;margin-bottom:8px}
     .tb-death .lw{font-size:13px}
     .tb-death span{font-size:14px;color:var(--ice)}
-    .tb-mine{font-family:var(--font-display);font-weight:700;font-size:calc(22px*var(--ts));letter-spacing:.18em;color:var(--ground);background:var(--cyan);padding:8px 12px;margin:0 0 8px;text-align:center}
+    .tb-mine{font-family:var(--font-display);font-weight:700;font-size:calc(22px*var(--ts));line-height:1.15;letter-spacing:.18em;color:var(--ground);background:var(--cyan);padding:6px 12px;margin:0 0 8px;text-align:center}
+    .tb-mine small{display:block;font-family:var(--font-body);font-weight:400;font-size:calc(13px*var(--ts));line-height:1.25;letter-spacing:.02em;margin-top:2px}
+    @media (max-height:700px){.tb-mine small{display:none}}
+    .tb-ks{margin:0;font-size:13px;color:var(--cyan-dim)}
     .tb-dodge{border:1px solid var(--gold);background:rgba(48,36,10,.55);padding:10px 12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
     .tb-dodge strong{font-family:var(--font-display);font-size:calc(18px*var(--ts));letter-spacing:.14em;color:var(--gold);flex:1 0 100%}
     .tb-dodge span{flex:1 1 180px;min-width:0;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
@@ -250,8 +253,12 @@ export function register(app) {
       const who = rowsOf(e).find(r => r.id === oth.who);
       return `<div class="tb-wait" role="status">Waiting for ${esc(who ? who.name : 'a hunter')} to dodge.</div>`;
     }
-    return myTurn(e) ? '<div class="tb-mine" role="status">\u25b6 YOUR TURN</div>' : '';
+    return myTurn(e) ? `<div class="tb-mine" role="status">\u25b6 YOUR TURN<small>${esc(turnWords(e))}</small></div>` : '';
   }
+  /** What the turn still has for this hunter, from core (fight-view.ts `turnLine`): the doc's `turnMoved` and the row's stride. */
+  const turnWords = e => { const r = e && !e.ended ? curRow(e) : null; return turnLine(e && !e.ended ? e.turnMoved : undefined, r ? r.stride : undefined); };
+  /** Whether the current row has used its turn's free walk, so a second step would be refused (the doc's `turnMoved`). */
+  const hasWalked = e => !!e && e.ended === false && (e.turnMoved ?? 0) > 0;
   function hudDesc(e, h, kit, onMap = false) {
     const out = { mythic: mythicMarkup(e), seg: segHtml(), mine: dodgeMineHtml(e, onMap), round: `ROUND ${roundIn(e)}`, noMe: !h, death: '', hp: '', hpLabel: '', hpF: 0, mana: '', manaLabel: '', manaF: 0, chips: '' };
     if (h) {
@@ -292,7 +299,7 @@ export function register(app) {
   function actsHtml(e, h) {
     const t = table(e, h), mine = canAct(e), off = mine ? '' : ' disabled title="Not your turn"';
     if (!t.me) return '';
-    const step = dir => (mine && t.foe && t.me.stride != null ? (dir > 0 ? stepToward : stepAway)(t.spots, t.me.id, t.foe.id, t.me.stride, t.grid) : null);
+    const step = dir => (mine && !hasWalked(e) && t.foe && t.me.stride != null ? (dir > 0 ? stepToward : stepAway)(t.spots, t.me.id, t.foe.id, t.me.stride, t.grid) : null);
     const armed = armedOf(e), answers = answersOf(e, t.list), R = app.rules(), sh = app.api.hunter.sheet(h);
     const abil = t.list.map(a => {
       if (a.react) {
@@ -313,7 +320,7 @@ export function register(app) {
     const mine = myTurn(e), inFight = new Set(hunterAbilities(h, app.rules()).map(a => itemOfAbility(a)));
     const items = app.api.inventory.bag(h).filter(i => i && i.type === 'consumable' && !inFight.has(i.id) && int(i.qty) > 0).slice(0, 12).map(i =>
       `<li><span class="tb-kn">${esc(str(i.name, 60))}<small>×${int(i.qty)}${i.desc ? ' · ' + esc(str(i.desc, 60)) : ''}</small></span><button type="button" data-kit-item="${esc(i.id)}" title="Use ${esc(str(i.name, 60))}">Use</button></li>`).join('');
-    return `<section class="tb-kit${mine ? ' my-turn' : ''}" data-kit aria-label="Your abilities"><h3 class="tb-kh">${mine ? 'YOUR TURN' : 'YOUR ABILITIES'}</h3>
+    return `<section class="tb-kit${mine ? ' my-turn' : ''}" data-kit aria-label="Your abilities"><h3 class="tb-kh">${mine ? 'YOUR TURN' : 'YOUR ABILITIES'}</h3>${mine ? `<p class="tb-ks">${esc(turnWords(e))}</p>` : ''}
       ${acts}
       <div class="lbl">Consumables</div>${items ? `<ul class="tb-kl">${items}</ul>` : '<p class="empty">No consumables.</p>'}
       <div class="tb-kact"><button type="button" class="primary" data-kit-d20 title="Roll d20">Roll d20</button><span class="tb-khint">Press U to jump here</span></div></section>`;
@@ -436,7 +443,7 @@ export function register(app) {
     input: () => {
       const e = encounter(); if (!e || e.ended !== false) return null;
       const me = meRow(e), ground = docGround(e), dg = myDodge(e) ? docDodge(e) : null;
-      return { fight: e.id, bodies: docBodies(e.rows, isMine, ground.grid, e.spent ?? []), grid: ground.grid, zones: ground.zones, sight: ground.sight, currentId: e.currentId, actor: !e.dodge && me && canAct(e) && isUp(me) ? me.id : null, dodge: dg };
+      return { fight: e.id, bodies: docBodies(e.rows, isMine, ground.grid, e.spent ?? [], e.currentId, e.turnMoved ?? 0), grid: ground.grid, zones: ground.zones, sight: ground.sight, currentId: e.currentId, actor: !e.dodge && me && canAct(e) && isUp(me) ? me.id : null, dodge: dg };
     },
     order: () => {
       const e = encounter(); if (!e || e.ended !== false) return [];
@@ -534,7 +541,7 @@ export function register(app) {
   }
   /** A step toward (`dir` 1) or away from (-1) the nearest foe, sent as `step` at the doc's `now`. */
   function walk(e, h, dir) {
-    const t = table(e, h); if (!t.me || !t.foe || !canAct(e) || t.me.stride == null) return;
+    const t = table(e, h); if (!t.me || !t.foe || !canAct(e) || hasWalked(e) || t.me.stride == null) return;
     const s = (dir > 0 ? stepToward : stepAway)(t.spots, t.me.id, t.foe.id, t.me.stride, t.grid); if (!s) return;
     const S = sync();
     void app.api.uses.command(() => S.post(S.event('step', { by: S.myKey(h.id), place: { x: s.place.x, y: s.place.y }, at: e.now, dash: false })))

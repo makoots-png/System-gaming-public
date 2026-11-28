@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ICON_KEYS, ICON_KEY_MAX } from '../src/core/registry/icons.ts';
-import { API_ERRORS, CATALOG_MAX, CATALOG_READ_MAX, CATALOG_SHOP_MAX, DOCS, DOC_MAX, NOTED_MAX, STASH_LINES, EVENTS, EVENT_TYPES, apiError, catalogDoc, catalogReadOf, grantRefusalEvent, newEvent, newEventId, onDodge, onTurn, parseApiError, parseCatalogDoc, parseCatalogPointer, parseCatalogRead, parseCatalogReadIds, parseDocName, parseEvent, parseRoomState, parseSheet, SHEET_MAX, sentAgain, speaksFor, stampTime, standsFor, useRoute } from '../src/core/protocol.ts';
+import { API_ERRORS, CATALOG_MAX, CATALOG_READ_MAX, CATALOG_SHOP_MAX, DOCS, DOC_MAX, NOTED_MAX, STASH_LINES, EVENTS, EVENT_TYPES, apiError, catalogDoc, catalogReadOf, grantRefusalEvent, newEvent, newEventId, onDodge, onTurn, sameStep, parseApiError, parseCatalogDoc, parseCatalogPointer, parseCatalogRead, parseCatalogReadIds, parseDocName, parseEvent, parseRoomState, parseSheet, SHEET_MAX, sentAgain, speaksFor, stampTime, standsFor, useRoute } from '../src/core/protocol.ts';
 import { endEvent, isSealed } from '../src/core/protocol.ts';
 import { FACE_LINES, WORD_MAX, holdersFor, hunterFace, parseDeviceId, parseServedSheet, servedPage, servedTo, sheetFor, wireDocs } from '../src/core/protocol.ts';
 import type { EventAudience, PayloadOf, RoomEvent, RoomViewer } from '../src/core/protocol.ts';
@@ -1030,9 +1030,9 @@ describe('a pass', () => {
 
 describe('a player\'s step or cast on the GM\'s phone', () => {
   /** A running fight at `now`, the turn of row c1, held by the hunter of `KEY` on another phone; row c2 is a monster. */
-  const fight = (o: { now?: number; currentId?: string; phase?: string; holder?: Raw | null } = {}): Fight => ({
-    phase: o.phase ?? 'running', now: tick(o.now ?? 2500), currentId: o.currentId ?? 'c1',
-    rows: [{ id: 'c1', holder: o.holder === undefined ? { kind: 'remote', remote: KEY } : o.holder }, { id: 'c2', holder: null }],
+  const fight = (o: { now?: number; currentId?: string; phase?: string; holder?: Raw | null; moved?: number; place?: { x: number; y: number } } = {}): Fight => ({
+    phase: o.phase ?? 'running', now: tick(o.now ?? 2500), currentId: o.currentId ?? 'c1', ...(o.moved === undefined ? {} : { turnMoved: o.moved }),
+    rows: [{ id: 'c1', place: o.place ?? { x: 0, y: 2 }, holder: o.holder === undefined ? { kind: 'remote', remote: KEY } : o.holder }, { id: 'c2', holder: null }],
   }) as unknown as Fight;
   const sent = (at = 2500, by = KEY) => ({ by: by as SheetKey, at: tick(at) });
 
@@ -1050,6 +1050,27 @@ describe('a player\'s step or cast on the GM\'s phone', () => {
     expect(onTurn(fight({ holder: { kind: 'local', hunterId: 'h1' } }), sent())).toBeNull();
     expect(onTurn(fight({ phase: 'setup' }), sent())).toBeNull();
     expect(onTurn(null, sent())).toBeNull();
+  });
+
+  test('a replayed cast after the turn is not on turn: the cast ended it, time moved on, and a replayed free step is the one that still passes', () => {
+    const cast = { by: KEY as SheetKey, ability: 'hit', aim: 'c2', at: tick(2500) };
+    expect(onTurn(fight(), cast), 'the cast on its turn').toBe('c1' as never);
+    expect(onTurn(fight({ now: 3000 }), cast), 'the same row again, a round later').toBeNull();
+    expect(onTurn(fight({ now: 3000, currentId: 'c2' }), cast), 'the next row, a round later').toBeNull();
+    expect(onTurn(fight({ now: 3000 }), { by: KEY as SheetKey, at: tick(2500) }), 'a pass replayed').toBeNull();
+    // a free walk leaves now and the row as they were, so a replayed step still passes onTurn: the reducer answers it alreadyMoved
+    expect(onTurn(fight({ moved: 3 }), { by: KEY as SheetKey, at: tick(2500) })).toBe('c1' as never);
+  });
+
+  test('a step heard twice is the same step: the row is current, has walked, and stands on the tile', () => {
+    const at = { x: 0, y: 5 }, step = { place: at };
+    expect(sameStep(fight({ moved: 3, place: at }), 'c1' as never, step)).toBe(true);
+    expect(sameStep(fight({ moved: 3, place: { x: 1, y: 5 } }), 'c1' as never, step), 'another tile is a new step').toBe(false);
+    expect(sameStep(fight({ place: at }), 'c1' as never, step), 'no walk yet this turn').toBe(false);
+    expect(sameStep(fight({ moved: 0, place: at }), 'c1' as never, step), 'a walk of 0 is no walk').toBe(false);
+    expect(sameStep(fight({ moved: 3, place: at, currentId: 'c2' }), 'c1' as never, step), 'not the current row').toBe(false);
+    expect(sameStep(fight({ moved: 3, place: at, phase: 'setup' }), 'c1' as never, step)).toBe(false);
+    expect(sameStep(null, 'c1' as never, step)).toBe(false);
   });
 
   test('moves a summon on its turn for the phone of the hunter that owns it, and for no other (kits design 1.9.2)', () => {
@@ -1224,6 +1245,14 @@ describe('the fight doc', () => {
     for (const bad of [undefined, null, 7, { n: 'x', ids: [] }, { ids: [] }]) expect(parse({ burst: bad })!.burst).toBeUndefined();
   });
 
+  test('the tiles the current row walked this turn: a number rides, absent and 0 are none, a bad one refuses the doc', () => {
+    expect(parse({ turnMoved: 3 })!.turnMoved).toBe(3);
+    expect(onWire({ turnMoved: 3 })!.turnMoved).toBe(3);
+    for (const none of [undefined, 0]) expect('turnMoved' in onWire({ turnMoved: none })!, String(none)).toBe(false);
+    expect('turnMoved' in parse({})!).toBe(false);
+    for (const bad of ['3', null, {}, [], true]) expect(onWire({ turnMoved: bad }), String(bad)).toBeNull();
+  });
+
   /**
    * The worst case of the doc on the wire (protocol.ts `DOC_MAX`'s arithmetic): 4 hunters with their largest awakened
    * keystone builds (5 worn keystones each), 4 hunter-like enemy rows (worst-case monster shape) with 4 longest-key
@@ -1296,7 +1325,8 @@ describe('the fight doc', () => {
       grid: { w: 40, h: 40, tiles: '#'.repeat(DOC_TILES_MAX), lit: '1'.repeat(DOC_TILES_MAX) },
       zones: many(MAX_ZONES, i => ({ id: `z${String(i).padStart(39, '0')}`, name: 'z'.repeat(40), tiles: '1599+1,'.repeat(40).slice(0, DOC_ZONE_RUNS - 1) + '1', tone: 'hinder', left: 12345.6, anchor: id(i) })),
       rows, log: many(DOC_LOG, () => 'y'.repeat(LOG_LINE_MAX)),
-      refused: { id: 'm-00', at: 1234567, reason: 'unknownAbility', n: 999999999 },
+      refused: { id: 'm-00', at: 1234567, reason: 'unknownAbility', n: 999999999, text: 'x'.repeat(120) },
+      turnMoved: 64,
       ready: Object.fromEntries(many(12, i => [`${'r'.repeat(38)}${String(i).padStart(2, '0')}`, 1234567])),
       left: Object.fromEntries(many(12, i => [`${'r'.repeat(38)}${String(i).padStart(2, '0')}`, RULES.fight.kit.fightUses])),
       armed: many(RULES.fight.kit.doArmed, id), spent: many(RULES.fight.kit.doArmed, i => id(i + 12)),
@@ -1342,8 +1372,8 @@ describe('the fight doc', () => {
     expect(wireRow(summon), 'a worst-case summon row is no longer than the worst-case monster row').toBeLessThanOrEqual(wireRow(monsterRow));
   });
 
-  // Measured bytes for 30 worst-case monster rows all carrying 4 longest-key keystones (120 chips): 51,308 with built-in defs and 58,181 with a full defs table.
-  test(`30 keystone-holding enemy rows fit under DOC_MAX (${DOC_MAX}) at 51,308 / 58,181 bytes with every keystone def reconstructed`, () => {
+  // Measured bytes for 30 worst-case monster rows all carrying 4 longest-key keystones (120 chips): 51,490 with built-in defs and 59,187 with a full defs table.
+  test(`30 keystone-holding enemy rows fit under DOC_MAX (${DOC_MAX}) at 51,490 / 59,187 bytes with every keystone def reconstructed`, () => {
     for (const table of [false, true]) {
       const doc = worstDoc(table, true), wire = copy(fightWire(doc as never)) as Raw;
       const bytes = JSON.stringify(wire).length;

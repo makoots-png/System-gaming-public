@@ -9,15 +9,15 @@ import { tallied } from './row-tally.ts';
 import type { Rules } from '../rules.ts';
 import { diceOf } from '../formula.ts';
 import type { Dice } from '../formula.ts';
-import { defaultPlace, dist, dodgeOptions, GRID_SIDE, openGrid, pathCost, place, straightCost, TERRAIN } from './space.ts';
-import type { Place, Shape } from './space.ts';
+import { defaultPlace, dist, dodgeOptions, GRID_SIDE, openGrid, pathCost, place, straightCost, TERRAIN, tiles } from './space.ts';
+import type { Place, Shape, Tiles } from './space.ts';
 import { acted, cost, interval, opening, paceCost, tick, walkCost } from './timeline.ts';
 import type { Tick } from './timeline.ts';
 import { isUp, rowHp } from './row-hp.ts';
 import { applyStatus, modified, removeStatus, statusOn, statusShield, withMoved, withStatuses, withThreat } from './effect-ops.ts';
 import { atTier } from './op-amount.ts';
 import type { Body, MonsterRow, Status, StatusKey } from './effect-ops.ts';
-import { diceFor, landUse, leftZone, placeOf, ready, resolve } from './resolve.ts';
+import { actionTime, diceFor, landUse, leftZone, placeOf, ready, resolve } from './resolve.ts';
 import { alive, drainWords, landedWords, putBy, stealthAfter } from './land.ts';
 import type { DodgeAsked, DodgePick, Resolved, Rolls } from './resolve.ts';
 import { react, reactorsFor, reactState, reactStep, withReact } from './fight-react.ts';
@@ -254,6 +254,9 @@ function askDodge(f: Running, use: HeldUse, to: DodgePick, ask: DodgeAsked): Res
   return done({ ...f, dodges: n, dodge: { n, use, to } }, [{ type: 'dodgeAsked', n, who: ask.who, mode: ask.mode, reach: ask.reach, left: ask.left }]);
 }
 
+/** The tiles `id` walked free this turn, which the action that ends the turn is charged for (`actionTime`): the current row's `turnMoved`, and 0 for any other row (a forced act or a release out of turn). */
+const walkedBy = (f: Running, id: string): Tiles => tiles(id === f.currentId ? f.turnMoved ?? 0 : 0);
+
 function actWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks: DodgePick, ctx: Ctx): Result {
   const R = ctx.rules, who = actor(f, cmd.by, cmd.force === true);
   if (typeof who === 'string') return refused(f, who);
@@ -274,11 +277,11 @@ function actWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks: Dodg
   const ok = ready(a, u, rows, cmd.aim, f.grid, f.now, R, f.fog);
   if (typeof ok === 'string') return refused(f, ok);
   if (a.channel) {
-    const c = acted({ ...counted(ok.paid, a, R), channel: channelStep(null, { type: 'begin', ability: a.id, aim: cmd.aim, spent: ok.spent + taken.length }) }, f.now, a.cost.time, R.fight);
+    const c = acted({ ...counted(ok.paid, a, R), channel: channelStep(null, { type: 'begin', ability: a.id, aim: cmd.aim, spent: ok.spent + taken.length }) }, f.now, actionTime(a, walkedBy(f, u.id), R), R.fight);
     const begun = logged({ ...withRow(f, c), zones: f.zones.filter(z => !taken.includes(z)) }, line(`${u.name} begins to channel ${a.name}.`, [u.id]), R);
     return after(f, zoneEnds(begun, landingOf(taken, f.now, R), rows, ctx), u.id, null, ctx, []);
   }
-  const resolved = landUse(a, u, { ...ok, spent: ok.spent + taken.length }, rows, cmd.aim, f.grid, cmd.rolls, f.now, R, f.fog, picks);
+  const resolved = landUse(a, u, { ...ok, spent: ok.spent + taken.length }, rows, cmd.aim, f.grid, cmd.rolls, f.now, R, f.fog, picks, walkedBy(f, u.id));
   if ('ask' in resolved) return askDodge(f, cmd, picks, resolved);
   if (resolved.ok === false) return refused(f, resolved.reason);
   // table 2.3: a use that resolved is one more spent of an ability limited a fight or a gate
@@ -548,12 +551,12 @@ function releaseWith(f: Running, cmd: Extract<Command, { type: 'release' }>, pic
   if (!a) return refused(f, 'unknownAbility');
   const turn = off.costs === 'turn';
   const nothing = (): Result => {
-    const done = { ...(turn ? acted(u, f.now, a.cost.time, R.fight) : u), channel: off.channel };
+    const done = { ...(turn ? acted(u, f.now, actionTime(a, walkedBy(f, u.id), R), R.fight) : u), channel: off.channel };
     return after(f, logged(withRow(f, done), line(`${u.name}'s ${a.name} is released and hits nothing.`, [u.id]), R), turn ? u.id : '', null, ctx, []);
   };
   const at = placeOf(c.aim, f.rows);
   if (!at) return nothing();
-  const r = landUse(a, u, { at, paid: u, spent: c.spent }, f.rows, c.aim, f.grid, cmd.rolls, f.now, R, f.fog, picks);
+  const r = landUse(a, u, { at, paid: u, spent: c.spent }, f.rows, c.aim, f.grid, cmd.rolls, f.now, R, f.fog, picks, walkedBy(f, u.id));
   if ('ask' in r) return askDodge(f, cmd, picks, r);
   if (r.ok === false) return r.reason === 'needsRoll' ? refused(f, r.reason) : nothing();
   const fired = (b: Body): Body => b.id !== u.id ? b : { ...b, channel: off.channel, ...(turn ? {} : { at: u.at }) };
@@ -562,40 +565,45 @@ function releaseWith(f: Running, cmd: Extract<Command, { type: 'release' }>, pic
 const release: Step<'running', 'release'> = (f, cmd, ctx) => releaseWith(f, cmd, {}, ctx);
 
 /**
- * A walk on the turn: at most a stride, around bodies and walls, costing its tiles' share of a standard action. A dash
- * (design 4.6) runs up to the whole `move` in a straight line with no body or wall on it, for a standard action's time
- * and `dashFatigue`: a charge is how a heavy body closes on an archer, and it costs breath.
+ * A turn is one free walk, then one action that ends it. The walk is at most a stride, around bodies and walls, and it
+ * costs no time and does not end the turn: `at`, `now` and the current row stay, and `turnMoved` records the tiles (a
+ * second walk is refused `alreadyMoved`). It goes through `after` with nobody's turn spent, as the GM's drag does, so a
+ * row it downs or holds still passes the turn. A dash (design 4.6) is the action: a straight line with no body or wall on
+ * it, up to the whole `move` less the tiles already walked this turn, for a standard action's time and `dashFatigue`,
+ * and it ends the turn: a charge is how a heavy body closes on an archer, and it costs breath.
  */
 const move: Step<'running', 'move'> = (f, cmd, ctx) => {
   const R = ctx.rules, who = actor(f, cmd.by, false);
   if (typeof who === 'string') return refused(f, who);
   if (who.sheet.stride <= 0) return refused(f, 'rooted');
+  const dash = cmd.dash === true, walked = f.turnMoved ?? 0;
+  if (!dash && walked > 0) return refused(f, 'alreadyMoved');
   if (who.place.x === cmd.to.x && who.place.y === cmd.to.y) return refused(f, 'noMove');
   const bad = placeRefusal(f, cmd.to, who.id);
   if (bad) return refused(f, bad);
   const others = f.rows.filter(r => r.id !== who.id && alive(r)).map(r => r.place);
-  const dash = cmd.dash === true;
   const steps = dash ? straightCost(who.place, cmd.to, f.grid, others) : pathCost(who.place, cmd.to, f.grid, others);
   if (steps === null) return refused(f, 'blocked');
-  if (steps > (dash ? Math.floor(who.sheet.move) : who.sheet.stride)) return refused(f, 'tooFar');
+  if (steps > (dash ? Math.floor(who.sheet.move) - walked : who.sheet.stride)) return refused(f, 'tooFar');
   const moved = { ...dropChannel(who), place: cmd.to };
   const u = withMoved(
-    dash
-      ? acted({ ...moved, fatigue: Math.min(who.sheet.fatigueMax, who.fatigue + R.fight.dashFatigue) }, f.now, cost(R.fight.dashTime), R.fight)
-      : acted(moved, f.now, walkCost(steps, R.fight), R.fight),
+    dash ? acted({ ...moved, fatigue: Math.min(who.sheet.fatigueMax, who.fatigue + R.fight.dashFatigue) }, f.now, cost(R.fight.dashTime), R.fight) : moved,
     steps,
   );
-  const walked = logged(withRow(f, u), line(`${u.name} ${dash ? 'dashes' : 'moves'} ${steps} tile${steps === 1 ? '' : 's'}.`, [u.id]), R);
-  return after(f, triggered(walked, [raised(u.id, 'moved')], ctx), u.id, null, ctx, []);
+  const said = logged(withRow(dash ? f : { ...f, turnMoved: steps }, u), line(`${u.name} ${dash ? 'dashes' : 'moves'} ${steps} tile${steps === 1 ? '' : 's'}.`, [u.id]), R);
+  return after(f, triggered(said, [raised(u.id, 'moved')], ctx), dash ? u.id : '', null, ctx, []);
 };
 
-/** A pass: a standard action's time. A holding channel keeps charging unless it is full, when it ends unspent. */
+/**
+ * A pass: a standard action's time, or after a free walk only that walk's share of it (`walkCost` of `turnMoved`). A
+ * holding channel keeps charging unless it is full, when it ends unspent.
+ */
 const endTurn: Step<'running', 'endTurn'> = (f, cmd, ctx) => {
   const R = ctx.rules, who = actor(f, cmd.by, false);
   if (typeof who === 'string') return refused(f, who);
   const max = who.abilities.find(a => a.id === who.channel?.ability)?.channel?.max ?? R.fight.channelMax;
-  const keeps = who.channel?.state === 'holding' && who.channel.charge < max;
-  const u = acted(keeps ? who : dropChannel(who), f.now, paceCost('standard', R.fight), R.fight);
+  const keeps = who.channel?.state === 'holding' && who.channel.charge < max, walked = f.turnMoved ?? 0;
+  const u = acted(keeps ? who : dropChannel(who), f.now, walked > 0 ? walkCost(tiles(walked), R.fight) : paceCost('standard', R.fight), R.fight);
   return after(f, withRow(f, u), u.id, line(keeps ? `${u.name} keeps channeling.` : `${u.name} waits.`, [u.id]), ctx, []);
 };
 
@@ -1076,8 +1084,9 @@ const TABLE: { readonly [S in Exclude<FightState, 'running'>]: Row<S> } & { read
   // a running fight's four states (`runningState`): a hunter picks its dodge tile, its turn's actor acts, the fight owes dice first, or a mythic lands its omen
   running: {
     acting: ACTING,
-    // rules-3.2: the owed dice are rolled before a turn can end (the owner, Nov 22: "Yes"). Act, move and endTurn each
-    // end the turn (`after`), so all three wait here until the dice are paid (`owed`: a settle or a broken channel's release).
+    // rules-3.2: the owed dice are rolled before a turn can end (the owner, Nov 22: "Yes"). Act and endTurn end the turn
+    // and a move is the turn's one free walk or its dash (which ends it), so all three wait here until the dice are
+    // paid (`owed`: a settle or a broken channel's release).
     owing: { ...ACTING, act: null, move: null, endTurn: null },
     // design B.3: the turn of a mythic whose omen stands is the omen's: it lands (or fizzles), and nothing else ends it
     landing: { ...ACTING, act: landOmen, move: null, endTurn: null, release: null, setIntent: null },
@@ -1158,6 +1167,16 @@ function spent(f: Fight | null, g: Fight, cmd: Command): Fight {
 }
 
 /**
+ * `g` with the GM's weight and force on a row it no longer holds gone. A row the GM removes takes its own (`removeFrom`);
+ * a summon that fades or leaves does not pass through there, so the check is made once for every command.
+ */
+function unweighed(g: Fight): Fight {
+  if (g.phase === 'ended') return g;
+  const gone = [...Object.keys(g.fudge.rows), ...Object.keys(g.fudge.forced)].filter(k => !g.rows.some(r => r.id === k)) as CombatantId[];
+  return gone.reduce<Fight>((x, id) => x.phase === 'ended' ? x : { ...x, fudge: fudgeStep(x.fudge, { kind: 'left', id }) }, g);
+}
+
+/**
  * Every change to a fight goes through here. A command that does not apply in the fight's state is refused. What the
  * sheets of its rows hear (`sheetBacks`) is read here, once, from the fight the command found and the one it left, so
  * no step and no path inside one can change a row without its sheet hearing it. A command taken spends the forced
@@ -1169,7 +1188,7 @@ export function reduce(f: Fight | null, cmd: Command, ctx: Ctx): Result {
   if (!step) return refused(f, cmd.type === 'dodge' ? 'noDodge' : f?.phase === 'running' && f.dodge ? 'dodging' : 'notNow');
   const r = step(f as never, cmd as never, ctx);
   if (!r.fight || r.fight === f) return r;
-  const g = marked(explored(spent(f, r.fight, cmd)));
+  const g = marked(explored(unweighed(spent(f, r.fight, cmd))));
   return { fight: g, effects: [...sheetBacks(f, g, ctx), ...r.effects] };
 }
 

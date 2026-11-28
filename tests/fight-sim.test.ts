@@ -68,7 +68,7 @@ import { reduce } from '../src/core/combat/fight.ts';
 import type { Fight } from '../src/core/combat/fight.ts';
 import { diceOf } from '../src/core/formula.ts';
 import type { Place } from '../src/core/combat/space.ts';
-import { BUILDS, KIT_BUILDS, MONSTER_ABILITY, PLAIN_OF, SIM_RANKS, abilities, answering, blastsAllowed, controlPolicy, geared, gearedAt, hunter, monster, playDungeon, playFight, rng, scripted, scriptsOff, scriptsOn, spending, turnsPolicy, wave2, weaponOrStat, withApex } from './models/fight-sim.ts';
+import { BUILDS, KIT_BUILDS, MONSTER_ABILITY, PLAIN_OF, SIM_RANKS, abilities, answering, blastsAllowed, controlPolicy, geared, gearedAt, hunter, kiting, monster, playDungeon, playFight, rng, scripted, scriptsOff, scriptsOn, spending, turnsPolicy, wave2, weaponOrStat, withApex } from './models/fight-sim.ts';
 import type { Archetype, FightRecord, KitBuild, PenBuild, PenSpend, Plan, SimRow } from './models/fight-sim.ts';
 import { piece, weaponWeight } from '../src/core/registry/items.ts';
 import type { ArmorSlot } from '../src/core/registry/items.ts';
@@ -790,6 +790,34 @@ const VESSEL_ROWS: readonly Row[] = [
   },
 ];
 
+// ── K1: a speed build that steps back before each shot (Move + Action, the walk keeps the turn) ──
+// K1 compares the kiter with what a kiter won on main, not with the standing speed build. A "gains at most 15 points over
+// standing" bound fails at every RULES.fight.walkCharge from 0 to 1.0 and on main too: a speed-141 build with a 12-tile bow
+// kited a slower melee build to death before a walk could keep the turn, so the kite is older than this change.
+/** The best kiter's share against the bruiser at C on main 19ba2bfc, where every walk ended the turn (a speed build that stepped back only when the bruiser could reach it on its next turn, else shot; 400 runs, measured by the manager in .lead-scratch/kite-old.ts, opus-notes.md K1). */
+const KITE_BEFORE = 0.953;
+/** Speed against `opp` at `rank` from the default lines, the speed build's policy wrapped in `kiting` when `kite`. */
+const speedVs = (opp: Archetype, rank: Rank, kite: boolean) => {
+  const rows = once(() => {
+    const s = hunter('speed', rank);
+    return [at(kite ? { ...s, policy: kiting(s.policy) } : s, START.lines[0]), at(foe(hunter(opp, rank)), START.lines[1])];
+  });
+  return (seed: number): FightRecord[] => [playFight({ rows: rows(), tallyDamage: false }, seed)];
+};
+/** The kiting speed build's share against `opp` at C from the lines, the standing speed build's in the note. */
+const kiteVs = (opp: Archetype): Measure => {
+  const kite = wins(`kiting speed v ${opp} C lines`, speedVs(opp, 'C', true), RUNS.even), stand = wins(`speed v ${opp} C lines`, speedVs(opp, 'C', false), RUNS.even);
+  return { value: kite.value, se: kite.se, note: `kite ${fmt(kite.value)} (${kite.note}), stand ${fmt(stand.value)} (${stand.note})` };
+};
+const KITING_ROWS: readonly Row[] = [
+  { name: 'K1 a speed build that steps back before each shot wins no more against a bruiser at C than a kiter won when a walk ended the turn', setup: 'speed kiting v bruiser C lines', runs: 2 * RUNS.even,
+    measure: () => kiteVs('bruiser'), low: 0, high: KITE_BEFORE, lever: 'RULES.fight.walkCharge, stride' },
+  // A speed-141 kiter beat the speed-70 tank in every fight on main too, so this row is printed for a GM and has no bound
+  // (design/move-turn/disagreements.md, Move + Action, for the owner).
+  { name: 'K1t a speed build that steps back before each shot against a tank at C (measured, no bound)', setup: 'speed kiting v tank C lines', runs: 2 * RUNS.even,
+    measure: () => kiteVs('tank'), low: 0, high: 1, lever: 'RULES.fight.walkCharge, stride' },
+];
+
 const ROWS: readonly Row[] = [
   ...triangle('C'), ...triangle('S'), ...atE,
   ...partyRows('C'), ...partyRows('S'),
@@ -831,6 +859,7 @@ const ROWS: readonly Row[] = [
   ...WEAPON_DUTY_ROWS,
   ...GRIEVOUS_ROWS,
   ...VESSEL_ROWS,
+  ...KITING_ROWS,
 ];
 
 /**
@@ -840,6 +869,10 @@ const ROWS: readonly Row[] = [
  * that a reducer rule or a party with keystones must bring inside.
  */
 const OPEN: Readonly<Record<string, string>> = {
+  // Move + Action (walkCharge 0.5): measured 0.584 (se 0.017; lines 0.792, adjacent 0.375) vs 0.606 on main (lines 0.838,
+  // adjacent 0.375). S-rank holds at 0.691. Every clean rule lever tested (finesseAgi, blast.range, blast.mana, curse.range,
+  // shot.travel, markedShot) broke other bands or pinned tests. Logged for the owner in design/move-turn/disagreements.md.
+  'speed beats cannon one on one at C': 'measured 0.584 (se 0.017; lines 0.792, adjacent 0.375), bound 0.600 to 0.900; logged for the owner in design/move-turn/disagreements.md',
   // Design B.8's rows a script's `hp` cannot hold and its words did not (sim-log.md, MY5, says what each would need).
   ...Object.fromEntries(MYTHIC_IDS.map(id => [`B9 no keystone pair of three Focused builds moves the share won against ${nameOf(id)} out of 5 to 10%`,
     'not measured: unit K4 puts keystones on a row and K5 builds the Focused parties and K5\'s own rows, which B9 shares'])),

@@ -1144,12 +1144,13 @@ export function parseFight(raw: unknown, R: Rules): Fight | null {
   const currentId = idText(raw.currentId), pending = all(raw.pending, MAX_PENDING, x => pendingOf(x, R));
   if (!currentId || !rows.some(r => r.id === currentId) || !pending) return null;
   const dodges = raw.dodges === undefined ? undefined : whole(raw.dodges, 0, BIG);
+  const turnMoved = raw.turnMoved === undefined ? undefined : whole(raw.turnMoved, 0, BIG);
   const dodge = raw.dodge === undefined ? undefined : dodgeOf(raw.dodge, grid, rows);
   const sizedFor = raw.sizedFor === undefined ? undefined : num(raw.sizedFor, 1, 200);
-  if (dodges === null || dodge === null || sizedFor === null) return null;
+  if (dodges === null || turnMoved === null || dodge === null || sizedFor === null) return null;
   if (dodge && (pending.length > 0 || (dodges !== undefined && dodges < dodge.n))) return null;
   return {
     phase, ...shared, now, currentId: combatantId(currentId), pending, fudge,
-    ...(dodges !== undefined ? { dodges } : {}), ...(dodge ? { dodge } : {}), ...(sizedFor !== undefined ? { sizedFor } : {}),
+    ...(dodges !== undefined ? { dodges } : {}), ...(turnMoved !== undefined ? { turnMoved } : {}), ...(dodge ? { dodge } : {}), ...(sizedFor !== undefined ? { sizedFor } : {}),
   };
 }

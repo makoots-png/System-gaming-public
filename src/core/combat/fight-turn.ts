@@ -744,7 +744,9 @@ export function startTurn(f: Running, ctx: Ctx, fx: Fx): Running | Ended {
     const who = next(g.rows.filter(isUp))!;
     // the settle's S0 (kits table 2.4): a summon whose time is up leaves before it acts
     if (timeUp(who, g.now)) { g = consequences(before, sentAway(g, [who], 'leaves because its time is up', ctx), ctx, fx); continue; }
-    g = { ...g, currentId: who.id };
+    // a turn begins with its move unspent: the one place `turnMoved` is cleared, past every `continue` below
+    const { turnMoved: _spent, ...fresh } = g;
+    g = { ...fresh, currentId: who.id };
     const settled = settleRow(g, who, ctx, fx);
     g = consequences(before, settled.fight, ctx, fx);
     if (!rowOf(g, who.id)) continue;

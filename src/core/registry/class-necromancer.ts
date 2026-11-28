@@ -65,10 +65,10 @@ const MONARCH_WORN: ClassWorn = {
   key: KEY_MONARCH,
   def: {
     label: 'Shadow Monarch',
-    desc: 'Minions within 6 tiles deal 15% more damage, have 15% more speed, and take 10% less damage. Restore 3 mana at the start of each turn. Once per round when you or a minion kills a monster, restore 12 + 10% of max mana. Once per round when a minion drops to 0 HP, spend 12 mana to reform it at 65% HP with a 15% max HP shield. Using Shadow Exchange grants you a shield equal to 15% of max HP.',
+    desc: 'Minions within 6 tiles deal 13% more damage, have 15% more speed, and take 10% less damage. Restore 3 mana at the start of each turn. Once per round when you or a minion kills a monster, restore 12 + 10% of max mana. Once per round when a minion drops to 0 HP, spend 12 mana to reform it at 65% HP with a 15% max HP shield. Using Shadow Exchange grants you a shield equal to 15% of max HP.',
     ops: [
       { op: 'aura', radius: 6, on: 'minions' },
-      { op: 'share', on: 'dealt', pct: 15 },
+      { op: 'share', on: 'dealt', pct: 13 },
       { op: 'speed', pct: 15 },
       { op: 'share', on: 'taken', pct: -10 },
     ],

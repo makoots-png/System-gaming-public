@@ -31,10 +31,10 @@ export type RowWork = {
   readonly wallMs: number;
 };
 
-/** Max `playStep` turns allowed in any single fight (4.3x the 116-step model peak across all rows; 10x below PLAY_STEPS_MAX). */
+/** Max `playStep` turns allowed in any single fight (4.3x the 116-step model peak across all rows, Act 1 Wave 2 (bare, 6p, Lv.2); 10x below PLAY_STEPS_MAX). */
 export const MAX_FIGHT_STEPS = 500;
-/** Average steps-per-fight budget factor (about 1.5x the highest row average of 68.8 steps/fight). */
-export const MAX_STEPS_PER_FIGHT = 100;
+/** Average steps-per-fight budget factor (about 1.5x the highest row average of 89.7 steps/fight, Act 1 Wave 2 (bare, 6p, Lv.2): 8,970 steps in 100 fights). */
+export const MAX_STEPS_PER_FIGHT = 135;
 
 /** Derives a deterministic `WorkBudget` from a row's maximum fight count. */
 export function workBudget(maxFights: number, maxSteps: number = maxFights === 0 ? 0 : Math.max(MAX_FIGHT_STEPS, maxFights * MAX_STEPS_PER_FIGHT)): WorkBudget {
@@ -43,7 +43,7 @@ export function workBudget(maxFights: number, maxSteps: number = maxFights === 0
 
 /**
  * Default per-row deterministic work budget for `ROWS` in `tests/fight-sim.test.ts`.
- * Cold-cache maxima across all standard rows: 1,200 fights (`B5`), 55,657 steps (`B5 Zaratan`), 116 steps in one fight.
+ * Cold-cache maxima across all standard rows: 1,200 fights (`B5`), 65,494 steps (`B5` Angel of the Last Trumpet, interrupt: its `B1` share 34,394 plus its own 31,100), 116 steps in one fight (Act 1 Wave 2).
  */
 export const DEFAULT_WORK_BUDGET: WorkBudget = workBudget(1_500);
 
