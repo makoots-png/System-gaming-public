@@ -36,7 +36,7 @@ const WORLD = {
   medianOverUnskilled: 4 / 3, // the median wage over the unskilled one
   // The city of San Francisco (history.md section 6).
   cityPeople: 800_000, awakenedOneIn: 500,
-  rankShare: { E: 0.40, D: 0.33, C: 0.18, B: 0.07, A: 0.0199, S: 0.0001 } as Record<Rank, number>,
+  rankShare: { E: 0.40, D: 0.33, C: 0.18, B: 0.07, A: 0.019963, S: 0.000037 } as Record<Rank, number>, // S is 1 in 27,000 hunters: power.md section 7
   worldGatesAMonth: 400,  // about 13 a day: set so that the guilds' members can be seated (the check `Guild seats`)
   auctionedShare: 0.5,    // the share of world gates whose rights the Bureau sells; the rest are public
   workersShare: 0.5, peopleAHousehold: 2.5, labourShare: 0.6, // workers of the people; people a home; wages of all income

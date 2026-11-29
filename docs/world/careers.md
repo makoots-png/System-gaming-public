@@ -17,7 +17,7 @@ hall is the Halfway House on Ledger Row. A late hunter pays a fine of three Clea
 
 **The reading.** The hunter puts a hand on a block of raw crystal, and an assessor reads the hunter's rank and nothing else from it. The hunter also states the rank and cap that their window shows, and
 lying about them is a crime. The hunter declares their job on the form, and the Bureau cannot check it with the crystal. The Bureau enters the rank in the Register and publishes it the same evening. Two new hunters in five read as
-E. One in ten thousand reads as S. Only about 25 S-ranks exist in the United States.
+E. About one in 27,000 reads as S. Only about 25 S-ranks live in the United States, and about 600 live in the world (`power.md`, section 7).
 
 **Who watches.** The hall has a public gallery. The people in it on a normal day are:
 
