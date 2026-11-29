@@ -1065,7 +1065,10 @@ export function register(app) {
     if (offerWin.kind === 'player') {
       const state = playerOfferState();
       if (!state) { closeOfferModal(); return; }
-      const { vm } = state;
+      const { doc, vm } = state;
+      const stampsHtml = (doc.stamp || doc.titleStamp)
+        ? `<div class="co-stamps">${doc.stamp ? `<span class="co-stamp" data-co-stamp>${esc(doc.stamp)}</span>` : ''}${doc.titleStamp ? `<span class="co-title-stamp tone-${esc(doc.titleStamp.tone)}" data-co-title-stamp>${esc(doc.titleStamp.name)}</span>` : ''}</div>`
+        : '';
       const msgHtml = offerUi.notice
         ? `<div class="co-msg" data-co-msg role="alert">${esc(offerUi.notice)}</div>`
         : vm.myPicked
@@ -1078,6 +1081,7 @@ export function register(app) {
       win.innerHTML = `<span class="cb"></span>
         <div class="n-tag">${esc(OFFER_WORDS.tag)}</div>
         <h2 class="n-big co-title" id="co-modal-title">${esc(OFFER_WORDS.title)}</h2>
+        ${stampsHtml}
         <div class="co-mid">
           <p class="cls-meta">${esc(OFFER_WORDS.openBody)}</p>
           ${msgHtml}

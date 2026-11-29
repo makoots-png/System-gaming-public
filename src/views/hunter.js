@@ -21,6 +21,7 @@ import { dropBoon, giveTitle, nameActiveTitle, rankStanding, reevaluate as reeva
 import { CLASS_REFUSAL_WORDS, setJob } from '../core/hunter/classes.ts';
 import { grant, levelEdit, raisedLine, sheetEdit, systemRaise, uniqueJobRefusalText } from '../core/hunter/grant.ts';
 import { RAISE_REFUSED, RAISE_TITLE, canRaise, debtXpLine, raiseLine, raiseOffer, raisedSaid } from '../core/hunter/revive-standing.ts';
+import { hallLocksRevive } from '../core/ledger-types.ts';
 import { setGold } from '../core/hunter/inventory.ts';
 import { setCrystal } from '../core/hunter/crystal.ts';
 import { GUILD_WORDS, guildSheetLine } from '../core/hunter/guild.ts';
@@ -381,7 +382,8 @@ export function register(app) {
     systemRaise(hid) {
       /** @type {import('../core/hunter/grant.ts').SystemRaised | null} */
       let out = null;
-      const w = store.apply('system-raise', s => { const r = systemRaise(s, hid, { at: new Date().toISOString(), room: app.api.sync.room(), R: rules(), held: heldIn(s, { hid }) !== null }); if (isRefused(r)) return r; out = r; return r.save; });
+      const hallLocked = hallLocksRevive(app.api.sync.doc('ledger'));
+      const w = store.apply('system-raise', s => { const r = systemRaise(s, hid, { at: new Date().toISOString(), room: app.api.sync.room(), R: rules(), held: heldIn(s, { hid }) !== null, hallLocked }); if (isRefused(r)) return r; out = r; return r.save; });
       if (isRefused(w)) return w;
       return out ?? refuse('no-hunter'); // a write that took the step holds its answer
     },
@@ -408,7 +410,7 @@ export function register(app) {
    * Whether this phone offers the System raise to hunter `h` now: a player's dead hunter with a raise left on its ladder,
    * once no fight holds it. The GM's phone has its Revive, and offers none.
    */
-  const raiseOpen = h => !app.isGM() && h.life.at === 'dead' && canRaise(h.reviveLeft) && !fightOf({ hid: h.id });
+  const raiseOpen = h => !app.isGM() && h.life.at === 'dead' && canRaise(h.reviveLeft) && !fightOf({ hid: h.id }) && !hallLocksRevive(app.api.sync.doc('ledger'));
   let raiseOffered = null; // the hunter the window last opened for by itself, so a death opens it once; a reload opens it again
   /** The System's window for hunter `hid`: Rise raises it (`api.systemRaise`) and tells how it came back; Not now leaves it dead. */
   async function offerRaise(hid) {

@@ -919,6 +919,12 @@ export type IntroApi = {
   startTable(): Promise<void>;
 };
 
+/** The Ledger first-mission GM controls and player view (src/views/ledger.js). */
+export type LedgerApi = {
+  /** Draws the GM view's "The Ledger (Mission 1)" section in `box`; answers its head summary. */
+  paint(box: HTMLElement): string;
+};
+
 /** Every `app.api` name and the type of what its module registers. */
 export type AppApi = {
   award: AwardApi;
@@ -938,6 +944,7 @@ export type AppApi = {
   identity: IdentityApi;
   intro: IntroApi;
   inventory: InventoryApi;
+  ledger: LedgerApi;
   loadouts: LoadoutsApi;
   loot: LootApi;
   maker: MakerApi;

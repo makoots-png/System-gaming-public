@@ -587,7 +587,7 @@ export type SystemRaised = { save: Save; raise: Raise; owes: number; from: numbe
  * `fightHold` of this save: section 21's default, a fight's dead row is the GM's to revive). A crystal or the GM's
  * Revive leaves the standing.
  */
-export function systemRaise(save: Save, hid: string, o: { at: string; room: RoomCode | null; R: Rules; held: boolean }): SystemRaised | Refused<'no-hunter' | 'spent' | 'cannot' | 'held'> {
+export function systemRaise(save: Save, hid: string, o: { at: string; room: RoomCode | null; R: Rules; held: boolean; hallLocked?: boolean }): SystemRaised | Refused<'no-hunter' | 'spent' | 'cannot' | 'held' | 'hall-locked'> {
   const h = save.hunters.find(x => x.id === hid);
   if (!h) return refuse('no-hunter');
   const raise = h.reviveLeft, left = standingStep(raise, { type: 'raise' });
@@ -595,6 +595,7 @@ export function systemRaise(save: Save, hid: string, o: { at: string; room: Room
   const up = sheetEdit(h, { type: 'life', event: { type: 'revive' }, by: 'system' }, o.R);
   // a revive is refused only where the life table does not take it: the hunter is up
   if (isRefused(up)) return refuse('cannot');
+  if (o.hallLocked) return refuse('hall-locked');
   if (o.held) return refuse('held');
   const owes = raiseOwes(raise, up.rank, o.R);
   const raised: Save = { ...save, hunters: save.hunters.map(x => (x.id === hid ? { ...up, reviveLeft: left, debt: debtStep(up.debt, { type: 'incur', amount: owes }, o.R).debt } : x)) };
@@ -605,6 +606,35 @@ export function systemRaise(save: Save, hid: string, o: { at: string; room: Room
     save: event && room ? atOutbox(box => post(box, room, { kind: 'event', event }, `raise ${hid}`).box)(raised) : raised,
     raise, owes, from: h.level, to: up.level,
   };
+}
+
+/** Result of spending a hunter's System revive standing as a real price (for example, Page 2 of The Ledger). */
+export type ReviveTollResult = {
+  readonly save: Save;
+  readonly from: Hunter['reviveLeft'];
+  readonly to: Hunter['reviveLeft'];
+  readonly debtAdded: number;
+};
+
+/**
+ * Spends one step of hunter `hid`'s System revive ladder without killing or raising the hunter.
+ * From `free`, moves to `debt` with zero gold owed. From `debt`, moves to `none` and adds one rank-scaled
+ * revive debt. From `none`, leaves `reviveLeft` at `none` and adds one rank-scaled revive debt.
+ * Lives in `grant.ts` because `grant.ts` is the sole writer of `Hunter.reviveLeft` and `Hunter.debt`.
+ */
+export function spendReviveToll(save: Save, hid: string, R: Rules): ReviveTollResult | Refused<'no-hunter'> {
+  const h = save.hunters.find(x => x.id === hid);
+  if (!h) return refuse('no-hunter');
+  const from = h.reviveLeft;
+  const stepped = standingStep(from, { type: 'raise' });
+  const to = isRefused(stepped) ? 'none' : stepped;
+  const debtAdded = from === 'free' ? 0 : raiseOwes('debt', h.rank, R);
+  const debt = debtAdded > 0 ? debtStep(h.debt, { type: 'incur', amount: debtAdded }, R).debt : h.debt;
+  const next: Save = {
+    ...save,
+    hunters: save.hunters.map(x => (x.id === hid ? { ...x, reviveLeft: to, debt } : x)),
+  };
+  return { save: next, from, to, debtAdded };
 }
 
 /**

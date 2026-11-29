@@ -24,7 +24,7 @@ import {
   CLASS_OFFER_MAX_HUNTERS,
   CLASS_OFFER_MAX_POOL,
 } from './class-locker.ts';
-import type { ClassHolder, ClassOffer } from './class-locker.ts';
+import type { ClassHolder, ClassOffer, ClassOfferTitleStamp } from './class-locker.ts';
 import { HOLDER_REFUSAL_WORDS, claimUniqueClass, classesHeldBy } from './class-holders.ts';
 import type { HolderStepCtx, HolderTarget } from './class-holders.ts';
 import { CLASS_RARITY_LABEL, pairShortLabel } from './class-view.ts';
@@ -88,6 +88,8 @@ export function openClassOffer(
     readonly liftCap?: boolean;
     readonly remoteKeys?: readonly SheetKey[];
     readonly stamp?: EventStamp | null;
+    readonly cardStamp?: string | null;
+    readonly titleStamp?: ClassOfferTitleStamp | null;
   },
 ): { readonly save: Save; readonly offer: ClassOffer; readonly capPosted: boolean } {
   const nextSeq = save.seq + 1;
@@ -104,12 +106,18 @@ export function openClassOffer(
     const ok = parseSaveId<'h'>(raw) ?? parseSheetKey(raw);
     if (ok && !hunters.includes(ok)) hunters.push(ok);
   }
+  const cleanCardStamp = typeof opts.cardStamp === 'string' && opts.cardStamp.trim() ? opts.cardStamp.trim().slice(0, 80) : undefined;
+  const cleanTitleStamp = opts.titleStamp && opts.titleStamp.name.trim()
+    ? { name: opts.titleStamp.name.trim().slice(0, 60), tone: opts.titleStamp.tone }
+    : undefined;
   const offer: ClassOffer = {
     id: makeOfferId(nextSeq, opts.at),
     at: opts.at,
     room: opts.room,
     pool: finalPool,
     hunters,
+    ...(cleanCardStamp ? { stamp: cleanCardStamp } : {}),
+    ...(cleanTitleStamp ? { titleStamp: cleanTitleStamp } : {}),
   };
   const shouldLift = opts.liftCap ?? Boolean(opts.gateId);
   const nextHunters = shouldLift ? save.hunters.map(h => setCapDisplay(h, 'none')) : save.hunters;
@@ -190,6 +198,8 @@ export function classOfferDocOf(
     pool: [...offer.pool],
     hunters,
     taken,
+    ...(offer.stamp ? { stamp: offer.stamp } : {}),
+    ...(offer.titleStamp ? { titleStamp: offer.titleStamp } : {}),
   };
 }
 

@@ -8,9 +8,12 @@
 // of it landed, and a repeat changes nothing. Each change is a core step (src/core/hunter/grant.ts, quests.ts).
 import { describeStatus } from '../core/combat/effect-ops.ts';
 import type { SheetStatus } from '../core/combat/effect-ops.ts';
+import { gmSource } from '../core/effects.ts';
 import { chainStep, grant, idsFrom, noteFacts, raisedLine, sheetEdit } from '../core/hunter/grant.ts';
 import type { Granted, SheetEdit, StepDone } from '../core/hunter/grant.ts';
-import { chained, issueQuest, withTold } from '../core/hunter/quests.ts';
+import { heldItem } from '../core/hunter/inventory.ts';
+import { chained, issueQuest, questOffer, withTold } from '../core/hunter/quests.ts';
+import { LEDGER_BURDEN_KEY, LEDGER_BURDEN_STATUS, payLedgerToll, promiseQuestDraft } from '../core/ledger.ts';
 import { SECRET_WORDS } from '../core/hunter/quest-secret.ts';
 import { told } from '../core/session-log.ts';
 import { appliedOnce, hold, replaced, unhold } from '../core/applied.ts';
@@ -24,7 +27,6 @@ import { WAYS_BACK, hpChange, lifeNews } from '../core/hunter/vitals.ts';
 import type { Life } from '../core/hunter/vitals.ts';
 import { spendItem } from '../core/hunter/use.ts';
 import { heardStep } from '../core/item-refs.ts';
-import { heldItem } from '../core/hunter/inventory.ts';
 import { setShadowHp, shadowRises } from '../core/hunter/shadows.ts';
 import { addBloodVessel } from '../core/hunter/classes.ts';
 import { BLOOD_REFUSAL_WORDS } from '../core/hunter/blood-vessels.ts';
@@ -268,6 +270,42 @@ const APPLIERS: { readonly [K in EventType]: Applier<K> | typeof GM_ONLY_READS }
   classGrantRefused: GM_ONLY_READS,
   // a player tapped Answer on card 16 of the world-primer intro: the GM's phone merges it into `_intro` (intro.js)
   introAnswer: GM_ONLY_READS,
+  // a player filed Bureau Form 14-B or sealed their private stance on a Ledger page: the GM's phone reads it (ledger.js)
+  ledgerForm: GM_ONLY_READS,
+  ledgerStance: GM_ONLY_READS,
+  // a veteran page's small real Save price (Greer: keepsake removed; Park: revive toll; Mara: promise quest + Ledger Burden)
+  ledgerToll: { once: true, land: (p, hids, app) => save => forEach(save, hids, (s, h) => {
+    const res = payLedgerToll(
+      s,
+      h.id,
+      { page: p.page, keepsakeItemId: p.keepsakeItemId, promise: p.promise },
+      { at: app.now(), R: app.rules() },
+    );
+    if (isRefused(res)) return { save: s, tell: nothing };
+    const { paid } = res;
+    if (paid.page === 'greer') {
+      return {
+        save: res.save,
+        tell: paid.keepsakeName ? () => app.toast('! The Ledger', `${paid.keepsakeName} is gone.`, { kind: 'info' }) : nothing,
+      };
+    }
+    if (paid.page === 'park') {
+      const msg = paid.debtAdded > 0
+        ? `Your cannery gate pay is void, and ${paid.debtAdded.toLocaleString('en-US')} gold was added to System debt.`
+        : 'Your cannery gate pay is void, and your free System revive is spent.';
+      return { save: res.save, tell: () => app.toast('! The Ledger', msg, { kind: 'info' }) };
+    }
+    const offer = questOffer(promiseQuestDraft(p.promise), null);
+    return {
+      save: res.save,
+      tell: () => {
+        app.system({ tag: '! Quest', title: paid.questTitle, kind: 'quest', ...questWindow(app.rules(), offer) });
+        if (paid.burdenApplied) {
+          statusToast(app, { key: LEDGER_BURDEN_KEY, def: LEDGER_BURDEN_STATUS, source: gmSource('E'), rounds: null });
+        }
+      },
+    };
+  }) },
 };
 
 /**

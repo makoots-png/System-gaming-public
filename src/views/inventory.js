@@ -16,6 +16,7 @@ import { stepTime } from '../core/day.ts';
 import { fitted } from '../core/hunter/sheet.ts';
 import { debtLine } from '../core/hunter/revive-standing.ts';
 import { USE_WORDS, spendItem, tooLowOf, usable, useDice, useItem, useWords } from '../core/hunter/use.ts';
+import { hallLocksRevive } from '../core/ledger-types.ts';
 import { itemNamedLike, saveItemDef, savedWords } from '../core/library.ts';
 import { atHunter, both, isRefused, refuse } from '../core/save-step.ts';
 import { cryptoRandom, rollSettle } from '../edge/roll.ts';
@@ -107,10 +108,11 @@ export function register(app) {
   }
   /** Consumable `it` used by hunter `h` on itself outside a fight: its ops, the item spent and the report, in one write. */
   function useOnSelf(h, it, ops) {
-    const R = rules(), rolls = useDice(ops, itemSource(it).tier).map(d => rollSettle(d)), u = useItem(h, it.id, rolls, R);
+    const R = rules(), hallLocked = hallLocksRevive(app.api.sync.doc('ledger'));
+    const rolls = useDice(ops, itemSource(it).tier).map(d => rollSettle(d)), u = useItem(h, it.id, rolls, R, { hallLocked });
     if (isRefused(u)) { ui.toast('System', USE_WORDS[u.why](it.name, tooLowOf(it, h, R)), { kind: 'warning' }); return false; }
     const said = u.lines.join(', ');
-    const w = app.api.uses.told(h.id, 'item-use', x => { const y = useItem(x, it.id, rolls, R); return isRefused(y) ? y : y.hunter; },
+    const w = app.api.uses.told(h.id, 'item-use', x => { const y = useItem(x, it.id, rolls, R, { hallLocked }); return isRefused(y) ? y : y.hunter; },
       it.tell ? { what: 'item', name: it.name, text: [it.desc, said].filter(Boolean).join(' · '), target: 'self', tell: true } : null);
     if (!ui.wrote('System', w, useWords(it.name, tooLowOf(it, h, R)))) return false;
     ui.toast('System', `${it.name} used: ${said}.`);
@@ -147,6 +149,7 @@ export function register(app) {
       const h = store.hunter(hid), it = h ? usable(h, itemId, rules()) : null;
       if (!it) return false;
       // an item that revives is never the fight's: a dead hunter's row stays in the fight until it ends (use.ts)
+      if (it.revive && hallLocksRevive(app.api.sync.doc('ledger'))) return useOnSelf(h, it, itemOps(it, 'use'));
       if (it.revive && app.api.hunter.fightOf({ hid })) { ui.toast('System', USE_WORDS.fight(it.name), { kind: 'warning' }); return false; }
       if (it.revive) return useOnSelf(h, it, itemOps(it, 'use'));
       const ops = itemOps(it, 'use'), at = ops.length ? app.api.hunter.fightOf({ hid }) : null;

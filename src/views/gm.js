@@ -51,6 +51,7 @@ import { WORD_WORDS } from '../core/sync/word.ts';
 import { raisedLine } from '../core/hunter/grant.ts';
 import { NPC_NAME_SEEDS } from '../core/registry/npcs.ts';
 import { STARTER_WORDS } from '../core/starter.ts';
+import { LEDGER_WORDS } from '../core/ledger-copy.ts';
 import { loadStarterCampaign } from './starter.js';
 
 /** The Make row at the top of the GM view: a kind the Workshop makes and its button. */
@@ -1093,6 +1094,8 @@ export function register(app) {
       if (!('words' in open) && A().words.unseen()) open.words = true;
       // Waiting for you opens with the page while a reward waits
       if (!('waiting' in open) && waitingHere().length) open.waiting = true;
+      // The Ledger opens with the page while a run is active
+      if (!('ledger' in open) && S().ledger) open.ledger = true;
       const rankOpts = RANKS.map(r => opt(r, `${r}-rank`)).join('');
       el.innerHTML = `<nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
           <div class="gm-make-row">${MAKE.map(([k, l]) => `<button type="button" data-make="${k}" aria-label="Make ${l.toLowerCase()}">${l}</button>`).join('')}</div></nav>
@@ -1108,6 +1111,7 @@ export function register(app) {
         section('trade', 'Trades and stash', '<div id="gm-trade"></div>', false, true),
         section('stories', 'Stories', '<div id="gm-stories"></div>', false, true),
         section('classes', 'Unique classes', '<div id="gm-classes"></div>', false, true),
+        section('ledger', LEDGER_WORDS.gmSectionTitle, '<div id="gm-ledger"></div>', false, true),
         section('award', 'Award', `
           <div class="lbl">Hunters <span id="gm-sel-sum-a" class="gm-sum"></span></div>
           <div class="gm-targets"><label class="gm-chk"><input type="checkbox" id="gm-all"><span><strong>All hunters</strong></span></label></div>
@@ -1178,10 +1182,10 @@ export function register(app) {
       wireDifficultyLive(el, () => app.rules());
 
       // D04: desktop columns. Sections move into column wrappers at >=1100 (2 cols) / >=1500 (3 cols); phone/tablet keep the original single stack
-      const ORDER = ['cheat', 'party', 'waiting', 'words', 'trade', 'stories', 'classes', 'award', 'bcast', 'quest', 'gate', 'tables', 'rules', 'log'];
+      const ORDER = ['cheat', 'party', 'ledger', 'waiting', 'words', 'trade', 'stories', 'classes', 'award', 'bcast', 'quest', 'gate', 'tables', 'rules', 'log'];
       // A20: the Award form is a full-width row under the columns, its reward rows two to a line
-      const PLAN2 = [['party', 'waiting', 'words', 'trade', 'stories', 'classes', 'quest'], ['cheat', 'bcast', 'gate', 'tables', 'rules', 'log']];
-      const PLAN3 = [['party', 'waiting', 'words', 'trade', 'stories', 'classes'], ['quest', 'bcast'], ['cheat', 'gate', 'tables', 'rules', 'log']];
+      const PLAN2 = [['party', 'ledger', 'waiting', 'words', 'trade', 'stories', 'classes', 'quest'], ['cheat', 'bcast', 'gate', 'tables', 'rules', 'log']];
+      const PLAN3 = [['party', 'ledger', 'waiting', 'words', 'trade', 'stories', 'classes'], ['quest', 'bcast'], ['cheat', 'gate', 'tables', 'rules', 'log']];
       let planSig = '';
       const arrange = () => {
         const L = app.layout || { desktop: () => false, wide: () => false };
@@ -1338,6 +1342,7 @@ export function register(app) {
       $('#gm-hsum-trade').textContent = A().trade.paint($('#gm-trade'));
       $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories'));
       $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes'));
+      $('#gm-hsum-ledger').textContent = A().ledger.paint($('#gm-ledger'));
       editor.refresh();
       $('#gm-day').textContent = `Day ${S().world.day}`;
       syncTableUi(); renderLog(); renderNotify(); renderUses(); renderDamageTypes(); renderGrievousCuts();
@@ -1350,7 +1355,7 @@ export function register(app) {
 
   setInterval(() => { if (root && root.isConnected && !root.closest('[hidden]') && document.visibilityState === 'visible') renderRoom(); }, 5000); // presence ages
   app.on('sync:status', () => { if (root && root.isConnected && !root.closest('[hidden]')) renderRoom(); });
-  app.on('sync:sheets', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderBoard(); renderTargets(); $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories')); $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes')); } });
+  app.on('sync:sheets', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderBoard(); renderTargets(); $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories')); $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes')); $('#gm-hsum-ledger').textContent = A().ledger.paint($('#gm-ledger')); } });
   app.on('sync:sheets', weighJoined);
   // a player's reward asked of the GM (hunter/pending.ts): kept waiting once by its id, with its log line
   app.on('sync:event', ({ event: ev }) => {

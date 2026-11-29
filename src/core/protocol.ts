@@ -7,6 +7,16 @@ import { isStateChip } from './hunter/chips.ts';
 import type { GateFields, GateId, GateStatus, ShownGate } from './gates/gate.ts';
 import { QUEST_KINDS, QUEST_STATUSES, SHADOW_GRADES, parseSheetHunter } from './hunter/hunter.ts';
 import { CLASS_NAME_MAX, CLASS_OFFER_MAX_HUNTERS, CLASS_OFFER_MAX_POOL, parseClassOfferId } from './hunter/class-locker.ts';
+import type { ClassOfferTitleStamp } from './hunter/class-locker.ts';
+import {
+  LEDGER_FORM_MAX, LEDGER_HUNTERS_MAX, LEDGER_LINES_MAX, LEDGER_LINE_MAX, LEDGER_PAGES, LEDGER_PAGE_OUTCOMES,
+  LEDGER_PAGE_STATES, LEDGER_PHASES, LEDGER_SPEECH_VOICES, LEDGER_STONE_MARKS, LEDGER_TEXT_MAX, LEDGER_TITLE_NAMES,
+  LEDGER_VETERAN_PAGES, parseLedgerId,
+} from './ledger-types.ts';
+import type {
+  LedgerDoc, LedgerDocLien, LedgerDocSeat, LedgerDocVerdict, LedgerPageId, LedgerPierLine, LedgerStoneRow,
+  LedgerVeteranId,
+} from './ledger-types.ts';
 import { ARCHETYPE_LIST, MONSTER_BOUNDS, parseMonster } from './registry/monsters.ts';
 import type { MonsterTemplate } from './registry/monsters.ts';
 import { RUN_OUTCOMES } from './combat/odds.ts';
@@ -582,6 +592,25 @@ export type ClassGrantRefusal = (typeof CLASS_GRANT_REFUSALS)[number];
 export type ClassGrantRefusedPayload = Base & { by: SheetKey; name: string; className: UniqueClassName; grantId: string; why: ClassGrantRefusal };
 /** A player tapped Answer on card 16 of the world-primer intro (sealed to GM and sender). */
 export type IntroAnswerPayload = Base & { by: SheetKey; name: string; run: string };
+/** A player filed Bureau Form 14-B at the Tidewall Cannery cordon (sealed to GM and sender). */
+export type LedgerFormPayload = Base & {
+  by: SheetKey; name: string; promise: string; beneficiary: string; keepsake: string; keepsakeItemId: ItemId | null;
+};
+/** A player sealed their private Sign or Refuse stance on a Ledger page (sealed to GM and sender). */
+export type LedgerStancePayload = Base & {
+  by: SheetKey; name: string; ledgerId: string; page: LedgerPageId; stance: 'sign' | 'refuse';
+};
+/**
+ * The GM applies a veteran page's small real Save price on a player's phone (`greer`: remove keepsake;
+ * `park`: spend free System revive or add debt; `mara`: issue Binding Promise quest and Ledger Burden status).
+ * Sealed to GM and that hunter's phone. Cannot carry class, cap, gold debt of 1,000,000, gate ban, or rarity.
+ */
+export type LedgerTollPayload = Base & {
+  to: [SheetKey];
+  page: LedgerVeteranId;
+  keepsakeItemId: ItemId | null;
+  promise: string;
+};
 type Payloads = {
   offer: OfferPayload; offerEnd: OfferEndPayload; offerStop: OfferStopPayload; stashAsk: StashAskPayload; stashAnswer: StashAnswerPayload;
   system: SystemPayload; award: AwardPayload; quest: QuestPayload; hp: HpPayload; vitals: VitalsPayload; spent: SpentPayload; status: StatusPayload; revive: RevivePayload;
@@ -591,6 +620,7 @@ type Payloads = {
   systemRaise: SystemRaisePayload; respec: RespecPayload; rewardAsk: RewardAskPayload; guild: GuildPayload; capSet: CapSetPayload;
   classGrant: ClassGrantPayload; classRevoke: ClassRevokePayload; classSwap: ClassSwapPayload; classNode: ClassNodePayload; classPick: ClassPickPayload;
   classPickRefused: ClassPickRefusedPayload; classGrantRefused: ClassGrantRefusedPayload; introAnswer: IntroAnswerPayload;
+  ledgerForm: LedgerFormPayload; ledgerStance: LedgerStancePayload; ledgerToll: LedgerTollPayload;
 };
 export type EventType = keyof Payloads;
 export type PayloadOf<K extends EventType> = Payloads[K];
@@ -891,6 +921,34 @@ const DEFS: { readonly [K in EventType]: EventDef<K> } = {
     name: opt(own(o, 'name'), text(NAME_MAX), ''),
     run: filled(60)(own(o, 'run')),
   }) },
+  ledgerForm: { gmOnly: false, ownSheet: true, audience: 'named', read: o => ({
+    ...base(o),
+    by: sheetKey(own(o, 'by')),
+    name: opt(own(o, 'name'), text(NAME_MAX), ''),
+    promise: opt(own(o, 'promise'), text(LEDGER_FORM_MAX), ''),
+    beneficiary: opt(own(o, 'beneficiary'), text(LEDGER_FORM_MAX), ''),
+    keepsake: opt(own(o, 'keepsake'), text(LEDGER_FORM_MAX), ''),
+    keepsakeItemId: nullOr(v => need(parseSaveId<'i'>(v)))(opt(own(o, 'keepsakeItemId'), v => v, null)),
+  }) },
+  ledgerStance: { gmOnly: false, ownSheet: true, audience: 'named', read: o => ({
+    ...base(o),
+    by: sheetKey(own(o, 'by')),
+    name: opt(own(o, 'name'), text(NAME_MAX), ''),
+    ledgerId: need(parseLedgerId(own(o, 'ledgerId'))),
+    page: choiceOf(LEDGER_PAGES)(own(o, 'page')),
+    stance: choiceOf(['sign', 'refuse'] as const)(own(o, 'stance')),
+  }) },
+  ledgerToll: { gmOnly: true, ownSheet: false, audience: 'named', read: o => {
+    const to = toList(own(o, 'to'));
+    if (to.length !== 1) return refuse();
+    return {
+      ...base(o),
+      to: [to[0]!],
+      page: choiceOf(LEDGER_VETERAN_PAGES)(own(o, 'page')),
+      keepsakeItemId: nullOr(v => need(parseSaveId<'i'>(v)))(opt(own(o, 'keepsakeItemId'), v => v, null)),
+      promise: opt(own(o, 'promise'), text(LEDGER_FORM_MAX), ''),
+    };
+  } },
 };
 
 type EventEntry<K extends EventType> = {
@@ -911,6 +969,7 @@ export const EVENTS: { readonly [K in EventType]: EventEntry<K> } = {
   systemRaise: entry('systemRaise'), respec: entry('respec'), rewardAsk: entry('rewardAsk'), guild: entry('guild'), capSet: entry('capSet'),
   classGrant: entry('classGrant'), classRevoke: entry('classRevoke'), classSwap: entry('classSwap'), classNode: entry('classNode'), classPick: entry('classPick'),
   classPickRefused: entry('classPickRefused'), classGrantRefused: entry('classGrantRefused'), introAnswer: entry('introAnswer'),
+  ledgerForm: entry('ledgerForm'), ledgerStance: entry('ledgerStance'), ledgerToll: entry('ledgerToll'),
 };
 function entry<K extends EventType>(type: K): EventEntry<K> {
   const def: EventDef<K> = DEFS[type];
@@ -1236,7 +1295,7 @@ export type HoldersDocEntry = { readonly who: SheetKey | 'gm'; readonly grantId:
 export type HoldersDoc = { readonly registryId: string; readonly at: string; readonly held: Partial<Record<UniqueClassName, HoldersDocEntry>> };
 /** One claimed entry in `DOCS.classOffer`: who holds an offered class and the display name shown to other players (`''` hides NPC names). */
 export type ClassOfferTaken = { readonly who: SheetKey | 'gm'; readonly name: string };
-/** GM-published unique-class offer (`DOCS.classOffer`): pool, eligible hunters (empty = whole room), and pool-only claims. */
+/** GM-published unique-class offer (`DOCS.classOffer`): pool, eligible hunters (empty = whole room), pool-only claims, and optional display stamps. */
 export type ClassOfferDoc =
   | { readonly active: false; readonly at: string }
   | {
@@ -1246,6 +1305,8 @@ export type ClassOfferDoc =
       readonly pool: UniqueClassName[];
       readonly hunters: SheetKey[];
       readonly taken: Partial<Record<UniqueClassName, ClassOfferTaken>>;
+      readonly stamp?: string;
+      readonly titleStamp?: ClassOfferTitleStamp;
     };
 /** One player who tapped Answer on card 16 of the current world-primer intro run. */
 export type IntroAnswered = { readonly key: SheetKey; readonly name: string };
@@ -1260,9 +1321,10 @@ export type IntroDoc = {
   readonly intro: IntroActive | null;
   readonly at: string;
 };
+export type { LedgerDoc };
 type Docs = {
   fight: FightDoc; kicked: KickedDoc; codex: CodexDoc; rules: RoomRules; world: WorldDoc; solo: SoloDoc; feats: FeatsDoc; stash: StashDoc;
-  holders: HoldersDoc; classOffer: ClassOfferDoc; intro: IntroDoc;
+  holders: HoldersDoc; classOffer: ClassOfferDoc; intro: IntroDoc; ledger: LedgerDoc;
 };
 export type DocName = keyof Docs;
 export type DocOf<K extends DocName> = Docs[K];
@@ -1756,7 +1818,27 @@ function classOfferDocOf(o: Rec): ClassOfferDoc {
     const name = opt(own(e, 'name'), text(NAME_MAX), '');
     taken[cls] = { who, name };
   }
-  return { active: true, id: idVal, at, pool, hunters, taken };
+  const rawStamp = own(o, 'stamp');
+  const stamp = rawStamp === undefined ? undefined : filled(80)(rawStamp);
+  const rawTitleStamp = own(o, 'titleStamp');
+  let titleStamp: ClassOfferTitleStamp | undefined;
+  if (rawTitleStamp !== undefined) {
+    const ts = obj(rawTitleStamp);
+    titleStamp = {
+      name: filled(60)(own(ts, 'name')),
+      tone: choiceOf(['black', 'red'] as const)(own(ts, 'tone')),
+    };
+  }
+  return {
+    active: true,
+    id: idVal,
+    at,
+    pool,
+    hunters,
+    taken,
+    ...(stamp ? { stamp } : {}),
+    ...(titleStamp ? { titleStamp } : {}),
+  };
 }
 /** The room's rules doc: every field required and validated against its rule domain. */
 function roomRulesDoc(o: Rec): RoomRules {
@@ -1819,6 +1901,88 @@ function introDocOf(o: Rec): IntroDoc {
   return { intro: { card, run, answered }, at };
 }
 
+function ledgerSeatOf(v: unknown): LedgerDocSeat {
+  const o = obj(v);
+  return {
+    key: sheetKey(own(o, 'key')),
+    name: opt(own(o, 'name'), text(NAME_MAX), 'Hunter'),
+    slot: int(0, LEDGER_HUNTERS_MAX - 1)(own(o, 'slot')),
+    shardMode: choiceOf(['p1', 'p2', 'all'] as const)(own(o, 'shardMode')),
+    formFiled: bool(own(o, 'formFiled')),
+    promise: opt(own(o, 'promise'), text(LEDGER_FORM_MAX), ''),
+    keepsake: opt(own(o, 'keepsake'), text(LEDGER_FORM_MAX), ''),
+    locked: bool(own(o, 'locked')),
+  };
+}
+function ledgerStoneRowOf(v: unknown): LedgerStoneRow {
+  const o = obj(v);
+  return { name: opt(own(o, 'name'), text(NAME_MAX), 'Hunter'), mark: choiceOf(LEDGER_STONE_MARKS)(own(o, 'mark')) };
+}
+function ledgerLienOf(v: unknown): LedgerDocLien {
+  const o = obj(v);
+  return {
+    hunterKey: sheetKey(own(o, 'hunterKey')),
+    page: choiceOf(LEDGER_PAGES)(own(o, 'page')),
+    personName: filled(60)(own(o, 'personName')),
+    bluffText: filled(120)(own(o, 'bluffText')),
+    dueText: filled(80)(own(o, 'dueText')),
+  };
+}
+function ledgerVerdictOf(v: unknown): LedgerDocVerdict {
+  const o = obj(v);
+  const titleRaw = own(o, 'title');
+  const title = titleRaw === null ? null : choiceOf(LEDGER_TITLE_NAMES)(titleRaw);
+  const wrongRaw = own(o, 'wrongStamp');
+  const wrongStamp = wrongRaw === null ? null : filled(60)(wrongRaw);
+  return {
+    hunterKey: sheetKey(own(o, 'hunterKey')),
+    wrongStamp,
+    title,
+    struckLines: listOf(own(o, 'struckLines'), LEDGER_LINES_MAX, text(LEDGER_TEXT_MAX)),
+    speechVoice: choiceOf(LEDGER_SPEECH_VOICES)(own(o, 'speechVoice')),
+    bookAdmission: listOf(own(o, 'bookAdmission'), LEDGER_LINES_MAX, text(LEDGER_TEXT_MAX)),
+    speechLines: listOf(own(o, 'speechLines'), LEDGER_LINES_MAX, text(LEDGER_TEXT_MAX)),
+  };
+}
+function ledgerPierLineOf(v: unknown): LedgerPierLine {
+  const o = obj(v);
+  return {
+    veteranId: choiceOf(LEDGER_VETERAN_PAGES)(own(o, 'veteranId')),
+    name: filled(60)(own(o, 'name')),
+    returned: bool(own(o, 'returned')),
+    line: filled(LEDGER_TEXT_MAX)(own(o, 'line')),
+  };
+}
+function ledgerDocOfWire(o: Rec): LedgerDoc {
+  const at = text(40)(own(o, 'at'));
+  const active = bool(own(o, 'active'));
+  if (!active) return { active: false, at };
+  const idVal = need(parseLedgerId(own(o, 'id')));
+  const coldRaw = own(o, 'coldLine');
+  const coldLine = coldRaw === null ? null : text(LEDGER_TEXT_MAX)(coldRaw);
+  return {
+    active: true,
+    id: idVal,
+    at,
+    phase: choiceOf(LEDGER_PHASES)(own(o, 'phase')),
+    reviveLocked: bool(own(o, 'reviveLocked')),
+    seats: listOf(own(o, 'seats'), LEDGER_HUNTERS_MAX, ledgerSeatOf),
+    pageId: choiceOf(LEDGER_PAGES)(own(o, 'pageId')),
+    pageState: choiceOf(LEDGER_PAGE_STATES)(own(o, 'pageState')),
+    pageOutcome: choiceOf(LEDGER_PAGE_OUTCOMES)(own(o, 'pageOutcome')),
+    deathVariant: choiceOf(['default', 'flag'] as const)(own(o, 'deathVariant')),
+    lineStep: int(0, LEDGER_LINE_MAX)(own(o, 'lineStep')),
+    lineHeld: bool(own(o, 'lineHeld')),
+    stalled: bool(own(o, 'stalled')),
+    coldLine,
+    stoneRows: listOf(own(o, 'stoneRows'), LEDGER_HUNTERS_MAX, ledgerStoneRowOf),
+    liens: listOf(own(o, 'liens'), LEDGER_HUNTERS_MAX * 4, ledgerLienOf),
+    verdicts: listOf(own(o, 'verdicts'), LEDGER_HUNTERS_MAX, ledgerVerdictOf),
+    pierLines: listOf(own(o, 'pierLines'), 3, ledgerPierLineOf),
+    sevenNamesShown: bool(own(o, 'sevenNamesShown')),
+  };
+}
+
 /** Every room document by name, with its parser (unknown in, the doc or null out). A name missing here does not compile. */
 export const DOCS: { readonly [K in DocName]: (data: unknown) => Docs[K] | null } = {
   fight: data => attempt(() => fightDocOf(obj(data))),
@@ -1837,6 +2001,7 @@ export const DOCS: { readonly [K in DocName]: (data: unknown) => Docs[K] | null 
   holders: data => attempt(() => holdersDocOf(obj(data))),
   classOffer: data => attempt(() => classOfferDocOf(obj(data))),
   intro: data => attempt(() => introDocOf(obj(data))),
+  ledger: data => attempt(() => ledgerDocOfWire(obj(data))),
 };
 /**
  * Each doc as it goes on the wire, which `DOCS` reads back: the fight's shorter shape (fight-doc.ts `fightWire`), the rest as
@@ -1844,8 +2009,24 @@ export const DOCS: { readonly [K in DocName]: (data: unknown) => Docs[K] | null 
  */
 export const WIRES: { readonly [K in DocName]: (doc: Docs[K]) => object } = {
   fight: fightWire, kicked: d => d, codex: d => d, rules: d => d, world: d => d, solo: d => d, feats: d => d, stash: d => d,
-  holders: d => d, classOffer: d => d, intro: d => d,
+  holders: d => d, classOffer: d => d, intro: d => d, ledger: d => d,
 };
+/**
+ * The `ledger` doc filtered for `v`: the GM sees all seats, liens, and verdicts; an unproven `anyone` viewer gets null;
+ * a proven player phone receives ONLY its own device's seat(s), its own liens, and its own private verdict, never
+ * a partner's stance lock, Form 14-B, liens, or verdict.
+ */
+export function ledgerFor(doc: LedgerDoc, v: RoomViewer): LedgerDoc | null {
+  if (v.kind === 'gm') return doc;
+  if (v.kind === 'anyone') return null;
+  if (!doc.active) return doc;
+  return {
+    ...doc,
+    seats: doc.seats.filter(s => deviceOf(s.key) === v.device),
+    liens: doc.liens.filter(l => deviceOf(l.hunterKey) === v.device),
+    verdicts: doc.verdicts.filter(vd => deviceOf(vd.hunterKey) === v.device),
+  };
+}
 /** The `intro` doc filtered for `v`: GM gets all answers; a player phone gets only its own device's answers; an unproven viewer gets none. */
 export function introFor(doc: IntroDoc, v: RoomViewer): IntroDoc {
   if (doc.intro === null || v.kind === 'gm') return doc;
@@ -1894,6 +2075,12 @@ export function wireDocs(docs: RoomDocs, viewer: RoomViewer): Partial<Record<Doc
     }
     if (name === 'intro') {
       out[name] = { ...d, data: introFor(d.data as IntroDoc, viewer) };
+      return;
+    }
+    if (name === 'ledger') {
+      const filtered = ledgerFor(d.data as LedgerDoc, viewer);
+      if (!filtered) return;
+      out[name] = { ...d, data: filtered };
       return;
     }
     out[name] = { ...d, data: WIRES[name](d.data) };

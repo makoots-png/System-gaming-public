@@ -211,6 +211,12 @@ export function gmBackedClasses(
 export const CLASS_OFFER_MAX_POOL = 18;
 export const CLASS_OFFER_MAX_HUNTERS = 24;
 
+/** Display-only stamp for a title earned alongside a first-mission class offer (e.g. Zero Loss or Full Yield). */
+export type ClassOfferTitleStamp = {
+  readonly name: string;
+  readonly tone: 'black' | 'red';
+};
+
 /** Active GM unique-class offer stored on `Save.classOffer` (`null` when closed). Claims live solely in `Save.classHolders`. */
 export type ClassOffer = {
   readonly id: string;
@@ -221,6 +227,10 @@ export type ClassOffer = {
   readonly pool: readonly UniqueClassName[];
   /** Eligible local hunter ids and/or remote sheet keys; empty means every hunter at the table may pick one. */
   readonly hunters: readonly string[];
+  /** Optional display-only stamp shown on the offer card (for example, `YOU GOT 1 WRONG`). */
+  readonly stamp?: string;
+  /** Optional display-only title stamp shown on the offer card (for example, Zero Loss or Full Yield). */
+  readonly titleStamp?: ClassOfferTitleStamp;
 };
 
 const OFFER_ID_RE = /^[\w-]{1,40}$/;
@@ -253,5 +263,19 @@ export function parseClassOffer(raw: unknown, fallbackAt: string): ClassOffer | 
       if (ok && !hunters.includes(ok)) hunters.push(ok);
     }
   }
-  return { id, at, room, pool, hunters };
+  const stamp = typeof raw.stamp === 'string' && raw.stamp.trim() ? raw.stamp.trim().slice(0, 80) : undefined;
+  let titleStamp: ClassOfferTitleStamp | undefined;
+  if (isObj(raw.titleStamp) && typeof raw.titleStamp.name === 'string' && raw.titleStamp.name.trim()) {
+    const tone = raw.titleStamp.tone === 'red' ? 'red' : 'black';
+    titleStamp = { name: raw.titleStamp.name.trim().slice(0, 60), tone };
+  }
+  return {
+    id,
+    at,
+    room,
+    pool,
+    hunters,
+    ...(stamp ? { stamp } : {}),
+    ...(titleStamp ? { titleStamp } : {}),
+  };
 }

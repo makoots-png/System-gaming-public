@@ -131,9 +131,9 @@ export const tooLowLine = (item: Pick<Item, 'name' | 'rar' | 'revive' | 'rankCap
 
 /**
  * Why a use outside a fight is refused: the consumable is not held, nothing would change, it revives and the user is not
- * dead, the user's rank is above its cap (`usableAtRank`), or a fight holds the user (the caller's).
+ * dead, the user's rank is above its cap (`usableAtRank`), a fight holds the user (the caller's), or the Ledger hall locks revives.
  */
-export type ItemUseRefusal = 'no-item' | 'nothing' | 'not-dead' | 'too-low' | 'fight';
+export type ItemUseRefusal = 'no-item' | 'nothing' | 'not-dead' | 'too-low' | 'fight' | 'hall-locked';
 /**
  * What a refused use says, with the item's name (copy-tasks.md: why, and the way out). A capped consumable too low
  * names its rank and the hunter's from `low` (`tooLowOf`).
@@ -151,11 +151,12 @@ export const USE_WORDS: { readonly [W in ItemUseRefusal]: (name: string, low?: T
       : `${name} is too low rank for this hunter. You still have it. Use a crystal of their rank or higher, or ask the GM to revive them.`;
   },
   fight: name => `You cannot use ${name} during a fight. Use it after the fight ends.`,
+  'hall-locked': () => 'Revive is locked inside this hall. Only the return stone on the slab works here.',
 };
 /** `USE_WORDS` said of `name` (and `low`, a crystal too low): the words of a refused use for `ui.wrote`. */
 export const useWords = (name: string, low?: TooLow): Readonly<Record<ItemUseRefusal, string>> => ({
   'no-item': USE_WORDS['no-item'](name), nothing: USE_WORDS.nothing(name), 'not-dead': USE_WORDS['not-dead'](name),
-  'too-low': USE_WORDS['too-low'](name, low), fight: USE_WORDS.fight(name),
+  'too-low': USE_WORDS['too-low'](name, low), fight: USE_WORDS.fight(name), 'hall-locked': USE_WORDS['hall-locked'](name),
 });
 
 /** A consumable `h` holds, resolved under `R` (inventory.ts `heldItem`), that does something when used (not `no-item`). */
@@ -182,11 +183,18 @@ export function spendItem(h: Hunter, itemId: string, R: Rules): Hunter | Refused
  * only from dead), when it revives and `h`'s rank is above its own (`too-low`, `revives`), or when nothing would change
  * (`nothing`). A refused use spends nothing.
  */
-export function useItem(h: Hunter, itemId: string, rolls: readonly (readonly number[])[], R: Rules): (Used & { readonly item: ResolvedItem }) | Refused<'no-item' | 'nothing' | 'not-dead' | 'too-low'> {
+export function useItem(
+  h: Hunter,
+  itemId: string,
+  rolls: readonly (readonly number[])[],
+  R: Rules,
+  o?: { readonly hallLocked?: boolean },
+): (Used & { readonly item: ResolvedItem }) | Refused<'no-item' | 'nothing' | 'not-dead' | 'too-low' | 'hall-locked'> {
   const item = usable(h, itemId, R); if (!item) return refuse('no-item');
   let from = h;
   const lines: string[] = [];
   if (item.revive) {
+    if (o?.hallLocked) return refuse('hall-locked');
     const up = sheetEdit(h, { type: 'life', event: { type: 'revive' }, by: 'item' }, R);
     if (isRefused(up)) return refuse('not-dead');
     if (!revives(item, h.rank, R)) return refuse('too-low');

@@ -58,7 +58,7 @@ Read only the guide file for the area a change touches. Each has "Where things l
 - `docs/guide/room-sync.md`: room messages and their appliers, the outbox, the room server, the link and its pill, seats and roles, trades and offers, what each phone gets, the build handshake.
 - `docs/guide/hunters.md`: stats, the sheet, level and points, vitals, inventory, shadows, quests, the day's clock, the session log, the coin call, first-run setup, identity and settings.
 - `docs/guide/gates-solo.md`: gates and the world day, what a fight's end pays, loot, solo runs, personal gates, a world gate opened to solo runs.
-- `docs/guide/feats-stories.md`: facts, feats and the Chronicle, awards for roleplay, stories and chapters.
+- `docs/guide/feats-stories.md`: facts, feats and the Chronicle, awards for roleplay, stories and chapters, The Ledger mission.
 - `docs/guide/makers.md`: the Workshop, the makers and their kit parts, rewards, packs, the library, the codex, views, windows, motion, more info, failures, a view's write to the save.
 - `docs/guide/save-store.md`: what a save holds, the store and its life, device memory, imports and exports, the app update, ids, saves and roles.
 - `docs/guide/tests-ci.md`: test conventions, the local CI and the push hook, screen looks, copy and words.

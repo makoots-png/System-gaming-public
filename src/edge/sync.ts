@@ -63,6 +63,7 @@ import { grantNotTakenLine, holdersDocOf } from '../core/hunter/class-holders.ts
 import type { GrantNotTaken, ReconcileResult } from '../core/hunter/class-holders.ts';
 import { releaseNoticeStep } from '../core/hunter/noticed.ts';
 import { classOfferDocOf } from '../core/hunter/class-offer.ts';
+import { ledgerDocOf } from '../core/ledger.ts';
 import { fightHold } from '../core/combat/fight-save.ts';
 import { fightHeard } from '../core/sync/fight-heard.ts';
 import type { TableSeen } from '../core/sync/fight-heard.ts';
@@ -149,6 +150,7 @@ const SAME: { [K in PublishedDoc]: (d: DocOf<K>) => unknown } = {
   stash: d => d,
   holders: d => ({ ...d, at: '', held: Object.fromEntries(Object.entries(d.held).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) }),
   classOffer: d => (d.active ? { ...d, at: '', taken: Object.fromEntries(Object.entries(d.taken).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) } : { active: false, at: '' }),
+  ledger: d => (d.active ? { ...d, at: '' } : { active: false, at: '' }),
 };
 const offerStamp = (docs: RoomDocs): string => `${docs.classOffer?.data.at ?? ''}|${docs.holders?.data.at ?? ''}`;
 const sameDoc = <K extends PublishedDoc>(name: K, a: DocOf<K>, b: DocOf<K>): boolean => {
@@ -506,9 +508,10 @@ export function register(app: SyncHost): void {
           const offerActive = r.docs.classOffer?.data.active === true;
           const keptIntro = keepLocalIntro(introWrite, introStamp) && shown.gen === gen ? shown.docs.intro?.data : undefined;
           const introActive = (keptIntro ?? r.docs.intro?.data)?.intro != null;
+          const ledgerActive = r.docs.ledger?.data.active === true;
           const events: LinkEvent[] = [{
             type: 'polled', gen, cursor: Math.max(r.next, after), more: r.more,
-            pace: paceOf(fight, call.key !== null, deviceId(), offerActive, introActive), fightAt: fight ? fight.at : null, offerAt: offerStamp(r.docs),
+            pace: paceOf(fight, call.key !== null, deviceId(), offerActive, introActive, ledgerActive), fightAt: fight ? fight.at : null, offerAt: offerStamp(r.docs),
           }];
           if (call.key && !r.gm) events.push({ type: 'keyLost', gen });
           if (!call.key && removedSinceJoin(r, call.code)) events.push({ type: 'removed', gen });
@@ -894,6 +897,7 @@ export function register(app: SyncHost): void {
     step: 'a step', cast: 'an ability use', pass: 'the end of a turn', arm: 'a reaction', award: 'an award', quest: 'a quest', chain: 'a Job Change',
     soloRun: 'a solo run', soloAnswer: 'the answer to a solo run', stashAsk: 'a stash request', stashAnswer: 'a stash reply',
     word: 'your word to the GM', wordBack: 'your answer to a word', rewardAsk: 'a reward request', respec: 'a point respec report', capSet: 'a level cap update',
+    ledgerForm: 'your Form 14-B intake', ledgerStance: 'your sealed page choice', ledgerToll: 'a Ledger page cost',
   };
   /** A hunter deleted on this phone leaves the GM's board: its sheet is replaced by a tombstone, through the outbox. */
   const forget = (hid: HunterId): void => { if (playerRoom()) postLetter({ kind: 'tomb', hid }, null); };
@@ -1083,6 +1087,7 @@ export function register(app: SyncHost): void {
     // a player hunter the GM's fight holds is marked `wait` in the same doc as its grant (class-holders.ts `holdersDocOf`)
     ['holders', () => { const s = store.get(); return holdersDocOf(s, new Date().toISOString(), key => fightHold(s.fight, { key }, { seat: app.seat(), key: null, ...table(s) }) !== null); }],
     ['classOffer', () => classOfferDocOf(store.get(), new Date().toISOString(), new Map(remoteSheets().map(r => [r.key, r.data.name])))],
+    ['ledger', () => ledgerDocOf(store.get(), new Date().toISOString())],
   ]);
   /** Each doc's publish machine (src/core/sync/publish.ts): at most one put of a doc out at a time. A doc not in it is idle. */
   const publishing = new Map<PublishedDoc, Publish>();
@@ -1123,9 +1128,9 @@ export function register(app: SyncHost): void {
       console.info(`[sync] the room refused the ${name} doc as too big; putting it again without its log`);
       put = await putDoc(name, short, gen);
     }
-    // a fight or class offer that began or ended sets how often this phone polls
-    if (put === 'stored' && (name === 'fight' || name === 'classOffer') && link.gen === gen) {
-      linkDo({ type: 'paced', pace: paceOf(doc('fight'), true, deviceId(), doc('classOffer')?.active === true, doc('intro')?.intro != null) });
+    // a fight, class offer, or Ledger run that began or ended sets how often this phone polls
+    if (put === 'stored' && (name === 'fight' || name === 'classOffer' || name === 'ledger') && link.gen === gen) {
+      linkDo({ type: 'paced', pace: paceOf(doc('fight'), true, deviceId(), doc('classOffer')?.active === true, doc('intro')?.intro != null, doc('ledger')?.active === true) });
     }
     return put;
   }
@@ -1150,7 +1155,7 @@ export function register(app: SyncHost): void {
         }
         case 'stored':
           if (link.gen === fx.gen) {
-            linkDo({ type: 'paced', pace: paceOf(doc('fight'), true, deviceId(), doc('classOffer')?.active === true, fx.doc.intro !== null) });
+            linkDo({ type: 'paced', pace: paceOf(doc('fight'), true, deviceId(), doc('classOffer')?.active === true, fx.doc.intro !== null, doc('ledger')?.active === true) });
           }
           break;
         case 'answer':

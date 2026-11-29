@@ -44,6 +44,7 @@ Gates, feats and stories:
 - a feat (`hunter/feats.ts`) and a hunter's inbox of facts (`chronicle.ts`, `noticed.ts`)
 - the campaign's told memory, a feat, a personal gate or a room's gate from its window to told (`told.ts` `toldStep`, through `store.tell`)
 - a story on the table (`story/run.ts`)
+- The Ledger mission phase (`ledger.ts`, `LEDGER_PHASES`) and a Ledger veteran page in the hall (`ledger.ts`, `LEDGER_PAGE_STATES`, both in `scripts/charts/ledger.ts`)
 
 The app:
 

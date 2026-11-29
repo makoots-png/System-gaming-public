@@ -277,8 +277,9 @@ export function debtPaidLog(name: string, p: DebtPaid | null, x: DebtXpCut | nul
   return null;
 }
 /** A refused System raise, in the words a player reads. */
-export const RAISE_REFUSED: { readonly [Why in 'spent' | 'cannot' | 'held']: string } = {
+export const RAISE_REFUSED: { readonly [Why in 'spent' | 'cannot' | 'held' | 'hall-locked']: string } = {
   spent: 'You have used all your System revives. Only a Resurrection Crystal or the GM can revive you now.',
   cannot: 'You are not dead.',
   held: 'You cannot use a System revive during a fight. Wait until the fight ends.',
+  'hall-locked': 'Revive is locked inside this hall. Only the return stone on the slab works here.',
 };

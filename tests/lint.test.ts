@@ -1439,6 +1439,7 @@ test('a view waits on a timer only where this list names it with its reason', as
     'src/views/io.js': { count: 2, why: 'a download\'s URL revoked; a button\'s label put back' },
     'src/views/takeover.js': { count: 1, why: 'a backup download\'s URL revoked' },
     'src/views/combat.js': { count: 1, why: 'one named timer (`NPC_AUTO_MS`) playing the current NPC\'s turn automatically while `autoDue` holds, the GM switch is on, and the tab is visible' },
+    'src/views/ledger.js': { count: 1, why: 'slow creeping-line clock (`CREEPING_LINE_MS`) on the GM phone during a Ledger veteran reading stage while the tab is visible' },
   };
   const timer = /\bset(Timeout|Interval)\(/g;
   const old: Line = { file: 'src/views/quests.js', line: 0, text: '  setInterval(checkDaily, 60000);' };
@@ -1513,6 +1514,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/custom.js': { count: 1, why: 'the HP last felt, so a buzz follows only a change' },
     'src/views/intro.js': { count: 2, why: 'the intro player state (src/core/intro.ts) and its open overlay / focus-restore refs' },
     'src/views/inventory.js': { count: 1, why: 'the bag\'s tab on screen' },
+    'src/views/ledger.js': { count: 4, why: 'ephemeral touch-clause ink feedback (inkPage, inkNotice), GM reading method toggle (gmMethod), and immediate player waiting lock between stance tap and next poll (localLockedPage)' },
     'src/views/loot.js': { count: 1, why: 'the item maker\'s type on screen and whether its slot was set by hand' },
     'src/views/map-maker.js': { count: 1, why: 'the map maker\'s brush' },
     'src/views/words.js': { count: 2, why: 'the word whose answer\'s window is on screen (the save owes the window, src/core/sync/word.ts `owedAnswer`; this keeps a change of the save from opening it twice) and the GM\'s word whose answer field is open, a choice on screen' },
@@ -1710,6 +1712,10 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'intro.js refs': what.handle,
     'inventory.js tab': what.shown,
     'io.js refresh': 'the Data view\'s redraw, set by its mount',
+    'ledger.js inkPage': what.shown,
+    'ledger.js inkNotice': what.shown,
+    'ledger.js gmMethod': what.shown,
+    'ledger.js localLockedPage': what.shown,
     'motion.ts tokens': 'the motion tokens read once from the page\'s CSS', 'motion.ts osReduce': what.handle,
     'motion.ts layerEl': what.handle, 'motion.ts bits': what.handle,
     'onboard.js root': what.handle, 'onboard.js me': what.handle,
@@ -2748,7 +2754,7 @@ const PERSONIFY_AUX = String.raw`(?:(?:can|cannot|can't|will|won't|would|may|mig
 const PERSONIFY_VERB = String.raw`(?:holds?|holding|waits?|waiting|gives?|giving|keeps?|keeping|shows?|showing|wants?|wanting|knows?|knowing|decides?|deciding|remembers?|remembering)`;
 const PERSONIFY = new RegExp(String.raw`\b(${PERSONIFY_DET})\s+(?:(${PERSONIFY_MOD})\s+){0,2}(${PERSONIFY_NOUN})\s+${PERSONIFY_AUX}(${PERSONIFY_VERB})\b`, 'gi');
 /** People and living combatants who can act, want, decide, or keep things. */
-const PERSONIFY_PERSON = /^(?:you|gm|player|players|hunter|hunters|foe|foes|monster|monsters|ally|allies|enemy|enemies|target|targets|bearer|bearers|combatant|combatants|fighter|fighters|user|users|caster|casters|boss|bosses|shadow|shadows|anyone|everyone|someone|nobody|person|people|stranger|listener|party|team|survivors)$/i;
+const PERSONIFY_PERSON = /^(?:you|gm|player|players|hunter|hunters|foe|foes|monster|monsters|ally|allies|enemy|enemies|target|targets|bearer|bearers|combatant|combatants|fighter|fighters|user|users|caster|casters|boss|bosses|shadow|shadows|anyone|everyone|someone|nobody|person|people|man|men|woman|women|stranger|listener|party|team|survivors)$/i;
 type PersonifyAllow = { readonly re: RegExp; readonly why: string };
 /** Short commented allowlist for in-world SYSTEM flavor, reward "gives", and proper-noun title names. */
 const PERSONIFY_ALLOW: readonly PersonifyAllow[] = [
@@ -2756,6 +2762,8 @@ const PERSONIFY_ALLOW: readonly PersonifyAllow[] = [
   { re: /^THE STORY HOLDS$/, why: 'In-world SYSTEM window title idiom for a roleplay lie award.' },
   { re: /^THE HOUSE KEEPS$/, why: 'In-world SYSTEM window title gambling idiom in stories.ts.' },
   { re: /^The next gate will not wait$/, why: 'In-world System whisper roll table entry in gm.js.' },
+  { re: /^The heavy pan holds what was lost,?$/, why: 'Verbatim Ledger Page 1 riddle poem line in ledger-copy.ts.' },
+  { re: /^The ink holds$/, why: 'Verbatim Ledger revision 8 touch-clause line in ledger-copy.ts.' },
   { re: /^(?:each|every)\s+(?:[A-Za-z0-9'-]+\s+){0,2}(?:level|hit|move|streak)\s+gives$/i, why: 'Reward or mechanic "gives" for levels, hits, moves, and streaks.' },
   { re: /\b(?:Clearing|Running|Completing|Doubling)\b[^.,!?]*\bgives$/, why: 'Gerund action subject stating a game payout.' },
   { re: /\bA fight outside a gate gives$/, why: 'Game reward payout rule for fights outside a gate.' },
@@ -3595,6 +3603,35 @@ test('only src/core/hunter/class-offer.ts (and save.ts defaults/repair/export) w
     }
   }
   expect(report(hits), 'write Save.classOffer only through src/core/hunter/class-offer.ts').toEqual([]);
+});
+
+test('only src/core/ledger.ts (and save.ts defaults/repair/export) writes Save.ledger', async () => {
+  const owners = new Set(['src/core/ledger.ts', 'src/core/save.ts']);
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  const write = /(?<!\bopen|\bapi)\.ledger\s*(?:=(?![=>])|\?\?=|\|\|=)|\{\s*\.\.\.[^,{}]*save[^,{}]*,[^{}]*(?<![.\w$])ledger\s*[:,}]/g;
+  const hasWrite = (s: string): boolean => { write.lastIndex = 0; return write.test(s); };
+  for (const bad of [
+    'save.ledger = null;',
+    'return { ...save, ledger: run };',
+    'return {\n  ...save,\n  ledger: null,\n};',
+  ]) expect(hasWrite(bad), `catches ${bad}`).toBe(true);
+  expect(hasWrite('const run = save.ledger;'), 'allows read').toBe(false);
+  const files = (await readdir(`${ROOT}/src`, { recursive: true }))
+    .filter(n => /\.(ts|js)$/.test(n))
+    .sort()
+    .map(n => `src/${n}`);
+  const hits: Line[] = [];
+  for (const file of files) {
+    if (owners.has(file)) continue;
+    const cleaned = stripComments(await Bun.file(`${ROOT}/${file}`).text());
+    write.lastIndex = 0;
+    for (const m of cleaned.matchAll(write)) {
+      const line = cleaned.slice(0, m.index).split('\n').length;
+      hits.push({ file, line, text: m[0].replace(/\s+/g, ' ').trim() });
+    }
+  }
+  expect(report(hits), 'write Save.ledger only through src/core/ledger.ts').toEqual([]);
 });
 
 test('only classPowers reads class tree nodes for combat and the sheet', async () => {

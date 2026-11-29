@@ -60,6 +60,7 @@ import { bind, removedNotice } from './charts/bind.ts';
 import { progress, rank } from './charts/progress.ts';
 import { draft } from './charts/draft.ts';
 import { soloPlanChart } from './charts/solo-plan.ts';
+import { ledgerPage, ledgerPhase } from './charts/ledger.ts';
 
 // ── what a machine file gives ──
 /** A chart state: a label, a path of labels (parent states first), or one label or path per region. */
@@ -100,7 +101,7 @@ export const MACHINES: readonly Machine<unknown, unknown>[] = [
   inbox, fight, channel, mythic, stacks, statusLifeChart, trips, delayed, zone, summon, uses, reaction, edge, shove, stealth, ward, extras, turnHold,
   gate, clearPreset, gateDifficultyChart, link, bind, removedNotice, lobbyCheck, lobbySeat, life, collapse, rests, reviveStanding, reviveDebt, foeLife, penalty, jobChain, progress, rank, gear, coin, coinPrompt, dcPick, iconPick,
   onboarding, gestureChart, choiceChart, shadow, extraction, quest, questForm, db, upgrade, outbox, publish, introWriteChart, attempt, store, odds,
-  soloClock, soloWait, runPhaseChart, soloPlanChart, feat, told, offerRoom, offerGiver, offerTaker, offerWatch, wordMine, wordGm, pending, story, draft, detailOpen,
+  soloClock, soloWait, runPhaseChart, soloPlanChart, feat, told, offerRoom, offerGiver, offerTaker, offerWatch, wordMine, wordGm, pending, story, ledgerPhase, ledgerPage, draft, detailOpen,
   mapMountChart, mapSlotChart, buildDrawerChart, windowsChart, panel,
 ];
 
