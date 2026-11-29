@@ -81,6 +81,22 @@ Do not stack possessives like "the fight's weight's" or "the gate's Clear's pot"
 - Bad (`src/core/rules.ts`): "a grade's factor on its tier's price"
 - Good: "the price multiplier for a grade within its tier"
 
+### Vague abstract states and noun-verb incantations
+
+Do not write stacked "no <noun> <past verb>" negation chains or vague, abstract state lines that hide what happened. State the literal fact instead: what changed, by how much, and for whom, with the exact number or name in the sentence. Check any draft markdown or text file before showing copy with `bun scripts/voice-check.ts <file>`.
+
+```text
+Bad:
+NO CAP FELL, NO GOLD BLED, NO CLASS BROKE, AND NONE EVER WOULD HAVE.
+THE PENALTY SCHEDULE WAS EMPTY.
+NOTE FOR YOUR FILE: THE PAGE 4 PENALTY SCHEDULE WAS EMPTY.
+EPIC RANK DOES NOT COVER THIS SIGNATURE.
+
+Good:
+Your level cap is still 20. You paid 0 gold. Your class is unchanged.
+Nothing was charged. You are getting a class above Epic.
+```
+
 ### Filler and polite padding
 
 Cut "just", "simply", "successfully", "please", and "sorry". Also cut AI-ism and marketing filler: "seamlessly", "effortlessly", "dive in", "empower", "tapestry", and "streamline". Use a plain, literal verb or noun instead.
@@ -141,13 +157,15 @@ State what is wrong and what to do next. Blame nobody, stay calm, and never shou
 
 ## 7. Numbers
 
-Give exact numbers instead of vague complaints.
+Give exact numbers instead of vague complaints. A line that reports an outcome (a cap, a gold amount, a class) is built by one function that takes the values, so the numbers are in the sentence.
 
 - Bad: "You do not have enough gold to respec."
 - Good: "Respec costs 200 gold. You have 150."
 
 ## 8. How these rules are enforced
 
-Lint tests in `tests/lint.test.ts` enforce the mechanical rules, with one test named for each rule: em dashes, semicolons between clauses, the word "just", AI-ism filler words ("seamlessly", "effortlessly", "dive in", "empower", "tapestry", "streamline"), American spellings, and personified UI elements or objects.
+The shared rule table in `scripts/voice-rules.ts` and the lint tests in `tests/lint.test.ts` enforce the mechanical rules, with one test named for each rule: em dashes, semicolons between clauses, the word "just", AI-ism filler words ("seamlessly", "effortlessly", "dive in", "empower", "tapestry", "streamline"), American spellings, noun-verb incantation chains (`incantation-chain`), vague abstract states (`abstract-state`), and stacked possessive chains (`possessive-chain`). Personified UI elements and objects are checked by `tests/lint.test.ts` only, not by the CLI. The three newer rules scan both source prose literals (exempting `WORLD_PRIMER`) and GM markdown under `docs/world/*.md` and `docs/gm/**/*.md`, with dated exceptions tracked in `tests/voice-exceptions.tsv`.
 
-Human review checks the rules that require judgment: subtle personification outside the lint pattern, cleverness and idioms, possessive chains, coined labels, and matching button names. Read this file before you write any player- or GM-facing string, and review new copy with `.claude/skills/humanizer/SKILL.md` and `.claude/skills/unslop/SKILL.md` before you commit.
+Run `bun scripts/voice-check.ts <file...>` on any draft markdown or text file (including drafts outside the repo) before showing copy to the owner. It runs the full rule table in `scripts/voice-rules.ts` (including inside fenced code blocks), prints `file:line: rule-id: matched text` with the fix, and exits 1 on any hit. It does not run the personified UI check.
+
+Human review checks the rules that require judgment: subtle personification outside the lint pattern, cleverness and idioms, coined labels, exposition in player prompts, and matching button names. Read this file before you write any player- or GM-facing string, and review new copy with `.claude/skills/humanizer/SKILL.md` and `.claude/skills/unslop/SKILL.md` before you commit.

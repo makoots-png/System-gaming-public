@@ -7,6 +7,24 @@ import { expect, test } from 'bun:test';
 import { PRIMER_WORDS, WORLD_PRIMER } from '../src/core/first-run.ts';
 import { GATE_STATUSES } from '../src/core/gates/gate.ts';
 import { lex } from '../scripts/deps.ts';
+import { checkFileContent, refusedSourceError } from '../scripts/voice-check.ts';
+import {
+  AI_FILLER,
+  BRITISH,
+  EM_DASH,
+  JUST_FILLER,
+  NEW_VOICE_RULES,
+  NEW_VOICE_RULE_IDS,
+  SEMICOLON_CLAUSE,
+  VOICE_RULES,
+  applyVoiceExceptions,
+  checkText,
+  parseVoiceExceptions,
+  scanMarkdown,
+  scanVoiceTargets,
+  type VoiceRepoTarget,
+  type VoiceRule,
+} from '../scripts/voice-rules.ts';
 import { PACK_KINDS } from '../src/core/pack.ts';
 import { domainOf, inDomain } from '../src/core/rules.ts';
 import { BUILT_IN_CLASSES } from '../src/core/registry/jobs.ts';
@@ -2454,21 +2472,20 @@ test('the UI voice lint exempts only the WORLD_PRIMER body, not the primer drawe
 });
 
 test('no em dash in a player- or GM-facing string (voice.md: use a period, comma, colon or parentheses)', async () => {
-  const hits = (await proseLiterals()).filter(w => /\u2014|\s\u2013\s|\s--\s/.test(w.text));
+  const hits = (await proseLiterals()).filter(w => EM_DASH.test(w.text));
   expect(said(hits), 'write a period, comma, colon or parentheses; a range is "1 to 10"').toEqual([]);
 });
 
 test('no semicolon joins two clauses in a player- or GM-facing string (voice.md: write two sentences)', async () => {
-  const hits = (await proseLiterals()).filter(w => /[A-Za-z0-9)"'.]\s*;\s+[A-Za-z]/.test(w.text));
+  const hits = (await proseLiterals()).filter(w => SEMICOLON_CLAUSE.test(w.text));
   expect(said(hits), 'split the clauses into two sentences').toEqual([]);
 });
 
 test('no "just" in a player- or GM-facing string (voice.md: filler)', async () => {
-  const hits = (await proseLiterals()).filter(w => /\bjust\b/i.test(w.text));
+  const hits = (await proseLiterals()).filter(w => JUST_FILLER.test(w.text));
   expect(said(hits), 'cut "just", or say the exact thing ("right before", "only")').toEqual([]);
 });
 
-const AI_FILLER = /\b(seamlessly|effortlessly|dive\s+in|empower(?:s|ed|ing)?|tapestry|streamlin(?:e|es|ed|ing))\b/i;
 test('no AI-ism filler words in a player- or GM-facing string (voice.md: plain, literal verbs)', async () => {
   for (const bad of [
     'Syncs seamlessly across phones.',
@@ -2489,10 +2506,235 @@ test('no AI-ism filler words in a player- or GM-facing string (voice.md: plain, 
   expect(said(hits), 'replace AI-ism filler with a plain, literal verb or noun (docs/guide/voice.md)').toEqual([]);
 });
 
-const BRITISH = /\b(colou?r(?<=colour)\w*|centre\w*|defence\w*|armour\w*|harbour\w*|honour\w*|favour\w*|behaviour\w*|cancell(ed|ing)|travell(ed|ing)|levell(ed|ing)|labell(ed|ing)|modell(ed|ing)|realis(e|ed|es|ing)|recognis(e|ed|es|ing)|organis(e|ed|es|ing)|apologis(e|ed|es|ing)|analys(e|ed|es|ing)|grey\w*|catalogue\w*|licence|offence|metre\w*|theatre|labour\w*|rumour\w*|valour|splendour|armoury|judgement\w*|programme\w*|whilst|amongst|learnt|spelt|dreamt|fulfil|enrol|vigour|rigour|odour|saviour|neighbour\w*|flavour\w*|humour\w*|mould\w*|plough\w*|sceptic\w*|tyres?|jewellery|marvellous|practis(e|ed|es|ing))\b/i;
 test('a player- or GM-facing string uses American spelling (voice.md: color, center, defense, armor, canceled)', async () => {
   const hits = (await proseLiterals()).filter(w => BRITISH.test(w.text));
   expect(said(hits), 'spell it the American way').toEqual([]);
+});
+
+test('every rule in VOICE_RULES catches all bad lines, passes all fine lines, and scans markdown by paragraph', () => {
+  expect(
+    VOICE_RULES.map(r => r.id),
+    'VOICE_RULES ids equal the five old voice rule ids plus NEW_VOICE_RULE_IDS',
+  ).toEqual([
+    'em-dash',
+    'semicolon-clause',
+    'just-filler',
+    'ai-filler',
+    'british-spelling',
+    ...NEW_VOICE_RULE_IDS,
+  ]);
+
+  for (const rule of VOICE_RULES) {
+    expect(rule.bad.length, `${rule.id} must have bad fixtures`).toBeGreaterThan(0);
+    expect(rule.fine.length, `${rule.id} must have fine fixtures`).toBeGreaterThan(0);
+    expect(rule.fix, `${rule.id} fix must name literal fact guidance`).toContain('literal fact');
+    expect(rule.fix, `${rule.id} fix must name the CLI command`).toContain('bun scripts/voice-check.ts');
+    for (const example of rule.bad) {
+      expect(example.source.trim().length, `${rule.id} bad line needs a source note: ${example.text}`).toBeGreaterThan(0);
+      const hits = checkText(example.text, [rule]);
+      expect(
+        hits.some(h => h.ruleId === rule.id),
+        `${rule.id} must catch real bad line (${example.source}): ${example.text}`,
+      ).toBe(true);
+    }
+    for (const fine of rule.fine) {
+      const hits = checkText(fine, VOICE_RULES);
+      expect(
+        hits,
+        `${rule.id} fine line must hit no rule: ${fine}`,
+      ).toEqual([]);
+    }
+  }
+
+  // scanMarkdown skips fenced code blocks by default, collapses hard-wrapped paragraphs, and does not skip "Bad:"/"banned" lines.
+  const md = [
+    '```',
+    'NO CAP FELL, NO GOLD BLED, NO CLASS BROKE.',
+    'THE PENALTY SCHEDULE WAS EMPTY.',
+    '```',
+    '',
+    'THE PAGE 4 PENALTY SCHEDULE',
+    'WAS EMPTY.',
+    '',
+    'Bad: EPIC RANK DOES NOT COVER THIS SIGNATURE.',
+    '',
+    'This banned example has the fight\'s weight\'s value.',
+    '',
+    'NO CAP FELL',
+    'NO GOLD BLED',
+  ].join('\n');
+  const mdHits = scanMarkdown(md);
+  expect(mdHits.map(h => `${h.line}:${h.ruleId}`)).toEqual([
+    '6:abstract-state',
+    '9:abstract-state',
+    '11:possessive-chain',
+    '13:incantation-chain',
+  ]);
+
+  // CLI refuses source extensions covered by tests/lint.test.ts and checks text/markdown files (including fenced draft blocks).
+  expect(refusedSourceError('src/core/rules.ts')).toContain('tests/lint.test.ts');
+  expect(refusedSourceError('src/views/gm.js')).toContain('tests/lint.test.ts');
+  expect(refusedSourceError('package.json')).toContain('tests/lint.test.ts');
+  expect(refusedSourceError('draft.md')).toBeNull();
+  expect(refusedSourceError('notes.txt')).toBeNull();
+  expect(checkFileContent('draft.md', '```\nTHE PENALTY SCHEDULE WAS EMPTY.\n```\n').map(h => `${h.line}:${h.ruleId}`)).toEqual(['2:abstract-state']);
+  expect(scanMarkdown('```\nTHE PENALTY SCHEDULE WAS EMPTY.\n```\n')).toEqual([]);
+  expect(checkFileContent('draft.txt', 'THE PENALTY SCHEDULE WAS EMPTY.')).toHaveLength(1);
+});
+
+async function readMarkdownDir(dir: string, recursive: boolean): Promise<string[]> {
+  try {
+    return (await readdir(`${ROOT}/${dir}`, recursive ? { recursive: true } : undefined))
+      .filter(n => n.endsWith('.md'))
+      .sort()
+      .map(n => `${dir}/${n}`);
+  } catch (err) {
+    if ((err as { code?: string })?.code === 'ENOENT') return [];
+    throw err;
+  }
+}
+
+async function gmMarkdownTargets(): Promise<VoiceRepoTarget[]> {
+  const paths = [
+    ...(await readMarkdownDir('docs/world', false)),
+    ...(await readMarkdownDir('docs/gm', true)),
+  ];
+  const targets: VoiceRepoTarget[] = [];
+  for (const path of paths) {
+    if (path === 'docs/guide/voice.md') continue;
+    targets.push({ kind: 'markdown', path, line: 1, text: await Bun.file(`${ROOT}/${path}`).text() });
+  }
+  return targets;
+}
+
+async function voiceRepoTargets(): Promise<VoiceRepoTarget[]> {
+  const prose: VoiceRepoTarget[] = (await proseLiterals()).map(w => ({
+    kind: 'prose',
+    path: w.file,
+    line: w.line,
+    text: w.text,
+  }));
+  return [...prose, ...(await gmMarkdownTargets())];
+}
+
+function voiceRuleById(id: string): VoiceRule {
+  const rule = NEW_VOICE_RULES.find(r => r.id === id);
+  if (!rule) throw new Error(`missing rule in NEW_VOICE_RULES: ${id}`);
+  return rule;
+}
+
+async function checkRepoVoiceRule(ruleId: string): Promise<void> {
+  const rule = voiceRuleById(ruleId);
+  const today = new Date().toISOString().slice(0, 10);
+  const parsed = parseVoiceExceptions(await Bun.file(`${ROOT}/tests/voice-exceptions.tsv`).text(), today);
+  expect(parsed.errors, `${rule.id}: fix tests/voice-exceptions.tsv (${rule.fix})`).toEqual([]);
+
+  const hits = scanVoiceTargets(rule, await voiceRepoTargets());
+  const { unexcused, unused } = applyVoiceExceptions(rule, hits, parsed.rows);
+  expect(
+    unused.map(e => `tests/voice-exceptions.tsv:${e.line}: ${e.ruleId}\t${e.path}\t${e.match}`),
+    `${rule.id}: delete this row from tests/voice-exceptions.tsv (matches nothing). ${rule.fix}`,
+  ).toEqual([]);
+  expect(
+    unexcused.map(h => `${h.path}:${h.line}: ${h.ruleId}: ${h.match}`),
+    `${rule.id}: ${rule.fix}`,
+  ).toEqual([]);
+}
+
+test('tests/voice-exceptions.tsv loader rejects missing fields, expired dates, and unused rows, and repo scanner catches real past mistakes', async () => {
+  const today = '2026-11-28';
+
+  const missingField = parseVoiceExceptions(
+    '# rule-id\tpath\tmatched text\tYYYY-MM-DD\treason\nabstract-state\tdocs/gm/m1.md\tschedule was empty\t2027-01-01\n',
+    today,
+  );
+  expect(missingField.errors.length, 'missing tab field must fail').toBe(1);
+  expect(missingField.errors[0]).toContain('5 tab-separated fields');
+
+  const emptyField = parseVoiceExceptions(
+    'abstract-state\tdocs/gm/m1.md\t\t2027-01-01\treason here\n',
+    today,
+  );
+  expect(emptyField.errors.length, 'empty field must fail').toBe(1);
+  expect(emptyField.errors[0]).toContain('missing field');
+
+  const oldRuleId = parseVoiceExceptions(
+    'em-dash\tdocs/gm/m1.md\tfoo — bar\t2027-01-01\told rule\n',
+    today,
+  );
+  expect(oldRuleId.errors.length, 'non-NEW_VOICE_RULE_IDS row must fail').toBe(1);
+  for (const id of NEW_VOICE_RULE_IDS) {
+    expect(oldRuleId.errors[0]).toContain(id);
+  }
+
+  const expired = parseVoiceExceptions(
+    'abstract-state\tdocs/gm/m1.md\tschedule was empty\t2026-11-27\told line\n',
+    today,
+  );
+  expect(expired.errors.length, 'expired date must fail').toBe(1);
+  expect(expired.errors[0]).toContain('expired on 2026-11-27');
+
+  const tooLong = parseVoiceExceptions(
+    'abstract-state\tdocs/gm/m1.md\tschedule was empty\t2027-11-30\ttoo far ahead\n',
+    today,
+  );
+  expect(tooLong.errors.length, 'expiry more than 366 days after today must fail').toBe(1);
+  expect(tooLong.errors[0]).toContain('exceptions last at most a year');
+
+  const maxYear = parseVoiceExceptions(
+    'abstract-state\tdocs/gm/m1.md\tschedule was empty\t2027-11-29\t366 days ahead\n',
+    today,
+  );
+  expect(maxYear.errors).toEqual([]);
+
+  const valid = parseVoiceExceptions(
+    '# header\nabstract-state\tdocs/gm/m1.md\tSCHEDULE WAS EMPTY\t2026-12-31\tapproved fixture\n',
+    today,
+  );
+  expect(valid.errors).toEqual([]);
+  expect(valid.rows).toHaveLength(1);
+
+  const abstractRule = voiceRuleById('abstract-state');
+  const unusedRes = applyVoiceExceptions(abstractRule, [], valid.rows);
+  expect(unusedRes.unused, 'exception row matching nothing must be reported').toHaveLength(1);
+
+  // Synthetic repo scan proof: real past mistakes fail across prose and GM markdown, and a valid exception suppresses its match.
+  const syntheticTargets: VoiceRepoTarget[] = [
+    { kind: 'prose', path: 'src/views/fake.js', line: 12, text: 'NO CAP FELL, NO GOLD BLED, NO CLASS BROKE.' },
+    { kind: 'markdown', path: 'docs/gm/m1.md', line: 1, text: '> `THE PENALTY SCHEDULE WAS EMPTY.`\n> `EPIC RANK DOES NOT COVER THIS SIGNATURE.`\n\n```\nTHE PENALTY SCHEDULE WAS EMPTY.\n```\n' },
+    { kind: 'markdown', path: 'docs/guide/voice.md', line: 1, text: 'THE PENALTY SCHEDULE WAS EMPTY.\n' },
+    { kind: 'prose', path: 'src/core/fake.ts', line: 4, text: "the gate's Clear's pot" },
+  ];
+  expect(scanVoiceTargets(voiceRuleById('incantation-chain'), syntheticTargets).map(h => `${h.path}:${h.line}`)).toEqual(['src/views/fake.js:12']);
+  const abstractHits = scanVoiceTargets(abstractRule, syntheticTargets);
+  expect(abstractHits.map(h => `${h.path}:${h.line}`)).toEqual(['docs/gm/m1.md:1', 'docs/gm/m1.md:2']);
+  const excusedRes = applyVoiceExceptions(abstractRule, abstractHits, valid.rows);
+  expect(excusedRes.unused).toEqual([]);
+  expect(excusedRes.unexcused.map(h => `${h.path}:${h.line}`)).toEqual(['docs/gm/m1.md:2']);
+  expect(scanVoiceTargets(voiceRuleById('possessive-chain'), syntheticTargets).map(h => `${h.path}:${h.line}`)).toEqual(['src/core/fake.ts:4']);
+
+  const worldMd = await readMarkdownDir('docs/world', false);
+  expect(worldMd.length, 'docs/world must yield at least one markdown file').toBeGreaterThan(0);
+  const gmMd = await readMarkdownDir('docs/gm', true);
+  expect(gmMd.every(p => p.startsWith('docs/gm/') && p.endsWith('.md')), 'docs/gm may be absent and yields only docs/gm markdown files when present').toBe(true);
+  expect((await readMarkdownDir('docs', true)).some(p => p.startsWith('docs/world/')), 'recursive markdown directory listing descends into nested subdirectories as used for docs/gm').toBe(true);
+  expect(await readMarkdownDir('docs/gm-nonexistent-check', true), 'absent markdown directory yields an empty list').toEqual([]);
+
+  // Live exceptions file parses cleanly today.
+  const live = parseVoiceExceptions(await Bun.file(`${ROOT}/tests/voice-exceptions.tsv`).text(), new Date().toISOString().slice(0, 10));
+  expect(live.errors).toEqual([]);
+});
+
+test('no noun-verb incantation chain in a player- or GM-facing string or GM doc (incantation-chain)', async () => {
+  await checkRepoVoiceRule('incantation-chain');
+});
+
+test('no vague abstract state in a player- or GM-facing string or GM doc (abstract-state)', async () => {
+  await checkRepoVoiceRule('abstract-state');
+});
+
+test('no stacked possessive chain in a player- or GM-facing string or GM doc (possessive-chain)', async () => {
+  await checkRepoVoiceRule('possessive-chain');
 });
 
 // Modeled on tbhb/vale-ai-tells BareHolds: determiner, up to two non-function modifiers, non-person noun,
