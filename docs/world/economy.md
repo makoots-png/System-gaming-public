@@ -480,7 +480,7 @@ San Francisco has 800,000 people, 1,600 hunters and 400 world gates a month:
 | C | 290 | 62 | 250 | 0.86 |
 | B | 110 | 28 | 110 | 1.00 |
 | A | 32 | 10 | 40 | 1.25 |
-| S | 0.1 | 0.02 | 0.08 | 1.35 |
+| S | 0.2 | 0.02 | 0.08 | 0.50 |
 <!-- /prices:gate-count -->
 
 If seats were shared equally, a hunter would get a seat in a gate of their own rank about once in two months.

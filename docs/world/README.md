@@ -107,4 +107,4 @@ and the world primer rewrite plus t200u/t201u answers on Nov 27). The files foll
   each machine and writes `machines.md`. Prose files give reasons and prices and point there.
 - `history.md`, section 8, is the only timeline. `factions.md` is the only list of named people. Change a date or
   a name there first.
-- `power.md`, section 7, is the only place that says how rare a class is and shows the world S-rank math.
+- `power.md`, section 7, is the only place that says how rare a class is.

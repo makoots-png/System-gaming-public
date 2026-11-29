@@ -37,7 +37,7 @@ const NONE: HoldOutcome = { kind: 'none' };
 /**
  * Pure transition for a press-and-hold button requiring `ms` milliseconds of continuous hold:
  * - `down` starts holding when idle; while already holding, a second pointer or repeat down is ignored.
- * - `up` for the active pointer returns to idle without committing, reporting `{ kind: 'short', id }` when released early.
+ * - `up` for the active pointer returns to idle: `{ kind: 'short', id }` when released before `ms`, or `{ kind: 'commit', id }` once `event.t - state.t0 >= ms` (so a full hold commits even if release wins the race with the due timer).
  * - `cancel` returns to idle with `{ kind: 'none' }` (pointer cancel, lost capture, page hidden, timer 0:00, DOM rebuild).
  * - `due` commits once and returns to idle only when `event.t - state.t0 >= ms`; an early `due` stays holding.
  */
@@ -64,7 +64,7 @@ export function holdStep(state: HoldState, event: HoldEvent, ms: number): HoldSt
       if (event.t - state.t0 < ms) {
         return { state: HOLD_IDLE, outcome: { kind: 'short', id: state.id } };
       }
-      return { state: HOLD_IDLE, outcome: NONE };
+      return { state: HOLD_IDLE, outcome: { kind: 'commit', id: state.id } };
 
     case 'cancel':
       return { state: HOLD_IDLE, outcome: NONE };

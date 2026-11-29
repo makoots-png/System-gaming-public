@@ -74,7 +74,7 @@ A hunter gains XP from kills and quests and rises to the cap. At the cap the XP 
 | C | 20 to 34 | 18% | Can fight a platoon of soldiers alone. Most states refuse exit permits from this rank up. |
 | B | 35 to 49 | 7% | Can break through a concrete wall. The police know every B-rank in the city by name. |
 | A | 50 to 69 | 2% | Can stop a C break alone. San Francisco has about thirty. |
-| S | 70 and up | 1 in 27,000 | About 25 in the United States. About 600 in the world (section 7). Nobody has found an S-rank's cap. |
+| S | 70 and up | 1 in 10,000 | About 25 in the United States. About fourteen hundred in the world. Nobody has found an S-rank's cap. |
 
 A hunter awakens at the first level of their rank. Most working hunters reach their cap within a few years and
 stay there for life. Guilds price a hunter by rank and treat the level inside the rank as experience.
@@ -204,21 +204,16 @@ license, not a Rare job (see Shadows). About one hunter in three hundred can ext
 a licensed Extractor. The app has no built-in Extractor class: by default `RULES.extractJobs` holds only
 `Necromancer`, and a GM who wants another job to extract adds it in Rules.
 
-**Class rarity (for the GM only, the owner, Nov 28 and Nov 29).** This is the only place that says how rare a class is and
-shows the world S-rank math. Other files point here. None of it goes in a player prompt, a System line, or any text on a
-phone. The GM says it aloud.
+**Class rarity (for the GM only, the owner, Nov 28 and Nov 29).** This is the only place that says how rare a class is. Other
+files point here. None of it goes in a player prompt, a System line, or any text on a phone. The GM says it aloud.
 
 - A class is Common, Rare, Epic, or Mythic.
 - Rarity does not depend on rank or level. A level 1 hunter can hold a Rare, Epic, or Mythic class. Most S-ranks
   hold a Common or Rare class.
 - A class almost never changes. Nearly every hunter dies with the job they awakened with.
-- Only about 25 S-ranks live in the United States, and about 600 live in the world. About 1 hunter in 27,000 reads as S.
-  The math: 1 person in 500 awakens, so 1 person in 13.5 million is an S-rank. The United States has 340 million people,
-  which gives about 25, and the world has eight billion, which gives about 600. Other files give these figures and point
-  here for the math.
-- A city of 800,000 has 1,600 hunters and averages 0.06 S-ranks, so it has none by that rate. Amara Nkemelu is San
-  Francisco's only S-rank, and she holds the Common class Mage. She lives in San Francisco because the city pays her
-  residency (`fame.md`, section 5).
+- Only about 25 S-ranks exist in the United States. Amara Nkemelu is San Francisco's only S-rank, and she holds the
+  Common class Mage. The world figure of about fourteen hundred S-ranks and the rate of 1 in 10,000 are older and
+  do not fit that US count. The owner has not ruled on them.
 - Epic is far rarer than S-rank. The United States has three living Epic hunters. All three are S-ranks, and every
   Bureau office knows their names, though they stay unnamed here. None of them lives in San Francisco.
 - The three US Epics hold `Chronokeeper`, `Grimreaper`, and `Soulforger`. `Seraph`, `Ironclad`, `Stormcaller`,

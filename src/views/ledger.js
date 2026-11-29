@@ -80,24 +80,27 @@ export function register(app) {
   // - inkPage/inkNotice: temporary touch-clause line ("The ink holds...") on the current invoice, never persisted.
   // - gmMethod: GM's current reading method toggle ('known' | 'other') on the active veteran page.
   // - localDone: immediate player completion feedback (chosen or timed out at 0:00) before the next room poll.
-  // - hold: active press-and-hold machine state (`src/core/hold.ts`), its button/root, hold timer, and fill rAF id.
-  // - viewHandles: mounted player/GM boxes, last rendered markup (skip innerHTML rebuild mid-hold), deadline timer, countdown tick timer, and short-press cue highlight expiry.
+  // - hold: active press-and-hold machine state (`src/core/hold.ts`), its button/root, hold timer, fill rAF id, and starting player page signature.
+  // - viewHandles: mounted player/GM boxes, last rendered markup and deferred-rebuild flags (skip innerHTML rebuild mid-hold), deadline timer, countdown tick timer, and short-press cue highlight expiry.
   let inkPage = '';
   let inkNotice = '';
   let gmMethod = /** @type {'known' | 'other'} */ ('known');
   let localDone = /** @type {{ sig: string; kind: 'chosen' | 'timeout' } | null} */ (null);
-  let hold = /** @type {{ state: import('../core/hold.ts').HoldState; btn: HTMLButtonElement | null; root: HTMLElement | null; timer: ReturnType<typeof setTimeout> | null; raf: number }} */ ({
+  let hold = /** @type {{ state: import('../core/hold.ts').HoldState; btn: HTMLButtonElement | null; root: HTMLElement | null; timer: ReturnType<typeof setTimeout> | null; raf: number; pageSig: string }} */ ({
     state: HOLD_IDLE,
     btn: null,
     root: null,
     timer: null,
     raf: 0,
+    pageSig: '',
   });
-  let viewHandles = /** @type {{ playerEl: HTMLElement | null; gmBox: HTMLElement | null; playerHtml: string; gmHtml: string; deadlineTimer: ReturnType<typeof setTimeout> | null; tickTimer: ReturnType<typeof setInterval> | null; cueHotUntil: number }} */ ({
+  let viewHandles = /** @type {{ playerEl: HTMLElement | null; gmBox: HTMLElement | null; playerHtml: string; gmHtml: string; playerDeferred: boolean; gmDeferred: boolean; deadlineTimer: ReturnType<typeof setTimeout> | null; tickTimer: ReturnType<typeof setInterval> | null; cueHotUntil: number }} */ ({
     playerEl: null,
     gmBox: null,
     playerHtml: '',
     gmHtml: '',
+    playerDeferred: false,
+    gmDeferred: false,
     deadlineTimer: null,
     tickTimer: null,
     cueHotUntil: 0,
@@ -248,7 +251,7 @@ export function register(app) {
   // ── Press-and-hold controller (`src/core/hold.ts`) ──
 
   function paintHoldFill(btn, progress) {
-    if (!btn) return;
+    if (!btn || !btn.isConnected) return;
     const fill = /** @type {HTMLElement | null} */ (btn.querySelector('.ldg-hold-fill'));
     if (fill) fill.style.transform = `scaleX(${progress})`;
     btn.classList.toggle('is-holding', progress > 0);
@@ -265,7 +268,19 @@ export function register(app) {
     }
   }
 
-  function cancelHold() {
+  function flushDeferredRender(root) {
+    if (root && root === viewHandles.playerEl && viewHandles.playerDeferred) {
+      viewHandles.playerDeferred = false;
+      if (viewHandles.playerEl.isConnected) renderPlayer(viewHandles.playerEl);
+    }
+    if (root && root === viewHandles.gmBox && viewHandles.gmDeferred) {
+      viewHandles.gmDeferred = false;
+      if (viewHandles.gmBox.isConnected) paintGm(viewHandles.gmBox);
+    }
+  }
+
+  function cancelHold(skipFlush = false) {
+    const root = hold.root;
     clearHoldTimer();
     if (hold.btn) paintHoldFill(hold.btn, 0);
     hold = {
@@ -274,11 +289,13 @@ export function register(app) {
       root: null,
       timer: null,
       raf: 0,
+      pageSig: '',
     };
+    if (!skipFlush) flushDeferredRender(root);
   }
 
   function brightenHoldCue(root) {
-    if (!root) return;
+    if (!root || !root.isConnected) return;
     const cue = root.querySelector('[data-ldg-hold-cue]');
     if (!cue) return;
     cue.classList.add('is-hot');
@@ -288,7 +305,7 @@ export function register(app) {
 
   function stepHoldFrame() {
     hold.raf = 0;
-    if (hold.state.at !== 'holding' || !hold.btn) return;
+    if (hold.state.at !== 'holding' || !hold.btn || !hold.btn.isConnected) return;
     paintHoldFill(hold.btn, holdProgress(hold.state, Date.now(), LEDGER_HOLD_MS));
     if (hold.state.at === 'holding') {
       hold.raf = requestAnimationFrame(stepHoldFrame);
@@ -301,15 +318,20 @@ export function register(app) {
     hold.timer = setTimeout(onHoldDue, Math.max(1, ms));
   }
 
-  function commitHoldAction(id) {
+  function commitHoldAction(id, expectedPageSig = '') {
     if (id === 'player:sign' || id === 'player:refuse') {
       const doc = A().sync.doc('ledger');
       const h = store.active();
       const myKey = h ? A().sync.myKey(h.id) : null;
       if (!doc || !doc.active || doc.phase !== 'hall' || doc.pageState !== 'verdict' || !h || !myKey) return;
+      const docSig = `${doc.id}:${doc.pageId}:${doc.pageState}`;
+      if (expectedPageSig && docSig !== expectedPageSig) {
+        if (viewHandles.playerEl?.isConnected) renderPlayer(viewHandles.playerEl);
+        return;
+      }
       const left = playerChoiceLeftMs(doc);
       if (left !== null && left <= 0) {
-        if (viewHandles.playerEl) renderPlayer(viewHandles.playerEl);
+        if (viewHandles.playerEl?.isConnected) renderPlayer(viewHandles.playerEl);
         return;
       }
       const stance = id === 'player:sign' ? 'sign' : 'refuse';
@@ -321,10 +343,10 @@ export function register(app) {
         stance,
       });
       if (!ev) return;
-      localDone = { sig: `${doc.id}:${doc.pageId}:${doc.pageState}`, kind: 'chosen' };
+      localDone = { sig: docSig, kind: 'chosen' };
       A().sync.post(ev);
       A().sync.flush();
-      if (viewHandles.playerEl) renderPlayer(viewHandles.playerEl);
+      if (viewHandles.playerEl?.isConnected) renderPlayer(viewHandles.playerEl);
       return;
     }
     if (id === 'gm:walkaway') {
@@ -364,24 +386,30 @@ export function register(app) {
       armHoldTimer(LEDGER_HOLD_MS - (now - res.state.t0));
       return;
     }
+    const root = hold.root;
     const btn = hold.btn;
+    const pageSig = hold.pageSig;
     clearHoldTimer();
-    hold = { state: res.state, btn: null, root: null, timer: null, raf: 0 };
+    hold = { state: res.state, btn: null, root: null, timer: null, raf: 0, pageSig: '' };
     if (res.outcome.kind === 'commit') {
-      if (btn) paintHoldFill(btn, 1);
-      commitHoldAction(res.outcome.id);
-    } else if (btn) {
+      paintHoldFill(btn, 1);
+      commitHoldAction(res.outcome.id, pageSig);
+    } else {
       paintHoldFill(btn, 0);
     }
+    flushDeferredRender(root);
   }
 
   function startHold(root, btn, pointerId) {
     const id = btn.dataset.ldgHold;
     if (!id || btn.disabled) return;
+    const doc = id.startsWith('player:') ? A().sync.doc('ledger') : null;
     if (id.startsWith('player:')) {
-      const left = playerChoiceLeftMs(A().sync.doc('ledger'));
+      if (!doc || !doc.active || doc.phase !== 'hall' || doc.pageState !== 'verdict') return;
+      const left = playerChoiceLeftMs(doc);
       if (left !== null && left <= 0) return;
     }
+    const pageSig = doc && doc.active ? `${doc.id}:${doc.pageId}:${doc.pageState}` : '';
     const prev = hold.state;
     const res = holdStep(prev, { type: 'down', id, pointerId, t: Date.now() }, LEDGER_HOLD_MS);
     if (res.state === prev || res.state.at !== 'holding') return;
@@ -390,7 +418,7 @@ export function register(app) {
         btn.setPointerCapture(pointerId);
       } catch { /* synthetic or already-gone pointer has no capture to hold */ }
     }
-    hold = { state: res.state, btn, root, timer: null, raf: 0 };
+    hold = { state: res.state, btn, root, timer: null, raf: 0, pageSig };
     paintHoldFill(btn, 0.01);
     armHoldTimer(LEDGER_HOLD_MS);
     hold.raf = requestAnimationFrame(stepHoldFrame);
@@ -400,11 +428,28 @@ export function register(app) {
     if (hold.state.at !== 'holding') return;
     const root = hold.root;
     const btn = hold.btn;
+    const pageSig = hold.pageSig;
     const res = holdStep(hold.state, { type: 'up', pointerId, t: Date.now() }, LEDGER_HOLD_MS);
     if (res.state.at === 'holding') return;
     clearHoldTimer();
-    if (btn) paintHoldFill(btn, 0);
-    hold = { state: res.state, btn: null, root: null, timer: null, raf: 0 };
+    hold = { state: res.state, btn: null, root: null, timer: null, raf: 0, pageSig: '' };
+    if (res.outcome.kind === 'commit') {
+      if (res.outcome.id.startsWith('player:')) {
+        const left = playerChoiceLeftMs(A().sync.doc('ledger'));
+        if (left !== null && left <= 0) {
+          paintHoldFill(btn, 0);
+          tickCountdown();
+          flushDeferredRender(root);
+          return;
+        }
+      }
+      paintHoldFill(btn, 1);
+      commitHoldAction(res.outcome.id, pageSig);
+      flushDeferredRender(root);
+      return;
+    }
+    paintHoldFill(btn, 0);
+    flushDeferredRender(root);
     if (res.outcome.kind === 'short') brightenHoldCue(root);
   }
 
@@ -523,7 +568,7 @@ export function register(app) {
     if (!timerBox) return;
     if (left <= 0) {
       const pageSig = `${doc.id}:${doc.pageId}:${doc.pageState}`;
-      if (hold.root === el && hold.state.at === 'holding') cancelHold();
+      if (hold.root === el && hold.state.at === 'holding') cancelHold(true);
       if (!localDone || localDone.sig !== pageSig) {
         localDone = { sig: pageSig, kind: 'timeout' };
       }
@@ -561,10 +606,12 @@ export function register(app) {
     if (viewHandles.playerEl && !viewHandles.playerEl.isConnected) {
       viewHandles.playerEl = null;
       viewHandles.playerHtml = '';
+      viewHandles.playerDeferred = false;
     }
     if (viewHandles.gmBox && !viewHandles.gmBox.isConnected) {
       viewHandles.gmBox = null;
       viewHandles.gmHtml = '';
+      viewHandles.gmDeferred = false;
     }
     if (viewHandles.cueHotUntil > 0 && Date.now() >= viewHandles.cueHotUntil) {
       viewHandles.cueHotUntil = 0;
@@ -597,9 +644,19 @@ export function register(app) {
 
   // ── GM panel (`app.api.ledger.paint`) ──
 
-  function setGmHtml(box, html) {
-    if (viewHandles.gmBox === box && viewHandles.gmHtml === html) return;
-    if (hold.root === box && hold.state.at === 'holding') cancelHold();
+  function setGmHtml(box, html, canDefer = false) {
+    if (viewHandles.gmBox === box && viewHandles.gmHtml === html) {
+      viewHandles.gmDeferred = false;
+      return;
+    }
+    if (hold.root === box && hold.state.at === 'holding') {
+      if (canDefer && hold.btn && hold.btn.isConnected && box.contains(hold.btn)) {
+        viewHandles.gmDeferred = true;
+        return;
+      }
+      cancelHold(true);
+    }
+    viewHandles.gmDeferred = false;
     viewHandles.gmBox = box;
     viewHandles.gmHtml = html;
     box.innerHTML = html;
@@ -753,7 +810,7 @@ export function register(app) {
         <div class="ldg-gm-row">
           <button type="button" class="danger" data-ldg-wipe>${esc(LEDGER_WORDS.gmWipeButton)}</button>
         </div>
-      </div>`);
+      </div>`, page.state === 'verdict');
       updateGmTimer(box);
       syncCountdownTimer();
       return `Hall · Page ${run.currentPage + 1} (${meta.shortName})`;
@@ -1162,8 +1219,9 @@ export function register(app) {
     const doc = A().sync.doc('ledger');
     if (!doc || !doc.active) {
       localDone = null;
+      viewHandles.playerDeferred = false;
       if (viewHandles.playerHtml !== '') {
-        if (hold.root === el && hold.state.at === 'holding') cancelHold();
+        if (hold.root === el && hold.state.at === 'holding') cancelHold(true);
         viewHandles.playerHtml = '';
         el.innerHTML = '';
       }
@@ -1186,9 +1244,27 @@ export function register(app) {
     const bodyHtml = playerBodyHtml(doc, seat, myKey, pageSig, showInk, leftMs);
     const html = `<div class="ldg-box">${reviveBanner}${bodyHtml}</div>`;
     if (html !== viewHandles.playerHtml) {
-      if (hold.root === el && hold.state.at === 'holding') cancelHold();
-      viewHandles.playerHtml = html;
-      el.innerHTML = html;
+      const canDefer = doc.phase === 'hall'
+        && doc.pageState === 'verdict'
+        && hold.pageSig === pageSig
+        && !seat?.locked
+        && !(leftMs !== null && leftMs <= 0);
+      if (hold.root === el && hold.state.at === 'holding') {
+        if (canDefer && hold.btn && hold.btn.isConnected && el.contains(hold.btn)) {
+          viewHandles.playerDeferred = true;
+        } else {
+          cancelHold(true);
+          viewHandles.playerDeferred = false;
+          viewHandles.playerHtml = html;
+          el.innerHTML = html;
+        }
+      } else {
+        viewHandles.playerDeferred = false;
+        viewHandles.playerHtml = html;
+        el.innerHTML = html;
+      }
+    } else {
+      viewHandles.playerDeferred = false;
     }
     updatePlayerTimer(el, doc);
     syncCountdownTimer();

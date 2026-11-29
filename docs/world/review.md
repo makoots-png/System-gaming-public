@@ -400,16 +400,12 @@ level 1.
 
 **Additional settled rulings applied:**
 
-- **About 25 S-ranks in the United States (PR 188):** documented across `power.md` (sections 4 and 7), `careers.md`,
+- **About 25 S-ranks in the United States:** documented across `power.md` (sections 4 and 7), `careers.md`,
   `history.md`, `fame.md`, and `docs/gm/ledger.md`. Amara Nkemelu stays San Francisco's only S-rank and a
-  Common-class Mage.
-- **World S-rank count and rate (the owner, Nov 29):** lowered to match about 25 S-ranks in the United States. There are
-  about 600 S-ranks in the world, and about 1 hunter in 27,000 reads as S (`power.md`, section 7 holds the math).
-  Updated in `docs/world/power.md`, `docs/world/careers.md`, `docs/world/README.md`, `docs/world/prices.ts`,
-  `docs/world/economy.md` (`gate-count` S row only), and `docs/world/review.md`. See decision row
-  `2026-11-29-world-s-rank-figures` in `docs/agent-handoff/questionable-decisions.md` for the before values.
-- **Questions still open for the owner:** Extractor as a license vs a Rare job, whether `"A few million hunters"` in
-  `economy.md` (section 2) should be updated to match the 1 in 500 awakening rate on eight billion people, whether
-  lying about a job on a Bureau form is a crime (the crime stays on rank and cap), whether extraction is inborn or
-  trained, vacated unique-class windows, and Sabine Okoro's and Marek Osei's classes.
+  Common-class Mage. The older world figure of about fourteen hundred and rate of 1 in 10,000 stay in place until
+  the owner rules on them, and `power.md` section 7 notes the mismatch.
+- **Questions still open for the owner:** Extractor as a license vs a Rare job, reconciling the world S-rank count and
+  rate with about 25 in the United States, whether lying about a job on a Bureau form is a crime (the crime stays on
+  rank and cap), whether extraction is inborn or trained, vacated unique-class windows, and Sabine Okoro's and Marek
+  Osei's classes.
 

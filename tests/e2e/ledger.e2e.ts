@@ -15,6 +15,8 @@ import {
   LEDGER_CHOICE_MS,
   LEDGER_HOLD_MS,
 } from '../../src/core/ledger-types.ts';
+import { POLL_TURN_MS } from '../../src/core/sync/link.ts';
+import { PUBLISH_FIGHT_MS } from '../../src/core/sync/publish.ts';
 import { OFFER_WORDS } from '../../src/core/hunter/class-offer.ts';
 
 const SHOTS_DIR = join('tests', 'e2e', 'shots', 'ledger');
@@ -29,7 +31,7 @@ async function openGmLedgerSection(gm: import('@playwright/test').Page): Promise
   await expect(gm.locator('#gm-ledger')).toBeVisible();
 }
 
-/** Press-and-hold helper using real pointer down/up for `ms` milliseconds (default: full 1 s hold + buffer). */
+/** Press-and-hold helper delivering bubbling pointerdown/pointerup on the button for `ms` milliseconds (default: full 1 s hold + buffer). */
 async function holdButton(
   page: import('@playwright/test').Page,
   locator: import('@playwright/test').Locator,
@@ -37,12 +39,61 @@ async function holdButton(
 ): Promise<void> {
   await expect(locator).toBeVisible({ timeout: 15_000 });
   await locator.scrollIntoViewIfNeeded();
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(ms);
-  await page.mouse.up();
+  const handle = await locator.elementHandle();
+  expect(handle).not.toBeNull();
+  const rootHandle = await handle!.evaluateHandle(el => el.closest('[data-panel="ledger"] .panel-body, #gm-ledger'));
+  const init = {
+    bubbles: true,
+    cancelable: true,
+    pointerId: 1,
+    pointerType: 'mouse',
+    button: 0,
+    isPrimary: true,
+  };
+  try {
+    await handle!.evaluate((el, opts) => {
+      el.dispatchEvent(new PointerEvent('pointerdown', opts));
+    }, init);
+    await page.waitForTimeout(ms);
+    const releasedOnBtn = await handle!.evaluate((el, opts) => {
+      if (!el.isConnected) return false;
+      el.dispatchEvent(new PointerEvent('pointerup', opts));
+      return true;
+    }, init);
+    if (!releasedOnBtn) {
+      await rootHandle.evaluate((root, opts) => {
+        if (root) root.dispatchEvent(new PointerEvent('pointerup', opts));
+      }, init);
+    }
+  } finally {
+    await rootHandle.dispose();
+    await handle!.dispose();
+  }
+}
+
+/**
+ * Waits for `check` while stepping a paused GM clock in bounded ticks.
+ * Playwright's `clock.install()` leaves fake timers running on real time, so Test 3 pauses the GM
+ * clock via `pauseAt` and uses this helper to drive rAF paints, doc publishes, and room polls at
+ * known fake times without racing the 45 s verdict deadline.
+ */
+async function expectWithGmClock(
+  gm: import('@playwright/test').Page,
+  check: () => Promise<boolean>,
+  opts: { stepMs?: number; maxSteps?: number } = {},
+): Promise<void> {
+  const stepMs = opts.stepMs ?? POLL_TURN_MS;
+  const maxSteps = opts.maxSteps ?? 12;
+  let steps = 0;
+  await expect.poll(async () => {
+    if (await check()) return true;
+    if (steps < maxSteps) {
+      steps += 1;
+      await gm.clock.runFor(stepMs);
+      if (await check()) return true;
+    }
+    return false;
+  }, { timeout: 15_000, intervals: [250, 500, 1_000] }).toBe(true);
 }
 
 test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark Room verdicts, and Pier one-at-a-time offers with beat screenshots', async ({ device }) => {
@@ -182,6 +233,10 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
   await expect(p1.locator('[data-ldg-sera-wait]')).toContainText(LEDGER_WORDS.seraWaitSealed);
   await holdButton(p2, p2.locator('[data-ldg-stance="sign"]'));
+  await expect(
+    p2.locator('[data-ldg-sera-wait]').filter({ hasText: LEDGER_WORDS.seraWaitSealed })
+      .or(p2.locator('[data-ldg-player-verdict]')),
+  ).toBeVisible();
 
   // ── Beat 5: Dark room private struck-lien verdict + GOOD final speech + GM ending cues & Sera stone page ──
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="dark"]')).toBeVisible({ timeout: 15_000 });
@@ -277,8 +332,10 @@ test('2-player Ledger handles Fails page, Refuse, stall line on open phone only,
 
   await holdButton(p1, p1.locator('[data-ldg-stance="refuse"]'));
   await expect(p1.locator('[data-ldg-preview="mara"]')).toBeVisible();
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-seat]', { hasText: 'Aria' })).toContainText('Sealed (refuse)', { timeout: 15_000 });
 
   await gm.locator('#gm-ledger [data-ldg-stall]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-stall]')).toBeDisabled();
   await expect(p2.locator('[data-ldg-invoice="park"] [data-ldg-stall-line]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="park"] [data-ldg-stall-line]')).toHaveText(LEDGER_WORDS.stallVetHe);
   await expect(p1.locator('[data-ldg-stall-line]')).toHaveCount(0);
@@ -335,10 +392,19 @@ test('threat-page timer and 1 s hold: short press does nothing, 1 s hold preview
   await expect(p1.locator('[data-ldg-player-reading]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-player-reading]')).toBeVisible({ timeout: 15_000 });
 
-  // Install fake clock on the GM phone before starting Greer's 45-second verdict window.
+  // Install and pause the fake clock on the GM phone before starting Greer's 45-second verdict window.
+  // `clock.install()` resumes timers on real time, so pausing lets us step GM paints, publishes, and
+  // polls at known fake times without racing the 45 s deadline (bounded to <= 14 s before fastForward).
   await gm.clock.install();
+  await gm.clock.pauseAt(Date.now());
   await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
-  await expect(gm.locator('#gm-ledger [data-ldg-gm-verdict]')).toBeVisible();
+  await expectWithGmClock(gm, async () => (
+    await gm.locator('#gm-ledger [data-ldg-gm-verdict]').isVisible()
+    && await gm.evaluate(() => {
+      const d = hunterApp.api.sync.doc('ledger');
+      return Boolean(d && d.active && d.phase === 'hall' && d.pageId === 'greer' && d.pageState === 'verdict');
+    })
+  ), { stepMs: PUBLISH_FIGHT_MS + 50, maxSteps: 8 });
   await expect(p1.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
 
@@ -355,18 +421,30 @@ test('threat-page timer and 1 s hold: short press does nothing, 1 s hold preview
   await expect(p1.locator('[data-ldg-pending]')).toHaveText(pendingResultsLine('greer'));
   await expect(p2.locator('[data-ldg-invoice="greer"]')).toBeVisible();
   await expect(p2.locator('[data-panel="ledger"]')).not.toContainText(pendingResultsLine('greer'));
-  await expect(gm.locator('#gm-ledger [data-ldg-gm-seat]', { hasText: 'Aria' })).toContainText('Sealed (sign)', { timeout: 15_000 });
+  // Step the paused GM clock in bounded poll ticks so GM polls Aria's stance and repaints
+  // without approaching the 45 s deadline (at most 12 * POLL_TURN_MS = 12 s).
+  const ariaSeat = gm.locator('#gm-ledger [data-ldg-gm-seat]', { hasText: 'Aria' });
+  await expectWithGmClock(gm, async () => (
+    (await ariaSeat.allTextContents()).some(t => t.includes('Sealed (sign)'))
+  ), { stepMs: POLL_TURN_MS, maxSteps: 12 });
   await expect(gm.locator('#gm-ledger [data-ldg-gm-seat]', { hasText: 'Bram' })).toContainText('Deciding privately');
 
-  // 3. Fast-forward GM clock past CHOICE + GRACE; after a poll starting past the deadline applies,
-  //    Bram times out as Refuse, Greer settles (saved by Aria), and Park auto-opens in reading.
+  // 3. Fast-forward GM clock past CHOICE + GRACE; step the paused GM clock so a poll past the
+  //    deadline applies, Bram times out as Refuse, Greer settles (saved by Aria), Park auto-opens
+  //    in reading, and GM publishes the Park `_ledger` doc.
   await gm.clock.fastForward(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS + 1_000);
-  await expect(gm.locator('#gm-ledger [data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
+  await expectWithGmClock(gm, async () => (
+    await gm.locator('#gm-ledger [data-ldg-page="park"]').isVisible()
+    && await gm.evaluate(() => {
+      const d = hunterApp.api.sync.doc('ledger');
+      return Boolean(d && d.active && d.phase === 'hall' && d.pageId === 'park' && d.pageState === 'reading');
+    })
+  ), { stepMs: POLL_TURN_MS, maxSteps: 12 });
   await expect(gm.locator('#gm-ledger [data-ldg-gm-settled="greer"]')).toContainText('Bram: SAID NO');
 
   // Bram sees the timeout receipt above Park's reading; Aria does not see Bram's timeout receipt.
   await expect(p2.locator('[data-ldg-player-reading][data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
-  await expect(p2.locator('[data-ldg-timeout-receipt]')).toHaveText(timeoutReceiptLine('greer'));
   await expect(p1.locator('[data-ldg-player-reading][data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
+  await expect(p2.locator('[data-ldg-timeout-receipt]')).toHaveText(timeoutReceiptLine('greer'));
   await expect(p1.locator('[data-ldg-timeout-receipt]')).toHaveCount(0);
 });

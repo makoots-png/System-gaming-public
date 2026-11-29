@@ -134,6 +134,26 @@ describe('press-and-hold machine (src/core/hold.ts)', () => {
     expect(afterUp.outcome).toEqual({ kind: 'none' });
   });
 
+  test('up at or past LEDGER_HOLD_MS commits once and a trailing due does nothing', () => {
+    const downExact = holdStep(HOLD_IDLE, { type: 'down', id: 'sign', pointerId: 3, t: 3_000 }, LEDGER_HOLD_MS);
+    const upExact = holdStep(downExact.state, { type: 'up', pointerId: 3, t: 3_000 + LEDGER_HOLD_MS }, LEDGER_HOLD_MS);
+    expect(upExact.state).toEqual(HOLD_IDLE);
+    expect(upExact.outcome).toEqual({ kind: 'commit', id: 'sign' });
+
+    const trailingDueExact = holdStep(upExact.state, { type: 'due', t: 3_000 + LEDGER_HOLD_MS + 50 }, LEDGER_HOLD_MS);
+    expect(trailingDueExact.state).toEqual(HOLD_IDLE);
+    expect(trailingDueExact.outcome).toEqual({ kind: 'none' });
+
+    const downLate = holdStep(HOLD_IDLE, { type: 'down', id: 'refuse', pointerId: 4, t: 7_000 }, LEDGER_HOLD_MS);
+    const upLate = holdStep(downLate.state, { type: 'up', pointerId: 4, t: 7_000 + LEDGER_HOLD_MS + 250 }, LEDGER_HOLD_MS);
+    expect(upLate.state).toEqual(HOLD_IDLE);
+    expect(upLate.outcome).toEqual({ kind: 'commit', id: 'refuse' });
+
+    const trailingDueLate = holdStep(upLate.state, { type: 'due', t: 7_000 + LEDGER_HOLD_MS + 300 }, LEDGER_HOLD_MS);
+    expect(trailingDueLate.state).toEqual(HOLD_IDLE);
+    expect(trailingDueLate.outcome).toEqual({ kind: 'none' });
+  });
+
   test('cancel aborts an active hold with no short-press or commit outcome', () => {
     const down = holdStep(HOLD_IDLE, { type: 'down', id: 'sign', pointerId: 'key:Space', t: 10_000 }, LEDGER_HOLD_MS);
     const canceled = holdStep(down.state, { type: 'cancel' }, LEDGER_HOLD_MS);
