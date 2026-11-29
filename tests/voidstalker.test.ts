@@ -76,7 +76,6 @@ describe('Wave 3 U5: Voidstalker metadata, tree, budgets, and round-trip integri
     expect(BUILT_IN_CLASSES.Voidstalker).toEqual({
       rarity: 'epic',
       unique: true,
-      recRank: 'A',
       pair: 'agi+ins',
       alloc: { agi: 2, ins: 1 },
     });

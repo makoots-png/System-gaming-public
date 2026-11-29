@@ -21,7 +21,7 @@ reader cannot tell apart.
 | A guild contract | One hunter's contract with one guild (`careers.md` sections 3, 4 and 7). |
 | A guild gear lien | Gear a hunter buys on guild credit (`careers.md` section 4 trap 5, `economy.md` section 7). |
 | A party bond | A deposit an unsigned party lodges with the Bureau for queue priority (`careers.md` section 6). |
-| Shadow extraction | One corpse a Necromancer tries to extract (`power.md` section 7, `factions.md` Gravewardens). |
+| Shadow extraction | One corpse an Extractor tries to extract (`power.md` section 7, `factions.md` Gravewardens). |
 | A piece of gear's grade | One weapon, armor piece or accessory, as enhancement stones are used on it (`items.md` section 5). |
 | A profession | One crafter's tier in their profession (`items.md` section 4). A hunter's cap does not stop it. |
 | A crystal cover policy | One hunter's policy for one year (`economy.md` section 12, `careers.md` section 6). |
@@ -494,7 +494,7 @@ stateDiagram-v2
 
 ## Shadow extraction
 
-One corpse a Necromancer tries to extract (`power.md` section 7, `factions.md` Gravewardens).
+One corpse an Extractor tries to extract (`power.md` section 7, `factions.md` Gravewardens).
 
 ```mermaid
 stateDiagram-v2
@@ -513,8 +513,8 @@ stateDiagram-v2
 
 | State | What a person sees |
 |---|---|
-| Corpse fresh (start) | The Necromancer has up to three extraction attempts before the mana fades. |
-| Extracted, unregistered | The shadow serves the Necromancer. The law requires logging it with the Gravewardens. |
+| Corpse fresh (start) | The Extractor has up to three extraction attempts before the mana fades. |
+| Extracted, unregistered | The shadow serves the Extractor. The law requires logging it with the Gravewardens. |
 | Registered (end) | The shadow is recorded in the Gravewardens' register. |
 | Lost (end) | Three attempts failed, or the corpse decayed without extraction. |
 

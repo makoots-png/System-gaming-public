@@ -104,21 +104,21 @@ office. It takes the gates that could destroy the city, and the city pays it to 
 
 ### The Gravewardens
 
-The Gravewardens are a guild and a public register. The law requires every licensed Necromancer in San Francisco to
+The Gravewardens are a guild and a public register. The law requires every licensed Extractor in San Francisco to
 belong. Their hall is beside the old cemetery in Saltmarket.
 
 - **Wants:** extraction to stay legal. This year it wants every shadow in the city on the register. In the long
   term it wants no public inquiry into what a shadow is.
-- **Competes over:** corpses. A Necromancer and a reclaimer both have a claim on a boss's body, and the body is
-  worth more to the Necromancer.
-- **Inside:** the registrars want stricter limits. The Necromancers who work in gates want fewer. Each of them has
+- **Competes over:** corpses. An Extractor and a reclaimer both have a claim on a boss's body, and the body is
+  worth more to the Extractor.
+- **Inside:** the registrars want stricter limits. The Extractors who work in gates want fewer. Each of them has
   stood beside a dead friend and chosen not to extract.
 - **Figures:**
-  - **Mireille Tazi.** Guildmaster, B-rank Necromancer, 44. *Hook:* one entry in the register has no kill recorded
+  - **Mireille Tazi.** Guildmaster, B-rank Extractor, 44. *Hook:* one entry in the register has no kill recorded
     against it. She made the entry. The shadow is her brother's.
   - **Jonah Achterberg.** Registrar, unawakened. *Hook:* a shadow on the register spoke to him last week, in a
     language he did not know, and then in his own. It asked what world this was.
-- **Recruits:** by law. A hunter whose window says Necromancer must report within thirty days.
+- **Recruits:** by law. A hunter whose window says Extractor must report within thirty days.
 - **A party meets it:** on the day a member of the party extracts a shadow, or when a client pays the party to
   leave a boss's corpse intact.
 

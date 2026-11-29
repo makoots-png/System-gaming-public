@@ -59,7 +59,7 @@ export function mythicOfferPool(
 
 /** Every wired Mythic class, listed at the top of the first-mission class offer (derived from the registry). */
 export const MYTHIC_OFFER_POOL: readonly UniqueClassName[] = mythicOfferPool();
-/** Epic classes listed below the Mythics for leftover players or role picks. */
+/** The Epic classes of the default offer, listed after the Mythics. */
 export const EPIC_OFFER_POOL = ['Seraph', 'Ironclad', 'Stormcaller'] as const satisfies readonly UniqueClassName[];
 /** Default first-mission offer pool: every wired Mythic first, then the Epics. */
 export const DEFAULT_OFFER_POOL: readonly UniqueClassName[] = [...MYTHIC_OFFER_POOL, ...EPIC_OFFER_POOL];
@@ -362,7 +362,7 @@ export const OFFER_WORDS = {
   fitsBadge: 'Fits your stats',
   epicHeading: 'Epic classes',
   mythicHeading: 'Mythic classes',
-  epicKeepNote: 'You keep it even if you earn a Mythic class later.',
+  epicKeepNote: 'You keep it alongside any second class.',
   allTakenNotice: 'All offered classes are taken. Ask the GM to grant or reassign a class.',
   pickAction: 'Pick class',
   pickingAction: (cls: string): string => `Claiming ${cls}...`,

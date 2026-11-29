@@ -95,7 +95,6 @@ describe('Wave 2 PR 5: Grimreaper metadata, tree, pricing, and round-trip integr
     expect(BUILT_IN_CLASSES.Grimreaper).toEqual({
       rarity: 'epic',
       unique: true,
-      recRank: 'A',
       pair: 'str+ins',
       alloc: { str: 2, ins: 1 },
     });

@@ -88,7 +88,6 @@ export const CLASS_UI_WORDS = {
   lockerHeading: 'Class locker',
   lockerEmpty: 'No earned classes yet. Complete a Job Change or receive a unique class from the GM.',
   statPairPrefix: 'Stat pair: ',
-  recRankPrefix: 'Recommended rank: ',
   inFightSuffix: ' (in fight)',
   nodesProgress: (bought: number, cap: number | null): string => (cap ? `${bought}/${cap} nodes` : nodeWord(bought)),
   depthHeading: (depth: number, capstone: boolean): string =>
@@ -306,7 +305,6 @@ export type LockerEntryView = {
   readonly active: boolean;
   readonly parked: boolean;
   readonly pairLabel: string | null;
-  readonly recRank: string | null;
   readonly nodesBought: number;
   readonly nodesCap: number | null;
 };
@@ -360,7 +358,6 @@ export type LockerViewModel = {
   readonly activeRarity: ClassRarity | null;
   readonly activeRarityLabel: string | null;
   readonly activePairLabel: string | null;
-  readonly activeRecRank: string | null;
   readonly activeUnique: boolean;
   readonly swapPlan: ClassCostPlan;
   readonly swapLine: string;
@@ -411,7 +408,6 @@ export function lockerView(
       active: isAct,
       parked,
       pairLabel: def ? pairShortLabel(def.pair) : null,
-      recRank: def?.recRank ?? null,
       nodesBought: entry.nodes.length,
       nodesCap,
     };
@@ -520,7 +516,6 @@ export function lockerView(
     activeRarity: activeDef?.rarity ?? null,
     activeRarityLabel: activeDef ? CLASS_RARITY_LABEL[activeDef.rarity] : (active.kind === 'none' ? null : 'Custom'),
     activePairLabel: activeDef ? pairShortLabel(activeDef.pair) : null,
-    activeRecRank: activeDef?.recRank ?? null,
     activeUnique: active.kind !== 'none' && isUniqueClass(active.name),
     swapPlan,
     swapLine: swapCostLine(swapPlan, h.gold),
@@ -538,7 +533,6 @@ export type RegistryRowView = {
   readonly rarity: 'epic' | 'mythic';
   readonly rarityLabel: string;
   readonly pairLabel: string;
-  readonly recRank: string;
   readonly hasKit: boolean;
   readonly holder: ClassHolder | null;
   readonly holderName: string | null;
@@ -630,7 +624,6 @@ export function registryView(
       rarity: def.rarity === 'mythic' ? 'mythic' : 'epic',
       rarityLabel: CLASS_RARITY_LABEL[def.rarity],
       pairLabel: pairShortLabel(def.pair),
-      recRank: def.recRank ?? (def.rarity === 'mythic' ? 'S' : 'A'),
       hasKit,
       holder,
       holderName,

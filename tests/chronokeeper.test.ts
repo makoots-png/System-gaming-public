@@ -79,7 +79,6 @@ describe('Wave 3 U5: Chronokeeper metadata, tree, budgets, and round-trip integr
     expect(BUILT_IN_CLASSES.Chronokeeper).toEqual({
       rarity: 'epic',
       unique: true,
-      recRank: 'A',
       pair: 'dis+ctl',
       alloc: { ctl: 2, dis: 1 },
     });

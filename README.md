@@ -7,7 +7,7 @@ A Solo Leveling-inspired, system-based D&D hybrid for a GM and their players. Bl
 1. Open the site. First launch shows the System welcome: choose **I'm the GM**, then **Load starter campaign** (3 pre-gen hunters, a Goblin Den E-gate, a hidden D-rank Double Dungeon and a 3-session quest arc) or **Blank**. Tap **?** in the header any time for the quick-start guide.
 2. **GM tab** has the cheat-sheet (DC, XP, loot odds, conditions), award tools, System broadcast presets, Issue Quest, roll tables, a Rules editor and the session log. **Start session** backs up the save, advances the world day and logs it.
 3. **Gates**: spawn a gate, **Start encounter** (pick the party, roll initiative), run it in **Combat**, then End encounter to award XP in one summary window, and **Clear** the gate for XP and loot.
-4. **Quests**: issue quests, or **Issue Job Change Quest** (3-step chain; the final step sets the job, and Necromancers can extract shadows from defeated monsters in Combat).
+4. **Quests**: issue quests, or **Issue Job Change Quest** (3-step chain; the final step sets the job). A hunter whose job is on the rules' extract list can extract shadows from defeated monsters in Combat.
 5. Players join from their phones with the room code (Data tab) so your broadcasts and awards reach them. Players never see GM controls.
 
 ## Run locally

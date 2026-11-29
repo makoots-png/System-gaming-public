@@ -293,13 +293,14 @@ access to the Mythic/Epic unique class offer and the lifted level cap (`Cap: non
 
 - **Mission 1 (`The Empty Seat` inside `Tidewall Cannery Gate`, `story.md` Act 1 and section 5, `power.md` section 5,
   `README.md`):** a rogue sponsor pays a Season 12 Host off the books to stage an unscheduled, old-format open trial
-  inside a routine E-rank gate, prepaying a Wave 1 vault package (three Mythic and three Epic unique classes plus an
-  early cap waiver). Clearing Fight 2 (`Head Usher` and `Ushers`, archived-season casts) lifts the cap with a brief
+  inside a routine E-rank gate, prepaying a Wave 1 vault package (one unique class for each seat plus an early cap
+  waiver). Clearing Fight 2 (`Head Usher` and `Ushers`, archived-season casts) lifts the cap with a brief
   second fever, opens the Wave 1 class offer, awards the `Guest` title (`+1 Discipline`), and leaves one blank line
   below `Cap: none` (no `Viewers` count yet). Sabine Okoro, Marek Osei, and Pavel Dunmore remain rare because the
   trial is an off-schedule exception paid for by one buyer.
 - **Act 1 continuation and Act 2 Network Audit (`story.md` Acts 1 and 2, `power.md` section 5, `machines.ts`,
-  `machines.md`):** Levels 3 to 9 follow broke Level 3 E-ranks hiding `Cap: none` and impossible classes through
+  `machines.md`):** Levels 3 to 9 follow broke Level 3 E-ranks hiding `Cap: none` and classes they cannot put on a
+  Bureau form through
   Session 2's second-fever scrutiny, Session 3's quiet warren, the crying man, and street-break witness risk. Crossing
   into D-rank at Level 10 triggers an Act 1 cover-up choice. Crossing into C-rank at Level 20 breaks the single
   re-awakening cover story and triggers the Hosts' wrong-colored gate and worst-hour memory room as a formal **Network
@@ -331,4 +332,48 @@ access to the Mythic/Epic unique class offer and the lifted level cap (`Cap: non
 5. **Unique classes GM lore (`power.md` section 7):** player screens stay literal (`"Pick one open class."`). Open for
    the owner: (a) whether unique classes are windows vacated by earlier seasons' hunters, and (b) what a Bureau crystal
    reading shows for a hunter holding a Mythic or Epic class.
+
+## Class rarity canon (Nov 28, the owner)
+
+Classes are Common, Rare, Epic, or Mythic, and rarity does not depend on rank or level (a class almost never changes,
+and most S-ranks hold a Common or Rare class). Epic is far rarer than S-rank (about three living Epics in the United
+States, all S-ranks, none in San Francisco), Mythic sits a full tier above Epic as rumor or dead history, and all of
+this is GM-only with no exposition on a player's phone.
+
+**Edits made:**
+
+- **`docs/world/power.md`:** replaced section 7's Jobs and Unique classes lead with the single GM-only class rarity
+  canon and the Mission 1 package rule, renamed the shadow-extraction trade to Extractor while noting that the Mythic
+  class Necromancer is separate, and updated section 5 so an open trial gives no class and Mission 1 draws from the
+  buyer's package.
+- **`docs/world/factions.md`, `docs/world/machines.ts` (`machines.md`), `docs/world/prices.ts` (`economy.md`):**
+  renamed the licensed extraction trade and Mireille Tazi from Necromancer to Extractor, and renamed the guild pay row
+  to `Licensed extractor`.
+- **`docs/world/story.md` and `docs/world/review.md`:** replaced "impossible classes" with "classes they cannot put on
+  a Bureau form", replaced fixed Mission 1 pool counts with per-seat licensing pointing to `power.md`, section 7, and
+  updated Act 4's extraction fallback (leaving Season 1 champion Branek as Necromancer).
+- **`docs/world/README.md`:** added the pointer line naming `power.md`, section 7, as the single source for class
+  rarity.
+- **`docs/GAME-UPDATE.md`:** changed the Job Change example from "Shadow Monarch" to "Beast Tamer".
+
+**Open questions and notes for the owner:**
+
+1. **The three US Epic holders' names:** `Chronokeeper`, `Grimreaper`, and `Soulforger` are proposed as the three held
+   US Epics, leaving `Seraph`, `Ironclad`, `Stormcaller`, `Voidstalker`, and `Packlord` open. The three people are left
+   unnamed for the owner to name, with no NPC holders seeded in code. All eight wired Epic names are now held or open,
+   so the owner may want Epic classes abroad that the app does not wire.
+2. **Extractor as a Rare job or a license:** `power.md` treats Extractor as a Rare job (about one hunter in three
+   hundred). The owner may prefer it to be a license rather than a class.
+3. **GM grant of a Rare class at level 1:** canon allows a level 1 hunter to awaken with a Rare class, while the app
+   today refuses an unearned Rare name in `setJob` and starts Rare Job Change chains at level 20.
+4. **Hosts holding unseated unique classes:** `power.md` proposes that the Hosts hold every unique class with no living
+   holder (overlapping the earlier question about vacated windows).
+5. **Bureau crystal reading:** proposed default is that a Bureau crystal reads rank only and the job on the form is
+   what the hunter declares.
+6. **Sabine Okoro and Marek Osei classes:** both are left unstated (awakened Common or Rare jobs, with no Epic in San
+   Francisco) so the owner can decide later.
+7. **GM class-offer pool picker:** `openClassOffer` accepts a pool, but the GM screen currently opens the whole default
+   offer at once. A GM class-offer pool picker is logged as a separate future feature.
+8. **A-rank Epic tag removed from the app:** the A-rank Epic (and S-rank Mythic) recommended rank tag is removed from
+   the app so no class screen ties rarity to rank.
 

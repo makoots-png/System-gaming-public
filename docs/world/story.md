@@ -118,13 +118,13 @@ Each act matches a rank. The party's rank decides which act they are in.
 ### Act 1, ranks E and D: the trial and the job
 
 Act 1 opens with **The Empty Seat** (Mission 1, levels 1 to 3) and then follows broke Level 3 E-ranks working San Francisco's
-gate economy while hiding `Cap: none` and impossible classes. High-depth nodes on Mythic and Epic trees cost heavy
+gate economy while hiding `Cap: none` and classes they cannot put on a Bureau form. High-depth nodes on Mythic and Epic trees cost heavy
 gold, and the party still has E-rank HP, E-rank gear, and an E-rank Bureau license.
 
 - **Mission 1, The Empty Seat (`Tidewall Cannery Gate`, levels 1 to 3):** a rogue sponsor (**The Bettor**, section 7;
   proposed buyer handle, needs the owner) pays a Season 12 Host off the books to run an unscheduled, old-format open
   trial inside a routine Bureau E-rank gate (`Tidewall Cannery Gate`, Day 6 of 7). The buyer prepays a seed package
-  from the Hosts' vault: six Wave 1 unique class licenses and an early cap waiver.
+  from the Hosts' vault: one unique class license for each seat and an early cap waiver (`power.md`, section 7).
   - **Beat 1 (The Halfway House):** Open with a two-line bridge from the primer's final line (`"You just got the call,
     how will you answer?"`, which is the awakening itself): you survived the three-day fever a few weeks back, registered
     at San Francisco's Bureau hall as E-rank, and this morning your license finally drew a seat. Year 20 feels
@@ -156,9 +156,7 @@ gold, and the party still has E-rank HP, E-rank gear, and an E-rank Bureau licen
   - **Beat 5 (The empty seat and outside):** when the Head Usher falls, the extra chair stands pushed back and the
     trial resolves literally (*"The seat holder left. One seat is empty. Remain seated: failed (no penalty stated). Cost
     paid by seat holder. Your cap is removed (Cap: none)."*). Each hunter suffers a brief second fever (`power.md`,
-    section 5), claims one unique class from the Mission 1 offer pool (every wired Mythic, currently six: `Hemomancer`,
-    `Necromancer`, `Starforger`, `Bladefiend`, `Rifthunter`, `Nullweaver`, and three Epics: `Seraph`, `Ironclad`,
-    `Stormcaller`), receives the **Guest** title (`+1 Discipline`),
+    section 5), claims one unique class from the Mission 1 offer pool (`power.md`, section 7), receives the **Guest** title (`+1 Discipline`),
     and clears the gate to reach Level 3. No sponsor, viewer, camera, or broadcast is named in Session 1. Back in the
     boss room, a Reclaimers' Local 7 crew is cutting crystal where solid brick now stands. Outside, Pim says they were
     inside twelve minutes and his license has one line fewer. On each hunter's window, below `Cap: none`, sits a single
@@ -275,7 +273,7 @@ moons.
   (Earth is Season 12). She tells them how her world lost to the five champions, how her survivors had their windows
   stripped and their bodies remade into gate packs, and that every monster the party has killed since Act 1 was a
   person from a lost season. She asks them to kill her and extract her shadow so she can watch the Hosts die through
-  Earth's eyes. If the party has no Necromancer, she presses her battered spear and a cracked badge into a party
+  Earth's eyes. If nobody in the party can extract, she presses her battered spear and a cracked badge into a party
   member's hand and asks them to carry it into the control room.
 - **The Keepsakes terminal (proposed, needs the owner):** beside the concourse wall stands an open Shop kiosk
   labelled `"Earth, Season 12 Keepsakes"`. Every piece of collateral taken from the party sits on the list with a

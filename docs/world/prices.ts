@@ -91,7 +91,7 @@ const WORLD = {
   fencePays: 0.40, usedSells: 0.70, runnerMarkup: 0.20, crystalBuyers: { helix: 0.90, exchange: 0.85, fence: 0.70 },
   // Guild pay (economy.md section 11), in Clears of the hunter's rank.
   retainerClears: 1.5, houseShare: 0.25, signingClears: 10, signingClearsLow: 2, deathClears: 20, transferClears: 20,
-  roles: { 'Raid leader': 1.5, 'Healer': 1.5, 'Tanker': 1.2, 'Licensed extractor (Necromancer)': 1.3, 'Line hunter': 1, 'Bench': 0.5 } as Record<string, number>,
+  roles: { 'Raid leader': 1.5, 'Healer': 1.5, 'Tanker': 1.2, 'Licensed extractor': 1.3, 'Line hunter': 1, 'Bench': 0.5 } as Record<string, number>,
   // Mercenaries (section 10), in Clears of the mercenary's rank.
   mercDay: 0.5, mercRetainerDays: 12, redGateFactor: 2,
   // Insurance (section 12).

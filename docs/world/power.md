@@ -125,14 +125,14 @@ The Hosts run two kinds of scheduled trial:
 
 - **A step trial** raises the hunter's cap by one rank. The fewer than thirty recorded re-awakenings were step trials
   (such as Pavel Dunmore of the Lantern Company, `factions.md`, section 2).
-- **An open trial** removes the cap completely so the window reads `"Cap: none"`. Sabine Okoro and Marek Osei passed
+- **An open trial** removes the cap completely so the window reads `"Cap: none"`. It gives no class. Sabine Okoro and Marek Osei passed
   scheduled open trials.
 
 **The party's off-schedule trial (Mission 1):** the players' party does not wait until level 9 for a Host-scheduled
 open trial. In Mission 1 (`The Empty Seat`, `story.md`, Act 1), a rogue sponsor (`The Bettor`, `story.md`, section 7)
 pays a Season 12 Host off the books to stage an old-format open trial inside a routine E-rank Bureau gate (`Tidewall
-Cannery Gate`). Clearing it lifts the party's cap (`Cap: none`) with a brief second fever at level 3 and grants Wave 1
-unique class access. Because this trial is an off-schedule exception paid for by one buyer rather than routine Host
+Cannery Gate`). Clearing it lifts the party's cap (`Cap: none`) with a brief second fever at level 3, and each hunter
+takes one unique class from the buyer's package (section 7). Because this trial is an off-schedule exception paid for by one buyer rather than routine Host
 casting, Sabine Okoro, Marek Osei, and Pavel Dunmore remain rare. Crossing into D-rank at level 10 forces an Act 1
 cover-up, and crossing into C-rank at level 20 breaks the single re-awakening story (`no recorded hunter has
 re-awakened twice`), triggering the Hosts' formal wrong-colored gate as a **Network Audit** (`story.md`, Act 2).
@@ -197,29 +197,59 @@ years, and they plan further ahead than any elected government.
 
 ## 7. Jobs, shadows, titles and feats
 
-**Jobs.** The window names each hunter's job: Fighter, Assassin, Mage, Tanker, Healer, Ranger or Necromancer. About
-one hunter in eight is a Healer. Every party wants one, so guilds pay a healer one and a half times the retainer.
-About one hunter in three hundred is a Necromancer.
+**Jobs.** The window names each hunter's job at awakening. "Job" and "class" mean the same thing. Six jobs are
+common: Fighter, Assassin, Mage, Tanker, Healer, and Ranger. About one hunter in eight is a Healer. Every party
+wants one, so guilds pay a Healer one and a half times the retainer. About one hunter in three hundred awakens as
+an Extractor, a Rare job (see Shadows). The app has no built-in Extractor class: the GM types it as a custom job
+and lists it in `RULES.extractJobs`.
 
-**Unique classes (Epic and Mythic).** Beyond the seven standard jobs sit unique classes held by only one hunter at a
-time. In Mission 1 (`The Empty Seat`, `story.md`, Act 1), the buyer prepays an offer pool from the Hosts' vault: every
-wired Mythic class (currently six: `Hemomancer`, `Necromancer`, `Starforger`, `Bladefiend`, `Rifthunter`, `Nullweaver`)
-and three Epic classes (`Seraph`, `Ironclad`, `Stormcaller`). High-depth nodes on Mythic and Epic trees cost heavy gold
-(`src/core/hunter/classes.ts`), so level-3 E-ranks holding unique classes still have E-rank HP, E-rank gear, and an
-E-rank Bureau license. *GM lore notes (proposed, needs the owner):* player screens stay literal (`"Pick one open class."`,
-never `"vacant"`), preserving Act 4's reveal. The owner still needs to rule on (1) whether unique classes are windows
-vacated by earlier seasons' hunters, and (2) what a Bureau crystal reading shows for a hunter holding a Mythic or Epic
-class.
+**Class rarity (for the GM only; the owner, Nov 28).** This is the only place that says how rare a class is. Other
+files point here. None of it goes in a player prompt, a System line, or any text on a phone. The GM says it aloud.
 
-**Shadows.** A Necromancer can extract a shadow from a monster they have killed. The shadow then fights for them.
-A Necromancer gets three attempts on each corpse. Extraction is harder when the monster outranks the Necromancer,
+- A class is Common, Rare, Epic, or Mythic.
+- Rarity does not depend on rank or level. A level 1 hunter can hold a Rare, Epic, or Mythic class. Most S-ranks
+  hold a Common or Rare class.
+- A class almost never changes. Nearly every hunter dies with the job they awakened with.
+- Epic is far rarer than S-rank. The world has about fourteen hundred S-ranks. The United States has about three
+  living Epic hunters. All three are S-ranks, and every Bureau office knows their names. None of them lives in San
+  Francisco, whose only S-rank is a Mage.
+- Mythic sits a full tier above Epic. There is no Bureau category for it. Most hunters treat Mythic classes as
+  rumor, bar talk, or dead history from the earliest gates.
+- Each Epic and each Mythic class has one holder at a time.
+- The three US Epics hold `Chronokeeper`, `Grimreaper`, and `Soulforger` (proposed, needs the owner, who also names
+  the three people). `Seraph`, `Ironclad`, and `Stormcaller` have no living holder; `Voidstalker` and `Packlord` are
+  also open. A GM who wants the app to block the three held classes grants each to an NPC in the GM unique class
+  list.
+- A party member who takes an Epic class becomes the fourth or fifth Epic in the country.
+- Class rarity and item rarity share words and nothing else. An epic item is B-rank gear (`items.md`). A mythic
+  monster comes from an SS gate (section 8). Neither says anything about a class.
+- Most Rare-class hunters awaken with that class. In the app, a Job Change chain is a rare System trial
+  offered to one hunter, and the GM decides who gets one. It is the exception that lets a working hunter change
+  class, not the usual path to a Rare class.
+- "Wave 1" is only a build label for the first unique classes in the app. Nobody in the world uses it.
+
+**The Mission 1 package.** In Mission 1 (`The Empty Seat`, `story.md`, Act 1), the buyer prepays one unique class
+for each seat at the table plus an early cap waiver. Each hunter takes one class from the offer the Hosts open,
+which matches `DEFAULT_OFFER_POOL` in `src/core/hunter/class-offer.ts` (this folder does not repeat the list). The
+buyer pays only for the classes taken, not for the whole list. The Hosts hold every unique class with no living
+holder (proposed, needs the owner).
+
+High-depth nodes on Mythic and Epic trees cost heavy gold (`src/core/hunter/classes.ts`), so level-3 E-ranks holding
+unique classes still have E-rank HP, E-rank gear, and an E-rank Bureau license. *GM lore notes (proposed, needs
+the owner):* player screens stay literal (`"Pick one open class."`, never `"vacant"`), preserving Act 4's reveal.
+The owner still needs to rule on (1) whether unique classes are windows vacated by earlier seasons' hunters, and (2)
+what a Bureau crystal reading shows for a hunter holding a Mythic or Epic class.
+
+**Shadows.** An Extractor can extract a shadow from a monster they have killed. The shadow then fights for them.
+An Extractor gets three attempts on each corpse. Extraction is harder when the monster outranks the Extractor,
 and harder again for a boss. The law sets three rules:
 
-1. A Necromancer needs a licence to extract.
+1. An Extractor needs a licence to extract.
 2. The Gravewardens record every shadow in a register.
 3. Nobody may extract a shadow from a human body.
 
-The System has never stopped a Necromancer from extracting a human shadow. Only the law forbids it.
+The System has never stopped an Extractor from extracting a human shadow. Only the law forbids it. The Mythic class
+Necromancer is a different thing: one holder, it raises the dead in the middle of a fight, and it can extract too.
 
 **Titles and feats.** The System records certain acts as feats in a hunter's Chronicle. For some feats it grants a
 title, and a title gives a small bonus. Nobody can buy or forge a title. A hunter can choose to show their titles

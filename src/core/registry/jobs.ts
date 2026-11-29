@@ -4,7 +4,6 @@
 // Each class leans to one pair of stats (`pair`), whose Confluence it awakens when earned and active
 // (src/core/hunter/keystones.ts), and carries matching 2:1 Auto-allocate weights (`alloc`).
 import type { StatPair } from '../hunter/keystones.ts';
-import type { Rank } from '../rules.ts';
 import { STAT_KEYS } from '../stats.ts';
 import type { StatKey } from '../stats.ts';
 
@@ -13,7 +12,7 @@ export type StatWeights = Partial<Readonly<Record<StatKey, number>>>;
 /** A player's chosen stat focus for Auto-allocate: one main stat (2 parts) and an optional second stat (1 part). */
 export type StatFocus = { readonly main: StatKey; readonly second: StatKey | null };
 
-/** The four class rarities, in order from starter to capstone tier. */
+/** The four class rarities, from most common to rarest. */
 export const CLASS_RARITIES = ['common', 'rare', 'epic', 'mythic'] as const;
 export type ClassRarity = (typeof CLASS_RARITIES)[number];
 
@@ -153,8 +152,6 @@ export type ClassDef = {
   readonly alloc: StatWeights;
   /** For Rare classes: the Common starter it branches from. */
   readonly parent?: CommonClassName;
-  /** Informational recommended rank tag for Epic and Mythic classes (never a hard gate). */
-  readonly recRank?: Rank;
   /** Job Change chain steps for chainable classes. */
   readonly steps?: JobDef['steps'];
 };
@@ -174,25 +171,25 @@ const RARER_CLASSES_RAW = {
   Sniper:       { rarity: 'rare', unique: false, parent: 'Ranger',   pair: 'agi+ctl', alloc: { agi: 2, ctl: 1 }, steps: SNIPER_STEPS },
   Strider:      { rarity: 'rare', unique: false, parent: 'Ranger',   pair: 'agi+vit', alloc: { agi: 2, vit: 1 }, steps: STRIDER_STEPS },
   // Epic (8, unique, in ship order)
-  Chronokeeper: { rarity: 'epic', unique: true, recRank: 'A', pair: 'dis+ctl', alloc: { ctl: 2, dis: 1 } },
-  Grimreaper:   { rarity: 'epic', unique: true, recRank: 'A', pair: 'str+ins', alloc: { str: 2, ins: 1 } },
-  Stormcaller:  { rarity: 'epic', unique: true, recRank: 'A', pair: 'agi+pow', alloc: { pow: 2, agi: 1 } },
-  Seraph:       { rarity: 'epic', unique: true, recRank: 'A', pair: 'dis+pre', alloc: { dis: 2, pre: 1 } },
-  Voidstalker:  { rarity: 'epic', unique: true, recRank: 'A', pair: 'agi+ins', alloc: { agi: 2, ins: 1 } },
-  Ironclad:     { rarity: 'epic', unique: true, recRank: 'A', pair: 'vit+dis', alloc: { vit: 2, dis: 1 } },
-  Packlord:     { rarity: 'epic', unique: true, recRank: 'A', pair: 'pre+ctl', alloc: { pre: 2, ctl: 1 } },
-  Soulforger:   { rarity: 'epic', unique: true, recRank: 'A', pair: 'dis+pow', alloc: { pow: 2, dis: 1 } },
+  Chronokeeper: { rarity: 'epic', unique: true, pair: 'dis+ctl', alloc: { ctl: 2, dis: 1 } },
+  Grimreaper:   { rarity: 'epic', unique: true, pair: 'str+ins', alloc: { str: 2, ins: 1 } },
+  Stormcaller:  { rarity: 'epic', unique: true, pair: 'agi+pow', alloc: { pow: 2, agi: 1 } },
+  Seraph:       { rarity: 'epic', unique: true, pair: 'dis+pre', alloc: { dis: 2, pre: 1 } },
+  Voidstalker:  { rarity: 'epic', unique: true, pair: 'agi+ins', alloc: { agi: 2, ins: 1 } },
+  Ironclad:     { rarity: 'epic', unique: true, pair: 'vit+dis', alloc: { vit: 2, dis: 1 } },
+  Packlord:     { rarity: 'epic', unique: true, pair: 'pre+ctl', alloc: { pre: 2, ctl: 1 } },
+  Soulforger:   { rarity: 'epic', unique: true, pair: 'dis+pow', alloc: { pow: 2, dis: 1 } },
   // Mythic (10, unique)
-  Hemomancer:   { rarity: 'mythic', unique: true, recRank: 'S', pair: 'vit+pow', alloc: { pow: 2, vit: 1 } },
-  Necromancer:  { rarity: 'mythic', unique: true, recRank: 'S', pair: 'pre+pow', alloc: { pre: 2, pow: 1 } },
-  Starforger:   { rarity: 'mythic', unique: true, recRank: 'S', pair: 'pow+ctl', alloc: { pow: 2, ctl: 1 } },
-  Bladefiend:   { rarity: 'mythic', unique: true, recRank: 'S', pair: 'str+agi', alloc: { str: 2, agi: 1 } },
-  Dreadnought:  { rarity: 'mythic', unique: true, recRank: 'S', pair: 'vit+dis', alloc: { vit: 2, dis: 1 } },
-  Usurper:      { rarity: 'mythic', unique: true, recRank: 'S', pair: 'agi+pow', alloc: { agi: 2, pow: 1 } },
-  Dawnbringer:  { rarity: 'mythic', unique: true, recRank: 'S', pair: 'dis+pre', alloc: { dis: 2, pre: 1 } },
-  Rifthunter:   { rarity: 'mythic', unique: true, recRank: 'S', pair: 'ins+ctl', alloc: { ins: 2, ctl: 1 } },
-  Nullweaver:   { rarity: 'mythic', unique: true, recRank: 'S', pair: 'ins+pow', alloc: { ins: 2, pow: 1 } },
-  Godfist:      { rarity: 'mythic', unique: true, recRank: 'S', pair: 'str+dis', alloc: { str: 2, dis: 1 } },
+  Hemomancer:   { rarity: 'mythic', unique: true, pair: 'vit+pow', alloc: { pow: 2, vit: 1 } },
+  Necromancer:  { rarity: 'mythic', unique: true, pair: 'pre+pow', alloc: { pre: 2, pow: 1 } },
+  Starforger:   { rarity: 'mythic', unique: true, pair: 'pow+ctl', alloc: { pow: 2, ctl: 1 } },
+  Bladefiend:   { rarity: 'mythic', unique: true, pair: 'str+agi', alloc: { str: 2, agi: 1 } },
+  Dreadnought:  { rarity: 'mythic', unique: true, pair: 'vit+dis', alloc: { vit: 2, dis: 1 } },
+  Usurper:      { rarity: 'mythic', unique: true, pair: 'agi+pow', alloc: { agi: 2, pow: 1 } },
+  Dawnbringer:  { rarity: 'mythic', unique: true, pair: 'dis+pre', alloc: { dis: 2, pre: 1 } },
+  Rifthunter:   { rarity: 'mythic', unique: true, pair: 'ins+ctl', alloc: { ins: 2, ctl: 1 } },
+  Nullweaver:   { rarity: 'mythic', unique: true, pair: 'ins+pow', alloc: { ins: 2, pow: 1 } },
+  Godfist:      { rarity: 'mythic', unique: true, pair: 'str+dis', alloc: { str: 2, dis: 1 } },
 } satisfies Record<string, ClassDef>;
 
 export type RarerClassName = keyof typeof RARER_CLASSES_RAW;

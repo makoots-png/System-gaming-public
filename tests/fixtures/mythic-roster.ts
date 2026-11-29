@@ -1,6 +1,6 @@
 // mythic-roster.ts: canonical roster of all Mythic-class solo-sim specs and their per-class sim files.
-// Derives the expected Mythic class list directly from `BUILT_IN_CLASSES` (never duplicating rarity, stat pair,
-// allocation weights, or recommended rank that `jobs.ts` already owns).
+// Derives the expected Mythic class list directly from `BUILT_IN_CLASSES` (never duplicating rarity, stat pair, or
+// allocation weights that `jobs.ts` already owns).
 import { BUILT_IN_CLASSES, CLASS_NAMES } from '../../src/core/registry/jobs.ts';
 import type { ClassDef, ClassName } from '../../src/core/registry/jobs.ts';
 import {

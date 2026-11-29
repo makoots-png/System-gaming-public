@@ -93,7 +93,6 @@ describe('Wave 4 A4: Soulforger metadata, tree, budgets, and round-trip integrit
     expect(BUILT_IN_CLASSES.Soulforger).toEqual({
       rarity: 'epic',
       unique: true,
-      recRank: 'A',
       pair: 'dis+pow',
       alloc: { pow: 2, dis: 1 },
     });

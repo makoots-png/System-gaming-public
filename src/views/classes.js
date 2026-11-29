@@ -425,13 +425,13 @@ export function register(app) {
               ${vm.held ? `<span class="cls-tag warn">${esc(W.inFightBadge)}</span>` : ''}
             </span>
           </div>
-          ${vm.activePairLabel ? `<p class="cls-meta">${esc(W.statPairPrefix)}${esc(vm.activePairLabel)}${vm.activeRecRank ? ` · ${esc(W.recRankPrefix)}${esc(vm.activeRecRank)}` : ''}</p>` : ''}
+          ${vm.activePairLabel ? `<p class="cls-meta">${esc(W.statPairPrefix)}${esc(vm.activePairLabel)}</p>` : ''}
         </div>`;
 
     const lockerRows = vm.entries.length
       ? `<ul class="cls-list" data-cls-locker>${vm.entries.map(e => {
           const progress = W.nodesProgress(e.nodesBought, e.nodesCap);
-          const meta = [e.pairLabel, progress, e.recRank ? `${W.recRankPrefix}${e.recRank}` : null].filter(Boolean).join(' · ');
+          const meta = [e.pairLabel, progress].filter(Boolean).join(' · ');
           const badges = [
             `<span class="cls-tag${e.rarity ? ` r-${esc(e.rarity)}` : ''}">${esc(e.rarityLabel)}</span>`,
             e.unique ? `<span class="cls-tag">${esc(W.uniqueBadge)}</span>` : '',
@@ -1306,7 +1306,7 @@ export function register(app) {
               ${syncTag}
             </span>
           </div>
-          <div class="cls-meta">${esc(r.pairLabel)} · ${esc(`${W.recRankPrefix}${r.recRank}`)} · ${esc(holderLine)}</div>
+          <div class="cls-meta">${esc(r.pairLabel)} · ${esc(holderLine)}</div>
         </div>
         <div class="cls-row-acts">${actions}</div>
       </li>`;

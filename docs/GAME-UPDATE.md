@@ -77,7 +77,7 @@ These were the gaps, ranked by impact on play. The full review is in hunter-ops/
 
 ### 8. Quest flow v2 (G08, PR #5)
 - **GM:** Quests → **+ New quest**. Add a title and as many objectives as you like ("+ Add objective"). Rewards can be XP, gold, points, an item (including Custom…) and a title. Set a penalty and due hours, tick players (or All) and Save. It reaches remote players.
-- **Job Change:** tap **Job Change** and type any job (e.g. Shadow Monarch).
+- **Job Change:** tap **Job Change** and type any job (e.g. Beast Tamer).
 - **Player:** tap + on objectives and Complete. **You** get a toast and a log entry, and GM → **Party quests** shows everyone's progress.
 
 ### 9. System portal: shared world + GM on a phone (G09, PR #10)
@@ -126,7 +126,7 @@ Each PR was reviewed by the director, passed local QA (159 checks plus the unit'
 - **Skill effects** (skills applying statuses). Skill rolls already reach your feed.
 - **Weapon on-hit automation.** Use a note on the item plus a 2-tap status reapply.
 - **Saving-throw prompts, status stacks or icons, item charges, take or revoke item.**
-- **Shadow extraction by a remote Necromancer** (needs shadow storage on the phone).
+- **Shadow extraction by a remote hunter** (needs shadow storage on the phone).
 - **The Blank-GM placeholder "Hunter"** still exists on the GM device, but G10 keeps it out of fights.
 - **Shared bestiary or library sync to phones.** Items and statuses already travel with full definitions.
 - **WebSocket push.** A 3 s poll during combat meets the latency targets.

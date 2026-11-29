@@ -273,12 +273,12 @@ const MACHINES: readonly Machine[] = [
   },
   {
     name: 'Shadow extraction',
-    of: 'One corpse a Necromancer tries to extract (`power.md` section 7, `factions.md` Gravewardens).',
+    of: 'One corpse an Extractor tries to extract (`power.md` section 7, `factions.md` Gravewardens).',
     start: 'Corpse fresh',
     ends: ['Registered', 'Lost'],
     states: {
-      'Corpse fresh': 'The Necromancer has up to three extraction attempts before the mana fades.',
-      'Extracted, unregistered': 'The shadow serves the Necromancer. The law requires logging it with the Gravewardens.',
+      'Corpse fresh': 'The Extractor has up to three extraction attempts before the mana fades.',
+      'Extracted, unregistered': 'The shadow serves the Extractor. The law requires logging it with the Gravewardens.',
       'Registered': 'The shadow is recorded in the Gravewardens\' register.',
       'Lost': 'Three attempts failed, or the corpse decayed without extraction.',
     },
