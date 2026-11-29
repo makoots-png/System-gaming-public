@@ -30,7 +30,7 @@ const BOSS_COLUMN_AVG_MAX = 0.95;
 const SCRIPTED_CEILING_EXCEPTIONS: Readonly<Record<string, { readonly ceiling: number; readonly reason: string }>> = {
   'Hemomancer:zaratan-the-island-that-wakes': {
     ceiling: 197 / SOLO_RUNS,
-    reason: 'the owner (20:29 Stanley): "Restore +6, it's ok to not rebalance it." The lead let Hemomancer v Zaratan sit at 98.5 to 99.0% rather than retune Zaratan',
+    reason: "the owner (20:29 Stanley): \"Restore +6, it's ok to not rebalance it.\" The lead let Hemomancer v Zaratan sit at 98.5 to 99.0% rather than retune Zaratan",
   },
 };
 

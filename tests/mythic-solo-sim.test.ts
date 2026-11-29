@@ -58,7 +58,7 @@ const HEMO_VESSELS_120_BASELINE: Readonly<Record<MythicScriptId, number>> = {
 
 /** Narrow ceiling exception for the three Hemomancer vs Zaratan rows only (still exact baseline ratchet, 75% floor, 0 caps). */
 const HEMO_ZARATAN_BOSS: MythicScriptId = 'zaratan-the-island-that-wakes';
-const HEMO_ZARATAN_CEILING_REASON = 'the owner (20:29 Stanley): "Restore +6, it's ok to not rebalance it." The lead let Hemomancer v Zaratan sit at 98.5 to 99.0% rather than retune Zaratan';
+const HEMO_ZARATAN_CEILING_REASON = "the owner (20:29 Stanley): \"Restore +6, it's ok to not rebalance it.\" The lead let Hemomancer v Zaratan sit at 98.5 to 99.0% rather than retune Zaratan";
 
 describe('soloRow helper contract and fail-capable negative self-tests', () => {
   const mkRes = (boss: MythicScriptId, wins: number, capped = 0, runs = SOLO_RUNS): SoloMythicResult => {
