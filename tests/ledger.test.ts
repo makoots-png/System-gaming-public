@@ -20,21 +20,37 @@ import {
 import {
   LEDGER_CLASS_POOLS,
   LEDGER_TITLES,
+  LEDGER_WORDS,
+  choiceTimeReadout,
+  choiceTimeoutLine,
   clueSvgFor,
-  creepingLineStatus,
   finalSpeechLines,
+  formatChoiceTime,
+  gmHoldCueLine,
+  gmMaraSettledCue,
+  gmVerdictHelperLine,
+  holdCueLine,
   invoiceLines,
   outcomeSummaryLine,
   parkGatePayVoidLine,
+  pendingResultsLine,
   pierVeteranLine,
   refusalPayoutLine,
   sevenGlyphsSvg,
   struckLienLine,
+  timeoutReceiptLine,
   wipeOutcomeLine,
 } from '../src/core/ledger-copy.ts';
 import {
-  LEDGER_LINE_STEP_MS,
+  LEDGER_CHOICE_GRACE_MS,
+  LEDGER_CHOICE_MS,
+  LEDGER_CRIT_MS,
+  LEDGER_HOLD_MS,
+  LEDGER_WARN_MS,
   hallLocksRevive,
+  ledgerChoiceDueMs,
+  ledgerChoiceLeftMs,
+  ledgerChoiceStage,
 } from '../src/core/ledger-types.ts';
 import {
   LEDGER_BURDEN_DIS,
@@ -45,13 +61,13 @@ import {
   ledgerEnd,
   ledgerGrantPierTitle,
   ledgerLeaveDark,
-  ledgerLineControl,
   ledgerNextPage,
   ledgerOpenOfferFor,
   ledgerRecordStance,
   ledgerRuleReading,
   ledgerShowSevenNames,
   ledgerStall,
+  ledgerTimeout,
   ledgerUndo,
   ledgerWalkaway,
   ledgerWipe,
@@ -66,8 +82,11 @@ import {
   statFitOfferPool,
 } from '../src/core/ledger.ts';
 import type { HunterId, ItemId } from '../src/core/ids.ts';
+import type { Seat } from '../src/core/role.ts';
 import type { Hunter, Save } from '../src/core/save.ts';
 import type { LedgerStance } from '../src/core/ledger-types.ts';
+import type { App } from '../src/views/app.ts';
+import { register as registerLedgerView } from '../src/views/ledger.js';
 
 const AT = '2026-11-29T12:00:00.000Z';
 const TODAY = dayKey(new Date(AT), 0);
@@ -176,6 +195,9 @@ function runFourPages(
       const r = ledgerRuleReading(s, { ruling: 'fails', method: 'known', at: AT, R: RULES });
       expect(isRefused(r)).toBe(false);
       s = r as Save;
+      const nxt = ledgerNextPage(s, { at: AT, R: RULES });
+      expect(isRefused(nxt)).toBe(false);
+      s = nxt as Save;
     } else {
       const r = ledgerRuleReading(s, { ruling: 'holds', method: p.method ?? 'known', at: AT, R: RULES });
       expect(isRefused(r)).toBe(false);
@@ -186,10 +208,13 @@ function runFourPages(
       const st2 = ledgerRecordStance(s, { ...ctx(i * 10 + 2), hunterKey: p2Key, stance: p.p2 });
       expect(isRefused(st2)).toBe(false);
       s = st2 as Save;
+      // Greer (0) and Park (1) auto-open the next veteran reading on settle; Mara (2) waits for GM Open next page.
+      if (i === 2) {
+        const nxt = ledgerNextPage(s, { at: AT, R: RULES });
+        expect(isRefused(nxt)).toBe(false);
+        s = nxt as Save;
+      }
     }
-    const nxt = ledgerNextPage(s, { at: AT, R: RULES });
-    expect(isRefused(nxt)).toBe(false);
-    s = nxt as Save;
   }
 
   // Page 4 (Sera) opens directly in verdict (no reading stage).
@@ -680,10 +705,6 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(isRefused(setCanneryFlag(s, 'greerSharedCover', false))).toBe(true);
     expect(s.ledger!.pages[0].deathVariant).toBe('flag');
 
-    s = ledgerLineControl(s, 'nudge') as Save;
-    s = ledgerLineControl(s, 'hold') as Save;
-    expect(s.ledger!.pages[0].lineStep).toBe(1);
-    expect(s.ledger!.pages[0].lineHeld).toBe(true);
     s = ledgerRuleReading(s, { ruling: 'not-an-answer', at: AT, R: RULES }) as Save;
     expect(s.ledger!.pages[0].notAnAnswerCount).toBe(1);
     s = ledgerDefiance(s, 'bookDamaged') as Save;
@@ -696,7 +717,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(s.ledger!.pages[0].state).toBe('reading');
     expect(s.ledger!.pages[0].outcome).toBe('open');
 
-    // Rule Holds -> Stall -> Walkaway on Greer (veteran page) marks SAID NO (depends on page, not via!)
+    // Rule Holds -> Stall -> Walkaway on Greer (veteran page) marks SAID NO and auto-opens Park in reading
     s = ledgerRuleReading(s, { ruling: 'holds', method: 'other', at: AT, R: RULES }) as Save;
     s = ledgerStall(s) as Save;
     expect(s.ledger!.pages[0].stalled).toBe(true);
@@ -705,11 +726,12 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(s.ledger!.pages[0].outcome).toBe('refused');
     expect(s.ledger!.pages[0].stoneMarks[g.h1]).toBe('said-no');
     expect(s.ledger!.pages[0].stoneMarks[g.h2]).toBe('said-no');
+    expect(s.ledger!.currentPage).toBe(1);
+    expect(s.ledger!.pages[1].state).toBe('reading');
     // Refusal session log uses refusalPayoutLine
     expect(s.log[0]!.text).toContain('Refusal payout: +75 gold');
 
-    // Advance to Sera (Page 4) and refuse via book -> marks WALKED AWAY
-    s = ledgerNextPage(s, { at: AT, R: RULES }) as Save;
+    // Park (auto-opened) Fails -> advance to Mara -> Fails -> advance to Sera (Page 4) and refuse via book -> marks WALKED AWAY
     s = ledgerRuleReading(s, { ruling: 'fails', at: AT, R: RULES }) as Save;
     s = ledgerNextPage(s, { at: AT, R: RULES }) as Save;
     s = ledgerRuleReading(s, { ruling: 'fails', at: AT, R: RULES }) as Save;
@@ -894,7 +916,22 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
 
     // Invoice lines built from LEDGER_PAGE_META bluff
     expect(invoiceLines('greer')[1]).toContain('1,000,000 gold in debt');
-    expect(LEDGER_LINE_STEP_MS).toBe(120_000);
+    expect(LEDGER_CHOICE_MS).toBe(45_000);
+    expect(LEDGER_CHOICE_GRACE_MS).toBe(2_000);
+    expect(LEDGER_HOLD_MS).toBe(1_000);
+    expect(LEDGER_WARN_MS).toBe(15_000);
+    expect(LEDGER_CRIT_MS).toBe(5_000);
+    expect(formatChoiceTime(45_000)).toBe('0:45');
+    expect(formatChoiceTime(15_001)).toBe('0:16');
+    expect(formatChoiceTime(15_000)).toBe('0:15');
+    expect(formatChoiceTime(5_000)).toBe('0:05');
+    expect(formatChoiceTime(0)).toBe('0:00');
+    expect(choiceTimeReadout(45_000)).toBe('Time left: 0:45');
+    expect(ledgerChoiceStage(15_001)).toBe('normal');
+    expect(ledgerChoiceStage(15_000)).toBe('warn');
+    expect(ledgerChoiceStage(5_001)).toBe('warn');
+    expect(ledgerChoiceStage(5_000)).toBe('crit');
+    expect(ledgerChoiceStage(0)).toBe('crit');
     expect(wipeOutcomeLine('9')).toBe('Party wipe recorded. Cap stays at 9.');
     expect(parkGatePayVoidLine('Aria')).toContain('Pay Aria 0 gold');
 
@@ -927,10 +964,399 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
 
     expect(refusalPayoutLine('park')).toContain('+125 gold');
     expect(refusalPayoutLine('park')).toContain("Salvager's Eye");
-    expect(creepingLineStatus(6, false)).toContain('6 of 6');
 
     const pool = statFitOfferPool('good-mythic', { str: 20, vit: 20 }, { registryId: 'reg', held: {} });
     expect(pool.length).toBe(2);
     expect(pool[0]).toBe('Dreadnought');
+  });
+
+  test('threat-page timer: deadline guard, both-timeout equals refuse except via/log, Sign+timeout, Sera timeout, Undo resets deadline, and legacy save parse', () => {
+    const t0 = Date.parse(AT);
+    const iso = (offsetMs: number) => new Date(t0 + offsetMs).toISOString();
+
+    // 1. Timeout refuses before CHOICE + GRACE, succeeds at CHOICE + GRACE
+    const g1 = gmSaveWithTwoLocalHunters();
+    let s1 = startLedger(g1.save, { at: AT, room: null, R: RULES, seats: [{ key: g1.h1, name: 'Aria' }, { key: g1.h2, name: 'Bram' }] }).save;
+    s1 = sealHall(s1, { at: AT, R: RULES }) as Save;
+    expect(ledgerChoiceDueMs(s1.ledger!.pages[0])).toBeNull();
+    s1 = ledgerRuleReading(s1, { ruling: 'holds', at: iso(0), R: RULES }) as Save;
+    expect(s1.ledger!.pages[0].verdictAt).toBe(iso(0));
+    expect(ledgerChoiceDueMs(s1.ledger!.pages[0])).toBe(t0 + LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS);
+    expect(ledgerChoiceLeftMs(s1.ledger!.pages[0], t0 + 10_000)).toBe(35_000);
+
+    expect(ledgerTimeout(s1, { at: iso(LEDGER_CHOICE_MS), today: TODAY, R: RULES })).toEqual({ ok: false, why: 'not-due' });
+    expect(ledgerTimeout(s1, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS - 1), today: TODAY, R: RULES })).toEqual({ ok: false, why: 'not-due' });
+
+    // 2. Undo then Holds gives a brand new deadline
+    const undone = ledgerUndo(s1) as Save;
+    expect(undone.ledger!.pages[0].state).toBe('reading');
+    expect(undone.ledger!.pages[0].verdictAt).toBeNull();
+    const reheld = ledgerRuleReading(undone, { ruling: 'holds', at: iso(10_000), R: RULES }) as Save;
+    expect(reheld.ledger!.pages[0].verdictAt).toBe(iso(10_000));
+    expect(ledgerChoiceDueMs(reheld.ledger!.pages[0])).toBe(t0 + 10_000 + LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS);
+
+    // 3. Timeout by both seats equals both refusing except `via` and the session log
+    const timedOutBoth = ledgerTimeout(s1, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES }) as Save;
+    let refusedBoth = ledgerRecordStance(s1, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES, hunterKey: g1.h1, stance: 'refuse', via: 'book' }) as Save;
+    refusedBoth = ledgerRecordStance(refusedBoth, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES, hunterKey: g1.h2, stance: 'refuse', via: 'book' }) as Save;
+
+    expect(timedOutBoth.ledger!.pages[0].outcome).toBe('refused');
+    expect(timedOutBoth.ledger!.pages[0].outcome).toBe(refusedBoth.ledger!.pages[0].outcome);
+    expect(timedOutBoth.ledger!.pages[0].stoneMarks).toEqual(refusedBoth.ledger!.pages[0].stoneMarks);
+    expect(timedOutBoth.ledger!.pages[0].stances[g1.h1]!.stance).toBe('refuse');
+    expect(timedOutBoth.ledger!.pages[0].stances[g1.h1]!.via).toBe('timeout');
+    expect(timedOutBoth.ledger!.pages[0].stances[g1.h2]!.via).toBe('timeout');
+    expect(timedOutBoth.hunters.find(h => h.id === g1.h1)!.gold).toBe(refusedBoth.hunters.find(h => h.id === g1.h1)!.gold);
+    expect(timedOutBoth.hunters.find(h => h.id === g1.h2)!.gold).toBe(refusedBoth.hunters.find(h => h.id === g1.h2)!.gold);
+    expect(timedOutBoth.log[0]!.text).toContain(LEDGER_WORDS.gmTimedOutTag);
+    expect(refusedBoth.log[0]!.text).not.toContain(LEDGER_WORDS.gmTimedOutTag);
+
+    // Auto-open: Greer settling after Holds opened Park in reading in the same write
+    expect(timedOutBoth.ledger!.currentPage).toBe(1);
+    expect(timedOutBoth.ledger!.pages[1].state).toBe('reading');
+
+    // 4. Sign plus timeout saves the veteran and only the signer pays
+    const g2 = gmSaveWithTwoLocalHunters();
+    let s2 = startLedger(g2.save, { at: AT, room: null, R: RULES, seats: [{ key: g2.h1, name: 'Aria' }, { key: g2.h2, name: 'Bram' }] }).save;
+    s2 = recordForm14B(s2, { key: g2.h1, name: 'Aria', promise: 'P1', beneficiary: 'B1', keepsake: 'Silver Locket', keepsakeItemId: g2.k1 }) as Save;
+    s2 = recordForm14B(s2, { key: g2.h2, name: 'Bram', promise: 'P2', beneficiary: 'B2', keepsake: 'Brass Compass', keepsakeItemId: g2.k2 }) as Save;
+    s2 = sealHall(s2, { at: AT, R: RULES }) as Save;
+    s2 = ledgerRuleReading(s2, { ruling: 'holds', at: iso(0), R: RULES }) as Save;
+    s2 = ledgerRecordStance(s2, { at: iso(5_000), today: TODAY, R: RULES, hunterKey: g2.h1, stance: 'sign', via: 'book' }) as Save;
+    s2 = ledgerTimeout(s2, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES }) as Save;
+    expect(s2.ledger!.pages[0].outcome).toBe('saved');
+    expect(s2.ledger!.pages[0].stances[g2.h1]!.stance).toBe('sign');
+    expect(s2.ledger!.pages[0].stances[g2.h2]).toMatchObject({ stance: 'refuse', via: 'timeout' });
+    expect(s2.ledger!.pages[0].stoneMarks[g2.h1]).toBe('signed');
+    expect(s2.ledger!.pages[0].stoneMarks[g2.h2]).toBe('said-no');
+    // Only signer lost keepsake; timed-out hunter got 0 blood gold and kept their keepsake
+    expect(s2.hunters.find(h => h.id === g2.h1)!.items.some(i => i.id === g2.k1)).toBe(false);
+    expect(s2.hunters.find(h => h.id === g2.h2)!.items.some(i => i.id === g2.k2)).toBe(true);
+    expect(s2.hunters.find(h => h.id === g2.h2)!.gold).toBe(0);
+
+    // 5. Sera timeout reaches dark with the exact bad-voice line "I lied, you would have lost nothing."
+    const g3 = gmSaveWithTwoLocalHunters();
+    let s3 = startLedger(g3.save, { at: AT, room: null, R: RULES, seats: [{ key: g3.h1, name: 'Aria' }, { key: g3.h2, name: 'Bram' }] }).save;
+    s3 = sealHall(s3, { at: AT, R: RULES }) as Save;
+    for (let i = 0; i < 3; i++) {
+      s3 = ledgerRuleReading(s3, { ruling: 'holds', at: iso(i * 100_000), R: RULES }) as Save;
+      s3 = ledgerTimeout(s3, { at: iso(i * 100_000 + LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES }) as Save;
+    }
+    // After Mara (i === 2) settles, Sera MUST stay pending with no clock until GM taps Open next page!
+    expect(s3.ledger!.currentPage).toBe(2);
+    expect(s3.ledger!.pages[2].state).toBe('resolved');
+    expect(s3.ledger!.pages[3].state).toBe('pending');
+    expect(s3.ledger!.pages[3].verdictAt).toBeNull();
+
+    const seraOpenMs = 400_000;
+    s3 = ledgerNextPage(s3, { at: iso(seraOpenMs), R: RULES }) as Save;
+    expect(s3.ledger!.currentPage).toBe(3);
+    expect(s3.ledger!.pages[3].state).toBe('verdict');
+    expect(s3.ledger!.pages[3].verdictAt).toBe(iso(seraOpenMs));
+    s3 = ledgerTimeout(s3, { at: iso(seraOpenMs + LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES }) as Save;
+    expect(s3.ledger!.phase).toBe('dark');
+    expect(s3.ledger!.pages[3].stoneMarks[g3.h1]).toBe('walked-away');
+    expect(s3.ledger!.verdicts[g3.h1]!.speechLines[0]).toContain('I lied, you would have lost nothing.');
+
+    // 6. Legacy save with lineStep/lineHeld and missing verdictAt parses cleanly with fresh load-time 45 s
+    const rawObj = JSON.parse(JSON.stringify(s1)) as Record<string, unknown>;
+    const rawLedger = rawObj.ledger as { pages: Record<string, unknown>[] };
+    rawLedger.pages[0] = { ...rawLedger.pages[0], lineStep: 4, lineHeld: true };
+    delete rawLedger.pages[0]!.verdictAt;
+    const loadTime = iso(999_000);
+    const parsed = parseSave(JSON.stringify(rawObj), {
+      now: new Date(loadTime),
+      newDeviceId: () => GM_DEV,
+      newDeviceToken: () => 't'.repeat(32),
+    });
+    expect(parsed.kind).toBe('save');
+    if (parsed.kind === 'save') {
+      const p0 = parsed.save.ledger!.pages[0];
+      expect(p0.state).toBe('verdict');
+      expect(p0.verdictAt).toBe(loadTime);
+      expect('lineStep' in p0).toBe(false);
+      expect('lineHeld' in p0).toBe(false);
+    }
+  });
+
+  test('room doc isolation, auto-open one-page-back settled/timeout flag, and Mara->Sera wait doc', () => {
+    const t0 = Date.parse(AT);
+    const iso = (offsetMs: number) => new Date(t0 + offsetMs).toISOString();
+    const base = (): Save => {
+      let s = startLedger(gmRoomSave(), {
+        at: AT,
+        room: ROOM,
+        R: RULES,
+        seats: [
+          { key: P1_KEY, name: 'Aria' },
+          { key: P2_KEY, name: 'Bram' },
+        ],
+      }).save;
+      s = sealHall(s, { at: AT, R: RULES }) as Save;
+      return ledgerRuleReading(s, { ruling: 'holds', at: iso(0), R: RULES }) as Save;
+    };
+
+    // Partner's doc while deciding is identical whether P1 signed, refused, or timed out (or not yet chosen)
+    const sNone = base();
+    const sP1Sign = ledgerRecordStance(base(), { at: iso(5_000), today: TODAY, R: RULES, room: ROOM, stamp: STAMP, hunterKey: P1_KEY, stance: 'sign', via: 'book' }) as Save;
+    const sP1Refuse = ledgerRecordStance(base(), { at: iso(5_000), today: TODAY, R: RULES, room: ROOM, stamp: STAMP, hunterKey: P1_KEY, stance: 'refuse', via: 'book' }) as Save;
+    const sP1Timeout = ledgerRecordStance(base(), { at: iso(5_000), today: TODAY, R: RULES, room: ROOM, stamp: STAMP, hunterKey: P1_KEY, stance: 'refuse', via: 'timeout' }) as Save;
+
+    const p2Of = (s: Save) => ledgerFor(DOCS.ledger(ledgerDocOf(s, iso(10_000)))!, { kind: 'phone', device: P2_DEV });
+    const dNone = p2Of(sNone);
+    expect(p2Of(sP1Sign)).toEqual(dNone);
+    expect(p2Of(sP1Refuse)).toEqual(dNone);
+    expect(p2Of(sP1Timeout)).toEqual(dNone);
+    expect(dNone && dNone.active && dNone.choiceLeftMs).toBe(35_000);
+    expect(dNone && dNone.active && dNone.next).toEqual({ pageId: 'park', deathVariant: 'default' });
+
+    // After Greer settles via Sign (P1) + Timeout (P2), Greer auto-opens Park in reading;
+    // `settled` and own-seat `timedOutPage` read one page back (Greer), and P1 does NOT see P2's timeout flag!
+    const sSettled = ledgerTimeout(sP1Sign, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES, room: ROOM, stamp: STAMP }) as Save;
+    expect(sSettled.ledger!.currentPage).toBe(1);
+    expect(sSettled.ledger!.pages[1].state).toBe('reading');
+    const docAfterAuto = DOCS.ledger(ledgerDocOf(sSettled, iso(50_000)))!;
+    const p1After = ledgerFor(docAfterAuto, { kind: 'phone', device: P1_DEV })!;
+    const p2After = ledgerFor(docAfterAuto, { kind: 'phone', device: P2_DEV })!;
+    if (p1After.active && p2After.active) {
+      expect(p1After.pageId).toBe('park');
+      expect(p1After.pageState).toBe('reading');
+      expect(p1After.choiceLeftMs).toBeNull();
+      expect(p1After.settled?.pageId).toBe('greer');
+      expect(p1After.settled?.stoneRows).toEqual([
+        { name: 'Aria', mark: 'signed' },
+        { name: 'Bram', mark: 'said-no' },
+      ]);
+      expect(p1After.seats[0]!.timedOutPage).toBeNull();
+      expect(p2After.seats[0]!.timedOutPage).toBe('greer');
+    }
+
+    // Partner's doc after Greer settles is identical whether P1 refused or P1 timed out
+    const sRefuseAll = ledgerRecordStance(sP1Refuse, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES, room: ROOM, stamp: STAMP, hunterKey: P2_KEY, stance: 'sign', via: 'book' }) as Save;
+    const sTimeoutP1 = ledgerRecordStance(sP1Timeout, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES, room: ROOM, stamp: STAMP, hunterKey: P2_KEY, stance: 'sign', via: 'book' }) as Save;
+    expect(p2Of(sRefuseAll)).toEqual(p2Of(sTimeoutP1));
+
+    // Advance Park (Holds -> auto-opens Mara) and Mara (Holds -> stays resolved with `next: sera` and no clock until Open next page)
+    let s = sSettled;
+    s = ledgerRuleReading(s, { ruling: 'holds', at: iso(60_000), R: RULES }) as Save;
+    s = ledgerRecordStance(s, { at: iso(65_000), today: TODAY, R: RULES, room: ROOM, stamp: { ...STAMP, now: t0 + 65_000 }, hunterKey: P1_KEY, stance: 'sign' }) as Save;
+    s = ledgerRecordStance(s, { at: iso(66_000), today: TODAY, R: RULES, room: ROOM, stamp: { ...STAMP, now: t0 + 66_000 }, hunterKey: P2_KEY, stance: 'sign' }) as Save;
+    expect(s.ledger!.currentPage).toBe(2);
+    expect(s.ledger!.pages[2].state).toBe('reading');
+    s = ledgerRuleReading(s, { ruling: 'holds', at: iso(120_000), R: RULES }) as Save;
+    s = ledgerRecordStance(s, { at: iso(125_000), today: TODAY, R: RULES, room: ROOM, stamp: { ...STAMP, now: t0 + 125_000 }, hunterKey: P1_KEY, stance: 'sign' }) as Save;
+    s = ledgerRecordStance(s, { at: iso(126_000), today: TODAY, R: RULES, room: ROOM, stamp: { ...STAMP, now: t0 + 126_000 }, hunterKey: P2_KEY, stance: 'sign' }) as Save;
+    expect(s.ledger!.currentPage).toBe(2);
+    expect(s.ledger!.pages[2].state).toBe('resolved');
+    const maraWaitDoc = DOCS.ledger(ledgerDocOf(s, iso(130_000)))!;
+    expect(maraWaitDoc.active).toBe(true);
+    if (maraWaitDoc.active) {
+      expect(maraWaitDoc.choiceLeftMs).toBeNull();
+      expect(maraWaitDoc.next).toEqual({ pageId: 'sera', deathVariant: 'default' });
+      expect(maraWaitDoc.settled?.pageId).toBe('mara');
+    }
+    // Tapping Open next page starts Sera's 45 s timer
+    s = ledgerNextPage(s, { at: iso(140_000), R: RULES }) as Save;
+    const seraDoc = DOCS.ledger(ledgerDocOf(s, iso(140_000)))!;
+    expect(seraDoc.active && seraDoc.pageId === 'sera' && seraDoc.pageState === 'verdict' && seraDoc.choiceLeftMs === LEDGER_CHOICE_MS).toBe(true);
+  });
+
+  test('copy pins: Mission 1 label, verbatim bad-voice line, no "almost nothing", no dropped reading-wait line, and number builders', async () => {
+    const ledgerCopySrc = await Bun.file('src/core/ledger-copy.ts').text();
+    const ledgerViewSrc = await Bun.file('src/views/ledger.js').text();
+    const gmDocSrc = await Bun.file('docs/gm/ledger.md').text();
+
+    expect(LEDGER_WORDS.gmSectionTitle).toBe('The Ledger (Mission 1)');
+    expect(gmDocSrc).toContain('Mission 1');
+
+    const badSpeech = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: ['Tomas Greer'], ownVetRefusals: 1, ownRefusedDead: 1 });
+    expect(badSpeech.speechLines[0]).toContain('I lied, you would have lost nothing.');
+
+    expect(ledgerCopySrc.toLowerCase()).not.toContain('almost nothing');
+    expect(gmDocSrc.toLowerCase()).not.toContain('almost nothing');
+    expect(ledgerCopySrc).not.toContain('Wait for the GM to open the reading.');
+    expect(ledgerViewSrc).not.toContain('Wait for the GM to open the reading.');
+
+    expect(choiceTimeoutLine('greer')).toBe('No choice before 0:00 counts as Refuse.');
+    expect(choiceTimeoutLine('sera')).toBe('No choice before 0:00 counts as Close the book.');
+    expect(holdCueLine(LEDGER_HOLD_MS)).toBe('Press and hold for 1 second to choose.');
+    expect(holdCueLine(2_000)).toBe('Press and hold for 2 seconds to choose.');
+    expect(gmHoldCueLine(LEDGER_HOLD_MS)).toBe('Press and hold proxy or walkaway buttons for 1 second.');
+    expect(timeoutReceiptLine('greer')).toBe('Time ran out on Tomas Greer. Recorded as Refuse. No crystal used.');
+    expect(timeoutReceiptLine('sera')).toBe('Time ran out on Sera Lin. Recorded as Close the book. No crystal used.');
+    expect(pendingResultsLine('greer')).toBe('Results for Tomas Greer release once every hunter chooses.');
+    expect(gmVerdictHelperLine('greer', LEDGER_CHOICE_MS, LEDGER_HOLD_MS)).toContain('45-second timer running.');
+    expect(gmVerdictHelperLine('sera', LEDGER_CHOICE_MS, LEDGER_HOLD_MS)).toContain('Close the book.');
+    expect(gmMaraSettledCue(LEDGER_CHOICE_MS)).toBe('Wait for any Mara Vance signer to close the Binding Promise window, then tap Open next page to start Sera Lin\'s 45-second timer.');
+    expect(LEDGER_WORDS.waitGmOffer).toBe('Wait for the GM to open the offer.');
+    expect(LEDGER_WORDS.seraWaitSealed).toBe('Your choice is sealed. Wait until every hunter finishes.');
+    expect(LEDGER_WORDS.seraWaitTimedOut).toBe('Wait until every hunter finishes.');
+  });
+
+  test('view tryTimeout refuses to fire a room run timeout while alone, non-GM, in another room, or before the poll guard, and pays remote refusers once seated in that room', () => {
+    const OTHER_ROOM = parseRoomCode('WXYZ99')!;
+    const openedAt = new Date(Date.now() - LEDGER_CHOICE_MS - LEDGER_CHOICE_GRACE_MS - 10_000).toISOString();
+
+    const makeOverdueRoomSave = (): Save => {
+      let s = gmRoomSave();
+      s = startLedger(s, {
+        at: openedAt,
+        room: ROOM,
+        R: RULES,
+        seats: [
+          { key: P1_KEY, name: 'Aria' },
+          { key: P2_KEY, name: 'Bram' },
+        ],
+      }).save;
+      s = sealHall(s, { at: openedAt, R: RULES }) as Save;
+      s = ledgerRuleReading(s, { ruling: 'holds', method: 'known', at: openedAt, R: RULES }) as Save;
+      return s;
+    };
+
+    const makeHarness = (initialSave: Save, opts: { seat: Seat; isGM: boolean; room: typeof ROOM | null; polledAt: number | null }) => {
+      let save = initialSave;
+      let seat = opts.seat;
+      let isGM = opts.isGM;
+      let room = opts.room;
+      let polledAt = opts.polledAt;
+      let applyCalls = 0;
+      let flushes = 0;
+      const listeners = new Map<string, Array<() => void>>();
+
+      const app = {
+        store: {
+          get: () => save,
+          apply: (_why: string, fn: (s: Save) => Save | ReturnType<typeof ledgerTimeout>) => {
+            applyCalls++;
+            const res = fn(save);
+            if (isRefused(res)) return { ok: false, why: res.why };
+            save = res;
+            return { ok: true, save };
+          },
+        },
+        ui: {
+          css: () => {},
+          esc: (x: unknown) => String(x ?? ''),
+          wrote: (_tag: string, w: { ok: boolean }) => w.ok,
+          toast: () => {},
+        },
+        rules: () => RULES,
+        isGM: () => isGM,
+        seat: () => seat,
+        redraw: () => {},
+        registerPanel: () => {},
+        on: (ev: string, fn: () => void) => {
+          const list = listeners.get(ev) ?? [];
+          list.push(fn);
+          listeners.set(ev, list);
+        },
+        api: {
+          sync: {
+            room: () => room,
+            lastPollStartedAt: () => polledAt,
+            remoteSheets: () => [],
+            stamp: () => ({ device: GM_DEV, now: Date.now(), rand: 0.25 }),
+            flush: () => { flushes++; },
+          },
+        },
+      };
+
+      return {
+        app: app as unknown as App,
+        save: () => save,
+        applyCalls: () => applyCalls,
+        flushes: () => flushes,
+        setState: (next: { seat?: Seat; isGM?: boolean; room?: typeof ROOM | null; polledAt?: number | null }) => {
+          if (next.seat !== undefined) seat = next.seat;
+          if (next.isGM !== undefined) isGM = next.isGM;
+          if (next.room !== undefined) room = next.room;
+          if (next.polledAt !== undefined) polledAt = next.polledAt;
+        },
+        emit: (ev: string) => {
+          for (const fn of listeners.get(ev) ?? []) fn();
+        },
+      };
+    };
+
+    const prevDoc = globalThis.document;
+    (globalThis as unknown as { document: unknown }).document = {
+      visibilityState: 'visible',
+      addEventListener: () => {},
+    };
+    try {
+      // 1. Room run: GM dropped out of room -> seat is alone, sync.room() is null. Must NOT settle or drop payouts.
+      const roomSave = makeOverdueRoomSave();
+      const dueMs = ledgerChoiceDueMs(roomSave.ledger!.pages[0])!;
+      const h = makeHarness(roomSave, { seat: 'alone', isGM: true, room: null, polledAt: null });
+      registerLedgerView(h.app);
+      expect(h.applyCalls()).toBe(0);
+      expect(h.save().ledger!.pages[0].state).toBe('verdict');
+      expect(h.save().ledger!.currentPage).toBe(0);
+
+      // Re-firing change while alone still refuses to write.
+      h.emit('change');
+      expect(h.applyCalls()).toBe(0);
+      expect(h.save().ledger!.pages[0].state).toBe('verdict');
+
+      // Non-GM seat (player) in that room must NOT write.
+      h.setState({ seat: 'player', isGM: false, room: ROOM, polledAt: dueMs + 1_000 });
+      h.emit('change');
+      expect(h.applyCalls()).toBe(0);
+      expect(h.save().ledger!.pages[0].state).toBe('verdict');
+
+      // Seated as GM in a different room must NOT write.
+      h.setState({ seat: 'gm', isGM: true, room: OTHER_ROOM, polledAt: dueMs + 1_000 });
+      h.emit('sync:docs');
+      expect(h.applyCalls()).toBe(0);
+      expect(h.save().ledger!.pages[0].state).toBe('verdict');
+
+      // Seated back as GM in ROOM, before poll guard (null or < dueMs), must NOT write.
+      h.setState({ seat: 'gm', isGM: true, room: ROOM, polledAt: null });
+      h.emit('sync:docs');
+      expect(h.applyCalls()).toBe(0);
+      h.setState({ polledAt: dueMs - 1 });
+      h.emit('sync:docs');
+      expect(h.applyCalls()).toBe(0);
+      expect(h.save().ledger!.pages[0].state).toBe('verdict');
+
+      // Seated as GM in ROOM and past poll guard: writes timeout, settles Greer, auto-opens Park, queues remote awards.
+      h.setState({ polledAt: dueMs });
+      h.emit('sync:docs');
+      expect(h.applyCalls()).toBe(1);
+      expect(h.flushes()).toBe(1);
+      expect(h.save().ledger!.pages[0].state).toBe('resolved');
+      expect(h.save().ledger!.pages[0].outcome).toBe('refused');
+      expect(h.save().ledger!.pages[0].stances[P1_KEY]?.via).toBe('timeout');
+      expect(h.save().ledger!.pages[0].stances[P2_KEY]?.via).toBe('timeout');
+      expect(h.save().ledger!.currentPage).toBe(1);
+      expect(h.save().ledger!.pages[1].state).toBe('reading');
+      const awards = (h.save().settings.sync.outbox ?? []).flatMap(e => (e.letter.kind === 'event' && e.letter.event.type === 'award' ? [e.letter.event] : []));
+      expect(awards.length).toBe(2);
+      expect(awards.map(a => a.payload.to[0]).sort()).toEqual([P1_KEY, P2_KEY].sort());
+
+      // 2. Alone run (run.room === null): GM alone past deadline writes immediately with no poll guard.
+      const localBase = gmSaveWithTwoLocalHunters();
+      let aloneSave = startLedger(localBase.save, {
+        at: openedAt,
+        room: null,
+        R: RULES,
+        seats: [
+          { key: localBase.h1, name: 'Aria' },
+          { key: localBase.h2, name: 'Bram' },
+        ],
+      }).save;
+      aloneSave = sealHall(aloneSave, { at: openedAt, R: RULES }) as Save;
+      aloneSave = ledgerRuleReading(aloneSave, { ruling: 'holds', method: 'known', at: openedAt, R: RULES }) as Save;
+      const aloneHarness = makeHarness(aloneSave, { seat: 'alone', isGM: true, room: null, polledAt: null });
+      registerLedgerView(aloneHarness.app);
+      expect(aloneHarness.applyCalls()).toBe(1);
+      expect(aloneHarness.save().ledger!.pages[0].state).toBe('resolved');
+      expect(aloneHarness.save().ledger!.pages[0].outcome).toBe('refused');
+      expect(aloneHarness.save().ledger!.currentPage).toBe(1);
+      expect(aloneHarness.save().hunters.find(x => x.id === localBase.h1)!.gold).toBeGreaterThan(0);
+      expect(aloneHarness.save().hunters.find(x => x.id === localBase.h2)!.gold).toBeGreaterThan(0);
+    } finally {
+      (globalThis as unknown as { document: unknown }).document = prevDoc;
+    }
   });
 });

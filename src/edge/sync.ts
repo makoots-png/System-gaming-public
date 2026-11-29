@@ -13,6 +13,7 @@
 //   shown           the room data of the last applied poll, tagged with the link gen it belongs to
 //   srvSkew         server clock minus this clock, from the last answer that carried the server's time
 //   lastOk          when the server last answered (the Room view's "Last sync")
+//   lastPollAt      local epoch ms when the last applied room events poll began in this link stretch (late-wake guard)
 //   sheetText       the bound sheet as the push last sent it, to tell a sheet change from any other change
 //   sheetDefs       on the GM's phone, the custom item defs the room's pushed sheets carry, read again when the sheets change
 //   boundSeen       the bound hunter as the push was last told of it, so another hunter bound by any write (a join,
@@ -150,7 +151,7 @@ const SAME: { [K in PublishedDoc]: (d: DocOf<K>) => unknown } = {
   stash: d => d,
   holders: d => ({ ...d, at: '', held: Object.fromEntries(Object.entries(d.held).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) }),
   classOffer: d => (d.active ? { ...d, at: '', taken: Object.fromEntries(Object.entries(d.taken).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) } : { active: false, at: '' }),
-  ledger: d => (d.active ? { ...d, at: '' } : { active: false, at: '' }),
+  ledger: d => (d.active ? { ...d, at: '', choiceLeftMs: null } : { active: false, at: '' }),
 };
 const offerStamp = (docs: RoomDocs): string => `${docs.classOffer?.data.at ?? ''}|${docs.holders?.data.at ?? ''}`;
 const sameDoc = <K extends PublishedDoc>(name: K, a: DocOf<K>, b: DocOf<K>): boolean => {
@@ -187,7 +188,7 @@ const NOTHING_SHOWN: Shown = { gen: null, sheets: {}, docs: {}, presence: {}, pr
 /** A catalog read fetched during a player poll before docs and events are applied. */
 type CatFetched = { readonly read: CatalogRead; readonly asked: readonly ItemDefId[] };
 /** A reply and the room data that came with it, for the `apply` effect. */
-type Data = { kind: 'poll'; r: RoomState; after: number; catFetched: CatFetched | null; introStamp: IntroPollStamp } | { kind: 'head'; now: string } | null;
+type Data = { kind: 'poll'; r: RoomState; after: number; catFetched: CatFetched | null; introStamp: IntroPollStamp; startedAt: number } | { kind: 'head'; now: string } | null;
 /** Active or staged player catalog tied to the link gen it was fetched in. */
 type HeldCatalog = { readonly gen: Gen; readonly read: CatalogRead; readonly asked: ReadonlySet<ItemDefId> };
 
@@ -296,6 +297,7 @@ export function register(app: SyncHost): void {
   let shown: Shown = NOTHING_SHOWN;
   let srvSkew = 0;
   let lastOk = 0;
+  let lastPollAt = 0;
   let sheetText = '';
   let boundSeen: HunterId | null = bound()?.id ?? null;
   let removal: RemovedNotice = NO_REMOVAL;
@@ -414,6 +416,7 @@ export function register(app: SyncHost): void {
    * doc's put and timer go with it (publish.ts `left`), and what was on its way to the room waits again.
    */
   function stretchLeft(): void {
+    lastPollAt = 0;
     for (const name of publishing.keys()) publishDo(name, { type: 'left' });
     introWriteDo({ type: 'left' });
     unheard();
@@ -484,7 +487,7 @@ export function register(app: SyncHost): void {
           }
         }
         case 'poll': {
-          const after = call.cursor, introStamp = introPollStamp(introWrite);
+          const after = call.cursor, introStamp = introPollStamp(introWrite), startedAt = Date.now();
           const a = await fetchApi('GET', `/rooms/${call.code}?after=${after}&d=${encodeURIComponent(deviceId())}`, { signal, timeoutMs, key: call.key, prove: true });
           if (a.status !== 200) return one(failedOf(a, gen));
           const r = parseRoomState(a.data); if (!r) return one(failedServer);
@@ -515,7 +518,7 @@ export function register(app: SyncHost): void {
           }];
           if (call.key && !r.gm) events.push({ type: 'keyLost', gen });
           if (!call.key && removedSinceJoin(r, call.code)) events.push({ type: 'removed', gen });
-          return { events, data: { kind: 'poll', r, after, catFetched, introStamp } };
+          return { events, data: { kind: 'poll', r, after, catFetched, introStamp, startedAt } };
         }
       }
     } catch (e) { return one({ type: 'failed', gen, kind: failKind(e) }); }
@@ -609,6 +612,7 @@ export function register(app: SyncHost): void {
     landPage(player ? fresh : null, page, away, joined, cursor, before, catActivated);
     if (player) release();
     if (catActivated) { bindHeard(); app.emit('sync:catalog'); }
+    lastPollAt = data.startedAt;
     heard();
     app.emit('sync:sheets', { sheets: shown.sheets });
     app.emit('sync:docs', { docs: shown.docs });
@@ -1438,7 +1442,9 @@ export function register(app: SyncHost): void {
 
   // ── public API: the names the views use ──
   app.api.sync = { // checked against SyncApi in src/core/api.ts
-    status, conn, detail, room, event, stamp, once, remoteSheets, serverNow, faces, myKey, doc, docAt, table, inviteLink,
+    status, conn, detail, room, event, stamp, once, remoteSheets, serverNow,
+    lastPollStartedAt: (): number | null => (link.at === 'live' && lastPollAt > 0 ? lastPollAt : null),
+    faces, myKey, doc, docAt, table, inviteLink,
     post: (ev, o) => (ev ? postLetter({ kind: 'event', event: ev }, o?.key ?? null) : { ok: false, why: 'notEvent' }),
     flush: (): void => { flush(); },
     publish: (name, build) => { publishers.set(name, build); },

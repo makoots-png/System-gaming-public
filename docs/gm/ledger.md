@@ -25,9 +25,18 @@ During the breather before Fight 2, Sera wraps scraped knuckles in clean cotton 
 ## Running the hall
 
 - Veterans die first on screen in under one minute. Shop REVIVE stays locked. Only the Ledger crystal offered on a holding reading brings a person back inside this hall.
-- Confirm any committed reading aloud, then tap Known way or Other followed by Holds or Fails. Use Not an answer freely for tries.
-- When both hunters seal Sign or Refuse (Sera: Sign or Close the book), results and sheet updates resolve together. Every signer pays their own small real price at once and holds a session-only lien until the final private verdicts.
-- After Page 4, the room stays dark while each phone reads its private struck-lien lines and final speech. Tap Move to pier when ready.
+- The reading stage has no timer. Confirm any committed reading aloud, then tap Known way or Other followed by Holds or Fails. Use Not an answer freely for tries.
+- Each threat page has a 45-second timer. Tap Holds on a veteran page to start the timer, or tap Open next page to start Sera Lin's timer. There is no pause button. Use Undo ruling before any hunter chooses if you tapped Holds by mistake.
+- Keep the GM phone awake during the 45-second timer so the timeout records on time.
+- No choice before 0:00 counts as Refuse (Close the book on Sera Lin) with no crystal used. If a hunter finishes a hold after the timeout is recorded on the GM phone, it stays a timeout.
+- To choose Sign, Refuse, or Close the book, a hunter presses and holds the button for 1 full second until the fill completes. A shorter press does nothing.
+- Use Proxy: Sign, Proxy: Refuse, Mark absent, or Refused (walkaway) inside the 45-second window. Press and hold each of those buttons for 1 full second. If a hunter is away from the table, use Mark absent before 0:00.
+- Tap Send stall line to send the warning line before 0:15. At 0:15, undecided hunters see the warning line on their own.
+- As soon as a hunter finishes a hold or times out, they move straight to the next person's death preview. Results, real prices, refusal payouts, and stone marks release once every seated hunter has chosen or timed out. Hunters never see a partner's stance while a page is open.
+- After a held veteran page settles, the next veteran reading opens on its own. After a failed reading, tap Open next page when you are ready for the next veteran.
+- After Mara Vance settles, wait for any signer to close their Binding Promise quest window, then tap Open next page to open Sera Lin's offer and start her 45-second timer on both phones together.
+- Every signer pays their own small real price once that page settles and carries a session-only lien until the final private verdicts. Lie admissions stay deferred to the end.
+- After Page 4, the room stays dark until every hunter finishes and reads their private struck-lien lines and final speech. Tap Move to pier when ready.
 
 ## Pier and offers
 

@@ -2,7 +2,7 @@
 // walked directly through the real core steps on a one-hunter local save.
 import { dayKey } from '../../src/core/day.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
-import { LEDGER_PAGE_STATES, LEDGER_PHASES } from '../../src/core/ledger-types.ts';
+import { LEDGER_CHOICE_GRACE_MS, LEDGER_CHOICE_MS, LEDGER_PAGE_STATES, LEDGER_PHASES } from '../../src/core/ledger-types.ts';
 import type { LedgerPageState, LedgerPhase } from '../../src/core/ledger-types.ts';
 import {
   ledgerEnd,
@@ -10,6 +10,7 @@ import {
   ledgerNextPage,
   ledgerRecordStance,
   ledgerRuleReading,
+  ledgerTimeout,
   ledgerUndo,
   ledgerWipe,
   sealHall,
@@ -22,6 +23,7 @@ import { isRefused } from '../../src/core/save-step.ts';
 import { bfs, machine } from '../statecharts.ts';
 
 const AT = '2026-11-29T12:00:00.000Z';
+const AT_DUE = new Date(Date.parse(AT) + LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS).toISOString();
 const TODAY = dayKey(new Date(AT), 0);
 const GM_DEV = parseDeviceId('d-gm1')!;
 
@@ -114,7 +116,7 @@ export const ledgerPhase = machine<Save, PhaseEv>({
   ],
 });
 
-type PageEv = 'open' | 'holds' | 'fails' | 'seal-stance' | 'undo';
+type PageEv = 'open' | 'holds' | 'fails' | 'seal-stance' | 'timeout' | 'undo';
 
 const PAGE_LABEL: { readonly [K in LedgerPageState]: string } = {
   pending: 'Pending',
@@ -126,16 +128,17 @@ const PAGE_LABEL: { readonly [K in LedgerPageState]: string } = {
 function pageStep(e: PageEv): string {
   switch (e) {
     case 'open': return 'GM opens page';
-    case 'holds': return 'GM rules reading holds';
+    case 'holds': return 'GM rules reading holds (starts 45 s timer)';
     case 'fails': return 'GM rules reading fails';
-    case 'seal-stance': return 'all seats seal stance';
+    case 'seal-stance': return 'all seats seal stance (auto-opens next veteran reading)';
+    case 'timeout': return '45 s timer expires after grace (records Refuse)';
     case 'undo': return 'GM undoes ruling before any stance seals';
   }
 }
 
 export const ledgerPage = machine<Save, PageEv>({
   name: 'A Ledger veteran page',
-  walked: 'Every page state of Page 2 (Jin-ho Park) reachable from sealing the hall through ledgerNextPage, ledgerRuleReading, ledgerRecordStance, and ledgerUndo.',
+  walked: 'Every page state of Page 2 (Jin-ho Park) reachable from sealing the hall through ledgerNextPage, ledgerRuleReading, ledgerRecordStance, ledgerTimeout, and ledgerUndo.',
   walk: () => {
     const { save: s0, hid } = baseSave();
     const started = startLedger(s0, { at: AT, room: null, R: RULES, seats: [{ key: hid, name: 'Aria' }] }).save;
@@ -161,6 +164,8 @@ export const ledgerPage = machine<Save, PageEv>({
         if (!isRefused(failed)) out.push({ event: 'fails', to: failed });
         const sealedStance = ledgerRecordStance(s, { at: AT, today: TODAY, R: RULES, hunterKey: hid, stance: 'sign' });
         if (!isRefused(sealedStance)) out.push({ event: 'seal-stance', to: sealedStance });
+        const timedOut = ledgerTimeout(s, { at: AT_DUE, today: TODAY, R: RULES });
+        if (!isRefused(timedOut)) out.push({ event: 'timeout', to: timedOut });
         const undone = ledgerUndo(s);
         if (!isRefused(undone)) out.push({ event: 'undo', to: undone });
         return out;
@@ -176,15 +181,15 @@ export const ledgerPage = machine<Save, PageEv>({
   kindsOf: s => [s.ledger!.pages[1].state],
   views: [{
     title: 'A Ledger veteran page in the hall',
-    note: 'Veteran pages (Greer, Park, Mara) move from Pending to Reading when opened, then either to Isolation (verdict) on Holds or directly to Resolved (not offered) on Fails. Once all seated hunters seal a stance, the page resolves automatically and clears undo. Page 4 (Sera) skips Reading and opens directly in Isolation.',
+    note: 'Veteran pages (Greer, Park, Mara) move from Pending to Reading when opened, then either to Isolation (verdict) on Holds with a 45 s timer or directly to Resolved (not offered) on Fails. Once all seated hunters seal a stance or the timer expires after grace (`ledgerTimeout`), the page resolves automatically and clears undo; Greer and Park also open the next veteran reading in the same write. Page 4 (Sera) skips Reading and opens directly in Isolation on the GM Open next page tap.',
     hides: '',
     state: s => PAGE_LABEL[s.ledger!.pages[1].state],
     step: pageStep,
   }],
   where: [
     ['The union', '`LedgerPageState`, `LEDGER_PAGE_STATES`, and `LedgerPage` in `src/core/ledger-types.ts`'],
-    ['What changes it', '`sealHall`, `ledgerNextPage`, `ledgerRuleReading`, `ledgerRecordStance`, and `ledgerUndo` in `src/core/ledger.ts`'],
-    ['Who calls it', '`src/views/ledger.js` (GM page controls and sealed player `ledgerStance` events)'],
+    ['What changes it', '`sealHall`, `ledgerNextPage`, `ledgerRuleReading`, `ledgerRecordStance`, `ledgerTimeout`, and `ledgerUndo` in `src/core/ledger.ts`'],
+    ['Who calls it', '`src/views/ledger.js` (GM page controls, GM deadline timer, and sealed player `ledgerStance` events)'],
     ['The test to copy', '`tests/ledger.test.ts` and `tests/e2e/ledger.e2e.ts`'],
     ['The recipe', 'docs/guide/feats-stories.md ("The Ledger") and docs/guide/machines.md'],
   ],

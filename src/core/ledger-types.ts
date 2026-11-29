@@ -53,10 +53,16 @@ export type LedgerTitleName = (typeof LEDGER_TITLE_NAMES)[number];
 export const LEDGER_SPEECH_VOICES = ['book', 'good'] as const;
 export type LedgerSpeechVoice = (typeof LEDGER_SPEECH_VOICES)[number];
 
-/** Maximum creeping line steps before reading closes and the table must commit an answer aloud. */
-export const LEDGER_LINE_MAX = 6;
-/** Cadence for each creeping line step during a veteran reading stage (2 minutes, 12 minutes across 6 steps). */
-export const LEDGER_LINE_STEP_MS = 120_000;
+/** Length of the threat-page decision window shown to players (45 seconds). */
+export const LEDGER_CHOICE_MS = 45_000;
+/** Invisible GM write grace after 0:00 so holds finished while time still showed survive two 1 s polls. */
+export const LEDGER_CHOICE_GRACE_MS = 2_000;
+/** Continuous press-and-hold duration required to commit a Ledger stance or GM proxy/walkaway action. */
+export const LEDGER_HOLD_MS = 1_000;
+/** Remaining-time threshold at which the timer bar turns amber and the automatic stall line appears (0:15). */
+export const LEDGER_WARN_MS = 15_000;
+/** Remaining-time threshold at which the timer bar turns crimson (0:05). */
+export const LEDGER_CRIT_MS = 5_000;
 /** Maximum hunters tracked in a Ledger run (2-player default, up to 6 supported). */
 export const LEDGER_HUNTERS_MAX = 6;
 /** Maximum length of one Form 14-B answer line. */
@@ -101,10 +107,14 @@ export type LedgerSeat = {
   readonly form: LedgerForm14B;
 };
 
+/** How a hunter's sealed stance was recorded on a page. */
+export const LEDGER_STANCE_VIAS = ['book', 'proxy', 'walkaway', 'timeout'] as const;
+export type LedgerStanceVia = (typeof LEDGER_STANCE_VIAS)[number];
+
 /** One hunter's sealed stance entry on a page. */
 export type LedgerStanceEntry = {
   readonly stance: LedgerStance;
-  readonly via: 'book' | 'proxy' | 'walkaway';
+  readonly via: LedgerStanceVia;
   readonly at: string;
 };
 
@@ -130,8 +140,7 @@ export type LedgerPage = {
   readonly deathVariant: 'default' | 'flag';
   readonly readMethod: LedgerReadMethod | null;
   readonly notAnAnswerCount: number;
-  readonly lineStep: number;
-  readonly lineHeld: boolean;
+  readonly verdictAt: string | null;
   readonly stalled: boolean;
   readonly coldLine: string | null;
   readonly stances: Readonly<Record<string, LedgerStanceEntry>>;
@@ -217,6 +226,22 @@ export type LedgerDocSeat = {
   readonly keepsake: string;
   /** Only `true` or `false` for own phone during isolation; never exposes whether they signed or refused to anyone else. */
   readonly locked: boolean;
+  /** Own seat only: page whose timer expired for this hunter so a late hold or advance shows the timeout receipt truthfully. */
+  readonly timedOutPage: LedgerPageId | null;
+};
+
+/** Minimal death-only preview of the next person on deck while waiting for the partner or the GM's Sera tap. */
+export type LedgerDocNext = {
+  readonly pageId: LedgerPageId;
+  readonly deathVariant: 'default' | 'flag';
+};
+
+/** Public settled summary of the most recently resolved page (stone marks, outcome, and cold line). */
+export type LedgerDocSettled = {
+  readonly pageId: LedgerPageId;
+  readonly outcome: LedgerPageOutcome;
+  readonly coldLine: string | null;
+  readonly stoneRows: readonly LedgerStoneRow[];
 };
 
 /** Rewritten pier line for a veteran who returned from death (`returned` tag derived from `outcome === 'saved'`). */
@@ -245,8 +270,9 @@ export type LedgerDoc =
       readonly pageState: LedgerPageState;
       readonly pageOutcome: LedgerPageOutcome;
       readonly deathVariant: 'default' | 'flag';
-      readonly lineStep: number;
-      readonly lineHeld: boolean;
+      readonly choiceLeftMs: number | null;
+      readonly next: LedgerDocNext | null;
+      readonly settled: LedgerDocSettled | null;
       readonly stalled: boolean;
       readonly coldLine: string | null;
       readonly stoneRows: readonly LedgerStoneRow[];
@@ -259,6 +285,31 @@ export type LedgerDoc =
 /** Whether `doc` is an active Ledger hall or dark-room doc that locks outside revives. */
 export function hallLocksRevive(doc: LedgerDoc | null | undefined): boolean {
   return Boolean(doc && doc.active && doc.reviveLocked);
+}
+
+/** Visual urgency stage of the threat-page countdown bar (`normal` stone-white, `warn` amber at 0:15, `crit` crimson at 0:05). */
+export type LedgerChoiceStage = 'normal' | 'warn' | 'crit';
+
+/** Maps remaining milliseconds on a threat page to its visual stage (`normal`, `warn`, `crit`). */
+export function ledgerChoiceStage(leftMs: number): LedgerChoiceStage {
+  if (leftMs <= LEDGER_CRIT_MS) return 'crit';
+  if (leftMs <= LEDGER_WARN_MS) return 'warn';
+  return 'normal';
+}
+
+/** GM write deadline in epoch ms (`verdictAt + LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS`), or null when not in `verdict`. */
+export function ledgerChoiceDueMs(page: Pick<LedgerPage, 'state' | 'verdictAt'>): number | null {
+  if (page.state !== 'verdict' || !page.verdictAt) return null;
+  const t = Date.parse(page.verdictAt);
+  return Number.isFinite(t) ? t + LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS : null;
+}
+
+/** Player-visible remaining milliseconds on a `verdict` page (`0 .. LEDGER_CHOICE_MS`), or null when not in `verdict`. */
+export function ledgerChoiceLeftMs(page: Pick<LedgerPage, 'state' | 'verdictAt'>, nowMs: number): number | null {
+  if (page.state !== 'verdict' || !page.verdictAt || !Number.isFinite(nowMs)) return null;
+  const t = Date.parse(page.verdictAt);
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.min(LEDGER_CHOICE_MS, t + LEDGER_CHOICE_MS - nowMs));
 }
 
 // ── boundary parsers for `Save.ledger` ──
@@ -281,8 +332,7 @@ export function newLedgerPage(id: LedgerPageId): LedgerPage {
     deathVariant: 'default',
     readMethod: null,
     notAnAnswerCount: 0,
-    lineStep: 0,
-    lineHeld: false,
+    verdictAt: null,
     stalled: false,
     coldLine: null,
     stances: {},
@@ -356,7 +406,7 @@ function parsePage(v: unknown, expectedId: LedgerPageId, fallbackAt: string): Le
       if (!key || !isObj(raw)) continue;
       const stance = oneOf(raw.stance, LEDGER_STANCES, null);
       if (!stance) continue;
-      const via = oneOf(raw.via, ['book', 'proxy', 'walkaway'] as const, 'book');
+      const via = oneOf(raw.via, LEDGER_STANCE_VIAS, 'book');
       stances[key] = { stance, via, at: timeOf(raw.at) ?? fallbackAt };
     }
   }
@@ -376,17 +426,18 @@ function parsePage(v: unknown, expectedId: LedgerPageId, fallbackAt: string): Le
       if (key && entry) paid[key] = entry;
     }
   }
+  const state = oneOf(v.state, LEDGER_PAGE_STATES, 'pending');
   const rm = oneOf(v.readMethod, LEDGER_READ_METHODS, null);
   const cold = typeof v.coldLine === 'string' && v.coldLine.trim() ? v.coldLine.slice(0, LEDGER_TEXT_MAX) : null;
+  const verdictAt = state === 'verdict' ? (timeOf(v.verdictAt) ?? fallbackAt) : null;
   return {
     id: expectedId,
-    state: oneOf(v.state, LEDGER_PAGE_STATES, 'pending'),
+    state,
     outcome: oneOf(v.outcome, LEDGER_PAGE_OUTCOMES, 'open'),
     deathVariant: v.deathVariant === 'flag' ? 'flag' : 'default',
     readMethod: rm,
     notAnAnswerCount: clampInt(v.notAnAnswerCount, 0, 999, 0),
-    lineStep: clampInt(v.lineStep, 0, LEDGER_LINE_MAX, 0),
-    lineHeld: v.lineHeld === true,
+    verdictAt,
     stalled: v.stalled === true,
     coldLine: cold,
     stances,

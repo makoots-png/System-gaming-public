@@ -15,7 +15,7 @@ import type {
   LedgerTitleName,
   LedgerVeteranId,
 } from './ledger-types.ts';
-import { LEDGER_LINE_MAX } from './ledger-types.ts';
+import { LEDGER_CHOICE_MS, LEDGER_HOLD_MS } from './ledger-types.ts';
 
 /** Structured display-only bluff on a Ledger page, used to build invoices, liens, and struck lines from one value. */
 export type LedgerBluff =
@@ -222,8 +222,9 @@ export const LEDGER_WORDS = {
   reviveLockedBanner: 'REVIVE: LOCKED (0 AVAILABLE IN HALL)',
   reviveLockedToast: 'Revive is locked inside this hall. Only the return stone on the slab works here.',
   privateHeader: 'PRIVATE',
-  lockedHeader: 'LOCKED',
-  lockedBody: 'Your choice is sealed. Wait for the slab to drop.',
+  waitGmOffer: 'Wait for the GM to open the offer.',
+  seraWaitSealed: 'Your choice is sealed. Wait until every hunter finishes.',
+  seraWaitTimedOut: 'Wait until every hunter finishes.',
   dueWhenHallOpens: 'Due when the hall opens.',
   signButton: 'Sign',
   refuseButton: 'Refuse',
@@ -262,9 +263,7 @@ export const LEDGER_WORDS = {
   gmTermsChallenged: 'Terms challenged',
   gmWalkaway: 'Refused (walkaway)',
   gmStallButton: 'Send stall line',
-  gmHoldLine: 'Hold line',
-  gmResumeLine: 'Resume line',
-  gmNudgeLine: 'Nudge line',
+  gmTimedOutTag: 'Timed out (refuse)',
   gmUndoButton: 'Undo ruling',
   gmNextPageButton: 'Open next page',
   gmOpenOfferButton: 'Open class offer',
@@ -514,12 +513,65 @@ export function refusalPayoutLine(pageId: LedgerPageId): string {
   return `Refusal payout: +${p.gold} gold, +${potWord}, +${p.xp} XP${boonPart}.`;
 }
 
-/** Builds the creeping line status text for the room/GM screen. */
-export function creepingLineStatus(step: number, held: boolean): string {
-  if (step >= LEDGER_LINE_MAX) return `Creeping line reached the slab (${LEDGER_LINE_MAX} of ${LEDGER_LINE_MAX}). Commit an answer aloud.`;
-  return held
-    ? `Creeping line held at step ${step} of ${LEDGER_LINE_MAX}.`
-    : `Creeping line at step ${step} of ${LEDGER_LINE_MAX}.`;
+/** Formats remaining threat-page milliseconds as `M:SS` (`0:45` down to `0:00`). */
+export function formatChoiceTime(leftMs: number): string {
+  const totalSec = Math.max(0, Math.ceil(leftMs / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+/** Builds the player and GM timer readout (`Time left: 0:45`). */
+export function choiceTimeReadout(leftMs: number): string {
+  return `Time left: ${formatChoiceTime(leftMs)}`;
+}
+
+/** Builds the consequence line shown under the threat-page timer bar. */
+export function choiceTimeoutLine(pageId: LedgerPageId): string {
+  const action = pageId === 'sera' ? LEDGER_WORDS.closeBookButton : LEDGER_WORDS.refuseButton;
+  return `No choice before 0:00 counts as ${action}.`;
+}
+
+/** Builds the player hold cue from `LEDGER_HOLD_MS`. */
+export function holdCueLine(holdMs: number = LEDGER_HOLD_MS): string {
+  const sec = Math.max(1, Math.round(holdMs / 1000));
+  return `Press and hold for ${sec} ${sec === 1 ? 'second' : 'seconds'} to choose.`;
+}
+
+/** Builds the GM hold cue for proxy, mark absent, and walkaway buttons from `LEDGER_HOLD_MS`. */
+export function gmHoldCueLine(holdMs: number = LEDGER_HOLD_MS): string {
+  const sec = Math.max(1, Math.round(holdMs / 1000));
+  return `Press and hold proxy or walkaway buttons for ${sec} ${sec === 1 ? 'second' : 'seconds'}.`;
+}
+
+/** Builds the timeout receipt shown only to the hunter whose clock reached 0:00. */
+export function timeoutReceiptLine(pageId: LedgerPageId): string {
+  const meta = LEDGER_PAGE_META[pageId];
+  const action = pageId === 'sera' ? LEDGER_WORDS.closeBookButton : LEDGER_WORDS.refuseButton;
+  return `Time ran out on ${meta.fullName}. Recorded as ${action}. No crystal used.`;
+}
+
+/** Builds the pending-results notice shown on the death-only preview while the partner is still deciding. */
+export function pendingResultsLine(pageId: LedgerPageId): string {
+  return `Results for ${LEDGER_PAGE_META[pageId].fullName} release once every hunter chooses.`;
+}
+
+/** Builds the GM verdict helper sentence from `LEDGER_CHOICE_MS` and `LEDGER_HOLD_MS`. */
+export function gmVerdictHelperLine(
+  pageId: LedgerPageId,
+  choiceMs: number = LEDGER_CHOICE_MS,
+  holdMs: number = LEDGER_HOLD_MS,
+): string {
+  const sec = Math.max(1, Math.round(choiceMs / 1000));
+  const holdSec = Math.max(1, Math.round(holdMs / 1000));
+  const holdUnit = holdSec === 1 ? 'second' : 'seconds';
+  return `${sec}-second timer running. Hunters hold a button for ${holdSec} ${holdUnit} to choose. ${choiceTimeoutLine(pageId)} Results resolve once every seated hunter chooses.`;
+}
+
+/** Builds the GM panel cue beside `Open next page` after Mara settles, using `LEDGER_CHOICE_MS`. */
+export function gmMaraSettledCue(choiceMs: number = LEDGER_CHOICE_MS): string {
+  const sec = Math.max(1, Math.round(choiceMs / 1000));
+  return `Wait for any Mara Vance signer to close the Binding Promise window, then tap Open next page to start Sera Lin's ${sec}-second timer.`;
 }
 
 /**

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { TURN_FREE, TURN_HOLD_EVENTS, TURN_HOLD_STATES, turnHoldStep } from '../src/core/combat/hold.ts';
 import type { TurnHold, TurnHoldEvent, TurnHoldEventKind, TurnHoldMoved, TurnHoldState } from '../src/core/combat/hold.ts';
+import { HOLD_IDLE, holdProgress, holdStep } from '../src/core/hold.ts';
+import { LEDGER_HOLD_MS } from '../src/core/ledger-types.ts';
 
 const PICKING: TurnHold = { at: 'picking' };
 const SENT: TurnHold = { at: 'sent', from: 'doc-1', id: 'e-pass' };
@@ -95,5 +97,75 @@ describe('a player\'s turn held on this phone', () => {
     const sent = turnHoldStep(tapped.hold, { kind: 'posted', from: 'doc-1', id: 'e-potion' });
     expect(sent).toEqual(none({ at: 'sent', from: 'doc-1', id: 'e-potion' }));
     expect(turnHoldStep(sent.hold, { kind: 'doc', at: 'doc-2' })).toEqual(none(TURN_FREE));
+  });
+});
+
+describe('press-and-hold machine (src/core/hold.ts)', () => {
+  test('up at 999 ms does nothing and reports short press', () => {
+    const down = holdStep(HOLD_IDLE, { type: 'down', id: 'sign', pointerId: 1, t: 1_000 }, LEDGER_HOLD_MS);
+    expect(down.state).toEqual({ at: 'holding', id: 'sign', pointerId: 1, t0: 1_000 });
+    expect(down.outcome).toEqual({ kind: 'none' });
+
+    const up = holdStep(down.state, { type: 'up', pointerId: 1, t: 1_999 }, LEDGER_HOLD_MS);
+    expect(up.state).toEqual(HOLD_IDLE);
+    expect(up.outcome).toEqual({ kind: 'short', id: 'sign' });
+
+    // A due event arriving after an early release does nothing.
+    const lateDue = holdStep(up.state, { type: 'due', t: 2_000 }, LEDGER_HOLD_MS);
+    expect(lateDue.state).toEqual(HOLD_IDLE);
+    expect(lateDue.outcome).toEqual({ kind: 'none' });
+  });
+
+  test('due at 1000 ms commits once and rejects early due', () => {
+    const down = holdStep(HOLD_IDLE, { type: 'down', id: 'refuse', pointerId: 2, t: 5_000 }, LEDGER_HOLD_MS);
+
+    const earlyDue = holdStep(down.state, { type: 'due', t: 5_999 }, LEDGER_HOLD_MS);
+    expect(earlyDue.state).toEqual(down.state);
+    expect(earlyDue.outcome).toEqual({ kind: 'none' });
+
+    const onTime = holdStep(earlyDue.state, { type: 'due', t: 6_000 }, LEDGER_HOLD_MS);
+    expect(onTime.state).toEqual(HOLD_IDLE);
+    expect(onTime.outcome).toEqual({ kind: 'commit', id: 'refuse' });
+
+    // A second due or trailing pointerup after commit fires nothing.
+    const secondDue = holdStep(onTime.state, { type: 'due', t: 6_500 }, LEDGER_HOLD_MS);
+    expect(secondDue.outcome).toEqual({ kind: 'none' });
+    const afterUp = holdStep(onTime.state, { type: 'up', pointerId: 2, t: 6_600 }, LEDGER_HOLD_MS);
+    expect(afterUp.outcome).toEqual({ kind: 'none' });
+  });
+
+  test('cancel aborts an active hold with no short-press or commit outcome', () => {
+    const down = holdStep(HOLD_IDLE, { type: 'down', id: 'sign', pointerId: 'key:Space', t: 10_000 }, LEDGER_HOLD_MS);
+    const canceled = holdStep(down.state, { type: 'cancel' }, LEDGER_HOLD_MS);
+    expect(canceled.state).toEqual(HOLD_IDLE);
+    expect(canceled.outcome).toEqual({ kind: 'none' });
+  });
+
+  test('a second pointer down or up does not interrupt or commit the active hold', () => {
+    const first = holdStep(HOLD_IDLE, { type: 'down', id: 'sign', pointerId: 10, t: 2_000 }, LEDGER_HOLD_MS);
+
+    // Second pointer presses another button while first is held: ignored.
+    const secondDown = holdStep(first.state, { type: 'down', id: 'refuse', pointerId: 11, t: 2_200 }, LEDGER_HOLD_MS);
+    expect(secondDown.state).toEqual(first.state);
+    expect(secondDown.outcome).toEqual({ kind: 'none' });
+
+    // Second pointer releases: ignored, first hold continues.
+    const secondUp = holdStep(secondDown.state, { type: 'up', pointerId: 11, t: 2_400 }, LEDGER_HOLD_MS);
+    expect(secondUp.state).toEqual(first.state);
+    expect(secondUp.outcome).toEqual({ kind: 'none' });
+
+    // First hold still commits at 1000 ms for the original button.
+    const done = holdStep(secondUp.state, { type: 'due', t: 3_000 }, LEDGER_HOLD_MS);
+    expect(done.state).toEqual(HOLD_IDLE);
+    expect(done.outcome).toEqual({ kind: 'commit', id: 'sign' });
+  });
+
+  test('holdProgress clamps smoothly between 0 and 1', () => {
+    expect(holdProgress(HOLD_IDLE, 1_500, LEDGER_HOLD_MS)).toBe(0);
+    const down = holdStep(HOLD_IDLE, { type: 'down', id: 'sign', pointerId: 1, t: 1_000 }, LEDGER_HOLD_MS);
+    expect(holdProgress(down.state, 900, LEDGER_HOLD_MS)).toBe(0);
+    expect(holdProgress(down.state, 1_250, LEDGER_HOLD_MS)).toBe(0.25);
+    expect(holdProgress(down.state, 2_000, LEDGER_HOLD_MS)).toBe(1);
+    expect(holdProgress(down.state, 2_500, LEDGER_HOLD_MS)).toBe(1);
   });
 });

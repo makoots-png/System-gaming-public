@@ -9,13 +9,13 @@ import { QUEST_KINDS, QUEST_STATUSES, SHADOW_GRADES, parseSheetHunter } from './
 import { CLASS_NAME_MAX, CLASS_OFFER_MAX_HUNTERS, CLASS_OFFER_MAX_POOL, parseClassOfferId } from './hunter/class-locker.ts';
 import type { ClassOfferTitleStamp } from './hunter/class-locker.ts';
 import {
-  LEDGER_FORM_MAX, LEDGER_HUNTERS_MAX, LEDGER_LINES_MAX, LEDGER_LINE_MAX, LEDGER_PAGES, LEDGER_PAGE_OUTCOMES,
+  LEDGER_CHOICE_MS, LEDGER_FORM_MAX, LEDGER_HUNTERS_MAX, LEDGER_LINES_MAX, LEDGER_PAGES, LEDGER_PAGE_OUTCOMES,
   LEDGER_PAGE_STATES, LEDGER_PHASES, LEDGER_SPEECH_VOICES, LEDGER_STONE_MARKS, LEDGER_TEXT_MAX, LEDGER_TITLE_NAMES,
   LEDGER_VETERAN_PAGES, parseLedgerId,
 } from './ledger-types.ts';
 import type {
-  LedgerDoc, LedgerDocLien, LedgerDocSeat, LedgerDocVerdict, LedgerPageId, LedgerPierLine, LedgerStoneRow,
-  LedgerVeteranId,
+  LedgerDoc, LedgerDocLien, LedgerDocNext, LedgerDocSeat, LedgerDocSettled, LedgerDocVerdict, LedgerPageId,
+  LedgerPierLine, LedgerStoneRow, LedgerVeteranId,
 } from './ledger-types.ts';
 import { ARCHETYPE_LIST, MONSTER_BOUNDS, parseMonster } from './registry/monsters.ts';
 import type { MonsterTemplate } from './registry/monsters.ts';
@@ -1912,11 +1912,30 @@ function ledgerSeatOf(v: unknown): LedgerDocSeat {
     promise: opt(own(o, 'promise'), text(LEDGER_FORM_MAX), ''),
     keepsake: opt(own(o, 'keepsake'), text(LEDGER_FORM_MAX), ''),
     locked: bool(own(o, 'locked')),
+    timedOutPage: opt(own(o, 'timedOutPage'), nullOr(choiceOf(LEDGER_PAGES)), null),
+  };
+}
+function ledgerNextOf(v: unknown): LedgerDocNext {
+  const o = obj(v);
+  return {
+    pageId: choiceOf(LEDGER_PAGES)(own(o, 'pageId')),
+    deathVariant: choiceOf(['default', 'flag'] as const)(own(o, 'deathVariant')),
   };
 }
 function ledgerStoneRowOf(v: unknown): LedgerStoneRow {
   const o = obj(v);
   return { name: opt(own(o, 'name'), text(NAME_MAX), 'Hunter'), mark: choiceOf(LEDGER_STONE_MARKS)(own(o, 'mark')) };
+}
+function ledgerSettledOf(v: unknown): LedgerDocSettled {
+  const o = obj(v);
+  const coldRaw = own(o, 'coldLine');
+  const coldLine = coldRaw === null ? null : text(LEDGER_TEXT_MAX)(coldRaw);
+  return {
+    pageId: choiceOf(LEDGER_PAGES)(own(o, 'pageId')),
+    outcome: choiceOf(LEDGER_PAGE_OUTCOMES)(own(o, 'outcome')),
+    coldLine,
+    stoneRows: listOf(own(o, 'stoneRows'), LEDGER_HUNTERS_MAX, ledgerStoneRowOf),
+  };
 }
 function ledgerLienOf(v: unknown): LedgerDocLien {
   const o = obj(v);
@@ -1971,8 +1990,9 @@ function ledgerDocOfWire(o: Rec): LedgerDoc {
     pageState: choiceOf(LEDGER_PAGE_STATES)(own(o, 'pageState')),
     pageOutcome: choiceOf(LEDGER_PAGE_OUTCOMES)(own(o, 'pageOutcome')),
     deathVariant: choiceOf(['default', 'flag'] as const)(own(o, 'deathVariant')),
-    lineStep: int(0, LEDGER_LINE_MAX)(own(o, 'lineStep')),
-    lineHeld: bool(own(o, 'lineHeld')),
+    choiceLeftMs: opt(own(o, 'choiceLeftMs'), nullOr(int(0, LEDGER_CHOICE_MS)), null),
+    next: opt(own(o, 'next'), nullOr(ledgerNextOf), null),
+    settled: opt(own(o, 'settled'), nullOr(ledgerSettledOf), null),
     stalled: bool(own(o, 'stalled')),
     coldLine,
     stoneRows: listOf(own(o, 'stoneRows'), LEDGER_HUNTERS_MAX, ledgerStoneRowOf),

@@ -1,7 +1,20 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, onboardGM, onboardPlayer, createRoom, go, activeHunter, answerWindow, dismissAll } from './helpers.ts';
-import { LEDGER_PAGE_META, LEDGER_WORDS } from '../../src/core/ledger-copy.ts';
+import {
+  LEDGER_PAGE_META,
+  LEDGER_WORDS,
+  choiceTimeoutLine,
+  gmMaraSettledCue,
+  holdCueLine,
+  pendingResultsLine,
+  timeoutReceiptLine,
+} from '../../src/core/ledger-copy.ts';
+import {
+  LEDGER_CHOICE_GRACE_MS,
+  LEDGER_CHOICE_MS,
+  LEDGER_HOLD_MS,
+} from '../../src/core/ledger-types.ts';
 import { OFFER_WORDS } from '../../src/core/hunter/class-offer.ts';
 
 const SHOTS_DIR = join('tests', 'e2e', 'shots', 'ledger');
@@ -14,6 +27,22 @@ async function openGmLedgerSection(gm: import('@playwright/test').Page): Promise
     await tog.tap();
   }
   await expect(gm.locator('#gm-ledger')).toBeVisible();
+}
+
+/** Press-and-hold helper using real pointer down/up for `ms` milliseconds (default: full 1 s hold + buffer). */
+async function holdButton(
+  page: import('@playwright/test').Page,
+  locator: import('@playwright/test').Locator,
+  ms = LEDGER_HOLD_MS + 150,
+): Promise<void> {
+  await expect(locator).toBeVisible({ timeout: 15_000 });
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(ms);
+  await page.mouse.up();
 }
 
 test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark Room verdicts, and Pier one-at-a-time offers with beat screenshots', async ({ device }) => {
@@ -83,31 +112,35 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
   await p1.screenshot({ path: join(SHOTS_DIR, 'hall.png') });
 
-  // ── Beat 3: Private Invoice + touch bluffed clause ("The ink holds. Sign or refuse.") ──
+  // ── Beat 3: Private Invoice + 45 s timer + touch bluffed clause ("The ink holds. Sign or refuse.") ──
   await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-verdict]')).toBeVisible();
 
   await expect(p1.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-timer-note]')).toHaveText(choiceTimeoutLine('greer'));
+  await expect(p1.locator('[data-ldg-hold-cue]')).toHaveText(holdCueLine());
   await p1.locator('[data-ldg-bluff="greer"]').tap();
   await expect(p1.locator('[data-ldg-ink]')).toHaveText(LEDGER_WORDS.inkHoldsVet);
   await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
   await p1.screenshot({ path: join(SHOTS_DIR, 'invoice.png') });
 
-  // ── Beat 4: Isolation (Aria signs -> LOCKED; Bram still deciding privately with zero partner leak) ──
-  await p1.locator('[data-ldg-stance="sign"]').tap();
-  await expect(p1.locator('[data-ldg-locked]')).toBeVisible();
-  await expect(p1.locator('[data-ldg-locked]')).toContainText(LEDGER_WORDS.lockedBody);
+  // ── Beat 4: Isolation (Aria holds Sign -> moves to Park death-only preview; Bram still deciding with zero leak) ──
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
+  await expect(p1.locator('[data-ldg-preview="park"]')).toBeVisible();
+  await expect(p1.locator('[data-ldg-pending]')).toHaveText(pendingResultsLine('greer'));
+  await expect(p1.locator('[data-ldg-poem], [data-ldg-shards], [data-ldg-timer-box]')).toHaveCount(0);
   await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
   await p1.screenshot({ path: join(SHOTS_DIR, 'isolation.png') });
 
   // Verify Bram still sees his own invoice and zero leak of Aria's choice.
   await expect(p2.locator('[data-ldg-invoice="greer"]')).toBeVisible();
-  await expect(p2.locator('[data-panel="ledger"]')).not.toContainText(LEDGER_WORDS.lockedBody);
+  await expect(p2.locator('[data-panel="ledger"]')).not.toContainText(pendingResultsLine('greer'));
 
-  // Bram also signs (double-Sign): Greer resolves automatically, both pay their own keepsake, zero 1M gold debt.
-  await p2.locator('[data-ldg-stance="sign"]').tap();
-  await expect(gm.locator('#gm-ledger [data-ldg-gm-resolved]')).toBeVisible({ timeout: 15_000 });
+  // Bram also holds Sign (double-Sign): Greer settles AND auto-opens Park in reading!
+  await holdButton(p2, p2.locator('[data-ldg-stance="sign"]'));
+  await expect(gm.locator('#gm-ledger [data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-reading]')).toBeVisible({ timeout: 15_000 });
   await expect(p1.locator('[data-ldg-stone]')).toContainText('Aria', { timeout: 15_000 });
   await expect(p1.locator('[data-ldg-stone]')).toContainText('Bram');
   await expect(p1.locator('[data-ldg-lien="greer"]')).toContainText(LEDGER_PAGE_META.greer.bluffPhrase);
@@ -117,38 +150,38 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   expect(h1AfterGreer.debt).toBe(0);
   expect(h2AfterGreer.debt).toBe(0);
 
-  // ── Page 2 (Park): Holds -> Double-Sign (both spend free System revive) ──
-  await gm.locator('#gm-ledger [data-ldg-next-page]').tap();
-  await expect(gm.locator('#gm-ledger [data-ldg-page="park"]')).toBeVisible();
+  // ── Page 2 (Park, already auto-opened in reading): Holds -> Double-Sign -> auto-opens Mara in reading ──
   await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
   await expect(p1.locator('[data-ldg-invoice="park"]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="park"]')).toBeVisible({ timeout: 15_000 });
-  await p1.locator('[data-ldg-stance="sign"]').tap();
-  await p2.locator('[data-ldg-stance="sign"]').tap();
-  await expect(gm.locator('#gm-ledger [data-ldg-gm-resolved]')).toBeVisible({ timeout: 15_000 });
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
+  await holdButton(p2, p2.locator('[data-ldg-stance="sign"]'));
+  await expect(gm.locator('#gm-ledger [data-ldg-page="mara"]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-reading]')).toBeVisible({ timeout: 15_000 });
 
-  // ── Page 3 (Mara): Holds -> Double-Sign (both receive Binding Promise quest + Ledger Burden) ──
-  await gm.locator('#gm-ledger [data-ldg-next-page]').tap();
-  await expect(gm.locator('#gm-ledger [data-ldg-page="mara"]')).toBeVisible();
+  // ── Page 3 (Mara, auto-opened in reading): Holds -> Double-Sign -> stays resolved for GM Sera tap ──
   await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
   await expect(p1.locator('[data-ldg-invoice="mara"]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="mara"]')).toBeVisible({ timeout: 15_000 });
-  await p1.locator('[data-ldg-stance="sign"]').tap();
-  await p2.locator('[data-ldg-stance="sign"]').tap();
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
+  await holdButton(p2, p2.locator('[data-ldg-stance="sign"]'));
   await expect(gm.locator('#gm-ledger [data-ldg-gm-resolved]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-mara-cue]')).toHaveText(gmMaraSettledCue());
   // Mara's sealed Binding Promise quest arrives on both signers' phones; acknowledge it before Page 4.
   await answerWindow(p1, 'Binding Promise');
   await answerWindow(p2, 'Binding Promise');
+  await expect(p1.locator('[data-ldg-wait-offer]')).toHaveText(LEDGER_WORDS.waitGmOffer, { timeout: 15_000 });
 
-  // ── Page 4 (Sera): opens directly in verdict -> both Sign -> Dark room private verdicts ──
+  // ── Page 4 (Sera): GM taps Open next page to start Sera's 45 s timer -> both Sign -> Dark room ──
   await gm.locator('#gm-ledger [data-ldg-next-page]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-page="sera"]')).toBeVisible();
   await expect(p1.locator('[data-ldg-invoice="sera"]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="sera"]')).toBeVisible({ timeout: 15_000 });
   await dismissAll(p1);
   await dismissAll(p2);
-  await p1.locator('[data-ldg-stance="sign"]').tap();
-  await p2.locator('[data-ldg-stance="sign"]').tap();
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
+  await expect(p1.locator('[data-ldg-sera-wait]')).toContainText(LEDGER_WORDS.seraWaitSealed);
+  await holdButton(p2, p2.locator('[data-ldg-stance="sign"]'));
 
   // ── Beat 5: Dark room private struck-lien verdict + GOOD final speech + GM ending cues & Sera stone page ──
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="dark"]')).toBeVisible({ timeout: 15_000 });
@@ -201,7 +234,7 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   expect(OFFER_WORDS.title.length).toBeGreaterThan(0);
 });
 
-test('2-player Ledger handles Fails page, Refuse, stall line on both phones, and Sera Close the book', async ({ device }) => {
+test('2-player Ledger handles Fails page, Refuse, stall line on open phone only, and Sera Close the book', async ({ device }) => {
   test.setTimeout(120_000);
 
   const gmDev = await device('gm-fail', { blockServiceWorker: true });
@@ -226,7 +259,7 @@ test('2-player Ledger handles Fails page, Refuse, stall line on both phones, and
   await expect(p1.locator('[data-ldg-player-reading]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-player-reading]')).toBeVisible({ timeout: 15_000 });
 
-  // Page 1 (Greer): Fails -> neither phone gets an invoice or Sign/Refuse buttons.
+  // Page 1 (Greer): Fails -> neither phone gets an invoice or Sign/Refuse buttons; GM keeps Open next page.
   await gm.locator('#gm-ledger [data-ldg-rule="fails"]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-resolved]')).toBeVisible();
   await expect(p1.locator('[data-ldg-player-resolved]')).toBeVisible({ timeout: 15_000 });
@@ -235,43 +268,105 @@ test('2-player Ledger handles Fails page, Refuse, stall line on both phones, and
   await expect(p2.locator('[data-ldg-invoice], [data-ldg-stance]')).toHaveCount(0);
   await expect(p1.locator('[data-ldg-player-resolved]')).toContainText(LEDGER_PAGE_META.greer.coldFailLine);
 
-  // Page 2 (Park): Holds -> Aria taps Refuse (locked), GM sends stall line -> stall line renders on BOTH phones.
+  // Page 2 (Park): Holds -> Aria holds Refuse (moves to Mara preview); GM sends stall line -> only Bram sees it!
   await gm.locator('#gm-ledger [data-ldg-next-page]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-page="park"]')).toBeVisible();
   await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
   await expect(p1.locator('[data-ldg-invoice="park"]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="park"]')).toBeVisible({ timeout: 15_000 });
 
-  await p1.locator('[data-ldg-stance="refuse"]').tap();
-  await expect(p1.locator('[data-ldg-locked]')).toBeVisible();
+  await holdButton(p1, p1.locator('[data-ldg-stance="refuse"]'));
+  await expect(p1.locator('[data-ldg-preview="mara"]')).toBeVisible();
 
   await gm.locator('#gm-ledger [data-ldg-stall]').tap();
-  await expect(p1.locator('[data-ldg-locked] [data-ldg-stall-line]')).toHaveText(LEDGER_WORDS.stallVetHe, { timeout: 15_000 });
-  await expect(p2.locator('[data-ldg-invoice="park"] [data-ldg-stall-line]')).toHaveText(LEDGER_WORDS.stallVetHe, { timeout: 15_000 });
+  await expect(p2.locator('[data-ldg-invoice="park"] [data-ldg-stall-line]')).toBeVisible({ timeout: 15_000 });
+  await expect(p2.locator('[data-ldg-invoice="park"] [data-ldg-stall-line]')).toHaveText(LEDGER_WORDS.stallVetHe);
+  await expect(p1.locator('[data-ldg-stall-line]')).toHaveCount(0);
 
-  // Bram also taps Refuse -> Park resolves as refused with SAID NO stone marks.
-  await p2.locator('[data-ldg-stance="refuse"]').tap();
-  await expect(gm.locator('#gm-ledger [data-ldg-gm-resolved]')).toBeVisible({ timeout: 15_000 });
+  // Bram also holds Refuse -> Park settles as refused with SAID NO marks AND auto-opens Mara in reading!
+  await holdButton(p2, p2.locator('[data-ldg-stance="refuse"]'));
+  await expect(gm.locator('#gm-ledger [data-ldg-page="mara"]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-reading]')).toBeVisible({ timeout: 15_000 });
   await expect(p1.locator('[data-ldg-stone]')).toContainText('SAID NO', { timeout: 15_000 });
   await dismissAll(p1);
   await dismissAll(p2);
 
-  // Page 3 (Mara): Fails -> advance to Page 4 (Sera).
-  await gm.locator('#gm-ledger [data-ldg-next-page]').tap();
-  await expect(gm.locator('#gm-ledger [data-ldg-page="mara"]')).toBeVisible();
+  // Page 3 (Mara, already open in reading): Fails -> GM taps Open next page -> Page 4 (Sera).
   await gm.locator('#gm-ledger [data-ldg-rule="fails"]').tap();
   await gm.locator('#gm-ledger [data-ldg-next-page]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-page="sera"]')).toBeVisible();
 
-  // Page 4 (Sera): button says "Close the book" on both phones; closing moves to dark with WALKED AWAY marks.
+  // Page 4 (Sera): button says "Close the book" on both phones; holding it moves to dark with WALKED AWAY marks.
   await expect(p1.locator('[data-ldg-invoice="sera"] [data-ldg-stance="refuse"]')).toHaveText(LEDGER_WORDS.closeBookButton, { timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="sera"] [data-ldg-stance="refuse"]')).toHaveText(LEDGER_WORDS.closeBookButton, { timeout: 15_000 });
-  await p1.locator('[data-ldg-stance="refuse"]').tap();
-  await p2.locator('[data-ldg-stance="refuse"]').tap();
+  await holdButton(p1, p1.locator('[data-ldg-stance="refuse"]'));
+  await holdButton(p2, p2.locator('[data-ldg-stance="refuse"]'));
 
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="dark"]')).toBeVisible({ timeout: 15_000 });
   await expect(gm.locator('#gm-ledger [data-ldg-gm-sera-stone]')).toContainText('WALKED AWAY');
   await expect(gm.locator('#gm-ledger [data-ldg-gm-ending]')).toContainText('Sera light: none');
   await expect(p1.locator('[data-ldg-revive-locked]')).toHaveText(LEDGER_WORDS.reviveLockedBanner, { timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-player-verdict]')).toContainText('I lied, you would have lost nothing.', { timeout: 15_000 });
   await expect(p1.locator('[data-ldg-player-verdict]')).toContainText('You killed your friend and teammate for nothing.', { timeout: 15_000 });
+});
+
+test('threat-page timer and 1 s hold: short press does nothing, 1 s hold previews next page, and fake-clock 45 s timeout records Refuse and advances', async ({ device }) => {
+  test.setTimeout(120_000);
+
+  const gmDev = await device('gm-timer', { blockServiceWorker: true });
+  const p1Dev = await device('aria-timer', { blockServiceWorker: true });
+  const p2Dev = await device('bram-timer', { blockServiceWorker: true });
+  const gm = gmDev.page, p1 = p1Dev.page, p2 = p2Dev.page;
+
+  await onboardGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(p1, 'Aria', code);
+  await onboardPlayer(p2, 'Bram', code);
+
+  await go(gm, 'gm');
+  await expect(gm.locator('#gm-board')).toContainText('Aria', { timeout: 20_000 });
+  await expect(gm.locator('#gm-board')).toContainText('Bram', { timeout: 20_000 });
+
+  await openGmLedgerSection(gm);
+  await gm.locator('#gm-ledger [data-ldg-start]').tap();
+  await gm.locator('#gm-ledger [data-ldg-seal]').tap();
+  await go(p1, 'status');
+  await go(p2, 'status');
+  await expect(p1.locator('[data-ldg-player-reading]')).toBeVisible({ timeout: 15_000 });
+  await expect(p2.locator('[data-ldg-player-reading]')).toBeVisible({ timeout: 15_000 });
+
+  // Install fake clock on the GM phone before starting Greer's 45-second verdict window.
+  await gm.clock.install();
+  await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-verdict]')).toBeVisible();
+  await expect(p1.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
+  await expect(p2.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
+
+  // 1. Plain tap and 400 ms short press leave the invoice open and GM still shows "Deciding privately".
+  await p1.locator('[data-ldg-stance="sign"]').tap();
+  await expect(p1.locator('[data-ldg-invoice="greer"]')).toBeVisible();
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'), 400);
+  await expect(p1.locator('[data-ldg-invoice="greer"]')).toBeVisible();
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-seat]', { hasText: 'Aria' })).toContainText('Deciding privately');
+
+  // 2. Full 1 s hold moves Aria straight to Park's death-only preview; Bram sees no change.
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
+  await expect(p1.locator('[data-ldg-preview="park"]')).toBeVisible();
+  await expect(p1.locator('[data-ldg-pending]')).toHaveText(pendingResultsLine('greer'));
+  await expect(p2.locator('[data-ldg-invoice="greer"]')).toBeVisible();
+  await expect(p2.locator('[data-panel="ledger"]')).not.toContainText(pendingResultsLine('greer'));
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-seat]', { hasText: 'Aria' })).toContainText('Sealed (sign)', { timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-seat]', { hasText: 'Bram' })).toContainText('Deciding privately');
+
+  // 3. Fast-forward GM clock past CHOICE + GRACE; after a poll starting past the deadline applies,
+  //    Bram times out as Refuse, Greer settles (saved by Aria), and Park auto-opens in reading.
+  await gm.clock.fastForward(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS + 1_000);
+  await expect(gm.locator('#gm-ledger [data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-settled="greer"]')).toContainText('Bram: SAID NO');
+
+  // Bram sees the timeout receipt above Park's reading; Aria does not see Bram's timeout receipt.
+  await expect(p2.locator('[data-ldg-player-reading][data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
+  await expect(p2.locator('[data-ldg-timeout-receipt]')).toHaveText(timeoutReceiptLine('greer'));
+  await expect(p1.locator('[data-ldg-player-reading][data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-timeout-receipt]')).toHaveCount(0);
 });

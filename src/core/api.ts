@@ -704,6 +704,8 @@ export type SyncApi = {
   remoteSheets(): RemoteSheet[];
   /** Current time adjusted to the room server's clock (`Date.now() + srvSkew`), for comparing server-stamped presence. */
   serverNow(): number;
+  /** Local epoch ms when the last applied room events poll began in the live stretch, or null before any poll has applied. */
+  lastPollStartedAt(): number | null;
   /** The other players' hunters as faces (protocol.ts `HunterFace`), on a player's phone in a room; none on any other phone. */
   faces(): RoomFace[];
   myKey(hid: HunterId): SheetKey;

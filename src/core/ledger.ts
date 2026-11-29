@@ -47,16 +47,19 @@ import {
   DEFAULT_CANNERY_FLAGS,
   LEDGER_FORM_MAX,
   LEDGER_HUNTERS_MAX,
-  LEDGER_LINE_MAX,
   LEDGER_PAGES,
   LEDGER_VETERAN_PAGES,
+  ledgerChoiceDueMs,
+  ledgerChoiceLeftMs,
   newLedgerPage,
 } from './ledger-types.ts';
 import type {
   LedgerCanneryFlags,
   LedgerDoc,
   LedgerDocLien,
+  LedgerDocNext,
   LedgerDocSeat,
+  LedgerDocSettled,
   LedgerDocVerdict,
   LedgerForm14B,
   LedgerLien,
@@ -70,6 +73,7 @@ import type {
   LedgerRun,
   LedgerSeat,
   LedgerStance,
+  LedgerStanceVia,
   LedgerStoneMark,
   LedgerStoneRow,
   LedgerTitleName,
@@ -343,14 +347,6 @@ function deathVariantFor(pageId: LedgerPageId, flags: LedgerCanneryFlags): 'defa
   if (pageId === 'park') return flags.parkChalkMarked ? 'flag' : 'default';
   if (pageId === 'mara') return flags.maraTeaShared ? 'flag' : 'default';
   return flags.seraBondNamed ? 'flag' : 'default';
-}
-
-function startingLineStepFor(pages: readonly [LedgerPage, LedgerPage, LedgerPage, LedgerPage], pageIndex: number): number {
-  if (pageIndex === 0) return 0;
-  if (pageIndex === 3) return 0;
-  // Each prior unreturned veteran death starts the creeping line 1 step closer (max 4 so reading still has time).
-  const priorDead = pages.slice(0, pageIndex).filter(p => p.outcome === 'refused' || p.outcome === 'not-offered').length;
-  return Math.min(LEDGER_LINE_MAX - 2, pageIndex + priorDead);
 }
 
 function isLocalHunterId(save: Save, key: string): HunterId | null {
@@ -669,8 +665,7 @@ export function sealHall(
     state: 'reading',
     outcome: 'open',
     deathVariant: deathVariantFor('greer', run.canneryFlags),
-    lineStep: 0,
-    lineHeld: false,
+    verdictAt: null,
     coldLine: null,
   };
   const nextRun: LedgerRun = {
@@ -724,6 +719,7 @@ export function ledgerRuleReading(
       ...page,
       state: 'verdict',
       readMethod: method,
+      verdictAt: opts.at,
       stalled: false,
       coldLine: null,
     };
@@ -741,6 +737,7 @@ export function ledgerRuleReading(
     state: 'resolved',
     outcome: 'not-offered',
     readMethod: method,
+    verdictAt: null,
     coldLine: meta.coldFailLine,
     sealedAt: opts.at,
   };
@@ -799,31 +796,6 @@ export function ledgerDefiance(
   };
 }
 
-/**
- * Controls the creeping line during a veteran reading stage (`hold`, `resume`, or `nudge`).
- * Never harms a hunter; stops at `LEDGER_LINE_MAX`.
- */
-export function ledgerLineControl(
-  save: Save,
-  act: 'hold' | 'resume' | 'nudge',
-): Save | Refused<'no-ledger' | 'not-reading'> {
-  const run = save.ledger;
-  if (!run || run.phase !== 'hall') return refuse('no-ledger');
-  const idx = run.currentPage;
-  const page = run.pages[idx]!;
-  if (page.state !== 'reading') return refuse('not-reading');
-  let lineStep = page.lineStep;
-  let lineHeld = page.lineHeld;
-  if (act === 'hold') lineHeld = true;
-  else if (act === 'resume') lineHeld = false;
-  else if (act === 'nudge') lineStep = Math.min(LEDGER_LINE_MAX, lineStep + 1);
-  if (lineStep === page.lineStep && lineHeld === page.lineHeld) return save;
-  return {
-    ...save,
-    ledger: { ...run, pages: replacePage(run.pages, idx, { ...page, lineStep, lineHeld }) },
-  };
-}
-
 /** Triggers the shared stall line on both phones while a page is in isolation (`verdict`). */
 export function ledgerStall(save: Save): Save | Refused<'no-ledger' | 'not-verdict'> {
   const run = save.ledger;
@@ -852,7 +824,7 @@ export function ledgerRecordStance(
   opts: LedgerStepCtx & {
     readonly hunterKey: string;
     readonly stance: LedgerStance;
-    readonly via?: 'book' | 'proxy' | 'walkaway';
+    readonly via?: LedgerStanceVia;
   },
 ): Save | Refused<'no-ledger' | 'not-verdict' | 'bad-seat' | 'already-sealed'> {
   const run = save.ledger;
@@ -963,6 +935,7 @@ export function ledgerRecordStance(
     ...page,
     state: 'resolved',
     outcome,
+    verdictAt: null,
     stances,
     stoneMarks,
     paid,
@@ -972,7 +945,10 @@ export function ledgerRecordStance(
   const nextPages = replacePage(run.pages, idx, resolvedPage);
 
   // If Page 4 (Sera) just resolved, compute private verdicts and enter `dark` (derived liens clear automatically).
+  // If Page 1 (Greer) or Page 2 (Park) settled after a Holds reading, open the next veteran page in `reading`
+  // in the same write. Mara (Page 3) stays resolved so the GM taps Open next page to start Sera's 45-second timer.
   let nextRun: LedgerRun;
+  let autoOpenedName: string | null = null;
   if (idx === 3) {
     const preVerdictRun: LedgerRun = {
       ...run,
@@ -982,6 +958,25 @@ export function ledgerRecordStance(
     };
     const verdicts = buildVerdicts(sSave, preVerdictRun, opts.remoteStats, opts.remoteHunters);
     nextRun = { ...preVerdictRun, verdicts };
+  } else if (idx === 0 || idx === 1) {
+    const nextIdx = idx + 1;
+    const nextId = LEDGER_PAGES[nextIdx]!;
+    const openedNext: LedgerPage = {
+      ...nextPages[nextIdx]!,
+      state: 'reading',
+      outcome: 'open',
+      deathVariant: deathVariantFor(nextId, run.canneryFlags),
+      verdictAt: null,
+      stalled: false,
+      coldLine: null,
+    };
+    autoOpenedName = LEDGER_PAGE_META[nextId].fullName;
+    nextRun = {
+      ...run,
+      currentPage: nextIdx,
+      pages: replacePage(nextPages, nextIdx, openedNext),
+      undo: null,
+    };
   } else {
     nextRun = {
       ...run,
@@ -990,9 +985,19 @@ export function ledgerRecordStance(
     };
   }
 
-  const logText = outcome === 'refused'
-    ? `${meta.fullName}'s page sealed as refused. ${refusalPayoutLine(page.id)}`
-    : `${meta.fullName}'s page sealed as ${outcome}.`;
+  const timedOutNames = run.seats.filter(s => stances[s.key]?.via === 'timeout').map(s => s.name);
+  const logParts = [
+    outcome === 'refused'
+      ? `${meta.fullName}'s page sealed as refused. ${refusalPayoutLine(page.id)}`
+      : `${meta.fullName}'s page sealed as ${outcome}.`,
+  ];
+  if (timedOutNames.length > 0) {
+    logParts.push(`${LEDGER_WORDS.gmTimedOutTag}: ${timedOutNames.join(', ')}.`);
+  }
+  if (autoOpenedName) {
+    logParts.push(`Opened ${autoOpenedName}'s page.`);
+  }
+  const logText = logParts.join(' ');
 
   return told(
     { ...sSave, ledger: nextRun },
@@ -1004,6 +1009,36 @@ export function ledgerRecordStance(
       text: logText,
     },
   );
+}
+
+/**
+ * Records `stance: 'refuse', via: 'timeout'` through `ledgerRecordStance` for every unsealed hunter
+ * once the GM clock passes the current `verdict` page's deadline (`verdictAt + LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS`).
+ * Refuses `'not-due'` before the deadline.
+ */
+export function ledgerTimeout(
+  save: Save,
+  opts: LedgerStepCtx,
+): Save | Refused<'no-ledger' | 'not-verdict' | 'not-due'> {
+  const run = save.ledger;
+  if (!run || run.phase !== 'hall') return refuse('no-ledger');
+  const page = run.pages[run.currentPage]!;
+  if (page.state !== 'verdict') return refuse('not-verdict');
+  const dueMs = ledgerChoiceDueMs(page);
+  const nowMs = Date.parse(opts.at);
+  if (dueMs === null || !Number.isFinite(nowMs) || nowMs < dueMs) return refuse('not-due');
+  const unsealed = run.seats.filter(s => !page.stances[s.key]);
+  if (!unsealed.length) return save;
+  let cur = save;
+  let stepOffset = 0;
+  for (const s of unsealed) {
+    const stamp = opts.stamp ? nextEventStamp(opts.stamp, stepOffset * 8) : null;
+    stepOffset++;
+    const next = ledgerRecordStance(cur, { ...opts, stamp, hunterKey: s.key, stance: 'refuse', via: 'timeout' });
+    if (isRefused(next)) return cur;
+    cur = next;
+  }
+  return cur;
 }
 
 /**
@@ -1054,8 +1089,7 @@ export function ledgerNextPage(
     state: isSera ? 'verdict' : 'reading',
     outcome: 'open',
     deathVariant: deathVariantFor(nextId, run.canneryFlags),
-    lineStep: startingLineStepFor(run.pages, nextIdx),
-    lineHeld: false,
+    verdictAt: isSera ? opts.at : null,
     stalled: false,
     coldLine: null,
   };
@@ -1261,6 +1295,13 @@ export function ledgerEnd(
   );
 }
 
+function stoneRowsOf(run: LedgerRun, page: LedgerPage): LedgerStoneRow[] {
+  if (page.state !== 'resolved') return [];
+  return run.seats
+    .filter(s => Boolean(page.stoneMarks[s.key]))
+    .map(s => ({ name: s.name, mark: page.stoneMarks[s.key]! }));
+}
+
 /**
  * Builds the allow-listed `DOCS.ledger` room document from `save.ledger`.
  * Contains zero GM-only lore, zero path names, zero refusal tallies, zero cannery flags,
@@ -1275,6 +1316,48 @@ export function ledgerDocOf(
     return { active: false, at };
   }
   const page = run.pages[run.currentPage]!;
+  const nowMs = Date.parse(at);
+  const choiceLeftMs = run.phase === 'hall' ? ledgerChoiceLeftMs(page, nowMs) : null;
+
+  // After a Holds page settles on Greer or Park, `currentPage` has already advanced into the next veteran's
+  // `reading` stage, so `settled` and the own-seat timeout flag read one page back.
+  let settledSource: LedgerPage | null = null;
+  if (run.phase === 'hall') {
+    if (page.state === 'resolved') {
+      settledSource = page;
+    } else if (page.state === 'reading' && run.currentPage > 0) {
+      const prev = run.pages[run.currentPage - 1]!;
+      if (prev.state === 'resolved' && prev.outcome !== 'not-offered') {
+        settledSource = prev;
+      }
+    }
+  }
+
+  const settled: LedgerDocSettled | null = settledSource
+    ? {
+        pageId: settledSource.id,
+        outcome: settledSource.outcome,
+        coldLine: settledSource.coldLine,
+        stoneRows: stoneRowsOf(run, settledSource),
+      }
+    : null;
+
+  let next: LedgerDocNext | null = null;
+  if (run.phase === 'hall') {
+    if (page.state === 'verdict' && run.currentPage < 3) {
+      const nextId = LEDGER_PAGES[run.currentPage + 1]!;
+      next = { pageId: nextId, deathVariant: deathVariantFor(nextId, run.canneryFlags) };
+    } else if (page.id === 'mara' && page.state === 'resolved' && page.outcome !== 'not-offered') {
+      next = { pageId: 'sera', deathVariant: deathVariantFor('sera', run.canneryFlags) };
+    }
+  }
+
+  const timeoutSource: LedgerPage | null = run.phase === 'dark'
+    ? run.pages[3]
+    : run.phase === 'hall'
+      ? (page.state === 'verdict' ? page : settledSource)
+      : null;
+
   const seats: LedgerDocSeat[] = [];
   const solo = run.seats.length <= 1;
   for (const s of run.seats) {
@@ -1290,14 +1373,11 @@ export function ledgerDocOf(
       promise: s.form.promise,
       keepsake: s.form.keepsake,
       locked: page.state === 'verdict' && Boolean(page.stances[s.key]),
+      timedOutPage: timeoutSource && timeoutSource.stances[s.key]?.via === 'timeout' ? timeoutSource.id : null,
     });
   }
 
-  const stoneRows: LedgerStoneRow[] = page.state === 'resolved'
-    ? run.seats
-        .filter(s => Boolean(page.stoneMarks[s.key]))
-        .map(s => ({ name: s.name, mark: page.stoneMarks[s.key]! }))
-    : [];
+  const stoneRows = stoneRowsOf(run, page);
 
   const liens: LedgerDocLien[] = [];
   for (const l of liensOf(run)) {
@@ -1352,8 +1432,9 @@ export function ledgerDocOf(
     pageState: page.state,
     pageOutcome: page.outcome,
     deathVariant: page.deathVariant,
-    lineStep: page.lineStep,
-    lineHeld: page.lineHeld,
+    choiceLeftMs,
+    next,
+    settled,
     stalled: page.stalled,
     coldLine: page.coldLine,
     stoneRows,
