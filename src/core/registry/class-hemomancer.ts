@@ -527,8 +527,8 @@ export const HEMOMANCER_TREE: ClassTree = {
       bonus({ vit: 8, hpMax: 20, shieldDrain: 4 }),
     ], { forkGroup: 'hemo-a7' }),
 
-    node('hemo-b7-l', 7, 'Blood Frenzy', 'Gain 14 ability haste, 8 Power, and 3 speed.', ['hemo-b6x', 'hemo-b6y'], [
-      bonus({ haste: 14, pow: 8, speed: 3 }),
+    node('hemo-b7-l', 7, 'Blood Frenzy', 'Gain 14 ability haste, 8 Power, and 6 speed.', ['hemo-b6x', 'hemo-b6y'], [
+      bonus({ haste: 14, pow: 8, speed: 6 }),
     ], { forkGroup: 'hemo-b7' }),
     node('hemo-b7-r', 7, 'Unstoppable Flow', 'Gain 10 speed, 14 tenacity, and 8 Will.', ['hemo-b6x', 'hemo-b6y'], [
       bonus({ speed: 10, tenacity: 14, will: 8 }),

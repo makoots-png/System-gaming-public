@@ -228,6 +228,25 @@ test('a player 4 tiles from a rat walks 3 closer and keeps the turn, then strike
   });
 });
 
+test('on a short 390 by 640 phone screen the YOUR TURN subline stays visible before and after the free move', async ({ device }) => {
+  const { gm, player } = await room(label => device(label, label === 'player' ? { viewport: { width: 390, height: 640 } } : {}));
+  const { kai } = await fight(gm, player, [{ x: 2, y: 6 }]);
+  const subline = combat(player).locator('.tb-mine small');
+  await expect(subline).toBeVisible();
+  await expect(subline).toHaveText('You can move and act.');
+  const beforeBox = (await subline.boundingBox())!;
+  expect(beforeBox.height, 'the YOUR TURN subline has non-zero rendered height').toBeGreaterThan(0);
+  await player.evaluate(() => scrollTo(0, 0));
+  const hot = (await map(player).locator('[data-hot]').boundingBox())!, nav = (await player.locator('.nav-bottom').boundingBox())!;
+  expect(hot.y + hot.height, 'the hotbar stays above the bottom bar on a 640 px tall screen').toBeLessThanOrEqual(nav.y);
+
+  await tapTile(player, 2, 4);
+  await map(player).locator('[data-confirm] [data-go]', { hasText: 'Move' }).tap();
+  for (const p of [gm, player]) await expect.poll(() => placeOf(p, kai)).toEqual([2, 4]);
+  await expect(subline).toBeVisible();
+  await expect(subline).toHaveText('You moved. You can still act.');
+});
+
 test('a tile outside the player\'s movement area cannot be chosen', async ({ device }) => {
   const { gm, player } = await room(device);
   // a dash runs the whole move (6 tiles at base speed) in a straight line; 8 tiles down is past it

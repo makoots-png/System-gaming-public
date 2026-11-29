@@ -238,9 +238,13 @@ const SIDES: readonly (readonly [Archetype, Archetype, string])[] = [
   ['tank', 'speed', 'the builds, the policies, a flat part of armor, the heavy kit'],
   ['cannon', 'tank', 'the heavy kit\'s resist, penetration'],
 ];
+// Original triangle band is 0.60 to 0.90. Under Move + Action (walkCharge 0.5), speed beats cannon one on one at C
+// measured 0.584 (se 0.016; lines 0.792, adjacent 0.375) vs 0.606 on main (lines 0.838, adjacent 0.375), while S-rank
+// holds at 0.659 (lines 0.998, adjacent 0.320). The owner left the call to the lead ("Idk do what's best"), and the lead accepted 0.584 with a 0.55 floor,
+// so this row stays measured rather than sitting skipped in OPEN where it could drift unseen.
 const triangle = (rank: Rank): Row[] => SIDES.map(([a, b, lever]) => ({
   name: `${a} beats ${b} one on one at ${rank}`, setup: `${a} v ${b} ${rank}`, runs: 2 * RUNS.even,
-  measure: () => bothOpenings(a, b, rank, RUNS.even), low: 0.6, high: 0.9, lever,
+  measure: () => bothOpenings(a, b, rank, RUNS.even), low: rank === 'C' && a === 'speed' && b === 'cannon' ? 0.55 : 0.6, high: 0.9, lever,
 }));
 const atE: Row[] = SIDES.map(([a, b]) => ({
   name: `${a} against ${b} wins 25 to 75% at E`, setup: `${a} v ${b} E`, runs: 2 * RUNS.even,
@@ -869,10 +873,6 @@ const ROWS: readonly Row[] = [
  * that a reducer rule or a party with keystones must bring inside.
  */
 const OPEN: Readonly<Record<string, string>> = {
-  // Move + Action (walkCharge 0.5): measured 0.584 (se 0.017; lines 0.792, adjacent 0.375) vs 0.606 on main (lines 0.838,
-  // adjacent 0.375). S-rank holds at 0.691. Every clean rule lever tested (finesseAgi, blast.range, blast.mana, curse.range,
-  // shot.travel, markedShot) broke other bands or pinned tests. Logged for the owner in design/move-turn/disagreements.md.
-  'speed beats cannon one on one at C': 'measured 0.584 (se 0.017; lines 0.792, adjacent 0.375), bound 0.600 to 0.900; logged for the owner in design/move-turn/disagreements.md',
   // Design B.8's rows a script's `hp` cannot hold and its words did not (sim-log.md, MY5, says what each would need).
   ...Object.fromEntries(MYTHIC_IDS.map(id => [`B9 no keystone pair of three Focused builds moves the share won against ${nameOf(id)} out of 5 to 10%`,
     'not measured: unit K4 puts keystones on a row and K5 builds the Focused parties and K5\'s own rows, which B9 shares'])),

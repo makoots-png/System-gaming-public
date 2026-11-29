@@ -34,27 +34,31 @@ import {
 const DIAG_RUNS = 100;
 const SOLO_BUDGET = workBudget(250);
 
-/** Exact recorded solo win baselines for Hemomancer across 0/120, 84/120, and 120/120 Crimson Vessels after Move + Action rebalance. */
+/** Exact recorded solo win baselines for Hemomancer across 0/120, 84/120, and 120/120 Crimson Vessels after Blood Frenzy +6 restore. */
 const HEMO_BEFORE_BASELINE: Readonly<Record<MythicScriptId, number>> = {
   plain: 186,
-  'angel-of-the-last-trumpet': 158,
-  'zaratan-the-island-that-wakes': 193,
-  'the-fourth-rider': 183,
+  'angel-of-the-last-trumpet': 163,
+  'zaratan-the-island-that-wakes': 197,
+  'the-fourth-rider': 182,
 };
 
 const HEMO_VESSELS_84_BASELINE: Readonly<Record<MythicScriptId, number>> = {
   plain: 186,
-  'angel-of-the-last-trumpet': 158,
-  'zaratan-the-island-that-wakes': 196,
-  'the-fourth-rider': 184,
+  'angel-of-the-last-trumpet': 164,
+  'zaratan-the-island-that-wakes': 198,
+  'the-fourth-rider': 182,
 };
 
 const HEMO_VESSELS_120_BASELINE: Readonly<Record<MythicScriptId, number>> = {
   plain: 186,
-  'angel-of-the-last-trumpet': 158,
-  'zaratan-the-island-that-wakes': 196,
-  'the-fourth-rider': 184,
+  'angel-of-the-last-trumpet': 164,
+  'zaratan-the-island-that-wakes': 198,
+  'the-fourth-rider': 182,
 };
+
+/** Narrow ceiling exception for the three Hemomancer vs Zaratan rows only (still exact baseline ratchet, 75% floor, 0 caps). */
+const HEMO_ZARATAN_BOSS: MythicScriptId = 'zaratan-the-island-that-wakes';
+const HEMO_ZARATAN_CEILING_REASON = 'the owner (20:29 Stanley): "Restore +6, it's ok to not rebalance it." The lead let Hemomancer v Zaratan sit at 98.5 to 99.0% rather than retune Zaratan';
 
 describe('soloRow helper contract and fail-capable negative self-tests', () => {
   const mkRes = (boss: MythicScriptId, wins: number, capped = 0, runs = SOLO_RUNS): SoloMythicResult => {
@@ -141,7 +145,7 @@ describe('soloRow helper contract and fail-capable negative self-tests', () => {
       quiet: true,
     })).toThrow(/drifted from recorded baseline 170\/200/);
 
-    // 5. ceiling 1.0 on scripted boss fails even with passing pressure
+    // 5. ceiling > 98% on scripted boss without ceilingReason (or blank ceilingReason) fails even with passing pressure
     expect(() => soloRow({
       className: 'Synthetic',
       boss: 'angel-of-the-last-trumpet',
@@ -150,7 +154,89 @@ describe('soloRow helper contract and fail-capable negative self-tests', () => {
       ceiling: 1.0,
       pressure: { label: 'hp-drop', minRate: 0.5, actual: 0.8 },
       quiet: true,
-    })).toThrow(/only allowed on plain/);
+    })).toThrow(/only allowed on plain unless ceilingReason is set/);
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'zaratan-the-island-that-wakes',
+      res: mkRes('zaratan-the-island-that-wakes', 197),
+      baseline: 197,
+      ceiling: 0.985,
+      quiet: true,
+    })).toThrow(/only allowed on plain unless ceilingReason is set/);
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'zaratan-the-island-that-wakes',
+      res: mkRes('zaratan-the-island-that-wakes', 197),
+      baseline: 197,
+      ceiling: 0.985,
+      ceilingReason: '   ',
+      quiet: true,
+    })).toThrow(/only allowed on plain unless ceilingReason is set/);
+    // ceilingReason alone does not raise the default 98% ceiling
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'zaratan-the-island-that-wakes',
+      res: mkRes('zaratan-the-island-that-wakes', 197),
+      baseline: 197,
+      ceilingReason: 'approved exception',
+      quiet: true,
+    })).toThrow(/above 98\.0% ceiling/);
+    // Scripted boss with explicit ceiling + non-empty ceilingReason passes and still enforces floor, caps, ceiling, and exact ratchet
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'zaratan-the-island-that-wakes',
+      res: mkRes('zaratan-the-island-that-wakes', 198),
+      baseline: 198,
+      ceiling: 0.99,
+      ceilingReason: 'approved exception',
+      quiet: true,
+    })).not.toThrow();
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'zaratan-the-island-that-wakes',
+      res: mkRes('zaratan-the-island-that-wakes', 199),
+      baseline: 199,
+      ceiling: 0.99,
+      ceilingReason: 'approved exception',
+      quiet: true,
+    })).toThrow(/above 99\.0% ceiling/);
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'zaratan-the-island-that-wakes',
+      res: mkRes('zaratan-the-island-that-wakes', 197),
+      baseline: 198,
+      ceiling: 0.99,
+      ceilingReason: 'approved exception',
+      quiet: true,
+    })).toThrow(/drifted from recorded baseline 198\/200/);
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'zaratan-the-island-that-wakes',
+      res: mkRes('zaratan-the-island-that-wakes', 198, 1),
+      baseline: 198,
+      ceiling: 0.99,
+      ceilingReason: 'approved exception',
+      quiet: true,
+    })).toThrow(/had 1 capped fights/);
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'zaratan-the-island-that-wakes',
+      res: mkRes('zaratan-the-island-that-wakes', 148),
+      baseline: 148,
+      ceiling: 0.99,
+      ceilingReason: 'approved exception',
+      quiet: true,
+    })).toThrow(/below 75% floor/);
+    // Plain boss still requires pressure floor even if ceilingReason is supplied
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'plain',
+      res: mkRes('plain', 200),
+      baseline: 200,
+      ceiling: 1.0,
+      ceilingReason: 'does not replace pressure on plain',
+      quiet: true,
+    })).toThrow(/requires a pressure floor/);
 
     // 6. ceiling 1.0 on plain without pressure fails
     expect(() => soloRow({
@@ -303,12 +389,14 @@ describe('Hemomancer solo vs Mythic bosses (200 runs each, before 0/120 baseline
   for (const mythicId of MYTHIC_IDS) {
     simTest(`Hemomancer solo (before / 0/120 vessels) vs ${mythicId}`, () => {
       const res = runSoloMythic(hero0, mythicId, SOLO_RUNS, SOLO_MYTHIC_RULES);
+      const isZaratan = mythicId === HEMO_ZARATAN_BOSS;
       soloRow({
         className: 'Hemomancer',
         label: '0/120 vessels',
         boss: mythicId,
         res,
         baseline: HEMO_BEFORE_BASELINE[mythicId],
+        ...(isZaratan ? { ceiling: 197 / SOLO_RUNS, ceilingReason: HEMO_ZARATAN_CEILING_REASON } : {}),
         tallies: [{ name: 'hookless-mythic', actual: 0, min: 0 }],
       });
     }, SOLO_BUDGET);
@@ -317,12 +405,14 @@ describe('Hemomancer solo vs Mythic bosses (200 runs each, before 0/120 baseline
   for (const mythicId of MYTHIC_IDS) {
     simTest(`Hemomancer solo (after / 84/120 vessels, 3 S-normals) vs ${mythicId}`, () => {
       const res = runSoloMythic(hero84, mythicId, SOLO_RUNS, SOLO_MYTHIC_RULES);
+      const isZaratan = mythicId === HEMO_ZARATAN_BOSS;
       soloRow({
         className: 'Hemomancer',
         label: '84/120 vessels',
         boss: mythicId,
         res,
         baseline: HEMO_VESSELS_84_BASELINE[mythicId],
+        ...(isZaratan ? { ceiling: 198 / SOLO_RUNS, ceilingReason: HEMO_ZARATAN_CEILING_REASON } : {}),
         tallies: [{ name: 'hookless-mythic', actual: 0, min: 0 }],
       });
     }, SOLO_BUDGET);
@@ -331,12 +421,14 @@ describe('Hemomancer solo vs Mythic bosses (200 runs each, before 0/120 baseline
   for (const mythicId of MYTHIC_IDS) {
     simTest(`Hemomancer solo (after / 120/120 vessels, 3 S-bosses) vs ${mythicId}`, () => {
       const res = runSoloMythic(hero120, mythicId, SOLO_RUNS, SOLO_MYTHIC_RULES);
+      const isZaratan = mythicId === HEMO_ZARATAN_BOSS;
       soloRow({
         className: 'Hemomancer',
         label: '120/120 vessels',
         boss: mythicId,
         res,
         baseline: HEMO_VESSELS_120_BASELINE[mythicId],
+        ...(isZaratan ? { ceiling: 198 / SOLO_RUNS, ceilingReason: HEMO_ZARATAN_CEILING_REASON } : {}),
         tallies: [{ name: 'hookless-mythic', actual: 0, min: 0 }],
       });
     }, SOLO_BUDGET);

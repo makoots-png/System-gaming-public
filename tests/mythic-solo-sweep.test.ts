@@ -26,6 +26,14 @@ const ROOT = import.meta.dir + '/..';
 /** Maximum allowed average win rate across the 10 Mythics for any single boss column. */
 const BOSS_COLUMN_AVG_MAX = 0.95;
 
+/** Narrow approved scripted-boss ceiling exceptions in the 10x4 baseline matrix (keyed by `${className}:${boss}`). */
+const SCRIPTED_CEILING_EXCEPTIONS: Readonly<Record<string, { readonly ceiling: number; readonly reason: string }>> = {
+  'Hemomancer:zaratan-the-island-that-wakes': {
+    ceiling: 197 / SOLO_RUNS,
+    reason: 'the owner (20:29 Stanley): "Restore +6, it's ok to not rebalance it." The lead let Hemomancer v Zaratan sit at 98.5 to 99.0% rather than retune Zaratan',
+  },
+};
+
 type BaselineMatrixRow = {
   readonly className: string;
   readonly baselines: Readonly<Record<MythicScriptId, number>>;
@@ -207,7 +215,17 @@ describe('Wave 5 B6: 10x4 declared soloRow baseline matrix and 95% boss-column c
         const rate = baselines[boss] / SOLO_RUNS;
         expect(rate, `${entry.spec.className} vs ${boss} below 75% floor`).toBeGreaterThanOrEqual(SOLO_FLOOR);
         if (boss !== PLAIN) {
-          expect(rate, `${entry.spec.className} vs ${boss} above 98% scripted ceiling`).toBeLessThanOrEqual(SOLO_CEILING);
+          const ex = SCRIPTED_CEILING_EXCEPTIONS[`${entry.spec.className}:${boss}`];
+          if (ex) {
+            expect(ex.reason.trim().length, `${entry.spec.className} vs ${boss} ceiling exception requires a reason`).toBeGreaterThan(0);
+            expect(src, `${entry.simFile} must declare ceilingReason for ${entry.spec.className} vs ${boss}`).toContain('ceilingReason');
+            expect(
+              rate,
+              `${entry.spec.className} vs ${boss} above approved ${(ex.ceiling * 100).toFixed(1)}% scripted ceiling exception`,
+            ).toBeLessThanOrEqual(ex.ceiling);
+          } else {
+            expect(rate, `${entry.spec.className} vs ${boss} above 98% scripted ceiling`).toBeLessThanOrEqual(SOLO_CEILING);
+          }
         }
       }
       matrix.push({ className: entry.spec.className, baselines });
@@ -305,7 +323,16 @@ describe('Wave 5 B6: fail-capable negative self-tests (zero fights)', () => {
       ceiling: 1.0,
       pressure: { label: 'hp-drop', minRate: SOLO_PRESSURE_MIN_FLOOR, actual: 0.6, exact: 0.6 },
       quiet: true,
-    })).toThrow(/only allowed on plain/);
+    })).toThrow(/only allowed on plain unless ceilingReason is set/);
+    expect(() => soloRow({
+      className: 'Synthetic',
+      boss: 'angel-of-the-last-trumpet',
+      res: mkRes('angel-of-the-last-trumpet', 198),
+      baseline: 198,
+      ceiling: 0.99,
+      ceilingReason: '   ',
+      quiet: true,
+    })).toThrow(/only allowed on plain unless ceilingReason is set/);
 
     // 6. tally below floor fails
     expect(() => soloRow({

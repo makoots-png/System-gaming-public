@@ -84,6 +84,12 @@ describe('Hemomancer signature, 38-node tree, and gold pricing', () => {
       bought.push(id);
     }
     expect(totalGold).toBe(10_140_000);
+
+    // Blood Frenzy holds its restored +6 speed (the owner approved restoring +6 without rebalancing Zaratan)
+    const frenzy = HEMOMANCER_TREE.nodes.find(n => n.id === nid('hemo-b7-l'))!;
+    expect(frenzy.name).toBe('Blood Frenzy');
+    expect(frenzy.desc).toBe('Gain 14 ability haste, 8 Power, and 6 speed.');
+    expect(frenzy.gifts).toEqual([{ kind: 'bonus', bonus: { haste: 14, pow: 8, speed: 6 } }]);
   });
 
   test('every Hemomancer status def round-trips cleanly through parseStatusDef and classStatusDef', () => {

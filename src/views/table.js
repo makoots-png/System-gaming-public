@@ -94,7 +94,7 @@ export function register(app) {
     .tb-death span{font-size:14px;color:var(--ice)}
     .tb-mine{font-family:var(--font-display);font-weight:700;font-size:calc(22px*var(--ts));line-height:1.15;letter-spacing:.18em;color:var(--ground);background:var(--cyan);padding:6px 12px;margin:0 0 8px;text-align:center}
     .tb-mine small{display:block;font-family:var(--font-body);font-weight:400;font-size:calc(13px*var(--ts));line-height:1.25;letter-spacing:.02em;margin-top:2px}
-    @media (max-height:700px){.tb-mine small{display:none}}
+    @media (max-height:700px){.tb-mine{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 8px;font-size:calc(16px*var(--ts));line-height:1.15;letter-spacing:.1em;padding:4px 8px;margin:0 0 4px}.tb-mine small{font-size:calc(12px*var(--ts));line-height:1.15;margin-top:0}}
     .tb-ks{margin:0;font-size:13px;color:var(--cyan-dim)}
     .tb-dodge{border:1px solid var(--gold);background:rgba(48,36,10,.55);padding:10px 12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
     .tb-dodge strong{font-family:var(--font-display);font-size:calc(18px*var(--ts));letter-spacing:.14em;color:var(--gold);flex:1 0 100%}

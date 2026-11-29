@@ -1,6 +1,7 @@
 // mythic-row.ts: shared assertion helper for solo Mythic boss simulation rows.
 // Pure row contract with zero class names: enforces the 75%..98% win-rate band, zero capped fights,
-// exact baseline win ratchet, per-boss tally floors, and the plain-only ceiling + pressure clause.
+// exact baseline win ratchet, per-boss tally floors, the plain-only ceiling + pressure clause, and
+// explicit reason-gated exceptions when a scripted boss row declares ceiling > 98%.
 import { expect } from 'bun:test';
 import { PLAIN } from '../../src/core/registry/mythics.ts';
 import type { MythicScriptId } from '../../src/core/registry/mythics.ts';
@@ -41,6 +42,8 @@ export type SoloRowOpts = {
   readonly res: SoloMythicResult;
   readonly baseline: number;
   readonly ceiling?: number;
+  /** Required non-empty reason when a scripted (non-plain) boss row explicitly declares `ceiling > SOLO_CEILING`. */
+  readonly ceilingReason?: string;
   readonly pressure?: PressureCheck;
   readonly tallies?: readonly TallyCheck[];
   readonly label?: string;
@@ -49,8 +52,9 @@ export type SoloRowOpts = {
 
 /**
  * Verifies one solo boss simulation row against the shared ceiling, floor, cap, ratchet, pressure,
- * and tally contract. Allows `ceiling > 0.98` (up to `1.0`) only on `plain` and only when a passing
- * `pressure` floor (`minRate >= SOLO_PRESSURE_MIN_FLOOR`, `actual >= minRate`) is supplied.
+ * and tally contract. Allows `ceiling > 0.98` (up to `1.0`) on `plain` only with a passing
+ * `pressure` floor (`minRate >= SOLO_PRESSURE_MIN_FLOOR`, `actual >= minRate`, exact pin), or on a
+ * scripted boss only when an explicit non-empty `ceilingReason` is supplied.
  */
 export function soloRow(opts: SoloRowOpts): void {
   const ceil = opts.ceiling ?? SOLO_CEILING;
@@ -62,8 +66,11 @@ export function soloRow(opts: SoloRowOpts): void {
     const pressNote = opts.pressure
       ? `, ${opts.pressure.label ?? 'pressure'} ${(opts.pressure.actual * 100).toFixed(1)}% (floor ${(opts.pressure.minRate * 100).toFixed(0)}%)`
       : '';
+    const ceilReason = ceil > SOLO_CEILING && opts.boss !== PLAIN && opts.ceilingReason?.trim()
+      ? `, ceiling ${(ceil * 100).toFixed(1)}% (${opts.ceilingReason.trim()})`
+      : '';
     console.log(
-      `[solo-mythic] ${tag}: ${pct}% (${opts.res.wins}/${opts.res.runs}, se ${se}%, mean ${opts.res.meanRounds.toFixed(1)} rounds, ${opts.res.capped} capped, baseline ${opts.baseline}/${opts.res.runs}${pressNote})`,
+      `[solo-mythic] ${tag}: ${pct}% (${opts.res.wins}/${opts.res.runs}, se ${se}%, mean ${opts.res.meanRounds.toFixed(1)} rounds, ${opts.res.capped} capped, baseline ${opts.baseline}/${opts.res.runs}${pressNote}${ceilReason})`,
     );
   }
 
@@ -72,21 +79,28 @@ export function soloRow(opts: SoloRowOpts): void {
   expect(ceil, `${tag}: ceiling ${ceil} exceeds max ${SOLO_PLAIN_MAX_CEILING}`).toBeLessThanOrEqual(SOLO_PLAIN_MAX_CEILING);
 
   if (ceil > SOLO_CEILING) {
-    expect(opts.boss, `${tag}: ceiling ${ceil} > ${SOLO_CEILING} is only allowed on ${PLAIN}`).toBe(PLAIN);
-    expect(opts.pressure, `${tag}: ceiling ${ceil} > ${SOLO_CEILING} on ${PLAIN} requires a pressure floor`).toBeDefined();
-    expect(
-      opts.pressure!.minRate,
-      `${tag}: pressure minRate ${opts.pressure!.minRate} below required floor ${SOLO_PRESSURE_MIN_FLOOR}`,
-    ).toBeGreaterThanOrEqual(SOLO_PRESSURE_MIN_FLOOR);
-    expect(opts.pressure!.minRate, `${tag}: pressure minRate must be <= 1`).toBeLessThanOrEqual(1);
-    expect(
-      opts.pressure!.exact,
-      `${tag}: ceiling ${ceil} > ${SOLO_CEILING} on ${PLAIN} requires pressure.exact`,
-    ).toBeDefined();
-    expect(
-      Number.isFinite(opts.pressure!.exact),
-      `${tag}: pressure.exact must be finite`,
-    ).toBe(true);
+    if (opts.boss === PLAIN) {
+      expect(opts.pressure, `${tag}: ceiling ${ceil} > ${SOLO_CEILING} on ${PLAIN} requires a pressure floor`).toBeDefined();
+      expect(
+        opts.pressure!.minRate,
+        `${tag}: pressure minRate ${opts.pressure!.minRate} below required floor ${SOLO_PRESSURE_MIN_FLOOR}`,
+      ).toBeGreaterThanOrEqual(SOLO_PRESSURE_MIN_FLOOR);
+      expect(opts.pressure!.minRate, `${tag}: pressure minRate must be <= 1`).toBeLessThanOrEqual(1);
+      expect(
+        opts.pressure!.exact,
+        `${tag}: ceiling ${ceil} > ${SOLO_CEILING} on ${PLAIN} requires pressure.exact`,
+      ).toBeDefined();
+      expect(
+        Number.isFinite(opts.pressure!.exact),
+        `${tag}: pressure.exact must be finite`,
+      ).toBe(true);
+    } else {
+      const reason = opts.ceilingReason?.trim() ?? '';
+      expect(
+        reason.length > 0,
+        `${tag}: ceiling ${ceil} > ${SOLO_CEILING} is only allowed on ${PLAIN} unless ceilingReason is set`,
+      ).toBe(true);
+    }
   }
 
   if (opts.pressure) {
