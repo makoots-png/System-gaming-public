@@ -34,6 +34,7 @@ import type { SoloRunPayload } from '../src/core/protocol.ts';
 import { noticed } from '../src/core/hunter/noticed.ts';
 import { den } from './models/gate-events.ts';
 import { heldWeight, weightSpent } from '../src/core/table-weight.ts';
+import { CLASS_LOCKER_CAP } from '../src/core/registry/class-trees.ts';
 
 const e = (n: number): EventId => `d-gm1-e${n}` as EventId;
 const ids = (from: number, to: number): EventId[] => Array.from({ length: to - from + 1 }, (_, i) => e(from + i));
@@ -792,5 +793,29 @@ describe('room-events hunter updates via atHunter (D1)', () => {
     p.receive(2, 'award', { to: ['d-player1:h1'], rewards: { gold: 15 }, bundle: { key: 'wolf-hunt', name: 'Wolf Hunt' } });
     expect(p.hunter.gold).toBe(15);
     expect(p.hunter.chronicle.inbox).toContainEqual({ kind: 'given', key: 'wolf-hunt', name: 'Wolf Hunt' });
+  });
+
+  test('landAward grants a Rare class to a level 1 player save and reports locker-full or fight-held refusals cleanly (PNV-14)', () => {
+    const p = phone({ level: 1 });
+    p.receive(1, 'award', { to: ['d-player1:h1'], rewards: { job: 'Pyromancer' } });
+    expect(p.hunter.level).toBe(1);
+    expect(p.hunter.job).toBe('Pyromancer');
+    expect(p.hunter.jobDone).toBe('Pyromancer');
+    expect(Object.keys(p.hunter.classes)).toEqual(['Pyromancer']);
+    expect(p.said).toEqual([{ title: 'REWARD RECEIVED', body: 'The System has delivered a reward.' }]);
+    expect(p.shown).toEqual([['Job: Pyromancer']]);
+
+    // When the player is held in a fight, landAward reports the fight refusal
+    const heldPhone = phone({ level: 1, fight: true });
+    heldPhone.receive(2, 'award', { to: ['d-player1:h1'], rewards: { job: 'Pyromancer' } });
+    expect(heldPhone.hunter.job).toBeNull();
+    expect(heldPhone.shown).toEqual([['Job not taken: Pyromancer (you are in a fight)']]);
+
+    // When the player's class locker is full, landAward reports locker-full
+    const fullClasses = Object.fromEntries(Array.from({ length: CLASS_LOCKER_CAP }, (_, i) => [`Filler${i}`, { unlockedAt: AT, nodes: [] }]));
+    const fullPhone = phone({ level: 1, sheet: { classes: fullClasses } });
+    fullPhone.receive(3, 'award', { to: ['d-player1:h1'], rewards: { job: 'Pyromancer' } });
+    expect(fullPhone.hunter.job).toBeNull();
+    expect(fullPhone.shown).toEqual([['Job not taken: Pyromancer (your class locker is full)']]);
   });
 });

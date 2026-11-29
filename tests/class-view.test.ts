@@ -13,6 +13,7 @@ import {
   CLASS_UI_WORDS,
   forkFlipPreview,
   forkRefusalWords,
+  jobRefusalWords,
   lockerView,
   nodeGiftLines,
   nodeRefusalWords,
@@ -80,6 +81,17 @@ describe('PR 3 unique class parsing and refusal copy', () => {
         expect(v).not.toMatch(/[—;]/);
         expect(v).not.toMatch(/\bjust\b/i);
         expect(v).not.toMatch(/!/);
+      }
+    }
+
+    expect(CLASS_UI_WORDS.lockerEmpty).toBe('No earned classes yet. Complete a Job Change or receive a class from the GM.');
+    expect(CLASS_UI_WORDS.starterHint).toBe('Pick a Common starter job or type a custom label. Swap earned classes from your locker. Other classes come from a Job Change or the GM.');
+    expect(jobRefusalWords('player')['not-earned']).toBe('You have not earned that class yet.');
+    expect(jobRefusalWords('gm')['not-earned']).toBe('Grant a Rare class with the Job field in Award on the GM screen.');
+    for (const role of ['player', 'gm'] as const) {
+      for (const s of Object.values(jobRefusalWords(role))) {
+        expect(s).not.toMatch(/[—;]/);
+        expect(s).not.toMatch(/\bjust\b/i);
       }
     }
   });

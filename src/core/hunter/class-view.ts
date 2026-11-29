@@ -86,7 +86,7 @@ export const CLASS_UI_WORDS = {
   noKitNote: 'This class has no fight powers yet.',
   removedSuffix: ' (removed)',
   lockerHeading: 'Class locker',
-  lockerEmpty: 'No earned classes yet. Complete a Job Change or receive a unique class from the GM.',
+  lockerEmpty: 'No earned classes yet. Complete a Job Change or receive a class from the GM.',
   statPairPrefix: 'Stat pair: ',
   inFightSuffix: ' (in fight)',
   nodesProgress: (bought: number, cap: number | null): string => (cap ? `${bought}/${cap} nodes` : nodeWord(bought)),
@@ -95,7 +95,7 @@ export const CLASS_UI_WORDS = {
   starterFieldLabel: 'Starter or custom job',
   starterApply: 'Set job',
   starterClear: 'Clear job',
-  starterHint: 'Pick a Common starter job or type a custom label. Earned classes are swapped from your locker, and unique classes come from the GM.',
+  starterHint: 'Pick a Common starter job or type a custom label. Swap earned classes from your locker. Other classes come from a Job Change or the GM.',
   swapAction: 'Swap',
   activeAction: 'Active',
   treeHeading: 'Skill tree',
@@ -237,6 +237,17 @@ export function nodeCostLabel(plan: ClassCostPlan): string {
 }
 
 type ClassRefusalDict = { readonly [K in keyof typeof CLASS_REFUSAL_WORDS]: string };
+
+/** Refusal toast dictionary for `setJob`, giving GMs an Award-form hint when they type an unearned Rare class name. */
+export function jobRefusalWords(role: Role): ClassRefusalDict {
+  if (role === 'gm') {
+    return {
+      ...CLASS_REFUSAL_WORDS,
+      'not-earned': 'Grant a Rare class with the Job field in Award on the GM screen.',
+    };
+  }
+  return CLASS_REFUSAL_WORDS;
+}
 
 /** Refusal toast dictionary for `swapClass`, substituting exact gold numbers. */
 export function swapRefusalWords(cost: number, gold: number): ClassRefusalDict {

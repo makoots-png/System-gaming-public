@@ -1,16 +1,21 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES, rulesOf } from '../src/core/rules.ts';
-import { freshSave } from '../src/core/save.ts';
+import { freshSave, parseSave } from '../src/core/save.ts';
 import { parseClassNodeId, parseSheetKey } from '../src/core/ids.ts';
 import type { ClassNodeId, SheetKey } from '../src/core/ids.ts';
 import { isRefused } from '../src/core/save-step.ts';
 import { addGold } from '../src/core/hunter/inventory.ts';
-import { finishQuest, grant, sheetEdit } from '../src/core/hunter/grant.ts';
+import { chainStep, finishQuest, grant, plainJobRefusalText, sheetEdit } from '../src/core/hunter/grant.ts';
 import { newRewards } from '../src/core/rewards.ts';
 import { issueQuest } from '../src/core/hunter/quests.ts';
 import { setRank } from '../src/core/hunter/record.ts';
 import { SHEET_MAX } from '../src/core/protocol.ts';
 import { CLASS_LOCKER_CAP } from '../src/core/registry/class-trees.ts';
+import { RARE_CHAIN_LEVEL, canonicalRareClass } from '../src/core/registry/jobs.ts';
+import { classPowers } from '../src/core/registry/class-powers.ts';
+import { activeClass } from '../src/core/hunter/class-locker.ts';
+import { keystoneBasis } from '../src/core/hunter/keystones.ts';
+import { holderOf } from '../src/core/hunter/class-holders.ts';
 import {
   CLASS_REFUSAL_WORDS,
   backedRemoteHunter,
@@ -19,6 +24,7 @@ import {
   earnClass,
   flipClassFork,
   forkFlipCost,
+  grantRareClass,
   nodeCost,
   parkClass,
   pushedClasses,
@@ -115,8 +121,10 @@ describe('setJob, earnClass, swapClass, buyClassNode, flipClassFork, pushedClass
     expect(setJob(h, '  shadow   monarch  ', free)).toEqual({ ok: false, why: 'unique-class' });
     expect(setJob(h, '  hemomancer  ', free)).toEqual({ ok: false, why: 'unique-class' });
     expect(setJob(h, 'CHRONOKEEPER', free)).toEqual({ ok: false, why: 'unique-class' });
-    // Unearned Rare built-in classes are refused so free text never grants their keystone stat pair
+    // Unearned Rare built-in classes are refused so free text never grants their keystone stat pair (including lowercase)
     expect(setJob(h, 'Berserker', free)).toEqual({ ok: false, why: 'not-earned' });
+    expect(setJob(h, 'berserker', free)).toEqual({ ok: false, why: 'not-earned' });
+    expect(setJob(h, '  PYROMANCER  ', free)).toEqual({ ok: false, why: 'not-earned' });
     expect(setJob(h, 'Pyromancer', free)).toEqual({ ok: false, why: 'not-earned' });
 
     const ok = setJob(h, 'Fighter', free);
@@ -380,5 +388,208 @@ describe('setJob, earnClass, swapClass, buyClassNode, flipClassFork, pushedClass
     // Unbacked Necromancer label (even with no classes entry) is always stripped
     const unbackedLabel = { ...h, job: 'Necromancer', jobDone: null, classes: {} };
     expect(backedRemoteHunter(unbackedLabel, k2, { registryId: 'reg-1', held: {} }).job).toBeNull();
+  });
+});
+
+describe('grantRareClass and Rare Award grants at level 1 (PNV-14)', () => {
+  test('canonicalRareClass matches all 12 Rare classes loosely and ignores Common and unique names', () => {
+    expect(canonicalRareClass('berserker')).toBe('Berserker');
+    expect(canonicalRareClass('  PYROMANCER  ')).toBe('Pyromancer');
+    expect(canonicalRareClass('Fighter')).toBeNull();
+    expect(canonicalRareClass('Hemomancer')).toBeNull();
+    expect(canonicalRareClass('Necromancer')).toBeNull();
+  });
+
+  test('grantRareClass earns, activates, and awakens a Rare class at level 1, keeps Common locker and nodes, and refuses dead/held/locker-full', () => {
+    const s = makeSave();
+    const h0 = s.hunters[0]!;
+    expect(h0.level).toBe(1);
+    expect(h0.rank).toBe('E');
+
+    // Start with an active earned Common class in the locker to verify it stays after the Rare grant (Fable extra #6)
+    const withCommon = earnClass(h0, 'Fighter', { at: AT, R: RULES });
+    if (isRefused(withCommon)) throw new Error(withCommon.why);
+
+    const granted = grantRareClass(withCommon, 'Berserker', { held: false, dead: false, at: AT, R: RULES });
+    if (isRefused(granted)) throw new Error(granted.why);
+    expect(granted.level).toBe(1);
+    expect(granted.rank).toBe('E');
+    expect(granted.job).toBe('Berserker');
+    expect(granted.jobDone).toBe('Berserker');
+    expect(Object.hasOwn(granted.classes, 'Berserker')).toBe(true);
+    expect(Object.hasOwn(granted.classes, 'Fighter')).toBe(true);
+    expect(activeClass(granted).kind).toBe('earned');
+    const powers = classPowers(granted, RULES);
+    expect(powers.actives.length + (powers.worn ? 1 : 0)).toBeGreaterThan(0);
+    expect(keystoneBasis({ stats: granted.stats, rank: granted.rank, job: granted.job, jobDone: granted.jobDone }).awakened).toBe(true);
+
+    // Add a bought node to Berserker; a second grant while already active and awakened returns h unchanged and keeps nodes
+    const withNode = {
+      ...granted,
+      classes: { ...granted.classes, Berserker: { ...granted.classes.Berserker!, nodes: [nid('zerk-root')] } },
+    };
+    const again = grantRareClass(withNode, 'Berserker', { held: false, dead: false, at: AT, R: RULES });
+    expect(again).toBe(withNode);
+    if (!isRefused(again)) expect(again.classes.Berserker!.nodes).toEqual([nid('zerk-root')]);
+
+    // Inactive locker entry becomes active and keeps its nodes
+    const swapped = { ...withNode, job: 'Fighter', jobDone: 'Fighter' };
+    const reactivated = grantRareClass(swapped, 'Berserker', { held: false, dead: false, at: AT, R: RULES });
+    if (isRefused(reactivated)) throw new Error(reactivated.why);
+    expect(reactivated.job).toBe('Berserker');
+    expect(reactivated.jobDone).toBe('Berserker');
+    expect(reactivated.classes.Berserker!.nodes).toEqual([nid('zerk-root')]);
+
+    // Earned lowercase Rare in setJob is refused earned-class when inactive, and no-op when active
+    expect(setJob(swapped, 'berserker', { held: false, dead: false })).toEqual({ ok: false, why: 'earned-class' });
+    expect(setJob(withNode, 'berserker', { held: false, dead: false })).toBe(withNode);
+
+    // Refuses dead, held, and locker-full
+    expect(grantRareClass(h0, 'Berserker', { held: true, dead: false, at: AT, R: RULES })).toEqual({ ok: false, why: 'held' });
+    expect(grantRareClass(h0, 'Berserker', { held: false, dead: true, at: AT, R: RULES })).toEqual({ ok: false, why: 'dead' });
+    const deadHunter = { ...h0, life: { at: 'dead' as const } };
+    expect(grantRareClass(deadHunter, 'Berserker', { held: false, dead: false, at: AT, R: RULES })).toEqual({ ok: false, why: 'dead' });
+    let full = h0;
+    for (let i = 0; i < CLASS_LOCKER_CAP; i++) {
+      const next = earnClass(full, `Filler${i}`, { at: AT, R: RULES });
+      if (isRefused(next)) throw new Error(next.why);
+      full = next;
+    }
+    expect(grantRareClass(full, 'Berserker', { held: false, dead: false, at: AT, R: RULES })).toEqual({ ok: false, why: 'locker-full' });
+  });
+
+  test('grant() routes Rare jobs at level 1 (including lowercase), handles held/dead/locker-full and mixed awards, leaves Common and unique paths intact', () => {
+    const base = makeSave();
+    const h = base.hunters[0]!;
+    const dayCtx = { at: AT, today: day('2026-11-25'), R: RULES, vitals: 'sheet' as const };
+
+    // Lowercase Rare award writes canonical locker key Berserker (Fable extra #1)
+    const lower = grant(base, h.id, { ...newRewards(), job: 'berserker' }, dayCtx);
+    if (isRefused(lower)) throw new Error(lower.why);
+    expect(lower.job).toBe('Berserker');
+    expect(lower.jobWhy).toBeNull();
+    expect(lower.jobRefused).toBeNull();
+    expect(lower.lines).toContain('Job: Berserker');
+    const hAfter = lower.save.hunters[0]!;
+    expect(hAfter.level).toBe(1);
+    expect(hAfter.job).toBe('Berserker');
+    expect(hAfter.jobDone).toBe('Berserker');
+    expect(Object.keys(hAfter.classes)).toEqual(['Berserker']);
+    expect(lower.save.classHolders).toEqual(base.classHolders);
+
+    // Second grant on already active awakened Rare reports job given and changes nothing
+    const repeat = grant(lower.save, h.id, { ...newRewards(), job: 'Berserker' }, dayCtx);
+    if (isRefused(repeat)) throw new Error(repeat.why);
+    expect(repeat.job).toBe('Berserker');
+    expect(repeat.jobWhy).toBeNull();
+    expect(repeat.lines).toContain('Job: Berserker');
+
+    // Held and dead refusals
+    const held = grant(base, h.id, { ...newRewards(), job: 'Berserker' }, { ...dayCtx, vitals: 'fight' });
+    if (isRefused(held)) throw new Error(held.why);
+    expect(held.job).toBeNull();
+    expect(held.jobWhy).toBe('held');
+    expect(held.lines).toContain('Job not taken: Berserker (you are in a fight)');
+
+    const deadSave = { ...base, hunters: [{ ...h, life: { at: 'dead' as const } }] };
+    const dead = grant(deadSave, h.id, { ...newRewards(), job: 'Berserker' }, dayCtx);
+    if (isRefused(dead)) throw new Error(dead.why);
+    expect(dead.job).toBeNull();
+    expect(dead.jobWhy).toBe('dead');
+    expect(dead.lines).toContain('Job not taken: Berserker (you are down)');
+
+    // Full locker refusal (Fable extra #2)
+    let fullHunter = h;
+    for (let i = 0; i < CLASS_LOCKER_CAP; i++) {
+      const next = earnClass(fullHunter, `Filler${i}`, { at: AT, R: RULES });
+      if (isRefused(next)) throw new Error(next.why);
+      fullHunter = next;
+    }
+    const fullSave = { ...base, hunters: [fullHunter] };
+    const fullRes = grant(fullSave, h.id, { ...newRewards(), job: 'Berserker' }, dayCtx);
+    if (isRefused(fullRes)) throw new Error(fullRes.why);
+    expect(fullRes.job).toBeNull();
+    expect(fullRes.jobWhy).toBe('locker-full');
+    expect(fullRes.lines).toContain('Job not taken: Berserker (your class locker is full)');
+
+    // Mixed award: gold + refused Rare job still lands gold and tells why the job was not taken (Fable extra #5)
+    const mixedHeld = grant(base, h.id, { ...newRewards(), gold: 50, job: 'Berserker' }, { ...dayCtx, vitals: 'fight' });
+    if (isRefused(mixedHeld)) throw new Error(mixedHeld.why);
+    expect(mixedHeld.save.hunters[0]!.gold).toBe(50);
+    expect(mixedHeld.job).toBeNull();
+    expect(mixedHeld.jobWhy).toBe('held');
+    expect(mixedHeld.lines).toContain('Job not taken: Berserker (you are in a fight)');
+    const mixedFull = grant(fullSave, h.id, { ...newRewards(), gold: 75, job: 'Berserker' }, dayCtx);
+    if (isRefused(mixedFull)) throw new Error(mixedFull.why);
+    expect(mixedFull.save.hunters[0]!.gold).toBe(75);
+    expect(mixedFull.job).toBeNull();
+    expect(mixedFull.jobWhy).toBe('locker-full');
+    expect(mixedFull.lines).toContain('Job not taken: Berserker (your class locker is full)');
+
+    // Common job stays a label (not added to locker, jobDone stays null)
+    const common = grant(base, h.id, { ...newRewards(), job: 'Fighter' }, dayCtx);
+    if (isRefused(common)) throw new Error(common.why);
+    expect(common.job).toBe('Fighter');
+    expect(common.save.hunters[0]!.job).toBe('Fighter');
+    expect(common.save.hunters[0]!.jobDone).toBeNull();
+    expect(common.save.hunters[0]!.classes).toEqual({});
+
+    // Unique path unchanged: GM save claims unique registry; player save refuses not-gm
+    const gmSave = { ...base, settings: { ...base.settings, mode: 'gm' as const } };
+    const gmUnique = grant(gmSave, h.id, { ...newRewards(), job: 'Seraph' }, dayCtx);
+    if (isRefused(gmUnique)) throw new Error(gmUnique.why);
+    expect(gmUnique.job).toBe('Seraph');
+    expect(holderOf(gmUnique.save, 'Seraph')).toMatchObject({ kind: 'local', hunterId: h.id });
+    const playerUnique = grant(base, h.id, { ...newRewards(), job: 'Seraph' }, dayCtx);
+    if (isRefused(playerUnique)) throw new Error(playerUnique.why);
+    expect(playerUnique.job).toBeNull();
+    expect(playerUnique.jobRefused?.why).toBe('not-gm');
+  });
+
+  test('plainJobRefusalText builds exact voice.md-compliant lines for held, dead, and locker-full (Fable extra #3)', () => {
+    expect(plainJobRefusalText('Berserker', 'Mira', 'held')).toBe('Berserker was not granted to Mira. That hunter is in a fight.');
+    expect(plainJobRefusalText('Berserker', 'Mira', 'dead')).toBe('Berserker was not granted to Mira. That hunter is down.');
+    expect(plainJobRefusalText('Berserker', 'Mira', 'locker-full')).toBe("Berserker was not granted to Mira. That hunter's class locker is full.");
+    expect(plainJobRefusalText('Berserker', null, 'locker-full')).toBe("Berserker was not granted. That hunter's class locker is full.");
+  });
+
+  test('level-1 Rare grant survives save round-trip, pushedClasses, and backedRemoteHunter, and keeps RARE_CHAIN_LEVEL at 20', () => {
+    const s = makeSave();
+    const h = s.hunters[0]!;
+    const g = grant(s, h.id, { ...newRewards(), job: 'Berserker' }, { at: AT, today: day('2026-11-25'), R: RULES, vitals: 'sheet' });
+    if (isRefused(g)) throw new Error(g.why);
+
+    // Save round-trip
+    const parsed = parseSave(JSON.stringify(g.save), env);
+    if (parsed.kind !== 'save') throw new Error(`unexpected parse kind: ${parsed.kind}`);
+    const roundTripped = parsed.save;
+    expect(roundTripped.hunters[0]!.level).toBe(1);
+    expect(roundTripped.hunters[0]!.job).toBe('Berserker');
+    expect(roundTripped.hunters[0]!.jobDone).toBe('Berserker');
+    expect(Object.keys(roundTripped.hunters[0]!.classes)).toEqual(['Berserker']);
+
+    // pushedClasses keeps active Rare class
+    const pushed = pushedClasses(roundTripped.hunters[0]!);
+    expect(Object.keys(pushed.classes)).toEqual(['Berserker']);
+
+    // backedRemoteHunter never strips Rare classes even with an empty unique-class registry
+    const k1 = parseSheetKey('d-pl1:h1') as SheetKey;
+    const backed = backedRemoteHunter(roundTripped.hunters[0]!, k1, { registryId: 'reg-1', held: {} });
+    expect(backed).toBe(roundTripped.hunters[0]!);
+    expect(backed.job).toBe('Berserker');
+    expect(Object.keys(backed.classes)).toEqual(['Berserker']);
+
+    // Pin RARE_CHAIN_LEVEL is 20: a level-1 hunter with a granted Rare issued another Rare chain still starts step 1 at level 20
+    expect(RARE_CHAIN_LEVEL).toBe(20);
+    const issued = chainStep(
+      g.save,
+      h.id,
+      next => ({ type: 'issued', id: next('jc'), job: 'Pyromancer', questId: next('q'), level: 1, at: AT }),
+      { at: AT, today: day('2026-11-25'), R: RULES },
+    );
+    if (isRefused(issued)) throw new Error(issued.why);
+    const step1 = issued.save.hunters[0]!.quests.find(q => q.kind === 'job' && q.status === 'active');
+    expect(step1?.objectives[0]?.target).toBe(20);
+    expect(step1?.objectives[0]?.label).toContain('20');
   });
 });

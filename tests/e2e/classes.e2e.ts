@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { CLASS_REFUSAL_WORDS, classNodeSaid, classSwapSaid } from '../../src/core/hunter/classes.ts';
 import { HOLDER_REFUSAL_WORDS, grantNotTakenLine, grantRefusedLine } from '../../src/core/hunter/class-holders.ts';
-import { CLASS_UI_WORDS, forkRefusalWords, nodeRefusalWords, swapRefusalWords } from '../../src/core/hunter/class-view.ts';
+import { CLASS_UI_WORDS, forkRefusalWords, jobRefusalWords, nodeRefusalWords, swapRefusalWords } from '../../src/core/hunter/class-view.ts';
 import { UNIQUE_CLASS_NAMES } from '../../src/core/registry/jobs.ts';
 import { CLASS_SIGNATURES } from '../../src/core/registry/class-powers.ts';
 import { CLASS_TREES } from '../../src/core/registry/class-trees.ts';
@@ -873,4 +873,141 @@ test('Wave 5 Mythic classes (Dawnbringer, Usurper): GM registry shows all 18 uni
       await expect(tree.locator(`[data-cls-node="${cls.rootId}"]`)).toHaveAttribute('data-cls-status', 'owned');
     }
   });
+});
+
+test('GM alone grants Berserker at level 1 via Award Job, shows GM typing hint, opens tree, buys root node, keeps level 1 across reload, and grants same Rare to a second hunter (PNV-14)', async ({ device }) => {
+  const page = (await device('gm-rare-award')).page;
+  await onboardGM(page);
+  await dismissAll(page);
+
+  const [firstName, secondName] = await page.evaluate(() => {
+    const hs = hunterApp.store.get().hunters;
+    return [hs[0].name as string, hs[1].name as string];
+  });
+
+  await test.step('GM typing an unearned Rare name in the Classes job box shows the Award hint', async () => {
+    await go(page, 'status');
+    const panel = page.locator('#view-status [data-panel="classes"]');
+    await panel.locator('[data-cls-job]').fill('Berserker');
+    await panel.locator('[data-cls-job-set]').tap();
+    await expect(page.locator('#toasts .toast-warning').last()).toContainText(jobRefusalWords('gm')['not-earned']);
+    expect(await page.evaluate(() => hunterApp.store.active().classes)).toEqual({});
+  });
+
+  await test.step('GM awards Berserker to a level 1 local hunter via Award Job; Classes panel shows Berserker, Rare, Awakened, locker row, and tree', async () => {
+    await go(page, 'gm');
+    const toggle = page.locator('[data-tog="award"]');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    const ed = page.locator('#gm-rw');
+    await ed.locator('[data-add="job"]').tap();
+    await ed.locator('[data-kind="job"] [data-rw-job]').fill('Berserker');
+    await page.locator('#gm-targets label', { hasText: firstName }).locator('input').check();
+    await page.locator('#gm-award-go').tap();
+
+    const win = modalWin(page, 'REWARDS ACQUIRED');
+    await expect(win).toBeVisible();
+    await expect(win).toContainText('Job: Berserker');
+    await dismissAll(page);
+
+    await go(page, 'status');
+    const panel = page.locator('#view-status [data-panel="classes"]');
+    const active = panel.locator('[data-cls-active]');
+    await expect(active).toContainText('Berserker');
+    await expect(active).toContainText('Rare');
+    await expect(active).toContainText(CLASS_UI_WORDS.awakenedBadge);
+    await expect(panel.locator('[data-cls-entry="Berserker"]')).toBeVisible();
+
+    const tree = panel.locator('[data-cls-tree="Berserker"]');
+    await expect(tree).toBeVisible();
+    if ((await tree.getAttribute('open')) === null) await tree.locator('summary').tap();
+    await expect(tree.locator('[data-cls-node="zerk-root"]')).toHaveAttribute('data-cls-status', 'buyable');
+    await tree.locator('[data-cls-buy="zerk-root"]').tap();
+    await expect(tree.locator('[data-cls-node="zerk-root"]')).toHaveAttribute('data-cls-status', 'owned');
+
+    const beforeReload = await page.evaluate(() => {
+      const h = hunterApp.store.active();
+      return { level: h.level, job: h.job, jobDone: h.jobDone, nodes: h.classes.Berserker?.nodes ?? [] };
+    });
+    expect(beforeReload).toEqual({ level: 1, job: 'Berserker', jobDone: 'Berserker', nodes: ['zerk-root'] });
+
+    await page.reload();
+    await dismissAll(page);
+    await go(page, 'status');
+    await expect(panel.locator('[data-cls-active]')).toContainText('Berserker');
+    const afterReload = await page.evaluate(() => {
+      const h = hunterApp.store.active();
+      return { level: h.level, job: h.job, jobDone: h.jobDone, nodes: h.classes.Berserker?.nodes ?? [] };
+    });
+    expect(afterReload).toEqual({ level: 1, job: 'Berserker', jobDone: 'Berserker', nodes: ['zerk-root'] });
+  });
+
+  await test.step('same Rare class Berserker can be granted to a second hunter with no uniqueness block', async () => {
+    await go(page, 'gm');
+    const toggle = page.locator('[data-tog="award"]');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    const ed = page.locator('#gm-rw');
+    await ed.locator('[data-add="job"]').tap();
+    await ed.locator('[data-kind="job"] [data-rw-job]').fill('Berserker');
+    await page.locator('#gm-targets label', { hasText: secondName }).locator('input').check();
+    await page.locator('#gm-award-go').tap();
+    await dismissAll(page);
+
+    const both = await page.evaluate(() => hunterApp.store.get().hunters.slice(0, 2).map((h: any) => ({
+      level: h.level,
+      job: h.job,
+      jobDone: h.jobDone,
+      hasLocker: Object.hasOwn(h.classes, 'Berserker'),
+    })));
+    expect(both).toEqual([
+      { level: 1, job: 'Berserker', jobDone: 'Berserker', hasLocker: true },
+      { level: 1, job: 'Berserker', jobDone: 'Berserker', hasLocker: true },
+    ]);
+  });
+});
+
+test('two-phone room: GM awards Pyromancer to a level 1 player, player sees REWARD RECEIVED with Job: Pyromancer and earned panel, GM board shows the job (PNV-14)', async ({ device }) => {
+  const gmDev = await device('gm-rare-room');
+  const pDev = await device('p1-rare-room');
+  const gm = gmDev.page, p1 = pDev.page;
+
+  await onboardGM(gm);
+  await chooseList(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(p1, 'Mira Rare', code);
+  await chooseList(p1);
+  await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await dismissAll(p1, 4);
+
+  await go(gm, 'gm');
+  const remoteCard = gm.locator('#gm-board .gm-card.remote', { hasText: 'Mira Rare' });
+  await expect(remoteCard).toHaveCount(1);
+
+  const toggle = gm.locator('[data-tog="award"]');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  const ed = gm.locator('#gm-rw');
+  await ed.locator('[data-add="job"]').tap();
+  await ed.locator('[data-kind="job"] [data-rw-job]').fill('Pyromancer');
+  await gm.locator('#gm-targets label', { hasText: 'Mira Rare' }).locator('input').check();
+  await gm.locator('#gm-award-go').tap();
+
+  const win = modalWin(p1, 'REWARD RECEIVED');
+  await expect(win).toBeVisible({ timeout: 15_000 });
+  await expect(win).toContainText('Job: Pyromancer');
+  await dismissAll(p1);
+
+  await go(p1, 'status');
+  const panel = p1.locator('#view-status [data-panel="classes"]');
+  const active = panel.locator('[data-cls-active]');
+  await expect(active).toContainText('Pyromancer');
+  await expect(active).toContainText('Rare');
+  await expect(active).toContainText(CLASS_UI_WORDS.awakenedBadge);
+  await expect(panel.locator('[data-cls-entry="Pyromancer"]')).toBeVisible();
+  await expect(panel.locator('[data-cls-tree="Pyromancer"]')).toBeVisible();
+  expect(await p1.evaluate(() => ({ level: hunterApp.store.active().level, job: hunterApp.store.active().job, jobDone: hunterApp.store.active().jobDone }))).toEqual({
+    level: 1,
+    job: 'Pyromancer',
+    jobDone: 'Pyromancer',
+  });
+
+  await expect(remoteCard).toContainText('Pyromancer', { timeout: 15_000 });
 });

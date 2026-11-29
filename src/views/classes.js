@@ -48,6 +48,7 @@ import {
   CLASS_UI_WORDS as W,
   forkFlipPreview,
   forkRefusalWords,
+  jobRefusalWords,
   lockerView,
   nodeCostLabel,
   nodeRefusalWords,
@@ -219,7 +220,7 @@ export function register(app) {
   function applyJob(hid, raw) {
     const clean = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, CLASS_NAME_MAX);
     const w = store.apply('class-job', s => atHunter(hid, h => setJob(h, clean || null, { held: isHeld(s, { hid }), dead: h.life.at === 'dead' }))(s));
-    if (!ui.wrote('! Class', w, CLASS_REFUSAL_WORDS)) return;
+    if (!ui.wrote('! Class', w, jobRefusalWords(app.isGM() ? 'gm' : 'player'))) return;
     ui.toast('! Class', W.jobSetToast(store.hunter(hid)?.job ?? null), { kind: 'info' });
   }
 

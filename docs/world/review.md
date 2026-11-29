@@ -377,3 +377,35 @@ this is GM-only with no exposition on a player's phone.
 8. **A-rank Epic tag removed from the app:** the A-rank Epic (and S-rank Mythic) recommended rank tag is removed from
    the app so no class screen ties rarity to rank.
 
+## Lore rulings (Nov 29, the owner)
+
+the owner settled five lore rulings on class rarity, S-rank scarcity, Epics abroad, Bureau crystals, and Rare grants at
+level 1.
+
+**Nov 28 questions updated:**
+
+- **Question 1 (three US Epics and Epics abroad): ruled.** The three US Epics stay unnamed, are all S-rank, and hold
+  `Chronokeeper`, `Grimreaper`, and `Soulforger`. Other living Epics exist abroad with no fixed count or names,
+  holding unique Epic classes that the app does not wire. `Seraph`, `Ironclad`, `Stormcaller`, `Voidstalker`, and
+  `Packlord` stay open.
+- **Question 2 (Extractor as a Rare job or a license): defaulted to license.** the owner has not ruled yet. The docs
+  now treat Extractor as a Bureau and Gravewardens license rather than a Rare job, keeping the rate ("About one
+  hunter in three hundred can extract. One who holds the license is a licensed Extractor."). The app keeps
+  `RULES.extractJobs` at `['Necromancer']` unless a GM adds a job.
+- **Question 3 (GM grant of a Rare class at level 1): ruled.** A GM can grant an awakened Rare class at any level
+  through the Award form's Job field (`grantRareClass` via `grant()`). The level 20 Rare Job Change chain stays the
+  earned path, and player typing of an unearned Rare class stays refused.
+- **Question 5 (Bureau crystal reading): ruled.** A Bureau crystal reads rank only. The hunter declares their class
+  on the registration form, and the Bureau cannot check it with a crystal.
+
+**Additional settled rulings applied:**
+
+- **About 25 S-ranks in the United States:** documented across `power.md` (sections 4 and 7), `careers.md`,
+  `history.md`, `fame.md`, and `docs/gm/ledger.md`. Amara Nkemelu stays San Francisco's only S-rank and a
+  Common-class Mage. The older world figure of about fourteen hundred and rate of 1 in 10,000 stay in place until
+  the owner rules on them, and `power.md` section 7 notes the mismatch.
+- **Questions still open for the owner:** Extractor as a license vs a Rare job, reconciling the world S-rank count and
+  rate with about 25 in the United States, whether lying about a job on a Bureau form is a crime (the crime stays on
+  rank and cap), whether extraction is inborn or trained, vacated unique-class windows, and Sabine Okoro's and Marek
+  Osei's classes.
+

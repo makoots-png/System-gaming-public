@@ -15,9 +15,9 @@ symptoms. The Bureau sends a nurse, who leaves a card with a registration deadli
 **The 72 hours.** The new hunter must report to a Bureau hall within three days of the fever ending. In San Francisco the
 hall is the Halfway House on Ledger Row. A late hunter pays a fine of three Clears of the rank they are then given.
 
-**The reading.** The hunter puts a hand on a block of raw crystal, and an assessor reads the hunter's mana from it. The hunter also states the rank and cap that their window shows, and
-lying about them is a crime. The Bureau enters the rank in the Register and publishes it the same evening. Two new hunters in five read as
-E. One in ten thousand reads as S.
+**The reading.** The hunter puts a hand on a block of raw crystal, and an assessor reads the hunter's rank and nothing else from it. The hunter also states the rank and cap that their window shows, and
+lying about them is a crime. The hunter declares their job on the form, and the Bureau cannot check it with the crystal. The Bureau enters the rank in the Register and publishes it the same evening. Two new hunters in five read as
+E. One in ten thousand reads as S. Only about 25 S-ranks exist in the United States.
 
 **Who watches.** The hall has a public gallery. The people in it on a normal day are:
 

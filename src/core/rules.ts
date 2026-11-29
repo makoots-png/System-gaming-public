@@ -3,7 +3,7 @@
 // rulesOverrides) are deep-merged by rulesOf(), and the GM's statuses (a save's library.statuses) are laid over the
 // built-in ones.
 import { BUILT_IN_STATUSES } from './registry/statuses.ts';
-import { canonicalUniqueClass } from './registry/jobs.ts';
+import { RARE_CLASS_NAMES, canonicalUniqueClass } from './registry/jobs.ts';
 import { STAT_KEYS, STAT_SHORT } from './stats.ts';
 import { GRID_SIDE } from './combat/space.ts';
 import { LEVELS } from './combat/sight-levels.ts';
@@ -1069,11 +1069,11 @@ export const priceBaseOf = (R: Pick<Rules, 'priceBase'>, rank: Rank): number => 
  */
 export const clearOf = (R: Pick<Rules, 'loot'>, rank: Rank): number => (R.loot[rank].gold[0]! + R.loot[rank].gold[1]!) / 2;
 /**
- * Every non-unique job a plain reward may name: the rules' `jobs`, then any custom GM `extractJobs`
- * they do not hold, excluding unique built-in classes (granted only through the GM's uniqueness registry).
+ * Every non-unique job a plain reward may name: the rules' `jobs`, the 12 Rare built-in classes, then any custom GM
+ * `extractJobs` they do not hold, excluding unique built-in classes (granted only through the GM's uniqueness registry).
  */
 export const rewardJobs = (R: Pick<Rules, 'jobs' | 'extractJobs'>): string[] =>
-  [...new Set([...R.jobs, ...R.extractJobs])].filter(j => canonicalUniqueClass(j) === null);
+  [...new Set([...R.jobs, ...RARE_CLASS_NAMES, ...R.extractJobs])].filter(j => canonicalUniqueClass(j) === null);
 /** Whether a hunter of this job may extract shadows: the job is one of the rules' `extractJobs`. */
 export const canExtract = (R: Pick<Rules, 'extractJobs'>, job: string | null): boolean => job !== null && (R.extractJobs as readonly string[]).includes(job);
 export const rankIdx = (rank: unknown): number => Math.max(0, (RANKS as readonly unknown[]).indexOf(rank));

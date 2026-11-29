@@ -118,7 +118,7 @@ Each act matches a rank. The party's rank decides which act they are in.
 ### Act 1, ranks E and D: the trial and the job
 
 Act 1 opens with **The Empty Seat** (Mission 1, levels 1 to 3) and then follows broke Level 3 E-ranks working San Francisco's
-gate economy while hiding `Cap: none` and classes they cannot put on a Bureau form. High-depth nodes on Mythic and Epic trees cost heavy
+gate economy while hiding `Cap: none` and classes they do not declare on a Bureau form. High-depth nodes on Mythic and Epic trees cost heavy
 gold, and the party still has E-rank HP, E-rank gear, and an E-rank Bureau license.
 
 - **Mission 1, The Empty Seat (`Tidewall Cannery Gate`, levels 1 to 3):** a rogue sponsor (**The Bettor**, section 7;

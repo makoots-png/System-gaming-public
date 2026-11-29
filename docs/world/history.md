@@ -124,7 +124,7 @@ founded the Once-Born League.
   kept it.
 - **Year 14, the Hollowing.** An S gate opened above a city on another continent while that state's two S-ranks
   were abroad. No party cleared it in time; it broke after seven days, closed behind its monsters, and the city was
-  lost. Since then every large city has paid an S-rank to live in it or has tried to.
+  lost. Since then every large city has tried to pay an S-rank to live in it, though far fewer S-ranks exist than cities.
 - **Year 19, Sabine Okoro's second reading.** Sabine Okoro was read as D rank at seventeen. At twenty-eight she
   asked for a new reading and read as S. The Bureau recorded it as a re-awakening, which is a second awakening that
   raises a hunter's rank once. Fewer than thirty are on record worldwide, and none before hers rose more than one
@@ -213,7 +213,7 @@ People fear these things, roughly in this order:
    hunters are careful. Every district has had a case of one who was not.
 5. **Rising rent in Green zones.** Rents follow response times, so families on a median wage are moving out to
    Amber.
-6. **S-ranks.** No court or army can force an S-rank to do anything. Each city depends on the goodwill of the few it has.
+6. **S-ranks.** No court or army can force an S-rank to do anything. Most cities have none, and the few major cities that pay one to stay depend on that hunter's goodwill.
 
 Many parents hope a child will awaken, for the income. Many of the same parents fear it, because hunters die
 young.

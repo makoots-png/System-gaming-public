@@ -15,8 +15,8 @@ import { weighed, weighsFor, weightOf, weightOn, weightStep, weightsJoined } fro
 import { cheatSheet } from './rulesref.js';
 import { bundleMaker } from './reward-editor.js';
 import { UNFINISHED_ROWS, isEmptyReward, newRewards, rewardLines, stripRewardJob } from '../core/rewards.ts';
-import { canonicalUniqueClass } from '../core/registry/jobs.ts';
-import { uniqueJobRefusalText } from '../core/hunter/grant.ts';
+import { canonicalRareClass, canonicalUniqueClass } from '../core/registry/jobs.ts';
+import { plainJobRefusalText, uniqueJobRefusalText } from '../core/hunter/grant.ts';
 import { GIVE_HOLD_MS, SHELF_WORDS, readRecent, recentGives } from '../core/registry/bundles.ts';
 import { giveShelf } from './give-shelf.js';
 import { LOG_KINDS } from '../core/save.ts';
@@ -587,6 +587,7 @@ export function register(app) {
     if (approves && !w) { say(msg, PENDING_WORDS.refusals.answered, true); return false; }
     const earned = w ? { from: w.from, what: w.what } : null;
     const hasUniqueJob = !!(rw.job && canonicalUniqueClass(rw.job));
+    const hasRareJob = !!(rw.job && !hasUniqueJob && canonicalRareClass(rw.job));
     const wireBase = hasUniqueJob ? stripRewardJob(rw) : rw;
     const held = remote.length && wireBase.statuses.length ? remote.filter(k => fightRowOf(k) !== null) : [], free = remote.filter(k => !held.includes(k));
     const { statuses: _onRow, ...kept } = wireBase, rest = { ...newRewards(), ...kept };
@@ -607,8 +608,8 @@ export function register(app) {
     const locals = local.map(hid => ({ hid, vitals: /** @type {import('../core/hunter/grant.ts').VitalsAt} */ (A().hunter.fightOf({ hid }) ? 'fight' : 'sheet') }));
     const day = { ...stepTime(S(), new Date()), R: app.rules() }, events = awards.flatMap(a => (a.p.ev ? [a.p.ev] : [])), code = room();
     const players = playerHeld(remotes(), posted.filter(k => held.includes(k)), wireBase.statuses);
-    const remoteJobTargets = hasUniqueJob ? posted.map(key => ({ key, name: remoteName(key) })) : [];
-    const jobStamp = remoteJobTargets.length && code ? A().sync.stamp() : null;
+    const remoteJobTargets = (hasUniqueJob || hasRareJob) ? posted.map(key => ({ key, name: remoteName(key) })) : [];
+    const jobStamp = hasUniqueJob && remoteJobTargets.length && code ? A().sync.stamp() : null;
     const jobOnly = !!(rw.job && isEmptyReward(stripRewardJob(rw)));
     const jobOnlyUnique = hasUniqueJob && jobOnly;
     const out = A().hunter.grantWrite(bundle ? 'gm-give' : 'gm-award', sv => {
@@ -639,17 +640,19 @@ export function register(app) {
     }
     const refusalNotes = out.remoteJobRefused.map(r => uniqueJobRefusalText(r.refusal, r.name));
     for (const note of refusalNotes) ui.toast('Class', note, { kind: 'warning' });
-    const plainJobRefusal = (job, who, why) => `${job} was not granted to ${who}. ${why === 'held' ? 'That hunter is in a fight.' : 'That hunter is down.'}`;
+    const remoteHeldNotes = out.remoteJobHeld.map(r => plainJobRefusalText(r.job, r.name, 'held'));
     const localRefusalNotes = out.granted.flatMap(({ hid, g }) => (
       g.jobRefused ? [uniqueJobRefusalText(g.jobRefused, nameOf(hid))]
-        : g.jobWhy && rw.job ? [plainJobRefusal(rw.job, nameOf(hid), g.jobWhy)] : []
+        : g.jobWhy && rw.job ? [plainJobRefusalText(canonicalRareClass(rw.job) ?? rw.job, nameOf(hid), g.jobWhy)] : []
     ));
-    const awayReached = jobOnlyUnique ? out.remoteClaimed.map(remoteName) : away;
+    const remoteHeldKeys = new Set(out.remoteJobHeld.map(r => r.key));
+    const awayReached = jobOnlyUnique ? out.remoteClaimed.map(remoteName)
+      : (jobOnly && remoteHeldKeys.size ? posted.filter(k => !remoteHeldKeys.has(k)).map(remoteName) : away);
     const hereReached = jobOnly ? out.granted.filter(({ g }) => g.job !== null).map(({ hid }) => nameOf(hid)) : here;
     const sentTo = names => (names.length ? (earned ? PENDING_WORDS.approved(andList(names)) : `${bundle ? `Gave ${bundle.name} to` : 'Sent to'} ${andList(names)}.`) : '');
     const waiting = awayReached.length && !goesNow() ? `Saved. ${andList(awayReached)} will get it once the room server confirms it.` : '';
-    const allNotes = [waiting ? sentTo(hereReached) : sentTo([...hereReached, ...awayReached]), waiting, failed, ...localRefusalNotes, ...refusalNotes].filter(Boolean);
-    say(msg, allNotes.join(' '), !!lost.length || refusalNotes.length > 0 || localRefusalNotes.length > 0);
+    const allNotes = [waiting ? sentTo(hereReached) : sentTo([...hereReached, ...awayReached]), waiting, failed, ...localRefusalNotes, ...remoteHeldNotes, ...refusalNotes].filter(Boolean);
+    say(msg, allNotes.join(' '), !!lost.length || refusalNotes.length > 0 || localRefusalNotes.length > 0 || remoteHeldNotes.length > 0);
     return !out.keepPending;
   }
   /** The keys of the last awards given from this phone, newest first (bundles.ts `readRecent`, `recentGives`). */
@@ -755,7 +758,7 @@ export function register(app) {
       if (!toastedLocal.has(`${r.hid}:${r.refusal.className}`)) ui.toast('Class', note, { kind: 'warning' });
       return note;
     });
-    const localHeldNotes = out.localJobHeld.map(r => `${r.job} was not granted to ${r.name}. ${r.why === 'held' ? 'That hunter is in a fight.' : 'That hunter is down.'}`);
+    const localHeldNotes = out.localJobHeld.map(r => plainJobRefusalText(r.job, r.name, r.why));
     const refusalNotes = [...localRefusalNotes, ...localHeldNotes, ...remoteRefusalNotes];
     const n = out.approved.length;
     const msg = n === 0 && refusalNotes.length ? refusalNotes.join(' ')

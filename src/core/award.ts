@@ -9,7 +9,8 @@
 import { claimRemoteRewardJob, grant } from './hunter/grant.ts';
 import type { Day, Granted, UniqueJobRefusal, VitalsAt } from './hunter/grant.ts';
 import type { EventStamp, GivenBundle, RewardFrom, RoomCode, RoomEvent, SheetKey } from './protocol.ts';
-import { canonicalUniqueClass } from './registry/jobs.ts';
+import { canonicalRareClass, canonicalUniqueClass } from './registry/jobs.ts';
+import type { RareClassName } from './registry/jobs.ts';
 import { record } from './hunter/chronicle.ts';
 import { isEmptyReward, jobLine, rewardLines, stripRewardJob } from './rewards.ts';
 import type { Rewards } from './rewards.ts';
@@ -38,16 +39,17 @@ export function sent(save: Save, s: Sends, stamp: Stamp): Save {
   return told(posted, stamp, ...s.said);
 }
 
-/** What the GM's award did: the next save, each local hunter's grant, and any remote unique-class claims or refusals. */
+/** What the GM's award did: the next save, each local hunter's grant, any remote unique-class claims or refusals, and any held remote Rare targets. */
 export type Awarded = {
   readonly save: Save;
   readonly granted: readonly { readonly hid: string; readonly g: Granted }[];
   readonly remoteClaimed: readonly SheetKey[];
   readonly remoteJobRefused: readonly { readonly key: SheetKey; readonly name: string; readonly refusal: UniqueJobRefusal }[];
+  readonly remoteJobHeld: readonly { readonly key: SheetKey; readonly name: string; readonly job: RareClassName }[];
 };
 
-/** Who took an award's job: this phone's hunters by id, the players by sheet key. */
-export type JobTook = { readonly local: readonly string[]; readonly remote: readonly SheetKey[] };
+/** Who took an award's job: this phone's hunters by id, the players by sheet key, plus any remote players held by this phone's fight. */
+export type JobTook = { readonly local: readonly string[]; readonly remote: readonly SheetKey[]; readonly remoteHeld?: readonly SheetKey[] };
 /** An award's log lines, built once `gmAward` knows who took its job (statechart rule 3: a refused job is never logged as given). */
 export type AwardSaid = (took: JobTook) => readonly Said[];
 /** What the GM's Send award sends and says: as `Sends`, with its lines built from who took the job when they depend on it. */
@@ -73,14 +75,18 @@ export function awardSaid(o: {
     const all = [...o.to.local.map(o.names.local), ...o.to.remote.map(o.names.remote)];
     if (!all.length) return [];
     const job = o.rewards.job;
-    const remote = job && canonicalUniqueClass(job) ? took.remote : o.to.remote;
+    const remote = job && canonicalUniqueClass(job)
+      ? took.remote
+      : took.remoteHeld?.length
+        ? o.to.remote.filter(k => !took.remoteHeld!.includes(k))
+        : o.to.remote;
     const tookNames = [...o.to.local.filter(h => took.local.includes(h)).map(o.names.local), ...o.to.remote.filter(k => remote.includes(k)).map(o.names.remote)];
     if (!job || tookNames.length === all.length) return [o.line(o.bundle ?? rewardLines(o.R, o.rewards).join(', '), all)];
     const stripped = stripRewardJob(o.rewards);
     const rest = isEmptyReward(stripped) ? '' : (o.bundle ?? rewardLines(o.R, stripped).join(', '));
     return [
       ...(rest ? [o.line(rest, all)] : []),
-      ...(tookNames.length ? [o.line(jobLine(job), tookNames)] : []),
+      ...(tookNames.length ? [o.line(jobLine(canonicalRareClass(job) ?? job), tookNames)] : []),
     ];
   };
 }
@@ -101,10 +107,10 @@ export function awardKeepsPending(
     const localRefused = awarded.granted.length > 0 && awarded.granted.every(x => !!x.g.jobRefused);
     return remoteRefused || localRefused;
   }
-  return awarded.granted.length > 0 && awarded.granted.every(x => x.g.jobWhy === 'held' || x.g.jobWhy === 'dead');
+  return awarded.granted.length > 0 && awarded.granted.every(x => x.g.jobWhy === 'held' || x.g.jobWhy === 'dead' || x.g.jobWhy === 'locker-full');
 }
 
-/** Optional remote unique-class claim context passed to `gmAward` when `rewards.job` names a unique class. */
+/** Optional remote job context passed to `gmAward` when `rewards.job` names a unique or Rare class. */
 export type RemoteJobCtx = {
   readonly targets: readonly { readonly key: SheetKey; readonly name: string }[];
   readonly heldRemote: (key: SheetKey) => boolean;
@@ -141,7 +147,10 @@ export function gmAward(
   }
   const remoteClaimed: SheetKey[] = [];
   const remoteJobRefused: { key: SheetKey; name: string; refusal: UniqueJobRefusal }[] = [];
-  if (remoteJobs && rewards.job && canonicalUniqueClass(rewards.job)) {
+  const remoteJobHeld: { key: SheetKey; name: string; job: RareClassName }[] = [];
+  const uniqueJob = rewards.job ? canonicalUniqueClass(rewards.job) : null;
+  const rareJob = rewards.job && !uniqueJob ? canonicalRareClass(rewards.job) : null;
+  if (remoteJobs && uniqueJob) {
     for (let i = 0; i < remoteJobs.targets.length; i++) {
       const t = remoteJobs.targets[i]!;
       const res = claimRemoteRewardJob(
@@ -164,11 +173,21 @@ export function gmAward(
         remoteJobRefused.push({ key: t.key, name: t.name, refusal: res.refused });
       }
     }
+  } else if (remoteJobs && rareJob) {
+    for (const t of remoteJobs.targets) {
+      if (remoteJobs.heldRemote(t.key)) {
+        remoteJobHeld.push({ key: t.key, name: t.name, job: rareJob });
+      }
+    }
   }
   const said = typeof s.said === 'function'
-    ? s.said({ local: rewards.job ? granted.filter(({ g }) => g.job !== null).map(({ hid }) => hid) : [], remote: remoteClaimed })
+    ? s.said({
+        local: rewards.job ? granted.filter(({ g }) => g.job !== null).map(({ hid }) => hid) : [],
+        remote: remoteClaimed,
+        ...(remoteJobHeld.length ? { remoteHeld: remoteJobHeld.map(r => r.key) } : {}),
+      })
     : s.said;
-  return { save: sent(next, { ...s, said }, { at: day.at, cap: day.R.logCap }), granted, remoteClaimed, remoteJobRefused };
+  return { save: sent(next, { ...s, said }, { at: day.at, cap: day.R.logCap }), granted, remoteClaimed, remoteJobRefused, remoteJobHeld };
 }
 
 // ── the Award form's tie to what its send settles ──

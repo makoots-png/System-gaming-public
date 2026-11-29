@@ -7,9 +7,10 @@ import { isRefused } from '../src/core/save-step.ts';
 import { newRewards } from '../src/core/rewards.ts';
 import type { Rewards } from '../src/core/rewards.ts';
 import { claimUniqueClass } from '../src/core/hunter/class-holders.ts';
-import { grant } from '../src/core/hunter/grant.ts';
+import { grant, plainJobRefusalText } from '../src/core/hunter/grant.ts';
+import { pendingApproveAll, pendingHeard } from '../src/core/hunter/pending.ts';
 import { CLASS_LOCKER_CAP } from '../src/core/registry/class-trees.ts';
-import type { SheetKey } from '../src/core/ids.ts';
+import type { EventId, HunterId, SheetKey } from '../src/core/ids.ts';
 import { RULES } from '../src/core/rules.ts';
 import { freshSave, newHunter } from '../src/core/save.ts';
 import type { ParseEnv, Save } from '../src/core/save.ts';
@@ -242,5 +243,101 @@ describe('the award\'s log line says the job that landed (statechart rule 3)', (
   test('a list of lines is still taken as it is', () => {
     const r = gmAward(gmAlone(), [{ hid: 'h1', vitals: 'fight' }], SERAPH, { room: null, events: [], said }, DAY);
     expect(r.save.log[0]!.text).toBe(said[0]!.text);
+  });
+});
+
+describe('Rare class awards: gmAward, awardSaid, awardKeepsPending, and pendingApproveAll (PNV-14)', () => {
+  const KAI = 'd-p1:h1' as SheetKey;
+  const REN = 'd-p2:h1' as SheetKey;
+  const gmAlone = (edit: (s: Save) => Save = s => s): Save => { const s = gm(); return edit({ ...s, settings: { ...s.settings, mode: 'gm' } }); };
+  const names = { local: (h: string) => (h === 'h1' ? 'Mira' : 'Brakk'), remote: (k: SheetKey) => (k === KAI ? 'Kai' : 'Ren') };
+  const line = (bits: string, to: readonly string[]) => ({ kind: 'award' as const, hunterId: null, title: 'GM award', text: `${bits} → ${to.join(', ')}` });
+  const down = (s: Save): Save => ({ ...s, hunters: s.hunters.map(h => (h.id === 'h1' ? { ...h, life: { at: 'dead' as const } } : h)) });
+  const full = (s: Save): Save => ({ ...s, hunters: s.hunters.map(h => (h.id === 'h1' ? { ...h, classes: Object.fromEntries(Array.from({ length: CLASS_LOCKER_CAP }, (_, i) => [`Filler ${i}`, { unlockedAt: AT, nodes: [] }])) } : h)) });
+  const RARE_ONLY = { ...newRewards(), job: 'Berserker' };
+  const RARE_MIXED = { ...newRewards(), gold: 25, job: 'Pyromancer' };
+
+  test('gmAward grants a job-only Rare award at level 1 and logs it without touching classHolders', () => {
+    const s = gmAlone();
+    const logFn = awardSaid({ R: RULES, rewards: RARE_ONLY, bundle: null, to: { local: ['h1'], remote: [] }, names, line });
+    const r = gmAward(s, [{ hid: 'h1', vitals: 'sheet' }], RARE_ONLY, { room: null, events: [], said: logFn }, DAY);
+    expect(r.granted[0]!.g.job).toBe('Berserker');
+    expect(r.save.hunters[0]!.level).toBe(1);
+    expect(r.save.hunters[0]!.job).toBe('Berserker');
+    expect(r.save.hunters[0]!.jobDone).toBe('Berserker');
+    expect(Object.keys(r.save.hunters[0]!.classes)).toEqual(['Berserker']);
+    expect(r.save.classHolders).toEqual(s.classHolders);
+    expect(r.remoteJobHeld).toEqual([]);
+    expect(r.save.log[0]!.text).toBe('Job: Berserker → Mira');
+    expect(awardKeepsPending(RARE_ONLY, r)).toBe(false);
+  });
+
+  test('pendingApproveAll and awardKeepsPending agree on a local job-only Rare waiting reward: held, dead, and locker-full stay waiting, granted is consumed (Fable extra #4)', () => {
+    const logStamp = { at: AT, cap: RULES.logCap };
+    const withPending = (base: Save, eid: string): Save => pendingHeard(base, {
+      eid: eid as EventId,
+      by: `${base.settings.deviceId}:h1` as SheetKey,
+      name: 'Mira',
+      from: 'quest',
+      what: 'Rare Trial',
+      rewards: RARE_ONLY,
+    }, ROOM, logStamp);
+
+    const cases = [
+      { label: 'held', base: gmAlone(), vitals: 'fight' as const, heldLocals: new Set<HunterId>([hid('h1')]), keep: true, why: 'held' as const },
+      { label: 'dead', base: gmAlone(down), vitals: 'sheet' as const, heldLocals: new Set<HunterId>(), keep: true, why: 'dead' as const },
+      { label: 'locker-full', base: gmAlone(full), vitals: 'sheet' as const, heldLocals: new Set<HunterId>(), keep: true, why: 'locker-full' as const },
+      { label: 'granted', base: gmAlone(), vitals: 'sheet' as const, heldLocals: new Set<HunterId>(), keep: false, why: null },
+    ];
+
+    for (const c of cases) {
+      const awarded = gmAward(c.base, [{ hid: 'h1', vitals: c.vitals }], RARE_ONLY, { room: null, events: [], said: [] }, DAY);
+      expect(awardKeepsPending(RARE_ONLY, awarded), c.label).toBe(c.keep);
+
+      const pSave = withPending(c.base, `d-gm-rare-${c.label}`);
+      const res = pendingApproveAll(pSave, ROOM, {
+        day: DAY,
+        heldLocals: c.heldLocals,
+        stamp: { device: 'd-gm', now: Date.parse(AT), rand: 0.5 },
+      });
+      if (isRefused(res)) throw new Error(`${c.label}: ${res.why}`);
+      const stillWaiting = (res.save.settings.sync.pending ?? []).some(p => p.id === (`d-gm-rare-${c.label}` as EventId) && p.at === 'waiting');
+      expect(stillWaiting, c.label).toBe(c.keep);
+      if (c.why) {
+        expect(res.approved, c.label).toHaveLength(0);
+        expect(res.localJobHeld, c.label).toEqual([{ hid: hid('h1'), name: 'Mira', job: 'Berserker', why: c.why }]);
+        expect(plainJobRefusalText(res.localJobHeld[0]!.job, res.localJobHeld[0]!.name, res.localJobHeld[0]!.why)).toContain('Berserker was not granted to Mira.');
+      } else {
+        expect(res.approved, c.label).toHaveLength(1);
+        expect(res.localJobHeld, c.label).toEqual([]);
+        expect(res.save.hunters[0]!.job, c.label).toBe('Berserker');
+        expect(res.save.hunters[0]!.jobDone, c.label).toBe('Berserker');
+      }
+    }
+  });
+
+  test('gmAward with a held remote target and a Rare job populates remoteJobHeld and leaves the held player out of awardSaid (Fable extra #8)', () => {
+    const s = gmAlone();
+    // Job-only Rare to one held remote player -> remoteJobHeld named, awardSaid writes no award line
+    const jobOnly = { ...newRewards(), job: 'pyromancer' };
+    const saidOne = awardSaid({ R: RULES, rewards: jobOnly, bundle: null, to: { local: [], remote: [KAI] }, names, line });
+    const rOne = gmAward(s, [], jobOnly, { room: ROOM, events: [], said: saidOne }, DAY, null, null, {
+      targets: [{ key: KAI, name: 'Kai' }],
+      heldRemote: k => k === KAI,
+      stamp: null,
+    });
+    expect(rOne.remoteJobHeld).toEqual([{ key: KAI, name: 'Kai', job: 'Pyromancer' }]);
+    expect(rOne.save.log.length).toBe(s.log.length);
+
+    // Mixed gold + Rare to one held remote player (Kai) and one free remote player (Ren) -> gold logged to both, Job: Pyromancer logged only to Ren
+    const saidTwo = awardSaid({ R: RULES, rewards: RARE_MIXED, bundle: null, to: { local: [], remote: [KAI, REN] }, names, line });
+    const rTwo = gmAward(s, [], RARE_MIXED, { room: ROOM, events: [], said: saidTwo }, DAY, null, null, {
+      targets: [{ key: KAI, name: 'Kai' }, { key: REN, name: 'Ren' }],
+      heldRemote: k => k === KAI,
+      stamp: null,
+    });
+    expect(rTwo.remoteJobHeld).toEqual([{ key: KAI, name: 'Kai', job: 'Pyromancer' }]);
+    const added = rTwo.save.log.filter(l => l.kind === 'award').map(l => l.text).slice(0, rTwo.save.log.length - s.log.length);
+    expect(added).toEqual(['Job: Pyromancer → Ren', '+25 gold → Kai, Ren']);
   });
 });

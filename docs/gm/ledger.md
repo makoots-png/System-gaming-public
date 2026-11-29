@@ -8,7 +8,7 @@ This file is for the GM only. Never read GM-only notes onto a player phone or in
 - On the GOOD path, the warm light and calm voice are the same Watcher in disguise. Play the scene completely straight. Never tell players that the good entity is the Watcher.
 - If a hunter took a public unscripted action during the hall (for example, an Other reading held or a defiance mark was tapped), add one unremarked head tilt during the good-entity scene. Never tilt for a private verdict and never explain it.
 - In the BAD-path line "I lied, you would have lost nothing," "nothing" means the four threatened bluffs (1,000,000 gold debt, level cap 1 forever, lifetime gate ban, classless forever), not the real Save prices.
-- Epic rarity stays GM-only (see `docs/world/power.md`, section 7). The GM may tell players aloud that only about three living Epic hunters exist in the United States, and Mythic sits above that. Never put that exposition on a phone.
+- Epic rarity stays GM-only (see `docs/world/power.md`, section 7). The GM may tell players aloud that only about 25 S-ranks and three living Epic hunters exist in the United States, other Epics exist abroad, and Mythic sits above that. Never put that exposition on a phone.
 
 ## Sera's pre-gate bond (cordon hook)
 

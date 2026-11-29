@@ -5,7 +5,7 @@ import { parseOverrides } from '../src/core/overrides.ts';
 import { canExtract, rewardJobs, BONUS_HUNDREDTHS, BONUS_KEYS, BONUS_LABELS, RANKS, RULES, rulesOf, TIERS, featsSwitched, resetRuleNumbers, tradeRuleSet, resetTable, saveRuleNumbers, writeTable, xpToNext } from '../src/core/rules.ts';
 import { packRange, rollGate } from '../src/core/gates/spawn.ts';
 import { RANKS as SAVE_RANKS, RARITIES, SLOTS } from '../src/core/save.ts';
-import { JOB_NAMES } from '../src/core/registry/jobs.ts';
+import { JOB_NAMES, RARE_CLASS_NAMES, UNIQUE_CLASS_NAMES } from '../src/core/registry/jobs.ts';
 import { STAT_KEYS } from '../src/core/stats.ts';
 import { SHEET_LABELS, kitGear, pointsAt, sheetOf, split } from '../src/core/hunter/derive.ts';
 import type { StatusDef } from '../src/core/combat/effect-ops.ts';
@@ -166,9 +166,12 @@ test('an override of one rank\'s bonus keeps every other rank\'s, so no reader n
   expect(RANKS.map(r => R.rankBonus[r])).toEqual(RANKS.map(r => (r === 'E' ? 9 : RULES.rankBonus[r])));
 });
 
-test('a reward may name every non-unique job a hunter can hold: the rules\' jobs, then custom GM extract jobs, excluding unique built-in classes', () => {
-  expect(rewardJobs(RULES)).toEqual([...RULES.jobs]);
-  expect(rewardJobs(rulesOf({ extractJobs: ['Necromancer', 'Lich King'] }))).toEqual([...RULES.jobs, 'Lich King']);
+test('a reward may name every non-unique job a hunter can hold: the rules\' jobs, the 12 Rare classes, then custom GM extract jobs, excluding unique built-in classes', () => {
+  const jobs = rewardJobs(RULES);
+  expect(jobs).toEqual([...RULES.jobs, ...RARE_CLASS_NAMES]);
+  expect(RARE_CLASS_NAMES).toHaveLength(12);
+  for (const u of UNIQUE_CLASS_NAMES) expect(jobs).not.toContain(u);
+  expect(rewardJobs(rulesOf({ extractJobs: ['Necromancer', 'Lich King'] }))).toEqual([...RULES.jobs, ...RARE_CLASS_NAMES, 'Lich King']);
 });
 
 test('the GM\'s statuses lie over the built-ins: a custom key adds a status, a built-in key replaces that built-in whole', () => {

@@ -64,7 +64,7 @@ A sponsor pays for a hunter's face and name. Typical deals, in gold a year:
 | A C-rank on a city's Forty | 10,000 to 40,000 | Local brands, a bank, a gear stall |
 | A B-rank raid leader | 100,000 to 400,000 | National brands, Paragon Mutual, a carmaker |
 | An A-rank near the Hundred | 1 to 5 million | Most large companies. A guild A-rank nets about 780,000 a year from hunting, so sponsorship often pays more |
-| An S-rank | 10 million or more | States, Helix, the hunter's own guild. Many S-ranks take no sponsor because they own the company |
+| An S-rank | 10 million or more | States, Helix, the hunter's own guild. Some S-ranks take no sponsor because they own the company |
 | An S-rank's residency | 2 to 6 million a year, a house, and a vote on the Bureau's budget | The city. San Francisco pays 4 million |
 
 A standard guild contract gives the guild the right to the hunter's sponsorship income (`careers.md`, section 4).

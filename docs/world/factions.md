@@ -114,11 +114,11 @@ belong. Their hall is beside the old cemetery in Saltmarket.
 - **Inside:** the registrars want stricter limits. The Extractors who work in gates want fewer. Each of them has
   stood beside a dead friend and chosen not to extract.
 - **Figures:**
-  - **Mireille Tazi.** Guildmaster, B-rank Extractor, 44. *Hook:* one entry in the register has no kill recorded
+  - **Mireille Tazi.** Guildmaster, B-rank licensed Extractor, 44. *Hook:* one entry in the register has no kill recorded
     against it. She made the entry. The shadow is her brother's.
   - **Jonah Achterberg.** Registrar, unawakened. *Hook:* a shadow on the register spoke to him last week, in a
     language he did not know, and then in his own. It asked what world this was.
-- **Recruits:** by law. A hunter whose window says Extractor must report within thirty days.
+- **Recruits:** by law. Any hunter applying for an Extractor license, or any hunter who extracts a shadow, must register with the Gravewardens within thirty days.
 - **A party meets it:** on the day a member of the party extracts a shadow, or when a client pays the party to
   leave a boss's corpse intact.
 

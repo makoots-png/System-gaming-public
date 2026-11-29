@@ -14,8 +14,8 @@ import { told } from '../session-log.ts';
 import type { Said, Stamp } from '../session-log.ts';
 import { sheetKeyOf } from '../ids.ts';
 import type { ClassNodeId, RoomCode, SheetKey } from '../ids.ts';
-import { canonicalUniqueClass, classDefOf, isClassName, isUniqueClass } from '../registry/jobs.ts';
-import type { ClassName } from '../registry/jobs.ts';
+import { canonicalRareClass, canonicalUniqueClass, isClassName, isUniqueClass } from '../registry/jobs.ts';
+import type { ClassName, RareClassName } from '../registry/jobs.ts';
 import { classExtractByName } from '../registry/class-powers.ts';
 import type { ClassSignatureMap } from '../registry/class-powers.ts';
 import { BLOOD_REFUSAL_WORDS, VESSEL_CAP, addVesselToList } from './blood-vessels.ts';
@@ -136,9 +136,36 @@ export function setJob<H extends { job: string | null; jobDone: string | null; c
     if (h.job === clean && h.jobDone === clean) return h;
     return refuse('earned-class');
   }
-  const def = classDefOf(clean);
-  if (def && def.rarity === 'rare') return refuse('not-earned');
+  const rare = canonicalRareClass(clean);
+  if (rare !== null) {
+    if (Object.hasOwn(h.classes, rare)) {
+      if (h.job === rare && h.jobDone === rare) return h;
+      return refuse('earned-class');
+    }
+    return refuse('not-earned');
+  }
   return { ...h, job: clean, jobDone: null };
+}
+
+/**
+ * Grants a Rare built-in class to hunter `h` at their current level, earning, activating, and awakening it.
+ * Keeps existing locker entries and nodes intact. If `cls` is already active and awakened, returns `h` unchanged.
+ * Refuses `'dead'`, `'held'`, and `'locker-full'`.
+ */
+export function grantRareClass(
+  h: Hunter,
+  cls: RareClassName,
+  opts: { readonly held: boolean; readonly dead: boolean; readonly at: string; readonly R?: Rules },
+): Hunter | Refused<'dead' | 'held' | 'locker-full'> {
+  if (opts.dead || h.life.at === 'dead') return refuse('dead');
+  if (opts.held) return refuse('held');
+  if (Object.hasOwn(h.classes, cls) && h.job === cls && h.jobDone === cls) return h;
+  return earnClass(h, cls, {
+    at: opts.at,
+    activate: true,
+    awaken: true,
+    ...(opts.R ? { R: opts.R } : {}),
+  });
 }
 
 /**

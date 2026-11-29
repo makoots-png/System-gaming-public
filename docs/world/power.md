@@ -45,7 +45,7 @@ A new hunter gets these things at once:
 ## 3. What awakening costs
 
 - **The fever kills about one person in sixty.** Older people die more often. No treatment works.
-- **Registration.** A new hunter must report to a Bureau hall within 72 hours. The rank is public for life.
+- **Registration.** A new hunter must report to a Bureau hall within 72 hours. The Bureau crystal reads rank only, and the rank is public for life. The hunter declares their class on the registration form.
 - **The call-up.** The state can order any registered hunter to a break. Refusing is a crime.
 - **Insurance.** Ordinary life, health and motor policies end when the holder awakens.
 - **Work and law.** No sports league accepts a hunter. A court treats a hunter's assault as armed assault. Many
@@ -74,7 +74,7 @@ A hunter gains XP from kills and quests and rises to the cap. At the cap the XP 
 | C | 20 to 34 | 18% | Can fight a platoon of soldiers alone. Most states refuse exit permits from this rank up. |
 | B | 35 to 49 | 7% | Can break through a concrete wall. The police know every B-rank in the city by name. |
 | A | 50 to 69 | 2% | Can stop a C break alone. San Francisco has about thirty. |
-| S | 70 and up | 1 in 10,000 | About fourteen hundred in the world. Nobody has found an S-rank's cap. |
+| S | 70 and up | 1 in 10,000 | About 25 in the United States. About fourteen hundred in the world. Nobody has found an S-rank's cap. |
 
 A hunter awakens at the first level of their rank. Most working hunters reach their cap within a few years and
 stay there for life. Guilds price a hunter by rank and treat the level inside the rank as experience.
@@ -199,33 +199,39 @@ years, and they plan further ahead than any elected government.
 
 **Jobs.** The window names each hunter's job at awakening. "Job" and "class" mean the same thing. Six jobs are
 common: Fighter, Assassin, Mage, Tanker, Healer, and Ranger. About one hunter in eight is a Healer. Every party
-wants one, so guilds pay a Healer one and a half times the retainer. About one hunter in three hundred awakens as
-an Extractor, a Rare job (see Shadows). The app has no built-in Extractor class: the GM types it as a custom job
-and lists it in `RULES.extractJobs`.
+wants one, so guilds pay a Healer one and a half times the retainer. Extractor is a Bureau and Gravewardens
+license, not a Rare job (see Shadows). About one hunter in three hundred can extract. One who holds the license is
+a licensed Extractor. The app has no built-in Extractor class: by default `RULES.extractJobs` holds only
+`Necromancer`, and a GM who wants another job to extract adds it in Rules.
 
-**Class rarity (for the GM only; the owner, Nov 28).** This is the only place that says how rare a class is. Other
+**Class rarity (for the GM only, the owner, Nov 28 and Nov 29).** This is the only place that says how rare a class is. Other
 files point here. None of it goes in a player prompt, a System line, or any text on a phone. The GM says it aloud.
 
 - A class is Common, Rare, Epic, or Mythic.
 - Rarity does not depend on rank or level. A level 1 hunter can hold a Rare, Epic, or Mythic class. Most S-ranks
   hold a Common or Rare class.
 - A class almost never changes. Nearly every hunter dies with the job they awakened with.
-- Epic is far rarer than S-rank. The world has about fourteen hundred S-ranks. The United States has about three
-  living Epic hunters. All three are S-ranks, and every Bureau office knows their names. None of them lives in San
-  Francisco, whose only S-rank is a Mage.
+- Only about 25 S-ranks exist in the United States. Amara Nkemelu is San Francisco's only S-rank, and she holds the
+  Common class Mage. The world figure of about fourteen hundred S-ranks and the rate of 1 in 10,000 are older and
+  do not fit that US count. The owner has not ruled on them.
+- Epic is far rarer than S-rank. The United States has three living Epic hunters. All three are S-ranks, and every
+  Bureau office knows their names, though they stay unnamed here. None of them lives in San Francisco.
+- The three US Epics hold `Chronokeeper`, `Grimreaper`, and `Soulforger`. `Seraph`, `Ironclad`, `Stormcaller`,
+  `Voidstalker`, and `Packlord` stay open. A GM who wants the app to block the three held classes grants each to an
+  NPC in the GM unique class list.
+- Other living Epics exist abroad, holding unique Epic classes that the app does not wire. They have no fixed count
+  and stay unnamed here.
 - Mythic sits a full tier above Epic. There is no Bureau category for it. Most hunters treat Mythic classes as
   rumor, bar talk, or dead history from the earliest gates.
 - Each Epic and each Mythic class has one holder at a time.
-- The three US Epics hold `Chronokeeper`, `Grimreaper`, and `Soulforger` (proposed, needs the owner, who also names
-  the three people). `Seraph`, `Ironclad`, and `Stormcaller` have no living holder; `Voidstalker` and `Packlord` are
-  also open. A GM who wants the app to block the three held classes grants each to an NPC in the GM unique class
-  list.
 - A party member who takes an Epic class becomes the fourth or fifth Epic in the country.
 - Class rarity and item rarity share words and nothing else. An epic item is B-rank gear (`items.md`). A mythic
   monster comes from an SS gate (section 8). Neither says anything about a class.
-- Most Rare-class hunters awaken with that class. In the app, a Job Change chain is a rare System trial
-  offered to one hunter, and the GM decides who gets one. It is the exception that lets a working hunter change
-  class, not the usual path to a Rare class.
+- Most Rare-class hunters awaken with that class. In the app, the GM can grant an awakened Rare class at any level
+  through the Job field of an Award. The level 20 Rare Job Change chain stays the earned path when the GM offers a
+  working hunter a rare System trial to change class.
+- A Bureau crystal reads rank only. The job on a registration form is whatever the hunter states, and the Bureau
+  cannot check it with a crystal.
 - "Wave 1" is only a build label for the first unique classes in the app. Nobody in the world uses it.
 
 **The Mission 1 package.** In Mission 1 (`The Empty Seat`, `story.md`, Act 1), the buyer prepays one unique class
@@ -235,10 +241,10 @@ buyer pays only for the classes taken, not for the whole list. The Hosts hold ev
 holder (proposed, needs the owner).
 
 High-depth nodes on Mythic and Epic trees cost heavy gold (`src/core/hunter/classes.ts`), so level-3 E-ranks holding
-unique classes still have E-rank HP, E-rank gear, and an E-rank Bureau license. *GM lore notes (proposed, needs
-the owner):* player screens stay literal (`"Pick one open class."`, never `"vacant"`), preserving Act 4's reveal.
-The owner still needs to rule on (1) whether unique classes are windows vacated by earlier seasons' hunters, and (2)
-what a Bureau crystal reading shows for a hunter holding a Mythic or Epic class.
+unique classes still have E-rank HP, E-rank gear, and an E-rank Bureau license. *GM lore notes:* player screens stay
+literal (`"Pick one open class."`, never `"vacant"`), preserving Act 4's reveal. A Bureau crystal reads rank only,
+so it never reveals a Mythic or Epic class. The owner still needs to rule on whether unique classes are windows
+vacated by earlier seasons' hunters.
 
 **Shadows.** An Extractor can extract a shadow from a monster they have killed. The shadow then fights for them.
 An Extractor gets three attempts on each corpse. Extraction is harder when the monster outranks the Extractor,

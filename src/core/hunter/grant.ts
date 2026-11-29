@@ -24,7 +24,7 @@ import type { Rank, Rules } from '../rules.ts';
 import type { Hunter, Quest, Save } from '../save.ts';
 import { told } from '../session-log.ts';
 import type { Said } from '../session-log.ts';
-import { canonicalUniqueClass } from '../registry/jobs.ts';
+import { canonicalRareClass, canonicalUniqueClass } from '../registry/jobs.ts';
 import type { ChainJobName, UniqueClassName } from '../registry/jobs.ts';
 import { roleOf } from '../role.ts';
 import { isRefused, refuse } from '../save-step.ts';
@@ -43,7 +43,7 @@ import { reportsProgress } from './quest-rights.ts';
 import { newEvent } from '../protocol.ts';
 import { atOutbox, post } from '../sync/outbox.ts';
 import { giveBoons, giveTitle, holdsTitle, rankStep, titleNamed } from './record.ts';
-import { setJob } from './classes.ts';
+import { grantRareClass, setJob } from './classes.ts';
 import { HOLDER_REFUSAL_WORDS, claimUniqueClass, holderOf } from './class-holders.ts';
 import type { HolderStepCtx, HolderTarget } from './class-holders.ts';
 import { fitted, hunterSheet } from './sheet.ts';
@@ -161,6 +161,17 @@ export function uniqueJobRefusalText(ref: UniqueJobRefusal, targetName?: string 
   return `${ref.className} was not granted${toPart}.`;
 }
 
+/** Why a non-unique `rewards.job` was not taken by a hunter. */
+export type PlainJobWhy = 'held' | 'dead' | 'locker-full';
+
+/** Plain-English GM notice when a non-unique `rewards.job` is refused because the hunter is held, down, or full (voice.md compliant). */
+export function plainJobRefusalText(job: string, targetName: string | null | undefined, why: PlainJobWhy): string {
+  const toPart = targetName ? ` to ${targetName}` : '';
+  if (why === 'held') return `${job} was not granted${toPart}. That hunter is in a fight.`;
+  if (why === 'dead') return `${job} was not granted${toPart}. That hunter is down.`;
+  return `${job} was not granted${toPart}. That hunter's class locker is full.`;
+}
+
 /**
  * Routes a GM reward's unique `rewards.job` for a remote player hunter through `claimUniqueClass`.
  * Leaves non-unique or empty jobs untouched (`claimed: null, refused: null`).
@@ -208,10 +219,10 @@ export type Granted = {
   guildCut: GuildGoldCut | null;
   /** Earned XP reduced under System revive debt in this grant, or null when XP was not reduced. */
   debtXp: DebtXpCut | null;
-  /** Job actually granted by `r.job`, or null when no job was given or `setJob`/`claimUniqueClass` refused it. */
+  /** Job actually granted by `r.job`, or null when no job was given or `setJob`/`grantRareClass`/`claimUniqueClass` refused it. */
   job: string | null;
-  /** Why a plain (non-unique) `r.job` was not taken because of combat or death, or null. */
-  jobWhy: 'held' | 'dead' | null;
+  /** Why a non-unique `r.job` was not taken because of combat, death, or a full locker, or null. */
+  jobWhy: PlainJobWhy | null;
   /** Refusal details when `r.job` named a unique class that could not be granted, or null. */
   jobRefused: UniqueJobRefusal | null;
 };
@@ -246,6 +257,7 @@ export function grant(save: Save, hid: string, r: Rewards, o: Day & { vitals: Vi
   let jobGranted: string | null = null;
   let jobRefused: UniqueJobRefusal | null = null;
   const uniqueCls = r.job ? canonicalUniqueClass(r.job) : null;
+  const rareCls = r.job && !uniqueCls ? canonicalRareClass(r.job) : null;
   if (uniqueCls) {
     if (roleOf(save.settings, save.settings.sync.room) === 'gm') {
       const claimed = claimUniqueClass(
@@ -280,12 +292,17 @@ export function grant(save: Save, hid: string, r: Rewards, o: Day & { vitals: Vi
   // the title it took the place of, by the name the hunter held it under; none when it was given as new
   const replaced = titleNew && r.title?.replaces ? titleNamed(h, r.title.replaces, R.titles) : undefined;
   if (r.title && titleNew) h = giveTitle(h, r.title, ids.next('t'), R.titles);
-  // a job refused because the hunter is held or down is told in the window; the other refusals are the GM's job name to fix.
-  // A unique class never reaches setJob: its refusal is `jobRefused`, which the caller tells.
-  let jobWhy: 'held' | 'dead' | null = null;
+  // a job refused because the hunter is held, down, or full is told in the window; the other refusals are the GM's job name to fix.
+  // A unique class never reaches setJob or grantRareClass: its refusal is `jobRefused`, which the caller tells.
+  let jobWhy: PlainJobWhy | null = null;
   if (r.job && !uniqueCls) {
-    const j = setJob(h, r.job, { held: o.vitals === 'fight', dead: h.life.at === 'dead' });
-    if (!isRefused(j)) { h = j; jobGranted = j.job; } else if (j.why === 'held' || j.why === 'dead') jobWhy = j.why;
+    if (rareCls) {
+      const j = grantRareClass(h, rareCls, { held: o.vitals === 'fight', dead: h.life.at === 'dead', at: o.at });
+      if (!isRefused(j)) { h = j; jobGranted = rareCls; } else jobWhy = j.why;
+    } else {
+      const j = setJob(h, r.job, { held: o.vitals === 'fight', dead: h.life.at === 'dead' });
+      if (!isRefused(j)) { h = j; jobGranted = j.job; } else if (j.why === 'held' || j.why === 'dead') jobWhy = j.why;
+    }
   }
   for (const k of r.skills) h = giveSkill(h, k, ids.next('s'));
   h = giveBoons(h, r.boons.map(b => ({ id: ids.next('bn'), name: b.name, text: b.text })), o.at);
@@ -359,7 +376,10 @@ export function grant(save: Save, hid: string, r: Rewards, o: Day & { vitals: Vi
       ...(debtXpCleared ? { debtXpCleared: true } : {}),
     },
   );
-  if (r.job && jobWhy) lines.push(jobWhy === 'held' ? `Job not taken: ${r.job} (you are in a fight)` : `Job not taken: ${r.job} (you are down)`);
+  if (r.job && jobWhy) {
+    const reason = jobWhy === 'held' ? 'you are in a fight' : jobWhy === 'dead' ? 'you are down' : 'your class locker is full';
+    lines.push(`Job not taken: ${rareCls ?? r.job} (${reason})`);
+  }
   const hunters = baseSave.hunters.map((x, i) => (i === at ? h : x));
   // a custom item given whole (its def on the grant) is read on this phone from then on (item-refs.ts `heardStep`);
   // while a fight holds the hunter, a letter's def fills a missing heard entry and never replaces one (Fable fight safety)

@@ -18,7 +18,8 @@ import { ALLOCATION_WORDS, CAP_DISPLAY_CHOICES, CAP_DISPLAY_WORDS, allocated, av
 import { RESPEC_WORDS, confirmCostLine, confirmPoints, respecCost, respecRefusalWords, respecSaid, respecToast } from '../core/hunter/respec.ts';
 import { TOLD, atHunter, atLibrary, both, isRefused, orKeep, refuse } from '../core/save-step.ts';
 import { dropBoon, giveTitle, nameActiveTitle, rankStanding, reevaluate as reevaluated, removeTitle, rename, setRank, toggleTitle, writeTitle, cleanName } from '../core/hunter/record.ts';
-import { CLASS_REFUSAL_WORDS, setJob } from '../core/hunter/classes.ts';
+import { setJob } from '../core/hunter/classes.ts';
+import { jobRefusalWords } from '../core/hunter/class-view.ts';
 import { grant, levelEdit, raisedLine, sheetEdit, systemRaise, uniqueJobRefusalText } from '../core/hunter/grant.ts';
 import { RAISE_REFUSED, RAISE_TITLE, canRaise, debtXpLine, raiseLine, raiseOffer, raisedSaid } from '../core/hunter/revive-standing.ts';
 import { hallLocksRevive } from '../core/ledger-types.ts';
@@ -573,7 +574,7 @@ export function register(app) {
         // a refused change is told, and the redraw below puts the field back as the save holds it
         if (f === 'title') { const tid = store.id('t'); ui.wrote('! Hunter', onHunter(hid, 'identity', both(h => nameActiveTitle(h, v, tid), fit))); }
         else if (f === 'name') ui.wrote('! Hunter', onHunter(hid, 'identity', h => rename(h, v)));
-        else if (f === 'job') ui.wrote('! Hunter', store.apply('identity', s => atHunter(hid, h => setJob(h, v, { held: heldIn(s, { hid }) !== null, dead: h.life.at === 'dead' }))(s)), CLASS_REFUSAL_WORDS);
+        else if (f === 'job') ui.wrote('! Hunter', store.apply('identity', s => atHunter(hid, h => setJob(h, v, { held: heldIn(s, { hid }) !== null, dead: h.life.at === 'dead' }))(s)), jobRefusalWords(app.isGM() ? 'gm' : 'player'));
         update(el);
       });
       el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.f) e.target.blur(); });

@@ -19,7 +19,7 @@ import { deviceOf, hunterIdOf, parseEventId, parseRoomCode, parseSheetKey, sheet
 import type { EventId, HunterId, RoomCode, SheetKey } from '../ids.ts';
 import { isEmptyReward, newRewards, parseRewards, rewardLines, stripRewardJob } from '../rewards.ts';
 import type { Rewards } from '../rewards.ts';
-import { canonicalUniqueClass } from '../registry/jobs.ts';
+import { canonicalRareClass, canonicalUniqueClass } from '../registry/jobs.ts';
 import { seatOf } from '../role.ts';
 import type { Seat } from '../role.ts';
 import type { Rules, Save } from '../save.ts';
@@ -31,7 +31,7 @@ import { OUTBOX_MAX, atOutbox, post } from '../sync/outbox.ts';
 import { timeOf } from '../day.ts';
 import type { DayKey } from '../day.ts';
 import { claimRemoteRewardJob, grant, idShare } from './grant.ts';
-import type { Day, Granted, UniqueJobRefusal } from './grant.ts';
+import type { Day, Granted, PlainJobWhy, UniqueJobRefusal } from './grant.ts';
 
 /**
  * Where a reward the app pays by itself goes, by the phone's seat: paid at once (`pay`), asked of the GM's phone
@@ -186,7 +186,7 @@ export type ApprovedAll = {
   readonly remoteClaimed: readonly SheetKey[];
   readonly remoteJobRefused: readonly { readonly key: SheetKey; readonly name: string; readonly refusal: UniqueJobRefusal }[];
   readonly localJobRefused: readonly { readonly hid: HunterId; readonly name: string; readonly refusal: UniqueJobRefusal }[];
-  readonly localJobHeld: readonly { readonly hid: HunterId; readonly name: string; readonly job: string; readonly why: 'held' | 'dead' }[];
+  readonly localJobHeld: readonly { readonly hid: HunterId; readonly name: string; readonly job: string; readonly why: PlainJobWhy }[];
   readonly remaining: number;
 };
 /**
@@ -220,7 +220,7 @@ export function pendingApproveAll(save: Save, room: RoomCode, ctx: ApproveAllCtx
   const remoteClaimed: SheetKey[] = [];
   const remoteJobRefused: { key: SheetKey; name: string; refusal: UniqueJobRefusal }[] = [];
   const localJobRefused: { hid: HunterId; name: string; refusal: UniqueJobRefusal }[] = [];
-  const localJobHeld: { hid: HunterId; name: string; job: string; why: 'held' | 'dead' }[] = [];
+  const localJobHeld: { hid: HunterId; name: string; job: string; why: PlainJobWhy }[] = [];
   const events: RoomEvent[] = [];
   const logLines: Said[] = [];
 
@@ -238,8 +238,8 @@ export function pendingApproveAll(save: Save, room: RoomCode, ctx: ApproveAllCtx
           // If the waiting reward was unique-job-only and refused, leave it waiting instead of consuming it.
           if (jobOnly) continue;
         } else if (g.jobWhy && jobOnly) {
-          // A plain local job-only reward refused because the hunter is held or down stays waiting too.
-          localJobHeld.push({ hid, name: rec.name, job: rec.rewards.job!, why: g.jobWhy });
+          // A plain or Rare local job-only reward refused because the hunter is held, down, or full stays waiting too.
+          localJobHeld.push({ hid, name: rec.name, job: canonicalRareClass(rec.rewards.job!) ?? rec.rewards.job!, why: g.jobWhy });
           continue;
         }
         next = g.save;

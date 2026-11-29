@@ -275,8 +275,8 @@ stateDiagram-v2
 |---|---|
 | Not yet due (start) | The person has not awakened, or is still in the fever. |
 | Inside the 72 hours | The fever has broken. The Bureau's card gives the deadline. |
-| Registered | The rank is in the Register and public. The hunter holds a licence. |
-| Unregistered | The 72 hours have passed. The hunter has no licence and owes a fine. |
+| Registered | The Bureau crystal has read the rank, which is public in the Register. The hunter declared a class on the form and holds a license. |
+| Unregistered | The 72 hours have passed. The hunter has no license and owes a fine. |
 | Under a new reading | The Bureau or a guild has ordered the hunter read again. |
 
 | From | When this happens | Only if | To |
