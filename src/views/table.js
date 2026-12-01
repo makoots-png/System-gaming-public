@@ -8,9 +8,9 @@
 import { WAYS_BACK } from '../core/hunter/vitals.ts';
 import { lifeWord } from '../core/combat/row-life.ts';
 import { isUp } from '../core/combat/row-hp.ts';
-import { WAIT_WORDS, aims, answersBy, docCantAfford, docSpots, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, readyIn, stepAway, stepToward, turnLine, waitChoices } from '../core/combat/fight-view.ts';
+import { WAIT_WORDS, aims, answersBy, docCantAfford, docSpots, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, readyIn, stepAway, stepToward, stripLine, turnLine, waitChoices } from '../core/combat/fight-view.ts';
 import { MYTHIC_CSS, mythicBox } from './mythic-html.js';
-import { docBodies, docDodge, docGround, myPinKey } from '../core/combat/map-view.ts';
+import { docBodies, docDodge, docGround, myPinKey, saidOfDoc } from '../core/combat/map-view.ts';
 import { parseTold, toldAfter } from '../core/combat/table-news.ts';
 import { featsSeen } from '../core/hunter/chronicle-view.ts';
 import { SECRET_WORDS } from '../core/hunter/quest-secret.ts';
@@ -92,9 +92,31 @@ export function register(app) {
     .tb-death{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--life);padding:8px 10px;margin-bottom:8px}
     .tb-death .lw{font-size:13px}
     .tb-death span{font-size:14px;color:var(--ice)}
-    .tb-mine{font-family:var(--font-display);font-weight:700;font-size:calc(22px*var(--ts));line-height:1.15;letter-spacing:.18em;color:var(--ground);background:var(--cyan);padding:6px 12px;margin:0 0 8px;text-align:center}
-    .tb-mine small{display:block;font-family:var(--font-body);font-weight:400;font-size:calc(13px*var(--ts));line-height:1.25;letter-spacing:.02em;margin-top:2px}
-    @media (max-height:700px){.tb-mine{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 8px;font-size:calc(16px*var(--ts));line-height:1.15;letter-spacing:.1em;padding:4px 8px;margin:0 0 4px}.tb-mine small{font-size:calc(12px*var(--ts));line-height:1.15;margin-top:0}}
+    .tb-mine:not(.tb-strip){font-family:var(--font-display);font-weight:700;font-size:calc(22px*var(--ts));line-height:1.15;letter-spacing:.18em;color:var(--ground);background:var(--cyan);padding:6px 12px;margin:0 0 8px;text-align:center}
+    .tb-mine:not(.tb-strip) small{display:block;font-family:var(--font-body);font-weight:400;font-size:calc(13px*var(--ts));line-height:1.25;letter-spacing:.02em;margin-top:2px}
+    @media (max-height:700px){.tb-mine:not(.tb-strip){display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 8px;font-size:calc(16px*var(--ts));line-height:1.15;letter-spacing:.1em;padding:4px 8px;margin:0 0 4px}.tb-mine:not(.tb-strip) small{font-size:calc(12px*var(--ts));line-height:1.15;margin-top:0}}
+    /* the map's one strip over it: the turn order and whose turn it is on the left, Map and List on the right; one
+       height on every turn, so the map under it keeps its place and size; cyan on this phone's turn */
+    .tb-strip{display:flex;align-items:stretch;gap:8px;height:46px;box-sizing:border-box;margin:0 0 4px;padding:0 0 0 10px;border:1px solid var(--line-bright);background:rgba(10,26,46,.7);overflow:hidden}
+    .tb-strip.tb-mine{background:var(--cyan);border-color:var(--cyan);color:var(--ground)}
+    .tb-sl{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px}
+    .tb-order{list-style:none;margin:0;padding:0;display:flex;gap:6px;overflow:hidden;white-space:nowrap;font-size:13px;line-height:18px;color:var(--cyan-dim)}
+    .tb-order li{flex:0 0 auto;max-width:9em;display:flex;align-items:center;gap:3px;min-width:0}
+    .tb-order li span{overflow:hidden;text-overflow:ellipsis}
+    .tb-order .ic{--ic:var(--icon-order)}
+    .tb-order li+li::before{content:"→ ";color:var(--muted)}
+    .tb-order li.now{color:var(--cyan);font-weight:700}
+    .tb-order li.stag{color:var(--gold)}
+    .tb-order li.you{font-family:var(--font-display);letter-spacing:.14em}
+    .tb-strip.tb-mine .tb-order,.tb-strip.tb-mine .tb-order li.now,.tb-strip.tb-mine .tb-order li+li::before{color:var(--ground)}
+    .tb-sl small{display:block;font-size:13px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ice)}
+    .tb-strip.tb-mine .tb-sl small{color:var(--ground)}
+    .tb-strip .tb-view{flex:0 0 auto;margin:0}
+    .tb-strip .tb-view button{min-height:0;height:100%;padding:0 10px;font-size:13px;border-top:0;border-bottom:0;border-right:0}
+    /* the HUD in Map view: its panel's frame and title step back so the map takes the room (the title stays for a reader) */
+    .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]){padding:0;margin-top:-6px;border:0;background:none;box-shadow:none}
+    .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"])::before,.win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"])::after,.win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]) > .cb{display:none}
+    .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]) > h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0}
     .tb-ks{margin:0;font-size:13px;color:var(--cyan-dim)}
     .tb-dodge{border:1px solid var(--gold);background:rgba(48,36,10,.55);padding:10px 12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
     .tb-dodge strong{font-family:var(--font-display);font-size:calc(18px*var(--ts));letter-spacing:.14em;color:var(--gold);flex:1 0 100%}
@@ -195,8 +217,30 @@ export function register(app) {
   /** The HUD's template, with "Your kit" beside it on desktop (`kit`). Its fields are `hudDesc`'s; the rows go in `.tb-rows`. */
   const VIEWS = /** @type {const} */ (['map', 'list']);
   const segHtml = () => `<div class="seg tb-view" role="group" aria-label="Fight view">${VIEWS.map(v => `<button type="button" data-fview="${v}" aria-pressed="${store.prefs().fightView === v}">${v === 'map' ? 'Map' : 'List'}</button>`).join('')}</div>`;
-  /** The HUD with the map: "Your turn", the Map and List choice, the death line, the map, and a token's card when one is open. */
-  const mapTemplate = () => `<div class="slot"><div class="slot" data-part="mine"></div><div class="slot" data-part="seg"></div><div class="myth slot" data-part="mythic"></div><div class="slot" data-part="death"></div><div class="slot" data-part="chips"></div><div data-mapbox></div><div class="tb-sheet" data-tbsheet hidden></div></div>`;
+  /**
+   * The HUD with the map: one strip (the turn order and whose turn it is, Map and List), a dodge's line, the death line,
+   * the map, and a token's card when one is open.
+   */
+  const mapTemplate = () => `<div class="slot"><div class="slot" data-part="strip"></div><div class="slot" data-part="mine"></div><div class="myth slot" data-part="mythic"></div><div class="slot" data-part="death"></div><div class="slot" data-part="chips"></div><div data-mapbox></div><div class="tb-sheet" data-tbsheet hidden></div></div>`;
+  /**
+   * The strip over the map: the turn order ahead (this hunter's own turn said as YOUR TURN), and under it whose turn it is
+   * (fight-view.ts `stripLine`: what this hunter's turn still has, or another row's name with its HP or band word); Map
+   * and List at its end. One height on every turn; cyan (`tb-mine`) on this phone's turn.
+   */
+  function stripHtml(e) {
+    if (e.ended) return '';
+    const mine = myTurn(e), cur = curRow(e);
+    const ids = [...new Set([e.currentId, ...e.ahead].filter(Boolean))];
+    const items = ids.flatMap((id, i) => {
+      const r = e.rows.find(x => x.id === id); if (!r) return [];
+      if (i === 0 && mine) return ['<li class="now you">\u25b6 YOUR TURN</li>'];
+      const stag = !!(r.stagger && r.stagger.staggered !== null);
+      return [`<li class="${i === 0 ? 'now' : ''}${stag ? ' stag' : ''}">${r.icon ? icon(r.icon) : ''}<span>${esc(stag ? `${r.name} (staggered)` : r.name)}</span></li>`];
+    }).join('');
+    const line = stripLine(mine ? { kind: 'mine', turnMoved: e.turnMoved, stride: cur ? cur.stride : undefined }
+      : cur ? { kind: 'other', name: cur.name, hp: cur.hp != null ? [cur.hp, cur.hpMax] : null, band: cur.band } : { kind: 'none' });
+    return `<div class="tb-strip${mine ? ' tb-mine' : ''}" role="status"><div class="tb-sl"><ol class="tb-order" aria-label="Turn order">${items}</ol><small>${esc(line)}</small></div>${segHtml()}</div>`;
+  }
   const hudTemplate = kit => {
     const main = `<div class="slot" data-part="mine"></div><div class="slot" data-part="seg"></div><div class="myth slot" data-part="mythic"></div><div class="tb-round" role="status" data-text="round"></div>
       <ol class="tb-rows" aria-label="Turn order"></ol>
@@ -253,7 +297,8 @@ export function register(app) {
       const who = rowsOf(e).find(r => r.id === oth.who);
       return `<div class="tb-wait" role="status">Waiting for ${esc(who ? who.name : 'a hunter')} to dodge.</div>`;
     }
-    return myTurn(e) ? `<div class="tb-mine" role="status">\u25b6 YOUR TURN<small>${esc(turnWords(e))}</small></div>` : '';
+    // on the map the strip says the turn (`stripHtml`)
+    return myTurn(e) && !onMap ? `<div class="tb-mine" role="status">\u25b6 YOUR TURN<small>${esc(turnWords(e))}</small></div>` : '';
   }
   /** What the turn still has for this hunter, from core (fight-view.ts `turnLine`): the doc's `turnMoved` and the row's stride. */
   const turnWords = e => { const r = e && !e.ended ? curRow(e) : null; return turnLine(e && !e.ended ? e.turnMoved : undefined, r ? r.stride : undefined); };
@@ -438,17 +483,26 @@ export function register(app) {
     over: () => {
       const e = encounter(); if (!e) return '';
       const d = hudDesc(e, meHunter(e), false, true);
-      return `${d.mine ? d.mine.length : 0}|${myDodge(e) ? 2 : otherDodge(e) ? 1 : 0}|${d.death ? 1 : 0}|${d.chips.split('class="chip').length - 1}|${d.mythic.length}`;
+      // the strip over the map keeps one height on every turn, so the turn is not part of this word. A dodge's line over the map is
+      return `${myDodge(e) ? 2 : otherDodge(e) ? 1 : 0}|${d.death ? 1 : 0}|${d.chips.split('class="chip').length - 1}|${d.mythic.length}`;
     },
     input: () => {
       const e = encounter(); if (!e || e.ended !== false) return null;
       const me = meRow(e), ground = docGround(e), dg = myDodge(e) ? docDodge(e) : null;
       return { fight: e.id, bodies: docBodies(e.rows, isMine, ground.grid, e.spent ?? [], e.currentId, e.turnMoved ?? 0), grid: ground.grid, zones: ground.zones, sight: ground.sight, currentId: e.currentId, actor: !e.dodge && me && canAct(e) && isUp(me) ? me.id : null, dodge: dg };
     },
-    order: () => {
-      const e = encounter(); if (!e || e.ended !== false) return [];
-      const ids = [...new Set([e.currentId, ...e.ahead].filter(Boolean))];
-      return ids.flatMap(id => { const r = e.rows.find(x => x.id === id); return r ? [{ id: r.id, name: r.name }] : []; });
+    // the strip over the map shows the order (`stripHtml`)
+    order: null,
+    said: () => { const e = encounter(); return e && e.ended === false ? saidOfDoc(e) : { log: [], uses: [] }; },
+    logButton: true,
+    // this phone's own hunter, on its turn and off it: HP as the GM's fight has it (the doc), mana and fatigue as its sheet heard them
+    vitals: () => {
+      const e = encounter(), me = e && e.ended === false ? meRow(e) : null, h = me && meHunter(e);
+      if (!me || !h) return { kind: 'none', words: 'None of your hunters is in this fight.' };
+      const s = app.api.hunter.sheet(h);
+      /** @type {[number, number]} */
+      const hp = me.hp != null ? [me.hp, me.hpMax] : [int(s.hp), int(s.sheet.hpMax)];
+      return { kind: 'row', name: null, hp, mana: [int(s.mana), int(s.sheet.manaMax)], fatigue: [int(h.fatigue), int(s.sheet.fatigueMax)] };
     },
     kit: () => {
       const e = encounter(), h = meHunter(e), me = e && !e.ended ? meRow(e) : null; if (!e || e.ended !== false || !h || !me) return null;
@@ -581,7 +635,7 @@ export function register(app) {
     if (onMap) {
       const mineWasOn = !!el.querySelector('.tb-mine,.tb-dodge'), d = hudDesc(e, h, false, true), first = el.firstElementChild;
       if (first) {
-        bind(first, { mine: d.mine, seg: d.seg, mythic: d.mythic, death: d.death, chips: d.chips });
+        bind(first, { strip: stripHtml(e), mine: d.mine, mythic: d.mythic, death: d.death, chips: d.chips });
         countStacks(first);
       }
       if (mapView) mapView.draw();
@@ -658,7 +712,7 @@ export function register(app) {
         else ui.news('The GM cleared the fight.', 'good');
       }
     }
-    const sig = e ? JSON.stringify(e.ended === true ? [e.id, e.active, e.ended] : [e.id, e.active, e.ended, e.now, e.currentId, e.rows, e.ready, e.grid, e.zones, e.armed, e.spent, e.reacts, e.left, e.burst, e.dodge, e.refused]) + inRoomPlayer() : '';
+    const sig = e ? JSON.stringify(e.ended === true ? [e.id, e.active, e.ended] : [e.id, e.active, e.ended, e.now, e.currentId, e.rows, e.ready, e.grid, e.zones, e.armed, e.spent, e.reacts, e.left, e.burst, e.dodge, e.refused, e.log]) + inRoomPlayer() : '';
     if (sig !== lastDoc) { lastDoc = sig; if (inRoomPlayer() || hud.on) refresh(); }
   }
   let lastDoc = '';

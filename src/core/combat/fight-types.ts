@@ -25,10 +25,16 @@ export type Phase = (typeof PHASES)[number];
  * line only when none of them is hidden from the party (fight-doc.ts), whatever the words say. When `text` holds GM-only
  * details (a hidden roll adjustment or forced natural), `table` carries the player-safe text for the room doc and player messages.
  */
-export type LogLine = { readonly text: string; readonly rows: readonly CombatantId[]; readonly zones: readonly ZoneId[]; readonly table?: string };
+export type LogLine = {
+  readonly text: string; readonly rows: readonly CombatantId[]; readonly zones: readonly ZoneId[]; readonly table?: string;
+  /** The line tells what one use did (use-line.ts `useSentence`): the battle map says it over the map as it comes. */
+  readonly use?: true;
+};
 /** A log line about these rows and zones, with optional player-safe `table` words. */
 export const line = (text: string, rows: readonly CombatantId[] = [], zones: readonly ZoneId[] = [], table?: string): LogLine =>
   (table === undefined ? { text, rows, zones } : { text, rows, zones, table });
+/** The log line of a use (use-line.ts `useSentence`), about these rows and zones. */
+export const useLog = (text: string, rows: readonly CombatantId[] = [], zones: readonly ZoneId[] = []): LogLine => ({ ...line(text, rows, zones), use: true });
 /**
  * What every fight has: its rows (one `Body` each, in the order they joined), its map, the zones on it (zones.ts), its
  * fog (null: the party sees the whole map), its log (newest first) and `banked`, the XP of foes the GM removed while

@@ -1324,7 +1324,7 @@ describe('the fight doc', () => {
       ...LIVE, by: `d-${'a'.repeat(37)}`, id: `f-${'x'.repeat(20)}`, now: 1234567, currentId: 'm-00', ahead: many(DOC_AHEAD, id),
       grid: { w: 40, h: 40, tiles: '#'.repeat(DOC_TILES_MAX), lit: '1'.repeat(DOC_TILES_MAX) },
       zones: many(MAX_ZONES, i => ({ id: `z${String(i).padStart(39, '0')}`, name: 'z'.repeat(40), tiles: '1599+1,'.repeat(40).slice(0, DOC_ZONE_RUNS - 1) + '1', tone: 'hinder', left: 12345.6, anchor: id(i) })),
-      rows, log: many(DOC_LOG, () => 'y'.repeat(LOG_LINE_MAX)),
+      rows, log: many(DOC_LOG, () => 'y'.repeat(LOG_LINE_MAX)), uses: many(DOC_LOG, i => i),
       refused: { id: 'm-00', at: 1234567, reason: 'unknownAbility', n: 999999999, text: 'x'.repeat(120) },
       turnMoved: 64,
       ready: Object.fromEntries(many(12, i => [`${'r'.repeat(38)}${String(i).padStart(2, '0')}`, 1234567])),

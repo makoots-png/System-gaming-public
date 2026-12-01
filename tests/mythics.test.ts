@@ -275,7 +275,7 @@ describe('each script\'s shape, played on the reducer (design B.6, "The test to 
     const clock = MYTHICS['angel-of-the-last-trumpet'].phases[0].clock * RULES.fight.round, mine: string[] = [];
     for (const t of turns(f0, f => f.now >= clock)) {
       for (const l of t.said.filter(x => x.includes('The Final Note') && t.fight.now >= clock)) {
-        mine.push(l.startsWith('The Angel of the Last Trumpet is enraged and readies The Final Note') ? 'readies' : l.startsWith('The Angel of the Last Trumpet uses The Final Note') ? 'lands' : l);
+        mine.push(l.startsWith('The Angel of the Last Trumpet is enraged and readies The Final Note') ? 'readies' : l.startsWith('The Angel of the Last Trumpet used The Final Note') ? 'lands' : l);
       }
       if (mine.length >= 4) break;
     }

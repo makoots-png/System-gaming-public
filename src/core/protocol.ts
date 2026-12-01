@@ -1156,8 +1156,10 @@ export type { Band, DocDodge, DocRefusal, FightDoc, FightDocRow, TableRefusal } 
  * `defs` and only their status refs on rows (119 characters for 4 longest-key enemy NPC keystones, 166 for 5 awakened
  * hunter keystones). With 4 awakened hunters holding 5 keystones each, 4 hunter-like enemy rows holding 4 keystones
  * each, 22 monsters (4 mythics), the last refusal's `text` (up to 120 characters, 130 with its key) and `turnMoved` (the
- * tiles the current row walked, `"turnMoved":64` with its comma, 15), the worst case measures 47,285 (built-in defs) and
- * 54,982 (full defs table), leaving 129 to spare under 55,111 (it was 274 before the refusal text and `turnMoved`). Even
+ * tiles the current row walked, `"turnMoved":64` with its comma, 15), the worst case measured 47,285 (built-in defs) and
+ * 54,982 (full defs table), 129 to spare under 55,111 (it was 274 before the refusal text and `turnMoved`). The log
+ * lines that tell a use (`uses`, `"uses":[0,1,2,3,4]` with its comma, 19) make it 47,304 and 55,001 (measured by the
+ * test), 110 to spare. Even
  * 30 keystone-holding enemy rows fit under `DOC_MAX` at 51,490 (built-in) and 59,187 (full defs table). Variable
  * Grievous Wounds uses a compact `h` cut field (`"h":100`, 7 characters) instead of inline `b` (up to 51 characters)
  * when a row's cut differs from `defs[k]`, so the full-defs-table worst case is unchanged.
@@ -1500,16 +1502,25 @@ function withinMythics(rows: FightDocRow[]): FightDocRow[] {
 function fightDocOf(o: Rec): FightDoc {
   const docId = fightId(id(own(o, 'id'))), at = text(40)(own(o, 'at'));
   if (own(o, 'ended') === true) return { ended: true, active: false, id: docId, at };
-  const defs = docDefs(own(o, 'defs')), grid = docGrid(own(o, 'grid'));
+  const defs = docDefs(own(o, 'defs')), grid = docGrid(own(o, 'grid')), log = listOf(own(o, 'log'), DOC_LOG, text(LOG_LINE_MAX));
   return {
     ended: false, active: bool(own(o, 'active')), by: deviceId(own(o, 'by')), id: docId, at, now: time0(own(o, 'now')),
     currentId: nullOr(rowId)(own(o, 'currentId')), ahead: listOf(own(o, 'ahead'), DOC_AHEAD, rowId), grid,
     zones: opt(own(o, 'zones'), v => listOf(v, MAX_ZONES, docZone), []),
-    rows: withinMythics(listOf(own(o, 'rows'), DOC_ROWS, v => fightRow(v, defs))), log: listOf(own(o, 'log'), DOC_LOG, text(LOG_LINE_MAX)),
+    rows: withinMythics(listOf(own(o, 'rows'), DOC_ROWS, v => fightRow(v, defs))), log, ...docUses(own(o, 'uses'), log.length),
     refused: attempt(() => opt(own(o, 'refused'), nullOr(docRefusal), null)),
     ready: docReady(own(o, 'ready')), ...docLeft(own(o, 'left')), ...docIds('armed', own(o, 'armed')), ...docIds('spent', own(o, 'spent')), ...docReacts(own(o, 'reacts')),
     ...docBurst(own(o, 'burst')), ...docDodge(own(o, 'dodge'), grid), ...docTurnMoved(own(o, 'turnMoved')),
   };
+}
+/**
+ * The lines of the log that tell a use, by their place in it: each a whole number below the log's length (a doc put again
+ * without its log, sync.ts `shorter`, keeps none), once each. Absent or empty, nothing; a value that is not a list refuses the doc.
+ */
+function docUses(v: unknown, lines: number): { uses?: number[] } {
+  const at = opt(v, x => listOf(x, DOC_LOG, int(0, DOC_LOG - 1)), [] as number[]);
+  const uses = [...new Set(at.filter(i => i < lines))];
+  return uses.length ? { uses } : {};
 }
 /** The tiles the current row has walked this turn, clamped to 0 to `MAX_TILE + 1`; absent or 0, nothing; a value that is not a number refuses the doc. */
 function docTurnMoved(v: unknown): { turnMoved?: number } {

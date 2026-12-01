@@ -31,6 +31,17 @@ async function openGmLedgerSection(gm: import('@playwright/test').Page): Promise
   await expect(gm.locator('#gm-ledger')).toBeVisible();
 }
 
+/**
+ * Waits until the GM's Ledger panel names both players' phones as its ready seats. The Ledger seats the phones the GM's
+ * phone has heard from at the tap on Start, so a start before Bram's sheet arrives runs a one-seat mission, and Aria's
+ * choice alone settles each page. The board's text cannot say Bram's phone arrived: the GM's own sample hunter is named
+ * Bram Halstead.
+ */
+async function expectSeatsReady(gm: import('@playwright/test').Page): Promise<void> {
+  await openGmLedgerSection(gm);
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-idle] .ldg-gm-meta')).toHaveText(/^Ready seats: (Aria, Bram|Bram, Aria)\.$/, { timeout: 20_000 });
+}
+
 /** Press-and-hold helper delivering bubbling pointerdown/pointerup on the button for `ms` milliseconds (default: full 1 s hold + buffer). */
 async function holdButton(
   page: import('@playwright/test').Page,
@@ -110,10 +121,9 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await onboardPlayer(p1, 'Aria', code);
   await onboardPlayer(p2, 'Bram', code);
 
-  // Wait for both players to appear on GM's board before starting The Ledger.
+  // Both players' phones are seated before The Ledger starts.
   await go(gm, 'gm');
-  await expect(gm.locator('#gm-board')).toContainText('Aria', { timeout: 20_000 });
-  await expect(gm.locator('#gm-board')).toContainText('Bram', { timeout: 20_000 });
+  await expectSeatsReady(gm);
 
   // ── Beat 1: Cannery (reversible judgment flags + Form 14-B on both phones) ──
   await openGmLedgerSection(gm);
@@ -303,8 +313,7 @@ test('2-player Ledger handles Fails page, Refuse, stall line on open phone only,
   await onboardPlayer(p2, 'Bram', code);
 
   await go(gm, 'gm');
-  await expect(gm.locator('#gm-board')).toContainText('Aria', { timeout: 20_000 });
-  await expect(gm.locator('#gm-board')).toContainText('Bram', { timeout: 20_000 });
+  await expectSeatsReady(gm);
 
   await openGmLedgerSection(gm);
   await gm.locator('#gm-ledger [data-ldg-start]').tap();
@@ -381,8 +390,7 @@ test('threat-page timer and 1 s hold: short press does nothing, 1 s hold preview
   await onboardPlayer(p2, 'Bram', code);
 
   await go(gm, 'gm');
-  await expect(gm.locator('#gm-board')).toContainText('Aria', { timeout: 20_000 });
-  await expect(gm.locator('#gm-board')).toContainText('Bram', { timeout: 20_000 });
+  await expectSeatsReady(gm);
 
   await openGmLedgerSection(gm);
   await gm.locator('#gm-ledger [data-ldg-start]').tap();

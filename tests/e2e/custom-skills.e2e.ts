@@ -140,7 +140,7 @@ test('a double tap on a hunter\'s skill opens one target window and uses it once
   await expect(page.locator('.sys-overlay.show')).toHaveCount(1);
   await answerWindow(page, 'Use Frost Lance on', goblin);
 
-  await expect(logLines(page).filter({ hasText: 'uses Frost Lance' })).toHaveCount(1);
+  await expect(logLines(page).filter({ hasText: 'used Frost Lance' })).toHaveCount(1);
   await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
 });
 

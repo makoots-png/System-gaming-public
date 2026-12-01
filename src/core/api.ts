@@ -37,7 +37,7 @@ import type { ForcedFace, NewRow, Running, Setup } from './combat/fight-types.ts
 import type { OddsRead, OddsVoice } from './combat/odds.ts';
 import type { SoloFight } from './gates/solo.ts';
 import type { ExtractKind, ExtractRoll } from './combat/roll-adjust.ts';
-import type { MapInput, ViewAs } from './combat/map-view.ts';
+import type { MapInput, SaidLog, ViewAs } from './combat/map-view.ts';
 import type { Ability, AbilityId, AbilityKind, CombatantId } from './combat/ability-types.ts';
 import type { Place } from './combat/space.ts';
 import type { Tick } from './combat/timeline.ts';
@@ -795,6 +795,13 @@ export type MapKit = {
   cantAfford?: Readonly<Record<string, string>>;
 };
 /**
+ * The numbers drawn under the battle map (`MapSource.vitals`): a row's name (null for the player's own hunter, whose name
+ * is theirs) and each of HP, mana and fatigue as now and most (null where the row has none); or the words for none.
+ */
+export type MapVitals =
+  | { readonly kind: 'row'; readonly name: string | null; readonly hp: readonly [number, number]; readonly mana: readonly [number, number] | null; readonly fatigue: readonly [number, number] | null }
+  | { readonly kind: 'none'; readonly words: string };
+/**
  * What a phone gives its battle map (src/views/map.js): the scene's input, the order ahead by name, the actor's kit (null
  * when this phone plays no row), and the commands it sends. `place` is null where a drag is not allowed (a player's phone).
  * `offTurn` answers a tap on the hotbar while it is not this phone's turn. `card` opens a token's card.
@@ -802,7 +809,17 @@ export type MapKit = {
 export type MapSource = {
   /** The fight to draw, its id with its scene's input (a new id is a new fight, framed afresh), or null when there is none. */
   input(): (MapInput & { readonly fight: FightId }) | null;
-  order(): { id: CombatantId; name: string }[];
+  /** The order ahead by name, drawn over the map; null where the screen draws it itself (a player's strip, table.js). */
+  order: (() => { id: CombatantId; name: string }[]) | null;
+  /** The newest lines of the fight's log as this phone may read them, and which tell a use (map-view.ts `saidOfFight`, `saidOfDoc`). */
+  said(): SaidLog;
+  /** Whether the map offers its Fight log button: a player's does; the GM keeps the whole log in Fight tools. */
+  logButton: boolean;
+  /**
+   * The numbers under the map: on a player's phone its own hunter's, on its turn and off it; on the GM's the row whose
+   * turn it is (the GM plays it). With none to show, the words that say why.
+   */
+  vitals(): MapVitals;
   kit(): MapKit | null;
   move(to: Place, dash: boolean): void;
   place: ((id: CombatantId, to: Place) => void) | null;

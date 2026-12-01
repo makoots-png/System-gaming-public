@@ -19,7 +19,7 @@ import { abilityOf } from '../src/core/registry/ability-kinds.ts';
 import { reduce } from '../src/core/combat/fight.ts';
 import type { Command, Ctx, Fight, NewRow, Opening, Running } from '../src/core/combat/fight.ts';
 import type { Rolls } from '../src/core/combat/resolve.ts';
-import { aims, answersBy, cardOf, docSpots, mythicHand, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, order, readyIn, spotOf, statusGrant, stepAway, stepToward, turnLine, waitChoices } from '../src/core/combat/fight-view.ts';
+import { aims, answersBy, cardOf, docSpots, mythicHand, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, order, readyIn, spotOf, statusGrant, stepAway, stepToward, stripLine, turnLine, waitChoices } from '../src/core/combat/fight-view.ts';
 import type { MythicSeen } from '../src/core/combat/fight-view.ts';
 import { ANSWERS, answerOutcome } from '../src/core/combat/mythic.ts';
 import type { MythicScriptId, Omen, OmenKey } from '../src/core/combat/mythic-types.ts';
@@ -315,6 +315,15 @@ describe('turnLine: the words under YOUR TURN', () => {
   test('a rooted hunter is told it can only act, and a walk is told as a walk whatever the stride is', () => {
     expect([turnLine(undefined, 0), turnLine(0, 0), turnLine(3, 0), turnLine(3, 3), turnLine(undefined, undefined)])
       .toEqual(['You cannot move. You can act.', 'You cannot move. You can act.', 'You moved. You can still act.', 'You moved. You can still act.', 'You can move and act.']);
+  });
+});
+
+describe('stripLine: whose turn the strip over a player\'s map says', () => {
+  test('on the player\'s turn what the turn still has; on a foe\'s its band word; on an ally\'s its HP; before any turn, that none has begun', () => {
+    expect(stripLine({ kind: 'mine', turnMoved: 3, stride: 3 })).toBe('You moved. You can still act.');
+    expect(stripLine({ kind: 'other', name: 'Cave Rat A', hp: null, band: 'wounded' })).toBe("Cave Rat A's turn (wounded).");
+    expect(stripLine({ kind: 'other', name: 'Brakk', hp: [30, 45], band: 'healthy' })).toBe("Brakk's turn (HP 30/45).");
+    expect(stripLine({ kind: 'none' })).toBe('Nobody has a turn yet.');
   });
 });
 

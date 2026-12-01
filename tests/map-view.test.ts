@@ -22,7 +22,7 @@ import type { FightDocRow } from '../src/core/combat/fight-doc.ts';
 import { aims } from '../src/core/combat/fight-view.ts';
 import { mythicScriptOf } from '../src/core/registry/mythics.ts';
 import type { MythicScriptId, OmenKey } from '../src/core/combat/mythic-types.ts';
-import { EVERYTHING, NO_CHOICE, PINS, choose, docBodies, docDodge, docGround, eyesChoices, fightBodies, fightDodge, fightGround, frameOf, hotbar, labelOf, mapScene, outline, packLetter, shortOf, tapOn, reachLeft, viewAsOf } from '../src/core/combat/map-view.ts';
+import { EVERYTHING, HELD_WORDS, NO_CHOICE, PINS, REACH_WORDS, choose, docBodies, docDodge, docGround, eyesChoices, fightBodies, fightDodge, fightGround, frameOf, hotbar, labelOf, mapScene, outline, packLetter, shortOf, tapOn, reachLeft, viewAsOf } from '../src/core/combat/map-view.ts';
 import { fightDoc, fightWire } from '../src/core/combat/fight-doc.ts';
 import type { FightDoc } from '../src/core/combat/fight-doc.ts';
 import { DOCS } from '../src/core/protocol.ts';
@@ -231,7 +231,7 @@ describe('moving on the map', () => {
 });
 
 describe('aiming from the map', () => {
-  test('a strike reaches the tiles within its range, and only a foe beside the user can be hit; a tap on a far foe is refused', () => {
+  test('a strike reaches the tiles within its range, and only a foe beside the user can be hit; a tap on a far foe chooses a walk into reach, or with the walk spent is refused', () => {
     const d = draw([
       '.....',
       '.@g..',
@@ -244,7 +244,10 @@ describe('aiming from the map', () => {
       'rrr.h',
     ]);
     expect(s.focus.kind === 'aim' && s.focus.targets).toEqual([id('g')]);
-    expect(tapOn(s, place(4, 2))).toEqual({ kind: 'refuse', reason: 'range' });
+    // around g by (2, 2): one step, then one to (3, 2) beside h
+    expect(tapOn(s, place(4, 2))).toEqual({ kind: 'reachTo', target: id('h'), to: place(3, 2) });
+    const spent = draw(['.....', '.@g..', '....h'], { stride: 0, dash: 6 });
+    expect(tapOn(scene(spent, { kind: 'aim', ability: STRIKE, at: null }), place(4, 2))).toEqual({ kind: 'refuse', reason: 'range' });
     expect(tapOn(s, place(2, 1))).toEqual({ kind: 'aimAt', at: place(2, 1) });
     const aimed = scene(d, { kind: 'aim', ability: STRIKE, at: place(2, 1) }).focus;
     expect(aimed.kind === 'aim' && aimed.aim).toMatchObject({ target: id('g'), hit: [id('g')], ok: true, send: id('g') });
@@ -823,8 +826,9 @@ describe('what the map has chosen (select, pick, aim, confirm)', () => {
   });
 
   /**
-   * Random taps, picks, Moves and Uses (from the scene drawn last, or one drawn up to three events before), double taps,
-   * Cancel, End turn, More, and draws with the turn coming and going and the kit changing. The scene the map has drawn is
+   * Random taps, picks, Moves, Uses and walks with a use (from the scene drawn last, or one drawn up to three events
+   * before), double taps, Cancel, End turn, More, and draws with the turn coming and going, the kit changing and the
+   * phone waiting on its last command. The scene the map has drawn is
    * the one from the choice as it is (`fresh`). Checked: a move or a use sent is exactly what that scene offered for the
    * choice; between two commands the viewer chose again (a tap or a pick); a new turn starts with nothing chosen; an aimed
    * ability is always the kit's own.
@@ -850,7 +854,7 @@ describe('what the map has chosen (select, pick, aim, confirm)', () => {
         else {
           actor = r.chance(0.8) ? '@' : null;
           kit = r.pick([KIT, [STRIKE], [{ ...STRIKE }, BLAST, WARD]]);
-          e = { kind: 'seen', actor: actor === null ? null : id(actor), kit, waiting: false };
+          e = { kind: 'seen', actor: actor === null ? null : id(actor), kit, waiting: r.chance(0.2) };
         }
         const was = c, out = choose(c, e), where = `seed ${seed} step ${step} ${e.kind} with ${JSON.stringify(was.now)}`;
         c = out.choice;
@@ -859,7 +863,9 @@ describe('what the map has chosen (select, pick, aim, confirm)', () => {
         for (const f of out.fx) {
           const offer = fresh.focus;
           if (f.kind === 'move') {
-            expect(offer.kind === 'move' && offer.path && was.now.kind === 'move' ? { kind: 'move', to: offer.path.to, dash: offer.path.dash } : null, `${where}: the move sent is the one drawn`).toEqual(f);
+            const walkIn = offer.kind === 'reach' && offer.path && offer.aim && offer.aim.ok && was.now.kind === 'reach';
+            expect(offer.kind === 'move' && offer.path && was.now.kind === 'move' ? { kind: 'move', to: offer.path.to, dash: offer.path.dash } : walkIn ? { kind: 'move', to: offer.to, dash: false } : null, `${where}: the move sent is the one drawn`).toEqual(f);
+            if (walkIn) expect(c.held && [c.held.at, c.held.to], `${where}: a walk and a use holds its use`).toEqual(['sent', offer.to]);
           }
           if (f.kind === 'use') {
             expect(offer.kind === 'aim' && offer.aim && offer.aim.ok && was.now.kind === 'aim' ? { kind: 'use', ability: was.now.ability, aim: offer.aim.send, at: offer.aim.at } : null, `${where}: the use sent is the one drawn`).toEqual(f);
@@ -867,10 +873,91 @@ describe('what the map has chosen (select, pick, aim, confirm)', () => {
           if (f.kind === 'move' || f.kind === 'use') { expect(chosenSince, `${where}: chosen again since the last command`).toBe(true); chosenSince = false; }
         }
         if ((e.kind === 'tap' || e.kind === 'pick' || e.kind === 'double') && c.now !== was.now && c.now.kind !== 'none') chosenSince = true;
-        if (e.kind === 'seen') c = choose(c, { kind: 'drawn', scene: scene(MAP, c.now, actor) }).choice;
+        if (e.kind === 'seen') {
+          // the map draws after each change: a use held for a walk goes only when the hunter stands on the walk's end, which it never does here
+          const d = choose(c, { kind: 'drawn', scene: scene(MAP, c.now, actor) });
+          expect(d.fx.filter(f => f.kind === 'use'), `${where}: a held use goes only after its walk was taken`).toEqual([]);
+          c = d.choice;
+        }
         old.push(fresh); if (old.length > 3) old.shift();
       }
     }
+  });
+});
+
+describe('a foe tapped with an ability picked: walk into reach, then use it, with one confirm', () => {
+  // @ at (3,1) with a stride of 3, the foe g at (7,1): a strike reaches one tile (5-10-5), so it reaches g from (6,0),
+  // (6,1) and (6,2), each three steps of the walk (one diagonal); (7,0) and (7,2) are four steps, past the stride
+  const MAP = draw([
+    '..........',
+    '...@...g..',
+    '..........',
+  ], { stride: 3, dash: 6 });
+  const ENDS = [place(6, 0), place(6, 1), place(6, 2)];
+  /** The same fight with @ moved to `at`, as the map draws after the walk was taken (its free walk spent). */
+  const after = (at: Place, g: Place = place(7, 1)): Drawn => ({ grid: MAP.grid, bodies: [body('@', 'party', at.x, at.y, { stride: 0, dash: 3, mine: true }), body('g', 'foe', g.x, g.y)] });
+  const KIT: readonly Ability[] = [STRIKE];
+  const begun = choose(NO_CHOICE, { kind: 'seen', actor: id('@'), kit: KIT, waiting: false }).choice;
+  function run(events: readonly ((c: Choice) => ChoiceEvent)[], from: Choice = begun): { c: Choice; fx: ChoiceFx[] } {
+    let c = from;
+    const fx: ChoiceFx[] = [];
+    for (const e of events) { const r = choose(c, e(c)); c = r.choice; fx.push(...r.fx); }
+    return { c, fx };
+  }
+  const on = (d: Drawn) => ({
+    tap: (x: number, y: number) => (c: Choice): ChoiceEvent => ({ kind: 'tap', scene: scene(d, c.now), at: place(x, y) }),
+    go: (c: Choice): ChoiceEvent => ({ kind: 'go', scene: scene(d, c.now) }),
+    drawn: (c: Choice): ChoiceEvent => ({ kind: 'drawn', scene: scene(d, c.now) }),
+    pick: (c: Choice): ChoiceEvent => ({ kind: 'pick', scene: scene(d, c.now), ability: STRIKE }),
+  });
+  const seen = (waiting: boolean, actor: string | null = '@') => (): ChoiceEvent => ({ kind: 'seen', actor: actor === null ? null : id(actor), kit: KIT, waiting });
+  const m = on(MAP);
+
+  test('a tap on the foe out of reach chooses the walk to the end with the fewest steps, then the topmost, then the leftmost, and the confirm says both', () => {
+    const r = run([m.pick, m.tap(7, 1)]);
+    expect([r.c.now, r.fx]).toEqual([{ kind: 'reach', ability: STRIKE, target: id('g'), to: place(6, 0) }, []]);
+    const f = scene(MAP, r.c.now).focus;
+    expect(f.kind === 'reach' ? [f.ends, f.path && f.path.steps, f.words, f.aim && f.aim.ok] : null).toEqual([ENDS, 3, 'Walk 3 tiles, then use strike on g.', true]);
+  });
+
+  test('Walk and use sends the walk once and holds the use; when the walk is taken the use goes at the foe, once', () => {
+    const chosen = run([m.pick, m.tap(7, 1)]).c, stale = scene(MAP, chosen.now);
+    const sent = run([() => ({ kind: 'go', scene: stale }), () => ({ kind: 'go', scene: stale })], chosen);
+    expect(sent.fx).toEqual([{ kind: 'move', to: place(6, 0), dash: false }]);
+    expect([sent.c.now.kind, sent.c.held && sent.c.held.at]).toEqual(['none', 'sent']);
+    const there = on(after(place(6, 0)));
+    const waited = run([seen(true, null), m.drawn], sent.c);
+    expect([waited.fx, waited.c.held && waited.c.held.at]).toEqual([[], 'sent']);
+    const used = run([seen(false), there.drawn, there.drawn, there.drawn], waited.c);
+    expect(used.fx).toEqual([{ kind: 'along', id: id('@'), tiles: [place(4, 1), place(5, 1), place(6, 0)] }, { kind: 'use', ability: STRIKE, aim: id('g'), at: place(7, 1) }]);
+    expect([used.c.now, used.c.held]).toEqual([{ kind: 'none' }, null]);
+  });
+
+  test('a tap on another tile of the walk from which the strike still reaches moves the end there; a tile that does not reach says so and keeps the choice', () => {
+    const moved = run([m.pick, m.tap(7, 1), m.tap(6, 2)]);
+    expect(moved.c.now).toEqual({ kind: 'reach', ability: STRIKE, target: id('g'), to: place(6, 2) });
+    const f = scene(MAP, moved.c.now).focus;
+    expect(f.kind === 'reach' && f.path ? f.path.tiles.at(-1) : null).toEqual(place(6, 2));
+    const kept = run([m.tap(4, 1)], moved.c);
+    expect([kept.c.now, kept.fx]).toEqual([moved.c.now, [{ kind: 'refuse', words: REACH_WORDS.noReach('strike', 'g') }]]);
+  });
+
+  test('the held use is dropped, with why, when the walk was refused, the turn moved on, a dodge opened, or the foe went out of reach', () => {
+    const sent = run([m.pick, m.tap(7, 1), m.go]).c;
+    expect(run([seen(false), m.drawn], sent).fx.filter(f => f.kind === 'dropped')).toEqual([{ kind: 'dropped', words: HELD_WORDS.walk('strike') }]);
+    expect(run([seen(false, null)], sent).fx).toEqual([{ kind: 'along', id: id('@'), tiles: [place(4, 1), place(5, 1), place(6, 0)] }, { kind: 'dropped', words: HELD_WORDS.turn('strike') }]);
+    const dodged = run([() => ({ kind: 'seen', actor: null, kit: KIT, waiting: false, dodge: { n: 1, auto: place(6, 0) } })], sent);
+    expect(dodged.fx).toEqual([{ kind: 'dropped', words: HELD_WORDS.turn('strike') }]);
+    const gone = on(after(place(6, 0), place(9, 1)));
+    const far = run([seen(false), gone.drawn, gone.drawn], sent);
+    expect([far.fx.filter(f => f.kind === 'use' || f.kind === 'dropped'), far.c.held]).toEqual([[{ kind: 'dropped', words: HELD_WORDS.reach('strike', 'g') }], null]);
+  });
+
+  test('once the free walk is taken (or the hunter is rooted) a foe out of reach is refused as before, and Move, then Strike, then Use still works', () => {
+    const walked: Drawn = { grid: MAP.grid, bodies: [body('@', 'party', 3, 1, { stride: 0, dash: 3, mine: true }), body('g', 'foe', 7, 1)] }, w = on(walked);
+    expect(run([w.pick, w.tap(7, 1)]).fx).toEqual([{ kind: 'refuse', words: REACH_WORDS.range }]);
+    const near = on(after(place(6, 1)));
+    expect(run([near.pick, near.tap(7, 1), near.go]).fx).toEqual([{ kind: 'use', ability: STRIKE, aim: id('g'), at: place(7, 1) }]);
   });
 });
 

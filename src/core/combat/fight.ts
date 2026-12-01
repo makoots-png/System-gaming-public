@@ -27,7 +27,7 @@ import { counted, usesGates } from './uses.ts';
 import type { Aim } from './resolve.ts';
 import { isDamage } from './damage-type.ts';
 import { combatantId } from './ability-types.ts';
-import type { Ability, Avoid, CombatantId, Outcome } from './ability-types.ts';
+import type { Ability, CombatantId, Outcome } from './ability-types.ts';
 import { channelCan, channelStep, released } from './fight-channel.ts';
 import { armyKillOf, eventsOf, raised } from './triggers.ts';
 import type { Raised } from './triggers.ts';
@@ -39,7 +39,7 @@ import { isRefused } from '../save-step.ts';
 import { summonRow } from './rows.ts';
 import { crowded } from './summons.ts';
 import { canRiseFor, riseBonus, riseDc, risenRow, risePassed, riseState, riseStep } from './rise.ts';
-import { FORCED_FACES, line, MAX_ROWS, MAX_STATUSES, pendingKey, shadowFieldCap } from './fight-types.ts';
+import { FORCED_FACES, line, useLog, MAX_ROWS, MAX_STATUSES, pendingKey, shadowFieldCap } from './fight-types.ts';
 import { NPC_SKILLS } from '../registry/npcs.ts';
 import { partyHeadcount, partyScaleFactor, scaleTweak } from './party-scale.ts';
 import { forcesRead, fudgeStep, NO_FUDGE } from './fudge.ts';
@@ -47,6 +47,8 @@ import { attemptsLeft, extractAttemptsMax, extractionStep, UNTRIED } from './ext
 import { adjustRollStep, bloodExtractionCheck, clearRollAdjust, extractionCheck, plainRollCheckText, rollCheckText, validExtractRoll, validForcedFace, validRollAdjust } from './roll-adjust.ts';
 import { entryKey, MAX_ZONE_TILES, MAX_ZONES, oldEnough, placeZone, pricedZones, zoneActed, zonesErased, zoneStep } from './zones.ts';
 import type { Zone } from './zones.ts';
+import { useSentence } from './use-line.ts';
+import type { UseHead } from './use-line.ts';
 import type { Command, CommandType, Ctx, DodgeWait, Effect, Fight, HeldUse, LogLine, NewRow, Opening, Refusal, Result, Running, Setup } from './fight-types.ts';
 
 export * from './fight-types.ts';
@@ -286,8 +288,8 @@ function actWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks: Dodg
   if (resolved.ok === false) return refused(f, resolved.reason);
   // table 2.3: a use that resolved is one more spent of an ability limited a fight or a gate
   const r = { ...resolved, bodies: resolved.bodies.map(b => b.id === u.id ? counted(b, a, R) : b) };
-  const forced = cmd.force && cmd.by !== f.currentId ? ' (GM)' : '';
-  return landed(f, { a, u, rows, aim: cmd.aim, at, rolls: cmd.rolls, r, taken, head: `${u.name} uses ${a.name}${forced}`, by: u.id }, ctx);
+  const forced = cmd.force === true && cmd.by !== f.currentId;
+  return landed(f, { a, u, rows, aim: cmd.aim, at, rolls: cmd.rolls, r, taken, head: { user: u.name, ability: a.name, how: forced ? 'forced' : 'used' }, by: u.id }, ctx);
 }
 const act: Step<'running', 'act'> = (f, cmd, ctx) => actWith(f, cmd, {}, ctx);
 
@@ -297,13 +299,13 @@ const landingOf = (taken: readonly Zone[], now: Tick, R: Rules): Zone[] => taken
 /**
  * A use that landed, as `act` and a channel's `release` hand it on: the ability, its user and the rows as the use found
  * them, its aim (a body it picked, or a tile) and the tile that is, its rolls, what `landUse` answered (with what the command does to its user: a use counted, a channel
- * gone off; and the reactions it set off), the zones its price takes now, the start of its log line, and who acted (none
+ * gone off; and the reactions it set off), the zones its price takes now, who used what and how (its log line's subject, use-line.ts), and who acted (none
  * for a broken channel going off out of its user's turn, which is no turn's action).
  */
 type Landed = {
   readonly a: Ability; readonly u: Body; readonly rows: readonly Body[]; readonly aim: Aim; readonly at: Place;
   readonly rolls: Rolls; readonly r: Extract<Resolved, { readonly ok: true }>; readonly taken: readonly Zone[];
-  readonly head: string; readonly by: string;
+  readonly head: UseHead; readonly by: string;
 };
 /**
  * What follows a use that landed, the one path of `act` and `release`, so a rule added here holds for both: acting on a
@@ -312,7 +314,6 @@ type Landed = {
  * whose bodies, as a shove's, pay no entry (8.3.4, 8.5.5); the tally; its triggers (19b); the `after` reactions (19c);
  * then the next turn.
  */
-const AVOID_WORDS: { readonly [A in Avoid]: string } = { caught: 'hit', ring: 'outer ring', out: 'avoided', resisted: 'resisted' };
 function landed(f: Running, use: Landed, ctx: Ctx): Result {
   const R = ctx.rules, { a, u, rows, aim, at, taken } = use, reacted = use.r.reacted;
   // acting on a foe or a place ends the user's untargetable ward, after the use (kits design 8.1)
@@ -321,9 +322,9 @@ function landed(f: Running, use: Landed, ctx: Ctx): Result {
   const r = { ...use.r, bodies: useStealth(a, u, aim, use.r.outcomes, warded, f.now, R) };
   const drank = drainWords({ healed: r.drained, stored: r.stored });
   const quietCorpse = a.aim === 'corpse' && !a.effect && !a.ops.length;
+  const told = quietCorpse ? [] : r.outcomes.map(o => ({ target: rowOf(f, o.target)?.name ?? o.target, self: o.target === u.id, avoid: o.avoid, crit: o.crit, dealt: o.dealt, type: o.type }));
   const said = [
     ...reacted.said, ...reacted.lethal,
-    ...(quietCorpse ? [] : r.outcomes.map(o => `${rowOf(f, o.target)?.name ?? o.target} ${o.avoid === 'out' ? AVOID_WORDS.out : `${AVOID_WORDS[o.avoid]}${o.crit ? ', crit' : ''}${o.dealt ? ` ${o.dealt}` : ''}`}`)),
     ...(drank ? [`${u.name} ${drank}`] : []),
     ...r.bursts.map(b => { const p = landedWords(b.landed, id => rowOf(f, id)?.name ?? id); return `${rowOf(f, b.bearer)?.name ?? b.bearer}'s ${b.label} goes off${p.length ? ` (${p.join(', ')})` : ''}`; }),
   ];
@@ -331,9 +332,9 @@ function landed(f: Running, use: Landed, ctx: Ctx): Result {
   const rest = f.zones.filter(z => !taken.includes(z));
   const left = leftZone(a, u, at, f.grid, f.now, rest, R);
   const placed = left ? placeZone(rest, left, R) : { zones: rest, evicted: [] };
-  const useLine = `${use.head}${said.length ? `: ${said.join(', ')}` : ''}.${left ? ` ${left.name} covers the ground.` : ''}${placed.evicted.length ? ` ${placed.evicted.map(z => z.name).join(', ')} ends.` : ''}`;
+  const useLine = `${useSentence(use.head, told, a.aim !== 'self' && a.aim !== 'corpse')}${said.map(x => ` ${x}.`).join('')}${left ? ` ${left.name} covers the ground.` : ''}${placed.evicted.length ? ` ${placed.evicted.map(z => z.name).join(', ')} ends.` : ''}`;
   const about = [u.id, ...reacted.about, ...r.outcomes.map(o => o.target), ...r.bursts.flatMap(b => [b.bearer, ...b.landed.map(l => l.target)])];
-  const used0 = risen(summoned(zoneEnds(logged({ ...f, rows: r.bodies, zones: placed.zones }, line(useLine, about, [...(left ? [left.id] : []), ...placed.evicted.map(z => z.id)]), R), landingOf(taken, f.now, R), rows, ctx), a, u.id, ctx), a, u.id, aim, use.rolls, ctx);
+  const used0 = risen(summoned(zoneEnds(logged({ ...f, rows: r.bodies, zones: placed.zones }, useLog(useLine, about, [...(left ? [left.id] : []), ...placed.evicted.map(z => z.id)]), R), landingOf(taken, f.now, R), rows, ctx), a, u.id, ctx), a, u.id, aim, use.rolls, ctx);
   // a zone act (kits design 8.5.4): erase removes foe fields without triggering their end or moving anyone; shift/grow onto a body pays it no entry (8.5.5)
   let used = used0, zoneMoved = false;
   if (a.zoneAct?.act === 'erase') {
@@ -552,7 +553,7 @@ function releaseWith(f: Running, cmd: Extract<Command, { type: 'release' }>, pic
   const turn = off.costs === 'turn';
   const nothing = (): Result => {
     const done = { ...(turn ? acted(u, f.now, actionTime(a, walkedBy(f, u.id), R), R.fight) : u), channel: off.channel };
-    return after(f, logged(withRow(f, done), line(`${u.name}'s ${a.name} is released and hits nothing.`, [u.id]), R), turn ? u.id : '', null, ctx, []);
+    return after(f, logged(withRow(f, done), useLog(useSentence({ user: u.name, ability: a.name, how: { charge: c.charge } }, [], true), [u.id]), R), turn ? u.id : '', null, ctx, []);
   };
   const at = placeOf(c.aim, f.rows);
   if (!at) return nothing();
@@ -560,7 +561,7 @@ function releaseWith(f: Running, cmd: Extract<Command, { type: 'release' }>, pic
   if ('ask' in r) return askDodge(f, cmd, picks, r);
   if (r.ok === false) return r.reason === 'needsRoll' ? refused(f, r.reason) : nothing();
   const fired = (b: Body): Body => b.id !== u.id ? b : { ...b, channel: off.channel, ...(turn ? {} : { at: u.at }) };
-  return landed(f, { a, u, rows: f.rows, aim: c.aim, at, rolls: cmd.rolls, r: { ...r, bodies: r.bodies.map(fired) }, taken: [], head: `${u.name}'s ${a.name} is released at charge ${c.charge}`, by: turn ? u.id : '' }, ctx);
+  return landed(f, { a, u, rows: f.rows, aim: c.aim, at, rolls: cmd.rolls, r: { ...r, bodies: r.bodies.map(fired) }, taken: [], head: { user: u.name, ability: a.name, how: { charge: c.charge } }, by: turn ? u.id : '' }, ctx);
 }
 const release: Step<'running', 'release'> = (f, cmd, ctx) => releaseWith(f, cmd, {}, ctx);
 
@@ -806,7 +807,7 @@ function landOmenWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks:
   const self = m.move.self;
   const me = self ? withStatuses(stood, applyStatus(stood.statuses, statusOn(self.def, { key: self.key, source: { id: u.id, tier: u.tier }, until: null, since: f.now, settledAt: f.now })), f.now, R) : stood;
   const at = placeOf(m.aim, f.rows)!;
-  return landed(f, { a: m.ability, u, rows: f.rows, aim: m.aim, at, rolls: cmd.rolls, r: { ...r, bodies: r.bodies.map(b => b.id === u.id ? me : b) }, taken: [], head: `${u.name} uses ${m.ability.name}`, by: u.id }, ctx);
+  return landed(f, { a: m.ability, u, rows: f.rows, aim: m.aim, at, rolls: cmd.rolls, r: { ...r, bodies: r.bodies.map(b => b.id === u.id ? me : b) }, taken: [], head: { user: u.name, ability: m.ability.name, how: 'used' }, by: u.id }, ctx);
 }
 const landOmen: Step<'running', 'act'> = (f, cmd, ctx) => landOmenWith(f, cmd, {}, ctx);
 

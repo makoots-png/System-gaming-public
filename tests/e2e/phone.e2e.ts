@@ -62,7 +62,8 @@ async function tapTile(page: Page, x: number, y: number): Promise<void> {
   await page.touchscreen.tap(p.x, p.y);
 }
 const rowOf = fightRow;
-const turnOn = (page: Page) => map(page).locator('.mp-order li.now');
+/** Whose turn it is first in the order: over the GM's map, in the strip over a player's (table.js `stripHtml`). */
+const turnOn = (page: Page) => combat(page).locator('[data-mapbox] .mp-order li.now, .tb-strip .tb-order li.now');
 
 test('a GM on a laptop opens a room; an iPhone joins by the invite link and an Android phone by typing the code, and both hunters are on the GM\'s party board', async ({ device }) => {
   const gm = (await device('gm', { mouse: true, viewport: { width: 1280, height: 800 } })).page;
@@ -199,7 +200,7 @@ test('a player who reloads in the middle of a fight is back on the map with thei
   await expect(combat(player).locator('.tb-mine')).toContainText('YOUR TURN');
   await expect(map(player).locator('.mp-tok')).toHaveCount(2);
   await expect(map(player).locator('[data-hot] [data-ab]').first()).toBeVisible();
-  await expect(turnOn(player)).toHaveText('Rei Load');
+  await expect(turnOn(player)).toHaveText('\u25b6 YOUR TURN');
 });
 
 test('a phone turned to landscape shows the map and the hotbar, and Strike picked there hits the rat', async ({ device }) => {

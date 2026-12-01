@@ -30,7 +30,7 @@ import { mythicScriptOf } from '../core/registry/mythics.ts';
 import { mythicSwitched } from '../core/mythic-switch.ts';
 import { MYTHIC_SWITCH_WORDS } from '../core/rules-text.ts';
 import { MYTHIC_CSS, mythicBox } from './mythic-html.js';
-import { EVERYTHING, eyesChoices, fightBodies, fightDodge, fightGround, pinKeyOf, viewAsOf } from '../core/combat/map-view.ts';
+import { EVERYTHING, eyesChoices, fightBodies, fightDodge, fightGround, pinKeyOf, saidOfFight, viewAsOf } from '../core/combat/map-view.ts';
 import { SCREEN, buildDrawer, mapSlot } from '../core/combat/map-mount.ts';
 import { hunterRow, monsterRows, npcRows, remoteRow, remoteShadowRow, shadowRow } from '../core/combat/rows.ts';
 import { TABLE_REFUSALS, fightDoc, fightWire } from '../core/combat/fight-doc.ts';
@@ -1157,6 +1157,15 @@ export function register(app) {
       set: v => { const f = fight(); if (f) { eyesMemory.write(/** @type {import('../core/combat/map-view.ts').KeptEyes} */ ({ fight: f.id, as: v })); render(); } },
     },
     order: () => { const f = fight(); return running(f) ? order(f, 6, rules()).map(t => ({ id: t.row.id, name: t.row.name })) : []; },
+    said: () => { const f = fight(); return f ? saidOfFight(f) : { log: [], uses: [] }; },
+    // the GM's whole log is in Fight tools
+    logButton: false,
+    // the GM plays the row whose turn it is: its numbers under the map
+    vitals: () => {
+      const f = fight(), c = cur(); if (!f || !c) return { kind: 'none', words: 'Nobody has a turn yet.' };
+      const k = cardOf(f, c, rules());
+      return { kind: 'row', name: c.name, hp: [k.hp, k.hpMax], mana: k.manaMax > 0 ? [k.mana, k.manaMax] : null, fatigue: k.fatigueMax > 0 ? [k.fatigue, k.fatigueMax] : null };
+    },
     kit: () => {
       const f = fight(), c = cur(); if (!running(f) || f.dodge || !c || isRemote(c)) return null;
       const R = rules(), list = shownAbilities(c).map(x => x.a), ch = channelView(c, R);

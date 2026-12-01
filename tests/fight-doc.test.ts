@@ -24,7 +24,7 @@ import { abilityOf } from '../src/core/registry/ability-kinds.ts';
 import { line, reduce } from '../src/core/combat/fight.ts';
 import type { Command, Ctx, Fight, NewRow } from '../src/core/combat/fight.ts';
 import { DOC_DODGE_RUNS, DOC_MYTHICS, DOC_ROWS, TABLE_REFUSALS, band, docDodgeOptions, fightDoc, fightWire, tilesOfRuns } from '../src/core/combat/fight-doc.ts';
-import { docDodge } from '../src/core/combat/map-view.ts';
+import { docDodge, saidOfDoc, saidOfFight } from '../src/core/combat/map-view.ts';
 import { MYTHIC_IDS, movesOf, mythicScriptOf } from '../src/core/registry/mythics.ts';
 import { seedMonsters } from '../src/core/registry/monsters.ts';
 import type { DocContext, FightDoc, FightDocRow } from '../src/core/combat/fight-doc.ts';
@@ -406,6 +406,19 @@ describe('the kits on the table (kits design 1.11)', () => {
     const hit: Command = { type: 'act', by: id('A'), ability: HIT.id, aim: id('M'), rolls: drawNeeds(needs(HIT, g.rows.find(r => r.id === 'A')!, g.rows, id('M'), g.grid, g.now, RULES), seededSource(1).random) };
     const acted = live(fightDoc(reduce(g, hit, ctx).fight, RULES, docCtx()));
     expect([acted.currentId, 'turnMoved' in acted, 'turnMoved' in (fightWire(acted) as object)]).toEqual(['M', false, false]);
+  });
+
+  test('a use\'s line is marked as a use on the GM\'s log and in the doc a player reads, through the wire, so both maps say it', () => {
+    const g = play(add(row('A', 'party'), row('M', 'foe')), start(['A', 20], ['M', 10])) as Running;
+    const hit: Command = { type: 'act', by: id('A'), ability: HIT.id, aim: id('M'), rolls: drawNeeds(needs(HIT, g.rows.find(r => r.id === 'A')!, g.rows, id('M'), g.grid, g.now, RULES), seededSource(1).random) };
+    const f = reduce(g, hit, ctx).fight!;
+    const used = f.log.filter(l => l.use === true).map(l => l.text);
+    expect(used).toHaveLength(1);
+    expect(used[0]).toMatch(/^R1: A used Hit and hit M for \d+( \(critical hit\))?\.$/);
+    const gm = saidOfFight(f), doc = live(fightDoc(f, RULES, docCtx())), read = live(DOCS.fight(JSON.parse(JSON.stringify(fightWire(doc)))) as FightDoc);
+    expect(gm.uses.map(i => gm.log[i])).toEqual(used);
+    expect(saidOfDoc(read).uses.map(i => read.log[i])).toEqual(used);
+    expect(live(DOCS.fight(JSON.parse(JSON.stringify({ ...fightWire(doc), log: [] }))) as FightDoc).uses, 'a doc put again without its log marks no line').toBeUndefined();
   });
 });
 
