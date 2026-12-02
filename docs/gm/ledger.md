@@ -5,6 +5,7 @@ This file is for the GM only. Never read GM-only notes onto a player phone or in
 ## Starting Session 1
 
 - Load the starter campaign, create a room, and share the code, link, or QR code.
+- If an earlier save holds an older Tidewall Cannery Gate, tap Load starter campaign to upgrade an unfought gate in place (if that gate is marked as raiding, or a fight already started or the boss fell, it stays as it is and a new Ledger gate is added).
 - Let each player make a hunter and join the room.
 - Open Read aloud: World primer (in Campaign ready or the ? guide) and read it aloud (4 minutes).
 - Open GM -> The Ledger (Mission 1), check that Ready seats names each player's hunter, and tap Start The Ledger.

@@ -143,9 +143,13 @@ export const STARTER_NPCS: readonly StarterNpc[] = [
 /** Options for loading the starter campaign. `includePregens` defaults to true (4 sample hunters). */
 export type StarterOptions = { readonly includePregens?: boolean };
 
+/** Status of any older still-to-be-cleared Tidewall Cannery Gate when the current Ledger gate is missing. */
+export type LegacyStarterGateState = 'none' | 'upgrade' | 'keep';
+
 /** Which parts of the starter campaign `save` is missing for the requested options. */
 export type StarterMissing = {
   readonly gate: boolean;
+  readonly legacyGate: LegacyStarterGateState;
   readonly pregens: readonly StarterPregen[];
   readonly npcs: readonly StarterNpc[];
   readonly replaceSeed: boolean;
@@ -154,17 +158,67 @@ export type StarterMissing = {
 /** Why the starter campaign cannot be written: everything requested is already loaded or validation failed. */
 export type StarterRefusal = Refused<'already' | 'pregen' | 'gate'>;
 
-/** The still-to-be-cleared starter gate (`detected`, `raiding`, or `broken`) in `save`, by canonical name, or `null`. */
-export function starterGate(save: Save): Gate | null {
-  return save.gates.find(g => can(g, 'clear') && g.name.toLowerCase() === STARTER_GATE.name.toLowerCase()) ?? null;
+const isStarterGateName = (g: Pick<Gate, 'name'>): boolean =>
+  g.name.toLowerCase() === STARTER_GATE.name.toLowerCase();
+
+/** Whether `gate` matches the current Ledger `STARTER_GATE` fight card (boss, classOffer, and monster waves). */
+export function gateMatchesStarterCard(gate: Pick<Gate, 'bossId' | 'monsters' | 'classOffer'>): boolean {
+  if (gate.bossId !== STARTER_GATE.bossId) return false;
+  if (gate.classOffer !== STARTER_GATE.classOffer) return false;
+  if (gate.monsters.length !== STARTER_GATE.monsters.length) return false;
+  return STARTER_GATE.monsters.every((m, i) => {
+    const g = gate.monsters[i]!;
+    return g.monsterId === m.monsterId && g.count === m.count && g.wave === m.wave;
+  });
 }
 
-/** What parts of the starter campaign `save` does not have yet for `options` (by canonical name, case-insensitive). Only a still-to-be-cleared gate (`detected`, `raiding`, or `broken`) counts as present, and missing Ledger NPCs are capped to free slots under `LIMITS.libraryNpcs`. */
+/**
+ * Whether `g` is unfought in `save`: not marked `raiding`, boss fall not recorded, no settled fight participants or
+ * paid XP, and no active or unsettled fight currently linked to it.
+ */
+export function isGateUnfought(save: Pick<Save, 'fight' | 'fightRefs'>, g: Gate): boolean {
+  return g.status !== 'raiding'
+    && !g.bossFell
+    && g.fought.length === 0
+    && g.xpPaid === 0
+    && !(save.fight !== null && save.fightRefs?.gate === g.id);
+}
+
+/** The still-to-be-cleared starter gate (`detected`, `raiding`, or `broken`) in `save` carrying the current Ledger card (`STARTER_GATE.bossId`), or `null`. */
+export function starterGate(save: Save): Gate | null {
+  return save.gates.find(g => can(g, 'clear') && isStarterGateName(g) && g.bossId === STARTER_GATE.bossId) ?? null;
+}
+
+/**
+ * Finds an older still-to-be-cleared Tidewall Cannery Gate (`can(g, 'clear')`, canonical name, different `bossId`)
+ * that is still unfought (`isGateUnfought`) so `starterCampaign` can upgrade it in place; or `null`.
+ */
+export function upgradeableStarterGate(save: Save): Gate | null {
+  if (starterGate(save) !== null) return null;
+  return save.gates.find(
+    g => can(g, 'clear') && isStarterGateName(g) && g.bossId !== STARTER_GATE.bossId && isGateUnfought(save, g),
+  ) ?? null;
+}
+
+/**
+ * Status of any older still-to-be-cleared Tidewall Cannery Gate when the current Ledger gate is missing:
+ * `'upgrade'` if an unfought older gate can be upgraded in place, `'keep'` if an older gate has a fight started or
+ * boss fall recorded and must stay untouched while a new Ledger gate is added, or `'none'`.
+ */
+export function legacyStarterGateState(save: Save): LegacyStarterGateState {
+  if (starterGate(save) !== null) return 'none';
+  if (upgradeableStarterGate(save) !== null) return 'upgrade';
+  const blocked = save.gates.some(g => can(g, 'clear') && isStarterGateName(g) && g.bossId !== STARTER_GATE.bossId);
+  return blocked ? 'keep' : 'none';
+}
+
+/** What parts of the starter campaign `save` does not have yet for `options` (by canonical name, case-insensitive). Only a still-to-be-cleared gate (`detected`, `raiding`, or `broken`) carrying `STARTER_GATE.bossId` counts as present, and missing Ledger NPCs are capped to free slots under `LIMITS.libraryNpcs`. */
 export function starterMissing(save: Save, options: StarterOptions = {}): StarterMissing {
   const includePregens = options.includePregens !== false;
   const hasGate = starterGate(save) !== null;
+  const legacyGate = legacyStarterGateState(save);
   const seed = seedOf(save);
-  const replaceSeed = !save.settings.onboarded && !hasGate && seed !== null;
+  const replaceSeed = !save.settings.onboarded && !hasGate && legacyGate === 'none' && seed !== null;
   const keptHunters = replaceSeed ? save.hunters.filter(h => h !== seed) : save.hunters;
   const existingNames = new Set(keptHunters.map(h => h.name.toLowerCase()));
   const pregens = includePregens ? PREGENS.filter(p => !existingNames.has(p.name.toLowerCase())) : [];
@@ -173,22 +227,30 @@ export function starterMissing(save: Save, options: StarterOptions = {}): Starte
   const npcs = STARTER_NPCS
     .filter(spec => !existingNpcNames.has(spec.name.toLowerCase()))
     .slice(0, freeNpcSlots);
-  return { gate: !hasGate, pregens, npcs, replaceSeed };
+  return { gate: !hasGate, legacyGate, pregens, npcs, replaceSeed };
 }
 
 const joinWords = (parts: readonly string[]): string =>
   parts.length <= 1 ? (parts[0] ?? '') : parts.length === 2 ? `${parts[0]} and ${parts[1]}` : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
 
-/** Plain list of what `missing` adds, for the session log and post-load message. */
-export function starterAddedList(missing: StarterMissing): string {
+const extraAddedParts = (missing: StarterMissing): string[] => {
   const parts: string[] = [];
-  if (missing.gate) parts.push(`${STARTER_GATE.name} (${STARTER_GATE.rank})`);
   if (missing.pregens.length > 0) {
     parts.push(`${missing.pregens.length} sample ${missing.pregens.length === 1 ? 'hunter' : 'hunters'}`);
   }
   if (missing.npcs.length > 0) {
     parts.push(`${missing.npcs.length} Ledger ${missing.npcs.length === 1 ? 'NPC' : 'NPCs'}`);
   }
+  return parts;
+};
+
+/** Plain list of what `missing` adds or upgrades, for the session log and post-load message. */
+export function starterAddedList(missing: StarterMissing): string {
+  const parts: string[] = [];
+  if (missing.gate) {
+    parts.push(`${STARTER_GATE.name} (${STARTER_GATE.rank})`);
+  }
+  parts.push(...extraAddedParts(missing));
   return joinWords(parts);
 }
 
@@ -204,12 +266,24 @@ export const STARTER_WORDS = {
   lobbyHint: `Load ${STARTER_GATE.name} and optional sample hunters for ${LEDGER_WORDS.gmSectionTitle}.`,
 } as const;
 
-/** Dialog body describing what a starter load will add without overwriting existing data. */
+/** Dialog body describing what a starter load will add or upgrade without overwriting unrelated data. */
 export function starterConfirmBody(missing: StarterMissing): string {
   const npcText = missing.npcs.length > 0
     ? `${missing.npcs.length} Ledger ${missing.npcs.length === 1 ? 'NPC' : 'NPCs'}`
     : '';
   if (missing.gate) {
+    if (missing.legacyGate === 'upgrade') {
+      const upgradeBase = `Upgrade the older ${STARTER_GATE.name} in Gates to the Ledger fight card (new monsters, notes and difficulty, and no class offer before the pier)`;
+      return npcText
+        ? `${upgradeBase} and add ${npcText}. Your existing hunters, other gates, NPCs, and stories stay.`
+        : `${upgradeBase}. Your existing hunters, other gates, and stories stay.`;
+    }
+    if (missing.legacyGate === 'keep') {
+      const keepBase = `Your older ${STARTER_GATE.name} in Gates is marked as raiding or already has a fight or a fallen boss, so it stays as it is.`;
+      return npcText
+        ? `${keepBase} Add a new ${STARTER_GATE.name} (${STARTER_GATE.rank}-rank) with the Ledger fight card and ${npcText}. Your existing hunters, gates, NPCs, and stories stay.`
+        : `${keepBase} Add a new ${STARTER_GATE.name} (${STARTER_GATE.rank}-rank) with the Ledger fight card. Your existing hunters, gates, and stories stay.`;
+    }
     return npcText
       ? `Add ${STARTER_GATE.name} (${STARTER_GATE.rank}-rank) and ${npcText} to this campaign. Your existing hunters, gates, NPCs, and stories stay.`
       : `Add ${STARTER_GATE.name} (${STARTER_GATE.rank}-rank) to this campaign. Your existing hunters, gates, and stories stay.`;
@@ -223,8 +297,18 @@ export function starterConfirmBody(missing: StarterMissing): string {
   return `${STARTER_GATE.name} is already in this campaign. You can still add the missing sample hunters.`;
 }
 
-/** Toast message after a successful starter load, naming what was added and pointing to The Ledger. */
+/** Toast message after a successful starter load, naming what was added or upgraded and pointing to The Ledger. */
 export function starterLoadedMessage(missing: StarterMissing): string {
+  if (missing.gate && missing.legacyGate === 'upgrade') {
+    const extras = joinWords(extraAddedParts(missing));
+    const base = `Upgraded the older ${STARTER_GATE.name} in Gates to the Ledger fight card (new monsters, notes and difficulty, and no class offer before the pier)`;
+    return extras ? `${base}, and added ${extras}. ${STARTER_NEXT}` : `${base}. ${STARTER_NEXT}`;
+  }
+  if (missing.gate && missing.legacyGate === 'keep') {
+    const extras = joinWords(extraAddedParts(missing));
+    const base = `Left the older ${STARTER_GATE.name} as it is and added a new ${STARTER_GATE.name} (${STARTER_GATE.rank}) with the Ledger fight card`;
+    return extras ? `${base}, plus ${extras}. ${STARTER_NEXT}` : `${base}. ${STARTER_NEXT}`;
+  }
   return `Added ${starterAddedList(missing)}. ${STARTER_NEXT}`;
 }
 
@@ -260,25 +344,39 @@ export function starterCampaign(
   const now = new Date(stamp.at);
 
   let gate: Gate | null = null;
+  let upgradedGate: Gate | null = null;
   if (missing.gate) {
-    const today = save.world.day;
-    gate = parseGate({
-      ...newGate(),
-      id: next('g'),
-      name: STARTER_GATE.name,
-      rank: STARTER_GATE.rank,
-      type: STARTER_GATE.type,
-      status: 'detected',
-      createdDay: today,
-      breakDay: today + 1,
-      monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
-      bossId: STARTER_GATE.bossId,
-      difficulty: STARTER_GATE.difficulty,
-      notes: STARTER_GATE.notes,
-      classOffer: STARTER_GATE.classOffer,
-      bossFell: false,
-    });
-    if (!gate) return refuse('gate');
+    const upgradeTarget = missing.legacyGate === 'upgrade' ? upgradeableStarterGate(save) : null;
+    if (upgradeTarget) {
+      upgradedGate = parseGate({
+        ...upgradeTarget,
+        monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
+        bossId: STARTER_GATE.bossId,
+        difficulty: STARTER_GATE.difficulty,
+        notes: STARTER_GATE.notes,
+        classOffer: STARTER_GATE.classOffer,
+      });
+      if (!upgradedGate) return refuse('gate');
+    } else {
+      const today = save.world.day;
+      gate = parseGate({
+        ...newGate(),
+        id: next('g'),
+        name: STARTER_GATE.name,
+        rank: STARTER_GATE.rank,
+        type: STARTER_GATE.type,
+        status: 'detected',
+        createdDay: today,
+        breakDay: today + 1,
+        monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
+        bossId: STARTER_GATE.bossId,
+        difficulty: STARTER_GATE.difficulty,
+        notes: STARTER_GATE.notes,
+        classOffer: STARTER_GATE.classOffer,
+        bossFell: false,
+      });
+      if (!gate) return refuse('gate');
+    }
   }
 
   const pregens: Hunter[] = [];
@@ -359,19 +457,31 @@ export function starterCampaign(
     ? { ...save.library, npcs: [...save.library.npcs, ...addedNpcs] }
     : save.library;
 
+  const gates = upgradedGate
+    ? save.gates.map(g => (g.id === upgradedGate.id ? upgradedGate : g))
+    : save.gates;
+
   let s: Save = {
     ...save,
     seq,
+    gates,
     hunters,
     library,
     settings: chooseMode({ ...save.settings, activeHunterId }, 'gm'),
   };
   if (gate) s = spawnGate(s, gate, [], stamp);
 
+  const extras = joinWords(extraAddedParts(missing));
+  const logText = upgradedGate
+    ? `Starter campaign upgraded the older ${STARTER_GATE.name} to the Ledger fight card${extras ? ` and added ${extras}` : ''}.`
+    : missing.gate && missing.legacyGate === 'keep'
+      ? `Starter campaign left the older ${STARTER_GATE.name} as it is and added ${starterAddedList(missing)}.`
+      : `Starter campaign loaded with ${starterAddedList(missing)}.`;
+
   return told(s, stamp, {
     kind: 'system',
     hunterId: null,
     title: 'Campaign begun',
-    text: `Starter campaign loaded with ${starterAddedList(missing)}.`,
+    text: logText,
   });
 }

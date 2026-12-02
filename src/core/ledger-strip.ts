@@ -23,12 +23,13 @@ import {
 import type { LedgerHook, LedgerHookId, LedgerHooksMemory } from './ledger-hooks.ts';
 import { ledgerChoiceLeftMs, ledgerChoiceStage } from './ledger-types.ts';
 import type { LedgerChoiceStage, LedgerPhase, LedgerRun } from './ledger-types.ts';
-import { formFiled, headTiltDue, partyEndingOf } from './ledger.ts';
+import { formFiled, headTiltDue, isLedgerSoloSeats, partyEndingOf } from './ledger.ts';
 import type { LedgerSeatSource, LedgerSeatsResult } from './ledger.ts';
 import { RULES } from './rules.ts';
 import type { Rules } from './rules.ts';
 import type { Save } from './save.ts';
 import { STARTER_WORDS } from './starter.ts';
+import type { LegacyStarterGateState } from './starter.ts';
 
 export {
   CANNERY_FLAG_LABELS,
@@ -88,6 +89,8 @@ export const STRIP_WORDS = {
   activeFightHelp: 'A fight is running. Tap Open active fight to return to Combat.',
   openGatesButton: 'Open Gates',
   missingGateHelp: 'Tidewall Cannery Gate is not in this campaign. Tap Load starter campaign to add it, or tap Open Gates to add a gate yourself.',
+  legacyUpgradeGateHelp: 'Tidewall Cannery Gate in Gates uses an older fight card. Tap Load starter campaign to upgrade it to the Ledger fight card, or tap Open Gates to inspect it.',
+  legacyKeepGateHelp: 'Tidewall Cannery Gate in Gates uses an older fight card and is marked as raiding or already has a fight or a fallen boss. Tap Load starter campaign to leave it as it is and add a new Ledger gate, or tap Open Gates.',
   seatChipRoom: 'Player phones',
   seatChipRoomSolo: 'Player phone',
   seatChipPhone: 'Hunters on this phone',
@@ -126,6 +129,7 @@ export type StripInput = {
   readonly primerOn: boolean;
   readonly primerRead: boolean;
   readonly gate: Gate | null;
+  readonly legacyGate?: LegacyStarterGateState;
   readonly fight: StripFightState;
   readonly nowMs: number;
   readonly capLabel: string;
@@ -198,7 +202,7 @@ export function stripHeaderSummary(
     const filed = run.seats.filter(formFiled).length;
     const summary = total > 0 && filed === total
       ? 'Cannery · ready to seal'
-      : total === 1
+      : isLedgerSoloSeats(run.seats)
         ? 'Cannery · waiting on Form 14-B'
         : `Cannery · ${filed} of ${total} forms filed`;
     return { summary, timerLeftMs: null, timerStage: null };
@@ -224,7 +228,7 @@ export function stripHeaderSummary(
     return { summary: 'Dark room · Move to pier', timerLeftMs: null, timerStage: null };
   }
   if (run.phase === 'pier') {
-    const offersSummary = run.seats.length === 1 ? 'Pier · Class offer' : 'Pier · Class offers';
+    const offersSummary = isLedgerSoloSeats(run.seats) ? 'Pier · Class offer' : 'Pier · Class offers';
     return {
       summary: run.sevenNamesShown ? 'Pier · End Ledger run' : offersSummary,
       timerLeftMs: null,
@@ -236,7 +240,7 @@ export function stripHeaderSummary(
 
 function seatSourceViewOf(seats: LedgerSeatsResult): StripSeatSourceView {
   if (seats.from === 'room') {
-    const solo = seats.seats.length === 1;
+    const solo = isLedgerSoloSeats(seats.seats);
     return {
       from: 'room',
       readyLine: `${LEDGER_WORDS.gmReadySeatsLabel}: ${seats.names.join(', ')}.`,
@@ -262,7 +266,11 @@ function seatSourceViewOf(seats: LedgerSeatsResult): StripSeatSourceView {
   };
 }
 
-function fightLinkOf(gate: Gate | null, fight: StripFightState): StripFightLink {
+function fightLinkOf(
+  gate: Gate | null,
+  fight: StripFightState,
+  legacyGate: LegacyStarterGateState = 'none',
+): StripFightLink {
   if (fight !== 'none') {
     return {
       kind: 'active-fight',
@@ -279,11 +287,16 @@ function fightLinkOf(gate: Gate | null, fight: StripFightState): StripFightLink 
       gateId: gate.id,
     };
   }
+  const helper = legacyGate === 'upgrade'
+    ? STRIP_WORDS.legacyUpgradeGateHelp
+    : legacyGate === 'keep'
+      ? STRIP_WORDS.legacyKeepGateHelp
+      : STRIP_WORDS.missingGateHelp;
   return {
     kind: 'missing-gate',
     button: STRIP_WORDS.openGatesButton,
     starterButton: STARTER_WORDS.button,
-    helper: STRIP_WORDS.missingGateHelp,
+    helper,
     gateId: null,
   };
 }
@@ -306,7 +319,7 @@ function instructionOf(
     }
     return seatSource.notice;
   }
-  const solo = run.seats.length === 1;
+  const solo = isLedgerSoloSeats(run.seats);
   if (run.phase === 'cannery') {
     const total = run.seats.length;
     const filed = run.seats.filter(formFiled).length;
@@ -363,10 +376,11 @@ export function session1Strip(input: StripInput, R: Rules = RULES): Session1Stri
   }));
   const { summary, timerLeftMs, timerStage } = stripHeaderSummary(input.run, input.nowMs);
   const seatSource = seatSourceViewOf(input.seats);
-  const fightLink = fightLinkOf(input.gate, input.fight);
+  const legacyGate = input.legacyGate ?? 'none';
+  const fightLink = fightLinkOf(input.gate, input.fight, legacyGate);
   const instruction = instructionOf(input, currentStep, seatSource);
   const tilt = headTiltDue(input.run);
-  const hooks = ledgerHooksOf(input.run, input.hooksDone ?? [], R);
+  const hooks = ledgerHooksOf(input.run, input.hooksDone ?? [], R, { gate: input.gate, legacyGate });
   const hooksDoneCount = hooks.filter(h => h.checked).length;
 
   return {

@@ -237,6 +237,9 @@ const LATE = Number(globalThis.__e2ePopupDelay) || 0;
 /** @param {Win | undefined} w @returns {w is SystemWin} */
 const isSystemWin = w => !!w && w.kind === 'system' && 'o' in w;
 
+/** @type {Set<(open: boolean) => void>} */
+const modalListeners = new Set();
+
 /** Moves the windows by `e` and carries out what the machine says: the one place they move. @param {import('../core/windows.ts').WindowEvent} e */
 function move(e) {
   const wasModal = anyModalOpen(windows);
@@ -255,7 +258,9 @@ function move(e) {
   }
   draw();
   const isModal = anyModalOpen(windows);
-  if (wasModal !== isModal) document.dispatchEvent(new Event(isModal ? 'ui:modal-open' : 'ui:modal-close'));
+  if (wasModal !== isModal) {
+    for (const fn of [...modalListeners]) fn(isModal);
+  }
 }
 /** Draws what the windows say beyond each one's own moves: the open System window's Confirm all, shown when two or more waiting windows take its one answer too. */
 function draw() {
@@ -269,6 +274,15 @@ function draw() {
 export const windowOpen = () => anyOpen(windows);
 /** Whether a modal window (anything other than a non-modal sheet) is open or queued over the page. */
 export const modalOpen = () => anyModalOpen(windows);
+/**
+ * Subscribes to modal open/close transitions (`true` when a modal opens over the page, `false` when the last modal closes).
+ * Answers an unsubscribe function.
+ * @param {(open: boolean) => void} fn
+ */
+export function onModal(fn) {
+  modalListeners.add(fn);
+  return () => { modalListeners.delete(fn); };
+}
 document.addEventListener('keydown', e => {
   const id = keyWindow(windows), w = id === null ? null : parts.get(id);
   if (w && w.key) w.key(e);

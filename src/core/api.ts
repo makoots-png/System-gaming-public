@@ -245,6 +245,11 @@ export type GatesApi = {
    * time that passed, in one write, then a window for each gate it opened. Run on the app's ready and by the one timer.
    */
   tick(): void;
+  /**
+   * Opens the Start fight dialog for gate `id` (wave picker on wave gates, party picker, and Combat hand-off).
+   * Never mutates the gate on tap: Cancel leaves the gate untouched. Answers whether the fight started.
+   */
+  startFight(id: string): Promise<boolean>;
 };
 /** The odds control (src/views/odds-box.js): one box per key, the engine's run of it page memory only. */
 export type OddsApi = {

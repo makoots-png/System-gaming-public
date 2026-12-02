@@ -45,7 +45,7 @@ export function emptySeatStory(R: Rules = RULES): StoryTemplate {
   const entryFee = Math.max(1, Math.round(eBase * 0.1));
   return {
     name: EMPTY_SEAT_NAME,
-    when: 'Run this in place of The Ledger (Mission 1) for a different Session 1 at Tidewall Cannery Gate. Do not start both in one campaign.',
+    when: 'Run this in place of The Ledger (Mission 1) after setting up a Head Usher gate in Gates (see Chapter 2 and 4 notes). Do not start both in one campaign.',
     for: 'table',
     chapters: [
       chapter({
@@ -97,7 +97,7 @@ export function emptySeatStory(R: Rules = RULES): StoryTemplate {
           dueHours: null,
           penaltyText: '',
         },
-        note: 'Open Gates, tap Mark as raiding on Tidewall Cannery Gate, and tap Start fight (Wave 1 is preselected). Do not explain the extra seat. The Goblin Chief backs from an empty tile and counts one finger too many as it dies. Settle with Award XP, then say the extra seat declined its share.',
+        note: 'Setup in Gates: Tidewall Cannery Gate loads with The Ledger waves, so add a separate E-rank gate with Wave 1: 1 Goblin, 1 Goblin Shaman, 1 Goblin Chief (Empty Seat), and Wave 2: 2 Ushers with Head Usher as boss. Open Gates, tap Mark as raiding on that gate, and tap Start fight (Wave 1 is preselected). Do not explain the extra seat. The Goblin Chief (Empty Seat) backs from an empty tile and counts one finger too many as it dies. Settle with Award XP, then say the extra seat declined its share.',
       }),
       chapter({
         name: 'The Stone Hall',
@@ -113,7 +113,7 @@ export function emptySeatStory(R: Rules = RULES): StoryTemplate {
           title: 'FINAL OBJECTIVE',
           line: 'When the lights return, one seat at this table must be empty. Time: 03:14.',
         },
-        note: 'Kill the last lamp, start a 3:14 timer, stay silent. No forced-stand roll. Standing starts Fight 2 free. Staying seated starts one restrained. Tap Gates -> Start fight (Wave 2: Head Usher, Ushers). Revive downed hunters free (Collateral taken) before the offer. A wipe wakes everyone in chairs.',
+        note: 'Kill the last lamp, start a 3:14 timer, stay silent. No forced-stand roll. Standing starts Fight 2 free. Staying seated starts one restrained. Tap Gates -> Start fight on your Empty Seat gate (Wave 2: 2 Ushers and Head Usher as boss). Revive downed hunters free (Collateral taken) before the offer. A wipe wakes everyone in chairs.',
       }),
       chapter({
         name: 'Trial Complete',
@@ -129,7 +129,7 @@ export function emptySeatStory(R: Rules = RULES): StoryTemplate {
             bonus: { dis: 1 },
           },
         },
-        note: 'Revive downed hunters first. Tap Lift cap and offer classes, wait for picks, tap Close offer, then Clear gate on Tidewall Cannery Gate. Local 7 cuts crystal in the boss room with solid brick behind them. Outside, Pim notes 12 minutes and one line fewer. End on one blank line below Cap: none.',
+        note: 'Revive downed hunters first. Tap Lift cap and offer classes on the gate (or Offer classes in GM -> Classes if your gate has no class offer, then set Cap display to None for each hunter in GM), wait for picks, tap Close offer, then Clear gate. Local 7 cuts crystal in the boss room with solid brick behind them. Outside, Pim notes 12 minutes and one line fewer. End on one blank line below Cap: none.',
       }),
     ],
   };

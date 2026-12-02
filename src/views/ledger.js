@@ -50,6 +50,7 @@ import {
 } from '../core/ledger-types.ts';
 import {
   formFiled,
+  isLedgerSoloPlayer,
   ledgerDefiance,
   ledgerEnd,
   ledgerGrantPierTitle,
@@ -73,8 +74,7 @@ import {
 } from '../core/ledger.ts';
 import { oneOf } from '../core/one-of.ts';
 import { atHunter, isRefused } from '../core/save-step.ts';
-import { STARTER_WORDS, starterGate } from '../core/starter.ts';
-import { startGateFight } from './gates.js';
+import { STARTER_WORDS, legacyStarterGateState, starterGate } from '../core/starter.ts';
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -90,7 +90,9 @@ export function register(app) {
   // - gmMethod: GM's current reading method toggle ('known' | 'other') on the active veteran page.
   // - localDone: immediate player completion state (chosen or timed out at 0:00) before the next room poll.
   // - hold: active press-and-hold machine state (`src/core/hold.ts`), its button/root, hold timer, fill rAF id, and starting player page signature.
-  // - viewHandles: mounted player/GM boxes and header summary node, last rendered markup, deferred-rebuild flags (skip innerHTML rebuild mid-hold), rail auto-center step, primer drawer open flag, deadline timer, countdown tick timer, and short-press cue highlight expiry.
+  // - lastStep: strip rail step last centered on screen so unchanged redraws do not re-scroll.
+  // - primerOpen: whether the GM's Read aloud: World primer disclosure is open in this tab.
+  // - viewHandles: mounted player/GM boxes and header summary node, last rendered markup, deferred-rebuild flags (skip innerHTML rebuild mid-hold), deadline timer, countdown tick timer, and short-press cue highlight expiry.
   let inkPage = '';
   let inkNotice = '';
   let gmMethod = /** @type {'known' | 'other'} */ ('known');
@@ -103,7 +105,9 @@ export function register(app) {
     raf: 0,
     pageSig: '',
   });
-  let viewHandles = /** @type {{ playerEl: HTMLElement | null; gmBox: HTMLElement | null; gmSum: HTMLElement | null; playerHtml: string; gmHtml: string; playerDeferred: boolean; gmDeferred: boolean; lastStep: string; primerOpen: boolean; deadlineTimer: ReturnType<typeof setTimeout> | null; tickTimer: ReturnType<typeof setInterval> | null; cueHotUntil: number }} */ ({
+  let lastStep = '';
+  let primerOpen = false;
+  let viewHandles = /** @type {{ playerEl: HTMLElement | null; gmBox: HTMLElement | null; gmSum: HTMLElement | null; playerHtml: string; gmHtml: string; playerDeferred: boolean; gmDeferred: boolean; deadlineTimer: ReturnType<typeof setTimeout> | null; tickTimer: ReturnType<typeof setInterval> | null; cueHotUntil: number }} */ ({
     playerEl: null,
     gmBox: null,
     gmSum: null,
@@ -111,8 +115,6 @@ export function register(app) {
     gmHtml: '',
     playerDeferred: false,
     gmDeferred: false,
-    lastStep: '',
-    primerOpen: false,
     deadlineTimer: null,
     tickTimer: null,
     cueHotUntil: 0,
@@ -693,7 +695,7 @@ export function register(app) {
       viewHandles.gmSum = null;
       viewHandles.gmHtml = '';
       viewHandles.gmDeferred = false;
-      viewHandles.lastStep = '';
+      lastStep = '';
     }
     if (viewHandles.cueHotUntil > 0 && Date.now() >= viewHandles.cueHotUntil) {
       viewHandles.cueHotUntil = 0;
@@ -745,8 +747,8 @@ export function register(app) {
   }
 
   function centerRailIfChanged(box, stepId) {
-    if (viewHandles.lastStep === stepId) return;
-    viewHandles.lastStep = stepId;
+    if (lastStep === stepId) return;
+    lastStep = stepId;
     const rail = box.querySelector('[data-ldg-rail]');
     const cur = rail?.querySelector('[aria-current="step"]');
     if (rail instanceof HTMLElement && cur instanceof HTMLElement) {
@@ -808,7 +810,6 @@ export function register(app) {
 
   function gmStepBody(s, run, strip, inRoom, roomsOn, primerOn) {
     if (!run) {
-      const primerOpen = viewHandles.primerOpen;
       const primerActs = [
         inRoom
           ? `<button type="button" data-ldg-intro-table>${esc(STRIP_WORDS.showPicturesButton)}</button>`
@@ -1099,6 +1100,7 @@ export function register(app) {
     const run = s.ledger;
     const seats = tableSeats();
     const gate = starterGate(s);
+    const legacyGate = legacyStarterGateState(s);
     const inRoom = app.seat() === 'gm';
     const roomsOn = A().sync.status() !== 'off';
     const primerOn = app.rules().primer.on;
@@ -1116,6 +1118,7 @@ export function register(app) {
       primerOn,
       primerRead: mem.primerRead,
       gate,
+      legacyGate,
       fight: stripFightStateOf(s.fight, s.fightRefs, gate),
       nowMs: Date.now(),
       capLabel: capLabelFor(firstHunter),
@@ -1163,7 +1166,7 @@ export function register(app) {
         const nowStr = t.open ? '1' : '0';
         if (t.dataset.ldgPrimerPainted === nowStr) return;
         t.dataset.ldgPrimerPainted = nowStr;
-        viewHandles.primerOpen = t.open;
+        primerOpen = t.open;
         if (t.open) markPrimerRead();
       }
     }, true);
@@ -1202,7 +1205,7 @@ export function register(app) {
         return;
       }
       if (b.dataset.ldgTidewallFight) {
-        void startGateFight(app, b.dataset.ldgTidewallFight);
+        void A().gates.startFight(b.dataset.ldgTidewallFight);
         return;
       }
       if ('ldgOpenCombat' in b.dataset) {
@@ -1362,7 +1365,7 @@ export function register(app) {
         );
 
         if (timedOutHere || chosenHere) {
-          const solo = seat?.shardMode === 'all';
+          const solo = isLedgerSoloPlayer(seat);
           const timeoutHtml = timedOutHere
             ? `<p class="ldg-timeout" data-ldg-timeout-receipt>${esc(timeoutReceiptLine(doc.pageId))}</p>`
             : '';

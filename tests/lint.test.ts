@@ -819,21 +819,21 @@ test('nothing a player\'s phone receives in a fight names the fight\'s fudge', a
   expect(report(lines.filter(line => names(line.text))), 'what a player\'s phone receives carries outcomes only: read the fudge in src/core/combat/fudge.ts on the GM\'s phone (the draws), never in the doc, a room message or a player\'s view').toEqual([]);
 });
 
-test('nothing a player\'s phone receives in a fight names an NPC\'s play skill or GM-only NPC state', async () => {
-  // An NPC's play skill (`row.npc`, `npcSkill`, `setNpcSkill`), GM notes, `library.npcs`, and the GM's `npcAuto`
-  // switch stay on the GM's phone (npc-final.md section 2): a player's phone gets the fight as the doc (fight-doc.ts,
-  // read back by protocol.ts), the room's messages and their sync (protocol.ts, sync.ts), and draws it with table.js
-  // and uses.js. None of them may read or carry the NPC skill or GM-only NPC state.
+test('nothing a player\'s phone receives in a fight names an NPC\'s play skill, GM-only NPC state, or GM auto-play switches', async () => {
+  // An NPC's play skill (`row.npc`, `npcSkill`, `setNpcSkill`), GM notes, `library.npcs`, and the GM's `npcAuto` /
+  // `monsterAuto` / `autoPlay` switches stay on the GM's phone (npc-final.md section 2): a player's phone gets the fight
+  // as the doc (fight-doc.ts, read back by protocol.ts), the room's messages and their sync (protocol.ts, sync.ts), and
+  // draws it with table.js and uses.js. None of them may read or carry the NPC skill, GM-only NPC state, or auto-play state.
   const RECEIVED = ['src/core/combat/fight-doc.ts', 'src/core/protocol.ts', 'src/edge/sync.ts', 'src/views/table.js', 'src/views/uses.js'];
-  const names = (text: string) => /npc/i.test(text);
-  for (const bad of ['const s = b.npc?.skill;', 'const { npc } = b;', "b['npc']", 'const list = npcs;', 'return { ...row, npc: { skill: 3 } };', 'if (r.npc) out.npcSkill = r.npc.skill;', 'NPC_SKILL_INFO[3]', "type: 'setNpcSkill'", 'store.device("npcAuto")', 'save.library.npcs', 'How well this NPC plays']) {
+  const names = (text: string) => /npc|monsterAuto|autoPlay/i.test(text);
+  for (const bad of ['const s = b.npc?.skill;', 'const { npc } = b;', "b['npc']", 'const list = npcs;', 'return { ...row, npc: { skill: 3 } };', 'if (r.npc) out.npcSkill = r.npc.skill;', 'NPC_SKILL_INFO[3]', "type: 'setNpcSkill'", 'store.device("npcAuto")', 'store.device("monsterAuto")', 'autoPlayDue(f, mode, guards)', 'save.library.npcs', 'How well this NPC plays']) {
     expect(names(bad), `the rule sees ${bad}`).toBe(true);
   }
   expect(names('const skills = h.skills;'), 'hunter skills are not NPC play skill').toBe(false);
   const lines: Line[] = [];
   for (const file of RECEIVED) (await Bun.file(`${ROOT}/${file}`).text()).split('\n').forEach((text, i) => lines.push({ file, line: i + 1, text }));
   expect(lines.length, 'every file the rule reads is there').toBeGreaterThan(RECEIVED.length);
-  expect(report(lines.filter(line => !isComment(line.text) && names(line.text))), 'NPC play skill and GM-only NPC state stay on the GM\'s phone: never name or read NPC state in the fight doc, room protocol, sync, or player fight views').toEqual([]);
+  expect(report(lines.filter(line => !isComment(line.text) && names(line.text))), 'NPC play skill, GM-only NPC state, and GM auto-play switches stay on the GM\'s phone: never name or read them in the fight doc, room protocol, sync, or player fight views').toEqual([]);
 });
 
 test('policy.ts never reads fudge and fudge.ts never reads row.npc', async () => {
@@ -1517,7 +1517,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/custom.js': { count: 1, why: 'the HP last felt, so a buzz follows only a change' },
     'src/views/intro.js': { count: 2, why: 'the intro player state (src/core/intro.ts) and its open overlay / focus-restore refs' },
     'src/views/inventory.js': { count: 1, why: 'the bag\'s tab on screen' },
-    'src/views/ledger.js': { count: 6, why: 'ephemeral touch-clause ink feedback (inkPage, inkNotice), GM reading method toggle (gmMethod), immediate player completion state before next poll (localDone), active press-and-hold controller (hold), and mounted DOM/timer/markup handles (viewHandles)' },
+    'src/views/ledger.js': { count: 8, why: 'ephemeral touch-clause ink feedback (inkPage, inkNotice), GM reading method toggle (gmMethod), immediate player completion state before next poll (localDone), active press-and-hold controller (hold), strip rail auto-center step (lastStep), primer disclosure open state (primerOpen), and mounted DOM/timer/markup handles (viewHandles)' },
     'src/views/loot.js': { count: 1, why: 'the item maker\'s type on screen and whether its slot was set by hand' },
     'src/views/map-maker.js': { count: 1, why: 'the map maker\'s brush' },
     'src/views/words.js': { count: 2, why: 'the word whose answer\'s window is on screen (the save owes the window, src/core/sync/word.ts `owedAnswer`; this keeps a change of the save from opening it twice) and the GM\'s word whose answer field is open, a choice on screen' },
@@ -1720,6 +1720,8 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'ledger.js gmMethod': what.shown,
     'ledger.js localDone': what.shown,
     'ledger.js hold': 'active press-and-hold gesture state (`src/core/hold.ts`), its target button/root, completion timer, and fill rAF handle',
+    'ledger.js lastStep': what.drawn,
+    'ledger.js primerOpen': what.shown,
     'ledger.js viewHandles': what.handle,
     'motion.ts tokens': 'the motion tokens read once from the page\'s CSS', 'motion.ts osReduce': what.handle,
     'motion.ts layerEl': what.handle, 'motion.ts bits': what.handle,
@@ -1801,6 +1803,7 @@ test('every Map, Set, list or object a view keeps for the page is named here wit
     'quests.js barsWas': 'what each objective\'s bar showed last, by quest id and objective: ' + what.drawn,
     'room.js WAITING': 'a constant: the link states the line pulses for',
     'takeover.js frozen': 'the document.body siblings frozen (inert + aria-hidden) while the takeover window is up, with their prior state for restore: ' + what.handle,
+    'ui.js modalListeners': 'subscribers notified when a modal opens or the last modal closes (`onModal`): ' + what.handle,
     'ui.js newsLines': 'the maps\' news lines that take the fight\'s news while they show a fight: ' + what.handle,
     'ui.js parts': 'each window\'s parts on the page by its id (its overlay, its key handler; a System window\'s words, answer and Confirm all), kept until src/core/windows.ts says to forget it: ' + what.handle,
     'ui.js toasts': 'each toast on screen by its element, until it goes: its timer and the write a held toast makes as it ends, so the write runs once and no timer outlives it: ' + what.handle,
@@ -3143,8 +3146,8 @@ test('tsconfig.views.strict.json enables strictNullChecks for its opted-in views
   const pkg = JSON.parse(await Bun.file(`${ROOT}/package.json`).text()) as { scripts?: Record<string, string> };
   expect(pkg.scripts?.['typecheck'], 'bun run typecheck runs tsconfig.views.strict.json').toContain('tsconfig.views.strict.json');
   expect(pkg.scripts?.['test'], 'bun run test runs tsconfig.views.strict.json').toContain('tsconfig.views.strict.json');
-  const ci = (await Bun.file(`${ROOT}/scripts/ci.ts`).text()) + '\n' + (await Bun.file(`${ROOT}/scripts/ci-run.ts`).text());
-  expect(ci, 'scripts/ci.ts / scripts/ci-run.ts runs tsconfig.views.strict.json').toContain('tsconfig.views.strict.json');
+  const ci = await Bun.file(`${ROOT}/scripts/ci.ts`).text();
+  expect(ci, 'scripts/ci.ts runs tsconfig.views.strict.json').toContain('tsconfig.views.strict.json');
 });
 
 test('opted-in strict views carry no @ts- suppressions, no @type {any}, and no JSDoc cast over a non-literal expression', async () => {
@@ -4189,96 +4192,4 @@ test('no shipped ability with swap or shove applies a status carrying root', asy
     for (const spec of seed[7]) scanAbility(`monster:${seed[0]}`, monsterAbility(spec, RULES), hits);
   }
   expect(hits, 'landOps runs before swapped()/pushed(), so a root applied on a swap or shove ability cancels the movement; use slow/stagger/hold instead of root').toEqual([]);
-});
-
-test('only tests/e2e/ledger.e2e.ts (and the CI files) names tests/e2e/shots, nothing reads it, and no test uses Playwright snapshot matchers', async () => {
-  // The fast pre-push hook treats trees differing only by tests/e2e/shots/*.png as equivalent (scripts/ci-plan.ts,
-  // scripts/ci-run.ts) and runs only typecheck for shots-only pushes. That is safe only while no test reads any
-  // file under tests/e2e/shots/ and no Playwright snapshot matcher compares against committed PNGs.
-  const namesShots = (text: string): boolean =>
-    /tests\/e2e\/shots\b/.test(text)
-    || /['"]tests['"]\s*,\s*['"]e2e['"]\s*,\s*['"]shots['"]/.test(text)
-    || /['"]tests\/e2e['"]\s*,\s*['"]shots['"]/.test(text)
-    || /['"]tests['"]\s*,\s*['"]e2e\/shots['"]/.test(text);
-  const readsShots = (text: string): boolean =>
-    /\b(Bun\.file|readFile(?:Sync)?|readdir(?:Sync)?|exists(?:Sync)?|l?stat(?:Sync)?|access(?:Sync)?|open(?:Sync|dir(?:Sync)?)?|createReadStream|require|fetch)\s*\(/.test(text);
-  const importsShots = (text: string): boolean => /\bimport\s*\(|\bfrom\s+['"]/.test(text);
-  const snapshotMatcher = /\b(toHaveScreenshot|toMatchSnapshot|snapshotDir)\b/;
-
-  // CI test files in NAMES_SHOTS read .github/workflows/ci.yml (never tests/e2e/shots/).
-  const CI_WORKFLOW_READ: Readonly<Record<string, RegExp>> = {
-    'tests/ci-plan.test.ts': /^\s*const expected = jobsOfWorkflow\(readFileSync\(WORKFLOW, 'utf8'\)\)!\s*;?$/,
-    'tests/ci-run.test.ts': /^\s*const WORKFLOW_YAML = readFileSync\(WORKFLOW, 'utf8'\)\s*;?$/,
-  };
-
-  const findShotReads = (lines: readonly Line[]): Line[] => {
-    const filesNamingShots = new Set(lines.filter(l => namesShots(l.text)).map(l => l.file));
-    return lines.filter(l => {
-      if (l.file === 'tests/lint.test.ts') return false;
-      if (!filesNamingShots.has(l.file)) return false;
-      const isRead = readsShots(l.text) || (namesShots(l.text) && importsShots(l.text));
-      if (!isRead) return false;
-      const permit = CI_WORKFLOW_READ[l.file];
-      return !(permit && permit.test(l.text));
-    });
-  };
-
-  // Self-test: catches literal paths, join(...) segments, single-line and multi-line reads (including existsSync/statSync), and Playwright snapshot APIs; allows screenshot writes.
-  expect(namesShots("const SHOTS_DIR = join('tests', 'e2e', 'shots', 'ledger');"), 'rule sees join() segments').toBe(true);
-  expect(namesShots("const p = 'tests/e2e/shots/a.png';"), 'rule sees literal path').toBe(true);
-  expect(namesShots("join('tests/e2e', 'shots', 'a.png')"), 'rule sees split path').toBe(true);
-  expect(readsShots("readFileSync('tests/e2e/shots/a.png')"), 'rule sees readFileSync').toBe(true);
-  expect(readsShots('existsSync(p)'), 'rule sees existsSync').toBe(true);
-  expect(readsShots('statSync(p)'), 'rule sees statSync').toBe(true);
-  expect(readsShots('readdir(dir)'), 'rule sees readdir').toBe(true);
-  expect(findShotReads([
-    { file: 'tests/e2e/ledger.e2e.ts', line: 1, text: "const dir = join('tests', 'e2e', 'shots', 'ledger');" },
-    { file: 'tests/e2e/ledger.e2e.ts', line: 2, text: "const p = join(dir, 'cannery.png');" },
-    { file: 'tests/e2e/ledger.e2e.ts', line: 3, text: 'if (existsSync(p)) statSync(p);' },
-  ]).map(l => l.line), 'rule sees existsSync/statSync on a path built on another line').toEqual([3]);
-  expect(findShotReads([
-    { file: 'scripts/check.ts', line: 1, text: "const dir = 'tests/e2e/shots';" },
-    { file: 'scripts/check.ts', line: 2, text: 'const names = readdirSync(dir);' },
-    { file: 'scripts/check.ts', line: 3, text: 'const data = readFile(names[0]);' },
-  ]).map(l => l.line), 'rule sees readdirSync and readFile on a path built on another line').toEqual([2, 3]);
-  expect(findShotReads([
-    { file: 'tests/e2e/ledger.e2e.ts', line: 1, text: "const dir = join('tests', 'e2e', 'shots', 'ledger');" },
-    { file: 'tests/e2e/ledger.e2e.ts', line: 2, text: "await page.screenshot({ path: join(dir, 'a.png') });" },
-  ]), 'plain screenshot write in ledger.e2e.ts passes').toEqual([]);
-  expect(snapshotMatcher.test("await expect(page).toHaveScreenshot('a.png');"), 'rule sees toHaveScreenshot').toBe(true);
-  expect(snapshotMatcher.test("expect(buf).toMatchSnapshot('a.png');"), 'rule sees toMatchSnapshot').toBe(true);
-  expect(snapshotMatcher.test("snapshotDir: 'tests/e2e/shots',"), 'rule sees snapshotDir').toBe(true);
-  expect(snapshotMatcher.test("await page.screenshot({ path: join(SHOTS_DIR, 'a.png') });"), 'plain screenshot write passes').toBe(false);
-
-  const NAMES_SHOTS: Readonly<Record<string, string>> = {
-    'tests/e2e/ledger.e2e.ts': 'writes beat screenshots into tests/e2e/shots/ledger; reads nothing from it',
-    'scripts/ci-plan.ts': 'defines isShot and shotsOnly for tests/e2e/shots/*.png; reads nothing',
-    'scripts/ci-run.ts': 'compares git trees for screenshot-only diffs; reads nothing from repo shots',
-    'tests/ci-plan.test.ts': 'tests isShot, shotsOnly, and planOf with path strings; reads nothing',
-    'tests/ci-run.test.ts': 'tests git shot equivalence in an isolated temp repo; reads nothing from repo shots',
-    'tests/lint.test.ts': 'this rule',
-  };
-
-  const allLines: Line[] = [
-    ...await sourceLines('src'),
-    ...await sourceLines('scripts'),
-    ...await sourceLines('tests'),
-  ];
-  for (const extra of ['server.ts', 'playwright.config.ts']) {
-    (await Bun.file(`${ROOT}/${extra}`).text()).split('\n').forEach((text, i) => allLines.push({ file: extra, line: i + 1, text }));
-  }
-  const code = allLines.filter(line => !isComment(line.text));
-
-  const ledgerNamed = code.filter(line => line.file === 'tests/e2e/ledger.e2e.ts' && namesShots(line.text));
-  expect(ledgerNamed.length, 'rule sees tests/e2e/ledger.e2e.ts naming tests/e2e/shots via join(...)').toBeGreaterThan(0);
-
-  const outside = code.filter(line => namesShots(line.text) && !(line.file in NAMES_SHOTS));
-  expect(report(outside), 'only tests/e2e/ledger.e2e.ts (and the CI files) may name tests/e2e/shots').toEqual([]);
-
-  const reads = findShotReads(code);
-  expect(report(reads), 'nothing may read files under tests/e2e/shots/; screenshot equivalence depends on shots being write-only').toEqual([]);
-
-  const snapScope = code.filter(line => (line.file.startsWith('tests/') || line.file === 'playwright.config.ts') && line.file !== 'tests/lint.test.ts');
-  const snapHits = snapScope.filter(line => snapshotMatcher.test(line.text));
-  expect(report(snapHits), 'do not use toHaveScreenshot, toMatchSnapshot, or snapshotDir; screenshot PNGs are not test inputs').toEqual([]);
 });

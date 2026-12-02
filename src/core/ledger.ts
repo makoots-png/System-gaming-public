@@ -90,6 +90,22 @@ export function formFiled(seat: Pick<LedgerSeat, 'form'>): boolean {
 }
 
 /**
+ * Whether a Ledger table is running solo on the GM phone, derived from its seat list (`seats.length <= 1`, zero wire
+ * fields). A run of two or more seats is never solo.
+ */
+export function isLedgerSoloSeats(seats: readonly unknown[]): boolean {
+  return seats.length <= 1;
+}
+
+/**
+ * Whether a player's own room-doc seat represents a solo Ledger run, derived from `seat.shardMode === 'all'` (emitted
+ * by `ledgerDocOf` only when `isLedgerSoloSeats(run.seats)` holds; two or more seats always use `'p1'` or `'p2'`).
+ */
+export function isLedgerSoloPlayer(seat: Pick<LedgerDocSeat, 'shardMode'> | null | undefined): boolean {
+  return seat?.shardMode === 'all';
+}
+
+/**
  * Whether an unscripted public act occurred in the run, triggering the single unremarked head tilt
  * during the good-entity scene (Other reading held, book damaged, terms challenged, or slab wedge placed).
  */
@@ -383,7 +399,7 @@ function buildVerdicts(
       ownVetSigns: p.ownVetSigns,
       ownVetRefusals: p.ownVetRefusals,
       ownRefusedDead: p.ownRefusedDead,
-      solo: run.seats.length <= 1,
+      solo: isLedgerSoloSeats(run.seats),
     });
     const offerPool = p.path === 'none'
       ? []
@@ -1162,7 +1178,7 @@ export function ledgerDocOf(
       : null;
 
   const seats: LedgerDocSeat[] = [];
-  const solo = run.seats.length <= 1;
+  const solo = isLedgerSoloSeats(run.seats);
   for (const s of run.seats) {
     const sk = parseSheetKey(s.key);
     if (!sk) continue;

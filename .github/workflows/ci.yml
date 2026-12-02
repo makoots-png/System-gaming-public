@@ -6,7 +6,7 @@ on:
     branches: [main, ci]
   workflow_dispatch:
 concurrency:
-  group: ci-${{ github.sha }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   # The unit tests, one job at four workers, as `bun run test` runs them. A runner of a public repository has four cores

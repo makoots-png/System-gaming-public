@@ -59,7 +59,7 @@ function gateRosterRowsOf(app, g, pick, joining = false) {
  * @param {import('./app.ts').App} app
  * @param {string} id
  */
-export async function startGateFight(app, id) {
+async function startGateFight(app, id) {
   const { store, ui } = app;
   const api = app.api;
   const g = store.get().gates.find(x => x.id === id) || null;
@@ -210,7 +210,9 @@ export function register(app) {
 
   // ── encounter hand-off ──
   const gateRosterRows = (g, pick, joining = false) => gateRosterRowsOf(app, g, pick, joining);
-  const startEncounter = id => startGateFight(app, id);
+  /** @type {import('../core/api.ts').GatesApi['startFight']} */
+  const startFight = id => startGateFight(app, id);
+  const startEncounter = startFight;
 
   function enter(id) {
     ui.wrote('! Gate', store.apply('gate-enter', s => enterGate(s, id, stamp())));
@@ -1177,5 +1179,5 @@ export function register(app) {
     refreshView();
   });
 
-  app.api.gates = { spawn, roll, advanceDay, startSession, tick };
+  app.api.gates = { spawn, roll, advanceDay, startSession, tick, startFight };
 }

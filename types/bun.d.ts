@@ -45,7 +45,7 @@ interface BunPipedProcess {
 
 declare const Bun: {
   /** Runs a command to its end and answers what it printed (scripts/ci.ts asks git for a tree id). */
-  spawnSync(cmd: string[], options?: { stdin?: Uint8Array; env?: Record<string, string | undefined> }): { readonly stdout: { toString(): string }; readonly stderr: { toString(): string }; readonly exitCode: number };
+  spawnSync(cmd: string[], options?: { stdin?: Uint8Array }): { readonly stdout: { toString(): string }; readonly stderr: { toString(): string }; readonly exitCode: number };
   readonly env: Record<string, string | undefined>;
   file(path: string): BunFile;
   serve(options: { port?: number; hostname?: string; fetch(req: Request): Response | Promise<Response> }): BunServer;
@@ -131,7 +131,7 @@ declare module 'bun:test' {
   export const it: TestFn;
   export const describe: DescribeFn;
   export function expect<T>(actual: T, message?: string): Matchers<T>;
-  export function beforeAll(fn: Fn, timeoutMs?: number): void;
+  export function beforeAll(fn: Fn): void;
   export function afterAll(fn: Fn): void;
   export function beforeEach(fn: Fn): void;
   export function afterEach(fn: Fn): void;
@@ -162,7 +162,6 @@ declare module 'node:fs' {
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
   export function writeFileSync(path: string, data: string | Uint8Array): void;
   export function mkdirSync(path: string, options?: { recursive?: boolean }): string | undefined;
-  export function realpathSync(path: string): string;
 }
 
 declare module 'node:path' {

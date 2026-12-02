@@ -8,7 +8,18 @@ import { monsterSheetOf, monsterXp, parseMonster, seedMonsters } from '../src/co
 import type { Monster } from '../src/core/registry/monsters.ts';
 import type { Npc } from '../src/core/registry/npcs.ts';
 import { codexKey } from '../src/core/bestiary.ts';
-import { STARTER_GATE, starterCampaign } from '../src/core/starter.ts';
+import {
+  STARTER_GATE,
+  isGateUnfought,
+  legacyStarterGateState,
+  starterCampaign,
+  starterConfirmBody,
+  starterGate,
+  starterLoadedMessage,
+  starterMissing,
+  upgradeableStarterGate,
+} from '../src/core/starter.ts';
+import { mapId } from '../src/core/registry/maps.ts';
 import { activeGateWave, gateXp, hasGateWaves, transition, waveRoster } from '../src/core/gates/gate.ts';
 import { planEncounter, settleEncounter } from '../src/core/gates/pay.ts';
 import { partyHeadcount, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
@@ -234,37 +245,146 @@ describe('Tidewall Cannery Gate Ledger fight card and no class offer before pier
     expect(settled2.save.hunters.every(h => h.capDisplay === 'E')).toBe(true);
   });
 
-  test('existing saves holding an old Tidewall gate stay untouched until closed, then starter reload adds the new Ledger card', () => {
+  test('legacy Head Usher Tidewall gate: starterGate ignores it, unfought load upgrades in place, second load is a no-op, and started or finished old gates stay untouched while a new Ledger gate is added', () => {
     const base = freshSave(ENV, { onboarded: true });
     const loaded = starterCampaign(base, STAMP, RULES);
     if (isRefused(loaded)) throw new Error(loaded.why);
 
-    // Simulate a legacy save holding the old Head Usher Tidewall gate.
-    const legacySave: Save = {
-      ...loaded,
-      gates: loaded.gates.map(g => ({
-        ...g,
-        classOffer: true,
-        bossId: seedId<'m'>('head-usher'),
-        monsters: [{ monsterId: seedId<'m'>('goblin'), count: 1, wave: 1 }, { monsterId: seedId<'m'>('usher'), count: 2, wave: 2 }],
-      })),
+    // Build a legacy save holding the old Head Usher Tidewall gate with a custom map and breakDay.
+    const oldGateBase = loaded.gates[0]!;
+    const customMap = mapId('m-cannery');
+    const legacyGate = {
+      ...oldGateBase,
+      createdDay: 2,
+      breakDay: 5,
+      mapId: customMap,
+      classOffer: true,
+      bossId: seedId<'m'>('head-usher'),
+      difficulty: { gate: { at: 'set' as const, level: 2 as const }, boss: { at: 'own' as const, level: 2 as const } },
+      notes: 'Legacy Empty Seat Tidewall note.',
+      monsters: [{ monsterId: seedId<'m'>('goblin'), count: 1, wave: 1 as const }, { monsterId: seedId<'m'>('usher'), count: 2, wave: 2 as const }],
     };
-    // While detected, starterCampaign refuses with 'already' and leaves the legacy gate untouched.
-    expect(starterCampaign(legacySave, STAMP, RULES, { includePregens: false })).toEqual({ ok: false, why: 'already' });
+    const legacySave: Save = { ...loaded, gates: [legacyGate] };
 
-    // Closing the legacy gate lets Load starter campaign add the fresh Ledger Tidewall gate beside it.
-    const closedLegacy: Save = { ...legacySave, gates: legacySave.gates.map(g => transition(g, { type: 'close' })) };
-    const reloaded = starterCampaign(closedLegacy, STAMP, RULES, { includePregens: false });
-    expect(isRefused(reloaded)).toBe(false);
-    if (isRefused(reloaded)) return;
+    // 1. starterGate ignores the older gate; upgradeableStarterGate finds it; legacyStarterGateState is 'upgrade'.
+    expect(starterGate(legacySave)).toBeNull();
+    expect(isGateUnfought(legacySave, legacyGate)).toBe(true);
+    expect(upgradeableStarterGate(legacySave)?.id).toBe(legacyGate.id);
+    expect(legacyStarterGateState(legacySave)).toBe('upgrade');
+    const missingUpgrade = starterMissing(legacySave, { includePregens: false });
+    expect(missingUpgrade.gate).toBe(true);
+    expect(missingUpgrade.legacyGate).toBe('upgrade');
+    expect(starterConfirmBody(missingUpgrade)).toContain('Upgrade the older Tidewall Cannery Gate in Gates to the Ledger fight card');
+    expect(starterConfirmBody(missingUpgrade)).toContain('new monsters, notes and difficulty, and no class offer before the pier');
+    expect(starterLoadedMessage(missingUpgrade)).toContain('Upgraded the older Tidewall Cannery Gate in Gates to the Ledger fight card');
+    expect(starterLoadedMessage(missingUpgrade)).toContain('new monsters, notes and difficulty, and no class offer before the pier');
 
-    expect(reloaded.gates).toHaveLength(2);
-    const fresh = reloaded.gates.find(g => g.status === 'detected')!;
-    expect(fresh.name).toBe(STARTER_GATE.name);
-    expect(fresh.classOffer).toBe(false);
-    expect(fresh.bossId).toBe(seedId<'m'>('ledger-goblin-chief'));
-    expect(waveRoster(fresh, 1).monsters).toHaveLength(2);
-    expect(waveRoster(fresh, 2).monsters).toHaveLength(3);
+    // 2. Loading starter campaign upgrades the unfought older gate in place (same id, status, days, map; new card; no second gate).
+    const upgraded = starterCampaign(legacySave, STAMP, RULES, { includePregens: false });
+    expect(isRefused(upgraded)).toBe(false);
+    if (isRefused(upgraded)) return;
+
+    expect(upgraded.gates).toHaveLength(1);
+    const after = upgraded.gates[0]!;
+    expect(after.id).toBe(legacyGate.id);
+    expect(after.status).toBe(legacyGate.status);
+    expect(after.createdDay).toBe(2);
+    expect(after.breakDay).toBe(5);
+    expect(after.mapId).toBe(customMap);
+    expect(after.classOffer).toBe(false);
+    expect(after.bossId).toBe(STARTER_GATE.bossId);
+    expect(after.difficulty).toEqual(STARTER_GATE.difficulty);
+    expect(after.notes).toBe(STARTER_GATE.notes);
+    expect(waveRoster(after, 1).monsters).toHaveLength(2);
+    expect(waveRoster(after, 2).monsters).toHaveLength(3);
+    expect(starterGate(upgraded)?.id).toBe(legacyGate.id);
+    expect(upgradeableStarterGate(upgraded)).toBeNull();
+    expect(legacyStarterGateState(upgraded)).toBe('none');
+
+    // 3. Second load is a no-op (refuses 'already', writes nothing).
+    const snap = JSON.stringify(upgraded);
+    expect(starterCampaign(upgraded, STAMP, RULES, { includePregens: false })).toEqual({ ok: false, why: 'already' });
+    expect(starterCampaign(upgraded, STAMP, RULES, { includePregens: true })).toEqual({ ok: false, why: 'already' });
+    expect(JSON.stringify(upgraded)).toBe(snap);
+
+    // 4. An unfought broken legacy gate also upgrades in place while keeping status: 'broken'.
+    const brokenLegacy = transition(legacyGate, { type: 'dayAdvanced', day: legacyGate.breakDay });
+    expect(brokenLegacy.status).toBe('broken');
+    const brokenUpgraded = starterCampaign({ ...legacySave, gates: [brokenLegacy] }, STAMP, RULES, { includePregens: false });
+    expect(isRefused(brokenUpgraded)).toBe(false);
+    if (!isRefused(brokenUpgraded)) {
+      expect(brokenUpgraded.gates).toHaveLength(1);
+      expect(brokenUpgraded.gates[0]!.id).toBe(legacyGate.id);
+      expect(brokenUpgraded.gates[0]!.status).toBe('broken');
+      expect(brokenUpgraded.gates[0]!.bossId).toBe(STARTER_GATE.bossId);
+      expect(brokenUpgraded.gates[0]!.classOffer).toBe(false);
+    }
+
+    // 5. Started or boss-fell older gates are left alone and a new Ledger gate is added beside them.
+    const startedCases: readonly { readonly label: string; readonly save: Save }[] = [
+      {
+        label: 'raiding status',
+        save: { ...legacySave, gates: [transition(legacyGate, { type: 'fightStarted' })] },
+      },
+      {
+        label: 'active fight linked in fightRefs',
+        save: { ...legacySave, fight: {} as Save['fight'], fightRefs: { gate: legacyGate.id, monsters: {} } },
+      },
+      {
+        label: 'settled fight participants in fought',
+        save: { ...legacySave, gates: [{ ...legacyGate, fought: [loaded.hunters[0]!.id] }] },
+      },
+      {
+        label: 'paid XP on gate',
+        save: { ...legacySave, gates: [{ ...legacyGate, xpPaid: 100 }] },
+      },
+      {
+        label: 'bossFell recorded',
+        save: { ...legacySave, gates: [{ ...legacyGate, bossFell: true }] },
+      },
+    ];
+    for (const c of startedCases) {
+      expect(starterGate(c.save), c.label).toBeNull();
+      expect(upgradeableStarterGate(c.save), c.label).toBeNull();
+      expect(legacyStarterGateState(c.save), c.label).toBe('keep');
+      const m = starterMissing(c.save, { includePregens: false });
+      expect(m.gate, c.label).toBe(true);
+      expect(m.legacyGate, c.label).toBe('keep');
+      expect(starterConfirmBody(m), c.label).toContain('stays as it is');
+      expect(starterLoadedMessage(m), c.label).toContain('Left the older Tidewall Cannery Gate as it is and added a new Tidewall Cannery Gate');
+
+      const reloaded = starterCampaign(c.save, STAMP, RULES, { includePregens: false });
+      expect(isRefused(reloaded), c.label).toBe(false);
+      if (isRefused(reloaded)) continue;
+      expect(reloaded.gates, c.label).toHaveLength(2);
+      const kept = reloaded.gates.find(g => g.id === legacyGate.id)!;
+      expect(kept, c.label).toEqual(c.save.gates[0]);
+      const added = reloaded.gates.find(g => g.id !== legacyGate.id)!;
+      expect(added.bossId, c.label).toBe(STARTER_GATE.bossId);
+      expect(added.classOffer, c.label).toBe(false);
+      expect(starterCampaign(reloaded, STAMP, RULES, { includePregens: false }), `${c.label} second load`).toEqual({ ok: false, why: 'already' });
+    }
+
+    // 6. Cleared or closed legacy gates stay untouched and a new Ledger gate is added beside them.
+    for (const finished of [
+      transition(legacyGate, { type: 'clear', day: loaded.world.day }),
+      transition(legacyGate, { type: 'close' }),
+    ]) {
+      const sFin: Save = { ...legacySave, gates: [finished] };
+      expect(starterGate(sFin)).toBeNull();
+      expect(upgradeableStarterGate(sFin)).toBeNull();
+      expect(legacyStarterGateState(sFin)).toBe('none');
+      const reloaded = starterCampaign(sFin, STAMP, RULES, { includePregens: false });
+      expect(isRefused(reloaded)).toBe(false);
+      if (isRefused(reloaded)) continue;
+      expect(reloaded.gates).toHaveLength(2);
+      expect(reloaded.gates.find(g => g.id === finished.id)).toEqual(finished);
+      const fresh = reloaded.gates.find(g => g.id !== finished.id)!;
+      expect(fresh.name).toBe(STARTER_GATE.name);
+      expect(fresh.classOffer).toBe(false);
+      expect(fresh.bossId).toBe(STARTER_GATE.bossId);
+      expect(starterCampaign(reloaded, STAMP, RULES, { includePregens: false })).toEqual({ ok: false, why: 'already' });
+    }
   });
 });
 

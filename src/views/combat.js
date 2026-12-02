@@ -309,8 +309,7 @@ export function register(app) {
     if (document.visibilityState === 'visible') scheduleNpcAuto();
     else cancelNpcAuto();
   });
-  document.addEventListener('ui:modal-open', cancelNpcAuto);
-  document.addEventListener('ui:modal-close', scheduleNpcAuto);
+  ui.onModal(open => { if (open) cancelNpcAuto(); else scheduleNpcAuto(); });
   app.on('change', p => {
     if (!canRun() || store.readOnly || awaitingDocs() || otherGMRunning() || ui.modalOpen() || (p && p.reason === 'storage')) { cancelNpcAuto(); return; }
     if (p && (p.replaced || p.reason === 'mode')) scheduleNpcAuto();

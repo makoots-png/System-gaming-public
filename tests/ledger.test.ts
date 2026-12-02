@@ -49,6 +49,7 @@ import {
   LEDGER_CHOICE_MS,
   LEDGER_CRIT_MS,
   LEDGER_HOLD_MS,
+  LEDGER_HUNTERS_MAX,
   LEDGER_WARN_MS,
   hallLocksRevive,
   ledgerChoiceDueMs,
@@ -56,6 +57,8 @@ import {
   ledgerChoiceStage,
 } from '../src/core/ledger-types.ts';
 import {
+  isLedgerSoloPlayer,
+  isLedgerSoloSeats,
   ledgerDefiance,
   ledgerDocOf,
   ledgerEnd,
@@ -1596,5 +1599,49 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(pierVeteranLine('park', true, noFlags, 1)).toContain('because of you. Keep these.');
     expect(pierVeteranLine('park', true, noFlags, 2)).toContain('because of you two. Keep these.');
     expect(pierVeteranLine('park', true, noFlags, 3)).toContain('because of all of you. Keep these.');
+  });
+
+  test('solo detection helpers: isLedgerSoloSeats (GM) and isLedgerSoloPlayer (player), and runs of 2+ seats never yield shardMode "all"', () => {
+    expect(isLedgerSoloSeats([])).toBe(true);
+    expect(isLedgerSoloSeats([1])).toBe(true);
+    expect(isLedgerSoloSeats([1, 2])).toBe(false);
+    expect(isLedgerSoloSeats([1, 2, 3])).toBe(false);
+
+    expect(isLedgerSoloPlayer({ shardMode: 'all' })).toBe(true);
+    expect(isLedgerSoloPlayer({ shardMode: 'p1' })).toBe(false);
+    expect(isLedgerSoloPlayer({ shardMode: 'p2' })).toBe(false);
+    expect(isLedgerSoloPlayer(null)).toBe(false);
+    expect(isLedgerSoloPlayer(undefined)).toBe(false);
+
+    const makeSeats = (n: number) => Array.from({ length: n }, (_, i) => ({
+      key: sheetKeyOf(parseDeviceId(`dev-solo-chk-${i + 1}`)!, saveId('h', i + 1)),
+      name: `Hunter ${i + 1}`,
+    }));
+
+    // 1-seat run yields shardMode 'all' -> isLedgerSoloPlayer true
+    const soloStarted = startLedger(gmRoomSave(), { at: AT, room: ROOM, R: RULES, seats: makeSeats(1) }).save;
+    expect(isLedgerSoloSeats(soloStarted.ledger!.seats)).toBe(true);
+    const soloDoc = ledgerDocOf(soloStarted, AT);
+    expect(soloDoc.active).toBe(true);
+    if (soloDoc.active) {
+      expect(soloDoc.seats).toHaveLength(1);
+      expect(soloDoc.seats[0]!.shardMode).toBe('all');
+      expect(isLedgerSoloPlayer(soloDoc.seats[0])).toBe(true);
+    }
+
+    // Any run of 2 to LEDGER_HUNTERS_MAX seats never yields 'all' for any seat.
+    for (let count = 2; count <= LEDGER_HUNTERS_MAX; count++) {
+      const started = startLedger(gmRoomSave(), { at: AT, room: ROOM, R: RULES, seats: makeSeats(count) }).save;
+      expect(isLedgerSoloSeats(started.ledger!.seats), `${count} seats`).toBe(false);
+      const doc = ledgerDocOf(started, AT);
+      expect(doc.active, `${count} seats active`).toBe(true);
+      if (doc.active) {
+        expect(doc.seats, `${count} seats emitted`).toHaveLength(count);
+        for (const seat of doc.seats) {
+          expect(seat.shardMode, `${count} seats slot ${seat.slot}`).not.toBe('all');
+          expect(isLedgerSoloPlayer(seat), `${count} seats slot ${seat.slot}`).toBe(false);
+        }
+      }
+    }
   });
 });

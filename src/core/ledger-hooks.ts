@@ -1,6 +1,7 @@
 // ledger-hooks.ts: GM-only Session 1 table hooks checklist, derived from docs/gm/ledger.md, RULES, STARTER_GATE,
 // and LEDGER_PAGE_META so no lore or numbers drift. Never imported by player views or room docs (enforced by
 // tests/ledger-strip.test.ts). Pure.
+import type { Gate } from './gates/gate.ts';
 import { clearGoldEach } from './gates/pay.ts';
 import { capDisplayLevel } from './hunter/progress.ts';
 import { seedId } from './ids.ts';
@@ -14,7 +15,8 @@ import { isObj } from './repair.ts';
 import { reviveCardLine } from './revive-card.ts';
 import { RULES, clearOf, priceBaseOf } from './rules.ts';
 import type { Rules } from './rules.ts';
-import { STARTER_GATE } from './starter.ts';
+import { STARTER_GATE, gateMatchesStarterCard } from './starter.ts';
+import type { LegacyStarterGateState } from './starter.ts';
 
 /** Reversible Cannery judgment flags shared by the GM checkboxes and the Sera favor hook. */
 export const CANNERY_FLAG_LABELS: readonly (readonly [keyof LedgerCanneryFlags, string])[] = [
@@ -136,11 +138,32 @@ function formatCountedName(count: number, name: string): string {
   return `${count} ${name}${count === 1 ? '' : 's'}`;
 }
 
+/** Gate context passed to `starterGateWavesNote` / `ledgerHooksOf` so the app-wave note never lists `STARTER_GATE` monsters for a different gate. */
+export type HookGateContext = {
+  readonly gate: Pick<Gate, 'bossId' | 'monsters' | 'classOffer'> | null;
+  readonly legacyGate?: LegacyStarterGateState;
+};
+
 /**
  * Builds the app wave note for Tidewall Cannery Gate directly from `STARTER_GATE` and `SEEDS`,
  * plus a class-offer warning only if `STARTER_GATE.classOffer` is ever turned back on.
+ * When `gateCtx` is provided and the campaign does not hold an unedited current Ledger `STARTER_GATE`,
+ * returns a plain status line instead of listing `STARTER_GATE` monsters for a gate that does not have them.
  */
-export function starterGateWavesNote(): string {
+export function starterGateWavesNote(gateCtx?: HookGateContext): string {
+  if (gateCtx) {
+    if (gateCtx.gate) {
+      if (!gateMatchesStarterCard(gateCtx.gate)) {
+        return `In the app, ${STARTER_GATE.name} was edited from the default Ledger waves. Open Gates to check its current waves before starting Fight 1.`;
+      }
+    } else if (gateCtx.legacyGate === 'upgrade') {
+      return `In the app, ${STARTER_GATE.name} uses an older fight card with different monsters. Tap Load starter campaign to upgrade it to the Ledger waves before starting Fight 1.`;
+    } else if (gateCtx.legacyGate === 'keep') {
+      return `In the app, the older ${STARTER_GATE.name} uses different monsters and is marked as raiding or already has a fight or a fallen boss. Tap Load starter campaign to leave it as it is and add a new ${STARTER_GATE.name} with the Ledger waves.`;
+    } else {
+      return `In the app, ${STARTER_GATE.name} is not in this campaign yet. Tap Load starter campaign to add it with the Ledger waves.`;
+    }
+  }
   const w1 = STARTER_GATE.monsters
     .filter(m => m.wave === 1)
     .map(m => formatCountedName(m.count, seedMonsterName(m.monsterId)))
@@ -173,6 +196,7 @@ export function ledgerHooksOf(
   run: LedgerRun | null,
   done: readonly LedgerHookId[] = [],
   R: Rules = RULES,
+  gateCtx?: HookGateContext,
 ): readonly LedgerHook[] {
   const doneSet = new Set<LedgerHookId>(done);
   const phase = run?.phase ?? null;
@@ -218,7 +242,7 @@ export function ledgerHooksOf(
         'Fight 1 (Brine Dock Skirmish): 2 players (or 1 solo player) plus Tomas Greer and Mara Vance against 3 Brine Goblin Scrappers and 1 Harpoon Skirmisher. Greer gives his spare leather hilt-wrap afterward.',
         'During the breather before Fight 2, Sera wraps scraped knuckles in clean cotton gauze, calls back to that exact favor, and gets a promise to grab dinner after check-out.',
         'Fight 2 (Packing Floor): 2 players (or 1 solo player) plus Jin-ho Park and Sera Lin against 2 Brine Goblin Scrappers, 1 Packing Brute, 1 Bone Shaman, and 1 Goblin Chief. Sera takes the falling iron hoist pulley to save the player party and is knocked unconscious.',
-        starterGateWavesNote(),
+        starterGateWavesNote(gateCtx),
       ],
       now: phase === 'cannery',
       checked: doneSet.has('fight-hooks'),

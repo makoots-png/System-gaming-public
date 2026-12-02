@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import { newGate, parseGate } from '../src/core/gates/gate.ts';
 import { parseDayKey } from '../src/core/day.ts';
-import { parseDeviceId, parseRoomCode, saveId, sheetKeyOf } from '../src/core/ids.ts';
+import { parseDeviceId, parseRoomCode, saveId, seedId, sheetKeyOf } from '../src/core/ids.ts';
 import {
   LEDGER_PAGE_META,
   LEDGER_WORDS,
@@ -64,7 +64,7 @@ import { reviveCardLine } from '../src/core/revive-card.ts';
 import { RULES } from '../src/core/rules.ts';
 import { makeHunter, newSave } from '../src/core/save.ts';
 import type { Save } from '../src/core/save.ts';
-import { STARTER_GATE, starterCampaign, starterGate } from '../src/core/starter.ts';
+import { STARTER_GATE, legacyStarterGateState, starterCampaign, starterGate } from '../src/core/starter.ts';
 
 const ROOT = `${import.meta.dir}/..`;
 const AT = '2026-12-02T15:00:00.000Z';
@@ -388,6 +388,81 @@ describe('Session 1 strip (ledger-strip.ts & ledger-hooks.ts)', () => {
       gateId: null,
     });
     expect(missing.missingGate).toBe(true);
+  });
+
+  test('legacy save with old Head Usher Tidewall gate shows upgrade/keep missing-gate help and hooks drawer never lists STARTER_GATE monsters for a different gate', () => {
+    const s = baseSaveWithStarter();
+    const oldGate = {
+      ...s.gates[0]!,
+      classOffer: true,
+      bossId: seedId<'m'>('head-usher'),
+      monsters: [
+        { monsterId: seedId<'m'>('goblin'), count: 1, wave: 1 as const },
+        { monsterId: seedId<'m'>('usher'), count: 2, wave: 2 as const },
+      ],
+    };
+    const legacySave: Save = { ...s, gates: [oldGate] };
+    expect(starterGate(legacySave)).toBeNull();
+    expect(legacyStarterGateState(legacySave)).toBe('upgrade');
+
+    // Unfought legacy gate: missing-gate card explains it is an older card and Load starter campaign upgrades it (not "is not in this campaign").
+    const legacyUpgradeStrip = session1Strip(makeInput({
+      gate: starterGate(legacySave),
+      legacyGate: legacyStarterGateState(legacySave),
+      fight: 'none',
+    }));
+    expect(legacyUpgradeStrip.missingGate).toBe(true);
+    expect(legacyUpgradeStrip.fightLink).toEqual({
+      kind: 'missing-gate',
+      button: 'Open Gates',
+      starterButton: 'Load starter campaign',
+      helper: STRIP_WORDS.legacyUpgradeGateHelp,
+      gateId: null,
+    });
+    expect(legacyUpgradeStrip.fightLink.helper).toContain('older fight card');
+    expect(legacyUpgradeStrip.fightLink.helper).toContain('Load starter campaign');
+    expect(legacyUpgradeStrip.fightLink.helper).toContain('upgrade');
+    expect(legacyUpgradeStrip.fightLink.helper).not.toContain('is not in this campaign');
+
+    // Hooks drawer app-wave line must never describe STARTER_GATE monsters for a legacy gate.
+    const upgradeWaveLine = legacyUpgradeStrip.hooks.find(h => h.id === 'fight-hooks')!.lines.at(-1)!;
+    expect(upgradeWaveLine).toContain('older fight card');
+    expect(upgradeWaveLine).not.toContain('Brine Goblin Scrapper');
+    expect(upgradeWaveLine).not.toContain('Harpoon Skirmisher');
+    expect(upgradeWaveLine).not.toContain('Packing Brute');
+    expect(upgradeWaveLine).not.toContain('Bone Shaman');
+
+    // Started/boss-fell legacy gate: missing-gate card explains it stays as it is and Load starter campaign adds a new Ledger gate.
+    const startedLegacySave: Save = { ...s, gates: [{ ...oldGate, bossFell: true }] };
+    expect(starterGate(startedLegacySave)).toBeNull();
+    expect(legacyStarterGateState(startedLegacySave)).toBe('keep');
+    const legacyKeepStrip = session1Strip(makeInput({
+      gate: starterGate(startedLegacySave),
+      legacyGate: legacyStarterGateState(startedLegacySave),
+      fight: 'none',
+    }));
+    expect(legacyKeepStrip.fightLink.kind).toBe('missing-gate');
+    expect(legacyKeepStrip.fightLink.helper).toBe(STRIP_WORDS.legacyKeepGateHelp);
+    expect(legacyKeepStrip.fightLink.helper).toContain('older fight card');
+    expect(legacyKeepStrip.fightLink.helper).not.toContain('is not in this campaign');
+    const keepWaveLine = legacyKeepStrip.hooks.find(h => h.id === 'fight-hooks')!.lines.at(-1)!;
+    expect(keepWaveLine).not.toContain('Brine Goblin Scrapper');
+
+    // Edited Tidewall gate carrying different monsters also never claims STARTER_GATE monsters in the app-wave line.
+    const editedGate = {
+      ...s.gates[0]!,
+      monsters: [{ monsterId: seedId<'m'>('goblin'), count: 4, wave: 1 as const }],
+    };
+    const editedStrip = session1Strip(makeInput({ gate: editedGate, legacyGate: 'none', fight: 'none' }));
+    const editedWaveLine = editedStrip.hooks.find(h => h.id === 'fight-hooks')!.lines.at(-1)!;
+    expect(editedWaveLine).toContain('edited from the default Ledger waves');
+    expect(editedWaveLine).not.toContain('Brine Goblin Scrapper');
+
+    // Missing Tidewall gate also never claims the gate in the app has STARTER_GATE monsters.
+    const missingWaveLine = session1Strip(makeInput({ gate: null, legacyGate: 'none', fight: 'none' }))
+      .hooks.find(h => h.id === 'fight-hooks')!.lines.at(-1)!;
+    expect(missingWaveLine).toContain('not in this campaign yet');
+    expect(missingWaveLine).not.toContain('Brine Goblin Scrapper');
   });
 
   test('open-at-mount rule opens while a run is active or Tidewall is to be cleared, otherwise collapses', () => {

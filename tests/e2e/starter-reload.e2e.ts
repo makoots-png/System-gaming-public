@@ -24,6 +24,7 @@ import {
   STARTER_WORDS,
 } from '../../src/core/starter.ts';
 import { STORY_WORDS } from '../../src/core/story/run.ts';
+import { STRIP_WORDS } from '../../src/core/ledger-strip.ts';
 
 async function onboardBlankGM(page: Page): Promise<void> {
   await openApp(page);
@@ -256,5 +257,56 @@ test('after clearing Tidewall Cannery Gate, Load starter campaign prompts to add
       STARTER_GATE.name,
     );
     expect(count).toBe(2);
+  });
+});
+
+test('a save holding the older Head Usher Tidewall gate: the strip will not start it, Load starter campaign upgrades it in place and says so, and a second load changes nothing', async ({ device }) => {
+  const gm = (await device('gm-legacy-tidewall', { viewport: PHONE })).page;
+
+  await test.step('blank GM loads the starter campaign, then the gate is rewritten to the older Head Usher card', async () => {
+    await onboardBlankGM(gm);
+    await go(gm, 'gm');
+    await openGmSection(gm, 'stories');
+    await gm.locator('#gm-stories [data-st-starter]').tap();
+    const dialog = gm.locator('.sys-overlay.show .sys-window', { hasText: STARTER_WORDS.title });
+    await dialog.locator('.sys-actions button.primary', { hasText: STARTER_WORDS.button }).tap();
+    await expect(dialog).toHaveCount(0);
+    await dismissAll(gm);
+    await gm.evaluate((name: string) => hunterApp.store.update((d: any) => {
+      const g = d.gates.find((x: any) => x.name === name);
+      g.classOffer = true;
+      g.bossId = 'seed:head-usher';
+      g.monsters = [{ monsterId: 'seed:goblin', count: 1, wave: 1 }, { monsterId: 'seed:usher', count: 2, wave: 2 }];
+    }, 'drive-legacy-gate'), STARTER_GATE.name);
+  });
+
+  const gateId = await gm.evaluate((name: string) => hunterApp.store.get().gates.find((g: any) => g.name === name).id as string, STARTER_GATE.name);
+
+  await test.step('the strip names the older card, offers no Start Tidewall fight, and Load starter campaign says it upgrades in place', async () => {
+    await go(gm, 'gm');
+    await gm.evaluate(() => scrollTo(0, 0));
+    await expect(gm.locator('#gm-ledger .ldg-note', { hasText: STRIP_WORDS.legacyUpgradeGateHelp })).toBeVisible();
+    await expect(gm.locator('#gm-ledger [data-ldg-tidewall-fight]')).toHaveCount(0);
+    await gm.locator('#gm-ledger [data-gmstarter]').first().tap();
+    const dialog = gm.locator('.sys-overlay.show .sys-window', { hasText: STARTER_WORDS.title });
+    await expect(dialog).toContainText('Upgrade the older');
+    await dialog.locator('.sys-actions button.primary', { hasText: STARTER_WORDS.button }).tap();
+    await expect(dialog).toHaveCount(0);
+    await expect(gm.locator('#toasts .toast', { hasText: 'Upgraded the older' })).toBeVisible();
+  });
+
+  await test.step('the same gate now carries the Ledger card, there is one Tidewall gate, and a second load says already loaded', async () => {
+    const gates = await gm.evaluate((name: string) => hunterApp.store.get().gates
+      .filter((g: any) => g.name === name)
+      .map((g: any) => ({ id: g.id as string, classOffer: g.classOffer as boolean, bossId: g.bossId as string, status: g.status as string })), STARTER_GATE.name);
+    expect(gates).toEqual([{ id: gateId, classOffer: false, bossId: STARTER_GATE.bossId, status: 'detected' }]);
+    await dismissAll(gm);
+    await go(gm, 'gm');
+    await openGmSection(gm, 'stories');
+    await gm.locator('#gm-stories [data-st-starter]').tap();
+    await expect(gm.locator('#toasts .toast', { hasText: STARTER_REFUSAL_WORDS.already })).toBeVisible();
+    await go(gm, 'gm');
+    await gm.evaluate(() => scrollTo(0, 0));
+    await expect(gm.locator('#gm-ledger .ldg-note', { hasText: STRIP_WORDS.legacyUpgradeGateHelp })).toHaveCount(0);
   });
 });

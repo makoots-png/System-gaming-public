@@ -504,13 +504,17 @@ describe('idempotent reload after setup', () => {
     expect(STARTER_REFUSAL_WORDS.already).not.toContain('Start a story');
 
     const combos: readonly StarterMissing[] = [
-      { gate: true, pregens: PREGENS, npcs: STARTER_NPCS, replaceSeed: true },
-      { gate: true, pregens: [PREGENS[0]!], npcs: STARTER_NPCS, replaceSeed: false },
-      { gate: true, pregens: [], npcs: [], replaceSeed: false },
-      { gate: false, pregens: PREGENS, npcs: STARTER_NPCS, replaceSeed: false },
-      { gate: false, pregens: [PREGENS[0]!], npcs: [], replaceSeed: false },
-      { gate: false, pregens: [], npcs: STARTER_NPCS, replaceSeed: false },
-      { gate: false, pregens: [], npcs: [STARTER_NPCS[0]!], replaceSeed: false },
+      { gate: true, legacyGate: 'none', pregens: PREGENS, npcs: STARTER_NPCS, replaceSeed: true },
+      { gate: true, legacyGate: 'none', pregens: [PREGENS[0]!], npcs: STARTER_NPCS, replaceSeed: false },
+      { gate: true, legacyGate: 'none', pregens: [], npcs: [], replaceSeed: false },
+      { gate: true, legacyGate: 'upgrade', pregens: [], npcs: [], replaceSeed: false },
+      { gate: true, legacyGate: 'upgrade', pregens: [], npcs: STARTER_NPCS, replaceSeed: false },
+      { gate: true, legacyGate: 'keep', pregens: [], npcs: [], replaceSeed: false },
+      { gate: true, legacyGate: 'keep', pregens: [PREGENS[0]!], npcs: STARTER_NPCS, replaceSeed: false },
+      { gate: false, legacyGate: 'none', pregens: PREGENS, npcs: STARTER_NPCS, replaceSeed: false },
+      { gate: false, legacyGate: 'none', pregens: [PREGENS[0]!], npcs: [], replaceSeed: false },
+      { gate: false, legacyGate: 'none', pregens: [], npcs: STARTER_NPCS, replaceSeed: false },
+      { gate: false, legacyGate: 'none', pregens: [], npcs: [STARTER_NPCS[0]!], replaceSeed: false },
     ];
     for (const m of combos) {
       const body = starterConfirmBody(m);

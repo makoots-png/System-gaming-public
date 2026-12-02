@@ -239,7 +239,10 @@ describe('The Empty Seat (src/core/empty-seat.ts)', () => {
     expect(template.name).toBe(EMPTY_SEAT_NAME);
     expect(template.for).toBe('table');
     expect(template.when).toContain('in place of The Ledger (Mission 1)');
+    expect(template.when).toContain('Head Usher gate in Gates');
     expect(template.when).toContain('Do not start both in one campaign.');
+    expect(template.chapters[1]!.note).toContain('Goblin Chief (Empty Seat)');
+    expect(template.chapters[4]!.note).toContain('Offer classes in GM -> Classes');
     expect(template.chapters).toHaveLength(5);
     expect(template.name.length).toBeLessThanOrEqual(STORY_BOUNDS.name);
     expect(template.when.length).toBeLessThanOrEqual(STORY_BOUNDS.when);
