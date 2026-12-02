@@ -400,5 +400,5 @@ describe('Ledger monsters work with monster auto-play and scale cleanly for solo
       expect(rounds / RUNS, `${sc.name} meanRounds`).toBeGreaterThanOrEqual(2);
       expect(rounds / RUNS, `${sc.name} meanRounds`).toBeLessThanOrEqual(12);
     }
-  });
+  }, 30_000); // the driven sims take about 3.5 s here and over 6 s on the 4-way parallel CI runner
 });
