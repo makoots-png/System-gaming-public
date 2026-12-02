@@ -22,7 +22,7 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
   if [ -z "$pushed" ] || [ "$pushed" = "$local_sha" ]; then pushed="$local_sha"; else pushed=many; fi
   [ "$known" = yes ] || continue
   case "$remote_sha" in *[!0]*) ;; *) known=no; continue ;; esac   # a new branch: no range to read
-  range=$(git diff --name-only "$remote_sha" "$local_sha" 2>/dev/null) || { known=no; continue; }
+  range=$(git diff --name-only --no-renames "$remote_sha" "$local_sha" 2>/dev/null) || { known=no; continue; }
   files="$files
 $range"
 done
@@ -47,4 +47,7 @@ if [ -z "$E2E_CHROMIUM" ] && [ -x /opt/google/chrome/chrome ]; then
   export E2E_CHROMIUM
   echo "pre-push: E2E_CHROMIUM was not set; using /opt/google/chrome/chrome." >&2
 fi
+# Clear git's hook env vars (such as GIT_DIR in a linked worktree) so bun test and ci-public.sh stay in their own repos.
+# After this, git finds the repo from the worktree's .git file. A push made with --git-dir and --work-tree from a directory with no .git then has no repo, so no public run is trusted (it fails safe).
+unset $(git rev-parse --local-env-vars)
 exec bun run ci

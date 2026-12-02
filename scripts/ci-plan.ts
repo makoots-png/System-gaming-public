@@ -20,6 +20,10 @@ export const FULL: CiPlan = { unit: true, browser: 'all', lag: true, why: '' };
  * unit tests via `isUnitOnly`. A `.ts` file under `docs/agent-handoff/` is still typechecked (`tsconfig.json`).
  */
 const isNotes = (f: string): boolean => f.startsWith('docs/agent-handoff/') && f !== 'docs/agent-handoff/questionable-decisions.md';
+/** A screenshot PNG under tests/e2e/shots/: no test reads it (enforced in tests/lint.test.ts). */
+export const isShot = (f: string): boolean => f.startsWith('tests/e2e/shots/') && f.endsWith('.png');
+/** True when `files` is non-empty and every path is a screenshot PNG under tests/e2e/shots/. */
+export const shotsOnly = (files: readonly string[]): boolean => files.length > 0 && files.every(isShot);
 /**
  * Files only the typecheck and the unit tests read: a unit test and its models, the charts and dependency-map scripts,
  * the guide, and the CI's own scripts. No browser test imports any of them (the
@@ -27,7 +31,7 @@ const isNotes = (f: string): boolean => f.startsWith('docs/agent-handoff/') && f
  */
 const isUnitOnly = (f: string): boolean =>
   /^tests\/[^/]+\.test\.ts$/.test(f) || f.startsWith('tests/models/') || f.startsWith('scripts/charts/')
-  || ['scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'README.md'].includes(f)
+  || ['scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'README.md'].includes(f)
   || f.startsWith('.githooks/')
   // the guide's area files: read by coding agents and by the lint that checks AGENTS.md names them, never served or read by a browser test
   || f.startsWith('docs/guide/')
@@ -52,10 +56,15 @@ const LAG_TEST = 'tests/e2e/feel.e2e.ts';
 export function planOf(files: readonly string[] | null): CiPlan {
   if (files === null) return FULL;
   const named = files.filter(f => f !== '');
-  const rest = named.filter(f => !isNotes(f));
+  const rest = named.filter(f => !isNotes(f) && !isShot(f));
   // A push that changes no file at all is not a push of notes: it keeps its unit tests.
   if (named.length > 0 && rest.length === 0) {
-    return { unit: false, browser: 'none', lag: false, why: 'Only docs/agent-handoff/ changed: no test reads it, so the typecheck runs alone.' };
+    const why = named.every(isNotes)
+      ? 'Only docs/agent-handoff/ changed: no test reads it, so the typecheck runs alone.'
+      : shotsOnly(named)
+        ? 'Only screenshots under tests/e2e/shots/ changed: no test reads them, so the typecheck runs alone.'
+        : 'Only docs/agent-handoff/ and screenshots under tests/e2e/shots/ changed: no test reads them, so the typecheck runs alone.';
+    return { unit: false, browser: 'none', lag: false, why };
   }
   if (rest.every(isUnitOnly)) {
     return { unit: true, browser: 'none', lag: false, why: 'Only unit tests, charts, guides or the CI\'s own scripts changed: no browser test reads them.' };
@@ -153,10 +162,162 @@ export function jobsOfWorkflow(yaml: string): string[] | null {
   return names.length > 0 ? names : null;
 }
 
-/** The newest run of `workflow` whose commit is the copy of `tree` (its message's first line is `Copy of <tree>`), or null. */
-export function runOfTree(runs: readonly PublicRun[], tree: string, workflow: string): PublicRun | null {
-  const mine = runs.filter(r => r.workflow === workflow && r.message.split('\n')[0]!.trim() === `Copy of ${tree}`);
-  return mine.reduce<PublicRun | null>((newest, r) => (newest === null || r.id > newest.id ? r : newest), null);
+export const PUBLIC_RUN_BASE = 'https://github.com/the-owner/System-gaming-public/actions/runs';
+
+/** The public Actions run URL built from its id (no html_url field required from the API). */
+export const runUrl = (id: number): string => `${PUBLIC_RUN_BASE}/${id}`;
+
+const TREE_LINE = /^Copy of ([0-9a-f]{40})$/;
+
+/** The 40-hex-char tree id named by a public copy commit message (`Copy of <tree>`), or null. */
+export function treeOfMessage(message: string): string | null {
+  const first = message.split('\n')[0]?.trim() ?? '';
+  const m = TREE_LINE.exec(first);
+  return m ? m[1]! : null;
+}
+
+/** Predicate that says whether a public run's tree stands for the pushed tree. */
+export type TreeEquiv = (runTree: string, pushedTree: string) => boolean;
+
+/**
+ * The newest non-cancelled run of `workflow` whose commit is the copy of `tree` or an equivalent tree
+ * (`sameTree`, default exact match), or null when none exists (or all matching runs were cancelled).
+ */
+export function runOfTree(
+  runs: readonly PublicRun[],
+  tree: string,
+  workflow: string,
+  sameTree: TreeEquiv = (a, b) => a === b,
+): PublicRun | null {
+  const sorted = [...runs].sort((a, b) => b.id - a.id);
+  for (const r of sorted) {
+    if (r.workflow !== workflow) continue;
+    if (r.conclusion === 'cancelled') continue;
+    const runTree = treeOfMessage(r.message);
+    if (!runTree) continue;
+    if (runTree === tree || sameTree(runTree, tree)) return r;
+  }
+  return null;
+}
+
+/** What to do based on the newest non-cancelled run for the tree. */
+export type CiDecision =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'wait'; readonly run: PublicRun }
+  | { readonly kind: 'green'; readonly run: PublicRun; readonly matchedTree: string }
+  | { readonly kind: 'red'; readonly run: PublicRun; readonly matchedTree: string; readonly why: string };
+
+/**
+ * Decides what to do from the newest non-cancelled run for the tree.
+ * Any status other than `completed` waits (no status list). Cancelled counts as none.
+ * Jobs are only read once the run is completed.
+ */
+export function decide(
+  run: PublicRun | null,
+  jobs: readonly PublicJob[] | null,
+  expected: readonly string[],
+): CiDecision {
+  if (!run || run.conclusion === 'cancelled') return { kind: 'none' };
+  if (run.status !== 'completed') return { kind: 'wait', run };
+  const matchedTree = treeOfMessage(run.message) ?? '';
+  if (jobs === null) {
+    const why = run.conclusion !== 'success'
+      ? `Public run ${run.id} ended ${run.conclusion ?? 'with no conclusion'}.`
+      : `Public run ${run.id}'s jobs were not read.`;
+    return { kind: 'red', run, matchedTree, why };
+  }
+  const verdict = judgeRun(run, jobs, expected);
+  if (verdict.trusted) return { kind: 'green', run, matchedTree };
+  return { kind: 'red', run, matchedTree, why: verdict.why };
+}
+
+/** Final outcome of polling the public repository for a tree's run. */
+export type AwaitOutcome =
+  | { readonly kind: 'green'; readonly run: PublicRun; readonly matchedTree: string; readonly waited: boolean }
+  | { readonly kind: 'red'; readonly run: PublicRun; readonly matchedTree: string; readonly why: string; readonly waited: boolean }
+  | { readonly kind: 'none'; readonly waited: boolean }
+  | { readonly kind: 'timeout'; readonly run: PublicRun | null; readonly waitedMs: number }
+  | { readonly kind: 'error'; readonly why: string };
+
+/** Progress details passed to `onWait` on each wait poll or transient read error. */
+export type WaitNotice = {
+  readonly run: PublicRun | null;
+  readonly elapsedMs: number;
+  readonly error?: string;
+};
+
+/** Options for `awaitVerdict` with injected lookup, sleep and clock. */
+export type AwaitOptions = {
+  readonly look: () => Promise<CiDecision>;
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly now: () => number;
+  readonly waitMs: number;
+  readonly pollMs: number;
+  readonly appearMs?: number;
+  readonly appearPollMs?: number;
+  readonly onWait?: (info: WaitNotice) => void;
+};
+
+/**
+ * Polls `look` until the public run settles (`green`, `red`, or `none`) or the wait budget runs out.
+ * On the very first lookup (outside a post-dispatch appear window), an error returns `error` right away for local fallback.
+ * Once waiting has started, an unreadable answer is treated as neither pass nor fail and polling continues until the deadline.
+ * When `appearMs > 0` (after dispatching via ci-public.sh), `none` waits up to `appearMs` for the new run to appear before returning `none`.
+ */
+export async function awaitVerdict(opts: AwaitOptions): Promise<AwaitOutcome> {
+  const start = opts.now();
+  const appearMs = opts.appearMs ?? 0;
+  const appearPollMs = opts.appearPollMs ?? Math.min(opts.pollMs, 10_000);
+  let waited = false;
+  let lastRun: PublicRun | null = null;
+  let first = true;
+
+  for (;;) {
+    let decision: CiDecision | null = null;
+    let errMsg: string | null = null;
+    try {
+      decision = await opts.look();
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+
+    if (errMsg !== null) {
+      if (first && appearMs <= 0) return { kind: 'error', why: errMsg };
+      first = false;
+      const elapsed = opts.now() - start;
+      opts.onWait?.({ run: lastRun, elapsedMs: elapsed, error: errMsg });
+      const limit = lastRun === null && appearMs > 0 ? Math.min(appearMs, opts.waitMs) : opts.waitMs;
+      if (elapsed >= limit) return { kind: 'timeout', run: lastRun, waitedMs: elapsed };
+      const step = lastRun === null && appearMs > 0 ? appearPollMs : opts.pollMs;
+      waited = true;
+      await opts.sleep(Math.min(step, limit - elapsed));
+      continue;
+    }
+
+    first = false;
+    const d = decision!;
+    if (d.kind === 'green') return { kind: 'green', run: d.run, matchedTree: d.matchedTree, waited };
+    if (d.kind === 'red') return { kind: 'red', run: d.run, matchedTree: d.matchedTree, why: d.why, waited };
+
+    if (d.kind === 'none') {
+      const elapsed = opts.now() - start;
+      const appearLimit = Math.min(appearMs, opts.waitMs);
+      if (lastRun === null && appearMs > 0 && elapsed < appearLimit) {
+        opts.onWait?.({ run: null, elapsedMs: elapsed });
+        waited = true;
+        await opts.sleep(Math.min(appearPollMs, appearLimit - elapsed));
+        continue;
+      }
+      return { kind: 'none', waited };
+    }
+
+    lastRun = d.run;
+    const elapsed = opts.now() - start;
+    opts.onWait?.({ run: d.run, elapsedMs: elapsed });
+    if (elapsed >= opts.waitMs) return { kind: 'timeout', run: lastRun, waitedMs: elapsed };
+    waited = true;
+    await opts.sleep(Math.min(opts.pollMs, opts.waitMs - elapsed));
+  }
 }
 
 /** Whether `run` stands for this push: finished, ended `success`, and each job of `expected` in it, with every job succeeded. */

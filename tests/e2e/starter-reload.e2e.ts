@@ -284,6 +284,7 @@ test('a save holding the older Head Usher Tidewall gate: the strip will not star
 
   await test.step('the strip names the older card, offers no Start Tidewall fight, and Load starter campaign says it upgrades in place', async () => {
     await go(gm, 'gm');
+    await openGmSection(gm, 'ledger');
     await gm.evaluate(() => scrollTo(0, 0));
     await expect(gm.locator('#gm-ledger .ldg-note', { hasText: STRIP_WORDS.legacyUpgradeGateHelp })).toBeVisible();
     await expect(gm.locator('#gm-ledger [data-ldg-tidewall-fight]')).toHaveCount(0);
@@ -306,6 +307,7 @@ test('a save holding the older Head Usher Tidewall gate: the strip will not star
     await gm.locator('#gm-stories [data-st-starter]').tap();
     await expect(gm.locator('#toasts .toast', { hasText: STARTER_REFUSAL_WORDS.already })).toBeVisible();
     await go(gm, 'gm');
+    await openGmSection(gm, 'ledger');
     await gm.evaluate(() => scrollTo(0, 0));
     await expect(gm.locator('#gm-ledger .ldg-note', { hasText: STRIP_WORDS.legacyUpgradeGateHelp })).toHaveCount(0);
   });
