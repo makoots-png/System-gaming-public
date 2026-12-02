@@ -24,7 +24,6 @@ import {
   STARTER_WORDS,
 } from '../../src/core/starter.ts';
 import { STORY_WORDS } from '../../src/core/story/run.ts';
-import { STRIP_WORDS } from '../../src/core/ledger-strip.ts';
 
 async function onboardBlankGM(page: Page): Promise<void> {
   await openApp(page);
@@ -282,11 +281,11 @@ test('a save holding the older Head Usher Tidewall gate: the strip will not star
 
   const gateId = await gm.evaluate((name: string) => hunterApp.store.get().gates.find((g: any) => g.name === name).id as string, STARTER_GATE.name);
 
-  await test.step('the strip names the older card, offers no Start Tidewall fight, and Load starter campaign says it upgrades in place', async () => {
+  await test.step('the strip offers Load starter campaign and no Start Tidewall fight, and the load says it upgrades in place', async () => {
     await go(gm, 'gm');
     await openGmSection(gm, 'ledger');
     await gm.evaluate(() => scrollTo(0, 0));
-    await expect(gm.locator('#gm-ledger .ldg-note', { hasText: STRIP_WORDS.legacyUpgradeGateHelp })).toBeVisible();
+    await expect(gm.locator('#gm-ledger [data-gmstarter]').first()).toBeVisible();
     await expect(gm.locator('#gm-ledger [data-ldg-tidewall-fight]')).toHaveCount(0);
     await gm.locator('#gm-ledger [data-gmstarter]').first().tap();
     const dialog = gm.locator('.sys-overlay.show .sys-window', { hasText: STARTER_WORDS.title });
@@ -309,6 +308,6 @@ test('a save holding the older Head Usher Tidewall gate: the strip will not star
     await go(gm, 'gm');
     await openGmSection(gm, 'ledger');
     await gm.evaluate(() => scrollTo(0, 0));
-    await expect(gm.locator('#gm-ledger .ldg-note', { hasText: STRIP_WORDS.legacyUpgradeGateHelp })).toHaveCount(0);
+    await expect(gm.locator('#gm-ledger [data-gmstarter]')).toHaveCount(0);
   });
 });
