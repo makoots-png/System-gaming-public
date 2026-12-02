@@ -1098,15 +1098,16 @@ function dodgeOf(v: unknown, grid: Grid, rows: readonly Body[]): DodgeWait | nul
   return { n, use, to };
 }
 
-/** A log line: its words, optional player-safe `table` words, and the ids of the rows (at most `MAX_ROWS`) and zones (`MAX_ZONES`) it is about. */
+/**
+ * A log line: its words, optional player-safe `table` words, the ids of the rows (at most `MAX_ROWS`) and zones
+ * (`MAX_ZONES`) it is about, and whether it tells a use (`use`, absent when not).
+ */
 function logLineOf(v: unknown): LogLine | null {
   if (!isObj(v)) return null;
   const words = text(v.text, LOG_LINE_MAX), rows = all(v.rows, MAX_ROWS, idText), zones = all(v.zones, MAX_ZONES, idText);
   const table = v.table === undefined ? undefined : text(v.table, LOG_LINE_MAX);
   if (words === null || !rows || !zones || table === null) return null;
-  return table === undefined
-    ? { text: words, rows: rows.map(combatantId), zones: zones.map(zoneId) }
-    : { text: words, rows: rows.map(combatantId), zones: zones.map(zoneId), table };
+  return { text: words, rows: rows.map(combatantId), zones: zones.map(zoneId), ...(table === undefined ? {} : { table }), ...(v.use === true ? { use: true } : {}) };
 }
 
 /**

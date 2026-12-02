@@ -198,9 +198,11 @@ export const jobOf = (v: unknown): string | null => { const j = String(typeof v 
 function fixBonus(bonus: Rec): void {
   for (const key of Object.keys(bonus)) if (!(BONUS_KEYS as readonly string[]).includes(key) || !isNum(bonus[key])) delete bonus[key];
 }
-/** A hunter's conditions, each read by `parseSheetStatus`; one that does not read, or a chip the hunter's state draws, is dropped. At most `MAX_STATUSES`, as on a fight row. */
+/** Status keys retired from past builds and dropped silently on load/parse. */
+const RETIRED_CONDITION_KEYS: ReadonlySet<string> = new Set(['ledger-burden']);
+/** A hunter's conditions, each read by `parseSheetStatus`; one that does not read, a chip the hunter's state draws, or a retired key is dropped. At most `MAX_STATUSES`, as on a fight row. */
 const conditions = (R: Rules, value: unknown[]): Condition[] =>
-  value.flatMap(c => parseSheetStatus(c, R) ?? []).filter(c => !isStateChip(c.key)).slice(0, MAX_STATUSES);
+  value.flatMap(c => parseSheetStatus(c, R) ?? []).filter(c => !isStateChip(c.key) && !RETIRED_CONDITION_KEYS.has(c.key)).slice(0, MAX_STATUSES);
 /** Bound for junk only: a hunter's debt is a few S-rank Clears (an S Clear is 75,000 gold). */
 const DEBT_MAX = 1e9;
 /** Bound for junk only: a level holds `pointsPerLevel` points, 3 by default, so MAX_LEVEL holds 30,006 with the creation points. */

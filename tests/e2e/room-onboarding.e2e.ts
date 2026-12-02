@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
 import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openApp, activeHunter, noonDate, ROOM_CODE } from './helpers.ts';
 import { ABOUT, LOADED, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
-import { PREGENS, STARTER_GATE, STARTER_STORY_NAME, STARTER_UNSPENT_HUNTER } from '../../src/core/starter.ts';
+import { LEDGER_WORDS } from '../../src/core/ledger-copy.ts';
+import { EMPTY_SEAT_NAME } from '../../src/core/empty-seat.ts';
+import { PREGENS, STARTER_GATE, STARTER_UNSPENT_HUNTER } from '../../src/core/starter.ts';
 import { TAKEOVER_WORDS } from '../../src/core/store-life.ts';
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
@@ -276,10 +278,12 @@ test('a new GM sees Campaign ready, taps Create room and lands on the room\'s in
 
   const win = await windowTitled(gm, 'Campaign ready');
   await expect(win).toContainText(LOADED.starter.split('\n')[0]!);
-  await expect(win).toContainText(STARTER_STORY_NAME);
+  await expect(win).not.toContainText(EMPTY_SEAT_NAME);
   await expect(win).toContainText(STARTER_UNSPENT_HUNTER);
   await expect(win).toContainText('Read aloud: World primer');
-  await expect(win).toContainText('Start a story');
+  await expect(win).toContainText(LEDGER_WORDS.gmSectionTitle);
+  await expect(win).toContainText(LEDGER_WORDS.gmStartButton);
+  await expect(win).not.toContainText('Start a story');
   await expect(win).toContainText(ROOM_IS);
   expect(await nextOf(gm)).toEqual([
     { text: 'Create a room.', done: false },
@@ -478,7 +482,7 @@ test('GM setup includes 4 sample hunters by default and lets a live table unchec
   expect(state.hunters).toEqual(['Hunter']);
   for (const p of PREGENS) expect(state.hunters).not.toContain(p.name);
   expect(state.gates).toEqual([STARTER_GATE.name]);
-  expect(state.stories).toContain(STARTER_STORY_NAME);
+  expect(state.stories).toEqual([]);
 });
 
 test('Read aloud: World primer is collapsible inside Campaign ready and the ? Quick Start guide', async ({ device }) => {

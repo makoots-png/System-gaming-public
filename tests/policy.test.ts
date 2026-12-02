@@ -13,7 +13,7 @@ import { weightsFor } from '../src/core/combat/fudge.ts';
 import { drawNeeds, seededSource } from '../src/core/draws.ts';
 import { mythicStepped } from '../src/core/combat/mythic.ts';
 import type { OmenKey } from '../src/core/combat/mythic-types.ts';
-import { NPC_AUTO_MS, autoDue, autoMonsterTurn, autoTurnOf, sensible, skilled } from '../src/core/combat/policy.ts';
+import { AUTO_GROUPS, AUTO_PLAY_WORDS, DEFAULT_AUTO_PLAY, NPC_AUTO_MS, autoDue, autoGroupOf, autoMonsterTurn, autoPlayDue, autoTurnOf, isAutoRow, sensible, skilled } from '../src/core/combat/policy.ts';
 import { playBegin, playStep, policySource } from '../src/core/combat/play.ts';
 import type { Play } from '../src/core/combat/play.ts';
 import { newNpc } from '../src/core/registry/npcs.ts';
@@ -901,9 +901,108 @@ describe('autoDue table: decides when an NPC turn plays itself on the GM phone (
     expect(runningState(withBroken).at).toBe('owing');
     expect(autoDue(withBroken)).toBeNull();
 
-    // 4. Mythic landing -> returns null.
+    // 4. Mythic landing -> returns null under default mode (monsters off), returns mythic id when monster autoplay is on.
     const fLanding = omened(begun('X', mythic('the-fourth-rider', place(5, 5)), party('tank', 'T', place(6, 5)), party('cannon', 'C', place(12, 5))), 'named', 'C');
     expect(runningState(fLanding).at).toBe('landing');
     expect(autoDue(fLanding)).toBeNull();
+    expect(autoDue(fLanding, { npc: false, monster: true })).toBe(combatantId('X'));
+  });
+
+  test('mode table: NPC and monster switches gate autoDue independently, never automating hunters, shadows, or summons', () => {
+    expect(AUTO_GROUPS).toEqual(['npc', 'monster']);
+    expect(DEFAULT_AUTO_PLAY).toEqual({ npc: true, monster: false });
+    expect(AUTO_PLAY_WORDS.on).toBe('Auto-play');
+    expect(AUTO_PLAY_WORDS.off).toBe('Play by hand');
+    expect(AUTO_PLAY_WORDS.step).toBe('Auto turn');
+
+    const fNpc = begun(N_ALLY, allyNpc(place(5, 5)), brute(M, place(5, 6)));
+    const fMonster = begun(M, brute(M, place(5, 6)), party('bruiser', 'H', place(5, 5)));
+    const fDeadMonster: Running = { ...fMonster, rows: fMonster.rows.map(r => (r.id === M ? { ...r, life: { at: 'dead' as const } } : r)) };
+    const fHunter = begun(H, party('bruiser', 'H', place(5, 5)), brute(M, place(5, 6)));
+    const fSummon = begun(SU, party('bruiser', 'H', place(5, 5)), summon(), brute(M, place(5, 6)));
+    const shRow = shadow();
+    const fShadow: Running = {
+      ...fSummon,
+      currentId: SH,
+      rows: fSummon.rows.map(r => (r.id === SU ? { ...r, ...shRow, kind: 'shadow' as const, owner: H, holder: null } as Body : r)),
+    };
+
+    // autoGroupOf classifies NPCs, monsters, and non-auto rows cleanly.
+    expect(autoGroupOf(fNpc.rows.find(r => r.id === N_ALLY)!)).toBe('npc');
+    expect(autoGroupOf(fMonster.rows.find(r => r.id === M)!)).toBe('monster');
+    expect(autoGroupOf(fHunter.rows.find(r => r.id === H)!)).toBeNull();
+    expect(autoGroupOf(fSummon.rows.find(r => r.id === SU)!)).toBeNull();
+    expect(autoGroupOf(fShadow.rows.find(r => r.id === SH)!)).toBeNull();
+    expect(isAutoRow(fMonster.rows.find(r => r.id === M)!)).toBe(true);
+    expect(isAutoRow(fHunter.rows.find(r => r.id === H)!)).toBe(false);
+
+    // Every { npc, monster } combination.
+    const bothOff = { npc: false, monster: false };
+    const npcOnly = { npc: true, monster: false };
+    const monsterOnly = { npc: false, monster: true };
+    const bothOn = { npc: true, monster: true };
+
+    expect(autoDue(fNpc, bothOff)).toBeNull();
+    expect(autoDue(fNpc, npcOnly)).toBe(N_ALLY);
+    expect(autoDue(fNpc, monsterOnly)).toBeNull();
+    expect(autoDue(fNpc, bothOn)).toBe(N_ALLY);
+
+    expect(autoDue(fMonster, bothOff)).toBeNull();
+    expect(autoDue(fMonster, npcOnly)).toBeNull();
+    expect(autoDue(fMonster, monsterOnly)).toBe(M);
+    expect(autoDue(fMonster, bothOn)).toBe(M);
+
+    // Dead monster and non-auto rows always return null even with both switches on.
+    expect(autoDue(fDeadMonster, bothOn)).toBeNull();
+    expect(autoDue(fHunter, bothOn)).toBeNull();
+    expect(autoDue(fSummon, bothOn)).toBeNull();
+    expect(autoDue(fShadow, bothOn)).toBeNull();
+
+    // Monster blast that triggers a player dodge pauses autoDue even when monster autoplay is on.
+    const nova = abilityOf('blast', {
+      id: abilityId('mon-due-nova'), name: 'Frost Nova', range: tiles(8), foesOnly: true,
+      shape: { kind: 'radius', radius: tiles(1), ring: { outer: tiles(2), share: percent(50) } },
+    }, ON);
+    const fBlast = begun(M, { ...brute(M, place(5, 2)), abilities: [nova] }, party('bruiser', 'H', place(5, 5)));
+    expect(autoDue(fBlast, monsterOnly)).toBe(M);
+    const plan = autoTurnOf(fBlast, M, ON, fBlast.now);
+    if (plan.kind !== 'roll') throw new Error(`expected roll, got ${plan.kind}`);
+    const dodging = reduce(fBlast, plan.command({
+      dice: Object.fromEntries(Object.entries(plan.needs.dice).map(([k, ds]) => [k, ds.map(() => 1)])),
+      react: Object.fromEntries(plan.needs.react.map(id => [id, 20])),
+    }), ctx).fight as Running;
+    expect(runningState(dodging).at).toBe('dodging');
+    expect(autoDue(dodging, bothOn)).toBeNull();
+
+    // Monster owing settle dice pauses autoDue even when monster autoplay is on.
+    const fBurnBase = sent(begun(M, brute(M, place(1, 1)), party('bruiser', 'H', place(10, 10))), {
+      type: 'status', id: M,
+      add: { key: 'burning' as StatusKey, def: ON.conditions.burning!, duration: null, tier: 0 },
+    });
+    let owing = fBurnBase;
+    for (let i = 0; i < 8 && runningState(owing).at !== 'owing'; i++) owing = sent(owing, { type: 'endTurn', by: owing.currentId });
+    expect(runningState(owing).at).toBe('owing');
+    expect(autoDue(owing, bothOn)).toBeNull();
+  });
+
+  test('autoPlayDue blocks both NPC and monster turns whenever a GM modal or phone guard blocks arming, and resumes when cleared', () => {
+    const fNpc = begun(N_ALLY, allyNpc(place(5, 5)), brute(M, place(5, 6)));
+    const fMonster = begun(M, brute(M, place(5, 6)), party('bruiser', 'H', place(5, 5)));
+    const bothOn = { npc: true, monster: true };
+    const clear = { canRun: true, readOnly: false, awaitingDocs: false, otherGMRunning: false, visible: true, modalOpen: false };
+
+    expect(autoPlayDue(fNpc, bothOn, clear)).toBe(N_ALLY);
+    expect(autoPlayDue(fMonster, bothOn, clear)).toBe(M);
+
+    // An open GM modal blocks both arming (`scheduleNpcAuto`) and running (`runNpcAuto`) even when sync:docs fires.
+    expect(autoPlayDue(fNpc, bothOn, { ...clear, modalOpen: true })).toBeNull();
+    expect(autoPlayDue(fMonster, bothOn, { ...clear, modalOpen: true })).toBeNull();
+
+    // Every other phone guard also blocks auto-play.
+    expect(autoPlayDue(fNpc, bothOn, { ...clear, canRun: false })).toBeNull();
+    expect(autoPlayDue(fNpc, bothOn, { ...clear, readOnly: true })).toBeNull();
+    expect(autoPlayDue(fNpc, bothOn, { ...clear, awaitingDocs: true })).toBeNull();
+    expect(autoPlayDue(fNpc, bothOn, { ...clear, otherGMRunning: true })).toBeNull();
+    expect(autoPlayDue(fNpc, bothOn, { ...clear, visible: false })).toBeNull();
   });
 });

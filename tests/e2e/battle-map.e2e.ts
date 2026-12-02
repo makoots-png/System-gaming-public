@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
+import { HELD_WORDS, REACH_WORDS, logWords } from '../../src/core/combat/map-view.ts';
 import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, fightRow, answerWindow, chooseList, startGoblinDenFight, PHONE } from './helpers.ts';
 
 const HUNTER = 'Kai Map', MONSTER = 'Cave Rat', BRAKK = 'Brakk Ironhide';
@@ -247,6 +248,37 @@ test('on a short 390 by 640 phone screen the YOUR TURN subline stays visible bef
   await expect(subline).toHaveText('You moved. You can still act.');
 });
 
+test('the player\'s map keeps one place and size on their turn and on a foe\'s, at least 560 px tall on a 390 by 844 phone, with whose turn it is in the strip over it', async ({ device }) => {
+  const { gm, player } = await room(device);
+  const { rats } = await fight(gm, player, [{ x: 6, y: 3 }]);
+  const frame = map(player).locator('[data-frame]'), strip = combat(player).locator('.tb-strip');
+  await player.evaluate(() => scrollTo(0, 0));
+  await expect(strip).toHaveClass(/\btb-mine\b/);
+  await expect(strip).toContainText('YOUR TURN');
+  await expect(strip.locator('small')).toHaveText('You can move and act.');
+  const mine = (await frame.boundingBox())!;
+  expect(mine.height, 'the map takes most of the first screen').toBeGreaterThanOrEqual(560);
+  await map(player).locator('[data-pass]').tap();
+  await expect(token(player, rats[0]!)).toHaveClass(/\bnow\b/);
+  await expect(strip).not.toHaveClass(/\btb-mine\b/);
+  await expect(strip.locator('small')).toHaveText(`${MONSTER}'s turn (healthy).`);
+  await player.evaluate(() => scrollTo(0, 0));
+  expect(await frame.boundingBox(), 'the map\'s box on the foe\'s turn is the one on the player\'s').toEqual(mine);
+});
+
+test('a walk that ends on screen leaves the map\'s view where it was', async ({ device }) => {
+  const { gm, player } = await room(device);
+  const { kai } = await fight(gm, player, [{ x: 10, y: 10 }]);
+  const world = map(player).locator('[data-world]'), view = () => world.evaluate(w => (w as HTMLElement).style.transform);
+  const before = await view();
+  await tapTile(player, 4, 3);
+  await map(player).locator('[data-confirm] [data-go]', { hasText: 'Move' }).tap();
+  for (const p of [gm, player]) await expect.poll(() => placeOf(p, kai)).toEqual([4, 3]);
+  await expect(combat(player).locator('.tb-strip small')).toHaveText('You moved. You can still act.');
+  await player.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await view(), 'the camera stayed').toBe(before);
+});
+
 test('a tile outside the player\'s movement area cannot be chosen', async ({ device }) => {
   const { gm, player } = await room(device);
   // a dash runs the whole move (6 tiles at base speed) in a straight line; 8 tiles down is past it
@@ -361,8 +393,78 @@ test('a player uses Strike from the map on their turn and the rat is hit; off th
   await expect(combat(player).locator('.tb-mine')).toHaveCount(0);
   await expect(token(player, rats[0]!)).toHaveClass(/\bnow\b/);
   await map(player).locator('[data-hot] .mp-hb').first().tap();
-  await expect(map(player).locator('[data-news]')).toHaveText('It is not your turn.');
+  await expect(map(player).locator('[data-news]')).toContainText('It is not your turn.');
   await expect(player.locator('#toasts .toast')).toHaveCount(0);
+});
+
+test('after a player\'s Strike both phones say over the map what it did, with the damage, and the player\'s Log holds the line', async ({ device }) => {
+  const { gm, player } = await room(device);
+  await fight(gm, player, [{ x: 2, y: 3 }]);
+  await lowestDice(gm); await lowestDice(player);
+  const hp = (await fightRow(gm, MONSTER)).hp;
+  await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+  await tapTile(player, 2, 3);
+  await map(player).locator('[data-go]').tap();
+  await expect.poll(() => fightRow(gm, MONSTER).then(r => r.hp)).toBeLessThan(hp);
+  const lost = hp - (await fightRow(gm, MONSTER)).hp;
+  // every die at its lowest face: the rat's reaction d20 is a 1, so the Strike lands as a critical hit (resolve.ts rule 7b)
+  const said = `${HUNTER} used Strike and hit ${MONSTER} for ${lost} (critical hit).`;
+  for (const p of [gm, player]) await expect(map(p).locator('[data-news] p', { hasText: said })).toHaveCount(1);
+  // the Log shows the GM's line as it is stored, its round in words: "Round 1: ..."
+  const stored = (await gm.evaluate(() => (hunterApp.store.get().fight.log as { text: string; use?: true }[]).find(l => l.use)?.text ?? '')) as string;
+  expect(stored.endsWith(said), 'the log keeps the line said over the map').toBe(true);
+  await map(player).locator('[data-logtog]').tap();
+  await expect(map(player).locator('[data-maplog]')).toContainText(logWords(stored));
+});
+
+test('during a foe\'s turn the player sees their own HP, mana and fatigue under the map, as the GM\'s fight has them after their Strike', async ({ device }) => {
+  const { gm, player } = await room(device);
+  const { rats } = await fight(gm, player, [{ x: 2, y: 3 }]);
+  await lowestDice(gm); await lowestDice(player);
+  const fresh = await fightRow(gm, HUNTER);
+  await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+  await tapTile(player, 2, 3);
+  await map(player).locator('[data-go]').tap();
+  await expect(token(player, rats[0]!)).toHaveClass(/\bnow\b/);
+  const kai = await fightRow(gm, HUNTER);
+  expect(kai.fatigue, 'the Strike cost fatigue, so the number under the map moved').toBeGreaterThan(fresh.fatigue);
+  const now = map(player).locator('[data-now]');
+  await expect(now.locator('[data-vit="hp"]')).toHaveText(`HP ${kai.hp}/${kai.sheet.hpMax}`);
+  await expect(now.locator('[data-vit="mana"]')).toHaveText(`Mana ${kai.mana}/${kai.sheet.manaMax}`);
+  await expect(now.locator('[data-vit="fatigue"]')).toHaveText(`Fatigue ${kai.fatigue}/${kai.sheet.fatigueMax}`);
+  await expect(now).not.toContainText(MONSTER);
+});
+
+test('the bar that confirms a choice takes the hotbar\'s row and covers neither the player\'s numbers nor the map', async ({ device }) => {
+  const { gm, player } = await room(device);
+  await fight(gm, player, [{ x: 2, y: 3 }]);
+  await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+  await tapTile(player, 2, 3);
+  const confirm = map(player).locator('[data-confirm]');
+  await expect(confirm).toBeVisible();
+  const c = (await confirm.boundingBox())!, v = (await map(player).locator('[data-now]').boundingBox())!, f = (await map(player).locator('[data-frame]').boundingBox())!;
+  expect(c.y, 'the confirm bar starts below the numbers').toBeGreaterThanOrEqual(v.y + v.height - 0.5);
+  expect(c.y, 'the confirm bar starts below the map').toBeGreaterThanOrEqual(f.y + f.height - 0.5);
+  await expect(map(player).locator('[data-vit="hp"]')).toBeVisible();
+});
+
+test('after a foe\'s attack both phones say over the map what it did to the hunter, with the damage', async ({ device }) => {
+  const { gm, player } = await room(device);
+  const { kai, rats } = await fight(gm, player, [{ x: 2, y: 3 }]);
+  await gm.evaluate(id => hunterApp.store.update((d: any) => { d.fight.currentId = id; d.fight.rows.find((r: any) => r.id === id).at = d.fight.now; }, 'test-setup'), rats[0]!);
+  await expect(token(gm, rats[0]!)).toHaveClass(/\bnow\b/);
+  await expect(token(player, rats[0]!)).toHaveClass(/\bnow\b/);
+  await lowestDice(gm);
+  const hp = (await fightRow(gm, HUNTER)).hp;
+  await map(gm).locator('[data-hot] .mp-hb').first().tap();
+  await tapTile(gm, 2, 2);
+  const name = (await map(gm).locator('[data-go]').textContent())!.replace(/^Use /, '');
+  await map(gm).locator('[data-go]').tap();
+  await expect.poll(() => fightRow(gm, HUNTER).then(r => r.hp)).toBeLessThan(hp);
+  const lost = hp - (await fightRow(gm, HUNTER)).hp;
+  const said = `${MONSTER} used ${name} and hit ${HUNTER} for ${lost} (critical hit).`;
+  for (const p of [gm, player]) await expect(map(p).locator('[data-news] p', { hasText: said })).toHaveCount(1);
+  await expect(token(player, kai)).toBeVisible();
 });
 
 test('right after a pan with a finger, a tap on Use sends the use once', async ({ device }) => {
@@ -772,4 +874,67 @@ test('on a page too busy to hear the GM\'s quick tap on a monster before the hol
   const { rats } = await fight(gm, player, [{ x: 6, y: 6 }]);
   await lateLiftTap(gm, token(gm, rats[0]!), () => expect(token(gm, rats[0]!)).toHaveClass(/\blifted\b/));
   await expect(combat(gm).locator('[data-cardbox]')).toHaveClass(/\bsheet\b/);
+});
+
+test('a player taps a rat out of Strike\'s reach with Strike picked: the map draws the walk and its end, and one confirm walks in and strikes on both phones', async ({ device }) => {
+  const { gm, player } = await room(device);
+  const { kai, rats } = await fight(gm, player, [{ x: 2, y: 6 }]);
+  await lowestDice(gm); await lowestDice(player);
+  const hp = (await fightRow(gm, MONSTER)).hp;
+  await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+  await tapTile(player, 2, 6);
+  // a strike reaches one tile; of the tiles beside the rat, (1, 5), (2, 5) and (3, 5) are each three steps of the
+  // stride, and the walk ends on the first top to bottom, left to right (map-view.ts `endsFor`)
+  const confirm = map(player).locator('[data-confirm]');
+  await expect(confirm.locator('[data-words]')).toHaveText(`Walk 3 tiles, then use Strike on ${MONSTER}.`);
+  await expect(confirm.locator('[data-go]')).toHaveText('Walk and use');
+  await expect(map(player).locator('[data-dtile="1,5"]')).toHaveCount(1);
+  await expect(map(player).locator('[data-shade="way"]')).toHaveCount(1);
+  await confirm.locator('[data-go]').tap();
+  for (const p of [gm, player]) await expect.poll(() => placeOf(p, kai)).toEqual([1, 5]);
+  await expect.poll(() => fightRow(gm, MONSTER).then(r => r.hp)).toBeLessThan(hp);
+  for (const p of [gm, player]) await expect(token(p, rats[0]!)).toHaveClass(/\bnow\b/);
+  const lost = hp - (await fightRow(gm, MONSTER)).hp;
+  await expect(map(player).locator('[data-news] p', { hasText: `${HUNTER} used Strike and hit ${MONSTER} for ${lost} (critical hit).` })).toHaveCount(1);
+  const strikes = await gm.evaluate(() => (hunterApp.store.get().fight.log as { text: string }[]).filter(l => l.text.includes('used Strike')).length);
+  expect(strikes, 'one confirm sent one Strike').toBe(1);
+});
+
+test('a player who chose a walk and a Strike taps another tile of the walk beside the rat and walks there instead; a tile from which Strike would not reach says so', async ({ device }) => {
+  const { gm, player } = await room(device);
+  const { kai } = await fight(gm, player, [{ x: 2, y: 6 }]);
+  await lowestDice(gm); await lowestDice(player);
+  await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+  await tapTile(player, 2, 6);
+  await expect(map(player).locator('[data-dtile="1,5"]')).toHaveCount(1);
+  await tapTile(player, 3, 5);
+  await expect(map(player).locator('[data-dtile="3,5"]')).toHaveCount(1);
+  await expect(map(player).locator('[data-confirm] [data-words]')).toHaveText(`Walk 3 tiles, then use Strike on ${MONSTER}.`);
+  await tapTile(player, 2, 3);
+  await expect(map(player).locator('[data-news]')).toContainText(REACH_WORDS.noReach('Strike', MONSTER));
+  await expect(map(player).locator('[data-dtile="3,5"]')).toHaveCount(1);
+  await map(player).locator('[data-confirm] [data-go]').tap();
+  for (const p of [gm, player]) await expect.poll(() => placeOf(p, kai)).toEqual([3, 5]);
+});
+
+test('when the GM\'s fight refuses the walk of a walk and a Strike, the Strike is not sent, the player is told why, and the turn is still theirs', async ({ device }) => {
+  const { gm, player } = await room(device);
+  const { kai, rats } = await fight(gm, player, [{ x: 2, y: 6 }, { x: 1, y: 5 }]);
+  // the second rat hides where the party cannot see it, on the tile the walk would end on: the player's map does not hold it
+  await gm.evaluate(id => hunterApp.store.update((d: any) => {
+    const r = d.fight.rows.find((x: any) => x.id === id);
+    r.statuses = [...r.statuses, { key: 'veil', def: { label: 'Veiled', desc: '', ops: [{ op: 'hidden', level: 5, start: 'anywhere', ends: { hurt: true, revealed: true, dealt: true } }] }, source: { id: null, tier: 0 }, until: null, since: d.fight.now, settledAt: d.fight.now }];
+  }, 'test-setup'), rats[1]!);
+  await expect(token(player, rats[1]!)).toHaveCount(0);
+  const target = (await gm.evaluate(id => hunterApp.store.get().fight.rows.find((r: any) => r.id === id).name, rats[0]!)) as string;
+  const hp = (await gm.evaluate(id => hunterApp.store.get().fight.rows.find((r: any) => r.id === id).life.hp, rats[0]!)) as number;
+  await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+  await tapTile(player, 2, 6);
+  await expect(map(player).locator('[data-dtile="1,5"]')).toHaveCount(1);
+  await map(player).locator('[data-confirm] [data-go]').tap();
+  await expect(map(player).locator('[data-news]')).toContainText(HELD_WORDS.walk('Strike'));
+  expect(await gm.evaluate(id => hunterApp.store.get().fight.rows.find((r: any) => r.id === id).life.hp, rats[0]!), `${target} was not struck`).toBe(hp);
+  expect(await placeOf(gm, kai)).toEqual([2, 2]);
+  await expect(combat(player).locator('.tb-strip')).toHaveClass(/\btb-mine\b/);
+  await expect(token(gm, kai)).toHaveClass(/\bnow\b/);
 });

@@ -13,7 +13,7 @@ import { clockOut, enraged, heldAtGate } from './mythic.ts';
 import type { MythicState } from './mythic.ts';
 import type { AnswerOutcome, Interrupt, MythicMove, MythicScript, MythicScriptId, MythicStanding, Omen, OmenAim, OmenKey } from './mythic-types.ts';
 import { classStatusDef } from '../registry/class-powers.ts';
-import type { DocStanding, FightDoc, FightDocRow } from './fight-doc.ts';
+import type { Band, DocStanding, FightDoc, FightDocRow } from './fight-doc.ts';
 import { canAimAt, inRange, placeOf, swapWith, whoIsIn } from './resolve.ts';
 import type { Aim } from './resolve.ts';
 import type { Grid, Place, MoveReach, Side, Tiles } from './space.ts';
@@ -419,6 +419,24 @@ export const stepAway = (spots: readonly Spot[], by: CombatantId, target: Combat
  */
 export const turnLine = (turnMoved: number | undefined, stride: number | undefined): string =>
   (turnMoved ?? 0) > 0 ? 'You moved. You can still act.' : stride === 0 ? 'You cannot move. You can act.' : 'You can move and act.';
+
+/**
+ * Whose turn the strip over a player's map says under the turn order: this hunter's (what the turn still has, `turnLine`),
+ * another row's with what the player may know of it (an ally's HP, or a foe's band word), or none begun yet.
+ */
+export type StripTurn =
+  | { readonly kind: 'mine'; readonly turnMoved: number | undefined; readonly stride: number | undefined }
+  | { readonly kind: 'other'; readonly name: string; readonly hp: readonly [number, number] | null; readonly band: Band }
+  | { readonly kind: 'none' };
+/** The line under the turn order on a player's map: "You can move and act.", "Cave Rat's turn (wounded).", "Brakk's turn (HP 30/45)." */
+export function stripLine(t: StripTurn): string {
+  switch (t.kind) {
+    case 'mine': return turnLine(t.turnMoved, t.stride);
+    case 'other': return `${t.name}'s turn (${t.hp ? `HP ${t.hp[0]}/${t.hp[1]}` : t.band}).`;
+    case 'none': return 'Nobody has a turn yet.';
+    default: return t satisfies never;
+  }
+}
 
 // ── a mythic's strip and omen banner (notes-11-keystones.md B.5, unit MY7) ──
 

@@ -423,7 +423,7 @@ export function openedLine(opened: ChapterOpened | undefined, session: number): 
 /** Every other sentence of the Stories section and its windows. */
 export const STORY_WORDS = {
   tag: 'Stories',
-  noStories: 'You have no stories yet. Make one in the Workshop.',
+  noStories: 'You have no stories yet. Make or copy one in the Workshop.',
   newStory: 'New story',
   noneRunning: 'No story is running.',
   turnOnButton: 'Start a story',

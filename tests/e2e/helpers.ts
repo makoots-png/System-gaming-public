@@ -400,7 +400,7 @@ export const addLibraryItem = (page: Page, def: Record<string, unknown>): Promis
 /** The GM creates a room from the GM tab and gets its code. */
 export async function createRoom(gm: Page): Promise<string> {
   await go(gm, 'gm');
-  await gm.locator('[data-gmcreate]').tap();
+  await gm.locator('#gm-room [data-gmcreate]').tap();
   const shown = gm.locator('[data-gmroomcode]');
   await expect(shown).toHaveText(ROOM_CODE);
   return ((await shown.textContent()) ?? '').trim();

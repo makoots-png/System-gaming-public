@@ -1,6 +1,6 @@
 // Browser tests for NPC units 3-5 (row, wire, Add NPC to fight, mid-fight skill slider, and no-tap automatic turns):
 // two-phone parity (ally NPC exact HP, foe NPC band-only, dead foe NPC tile blocking, skill and notes hidden on player phone),
-// GM fight drawer picker + silent mid-fight skill slider, GM switch in store.device + Step once, and no-tap rounds
+// GM fight drawer picker + silent mid-fight skill slider, GM switch in store.device + Auto turn, and no-tap rounds
 // (full round with no tap, reload survival, dodge pause + resume, and hidden tab pause + resume).
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
@@ -8,7 +8,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { percent, tiles } from '../../src/core/combat/space.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { newNpc, npcTierPreset } from '../../src/core/registry/npcs.ts';
-import { NPC_AUTO_MS } from '../../src/core/combat/policy.ts';
+import { AUTO_PLAY_WORDS, NPC_AUTO_MS } from '../../src/core/combat/policy.ts';
 import { shortOf } from '../../src/core/combat/map-view.ts';
 import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, fightRow, chooseList, setupDoc, PHONE, SMALL_PHONE } from './helpers.ts';
 
@@ -226,26 +226,26 @@ test('two phones: ally NPC shows exact HP, foe NPC shows band only, dead foe til
   });
 });
 
-test('GM NPC turns switch lives in store.device, Wait for my tap pauses automatic turns, and Step once runs one turn in List and Map views', async ({ device }) => {
+test('GM NPC turns switch lives in store.device, Play by hand pauses automatic turns, and Auto turn runs one turn in List and Map views', async ({ device }) => {
   const gm = (await device('gm-auto', { viewport: SMALL_PHONE })).page;
   await setupGoblinDenGM(gm);
   await chooseList(gm);
   await seedNpcs(gm);
   await go(gm, 'combat');
 
-  // Switch shows in Fight tools at 360 px with Play automatically on by default and >= 44 px tap targets.
+  // Switch shows in Fight tools at 360 px with Auto-play on by default and >= 44 px tap targets.
   const autoOn = combat(gm).locator('[data-npc-auto="on"]');
   const autoOff = combat(gm).locator('[data-npc-auto="off"]');
   await expect(autoOn).toBeVisible();
-  await expect(autoOn).toHaveText('Play automatically');
+  await expect(autoOn).toHaveText(AUTO_PLAY_WORDS.on);
   await expect(autoOn).toHaveAttribute('aria-pressed', 'true');
-  await expect(autoOff).toHaveText('Wait for my tap');
+  await expect(autoOff).toHaveText(AUTO_PLAY_WORDS.off);
   await expect(autoOff).toHaveAttribute('aria-pressed', 'false');
-  expect((await autoOn.boundingBox())!.height, 'Play automatically >= 44 px').toBeGreaterThanOrEqual(44);
-  expect((await autoOff.boundingBox())!.height, 'Wait for my tap >= 44 px').toBeGreaterThanOrEqual(44);
+  expect((await autoOn.boundingBox())!.height, 'Auto-play >= 44 px').toBeGreaterThanOrEqual(44);
+  expect((await autoOff.boundingBox())!.height, 'Play by hand >= 44 px').toBeGreaterThanOrEqual(44);
   expect(await gm.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth), 'no sideways scroll at 360 px').toBe(true);
 
-  // Flip switch to Wait for my tap -> persists in store.device('npcAuto'), never on the save or fight row.
+  // Flip switch to Play by hand -> persists in store.device('npcAuto'), never on the save or fight row.
   await autoOff.tap();
   await expect(autoOff).toHaveAttribute('aria-pressed', 'true');
   await expect(autoOn).toHaveAttribute('aria-pressed', 'false');
@@ -272,18 +272,18 @@ test('GM NPC turns switch lives in store.device, Wait for my tap pauses automati
     f.log = [];
   }, 'test-setup'), [ALLY_NAME, FOE_NAME] as const);
 
-  // Advance past NPC_AUTO_MS with page.clock: with Wait for my tap active, the NPC does not act on its own.
+  // Advance past NPC_AUTO_MS with page.clock: with Play by hand active, the NPC does not act on its own.
   const allyId = (await fightRow(gm, ALLY_NAME)).id;
   await pauseClock(gm);
   await gm.clock.runFor(NPC_AUTO_MS * 2);
   expect(await gm.evaluate(() => ({ cur: hunterApp.store.get().fight.currentId, log: hunterApp.store.get().fight.log.length }))).toEqual({ cur: allyId, log: 0 });
 
-  // Card button stays as Step once (>= 44 px); tapping it runs one turn.
+  // Card button reads Auto turn (>= 44 px); tapping it runs one turn.
   const card = combat(gm).locator('.cmb-card.turn');
   await expect(card).toContainText('Ally NPC');
   const stepBtn = card.locator('[data-auto]');
   await expect(stepBtn).toBeVisible();
-  await expect(stepBtn).toHaveText('Step once');
+  await expect(stepBtn).toHaveText(AUTO_PLAY_WORDS.step);
   expect((await stepBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   const beforeHp = (await fightRow(gm, FOE_NAME)).hp;
@@ -292,17 +292,17 @@ test('GM NPC turns switch lives in store.device, Wait for my tap pauses automati
   await gm.clock.runFor(50);
   expect((await fightRow(gm, FOE_NAME)).hp).toBeLessThan(beforeHp);
 
-  // In Map view, top bar button on an active NPC turn also reads Step once and fits 360 px.
+  // In Map view, top bar button on an active NPC turn also reads Auto turn and fits 360 px.
   await combat(gm).locator('[data-fview="map"]').tap();
   await gm.clock.runFor(50);
   const barStep = combat(gm).locator('[data-bar] [data-auto]');
   await expect(barStep).toBeVisible();
-  await expect(barStep).toHaveText('Step once');
+  await expect(barStep).toHaveText(AUTO_PLAY_WORDS.step);
   const barBox = (await barStep.boundingBox())!;
-  expect(barBox.height, 'bar Step once >= 44 px').toBeGreaterThanOrEqual(44);
-  expect(barBox.x + barBox.width, 'bar Step once fits 360 px').toBeLessThanOrEqual(SMALL_PHONE.width);
+  expect(barBox.height, 'bar Auto turn >= 44 px').toBeGreaterThanOrEqual(44);
+  expect(barBox.x + barBox.width, 'bar Auto turn fits 360 px').toBeLessThanOrEqual(SMALL_PHONE.width);
 
-  // Open Fight tools in Map view and switch back to Play automatically -> the active NPC acts with no further tap.
+  // Open Fight tools in Map view and switch back to Auto-play -> the active NPC acts with no further tap.
   await combat(gm).locator('[data-tools-open]').tap();
   await gm.clock.runFor(50);
   const logBefore = await gm.evaluate(() => hunterApp.store.get().fight.log.length as number);
@@ -603,7 +603,7 @@ test('two visible tabs in one browser: storage sync cancels the passive tab so o
   expect(await tabA.evaluate(() => hunterApp.store.backups().filter((b: any) => b.reason === 'before another tab saved').length)).toBe(0);
 });
 
-test('pending NPC timer cancels on Wait for my tap, pauses under End fight and target picker, and survives a refused command', async ({ device }) => {
+test('pending NPC timer cancels on Play by hand, pauses under End fight and target picker, and survives a refused command', async ({ device }) => {
   const gm = (await device('gm-pending', { viewport: SMALL_PHONE })).page;
   await setupGoblinDenGM(gm);
   await chooseList(gm);
@@ -874,7 +874,9 @@ test('two phones: GM moves the mid-fight NPC skill slider silently with no log l
   expect(playerText).not.toContain('How well this NPC plays');
   expect(playerText).not.toContain('Sloppy');
   expect(playerText).not.toContain('Optimal');
-  expect(playerText).not.toContain('Play automatically');
-  expect(playerText).not.toContain('Wait for my tap');
-  expect(sent.filter(b => /setNpcSkill|npcSkill|npcAuto|How well this NPC plays|"npc":/i.test(b))).toEqual([]);
+  expect(playerText).not.toContain(AUTO_PLAY_WORDS.on);
+  expect(playerText).not.toContain(AUTO_PLAY_WORDS.off);
+  expect(playerText).not.toContain(AUTO_PLAY_WORDS.groupLabel.npc);
+  expect(playerText).not.toContain(AUTO_PLAY_WORDS.groupLabel.monster);
+  expect(sent.filter(b => /setNpcSkill|npcSkill|npcAuto|monsterAuto|How well this NPC plays|"npc":/i.test(b))).toEqual([]);
 });

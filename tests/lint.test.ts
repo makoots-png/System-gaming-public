@@ -642,7 +642,7 @@ test('the map view imports no rule module but the scene\'s: it draws src/core/co
   // the map's machines (`choose` in map-view.ts, gesture.ts), and when it frames from its life on the page
   // (map-mount.ts); `place` makes a tile from a tap.
   const allowed: Record<string, readonly string[]> = {
-    'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose'],
+    'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose', 'freshUses', 'logWords'],
     'src/core/combat/gesture.ts': ['IDLE', 'MAX_ZOOM', 'gesture', 'zoomAbout'],
     'src/core/combat/map-mount.ts': ['BLANK', 'mapMount'],
     'src/core/combat/space.ts': ['place'],
@@ -670,9 +670,11 @@ test('only the fight changes a combatant\'s place, shield, stagger, channel, thr
   const copy = new RegExp(String.raw`\{\s*\.\.\.[^,{}]+,[^{}]*\b(${fields})\s*:`);
   // Not a combatant: a shadow a hunter's repair fixes (`x`, src/core/hunter/hunter.ts; shadows.js's `s`, permitted after it stopped writing one, is gone), the GM's status library (`library.statuses`, and its copies in library.ts), a room
   // payload or doc row that protocol.ts reads, a saved shadow healed by src/core/hunter/shadows.ts, and the statuses of a
-  // reward given (src/core/hunter/grant.ts), which are a sheet's, never a row's.
+  // reward given (src/core/hunter/grant.ts), which are a sheet's, never a row's; and the battle map's bodies (map-view.ts
+  // `MapBody`, a view the scene draws from a row or the doc) set on a tile the free walk could end on, to ask what an
+  // ability reaches from there (`endsFor`, `reachFocus`), never a row.
   const notRows: Record<string, string[]> = { 'src/core/hunter/hunter.ts': ['x'] };
-  const notCopies = ['src/core/protocol.ts', 'src/core/library.ts', 'src/core/hunter/shadows.ts', 'src/core/hunter/grant.ts'];
+  const notCopies = ['src/core/protocol.ts', 'src/core/library.ts', 'src/core/hunter/shadows.ts', 'src/core/hunter/grant.ts', 'src/core/combat/map-view.ts'];
   const writes = (line: Line) => [...line.text.matchAll(assign)].some(m => m[1] !== 'library' && !(notRows[line.file] ?? []).includes(m[1]!))
     || (!notCopies.includes(line.file) && copy.test(line.text));
   const old: Line[] = [
@@ -1435,7 +1437,7 @@ test('a view waits on a timer only where this list names it with its reason', as
     'src/views/ui.js': { count: 4, why: 'a toast\'s life, new and added up (two, kept in `toasts`); a System window opened late under E2E_POPUP_DELAY; the next waiting window opened a task after one closes (the `next` effect of src/core/windows.ts; `LATE`, 0 outside tests), so the closed one\'s leave runs first' },
     'src/views/room.js': { count: 3, why: 'a copied button\'s label put back; "Last sync" aged each second; a typed code checked after a pause' },
     'src/views/onboard.js': { count: 1, why: 'a typed code checked after a pause' },
-    'src/views/map.js': { count: 2, why: 'the gesture\'s hold timer, whose end is the `hold` event (a GM\'s token lifted, a hotbar slot\'s detail; U9, row 48); the news line\'s life' },
+    'src/views/map.js': { count: 2, why: 'the gesture\'s hold timer, whose end is the `hold` event (a GM\'s token lifted, a hotbar slot\'s detail; U9, row 48); the news lines\' life (`NEWS_MS` after the newest)' },
     'src/views/gm.js': { count: 1, why: 'the room\'s presence ages drawn every 5 s' },
     'src/views/io.js': { count: 2, why: 'a download\'s URL revoked; a button\'s label put back' },
     'src/views/takeover.js': { count: 1, why: 'a backup download\'s URL revoked' },
@@ -1491,7 +1493,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
   // a view keeps the one value it feeds and the UI values no rule reads. A `let` at the top of a module, of `register` or
   // of a component's `mount` (four spaces in or less) is counted, and each file's count is what it holds.
   const named: Record<string, { count: number; why: string }> = {
-    'src/views/map.js': { count: 16, why: 'the count of maps mounted, for each one\'s detail list (mounts); the three machines\' values (choice, g, life: map-mount.ts holds what was framed and the words over the frame), the scene and what the last frame drew (areaSig, along, draws, zonesWas, far, seen), the resize waiting for a frame (sized), the frame\'s place under a finger, the hold timer, the paint brush, the news line\'s timer; the open detail is detail.js\'s' },
+    'src/views/map.js': { count: 17, why: 'the count of maps mounted, for each one\'s detail list (mounts); the three machines\' values (choice, g, life: map-mount.ts holds what was framed and the words over the frame), the scene and what the last frame drew (areaSig, along, draws, zonesWas, far, seen, and the fight\'s log as last read, saidWas, so a use is said once), the resize waiting for a frame (sized), the frame\'s place under a finger, the hold timer, the paint brush, the news lines\' timer; the open detail is detail.js\'s' },
     'src/views/maker.js': { count: 16, why: 'the makers\' window stack and form (body, me, draft, previewEl), the formula field (ticks, type, gapOn, text, kind), an effect row\'s amount and value, the field\'s end editor (zendFx), the ability form\'s kind, the Icon row\'s machine (picker, src/core/icon-pick.ts, moved only by iconPickStep) and its window while up (sheetWin)' },
     'src/views/combat.js': { count: 10, why: 'the GM\'s fight screen: the side marked surprised, the one automatic NPC turn timer (`npcAutoTimer`), the doc\'s last refusal and burst, what is open over the map (over), the root and the map\'s handle, and locals of three functions (aim twice, actions); the odds\' run is odds-box.js\'s' },
     'src/views/gm.js': { count: 8, why: 'the root, the Award editor\'s and Issue quest\'s handles, the reward the Award form opens with, and locals of a tool\'s form (n, msg, text, parsed)' },

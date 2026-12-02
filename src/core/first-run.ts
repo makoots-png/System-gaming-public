@@ -6,7 +6,8 @@
 import type { RoomCode } from './ids.ts';
 import type { Role, Seat } from './role.ts';
 import type { Rules } from './rules.ts';
-import { STARTER_STORY_NAME, STARTER_UNSPENT_HUNTER } from './starter.ts';
+import { LEDGER_WORDS } from './ledger-copy.ts';
+import { STARTER_GATE, STARTER_NEXT, STARTER_UNSPENT_HUNTER } from './starter.ts';
 
 export const ABOUT = 'A tabletop RPG companion for The Hunter System. The GM runs gates, fights, and stories while you track your hunter, quests, and dice on your phone.';
 
@@ -66,11 +67,11 @@ export const createdLine = (name: string, job: string): string => `Your hunter $
 /** Campaign ready's line: what the GM's choice loaded. */
 export const LOADED: Readonly<Record<'starter' | 'blank', string>> = {
   starter: [
-    `The first mission is loaded: ${STARTER_STORY_NAME} (about 3 hours, 1 to 6 players).`,
+    `Session 1 is ready: ${LEDGER_WORDS.gmSectionTitle} at ${STARTER_GATE.name}.`,
     '1. Create a room and share the code, link, or QR code.',
-    `2. Let each player make a hunter on their phone (or spend ${STARTER_UNSPENT_HUNTER}'s 12 points if testing alone).`,
+    `2. Let each player make a hunter and join the room (or spend ${STARTER_UNSPENT_HUNTER}'s 12 points if testing alone).`,
     '3. Open Read aloud: World primer below and read it to the table (4 minutes).',
-    `4. Open GM -> Stories and tap Start a story for ${STARTER_STORY_NAME} to send Chapter 1 to every phone.`,
+    `4. ${STARTER_NEXT}`,
   ].join('\n'),
   blank: 'A blank campaign is ready for your own hunters, gates, and quests.',
 };
@@ -78,10 +79,10 @@ export const LOADED: Readonly<Record<'starter' | 'blank', string>> = {
 /** The ? guide's tips, one list per role; each room line uses the role's verb. */
 export const TIPS: Readonly<Record<Role, readonly string[]>> = {
   gm: [
-    'Run your table in a loop: open a story chapter, mark a gate as raiding, start a fight, award XP, and clear the gate.',
-    'Open GM -> Stories to start a story and release chapters one at a time after you review each GM note.',
-    'Open Gates to spawn gates, start fights, open class offers, and clear finished gates.',
+    `For Session 1: ${STARTER_NEXT}`,
+    'Open Gates to spawn a gate, mark it as raiding, and tap Start fight. After the fight, tap Award XP, then clear the gate.',
     'Use the Award form in the GM tab to send gold, XP, items, or titles to local and room hunters.',
+    'Open GM -> Stories for optional chapter stories you make or copy in the Workshop.',
     'Tap the room button at the top to create a room and invite players. Backups are in Data. Tap ? any time to reopen this guide.',
   ],
   player: [

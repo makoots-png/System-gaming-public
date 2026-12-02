@@ -4,8 +4,10 @@
 // 3. Clear-before-offer recovery: clearing Tidewall Cannery Gate before offering classes keeps the card offer button active.
 import type { Page } from '@playwright/test';
 import { EPIC_OFFER_POOL, MYTHIC_OFFER_POOL, OFFER_WORDS } from '../../src/core/hunter/class-offer.ts';
-import { PREGENS, STARTER_GATE, STARTER_STORY_NAME, STARTER_UNSPENT_HUNTER } from '../../src/core/starter.ts';
+import { EMPTY_SEAT_NAME } from '../../src/core/empty-seat.ts';
+import { PREGENS, STARTER_GATE, STARTER_UNSPENT_HUNTER } from '../../src/core/starter.ts';
 import { STORY_WORDS } from '../../src/core/story/run.ts';
+import { copyExampleStory } from './copy-story.ts';
 import {
   SMALL_PHONE,
   activeHunter,
@@ -58,6 +60,23 @@ async function waitAndAnswerWindow(page: Page, title: string): Promise<void> {
   }, { timeout: 20_000, message: `System window "${title}"` }).toBe(true);
   await answerWindow(page, title);
 }
+/**
+ * Tidewall now fights the Ledger card with no class offer. The Empty Seat is a Workshop example built for the older
+ * lineup, so its runs put that lineup back on the gate (the seeds still exist) to keep covering its chapters and offer.
+ */
+async function useEmptySeatLineup(gm: Page): Promise<void> {
+  await gm.evaluate(name => hunterApp.store.update((d: any) => {
+    const g = d.gates.find((x: any) => x.name === name);
+    g.monsters = [
+      { monsterId: 'seed:goblin', count: 1, wave: 1 },
+      { monsterId: 'seed:goblin-shaman', count: 1, wave: 1 },
+      { monsterId: 'seed:goblin-chief', count: 1, wave: 1 },
+      { monsterId: 'seed:usher', count: 2, wave: 2 },
+    ];
+    g.bossId = 'seed:head-usher';
+    g.classOffer = true;
+  }, 'test-empty-seat-lineup'), STARTER_GATE.name);
+}
 async function waitForGateClearedModal(gm: Page) {
   const clearedDlg = modalWin(gm, 'Gate cleared?');
   const otherPrimary = gm.locator('.sys-overlay.show', { hasNotText: 'Gate cleared?' }).locator('.sys-actions button.primary').first();
@@ -85,7 +104,7 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
     { timeout: 20_000 },
   ).toEqual(['Kira Sol']);
 
-  await test.step('starter campaign loads 4 sample hunters, zero non-daily quests, Tidewall Cannery Gate, and preloaded The Empty Seat', async () => {
+  await test.step('starter campaign loads 4 sample hunters, zero non-daily quests, Tidewall Cannery Gate, and no preloaded story', async () => {
     const snap = await gm.evaluate(() => {
       const s = hunterApp.store.get();
       return {
@@ -97,8 +116,10 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
     });
     expect(snap.hunters.map((h: any) => h.name)).toEqual(PREGENS.map(p => p.name));
     expect(snap.hunters.every((h: any) => h.cap === 'E' && h.nonDaily === 0)).toBe(true);
-    expect(snap.gates).toEqual([{ name: STARTER_GATE.name, rank: 'E', breakDelta: 1, classOffer: true, bossFell: false }]);
-    expect(snap.stories).toEqual([{ name: STARTER_STORY_NAME, chapters: 5 }]);
+    expect(snap.gates).toEqual([{ name: STARTER_GATE.name, rank: 'E', breakDelta: 1, classOffer: false, bossFell: false }]);
+
+    await useEmptySeatLineup(gm);
+    expect(snap.stories).toEqual([]);
     expect(snap.runs).toBe(0);
 
     // GM sets Kira Sol's display cap to E (Cap: 9) on the Party board before Chapter 1.
@@ -109,12 +130,13 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
     await expect(p1.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 9', { timeout: 20_000 });
   });
 
-  await test.step('Beat 1: GM starts The Empty Seat (Chapter 1: Seat Assigned) and Kira Sol receives 2 Health Potions (E) and Thursday\'s Gate', async () => {
+  await test.step('Beat 1: GM copies The Empty Seat from Workshop, starts Chapter 1 (Seat Assigned), and Kira Sol receives 2 Health Potions (E) and Thursday\'s Gate', async () => {
+    await copyExampleStory(gm, EMPTY_SEAT_NAME);
     await go(gm, 'gm');
     await openGmSection(gm, 'stories');
     await gm.locator('#gm-stories [data-st-turnon]').tap();
     const sw = storyWin(gm);
-    await sw.locator('[data-st-story]', { hasText: STARTER_STORY_NAME }).tap();
+    await sw.locator('[data-st-story]', { hasText: EMPTY_SEAT_NAME }).tap();
     await expect(sw.locator('[data-st-for="table"]')).toHaveAttribute('aria-pressed', 'true');
     await sw.locator('[data-st-go]').tap();
     await answerEachWindow(gm, 'SEAT ASSIGNED', PREGENS.length);
@@ -263,6 +285,7 @@ test('solo GM run of The Empty Seat spends Tessa Corbin\'s 12 points, clears bot
   const gm = (await device('gm-solo')).page;
   await onboardGM(gm);
   await chooseList(gm);
+  await useEmptySeatLineup(gm);
 
   await test.step('Tessa Corbin starts with 12 unspent creation points and Cap: 9, and spending them brings her to 0 unspent', async () => {
     await go(gm, 'status');
@@ -330,6 +353,7 @@ test('clear-before-offer recovery on Tidewall Cannery Gate keeps Lift cap and of
   const gm = (await device('gm-recovery')).page;
   await onboardGM(gm);
   await chooseList(gm);
+  await useEmptySeatLineup(gm);
 
   await go(gm, 'gates');
   const card = gm.locator('#view-gates .gate', { hasText: STARTER_GATE.name });

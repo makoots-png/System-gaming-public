@@ -1,12 +1,18 @@
 // A story as content (src/core/story/story.ts): its one reader, its bounds, its size against the room's body, its words.
 import { describe, expect, test } from 'bun:test';
-import { CHAPTERS_MAX, CHAPTER_MAX, chapterBody, chapterLanded, chapterSize, chapterWindow, whoseLine, parseChapterQuest, parseStory, storyLines, storyMeta } from '../src/core/story/story.ts';
+import { CHAPTERS_MAX, CHAPTER_MAX, STORY_BOUNDS, chapterBody, chapterLanded, chapterSize, chapterWindow, whoseLine, parseChapterQuest, parseStory, storyLines, storyMeta } from '../src/core/story/story.ts';
 import type { Chapter, StoryTemplate } from '../src/core/story/story.ts';
-import { grantLines, newRewards } from '../src/core/rewards.ts';
-import { RULES } from '../src/core/rules.ts';
+import { REWARD_BOUNDS, WORDS_BOUNDS, grantLines, newRewards } from '../src/core/rewards.ts';
+import { RULES, clearOf, priceBaseOf } from '../src/core/rules.ts';
+import type { Rules } from '../src/core/rules.ts';
 import { statusKey } from '../src/core/combat/effect-ops.ts';
 import { EXAMPLE_STORIES } from '../src/core/registry/stories.ts';
-import { storyMove, storyRefusalWords } from '../src/core/story/run.ts';
+import { EMPTY_SEAT_KEY, EMPTY_SEAT_NAME, emptySeatStory, exampleStories } from '../src/core/empty-seat.ts';
+import { resolveGrant } from '../src/core/registry/item-book.ts';
+import { capDisplayLevel } from '../src/core/hunter/progress.ts';
+import { debtPayoffClears, raiseOwes } from '../src/core/hunter/revive-standing.ts';
+import { clearGoldEach } from '../src/core/gates/pay.ts';
+import { missingRequired, runStep, storyMove, storyRefusalWords } from '../src/core/story/run.ts';
 import type { MoveCtx } from '../src/core/story/run.ts';
 import { claimUniqueClass, holderOf, uniqueJobBlock } from '../src/core/hunter/class-holders.ts';
 import { uniqueJobRefusalText } from '../src/core/hunter/grant.ts';
@@ -212,6 +218,129 @@ describe('the stories to copy (src/core/registry/stories.ts)', () => {
       'Chapter 4, An ally: IT CHOSE YOUR SIDE. Boon: A Monster\'s Favor.',
       'Chapter 5, A second mercy: YOU LET IT GO TWICE. Title: The Spared One\'s Shadow.',
     ]);
+  });
+
+  test('exampleStories(RULES) holds four keys with empty-seat last and every story passes parseStory', () => {
+    const all = exampleStories(RULES);
+    expect(all.map(e => e.key)).toEqual(['wager', 'spared', 'empty-throne', EMPTY_SEAT_KEY]);
+    for (const { key, story } of all) {
+      expect(parseStory(copy(story)), key).toEqual(story);
+      for (const c of story.chapters) expect(chapterSize(c), `${key}:${c.name}`).toBeLessThan(CHAPTER_MAX);
+      const lines = [story.name, story.when, ...story.chapters.flatMap(c => [c.name, c.words.title, c.words.line, c.note, ...(c.quest ? [c.quest.title, c.quest.desc, ...c.quest.objectives.map(o => o.label)] : []),
+        ...(c.rewards.title ? [c.rewards.title.name, c.rewards.title.desc] : []), ...c.rewards.boons.flatMap(b => [b.name, b.text])])];
+      for (const l of lines) expect(l, key).not.toMatch(/[—!;]/);
+    }
+  });
+});
+
+describe('The Empty Seat (src/core/empty-seat.ts)', () => {
+  test('passes parseStory and STORY_BOUNDS, warns not to start alongside The Ledger, and carries its 5 chapters and rewards', () => {
+    const template = emptySeatStory(RULES);
+    expect(template.name).toBe(EMPTY_SEAT_NAME);
+    expect(template.for).toBe('table');
+    expect(template.when).toContain('in place of The Ledger (Mission 1)');
+    expect(template.when).toContain('Do not start both in one campaign.');
+    expect(template.chapters).toHaveLength(5);
+    expect(template.name.length).toBeLessThanOrEqual(STORY_BOUNDS.name);
+    expect(template.when.length).toBeLessThanOrEqual(STORY_BOUNDS.when);
+    for (const c of template.chapters) {
+      expect(c.name.length).toBeGreaterThan(0);
+      expect(c.name.length).toBeLessThanOrEqual(STORY_BOUNDS.chapterName);
+      expect(c.words.title.length).toBeGreaterThan(0);
+      expect(c.words.title.length).toBeLessThanOrEqual(WORDS_BOUNDS.title);
+      expect(c.words.title).toBe(c.words.title.toUpperCase());
+      expect(c.words.line.length).toBeGreaterThan(0);
+      expect(c.words.line.length).toBeLessThanOrEqual(WORDS_BOUNDS.line);
+      expect(c.note.length).toBeGreaterThan(0);
+      expect(c.note.length).toBeLessThanOrEqual(STORY_BOUNDS.note);
+      expect(chapterSize(c)).toBeLessThanOrEqual(CHAPTER_MAX);
+      if (c.quest) {
+        expect(c.quest.title.length).toBeLessThanOrEqual(STORY_BOUNDS.questTitle);
+        expect(c.quest.desc.length).toBeLessThanOrEqual(STORY_BOUNDS.questDesc);
+        expect(c.quest.objectives.length).toBeLessThanOrEqual(STORY_BOUNDS.objectives);
+      }
+      if (c.rewards.title) {
+        expect(c.rewards.title.name.length).toBeLessThanOrEqual(REWARD_BOUNDS.title);
+        expect(c.rewards.title.desc.length).toBeLessThanOrEqual(REWARD_BOUNDS.titleDesc);
+      }
+    }
+    expect(parseStory(copy(template))).toEqual(template);
+
+    expect(template.chapters[0]!.rewards.items).toHaveLength(1);
+    expect(resolveGrant(template.chapters[0]!.rewards.items[0]!, RULES)).toMatchObject({ name: 'Health Potion (E)', qty: 2, rankCap: true });
+    expect(template.chapters[0]!.quest?.title).toBe("Thursday's Gate");
+    expect(template.chapters[0]!.quest?.rewards.xp).toBe(50);
+    expect(template.chapters[1]!.quest?.title).toBe('Tidewall Cannery Gate');
+    expect(template.chapters[1]!.quest?.rewards).toMatchObject({ xp: 100, points: 1 });
+    expect(template.chapters[4]!.rewards.title).toMatchObject({ name: 'Guest', bonus: { dis: 1 } });
+  });
+
+  test('Pim\'s Beat 1 card is required, bridges from awakening to the Bureau seat, and stays pinned to RULES for wages, poverty, revive ladder, and level cap', () => {
+    const story = { ...emptySeatStory(RULES), id: stid('st1') };
+    const beat1 = story.chapters[0]!;
+    expect(beat1.required).toBe(true);
+    expect(beat1.note).toContain('Required (do not skip).');
+
+    const ref: HunterRef = { kind: 'local', hunterId: hid('h1') };
+    const at = '2026-11-12T12:00:00.000Z';
+    const started = runStep(null, { type: 'turnOn', id: srid('sr1'), story: story.id, who: { at: 'table' }, to: [ref], at, session: 1 }, story);
+    expect(isRefused(started)).toBe(false);
+    if (!isRefused(started)) {
+      expect(started.run.state).toEqual({ at: 'running', chapter: 0 });
+      expect(started.fx).toEqual({ type: 'deliver', chapter: 0, to: [ref] });
+      expect(missingRequired(started.run, story, 1)).toBeNull();
+    }
+    const withoutBeat1 = { id: srid('sr1'), story: story.id, name: story.name, who: { at: 'table' as const }, state: { at: 'running' as const, chapter: 0 }, opens: 1, opened: [] };
+    expect(missingRequired(withoutBeat1, story, 1)).toBe(0);
+    expect(runStep(withoutBeat1, { type: 'open', chapter: 1, seen: 1, to: [ref], at, session: 1 }, story)).toEqual({ ok: false, why: 'required' });
+
+    expect(beat1.note).toContain('three-day fever');
+    expect(beat1.note).toContain("San Francisco's Bureau hall");
+    expect(beat1.note).toContain('public board');
+
+    const eCap = capDisplayLevel('E', RULES)!;
+    const eGold = clearGoldEach(RULES, 'E', RULES.gateParty);
+    const eMid = Math.round(clearOf(RULES, 'E'));
+    const eBase = priceBaseOf(RULES, 'E');
+    const laborerDay = Math.round(eBase * 0.12);
+    const entryFee = Math.round(eBase * 0.1);
+    const eDebt = raiseOwes('debt', 'E', RULES);
+    const eClears = debtPayoffClears(eDebt, 'E', RULES)!;
+    const eCrystal = Math.round(RULES.revivePrices * eBase);
+
+    expect(beat1.words.line).toContain(`Cap: ${eCap}.`);
+    expect(beat1.quest?.desc).toContain(`${entryFee}-gold entry fee`);
+    expect(beat1.quest?.desc).toContain(`${eGold.low} to ${eGold.high} gold`);
+    expect(beat1.quest?.desc).toContain(`${laborerDay} gold a day`);
+    expect(beat1.note).toContain(`a laborer earns ${laborerDay} gold a day`);
+    expect(beat1.note).toContain(`${eGold.low} to ${eGold.high} gold per hunter (average ${eMid})`);
+    expect(beat1.note).toContain('most stay poor');
+    expect(beat1.note).toContain('first return within an hour is free');
+    expect(beat1.note).toContain(`${eDebt.toLocaleString('en-US')} gold in debt (about ${eClears} E-rank clears to pay off)`);
+    expect(beat1.note).toContain(`${eCrystal.toLocaleString('en-US')}-gold Resurrection Crystal`);
+    expect(beat1.note).toContain('None of it works on anyone who never awakened.');
+    expect(beat1.note).toContain(`stops at level ${eCap} (Cap: ${eCap})`);
+
+    const custom: Rules = {
+      ...RULES,
+      rankLevels: { ...RULES.rankLevels, D: 13 },
+      priceBase: { ...RULES.priceBase, E: 200 },
+      loot: { ...RULES.loot, E: { ...RULES.loot.E, gold: [300, 700] } },
+      reviveDebtPrices: { ...RULES.reviveDebtPrices, E: 6 },
+      revivePrices: 15,
+    };
+    const customStory = exampleStories(custom).find(e => e.key === EMPTY_SEAT_KEY)!.story;
+    const customBeat1 = customStory.chapters[0]!;
+    expect(parseStory(copy(customStory))).toEqual(customStory);
+    expect(customBeat1.words.line).toContain('Cap: 12.');
+    expect(customBeat1.quest?.desc).toContain('20-gold entry fee');
+    expect(customBeat1.quest?.desc).toContain('300 to 700 gold');
+    expect(customBeat1.quest?.desc).toContain('24 gold a day');
+    expect(customBeat1.note).toContain('a laborer earns 24 gold a day');
+    expect(customBeat1.note).toContain('300 to 700 gold per hunter (average 500)');
+    expect(customBeat1.note).toContain('1,200 gold in debt (about 5 E-rank clears to pay off)');
+    expect(customBeat1.note).toContain('3,000-gold Resurrection Crystal');
+    expect(customBeat1.note).toContain('stops at level 12 (Cap: 12)');
   });
 });
 

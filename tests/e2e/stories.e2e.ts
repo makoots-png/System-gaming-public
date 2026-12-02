@@ -2,8 +2,10 @@
 // view's Stories section, a chapter opened at a time, ended under Undo, and the taps of section 5.2 counted.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, onboardGM, setupGoblinDenGM, go, answerWindow } from './helpers.ts';
+import { copyExampleStory } from './copy-story.ts';
+import { EMPTY_SEAT_NAME } from '../../src/core/empty-seat.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
-import { PREGENS, STARTER_STORY_NAME } from '../../src/core/starter.ts';
+import { PREGENS } from '../../src/core/starter.ts';
 import { RUN_REFUSAL_WORDS, STORY_WORDS } from '../../src/core/story/run.ts';
 
 /** Taps through the UI and counts them: what the GM's thumb does. Typing is not a tap. */
@@ -229,20 +231,22 @@ test('from the Workshop, Turn on… opens the story at its own step: on for one 
   });
 });
 
-test('starter campaign preloads The Empty Seat (not running at load) and steps all 4 sample hunters cleanly through all 5 chapters', async ({ device }) => {
+test('copying The Empty Seat from Workshop lets a GM step all 4 sample hunters cleanly through all 5 chapters', async ({ device }) => {
   const page = (await device('gm-empty-seat')).page;
   await onboardGM(page);
+  await copyExampleStory(page, EMPTY_SEAT_NAME);
   await go(page, 'gm');
   const tog = page.locator('[data-tog="stories"]');
   if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
 
   await expect(section(page)).toContainText('No story is running.');
+  await expect(section(page).locator('[data-st-turnon]')).not.toHaveClass(/\bprimary\b/);
   expect(await runs(page)).toEqual([]);
 
   const win = storyWin(page);
   await test.step('starting The Empty Seat preselects Whole party and delivers Chapter 1 (2 Health Potions + Thursday\'s Gate) to all 4 sample hunters', async () => {
     await section(page).locator('[data-st-turnon]').tap();
-    await win.locator('[data-st-story]', { hasText: STARTER_STORY_NAME }).tap();
+    await win.locator('[data-st-story]', { hasText: EMPTY_SEAT_NAME }).tap();
     await expect(win.locator('[data-st-for="table"]')).toHaveAttribute('aria-pressed', 'true');
     await win.locator('[data-st-go]').tap();
     await answerEach(page, 'SEAT ASSIGNED', PREGENS.length);

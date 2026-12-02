@@ -26,7 +26,7 @@ import { CATALOG_MAX, DOC_MAX, catalogDoc } from '../core/protocol.ts';
 import { CATALOG_CONFLICT_WORDS } from '../core/sync/catalog-publish.ts';
 import { duplicateFeat, featOff, featOn, removeFeat } from '../core/library.ts';
 import { storyMaker } from './story-maker.js';
-import { EXAMPLE_STORIES } from '../core/registry/stories.ts';
+import { exampleStories } from '../core/empty-seat.ts';
 import { storyMeta } from '../core/story/story.ts';
 import { STORY_WORDS, isRunning } from '../core/story/run.ts';
 
@@ -137,7 +137,7 @@ export function register(app) {
     if (kind === 'skill') return exampleSkills(R).map((k, i) => [String(i), k.name, k.type, k.desc]);
     // the GM's awards for roleplay (registry/bundles.ts): given from a hunter's card as they are, copied here to change one
     if (kind === 'bundle') return BUILT_IN_BUNDLES.map(b => [b.key, b.name, MOMENT_WORDS[b.moment], [b.window.title, ...rewardLines(R, b.rewards)].join(' · ')]);
-    if (kind === 'story') return EXAMPLE_STORIES.map(e => [e.key, e.story.name, '', `${storyMeta(e.story)} · ${e.story.when}`]);
+    if (kind === 'story') return exampleStories(R).map(e => [e.key, e.story.name, '', `${storyMeta(e.story)} · ${e.story.when}`]);
     return [];
   }
   function examplesHtml(kind) {
@@ -165,7 +165,7 @@ export function register(app) {
       return;
     }
     if (kind === 'story') {
-      const e = EXAMPLE_STORIES.find(x => x.key === id); if (!e) return;
+      const e = exampleStories(R).find(x => x.key === id); if (!e) return;
       const name = namedLike(L.stories, e.story.name, null) ? copyName(e.story.name, L.stories.map(x => x.name), 60) : e.story.name;
       const done = store.apply('library-example-story', atLibrary(l => saveEntry(l, 'stories', { ...e.story, name, id: store.id('st') })));
       if (ui.wrote('Workshop', done, { full: `You already have ${LIMITS.libraryStories} stories, which is the maximum.` })) ui.toast('Workshop', `${name} is in your stories.`);

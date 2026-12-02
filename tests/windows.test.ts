@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NO_WINDOWS, WINDOW_EVENTS, WINDOW_SHEETS, keyWindow, openSheet, openSystem, windowAt, windowId, windowStep } from '../src/core/windows.ts';
+import { NO_WINDOWS, WINDOW_EVENTS, WINDOW_SHEETS, anyModalOpen, keyWindow, openSheet, openSystem, windowAt, windowId, windowStep } from '../src/core/windows.ts';
 import type { WindowEvent, Windows } from '../src/core/windows.ts';
 import { bfs } from '../scripts/statecharts.ts';
 import { FIRST_RUN, SYSTEM_WINDOWS, WINDOW_WALK } from './models/window-events.ts';
@@ -177,6 +177,33 @@ describe('the windows', () => {
     const afterOnboard = run(closed.windows, { kind: 'close', id: FIRST_RUN }, { kind: 'next' });
     expect(afterOnboard.fx).toEqual([`dismiss ${FIRST_RUN}`, 'next', `draw ${A}`]);
     expect(keyWindow(afterOnboard.windows)).toBe(A);
+  });
+
+  test('anyModalOpen reports true for open or queued modals and false for non-modal sheets and leaving windows', () => {
+    expect(anyModalOpen(NO_WINDOWS)).toBe(false);
+    const sheetOnly = run(NO_WINDOWS, { kind: 'open', id: SHEET, of: 'sheet', sheet: 'fightTools' }).windows;
+    expect(anyModalOpen(sheetOnly)).toBe(false);
+    const cardOnly = run(sheetOnly, { kind: 'open', id: windowId(9), of: 'sheet', sheet: 'rowCard' }).windows;
+    expect(anyModalOpen(cardOnly)).toBe(false);
+
+    const queued = run(NO_WINDOWS, { kind: 'ask', id: A }).windows;
+    expect(anyModalOpen(queued)).toBe(true);
+    const sysOpen = run(queued, { kind: 'next' }).windows;
+    expect(anyModalOpen(sysOpen)).toBe(true);
+    const sysLeaving = run(sysOpen, { kind: 'close', id: A }).windows;
+    expect(anyModalOpen(sysLeaving)).toBe(false);
+
+    // Closing one System window while another is queued keeps anyModalOpen true until the queue clears.
+    const two = run(NO_WINDOWS, ...asked(A), ...asked(B)).windows;
+    const firstClosed = run(two, { kind: 'close', id: A }).windows;
+    expect(anyModalOpen(firstClosed)).toBe(true);
+    const secondOpen = run(firstClosed, { kind: 'next' }).windows;
+    expect(anyModalOpen(secondOpen)).toBe(true);
+    expect(anyModalOpen(run(secondOpen, { kind: 'close', id: B }).windows)).toBe(false);
+
+    const makerOpen = run(NO_WINDOWS, { kind: 'open', id: MAKER, of: 'maker' }).windows;
+    expect(anyModalOpen(makerOpen)).toBe(true);
+    expect(anyModalOpen(run(makerOpen, { kind: 'close', id: MAKER }).windows)).toBe(false);
   });
 
   test('in every state the walk reaches: one place per window, at most one System window open, none over the first-run window, one sheet of a name, and the keys with the top open one', () => {

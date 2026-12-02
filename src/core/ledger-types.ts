@@ -3,7 +3,7 @@
 // creates a cycle with the Ledger writer (`src/core/ledger.ts`). Pure.
 import { timeOf } from './day.ts';
 import { parseRoomCode, parseSaveId, parseSheetKey } from './ids.ts';
-import type { ItemId, RoomCode, SheetKey } from './ids.ts';
+import type { RoomCode, SheetKey } from './ids.ts';
 import { oneOf } from './one-of.ts';
 import { isObj } from './repair.ts';
 import { isUniqueClass } from './registry/jobs.ts';
@@ -69,7 +69,7 @@ export const LEDGER_HUNTERS_MAX = 6;
 export const LEDGER_FORM_MAX = 140;
 /** Maximum length of a displayed line in `DOCS.ledger`. */
 export const LEDGER_TEXT_MAX = 320;
-/** Maximum struck-lien / speech lines in a private verdict. */
+/** Maximum admission or speech lines in a private verdict. */
 export const LEDGER_LINES_MAX = 16;
 
 /** Reversible cannery judgment flags on the owner's panel until the hall seals. */
@@ -94,7 +94,6 @@ export type LedgerForm14B = {
   readonly promise: string;
   readonly beneficiary: string;
   readonly keepsake: string;
-  readonly keepsakeItemId: ItemId | null;
 };
 
 /** One hunter seated in the Ledger mission (local hunter id or remote sheet key). */
@@ -118,20 +117,6 @@ export type LedgerStanceEntry = {
   readonly at: string;
 };
 
-/** Derived session-only lien displayed on a signer's own phone while in the hall. Never stored or written to Hunter. */
-export type LedgerLien = {
-  readonly hunterKey: string;
-  readonly page: LedgerPageId;
-  readonly personName: string;
-  readonly bluffText: string;
-};
-
-/** Small real Save price recorded per signer on a resolved veteran page. */
-export type LedgerPaid =
-  | { readonly page: 'greer'; readonly keepsakeName: string | null }
-  | { readonly page: 'park'; readonly gatePayVoid: true; readonly reviveFrom: 'free' | 'debt' | 'none'; readonly debtAdded: number }
-  | { readonly page: 'mara'; readonly questTitle: string; readonly burdenApplied: boolean };
-
 /** Full state of one page inside the GM's `Save.ledger`. */
 export type LedgerPage = {
   readonly id: LedgerPageId;
@@ -145,7 +130,6 @@ export type LedgerPage = {
   readonly coldLine: string | null;
   readonly stances: Readonly<Record<string, LedgerStanceEntry>>;
   readonly stoneMarks: Readonly<Record<string, LedgerStoneMark>>;
-  readonly paid: Readonly<Record<string, LedgerPaid>>;
   readonly sealedAt: string | null;
 };
 
@@ -156,7 +140,6 @@ export type LedgerPrivateVerdict = {
   readonly path: LedgerPath;
   readonly title: LedgerTitleName | null;
   readonly wrongStamp: string | null;
-  readonly struckLines: readonly string[];
   readonly speechVoice: LedgerSpeechVoice;
   readonly bookAdmission: readonly string[];
   readonly speechLines: readonly string[];
@@ -200,19 +183,9 @@ export type LedgerDocVerdict = {
   readonly hunterKey: SheetKey;
   readonly wrongStamp: string | null;
   readonly title: LedgerTitleName | null;
-  readonly struckLines: readonly string[];
   readonly speechVoice: LedgerSpeechVoice;
   readonly bookAdmission: readonly string[];
   readonly speechLines: readonly string[];
-};
-
-/** Player-safe projection of one derived session-only lien (own phone only while in the hall; never written to Hunter). */
-export type LedgerDocLien = {
-  readonly hunterKey: SheetKey;
-  readonly page: LedgerPageId;
-  readonly personName: string;
-  readonly bluffText: string;
-  readonly dueText: string;
 };
 
 /** Player-safe projection of one remote hunter's seat (slot + shard split + whether Form 14-B is filed + own stance lock). */
@@ -255,7 +228,7 @@ export type LedgerPierLine = {
 /**
  * The room's `DOCS.ledger` document (`PUT /sheets/_ledger`), built from an allow-list by `ledgerDocOf`
  * and filtered per viewer by `ledgerFor` in `src/core/protocol.ts`. Never carries path names, refusal counts,
- * partner stances, partner liens, partner verdicts, or GM-only lore.
+ * partner stances, partner verdicts, or GM-only lore.
  */
 export type LedgerDoc =
   | { readonly active: false; readonly at: string }
@@ -276,7 +249,6 @@ export type LedgerDoc =
       readonly stalled: boolean;
       readonly coldLine: string | null;
       readonly stoneRows: readonly LedgerStoneRow[];
-      readonly liens: readonly LedgerDocLien[];
       readonly verdicts: readonly LedgerDocVerdict[];
       readonly pierLines: readonly LedgerPierLine[];
       readonly sevenNamesShown: boolean;
@@ -337,18 +309,16 @@ export function newLedgerPage(id: LedgerPageId): LedgerPage {
     coldLine: null,
     stances: {},
     stoneMarks: {},
-    paid: {},
     sealedAt: null,
   };
 }
 
 function parseForm14B(v: unknown): LedgerForm14B {
-  if (!isObj(v)) return { promise: '', beneficiary: '', keepsake: '', keepsakeItemId: null };
+  if (!isObj(v)) return { promise: '', beneficiary: '', keepsake: '' };
   return {
     promise: cleanText(v.promise, LEDGER_FORM_MAX),
     beneficiary: cleanText(v.beneficiary, LEDGER_FORM_MAX),
     keepsake: cleanText(v.keepsake, LEDGER_FORM_MAX),
-    keepsakeItemId: parseSaveId<'i'>(v.keepsakeItemId),
   };
 }
 
@@ -372,31 +342,6 @@ function parseSeat(v: unknown, idx: number): LedgerSeat | null {
   return { key, name, slot, form: parseForm14B(v.form) };
 }
 
-function parsePaid(v: unknown, expectedId: LedgerPageId): LedgerPaid | null {
-  if (!isObj(v) || v.page !== expectedId) return null;
-  if (v.page === 'greer') {
-    const rawName = v.keepsakeName;
-    const keepsakeName = typeof rawName === 'string' && rawName.trim() ? rawName.trim().slice(0, LEDGER_FORM_MAX) : null;
-    return { page: 'greer', keepsakeName };
-  }
-  if (v.page === 'park') {
-    return {
-      page: 'park',
-      gatePayVoid: true,
-      reviveFrom: oneOf(v.reviveFrom, ['free', 'debt', 'none'] as const, 'free'),
-      debtAdded: clampInt(v.debtAdded, 0, 1e9, 0),
-    };
-  }
-  if (v.page === 'mara') {
-    return {
-      page: 'mara',
-      questTitle: cleanText(v.questTitle, 120) || 'Binding Promise',
-      burdenApplied: v.burdenApplied === true,
-    };
-  }
-  return null;
-}
-
 function parsePage(v: unknown, expectedId: LedgerPageId, fallbackAt: string): LedgerPage {
   if (!isObj(v)) return newLedgerPage(expectedId);
   const stances: Record<string, LedgerStanceEntry> = {};
@@ -418,14 +363,6 @@ function parsePage(v: unknown, expectedId: LedgerPageId, fallbackAt: string): Le
       if (key && mark) stoneMarks[key] = mark;
     }
   }
-  const paid: Record<string, LedgerPaid> = {};
-  if (isObj(v.paid)) {
-    for (const [k, raw] of Object.entries(v.paid)) {
-      const key = parseSaveId<'h'>(k) ?? parseSheetKey(k);
-      const entry = parsePaid(raw, expectedId);
-      if (key && entry) paid[key] = entry;
-    }
-  }
   const state = oneOf(v.state, LEDGER_PAGE_STATES, 'pending');
   const rm = oneOf(v.readMethod, LEDGER_READ_METHODS, null);
   const cold = typeof v.coldLine === 'string' && v.coldLine.trim() ? v.coldLine.slice(0, LEDGER_TEXT_MAX) : null;
@@ -442,7 +379,6 @@ function parsePage(v: unknown, expectedId: LedgerPageId, fallbackAt: string): Le
     coldLine: cold,
     stances,
     stoneMarks,
-    paid,
     sealedAt: timeOf(v.sealedAt),
   };
 }
@@ -463,7 +399,6 @@ function parseVerdict(v: unknown): LedgerPrivateVerdict | null {
     path: oneOf(v.path, LEDGER_PATHS, 'none'),
     title: oneOf(v.title, LEDGER_TITLE_NAMES, null),
     wrongStamp: typeof v.wrongStamp === 'string' && v.wrongStamp.trim() ? v.wrongStamp.slice(0, 60) : null,
-    struckLines: lines(v.struckLines),
     speechVoice: oneOf(v.speechVoice, LEDGER_SPEECH_VOICES, 'book'),
     bookAdmission: lines(v.bookAdmission),
     speechLines: lines(v.speechLines),

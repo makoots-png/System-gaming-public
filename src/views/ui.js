@@ -20,7 +20,7 @@ import { reported } from '../edge/report.ts';
 import { NOT_SAVED, READ_ONLY } from '../core/store-life.ts';
 export { NOT_SAVED };
 import { TOLD } from '../core/save-step.ts';
-import { NO_WINDOWS, anyOpen, keyWindow, openSheet, openSystem, windowId, windowStep } from '../core/windows.ts';
+import { NO_WINDOWS, anyModalOpen, anyOpen, keyWindow, openSheet, openSystem, windowId, windowStep } from '../core/windows.ts';
 import { NOT_HELD, heldKey, heldStep } from '../core/held.ts';
 import { matchTyped, pickEnterAction, pickInitialFocus, warningFaults, warningWindow } from '../core/warning.ts';
 export { reduced } from './motion.ts';
@@ -239,6 +239,7 @@ const isSystemWin = w => !!w && w.kind === 'system' && 'o' in w;
 
 /** Moves the windows by `e` and carries out what the machine says: the one place they move. @param {import('../core/windows.ts').WindowEvent} e */
 function move(e) {
+  const wasModal = anyModalOpen(windows);
   const r = windowStep(windows, e);
   windows = r.windows;
   for (const fx of r.fx) {
@@ -253,6 +254,8 @@ function move(e) {
     else parts.delete(fx.id);
   }
   draw();
+  const isModal = anyModalOpen(windows);
+  if (wasModal !== isModal) document.dispatchEvent(new Event(isModal ? 'ui:modal-open' : 'ui:modal-close'));
 }
 /** Draws what the windows say beyond each one's own moves: the open System window's Confirm all, shown when two or more waiting windows take its one answer too. */
 function draw() {
@@ -264,6 +267,8 @@ function draw() {
 
 /** Is a window or a sheet over the page: the one answer for the app's keys, the fight's news and anything else that asks. */
 export const windowOpen = () => anyOpen(windows);
+/** Whether a modal window (anything other than a non-modal sheet) is open or queued over the page. */
+export const modalOpen = () => anyModalOpen(windows);
 document.addEventListener('keydown', e => {
   const id = keyWindow(windows), w = id === null ? null : parts.get(id);
   if (w && w.key) w.key(e);

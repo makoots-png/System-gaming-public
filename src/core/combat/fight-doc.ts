@@ -36,7 +36,7 @@ import { counting } from './standing.ts';
 import { perceivedBy } from './sight.ts';
 import { cardOf, channelView, intentOf, tauntOf, usesLeft } from './fight-view.ts';
 import { NAME_MAX } from './fight-types.ts';
-import type { Fight, Refusal, Running } from './fight-types.ts';
+import type { Fight, LogLine, Refusal, Running } from './fight-types.ts';
 import { dodgeAsk } from './fight.ts';
 import type { DodgeAsked } from './resolve.ts';
 import { MYTHIC_STATES } from './mythic.ts';
@@ -275,6 +275,8 @@ export type FightDoc =
      * no move reach and a second step would be refused `alreadyMoved`. Absent at 0 and for a turn that has not walked.
      */
     readonly turnMoved?: number;
+    /** The lines of `log` that tell a use, by their place in it (newest first): the battle map says them as they come. Absent when none. */
+    readonly uses?: readonly number[];
   };
 /** The thresholds that went off in one command: its count on the GM's phone, and their bearers. */
 export type DocBurst = { readonly n: number; readonly ids: readonly CombatantId[] };
@@ -334,7 +336,7 @@ export function fightDoc(f: Fight | null, R: Rules, o: DocContext): FightDoc | n
     ended: false, active: f.phase === 'running', by: o.by, id: f.id, at: o.at, now, currentId,
     ahead: f.phase === 'running' ? ahead(f.rows.filter(isUp), DOC_AHEAD + hiddenRows.size, R.fight).map(r => r.id).filter(id => ids.has(id)).slice(0, DOC_AHEAD) : [],
     grid, zones, rows,
-    log: f.log.filter(l => !l.rows.some(x => hiddenRows.has(x)) && !l.zones.some(x => hiddenZones.has(x))).map(l => l.table ?? l.text).slice(0, DOC_LOG),
+    ...logOf(f.log.filter(l => !l.rows.some(x => hiddenRows.has(x)) && !l.zones.some(x => hiddenZones.has(x))).slice(0, DOC_LOG)),
     refused: f.phase === 'running' && o.refused && o.refused.at === now ? o.refused : null,
     ready: readyOf(f.rows.find(b => b.id === currentId), now), ...leftOf(f.rows.find(b => b.id === currentId)), ...armedOf(seen, R),
     ...(o.burst ? { burst: { n: o.burst.n, ids: o.burst.ids.filter(id => ids.has(id)).slice(0, R.fight.kit.doArmed) } } : {}),
@@ -610,6 +612,7 @@ export function fightWire(d: FightDoc): Record<string, unknown> {
     ...(d.left ? { left: d.left } : {}), ...(d.armed ? { armed: d.armed } : {}), ...(d.spent ? { spent: d.spent } : {}), ...(d.reacts ? { reacts: d.reacts } : {}), ...(d.burst ? { burst: d.burst } : {}),
     ...(d.dodge ? { dodge: dodgeWire(d.dodge) } : {}),
     ...(d.turnMoved ? { turnMoved: d.turnMoved } : {}),
+    ...(d.uses ? { uses: d.uses } : {}),
     ...(Object.keys(defs).length ? { defs } : {}),
   };
 }
@@ -620,6 +623,11 @@ const dodgeWire = (d: DocDodge): Record<string, unknown> => ({
   v: DODGE_MODES.indexOf(d.mode), k: d.reach, l: d.left, p: [d.auto.x, d.auto.y],
   ...(d.hit ? { h: d.hit } : {}), ...(d.ring ? { r: d.ring } : {}),
 });
+/** The doc's log from the lines the party may read, newest first: each line's player-safe words, and which tell a use. */
+function logOf(lines: readonly LogLine[]): { log: string[]; uses?: number[] } {
+  const uses = lines.flatMap((l, i) => (l.use ? [i] : []));
+  return { log: lines.map(l => l.table ?? l.text), ...(uses.length ? { uses } : {}) };
+}
 /** Each non-shipped status's def once by key, the current row's first, at most `DOC_DEFS_MAX` characters of JSON. */
 function defsOf(d: FightDoc & { ended: false }): Record<string, StatusDef> {
   const out: Record<string, StatusDef> = {}, tried = new Set<string>();

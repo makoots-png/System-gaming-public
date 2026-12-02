@@ -10,15 +10,20 @@ import { RULES } from '../src/core/rules.ts';
 import { createHunter, exportedSave, newSave, parseSave } from '../src/core/save.ts';
 import { isRefused } from '../src/core/save-step.ts';
 import {
+  DOC_MAX,
   DOCS,
   classOfferFor,
   isSealed,
   ledgerFor,
   newEvent,
+  parseEvent,
   servedTo,
 } from '../src/core/protocol.ts';
+import { parseOutbox } from '../src/core/sync/outbox.ts';
+import { ledgerHooksOf } from '../src/core/ledger-hooks.ts';
 import {
   LEDGER_CLASS_POOLS,
+  LEDGER_LIED_LINE,
   LEDGER_TITLES,
   LEDGER_WORDS,
   choiceTimeReadout,
@@ -32,12 +37,10 @@ import {
   holdCueLine,
   invoiceLines,
   outcomeSummaryLine,
-  parkGatePayVoidLine,
   pendingResultsLine,
   pierVeteranLine,
   refusalPayoutLine,
   sevenGlyphsSvg,
-  struckLienLine,
   timeoutReceiptLine,
   wipeOutcomeLine,
 } from '../src/core/ledger-copy.ts';
@@ -53,9 +56,6 @@ import {
   ledgerChoiceStage,
 } from '../src/core/ledger-types.ts';
 import {
-  LEDGER_BURDEN_DIS,
-  LEDGER_BURDEN_KEY,
-  LEDGER_BURDEN_STATUS,
   ledgerDefiance,
   ledgerDocOf,
   ledgerEnd,
@@ -71,10 +71,8 @@ import {
   ledgerUndo,
   ledgerWalkaway,
   ledgerWipe,
-  liensOf,
   partyEndingOf,
   pathOf,
-  payLedgerToll,
   recordForm14B,
   sealHall,
   setCanneryFlag,
@@ -83,7 +81,7 @@ import {
 } from '../src/core/ledger.ts';
 import type { HunterId, ItemId } from '../src/core/ids.ts';
 import type { Seat } from '../src/core/role.ts';
-import type { Hunter, Save } from '../src/core/save.ts';
+import type { Save } from '../src/core/save.ts';
 import type { LedgerStance } from '../src/core/ledger-types.ts';
 import type { App } from '../src/views/app.ts';
 import { register as registerLedgerView } from '../src/views/ledger.js';
@@ -140,9 +138,6 @@ function runFourPages(
   plan: readonly [PagePlan, PagePlan, PagePlan, { readonly p1: LedgerStance; readonly p2: LedgerStance }],
   opts: {
     readonly room?: typeof ROOM | null;
-    readonly k1?: string;
-    readonly k2?: string;
-    readonly remoteHunters?: Readonly<Record<string, Hunter>>;
   } = {},
 ): Save {
   const room = opts.room ?? null;
@@ -161,7 +156,6 @@ function runFourPages(
     promise: 'Bring back the harbor lantern',
     beneficiary: 'Hana',
     keepsake: 'Silver Locket',
-    keepsakeItemId: opts.k1 ? (opts.k1 as ReturnType<typeof saveId<'i'>>) : null,
   });
   expect(isRefused(f1)).toBe(false);
   s = f1 as Save;
@@ -171,7 +165,6 @@ function runFourPages(
     promise: 'Pay the boatyard balance',
     beneficiary: 'Tomas',
     keepsake: 'Brass Compass',
-    keepsakeItemId: opts.k2 ? (opts.k2 as ReturnType<typeof saveId<'i'>>) : null,
   });
   expect(isRefused(f2)).toBe(false);
   s = f2 as Save;
@@ -186,7 +179,6 @@ function runFourPages(
     R: RULES,
     room,
     stamp: room ? { ...STAMP, now: STAMP.now + stepIdx * 100, seq: stepIdx } : null,
-    remoteHunters: opts.remoteHunters,
   });
 
   for (let i = 0; i < 3; i++) {
@@ -238,7 +230,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { p1: 'sign', p2: 'sign' },
-    ], { k1: g1.k1, k2: g1.k2 });
+    ]);
     expect(sAllSave.ledger?.phase).toBe('dark');
     expect(pathOf(sAllSave.ledger!, g1.h1)).toMatchObject({ path: 'good-mythic', title: 'Zero Loss', wrongStamp: null, read: 3, blunders: 0 });
     expect(pathOf(sAllSave.ledger!, g1.h2)).toMatchObject({ path: 'good-mythic', title: 'Zero Loss', wrongStamp: null, read: 3, blunders: 0 });
@@ -250,7 +242,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { p1: 'sign', p2: 'sign' },
-    ], { k1: g2.k1, k2: g2.k2 });
+    ]);
     expect(pathOf(sBlunderGood.ledger!, g2.h1)).toMatchObject({ path: 'good-mythic', title: null, wrongStamp: 'YOU GOT 1 WRONG', read: 2, blunders: 1 });
     expect(sBlunderGood.ledger!.verdicts[g2.h1]!.speechLines[0]).toContain('Tomas Greer still died');
 
@@ -261,7 +253,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { p1: 'sign', p2: 'sign' },
-    ], { k1: g3.k1, k2: g3.k2 });
+    ]);
     expect(pathOf(sSplit.ledger!, g3.h1)).toMatchObject({ path: 'good-mythic', title: 'Zero Loss', wrongStamp: null });
     expect(pathOf(sSplit.ledger!, g3.h2)).toMatchObject({ path: 'bad-mythic', title: null, wrongStamp: null, ownRefusedDead: 0 });
     // Refuser beside saver got ZERO blood gold on Greer
@@ -310,15 +302,16 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(pathOf(sAbsentVet.ledger!, g6.h1)).toMatchObject({ path: 'bad-mythic', title: null, read: 3, ownVetSigns: 0, ownVetRefusals: 2 });
     expect(pathOf(sAbsentVet.ledger!, g6.h2)).toMatchObject({ path: 'bad-mythic', title: 'Full Yield', read: 3, ownVetSigns: 0, ownVetRefusals: 3 });
 
-    // 7. Absent stance on Sera -> Epic path with NO speech
+    // 7. Absent stance on Sera -> Epic path with bookAdmission when veteran pages were signed, and NO speech
     const g7 = gmSaveWithTwoLocalHunters();
     const sAbsentSera = runFourPages(g7.save, g7.h1, g7.h2, [
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { p1: 'absent', p2: 'sign' },
-    ], { k1: g7.k1, k2: g7.k2 });
+    ]);
     expect(pathOf(sAbsentSera.ledger!, g7.h1)).toMatchObject({ path: 'epic', title: null, seraStance: 'absent' });
+    expect(sAbsentSera.ledger!.verdicts[g7.h1]!.bookAdmission).toEqual([LEDGER_LIED_LINE]);
     expect(sAbsentSera.ledger!.verdicts[g7.h1]!.speechLines).toEqual([]);
 
     // 8. Blunder on Greer + refuse Park/Mara/Sera -> Epic (no clean reading)
@@ -331,62 +324,26 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     ]);
     expect(pathOf(sBlunderRefuse.ledger!, g8.h1)).toMatchObject({ path: 'epic', title: null, read: 2, blunders: 1 });
     expect(sBlunderRefuse.hunters.find(h => h.id === g8.h1)!.gold).toBe(475);
-    expect(sBlunderRefuse.ledger!.verdicts[g8.h1]!.struckLines.some(l => l.includes('Tomas Greer'))).toBe(false);
   });
 
-  test('double-Sign uses payLedgerToll locally, records LedgerPage.paid, and emits exactly one ledgerToll event per signer per veteran page in a room', () => {
+  test('signing costs nothing: local hunters are untouched across all four pages and room outbox stays empty through the pier', () => {
     const g = gmSaveWithTwoLocalHunters();
+    const beforeHunters = structuredClone(g.save.hunters);
     const s = runFourPages(g.save, g.h1, g.h2, [
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { p1: 'sign', p2: 'sign' },
-    ], { k1: g.k1, k2: g.k2 });
+    ]);
 
-    const a = s.hunters.find(h => h.id === g.h1)!;
-    const b = s.hunters.find(h => h.id === g.h2)!;
+    // Keepsake, gold, debt, reviveLeft, capDisplay, quests, and conditions are all unchanged
+    expect(s.hunters).toEqual(beforeHunters);
 
-    // Greer real price: BOTH lost their own keepsake; bluff (1,000,000 gold debt) NEVER hit sheet
-    expect(a.items.some(i => i.id === g.k1)).toBe(false);
-    expect(b.items.some(i => i.id === g.k2)).toBe(false);
-    expect(a.debt).toBe(0);
-    expect(b.debt).toBe(0);
-    expect(s.ledger!.pages[0].paid[g.h1]).toEqual({ page: 'greer', keepsakeName: 'Silver Locket' });
-    expect(s.ledger!.pages[0].paid[g.h2]).toEqual({ page: 'greer', keepsakeName: 'Brass Compass' });
-
-    // Park real price: BOTH spent their free System revive and recorded gatePayVoid
-    expect(a.reviveLeft).toBe('debt');
-    expect(b.reviveLeft).toBe('debt');
-    expect(a.capDisplay).toBe('E');
-    expect(b.capDisplay).toBe('E');
-    expect(s.ledger!.pages[1].paid[g.h1]).toEqual({ page: 'park', gatePayVoid: true, reviveFrom: 'free', debtAdded: 0 });
-    expect(s.ledger!.pages[1].paid[g.h2]).toEqual({ page: 'park', gatePayVoid: true, reviveFrom: 'free', debtAdded: 0 });
-
-    // Mara real price: BOTH received Binding Promise quest + Ledger Burden status
-    expect(a.quests.some(q => q.title === 'Binding Promise')).toBe(true);
-    expect(b.quests.some(q => q.title === 'Binding Promise')).toBe(true);
-    expect(a.conditions.some(c => c.key === LEDGER_BURDEN_KEY)).toBe(true);
-    expect(b.conditions.some(c => c.key === LEDGER_BURDEN_KEY)).toBe(true);
-    expect(s.ledger!.pages[2].paid[g.h1]).toEqual({ page: 'mara', questTitle: 'Binding Promise', burdenApplied: true });
-
-    // Derived liens clear once in `dark`; struck lines built from `paid`
-    expect(liensOf(s.ledger!)).toEqual([]);
-    const aStruck = s.ledger!.verdicts[g.h1]!.struckLines;
-    expect(aStruck.some(l => l.includes('Only Silver Locket was taken.'))).toBe(true);
-    expect(aStruck.some(l => l.includes('free System revive'))).toBe(true);
-    expect(aStruck.some(l => l.includes('You now carry a binding promise quest and Ledger Burden.'))).toBe(true);
-    expect(aStruck.some(l => l.includes('There was never a debt of your class for Sera. Nothing was taken. Sera is alive again.'))).toBe(true);
-    expect(aStruck.some(l => l.includes('Two signatures were on Tomas Greer'))).toBe(true);
-
-    // Stepping to pier clears Ledger Burden
+    // Stepping to pier leaves hunters unchanged as well
     const pier = ledgerLeaveDark(s, { at: AT, R: RULES }) as Save;
-    expect(pier.hunters.find(h => h.id === g.h1)!.conditions.some(c => c.key === LEDGER_BURDEN_KEY)).toBe(false);
-    expect(pier.hunters.find(h => h.id === g.h2)!.conditions.some(c => c.key === LEDGER_BURDEN_KEY)).toBe(false);
+    expect(pier.hunters).toEqual(beforeHunters);
 
-    // Room double-Sign: EXACTLY one `ledgerToll` event per signer on each veteran page (and zero separate quest/status events)
-    const remoteBase = gmSaveWithTwoLocalHunters();
-    const rh1 = { ...remoteBase.save.hunters.find(h => h.id === remoteBase.h1)!, reviveLeft: 'debt' as const };
-    const rh2 = remoteBase.save.hunters.find(h => h.id === remoteBase.h2)!;
+    // Room run, all four signed: zero outbox events through the move to the pier
     const roomDone = runFourPages(
       gmRoomSave(),
       P1_KEY,
@@ -397,26 +354,13 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
         { read: 'holds', p1: 'sign', p2: 'sign' },
         { p1: 'sign', p2: 'sign' },
       ],
-      { room: ROOM, k1: remoteBase.k1, k2: remoteBase.k2, remoteHunters: { [P1_KEY]: rh1, [P2_KEY]: rh2 } },
+      { room: ROOM },
     );
-    const outboxEvents = (roomDone.settings.sync.outbox ?? []).flatMap(e => (e.letter.kind === 'event' ? [e.letter.event] : []));
-    const tolls = outboxEvents.filter(e => e.type === 'ledgerToll');
-    expect(tolls.filter(e => e.payload.page === 'greer').length).toBe(2);
-    expect(tolls.filter(e => e.payload.page === 'park').length).toBe(2);
-    expect(tolls.filter(e => e.payload.page === 'mara').length).toBe(2);
-    expect(outboxEvents.filter(e => e.type === 'quest' || e.type === 'status').length).toBe(0);
-    // Remote paid recorded from GM's copy of the sheet (`rh1` started on 'debt' -> incurred E-rank debt!)
-    const p1ParkPaid = roomDone.ledger!.pages[1].paid[P1_KEY];
-    expect(p1ParkPaid?.page === 'park' && p1ParkPaid.debtAdded > 0 && p1ParkPaid.gatePayVoid).toBe(true);
-    expect(roomDone.ledger!.verdicts[P1_KEY]!.struckLines.some(l => l.includes('System debt'))).toBe(true);
-
-    // Direct `payLedgerToll` without keepsake item in bag records `keepsakeName: null`
-    const noKeep = payLedgerToll(g.save, g.h1, { page: 'greer', keepsakeItemId: saveId('i', 777) }, { at: AT, R: RULES });
-    expect(isRefused(noKeep)).toBe(false);
-    if (!isRefused(noKeep)) expect(noKeep.paid).toEqual({ page: 'greer', keepsakeName: null });
+    const roomPier = ledgerLeaveDark(roomDone, { at: AT, R: RULES }) as Save;
+    expect(roomPier.settings.sync.outbox ?? []).toEqual([]);
   });
 
-  test('threat test: Sera page never emits classRevoke/classSwap/capSet/ledgerToll and Sera-save leaves Hunter snapshot identical', () => {
+  test('threat test: Sera page never emits classRevoke/classSwap/capSet and Sera-save leaves Hunter snapshot identical', () => {
     const pairs: readonly [LedgerStance, LedgerStance][] = [
       ['sign', 'sign'],
       ['sign', 'refuse'],
@@ -461,29 +405,25 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
         { p1, p2 },
       ], { room: ROOM });
       const outboxEvents = (rs.settings.sync.outbox ?? []).flatMap(e => (e.letter.kind === 'event' ? [e.letter.event] : []));
-      expect(outboxEvents.some(e => e.type === 'classRevoke' || e.type === 'classSwap' || e.type === 'capSet' || e.type === 'ledgerToll')).toBe(false);
+      expect(outboxEvents.some(e => e.type === 'classRevoke' || e.type === 'classSwap' || e.type === 'capSet')).toBe(false);
     }
   });
 
-  test('derived liens vanish on dark, wipe (keeps Cap 9), early end, and exportedSave', () => {
+  test('wipe (keeps Cap 9), early end, and exportedSave leave no Ledger state behind', () => {
     const g = gmSaveWithTwoLocalHunters();
     let s = startLedger(g.save, { at: AT, room: null, R: RULES, seats: [{ key: g.h1, name: 'Aria' }, { key: g.h2, name: 'Bram' }] }).save;
-    expect(liensOf(s.ledger!)).toEqual([]);
     s = sealHall(s, { at: AT, R: RULES }) as Save;
     s = ledgerRuleReading(s, { ruling: 'holds', at: AT, R: RULES }) as Save;
     s = ledgerRecordStance(s, { at: AT, today: TODAY, R: RULES, hunterKey: g.h1, stance: 'sign' }) as Save;
     s = ledgerRecordStance(s, { at: AT, today: TODAY, R: RULES, hunterKey: g.h2, stance: 'sign' }) as Save;
-    expect(liensOf(s.ledger!).length).toBe(2);
-    expect('liens' in s.ledger!).toBe(false);
 
     // Export strips ledger
     const exp = exportedSave(s, false) as { ledger: unknown };
     expect(exp.ledger).toBeNull();
 
-    // Party wipe sets phase wipe, derived liens empty, Cap stays E (Cap: 9)
+    // Party wipe sets phase wipe and Cap stays E (Cap: 9)
     const wiped = ledgerWipe(s, { at: AT, R: RULES }) as Save;
     expect(wiped.ledger!.phase).toBe('wipe');
-    expect(liensOf(wiped.ledger!)).toEqual([]);
     expect(pathOf(wiped.ledger!, g.h1).path).toBe('none');
     expect(wiped.hunters.find(h => h.id === g.h1)!.capDisplay).toBe('E');
 
@@ -552,7 +492,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { p1: 'sign', p2: 'sign' },
-    ], { k1: g.k1, k2: g.k2 });
+    ]);
     s = ledgerLeaveDark(s, { at: AT, R: RULES }) as Save;
 
     const off1 = ledgerOpenOfferFor(s, g.h1, { at: AT, room: null, R: RULES });
@@ -605,8 +545,8 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
         { key: P2_KEY, name: 'Bram' },
       ],
     }).save;
-    s = recordForm14B(s, { key: P1_KEY, name: 'Aria', promise: 'Aria promise', beneficiary: 'Hana', keepsake: 'Locket', keepsakeItemId: saveId('i', 1) }) as Save;
-    s = recordForm14B(s, { key: P2_KEY, name: 'Bram', promise: 'Bram promise', beneficiary: 'Tomas', keepsake: 'Compass', keepsakeItemId: saveId('i', 2) }) as Save;
+    s = recordForm14B(s, { key: P1_KEY, name: 'Aria', promise: 'Aria promise', beneficiary: 'Hana', keepsake: 'Locket' }) as Save;
+    s = recordForm14B(s, { key: P2_KEY, name: 'Bram', promise: 'Bram promise', beneficiary: 'Tomas', keepsake: 'Compass' }) as Save;
     s = sealHall(s, { at: AT, R: RULES }) as Save;
     s = ledgerRuleReading(s, { ruling: 'holds', at: AT, R: RULES }) as Save;
 
@@ -629,14 +569,14 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       expect(JSON.stringify(p2Iso)).not.toContain('Aria promise');
     }
 
-    // P2 refuses Greer (split page): P2's doc must have ZERO liens, P1's doc has Greer's lien
+    // P2 refuses Greer (split page): neither phone's doc has a `liens` key
     s = ledgerRecordStance(s, { at: AT, today: TODAY, R: RULES, room: ROOM, stamp: STAMP, hunterKey: P2_KEY, stance: 'refuse' }) as Save;
     const splitDoc = DOCS.ledger(ledgerDocOf(s, AT))!;
     const p1Split = ledgerFor(splitDoc, { kind: 'phone', device: P1_DEV })!;
     const p2Split = ledgerFor(splitDoc, { kind: 'phone', device: P2_DEV })!;
     if (p1Split.active && p2Split.active) {
-      expect(p1Split.liens.length).toBe(1);
-      expect(p2Split.liens).toEqual([]);
+      expect('liens' in p1Split).toBe(false);
+      expect('liens' in p2Split).toBe(false);
     }
 
     // Sealed events never reach the other player's phone
@@ -687,13 +627,38 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { p1: 'sign', p2: 'sign' },
     ], { room: ROOM });
-    const pier = ledgerLeaveDark(donePier, { at: AT, R: RULES, room: ROOM, stamp: STAMP }) as Save;
+    const pier = ledgerLeaveDark(donePier, { at: AT, R: RULES }) as Save;
     const offered = ledgerOpenOfferFor(pier, P1_KEY, { at: AT, room: ROOM, R: RULES, stamp: STAMP }) as Save;
     const offerDoc = classOfferDocOf(offered, AT);
     expect(offerDoc.active).toBe(true);
     if (offerDoc.active) expect(offerDoc.stamp).toBe('YOU GOT 1 WRONG');
     expect(classOfferFor(offerDoc, { kind: 'phone', device: P1_DEV })).not.toBeNull();
     expect(classOfferFor(offerDoc, { kind: 'phone', device: P2_DEV })).toBeNull();
+
+    // No GM-only hook line or title ever leaks into `ledgerDocOf` or `ledgerFor` in any phase
+    const hookStrings = ledgerHooksOf(null, [], RULES).flatMap(h => [h.title, ...h.lines]);
+    const phaseSaves: Save[] = [
+      startLedger(gmRoomSave(), { at: AT, room: ROOM, R: RULES, seats: [{ key: P1_KEY, name: 'Aria' }, { key: P2_KEY, name: 'Bram' }] }).save,
+      sealHall(startLedger(gmRoomSave(), { at: AT, room: ROOM, R: RULES, seats: [{ key: P1_KEY, name: 'Aria' }, { key: P2_KEY, name: 'Bram' }] }).save, { at: AT, R: RULES }) as Save,
+      s, // hall verdict
+      donePier, // dark
+      pier, // pier
+      ledgerWipe(startLedger(gmRoomSave(), { at: AT, room: ROOM, R: RULES, seats: [{ key: P1_KEY, name: 'Aria' }] }).save, { at: AT, R: RULES }) as Save,
+    ];
+    for (const ps of phaseSaves) {
+      const rawDoc = DOCS.ledger(ledgerDocOf(ps, AT))!;
+      const views = [
+        rawDoc,
+        ledgerFor(rawDoc, { kind: 'phone', device: P1_DEV })!,
+        ledgerFor(rawDoc, { kind: 'phone', device: P2_DEV })!,
+      ];
+      for (const doc of views) {
+        const json = JSON.stringify(doc);
+        for (const secret of hookStrings) {
+          expect(json, `GM hook leaked into player doc in phase ${ps.ledger?.phase}`).not.toContain(secret);
+        }
+      }
+    }
   });
 
   test('cannery flags lock on sealHall, undo works before stances seal, stone marks depend on page (said-no on vet, walked-away on Sera), and save round-trips', () => {
@@ -741,7 +706,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(s.ledger!.pages[3].stoneMarks[g.h1]).toBe('walked-away');
     expect(s.ledger!.pages[3].stoneMarks[g.h2]).toBe('walked-away');
 
-    // Save parse round-trip keeps GM ledger state intact (with paid and stoneMarks, without stored liens)
+    // Save parse round-trip keeps GM ledger state intact (with stoneMarks)
     const parsed = parseSave(JSON.stringify(s), {
       now: new Date(AT),
       newDeviceId: () => GM_DEV,
@@ -763,7 +728,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { read: 'holds', p1: 'sign', p2: 'sign' },
       { p1: 'sign', p2: 'sign' },
-    ], { k1: g1.k1, k2: g1.k2 });
+    ]);
     expect(partyEndingOf(sAllSave.ledger!)).toMatchObject({
       kneel: true,
       honorGuard: false,
@@ -847,75 +812,70 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
   });
 
   test('finalSpeechLines covers every branch truthfully and uses only book or good voices', () => {
-    expect(finalSpeechLines({ path: 'none', seraStance: null, seraLived: false, deadVetNames: [], ownVetRefusals: 0, ownRefusedDead: 0 }))
+    expect(LEDGER_LIED_LINE).toBe('I lied, you would have lost nothing.');
+    expect(finalSpeechLines({ path: 'none', seraStance: null, seraLived: false, deadVetNames: [], ownVetSigns: 0, ownVetRefusals: 0, ownRefusedDead: 0 }))
       .toEqual({ voice: 'book', bookAdmission: [], speechLines: [] });
 
-    // Good mythic: 0 dead vets vs dead vets
-    const g0 = finalSpeechLines({ path: 'good-mythic', seraStance: 'sign', seraLived: true, deadVetNames: [], ownVetRefusals: 0, ownRefusedDead: 0 });
+    // Good mythic: 0 dead vets vs dead vets; good-voice speechLines never say "I lied"
+    const g0 = finalSpeechLines({ path: 'good-mythic', seraStance: 'sign', seraLived: true, deadVetNames: [], ownVetSigns: 3, ownVetRefusals: 0, ownRefusedDead: 0 });
     expect(g0.voice).toBe('good');
+    expect(g0.bookAdmission).toEqual([LEDGER_LIED_LINE, 'Sera Lin is alive.']);
     expect(g0.speechLines[0]).toContain('Sera is alive, and your teammates are alive');
-    const g1 = finalSpeechLines({ path: 'good-mythic', seraStance: 'sign', seraLived: true, deadVetNames: ['Tomas Greer'], ownVetRefusals: 0, ownRefusedDead: 0 });
+    expect(g0.speechLines.some(l => l.includes('I lied'))).toBe(false);
+    const g1 = finalSpeechLines({ path: 'good-mythic', seraStance: 'sign', seraLived: true, deadVetNames: ['Tomas Greer'], ownVetSigns: 2, ownVetRefusals: 0, ownRefusedDead: 0 });
     expect(g1.voice).toBe('good');
+    expect(g1.bookAdmission).toEqual([LEDGER_LIED_LINE, 'Sera Lin is alive.']);
     expect(g1.speechLines[0]).toContain('Tomas Greer still died');
+    expect(g1.speechLines.some(l => l.includes('I lied'))).toBe(false);
 
-    // Bad mythic signed Sera: ownRefusedDead === 0 vs 1 vs 2
-    const bmSign0 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'sign', seraLived: true, deadVetNames: [], ownVetRefusals: 1, ownRefusedDead: 0 });
+    // Bad mythic signed Sera: ownRefusedDead === 0 vs 1 vs 2; opens with LEDGER_LIED_LINE
+    const bmSign0 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'sign', seraLived: true, deadVetNames: [], ownVetSigns: 2, ownVetRefusals: 1, ownRefusedDead: 0 });
     expect(bmSign0.voice).toBe('book');
+    expect(bmSign0.speechLines[0]!.startsWith(LEDGER_LIED_LINE)).toBe(true);
     expect(bmSign0.speechLines[0]).toContain('You left your teammate to die for nothing.');
     expect(bmSign0.speechLines[0]).toContain('entertain me...');
-    const bmSign1 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'sign', seraLived: true, deadVetNames: ['Tomas Greer'], ownVetRefusals: 1, ownRefusedDead: 1 });
+    const bmSign1 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'sign', seraLived: true, deadVetNames: ['Tomas Greer'], ownVetSigns: 2, ownVetRefusals: 1, ownRefusedDead: 1 });
     expect(bmSign1.speechLines[0]).toContain('You killed your teammate for nothing.');
-    const bmSign2 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'sign', seraLived: true, deadVetNames: ['Tomas Greer', 'Jin-ho Park'], ownVetRefusals: 2, ownRefusedDead: 2 });
+    const bmSign2 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'sign', seraLived: true, deadVetNames: ['Tomas Greer', 'Jin-ho Park'], ownVetSigns: 1, ownVetRefusals: 2, ownRefusedDead: 2 });
     expect(bmSign2.speechLines[0]).toContain('You killed your teammates for nothing.');
 
-    // Bad mythic refused Sera: singular vs plural dead vets, 0 dead vets, Sera lived
-    const bmRef1 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: ['Tomas Greer'], ownVetRefusals: 1, ownRefusedDead: 1 });
+    // Bad mythic refused Sera: singular vs plural dead vets, 0 dead vets, Sera lived; opens with LEDGER_LIED_LINE
+    const bmRef1 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: ['Tomas Greer'], ownVetSigns: 0, ownVetRefusals: 1, ownRefusedDead: 1 });
+    expect(bmRef1.speechLines[0]!.startsWith(LEDGER_LIED_LINE)).toBe(true);
     expect(bmRef1.speechLines[0]).toContain('You killed your friend and teammate for nothing.');
-    const bmRef3 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: ['Tomas Greer', 'Jin-ho Park', 'Mara Vance'], ownVetRefusals: 3, ownRefusedDead: 3 });
+    const bmRef3 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: ['Tomas Greer', 'Jin-ho Park', 'Mara Vance'], ownVetSigns: 0, ownVetRefusals: 3, ownRefusedDead: 3 });
     expect(bmRef3.speechLines[0]).toContain('You killed your friend and teammates for nothing.');
-    const bmRef0 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: [], ownVetRefusals: 3, ownRefusedDead: 0 });
+    const bmRef0 = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: [], ownVetSigns: 0, ownVetRefusals: 3, ownRefusedDead: 0 });
     expect(bmRef0.speechLines[0]).toContain('You killed your friend for nothing.');
-    const bmSeraLivedDead = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: true, deadVetNames: ['Tomas Greer', 'Jin-ho Park'], ownVetRefusals: 3, ownRefusedDead: 2 });
+    const bmSeraLivedDead = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: true, deadVetNames: ['Tomas Greer', 'Jin-ho Park'], ownVetSigns: 0, ownVetRefusals: 3, ownRefusedDead: 2 });
     expect(bmSeraLivedDead.speechLines[0]).toContain('You killed your teammates for nothing.');
-    const bmSeraLivedNone = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: true, deadVetNames: [], ownVetRefusals: 3, ownRefusedDead: 0 });
+    const bmSeraLivedNone = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: true, deadVetNames: [], ownVetSigns: 0, ownVetRefusals: 3, ownRefusedDead: 0 });
     expect(bmSeraLivedNone.speechLines[0]).toContain('You left your friend and teammates to die for nothing.');
 
-    // Epic path: absent on Sera returns NO speech; refuse on Sera returns book voice without "entertain me..."
-    const epAbsent = finalSpeechLines({ path: 'epic', seraStance: 'absent', seraLived: true, deadVetNames: [], ownVetRefusals: 0, ownRefusedDead: 0 });
-    expect(epAbsent).toEqual({ voice: 'book', bookAdmission: [], speechLines: [] });
-    const epRef = finalSpeechLines({ path: 'epic', seraStance: 'refuse', seraLived: true, deadVetNames: [], ownVetRefusals: 0, ownRefusedDead: 0 });
+    // Epic path: absent on Sera shows LEDGER_LIED_LINE admission when ownVetSigns > 0, empty when 0; refuse on Sera returns book voice without "entertain me..."
+    const epAbsent0 = finalSpeechLines({ path: 'epic', seraStance: 'absent', seraLived: true, deadVetNames: [], ownVetSigns: 0, ownVetRefusals: 0, ownRefusedDead: 0 });
+    expect(epAbsent0).toEqual({ voice: 'book', bookAdmission: [], speechLines: [] });
+    const epAbsent1 = finalSpeechLines({ path: 'epic', seraStance: 'absent', seraLived: true, deadVetNames: [], ownVetSigns: 1, ownVetRefusals: 0, ownRefusedDead: 0 });
+    expect(epAbsent1).toEqual({ voice: 'book', bookAdmission: [LEDGER_LIED_LINE], speechLines: [] });
+    const epRef = finalSpeechLines({ path: 'epic', seraStance: 'refuse', seraLived: true, deadVetNames: [], ownVetSigns: 1, ownVetRefusals: 0, ownRefusedDead: 0 });
     expect(epRef.voice).toBe('book');
+    expect(epRef.speechLines[0]!.startsWith(LEDGER_LIED_LINE)).toBe(true);
     expect(epRef.speechLines[0]).toContain('You left your friend to die for nothing.');
     expect(epRef.speechLines[0]).not.toContain('entertain me');
   });
 
-  test('struckLienLine, Ledger Burden, Seven Names SVG, and helpers match canon and constants', () => {
-    expect(struckLienLine({ pageId: 'greer', ownStance: 'sign', outcome: 'saved', bothSigned: false, paid: { page: 'greer', keepsakeName: 'Silver Locket' } })[0])
-      .toContain('Only Silver Locket was taken.');
-    expect(struckLienLine({ pageId: 'greer', ownStance: 'sign', outcome: 'saved', bothSigned: false, paid: { page: 'greer', keepsakeName: null } })[0])
-      .toContain('Nothing was taken.');
-    expect(struckLienLine({ pageId: 'park', ownStance: 'sign', outcome: 'saved', bothSigned: false, paid: { page: 'park', gatePayVoid: true, reviveFrom: 'free', debtAdded: 0 } })[0])
-      .toContain('free System revive');
-    expect(struckLienLine({ pageId: 'park', ownStance: 'sign', outcome: 'saved', bothSigned: false, paid: { page: 'park', gatePayVoid: true, reviveFrom: 'debt', debtAdded: 1000 } })[0])
-      .toContain('1,000 gold was added to System debt');
-    expect(struckLienLine({ pageId: 'mara', ownStance: 'sign', outcome: 'saved', bothSigned: false, paid: { page: 'mara', questTitle: 'Binding Promise', burdenApplied: true } })[0])
-      .toContain('You now carry a binding promise quest and Ledger Burden.');
-    expect(struckLienLine({ pageId: 'sera', ownStance: 'sign', outcome: 'saved', bothSigned: false })[0])
-      .toContain('There was never a debt of your class for Sera. Nothing was taken. Sera is alive again.');
-
-    // Ledger Burden description matches constant and op value
-    expect(LEDGER_BURDEN_DIS).toBe(-4);
-    expect(LEDGER_BURDEN_STATUS.desc).toContain(String(Math.abs(LEDGER_BURDEN_DIS)));
-    expect(LEDGER_BURDEN_STATUS.desc).toContain('Discipline');
-
+  test('Seven Names SVG, invoices, and helpers match canon and constants', () => {
     // Seven Names SVG has 7 nameless jagged glyphs and no text or invented names
     const svg = sevenGlyphsSvg();
     expect((svg.match(/data-ldg-glyph="/g) ?? []).length).toBe(7);
     expect(svg).not.toContain('<text');
     expect(svg).not.toContain('Vael');
 
-    // Invoice lines built from LEDGER_PAGE_META bluff
-    expect(invoiceLines('greer')[1]).toContain('1,000,000 gold in debt');
+    // Invoice line 2 for all four pages: bluff only, no extra clause
+    expect(invoiceLines('greer')[1]).toBe('If you sign, you go 1,000,000 gold in debt.');
+    expect(invoiceLines('park')[1]).toBe('If you sign, your level cap drops to 1 forever.');
+    expect(invoiceLines('mara')[1]).toBe('If you sign, you are banned from every gate for life.');
+    expect(invoiceLines('sera')[1]).toBe('If you sign, you lose your class forever.');
     expect(LEDGER_CHOICE_MS).toBe(45_000);
     expect(LEDGER_CHOICE_GRACE_MS).toBe(2_000);
     expect(LEDGER_HOLD_MS).toBe(1_000);
@@ -933,7 +893,6 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(ledgerChoiceStage(5_000)).toBe('crit');
     expect(ledgerChoiceStage(0)).toBe('crit');
     expect(wipeOutcomeLine('9')).toBe('Party wipe recorded. Cap stays at 9.');
-    expect(parkGatePayVoidLine('Aria')).toContain('Pay Aria 0 gold');
 
     const flags = { greerSharedCover: true, parkChalkMarked: false, maraTeaShared: true, seraBondNamed: false, slabWedge: false };
     expect(pierVeteranLine('greer', true, flags)).toContain('porch rail');
@@ -1015,11 +974,12 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(timedOutBoth.ledger!.currentPage).toBe(1);
     expect(timedOutBoth.ledger!.pages[1].state).toBe('reading');
 
-    // 4. Sign plus timeout saves the veteran and only the signer pays
+    // 4. Sign plus timeout saves the veteran and both hunters stay completely unchanged
     const g2 = gmSaveWithTwoLocalHunters();
+    const beforeG2Hunters = structuredClone(g2.save.hunters);
     let s2 = startLedger(g2.save, { at: AT, room: null, R: RULES, seats: [{ key: g2.h1, name: 'Aria' }, { key: g2.h2, name: 'Bram' }] }).save;
-    s2 = recordForm14B(s2, { key: g2.h1, name: 'Aria', promise: 'P1', beneficiary: 'B1', keepsake: 'Silver Locket', keepsakeItemId: g2.k1 }) as Save;
-    s2 = recordForm14B(s2, { key: g2.h2, name: 'Bram', promise: 'P2', beneficiary: 'B2', keepsake: 'Brass Compass', keepsakeItemId: g2.k2 }) as Save;
+    s2 = recordForm14B(s2, { key: g2.h1, name: 'Aria', promise: 'P1', beneficiary: 'B1', keepsake: 'Silver Locket' }) as Save;
+    s2 = recordForm14B(s2, { key: g2.h2, name: 'Bram', promise: 'P2', beneficiary: 'B2', keepsake: 'Brass Compass' }) as Save;
     s2 = sealHall(s2, { at: AT, R: RULES }) as Save;
     s2 = ledgerRuleReading(s2, { ruling: 'holds', at: iso(0), R: RULES }) as Save;
     s2 = ledgerRecordStance(s2, { at: iso(5_000), today: TODAY, R: RULES, hunterKey: g2.h1, stance: 'sign', via: 'book' }) as Save;
@@ -1029,10 +989,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(s2.ledger!.pages[0].stances[g2.h2]).toMatchObject({ stance: 'refuse', via: 'timeout' });
     expect(s2.ledger!.pages[0].stoneMarks[g2.h1]).toBe('signed');
     expect(s2.ledger!.pages[0].stoneMarks[g2.h2]).toBe('said-no');
-    // Only signer lost keepsake; timed-out hunter got 0 blood gold and kept their keepsake
-    expect(s2.hunters.find(h => h.id === g2.h1)!.items.some(i => i.id === g2.k1)).toBe(false);
-    expect(s2.hunters.find(h => h.id === g2.h2)!.items.some(i => i.id === g2.k2)).toBe(true);
-    expect(s2.hunters.find(h => h.id === g2.h2)!.gold).toBe(0);
+    expect(s2.hunters).toEqual(beforeG2Hunters);
 
     // 5. Sera timeout reaches dark with the exact bad-voice line "I lied, you would have lost nothing."
     const g3 = gmSaveWithTwoLocalHunters();
@@ -1058,11 +1015,48 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(s3.ledger!.pages[3].stoneMarks[g3.h1]).toBe('walked-away');
     expect(s3.ledger!.verdicts[g3.h1]!.speechLines[0]).toContain('I lied, you would have lost nothing.');
 
-    // 6. Legacy save with lineStep/lineHeld and missing verdictAt parses cleanly with fresh load-time 45 s
+    // 6. Legacy save with lineStep/lineHeld, missing verdictAt, paid, struckLines, and retired ledger-burden parses cleanly
     const rawObj = JSON.parse(JSON.stringify(s1)) as Record<string, unknown>;
-    const rawLedger = rawObj.ledger as { pages: Record<string, unknown>[] };
-    rawLedger.pages[0] = { ...rawLedger.pages[0], lineStep: 4, lineHeld: true };
+    const rawLedger = rawObj.ledger as { pages: Record<string, unknown>[]; verdicts: Record<string, Record<string, unknown>> };
+    rawLedger.pages[0] = {
+      ...rawLedger.pages[0],
+      lineStep: 4,
+      lineHeld: true,
+      paid: { [g1.h1]: { page: 'greer', keepsakeName: 'Silver Locket' } },
+    };
     delete rawLedger.pages[0]!.verdictAt;
+    rawLedger.verdicts = {
+      [g1.h1]: {
+        hunterKey: g1.h1,
+        hunterName: 'Aria',
+        path: 'good-mythic',
+        title: 'Zero Loss',
+        wrongStamp: null,
+        struckLines: ['Old struck line'],
+        speechVoice: 'good',
+        bookAdmission: [LEDGER_LIED_LINE, 'Sera Lin is alive.'],
+        speechLines: ['You are good people.'],
+        offerPool: ['Dawnbringer'],
+        offered: false,
+        titleGranted: false,
+      },
+    };
+    const rawHunters = rawObj.hunters as Array<{ conditions: unknown[] }>;
+    const six = (value: number) => Array.from({ length: 6 }, () => ({ kind: 'number', value }));
+    rawHunters[0]!.conditions = [
+      {
+        key: 'ledger-burden',
+        def: { label: 'Retired burden', desc: 'Old', ops: [{ op: 'stat', key: 'dis', amount: six(-4) }] },
+        source: { id: null, tier: 0 },
+        rounds: null,
+      },
+      {
+        key: 'custom-focus',
+        def: { label: 'Focus', desc: 'Stays', ops: [{ op: 'stat', key: 'dis', amount: six(1) }] },
+        source: { id: null, tier: 0 },
+        rounds: null,
+      },
+    ];
     const loadTime = iso(999_000);
     const parsed = parseSave(JSON.stringify(rawObj), {
       now: new Date(loadTime),
@@ -1076,7 +1070,73 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       expect(p0.verdictAt).toBe(loadTime);
       expect('lineStep' in p0).toBe(false);
       expect('lineHeld' in p0).toBe(false);
+      expect('paid' in p0).toBe(false);
+      expect('struckLines' in parsed.save.ledger!.verdicts[g1.h1]!).toBe(false);
+      const condKeys = parsed.save.hunters[0]!.conditions.map(c => c.key);
+      expect(condKeys).toEqual(['custom-focus']);
     }
+
+    // 7. Legacy room doc with liens/struckLines still reads; ledgerToll event is rejected; outbox drops toll and keeps neighbour
+    const legacyDoc = {
+      ...ledgerDocOf(s3, AT),
+      liens: [{ hunterKey: P1_KEY, page: 'greer', personName: 'Tomas Greer', bluffText: '1,000,000 gold in debt', dueText: 'Due when the hall opens.' }],
+      verdicts: [{
+        hunterKey: P1_KEY,
+        wrongStamp: null,
+        title: null,
+        struckLines: ['Old struck line'],
+        speechVoice: 'book',
+        bookAdmission: [],
+        speechLines: [LEDGER_LIED_LINE],
+      }],
+    };
+    const readLegacyDoc = DOCS.ledger(legacyDoc);
+    expect(readLegacyDoc && readLegacyDoc.active).toBe(true);
+    if (readLegacyDoc && readLegacyDoc.active) {
+      expect('liens' in readLegacyDoc).toBe(false);
+      expect('struckLines' in readLegacyDoc.verdicts[0]!).toBe(false);
+    }
+
+    expect(parseEvent('ledgerToll', { eid: 'e1-abc', to: [P1_KEY], page: 'greer', promise: '' })).toBeNull();
+    const keepEv = newEvent('ledgerStance', { by: P1_KEY, name: 'Aria', ledgerId: 'ldg1-abc', page: 'greer', stance: 'sign' }, STAMP)!;
+    const cleanedBox = parseOutbox([
+      { id: 'e-toll', room: ROOM, at: 'queued', key: null, letter: { kind: 'event', event: { type: 'ledgerToll', payload: { eid: 'e-toll', to: [P1_KEY], page: 'greer', promise: '' } } } },
+      { id: keepEv.payload.eid, room: ROOM, at: 'queued', key: null, letter: { kind: 'event', event: keepEv } },
+    ]);
+    expect(cleanedBox.length).toBe(1);
+    expect(cleanedBox[0]!.letter.kind === 'event' && cleanedBox[0]!.letter.event.type).toBe('ledgerStance');
+  });
+
+  test('six-seat dark room doc stays under a quarter of DOC_MAX', () => {
+    const seats = Array.from({ length: 6 }, (_, i) => ({
+      key: sheetKeyOf(parseDeviceId(`d-seat${i + 1}`)!, saveId('h', i + 1)),
+      name: `Hunter ${i + 1}`,
+    }));
+    let s = startLedger(gmRoomSave(), { at: AT, room: ROOM, R: RULES, seats }).save;
+    for (const seat of seats) {
+      s = recordForm14B(s, {
+        key: seat.key,
+        name: seat.name,
+        promise: 'Keep the harbor lantern lit until every crew member returns to shore',
+        beneficiary: 'Family trust at Tidewall Harbor',
+        keepsake: 'Engraved silver compass',
+      }) as Save;
+    }
+    s = sealHall(s, { at: AT, R: RULES }) as Save;
+    for (let i = 0; i < 3; i++) {
+      s = ledgerRuleReading(s, { ruling: 'holds', at: AT, R: RULES }) as Save;
+      for (const seat of seats) {
+        s = ledgerRecordStance(s, { at: AT, today: TODAY, R: RULES, room: ROOM, stamp: STAMP, hunterKey: seat.key, stance: 'sign' }) as Save;
+      }
+      if (i === 2) s = ledgerNextPage(s, { at: AT, R: RULES }) as Save;
+    }
+    for (const seat of seats) {
+      s = ledgerRecordStance(s, { at: AT, today: TODAY, R: RULES, room: ROOM, stamp: STAMP, hunterKey: seat.key, stance: 'sign' }) as Save;
+    }
+    expect(s.ledger!.phase).toBe('dark');
+    const doc = DOCS.ledger(ledgerDocOf(s, AT));
+    expect(doc && doc.active).toBe(true);
+    expect(JSON.stringify(doc).length).toBeLessThan(DOC_MAX / 4);
   });
 
   test('room doc isolation, auto-open one-page-back settled/timeout flag, and Mara->Sera wait doc', () => {
@@ -1163,19 +1223,29 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
 
   test('copy pins: Mission 1 label, verbatim bad-voice line, no "almost nothing", no dropped reading-wait line, and number builders', async () => {
     const ledgerCopySrc = await Bun.file('src/core/ledger-copy.ts').text();
+    const ledgerStripSrc = await Bun.file('src/core/ledger-strip.ts').text();
+    const ledgerHooksSrc = await Bun.file('src/core/ledger-hooks.ts').text();
     const ledgerViewSrc = await Bun.file('src/views/ledger.js').text();
     const gmDocSrc = await Bun.file('docs/gm/ledger.md').text();
 
     expect(LEDGER_WORDS.gmSectionTitle).toBe('The Ledger (Mission 1)');
     expect(gmDocSrc).toContain('Mission 1');
 
-    const badSpeech = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: ['Tomas Greer'], ownVetRefusals: 1, ownRefusedDead: 1 });
-    expect(badSpeech.speechLines[0]).toContain('I lied, you would have lost nothing.');
+    const badSpeech = finalSpeechLines({ path: 'bad-mythic', seraStance: 'refuse', seraLived: false, deadVetNames: ['Tomas Greer'], ownVetSigns: 0, ownVetRefusals: 1, ownRefusedDead: 1 });
+    expect(badSpeech.speechLines[0]).toContain(LEDGER_LIED_LINE);
 
     expect(ledgerCopySrc.toLowerCase()).not.toContain('almost nothing');
+    expect(ledgerStripSrc.toLowerCase()).not.toContain('almost nothing');
+    expect(ledgerHooksSrc.toLowerCase()).not.toContain('almost nothing');
     expect(gmDocSrc.toLowerCase()).not.toContain('almost nothing');
     expect(ledgerCopySrc).not.toContain('Wait for the GM to open the reading.');
     expect(ledgerViewSrc).not.toContain('Wait for the GM to open the reading.');
+    for (const src of [ledgerCopySrc, ledgerStripSrc, ledgerHooksSrc, ledgerViewSrc, gmDocSrc]) {
+      expect(src).not.toContain('Binding Promise');
+      expect(src).not.toContain('Ledger Burden');
+      expect(src).not.toMatch(/\blien/i);
+      expect(src).not.toMatch(/real (Save )?price/i);
+    }
 
     expect(choiceTimeoutLine('greer')).toBe('No choice before 0:00 counts as Refuse.');
     expect(choiceTimeoutLine('sera')).toBe('No choice before 0:00 counts as Close the book.');
@@ -1187,7 +1257,8 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     expect(pendingResultsLine('greer')).toBe('Results for Tomas Greer release once every hunter chooses.');
     expect(gmVerdictHelperLine('greer', LEDGER_CHOICE_MS, LEDGER_HOLD_MS)).toContain('45-second timer running.');
     expect(gmVerdictHelperLine('sera', LEDGER_CHOICE_MS, LEDGER_HOLD_MS)).toContain('Close the book.');
-    expect(gmMaraSettledCue(LEDGER_CHOICE_MS)).toBe('Wait for any Mara Vance signer to close the Binding Promise window, then tap Open next page to start Sera Lin\'s 45-second timer.');
+    expect(gmMaraSettledCue(LEDGER_CHOICE_MS)).toBe('Tap Open next page when you are ready to open Sera Lin\'s offer and start her 45-second timer.');
+    expect(gmMaraSettledCue(LEDGER_CHOICE_MS)).not.toContain('Binding Promise');
     expect(LEDGER_WORDS.waitGmOffer).toBe('Wait for the GM to open the offer.');
     expect(LEDGER_WORDS.seraWaitSealed).toBe('Your choice is sealed. Wait until every hunter finishes.');
     expect(LEDGER_WORDS.seraWaitTimedOut).toBe('Wait until every hunter finishes.');
@@ -1226,6 +1297,7 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
       const app = {
         store: {
           get: () => save,
+          device: () => ({ read: () => null, write: () => {} }),
           apply: (_why: string, fn: (s: Save) => Save | ReturnType<typeof ledgerTimeout>) => {
             applyCalls++;
             const res = fn(save);
@@ -1358,5 +1430,171 @@ describe('The Ledger core state machine & pathOf (revision 8)', () => {
     } finally {
       (globalThis as unknown as { document: unknown }).document = prevDoc;
     }
+  });
+
+  test('solo play (1 seated human): every pathOf step stays reachable, sentinels stay min(2, deadVetNames.length), no partner bailout, and solo copy is singular', () => {
+    const soloBase = (): { save: Save; h1: HunterId } => {
+      let s = newSave(GM_DEV);
+      s = { ...s, settings: { ...s.settings, mode: 'gm', sync: { ...s.settings.sync, room: null } } };
+      const c1 = createHunter(s, 'Aria', RULES, new Date(AT));
+      s = {
+        ...c1.save,
+        hunters: c1.save.hunters.map(h => (h.id === c1.hunter.id ? setCapDisplay({ ...h, stats: { ...h.stats, str: 16, vit: 14 } }, 'E') : h)),
+      };
+      return { save: s, h1: c1.hunter.id };
+    };
+
+    type SoloPlan =
+      | { readonly read: 'fails' }
+      | { readonly read: 'holds'; readonly p1: LedgerStance; readonly method?: 'known' | 'other' };
+
+    const runSolo = (
+      plan: readonly [SoloPlan, SoloPlan, SoloPlan, LedgerStance],
+      opts: { readonly room?: typeof ROOM | null } = {},
+    ): { save: Save; key: string } => {
+      const room = opts.room ?? null;
+      const g = soloBase();
+      const key = room ? P1_KEY : g.h1;
+      let s = startLedger(room ? gmRoomSave() : g.save, {
+        at: AT,
+        room,
+        R: RULES,
+        seats: [{ key, name: 'Aria' }],
+      }).save;
+      s = recordForm14B(s, { key, name: 'Aria', promise: 'Harbor lantern', beneficiary: 'Hana', keepsake: 'Locket' }) as Save;
+      s = sealHall(s, { at: AT, R: RULES }) as Save;
+      const ctx = (stepIdx: number) => ({
+        at: AT,
+        today: TODAY,
+        R: RULES,
+        room,
+        stamp: room ? { ...STAMP, now: STAMP.now + stepIdx * 100, seq: stepIdx } : null,
+      });
+      for (let i = 0; i < 3; i++) {
+        const p = plan[i] as SoloPlan;
+        if (p.read === 'fails') {
+          s = ledgerRuleReading(s, { ruling: 'fails', at: AT, R: RULES }) as Save;
+          s = ledgerNextPage(s, { at: AT, R: RULES }) as Save;
+        } else {
+          s = ledgerRuleReading(s, { ruling: 'holds', method: p.method ?? 'known', at: AT, R: RULES }) as Save;
+          s = ledgerRecordStance(s, { ...ctx(i + 1), hunterKey: key, stance: p.p1 }) as Save;
+          if (i === 2) s = ledgerNextPage(s, { at: AT, R: RULES }) as Save;
+        }
+      }
+      s = ledgerRecordStance(s, { ...ctx(10), hunterKey: key, stance: plan[3] }) as Save;
+      return { save: s, key };
+    };
+
+    // 1. Good Mythic + Zero Loss + kneel + singular good speech + singular pier lines
+    const allSave = runSolo([
+      { read: 'holds', p1: 'sign' },
+      { read: 'holds', p1: 'sign' },
+      { read: 'holds', p1: 'sign' },
+      'sign',
+    ], { room: ROOM });
+    expect(allSave.save.ledger!.phase).toBe('dark');
+    expect(pathOf(allSave.save.ledger!, allSave.key)).toMatchObject({ path: 'good-mythic', title: 'Zero Loss', wrongStamp: null });
+    expect(partyEndingOf(allSave.save.ledger!)).toMatchObject({ kneel: true, honorGuard: false, sentinels: 0, seraLight: 'gold' });
+    const goodSpeech = allSave.save.ledger!.verdicts[allSave.key]!.speechLines[0]!;
+    expect(goodSpeech).toContain('You are a good person.');
+    expect(goodSpeech).toContain('Humanity needs a champion like you');
+    expect(goodSpeech).not.toContain('You are good people');
+    expect(goodSpeech).not.toContain('I lied');
+
+    const soloPier = ledgerLeaveDark(allSave.save, { at: AT, R: RULES }) as Save;
+    const soloPierDoc = ledgerDocOf(soloPier, AT);
+    expect(soloPierDoc.active).toBe(true);
+    if (soloPierDoc.active) {
+      expect(soloPierDoc.seats[0]!.shardMode).toBe('all');
+      expect(soloPierDoc.pierLines.find(p => p.veteranId === 'greer')!.line).toContain('That means I owe you.');
+      expect(soloPierDoc.pierLines.find(p => p.veteranId === 'park')!.line).toContain('because of you. Keep these.');
+    }
+
+    // 2. Good Mythic + YOU GOT 2 WRONG + sentinels stay min(2, 2) = 2
+    const blunderGood = runSolo([
+      { read: 'fails' },
+      { read: 'fails' },
+      { read: 'holds', p1: 'sign' },
+      'sign',
+    ]);
+    expect(pathOf(blunderGood.save.ledger!, blunderGood.key)).toMatchObject({ path: 'good-mythic', title: null, wrongStamp: 'YOU GOT 2 WRONG' });
+    expect(partyEndingOf(blunderGood.save.ledger!)).toMatchObject({ sentinels: 2, seraLight: 'gold', kneel: false });
+
+    // 3. Bad Mythic via mixed Sera-save: refusing Park kills Park outright (no partner bailout), pays refusal gold, sentinels = 1, pale light
+    const mixedBad = runSolo([
+      { read: 'holds', p1: 'sign' },
+      { read: 'holds', p1: 'refuse' },
+      { read: 'holds', p1: 'sign' },
+      'sign',
+    ]);
+    expect(mixedBad.save.ledger!.pages[1].outcome).toBe('refused');
+    expect(mixedBad.save.hunters.find(h => h.id === mixedBad.key)!.gold).toBe(125);
+    expect(pathOf(mixedBad.save.ledger!, mixedBad.key)).toMatchObject({ path: 'bad-mythic', title: null, ownRefusedDead: 1 });
+    expect(partyEndingOf(mixedBad.save.ledger!)).toMatchObject({ sentinels: 1, seraLight: 'pale' });
+    const mixedSpeech = mixedBad.save.ledger!.verdicts[mixedBad.key]!.speechLines[0]!;
+    expect(mixedSpeech.startsWith(LEDGER_LIED_LINE)).toBe(true);
+    expect(mixedSpeech).toContain('You killed your teammate for nothing.');
+    expect(mixedSpeech).toContain('You selfish creature. You are good for nothing but entertainment, so use this to entertain me...');
+
+    // 4. Bad Mythic + Full Yield + honorGuard
+    const fullYield = runSolo([
+      { read: 'holds', p1: 'refuse' },
+      { read: 'holds', p1: 'refuse' },
+      { read: 'holds', p1: 'refuse' },
+      'refuse',
+    ]);
+    expect(pathOf(fullYield.save.ledger!, fullYield.key)).toMatchObject({ path: 'bad-mythic', title: 'Full Yield', ownRefusedDead: 3 });
+    expect(partyEndingOf(fullYield.save.ledger!)).toMatchObject({ honorGuard: true, sentinels: 0, seraLight: null });
+    expect(fullYield.save.hunters.find(h => h.id === fullYield.key)!.gold).toBe(550);
+
+    // 5. Epic path (sign vet, close Sera -> solo Epic speech without "entertain me...")
+    const epicRun = runSolo([
+      { read: 'holds', p1: 'sign' },
+      { read: 'holds', p1: 'sign' },
+      { read: 'holds', p1: 'sign' },
+      'refuse',
+    ]);
+    expect(pathOf(epicRun.save.ledger!, epicRun.key)).toMatchObject({ path: 'epic', title: null });
+    const epicSpeech = epicRun.save.ledger!.verdicts[epicRun.key]!.speechLines[0]!;
+    expect(epicSpeech.startsWith(LEDGER_LIED_LINE)).toBe(true);
+    expect(epicSpeech).toContain('You killed your friend for nothing.');
+    expect(epicSpeech).toContain('You selfish creature. You are good for nothing but entertainment.');
+    expect(epicSpeech).not.toContain('entertain me');
+
+    // 6. Solo timeout on Greer settles immediately as refused, pays 75 gold, and auto-opens Park
+    const t0 = Date.parse(AT);
+    const iso = (ms: number) => new Date(t0 + ms).toISOString();
+    const tg = soloBase();
+    let st = startLedger(tg.save, { at: AT, room: null, R: RULES, seats: [{ key: tg.h1, name: 'Aria' }] }).save;
+    st = sealHall(st, { at: AT, R: RULES }) as Save;
+    st = ledgerRuleReading(st, { ruling: 'holds', at: iso(0), R: RULES }) as Save;
+    st = ledgerTimeout(st, { at: iso(LEDGER_CHOICE_MS + LEDGER_CHOICE_GRACE_MS), today: TODAY, R: RULES }) as Save;
+    expect(st.ledger!.pages[0].outcome).toBe('refused');
+    expect(st.ledger!.currentPage).toBe(1);
+    expect(st.ledger!.pages[1].state).toBe('reading');
+    expect(st.hunters.find(h => h.id === tg.h1)!.gold).toBe(75);
+
+    // 7. Solo SVG shard labels, wait lines, helper lines, and 1 / 2 / 3+ seat pier lines
+    for (const vid of ['greer', 'park', 'mara'] as const) {
+      const soloSvg = clueSvgFor(vid, 'all', 'Harbor lantern');
+      expect(soloSvg).toContain('>SHARD C<');
+      expect(soloSvg).not.toContain('SHARD C (SHARED)');
+      expect(soloSvg).toContain('SHARD A');
+      expect(soloSvg).toContain('SHARD B');
+      expect(clueSvgFor(vid, 'p1', 'Harbor lantern')).toContain('SHARD C (SHARED)');
+    }
+    expect(pendingResultsLine('greer', true)).toBe('Recording your choice for Tomas Greer.');
+    expect(LEDGER_WORDS.seraWaitSealedSolo).toBe('Your choice is sealed. Recording your result.');
+    expect(LEDGER_WORDS.seraWaitTimedOutSolo).toBe('Recording your result.');
+    expect(gmVerdictHelperLine('greer', LEDGER_CHOICE_MS, LEDGER_HOLD_MS, true)).toBe(
+      '45-second timer running. The hunter holds a button for 1 second to choose. No choice before 0:00 counts as Refuse. Results resolve as soon as the hunter chooses or time runs out.',
+    );
+    const noFlags = { greerSharedCover: false, parkChalkMarked: false, maraTeaShared: false, seraBondNamed: false, slabWedge: false };
+    expect(pierVeteranLine('greer', true, noFlags, 1)).toContain('That means I owe you.');
+    expect(pierVeteranLine('greer', true, noFlags, 2)).toContain('That means I owe you both.');
+    expect(pierVeteranLine('greer', true, noFlags, 3)).toContain('That means I owe all of you.');
+    expect(pierVeteranLine('park', true, noFlags, 1)).toContain('because of you. Keep these.');
+    expect(pierVeteranLine('park', true, noFlags, 2)).toContain('because of you two. Keep these.');
+    expect(pierVeteranLine('park', true, noFlags, 3)).toContain('because of all of you. Keep these.');
   });
 });

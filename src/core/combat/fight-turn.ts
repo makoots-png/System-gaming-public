@@ -59,6 +59,14 @@ export function partyView(f: Pick<Fight, 'rows' | 'grid' | 'fog'>): Set<number> 
 export const rowOf = (f: Fight, id: string): Body | undefined => f.rows.find(r => r.id === id);
 export const withRow = <F extends Fight>(f: F, row: Body): F => ({ ...f, rows: f.rows.map(r => r.id === row.id ? row : r) });
 
+/**
+ * A log line's words without the round `logged` puts before them ("R2: "), and that round; null for a line of a fight's
+ * setup, which has none.
+ */
+export function lineRound(text: string): { readonly round: number | null; readonly words: string } {
+  const m = /^R(\d+): /.exec(text);
+  return m ? { round: Number(m[1]), words: text.slice(m[0].length) } : { round: null, words: text };
+}
 /** The fight with `l` on top of its log, its words prefixed with the round once it has a time. */
 export function logged<F extends Fight>(f: F, l: LogLine, R: Rules): F {
   const pre = f.phase === 'setup' ? '' : `R${roundOf(f.now, R.fight)}: `;

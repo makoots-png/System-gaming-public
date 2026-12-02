@@ -1,15 +1,23 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect, onboardGM, onboardPlayer, createRoom, go, activeHunter, answerWindow, dismissAll } from './helpers.ts';
+import { test, expect, openApp, tapIfShown, onboardGM, onboardPlayer, createRoom, go, activeHunter, dismissAll } from './helpers.ts';
 import {
+  LEDGER_LIED_LINE,
   LEDGER_PAGE_META,
   LEDGER_WORDS,
+  WORLD_PRIMER_SUMMARY,
   choiceTimeoutLine,
   gmMaraSettledCue,
+  gmVerdictHelperLine,
   holdCueLine,
+  invoiceLines,
   pendingResultsLine,
+  pierVeteranLine,
   timeoutReceiptLine,
 } from '../../src/core/ledger-copy.ts';
+import { LEDGER_HOOK_WORDS, ledgerHooksOf } from '../../src/core/ledger-hooks.ts';
+import { STRIP_WORDS } from '../../src/core/ledger-strip.ts';
+import { STARTER_GATE } from '../../src/core/starter.ts';
 import {
   LEDGER_CHOICE_GRACE_MS,
   LEDGER_CHOICE_MS,
@@ -29,6 +37,18 @@ async function openGmLedgerSection(gm: import('@playwright/test').Page): Promise
     await tog.tap();
   }
   await expect(gm.locator('#gm-ledger')).toBeVisible();
+}
+
+/**
+ * Waits until the GM's Ledger panel names the expected player phones as its ready seats. The Ledger seats the phones the
+ * GM's phone has heard from at the tap on Start, so starting before a phone arrives runs without that seat.
+ */
+async function expectSeatsReady(gm: import('@playwright/test').Page, names: readonly string[] = ['Aria', 'Bram']): Promise<void> {
+  await openGmLedgerSection(gm);
+  const pattern = names.length === 1
+    ? new RegExp(`^Ready seats: ${names[0]}\\.$`)
+    : new RegExp(`^Ready seats: (${names[0]}, ${names[1]}|${names[1]}, ${names[0]})\\.$`);
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-idle] .ldg-gm-meta')).toHaveText(pattern, { timeout: 20_000 });
 }
 
 /** Press-and-hold helper delivering bubbling pointerdown/pointerup on the button for `ms` milliseconds (default: full 1 s hold + buffer). */
@@ -97,7 +117,7 @@ async function expectWithGmClock(
 }
 
 test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark Room verdicts, and Pier one-at-a-time offers with beat screenshots', async ({ device }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   await mkdir(SHOTS_DIR, { recursive: true });
 
   const gmDev = await device('gm', { blockServiceWorker: true });
@@ -110,15 +130,56 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await onboardPlayer(p1, 'Aria', code);
   await onboardPlayer(p2, 'Bram', code);
 
-  // Wait for both players to appear on GM's board before starting The Ledger.
+  // Strip is first on the GM tab, mounts open while Tidewall is still to be cleared, and current pill is visible without scrolling.
   await go(gm, 'gm');
-  await expect(gm.locator('#gm-board')).toContainText('Aria', { timeout: 20_000 });
-  await expect(gm.locator('#gm-board')).toContainText('Bram', { timeout: 20_000 });
+  await gm.evaluate(() => scrollTo(0, 0)); // createRoom tapped the Room section lower on the page; the check is about the strip at the top
+  const firstChildSec = await gm.locator('#view-gm .view-main > *').first().getAttribute('data-sec');
+  expect(firstChildSec).toBe('ledger');
+  await expect(gm.locator('[data-tog="ledger"]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(gm.locator('#gm-ledger [data-ldg-step="primer"]')).toHaveAttribute('aria-current', 'step');
+  await expect(gm.locator('#gm-ledger [data-ldg-step="primer"]')).toBeInViewport();
 
-  // ── Beat 1: Cannery (reversible judgment flags + Form 14-B on both phones) ──
+  // Opening Read aloud: World primer marks Step 1 done and advances highlight to 2. Start.
+  await gm.locator('#gm-ledger [data-ldg-primer] > summary').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-primer] > summary')).toHaveText(WORLD_PRIMER_SUMMARY);
+  await expect(gm.locator('#gm-ledger [data-ldg-step="start"]')).toHaveAttribute('aria-current', 'step');
+  await expectSeatsReady(gm);
+  await expect(gm.locator('#gm-ledger [data-ldg-seat-from="room"]')).toHaveText(STRIP_WORDS.seatChipRoom);
+  await gm.screenshot({ path: join(SHOTS_DIR, 'strip-start.png') });
+
+  // ── Beat 1: Cannery (reversible judgment flags + fight link + hook persistence + Form 14-B on both phones) ──
   await openGmLedgerSection(gm);
   await gm.locator('#gm-ledger [data-ldg-start]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="cannery"]')).toBeVisible();
+  await expect(gm.locator('#gm-ledger [data-ldg-step="flags"]')).toHaveAttribute('aria-current', 'step');
+
+  // Hook drawer: tick Hook 1, reload GM page, and confirm tick survives reload (device-local only).
+  const hooksDetails = gm.locator('#gm-ledger [data-ldg-hooks]');
+  if ((await hooksDetails.getAttribute('open')) === null) {
+    await gm.locator('#gm-ledger [data-ldg-hooks-sum]').tap();
+  }
+  await expect(gm.locator('#gm-ledger [data-ldg-hooks-sum]')).toContainText(LEDGER_HOOK_WORDS.drawerTitle);
+  await gm.locator('#gm-ledger [data-ldg-hook-chk="pim-revive"]').check();
+  await expect(gm.locator('#gm-ledger [data-ldg-hooks-count]')).toHaveText('1 of 6 checked');
+  await gm.reload();
+  await go(gm, 'gm');
+  await expect(gm.locator('#gm-ledger [data-ldg-hook-chk="pim-revive"]')).toBeChecked({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-hooks-count]')).toHaveText('1 of 6 checked');
+
+  // Direct Tidewall fight link opens Start fight: Tidewall Cannery Gate with both players listed; Cancel leaves gate detected.
+  await gm.locator('#gm-ledger [data-ldg-tidewall-fight]').tap();
+  const fightDialog = gm.locator('[aria-modal="true"]');
+  await expect(fightDialog).toBeVisible({ timeout: 15_000 });
+  await expect(fightDialog).toContainText(`Start fight: ${STARTER_GATE.name}`);
+  await expect(fightDialog).toContainText('Aria');
+  await expect(fightDialog).toContainText('Bram');
+  await fightDialog.getByRole('button', { name: 'Cancel' }).tap();
+  await expect(fightDialog).toHaveCount(0);
+  const tidewallStatus = await gm.evaluate(name => {
+    const g = hunterApp.store.get().gates.find((x: { name: string; status: string }) => x.name === name);
+    return g?.status ?? null;
+  }, STARTER_GATE.name);
+  expect(tidewallStatus).toBe('detected');
 
   // GM toggles a reversible Cannery judgment flag.
   await gm.locator('#gm-ledger [data-ldg-flag="greerSharedCover"]').check();
@@ -141,16 +202,33 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await p2.locator('[data-ldg-form-save]').tap();
   await expect(p2.locator('[data-ldg-form-done]')).toBeVisible({ timeout: 15_000 });
 
-  // GM panel shows both forms filed alongside the reversible Cannery flags.
+  // Neither player phone has the GM rail or any GM hook label.
+  const hookTitles = ledgerHooksOf(null).map(h => h.title);
+  for (const playerPage of [p1, p2]) {
+    await expect(playerPage.locator('[data-ldg-rail]')).toHaveCount(0);
+    await expect(playerPage.locator('[data-ldg-hooks]')).toHaveCount(0);
+    const bodyText = await playerPage.locator('body').innerText();
+    for (const title of hookTitles) {
+      expect(bodyText).not.toContain(title);
+    }
+  }
+
+  // GM panel shows both forms filed and advances the rail to 4. Seal.
   await expect(gm.locator('#gm-ledger')).toContainText('Silver Locket', { timeout: 15_000 });
   await expect(gm.locator('#gm-ledger')).toContainText('Brass Compass', { timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-step="seal"]')).toHaveAttribute('aria-current', 'step');
   await gm.locator('#gm-ledger').scrollIntoViewIfNeeded();
   await gm.screenshot({ path: join(SHOTS_DIR, 'cannery.png') });
+
+  // Snapshot both hunters right before sealing the hall so we can prove signing leaves them untouched at the pier.
+  const beforeSeal1 = await activeHunter(p1);
+  const beforeSeal2 = await activeHunter(p2);
 
   // ── Beat 2: Hall sealed (Page 1 Greer reading: death staging, poem, 2-phone SVG shards, revive locked) ──
   await gm.locator('#gm-ledger [data-ldg-seal]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="hall"]')).toBeVisible();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-reading]')).toBeVisible();
+  await expect(gm.locator('#gm-ledger [data-ldg-step="readings"]')).toHaveAttribute('aria-current', 'step');
 
   await expect(p1.locator('[data-ldg-player-reading]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-player-reading]')).toBeVisible({ timeout: 15_000 });
@@ -163,14 +241,24 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
   await p1.screenshot({ path: join(SHOTS_DIR, 'hall.png') });
 
-  // ── Beat 3: Private Invoice + 45 s timer + touch bluffed clause ("The ink holds. Sign or refuse.") ──
+  // ── Beat 3: Private Invoice + 45 s timer + collapsed GM clock + touch bluffed clause ──
   await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-verdict]')).toBeVisible();
+  await expect(gm.locator('#gm-ledger [data-ldg-step="timer"]')).toHaveAttribute('aria-current', 'step');
+
+  // Collapsing the strip keeps the live countdown clock ticking in #gm-hsum-ledger.
+  await gm.locator('[data-tog="ledger"]').tap();
+  await expect(gm.locator('#gm-hsum-ledger')).toHaveText(/^Hall · Page 1 of 4 \(Greer\) · 0:\d{2}$/);
+  await gm.screenshot({ path: join(SHOTS_DIR, 'strip-timer-collapsed.png') });
+  await gm.locator('[data-tog="ledger"]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-verdict]')).toBeVisible();
 
   await expect(p1.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
   await expect(p1.locator('[data-ldg-timer-note]')).toHaveText(choiceTimeoutLine('greer'));
   await expect(p1.locator('[data-ldg-hold-cue]')).toHaveText(holdCueLine());
+  await expect(p1.locator('[data-ldg-bluff="greer"]')).toHaveText(invoiceLines('greer')[1]!);
+  await expect(p1.locator('[data-ldg-invoice="greer"]')).not.toContainText(/keepsake|gate pay|revive|System debt/i);
   await p1.locator('[data-ldg-bluff="greer"]').tap();
   await expect(p1.locator('[data-ldg-ink]')).toHaveText(LEDGER_WORDS.inkHoldsVet);
   await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
@@ -194,7 +282,8 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await expect(gm.locator('#gm-ledger [data-ldg-gm-reading]')).toBeVisible({ timeout: 15_000 });
   await expect(p1.locator('[data-ldg-stone]')).toContainText('Aria', { timeout: 15_000 });
   await expect(p1.locator('[data-ldg-stone]')).toContainText('Bram');
-  await expect(p1.locator('[data-ldg-lien="greer"]')).toContainText(LEDGER_PAGE_META.greer.bluffPhrase);
+  await expect(p1.locator('[data-ldg-liens]')).toHaveCount(0);
+  await expect(p2.locator('[data-ldg-liens]')).toHaveCount(0);
 
   const h1AfterGreer = await activeHunter(p1);
   const h2AfterGreer = await activeHunter(p2);
@@ -217,11 +306,11 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
   await holdButton(p2, p2.locator('[data-ldg-stance="sign"]'));
   await expect(gm.locator('#gm-ledger [data-ldg-gm-resolved]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-step="next"]')).toHaveAttribute('aria-current', 'step');
   await expect(gm.locator('#gm-ledger [data-ldg-gm-mara-cue]')).toHaveText(gmMaraSettledCue());
-  // Mara's sealed Binding Promise quest arrives on both signers' phones; acknowledge it before Page 4.
-  await answerWindow(p1, 'Binding Promise');
-  await answerWindow(p2, 'Binding Promise');
+  // No modal blocks Page 4 after Mara settles: wait line shows immediately with no tap.
   await expect(p1.locator('[data-ldg-wait-offer]')).toHaveText(LEDGER_WORDS.waitGmOffer, { timeout: 15_000 });
+  await expect(p2.locator('[data-ldg-wait-offer]')).toHaveText(LEDGER_WORDS.waitGmOffer, { timeout: 15_000 });
 
   // ── Page 4 (Sera): GM taps Open next page to start Sera's 45 s timer -> both Sign -> Dark room ──
   await gm.locator('#gm-ledger [data-ldg-next-page]').tap();
@@ -238,24 +327,46 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
       .or(p2.locator('[data-ldg-player-verdict]')),
   ).toBeVisible();
 
-  // ── Beat 5: Dark room private struck-lien verdict + GOOD final speech + GM ending cues & Sera stone page ──
+  // ── Beat 5: Dark room private verdict + GOOD final speech + GM ending cues & Sera stone page ──
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="dark"]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-step="next"]')).toHaveAttribute('aria-current', 'step');
   await expect(gm.locator('#gm-ledger [data-ldg-gm-ending]')).toContainText('Kneel: Yes');
   await expect(gm.locator('#gm-ledger [data-ldg-gm-ending]')).toContainText('Sera light: gold');
   await expect(gm.locator('#gm-ledger [data-ldg-gm-sera-stone]')).toContainText('Aria');
   await expect(p1.locator('[data-ldg-revive-locked]')).toHaveText(LEDGER_WORDS.reviveLockedBanner);
   await expect(p1.locator('[data-ldg-player-verdict]')).toBeVisible({ timeout: 15_000 });
-  await expect(p1.locator('[data-ldg-player-verdict]')).toContainText('Lien voided.');
-  await expect(p1.locator('[data-ldg-player-verdict]')).toContainText('Take this Mythic class as your reward.');
+  await expect(p1.locator('[data-ldg-player-verdict]')).not.toContainText(/\blien/i);
+  await expect(p1.locator('.ldg-struck')).toHaveCount(0);
+  await expect(p1.locator('[data-ldg-player-verdict] [data-ldg-book-admission]')).toContainText(LEDGER_LIED_LINE);
+  await expect(p1.locator('[data-ldg-player-verdict] [data-ldg-book-admission]')).toContainText('Sera Lin is alive.');
+  await expect(p1.locator('[data-ldg-player-verdict] .ldg-speech')).toContainText('Take this Mythic class as your reward.');
+  await expect(p1.locator('[data-ldg-player-verdict] .ldg-speech')).not.toContainText('I lied');
   await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
   await p1.screenshot({ path: join(SHOTS_DIR, 'verdict.png') });
 
-  // ── Beat 6: Pier returned veteran lines + Park 0 gate pay reminder + one-at-a-time class offer + Zero Loss stamp ──
+  // ── Beat 6: Pier returned veteran lines + untouched sheets + one-at-a-time class offer + Zero Loss stamp ──
   await gm.locator('#gm-ledger [data-ldg-leave-dark]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="pier"]')).toBeVisible();
-  await expect(gm.locator('#gm-ledger [data-ldg-gm-gate-pay]')).toContainText('Pay Aria 0 gold');
+  await expect(gm.locator('#gm-ledger [data-ldg-step="pier"]')).toHaveAttribute('aria-current', 'step');
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-gate-pay]')).toHaveCount(0);
   await expect(p1.locator('[data-ldg-player-pier]')).toBeVisible({ timeout: 15_000 });
   await expect(p1.locator('[data-ldg-pier="greer"]')).toContainText('Marta gets her porch rail Sunday.');
+
+  // Signing all four pages left both hunters' keepsake, revive standing, debt, gold, quests, and conditions untouched.
+  const h1AtPier = await activeHunter(p1);
+  const h2AtPier = await activeHunter(p2);
+  expect(h1AtPier.bag.some((b: { name: string }) => b.name === 'Silver Locket')).toBe(true);
+  expect(h2AtPier.bag.some((b: { name: string }) => b.name === 'Brass Compass')).toBe(true);
+  expect(h1AtPier.reviveLeft).toBe('free');
+  expect(h2AtPier.reviveLeft).toBe('free');
+  expect(h1AtPier.debt).toBe(0);
+  expect(h2AtPier.debt).toBe(0);
+  expect(h1AtPier.gold).toBe(beforeSeal1.gold);
+  expect(h2AtPier.gold).toBe(beforeSeal2.gold);
+  expect(h1AtPier.quests).toEqual(beforeSeal1.quests);
+  expect(h2AtPier.quests).toEqual(beforeSeal2.quests);
+  expect(h1AtPier.conditions).toEqual(beforeSeal1.conditions);
+  expect(h2AtPier.conditions).toEqual(beforeSeal2.conditions);
 
   // GM opens class offer for Aria ONLY (first offer lifts table cap to Cap: none).
   const ariaOfferBtn = gm.locator('#gm-ledger [data-ldg-gm-offer]', { hasText: 'Aria' }).locator('[data-ldg-open-offer]');
@@ -286,6 +397,10 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
     };
   }, { timeout: 15_000 }).toEqual({ cap: 'none', hasZeroLoss: true });
   await dismissAll(p1);
+  // Show final page moves rail to 9. End and captures final pier screenshot.
+  await gm.locator('#gm-ledger [data-ldg-seven]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-step="end"]')).toHaveAttribute('aria-current', 'step');
+  await gm.screenshot({ path: join(SHOTS_DIR, 'strip-pier.png') });
   expect(OFFER_WORDS.title.length).toBeGreaterThan(0);
 });
 
@@ -303,8 +418,7 @@ test('2-player Ledger handles Fails page, Refuse, stall line on open phone only,
   await onboardPlayer(p2, 'Bram', code);
 
   await go(gm, 'gm');
-  await expect(gm.locator('#gm-board')).toContainText('Aria', { timeout: 20_000 });
-  await expect(gm.locator('#gm-board')).toContainText('Bram', { timeout: 20_000 });
+  await expectSeatsReady(gm);
 
   await openGmLedgerSection(gm);
   await gm.locator('#gm-ledger [data-ldg-start]').tap();
@@ -363,8 +477,9 @@ test('2-player Ledger handles Fails page, Refuse, stall line on open phone only,
   await expect(gm.locator('#gm-ledger [data-ldg-gm-sera-stone]')).toContainText('WALKED AWAY');
   await expect(gm.locator('#gm-ledger [data-ldg-gm-ending]')).toContainText('Sera light: none');
   await expect(p1.locator('[data-ldg-revive-locked]')).toHaveText(LEDGER_WORDS.reviveLockedBanner, { timeout: 15_000 });
-  await expect(p1.locator('[data-ldg-player-verdict]')).toContainText('I lied, you would have lost nothing.', { timeout: 15_000 });
-  await expect(p1.locator('[data-ldg-player-verdict]')).toContainText('You killed your friend and teammate for nothing.', { timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-player-verdict] [data-ldg-book-admission]')).toHaveCount(0);
+  await expect(p1.locator('[data-ldg-player-verdict] .ldg-speech')).toContainText(LEDGER_LIED_LINE, { timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-player-verdict] .ldg-speech')).toContainText('You killed your friend and teammate for nothing.', { timeout: 15_000 });
 });
 
 test('threat-page timer and 1 s hold: short press does nothing, 1 s hold previews next page, and fake-clock 45 s timeout records Refuse and advances', async ({ device }) => {
@@ -381,8 +496,7 @@ test('threat-page timer and 1 s hold: short press does nothing, 1 s hold preview
   await onboardPlayer(p2, 'Bram', code);
 
   await go(gm, 'gm');
-  await expect(gm.locator('#gm-board')).toContainText('Aria', { timeout: 20_000 });
-  await expect(gm.locator('#gm-board')).toContainText('Bram', { timeout: 20_000 });
+  await expectSeatsReady(gm);
 
   await openGmLedgerSection(gm);
   await gm.locator('#gm-ledger [data-ldg-start]').tap();
@@ -447,4 +561,148 @@ test('threat-page timer and 1 s hold: short press does nothing, 1 s hold preview
   await expect(p1.locator('[data-ldg-player-reading][data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-ldg-timeout-receipt]')).toHaveText(timeoutReceiptLine('greer'));
   await expect(p1.locator('[data-ldg-timeout-receipt]')).toHaveCount(0);
+});
+
+test('solo Ledger mission runs from setup (no sample hunters) through NPC Ally picker, all 4 pages, dark room, pier, and End Ledger run', async ({ device }) => {
+  test.setTimeout(150_000);
+  await mkdir(SHOTS_DIR, { recursive: true });
+
+  const gmDev = await device('gm-solo', { blockServiceWorker: true });
+  const p1Dev = await device('aria-solo', { blockServiceWorker: true });
+  const gm = gmDev.page, p1 = p1Dev.page;
+
+  // Solo GM setup: uncheck Include 4 sample hunters so no sample hunters are created and only the 4 Ledger NPCs seed into library.npcs.
+  await openApp(gm, '/');
+  for (const step of ['[data-yes]', '[data-gm]']) await tapIfShown(gm, `.ob-overlay ${step}`);
+  await gm.locator('.ob-overlay [data-pregens]').uncheck();
+  await gm.locator('.ob-overlay [data-starter]').tap();
+  const ready = gm.locator('.ob-overlay', { has: gm.locator('h2', { hasText: 'Campaign ready' }) });
+  await expect(ready).toBeVisible();
+  await ready.locator('[data-oblater]').tap();
+  await expect(gm.locator('.ob-overlay')).toHaveCount(0);
+  await dismissAll(gm);
+
+  const seeded = await gm.evaluate(() => {
+    const s = hunterApp.store.get();
+    return {
+      hunters: s.hunters.map((h: { name: string }) => h.name),
+      npcs: s.library.npcs.map((n: { name: string }) => n.name),
+    };
+  });
+  expect(seeded.hunters).toEqual(['Hunter']);
+  expect(seeded.npcs).toEqual(['Tomas Greer', 'Jin-ho Park', 'Mara Vance', 'Sera Lin']);
+
+  const code = await createRoom(gm);
+  await onboardPlayer(p1, 'Aria', code);
+
+  // Ready seats names only the 1 human player phone with the singular Player phone badge (never NPCs or local Hunter).
+  await expectSeatsReady(gm, ['Aria']);
+  await expect(gm.locator('#gm-ledger [data-ldg-seat-from="room"]')).toHaveText(STRIP_WORDS.seatChipRoomSolo);
+  await gm.screenshot({ path: join(SHOTS_DIR, 'solo-start.png') });
+
+  // Start The Ledger -> Cannery with solo wording and Start Tidewall fight showing the 4 seeded Ledger NPCs under Ally NPCs.
+  await gm.locator('#gm-ledger [data-ldg-start]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="cannery"]')).toBeVisible();
+  await expect(gm.locator('#gm-ledger [data-ldg-step-note]')).toContainText('Form 14-B filed: 0 of 1.');
+
+  await gm.locator('#gm-ledger [data-ldg-tidewall-fight]').tap();
+  const fightDialog = gm.locator('[aria-modal="true"]');
+  await expect(fightDialog).toBeVisible({ timeout: 15_000 });
+  await expect(fightDialog).toContainText(`Start fight: ${STARTER_GATE.name}`);
+  await expect(fightDialog.locator('[data-npc-pick]')).toContainText('Tomas Greer');
+  await expect(fightDialog.locator('[data-npc-pick]')).toContainText('Jin-ho Park');
+  await expect(fightDialog.locator('[data-npc-pick]')).toContainText('Mara Vance');
+  await expect(fightDialog.locator('[data-npc-pick]')).toContainText('Sera Lin');
+  await expect(fightDialog.locator('[data-autoplay-pick]')).toBeVisible();
+  await fightDialog.locator('[data-npc-pick] label', { hasText: 'Tomas Greer' }).locator('input').check();
+  await fightDialog.locator('[data-npc-pick] label', { hasText: 'Mara Vance' }).locator('input').check();
+  await gm.screenshot({ path: join(SHOTS_DIR, 'solo-fight-dialog.png') });
+  await fightDialog.getByRole('button', { name: 'Cancel' }).tap();
+  await expect(fightDialog).toHaveCount(0);
+
+  // Solo player files Bureau Form 14-B -> rail advances to 4. Seal.
+  await go(p1, 'status');
+  await expect(p1.locator('[data-ldg-form]')).toBeVisible({ timeout: 15_000 });
+  await p1.locator('[data-ldg-form] input[name="promise"]').fill('Bring back the harbor lantern');
+  await p1.locator('[data-ldg-form] input[name="beneficiary"]').fill('Hana');
+  await p1.locator('[data-ldg-form] input[name="keepsake"]').fill('Silver Locket');
+  await p1.locator('[data-ldg-form-save]').tap();
+  await expect(p1.locator('[data-ldg-form-done]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-step="seal"]')).toHaveAttribute('aria-current', 'step', { timeout: 15_000 });
+
+  // Seal the hall -> solo player sees all three clue shards with SHARD C (not SHARED), SHARD A, and SHARD B.
+  await gm.locator('#gm-ledger [data-ldg-seal]').tap();
+  await expect(p1.locator('[data-ldg-player-reading][data-ldg-page="greer"]')).toBeVisible({ timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-shards="all"]')).toBeVisible();
+  const shardText = await p1.locator('[data-ldg-shards="all"]').innerText();
+  expect(shardText).toContain('SHARD C');
+  expect(shardText).not.toContain('SHARD C (SHARED)');
+  expect(shardText).toContain('SHARD A');
+  expect(shardText).toContain('SHARD B');
+  await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
+  await p1.screenshot({ path: join(SHOTS_DIR, 'solo-hall.png') });
+
+  // Page 1 (Greer): Holds -> solo helper line -> Aria holds Sign -> settles immediately and auto-opens Park.
+  await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-step-note]')).toHaveText(gmVerdictHelperLine('greer', undefined, undefined, true));
+  await expect(p1.locator('[data-ldg-invoice="greer"]')).toBeVisible({ timeout: 15_000 });
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
+  await expect(gm.locator('#gm-ledger [data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-player-reading][data-ldg-page="park"]')).toBeVisible({ timeout: 15_000 });
+
+  // Page 2 (Park): Holds -> Aria holds Refuse -> settles immediately as refused (no partner bailout), pays refusal gold, auto-opens Mara.
+  await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
+  await expect(p1.locator('[data-ldg-invoice="park"]')).toBeVisible({ timeout: 15_000 });
+  await holdButton(p1, p1.locator('[data-ldg-stance="refuse"]'));
+  await expect(gm.locator('#gm-ledger [data-ldg-page="mara"]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-settled="park"]')).toContainText('Aria: SAID NO');
+  await expect(p1.locator('[data-ldg-player-reading][data-ldg-page="mara"]')).toBeVisible({ timeout: 15_000 });
+  await dismissAll(p1);
+
+  // Page 3 (Mara): Holds -> Aria holds Sign -> stays resolved for GM Open next page.
+  await gm.locator('#gm-ledger [data-ldg-rule="holds"]').tap();
+  await expect(p1.locator('[data-ldg-invoice="mara"]')).toBeVisible({ timeout: 15_000 });
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-resolved]')).toBeVisible({ timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-wait-offer]')).toHaveText(LEDGER_WORDS.waitGmOffer, { timeout: 15_000 });
+
+  // Page 4 (Sera): GM taps Open next page -> Aria holds Sign -> settles immediately into dark room.
+  await gm.locator('#gm-ledger [data-ldg-next-page]').tap();
+  await expect(p1.locator('[data-ldg-invoice="sera"]')).toBeVisible({ timeout: 15_000 });
+  await dismissAll(p1);
+  await holdButton(p1, p1.locator('[data-ldg-stance="sign"]'));
+
+  // Dark room: solo Bad Mythic speech (verbatim lied line + singular creature) + Sentinels: 1 + pale Sera light.
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="dark"]')).toBeVisible({ timeout: 15_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-ending]')).toContainText('Sentinels: 1');
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-ending]')).toContainText('Sera light: pale');
+  await expect(p1.locator('[data-ldg-player-verdict] .ldg-speech')).toContainText(LEDGER_LIED_LINE, { timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-player-verdict] .ldg-speech')).toContainText('You killed your teammate for nothing.');
+  await expect(p1.locator('[data-ldg-player-verdict] .ldg-speech')).toContainText('You selfish creature.');
+  await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
+  await p1.screenshot({ path: join(SHOTS_DIR, 'solo-verdict.png') });
+
+  // Pier: solo Greer line ("I owe you."), class offer lifts Cap: none, seven glyphs, and End Ledger run.
+  await gm.locator('#gm-ledger [data-ldg-leave-dark]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="pier"]')).toBeVisible();
+  const soloGreerLine = pierVeteranLine('greer', true, { greerSharedCover: false, parkChalkMarked: false, maraTeaShared: false, seraBondNamed: false, slabWedge: false }, 1);
+  await expect(p1.locator('[data-ldg-pier="greer"]')).toContainText(soloGreerLine, { timeout: 15_000 });
+  await expect(p1.locator('[data-ldg-pier="park"]')).toContainText('Did not return');
+
+  await gm.locator('#gm-ledger [data-ldg-open-offer]').tap();
+  const modal = p1.locator('[data-co-modal]');
+  await expect(modal).toBeVisible({ timeout: 15_000 });
+  await modal.locator('[data-co-pick]').first().tap();
+  await expect(modal.locator('[data-co-picked]')).toBeVisible({ timeout: 15_000 });
+  await modal.locator('[data-co-dismiss]').tap();
+
+  await expect.poll(async () => (await activeHunter(p1)).capDisplay, { timeout: 15_000 }).toBe('none');
+  await dismissAll(p1);
+  await gm.locator('#gm-ledger [data-ldg-seven]').tap();
+  await expect(p1.locator('[data-ldg-seven-card]')).toBeVisible({ timeout: 15_000 });
+  await p1.locator('[data-panel="ledger"]').scrollIntoViewIfNeeded();
+  await p1.screenshot({ path: join(SHOTS_DIR, 'solo-pier.png') });
+
+  await gm.locator('#gm-ledger [data-ldg-end]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-idle]')).toBeVisible({ timeout: 15_000 });
 });

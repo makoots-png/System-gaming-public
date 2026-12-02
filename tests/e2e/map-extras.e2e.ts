@@ -123,7 +123,7 @@ test('a hit that fills Cerberus\'s stagger bar breaks it: both phones show it st
   await expect.poll(() => fightRow(gm, BOSS).then(r => r.stagger.fill)).toBe(0);
   for (const p of [gm, player]) {
     await expect(token(p, ids.boss)).toHaveClass(/\bstaggered\b/);
-    await expect(map(p).locator('.mp-order li.stag')).toHaveText(`${BOSS} (staggered)`);
+    await expect(p === gm ? map(p).locator('.mp-order li.stag') : combat(p).locator('.tb-strip .tb-order li.stag')).toHaveText(`${BOSS} (staggered)`);
   }
   await token(gm, ids.boss).tap();
   await expect(combat(gm).locator('.cmb-card .cmb-stg')).toHaveText(`Staggered · loses ${R.staggerCost} rounds`);
@@ -143,7 +143,7 @@ test('a shield on the player\'s hunter shows its amount and rounds on both phone
   await map(gm).locator('[data-go]').tap();
   await expect.poll(() => fightRow(gm, HUNTER).then(r => r.shield)).toBeNull();
   // the log says what the hit dealt before the shield; the HP lost is that less the 4 the shield took
-  const dealt = await gm.evaluate(name => Number(/hit(?:, crit)? (\d+)/.exec(hunterApp.store.get().fight.log.find((l: { text: string }) => l.text.includes(`${name} hit`))?.text ?? '')?.[1]), HUNTER);
+  const dealt = await gm.evaluate(name => Number(new RegExp(`hit ${name} for (\\d+)`).exec(hunterApp.store.get().fight.log.find((l: { text: string }) => l.text.includes(`hit ${name} for`))?.text ?? '')?.[1]), HUNTER);
   expect(dealt).toBeGreaterThan(4);
   await expect.poll(() => fightRow(gm, HUNTER).then(r => hp - r.hp)).toBe(dealt - 4);
   for (const p of [gm, player]) await expect(token(p, ids.kai).locator('.mp-shield')).toBeHidden();
@@ -162,7 +162,7 @@ test('the player\'s hunter channels: its pips grow on both phones at its turn, t
   const hp = (await fightRow(gm, `${RAT}`)).hp;
   await lowestDice(gm); await lowestDice(player);
   await release.tap();
-  await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight.log.some((l: { text: string }) => l.text.includes('is released at charge 2')))).toBe(true);
+  await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight.log.some((l: { text: string }) => /released \S.* at charge 2 /.test(l.text)))).toBe(true);
   await expect.poll(() => fightRow(gm, RAT).then(r => r.hp)).toBeLessThan(hp);
   for (const p of [gm, player]) await expect(token(p, ids.kai).locator('.mp-pips')).toHaveCount(0);
 });
@@ -177,7 +177,7 @@ test('a hit breaks the player\'s channel: its pips shatter on both phones and it
   await map(gm).locator('[data-go]').tap();
   // design 4.1: a broken channel goes off at once at floor(charge * breakShare)
   const half = Math.floor(4 * R.breakShare);
-  await expect.poll(() => gm.evaluate(n => hunterApp.store.get().fight.log.some((l: { text: string }) => l.text.includes(`is released at charge ${n}`)), half)).toBe(true);
+  await expect.poll(() => gm.evaluate(n => hunterApp.store.get().fight.log.some((l: { text: string }) => new RegExp(`released \\S.* at charge ${n} `).test(l.text)), half)).toBe(true);
   for (const p of [gm, player]) await expect(token(p, ids.kai).locator('.mp-pips')).toHaveCount(0);
 });
 

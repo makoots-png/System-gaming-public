@@ -675,8 +675,8 @@ describe('a channel\'s release lands as a use does (design 4.1)', () => {
     const r = play(...duel({ abilities: [WIND] }), use('A', WIND, 'M'), pass('M'));
     const out = reduce(r.fight, release('A', rolls({ M: 10 })), ctx);
     const dealt = rowHp(body(r.fight, 'M')) - rowHp(body(out.fight, 'M'));
-    const said = running(out).log.find(l => l.text.includes('is released'))!;
-    expect([said.text.endsWith(`M hit ${dealt}.`), said.rows]).toEqual([true, [id('A'), id('M')]]);
+    const said = running(out).log.find(l => l.text.includes('released wind'))!;
+    expect([said.text.endsWith(`hit M for ${dealt}.`), said.rows]).toEqual([true, [id('A'), id('M')]]);
     expect(out.effects.find(e => e.type === 'used')).toEqual({ type: 'used', by: id('A'), ability: WIND.id, line: said.text.replace(/^R\d+: /, '') });
   });
 });
@@ -2069,7 +2069,7 @@ describe('wards and stealth (kits design 8.1 and 8.7, tables 8.9.4 and 8.9.5)', 
   });
 
   test('a hidden body\'s blast says more damage on the log than the same blast from a body that is seen (the ambush, rule 11c)', () => {
-    const said = (r: { fight: Fight | null }) => Number(/: M hit(?:, crit)? (\d+)\.$/.exec(running(r).log.find(l => /A uses boom/.test(l.text))!.text)![1]);
+    const said = (r: { fight: Fight | null }) => Number(/A used boom and hit M for (\d+)(?: \(critical hit\))?\.$/.exec(running(r).log.find(l => /A used boom/.test(l.text))!.text)![1]);
     const hidden = play(...hiding([BOOM]), pass('M'), atPlace('A', BOOM, place(0, 10), 'M'));
     const seen = play(add(row('A', 'party', { abilities: [HIT, HIDE, BOOM] }), row('M', 'foe')), wall, start(['A', 20], ['M', 10]), pass('A'), pass('M'), atPlace('A', BOOM, place(0, 10), 'M'));
     expect([said(seen), said(hidden)]).toEqual([hurtOf(seen.fight, 'M'), hurtOf(hidden.fight, 'M')]);
@@ -2668,7 +2668,7 @@ describe('a reaction (kits design 8.4, table 8.9.1)', () => {
     const o = hunterOrigin(), origin: Origin = o.kind === 'hunter' ? { ...o, build: { ...o.build, perks: { drain: 20 } } } : o;
     const r = play(add(row('A', 'party', { origin, hp: 5 }), row('M', 'foe')), start(['A', 20], ['M', 10]), hit('A', 'M'));
     const used = r.effects.find(e => e.type === 'used');
-    expect([rowHp(body(r.fight, 'A')), used && used.type === 'used' ? used.line : '']).toEqual([7, 'A uses hit: M hit 9, A drains 2.']);
+    expect([rowHp(body(r.fight, 'A')), used && used.type === 'used' ? used.line : '']).toEqual([7, 'A used hit and hit M for 9. A drains 2.']);
   });
 
   test('a turn reaction moves its reactor\'s turn before the named body\'s, and adds no turn', () => {

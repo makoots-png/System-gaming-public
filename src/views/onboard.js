@@ -5,7 +5,7 @@ import { tapWords } from '../core/sync/taps.ts';
 import { starterStep } from './starter.js';
 import { atSettings, both } from '../core/save-step.ts';
 import { createShows, joinShows, onboardStep } from '../core/onboarding.ts';
-import { ownSeed } from '../core/starter.ts';
+import { STARTER_WORDS, ownSeed } from '../core/starter.ts';
 import { onboarded } from '../core/settings.ts';
 import { READ_ONLY } from '../core/store-life.ts';
 import { chooseMode } from '../core/role.ts';
@@ -337,7 +337,7 @@ export function register(app) {
       <p>In GM mode, you can grant XP, edit stats freely, and use GM tools on this device. How do you want to start?</p>
       <div class="ob-opt">
         <label class="ob-check"><input type="checkbox" data-pregens checked aria-describedby="ob-pregens-help"><span>Include 4 sample hunters</span></label>
-        <small class="ob-help" id="ob-pregens-help">Uncheck if players will make hunters on their phones.</small>
+        <small class="ob-help" id="ob-pregens-help">${esc(STARTER_WORDS.pregensHelp)}</small>
       </div>
       <div class="ob-act"><button type="button" class="primary" data-focus data-starter>Load starter campaign</button><button type="button" data-blank>Start blank</button></div>
       <p class="ob-err" data-msg></p>

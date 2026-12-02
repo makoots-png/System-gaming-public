@@ -98,6 +98,9 @@ export const openSystem = (s: Windows): WindowId | null => s.shown.find(w => w.k
 export const openSheet = (s: Windows, sheet: WindowSheet): WindowId | null => s.shown.find(w => w.kind === 'sheet' && w.sheet === sheet)?.id ?? null;
 /** Whether a window or a sheet is open over the page: the app's keys wait, and the fight's news is a toast. */
 export const anyOpen = (s: Windows): boolean => s.shown.some(w => w.at === 'open');
+/** Whether a modal window (any non-sheet window open, or a System window queued) is over the page. */
+export const anyModalOpen = (s: Windows): boolean =>
+  s.queued.length > 0 || s.shown.some(w => w.at === 'open' && w.kind !== 'sheet');
 
 const moved = (windows: Windows, ...fx: WindowFx[]): WindowsMoved => ({ windows, fx });
 const stay = (s: Windows): WindowsMoved => moved(s);

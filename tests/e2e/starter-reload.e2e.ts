@@ -1,6 +1,6 @@
 // A GM who finished first-time setup with Start blank can still load the starter campaign from Stories or the Room
-// lobby, see The Empty Seat and Tidewall Cannery Gate, run Chapter 1 in a room, and get an "already loaded" notice
-// rather than duplicates after leaving the room.
+// lobby, see Tidewall Cannery Gate and the sample hunters without preloading a story, copy The Empty Seat from the
+// Workshop to run Chapter 1 in a room, and get an "already loaded" notice rather than duplicates after leaving the room.
 import type { Page } from '@playwright/test';
 import {
   PHONE,
@@ -15,13 +15,15 @@ import {
   tapIfShown,
   test,
 } from './helpers.ts';
+import { copyExampleStory } from './copy-story.ts';
+import { EMPTY_SEAT_NAME } from '../../src/core/empty-seat.ts';
 import {
   PREGENS,
   STARTER_GATE,
   STARTER_REFUSAL_WORDS,
-  STARTER_STORY_NAME,
   STARTER_WORDS,
 } from '../../src/core/starter.ts';
+import { STORY_WORDS } from '../../src/core/story/run.ts';
 
 async function onboardBlankGM(page: Page): Promise<void> {
   await openApp(page);
@@ -56,12 +58,14 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
     const loadBtn = storiesBox.locator('[data-st-starter]');
     await expect(loadBtn).toBeVisible();
     await expect(loadBtn).toHaveText(STARTER_WORDS.button);
+    await expect(loadBtn).not.toHaveClass(/\bprimary\b/);
+    await expect(storiesBox.locator('[data-st-new]')).not.toHaveClass(/\bprimary\b/);
     await loadBtn.scrollIntoViewIfNeeded();
     await gm.waitForTimeout(150);
     await gm.screenshot({ path: shotPath, fullPage: false });
   });
 
-  await test.step('loading from Stories adds The Empty Seat, Tidewall Cannery Gate, and the 4 sample hunters without wiping Hunter', async () => {
+  await test.step('loading from Stories adds Tidewall Cannery Gate and the 4 sample hunters with no story and without wiping Hunter', async () => {
     await gm.locator('#gm-stories [data-st-starter]').tap();
     const dialog = gm.locator('.sys-overlay.show .sys-window', { hasText: STARTER_WORDS.title });
     await expect(dialog).toBeVisible();
@@ -71,10 +75,12 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
 
     await dialog.locator('.sys-actions button.primary', { hasText: STARTER_WORDS.button }).tap();
     await expect(dialog).toHaveCount(0);
-    await expect(gm.locator('#toasts .toast', { hasText: STARTER_STORY_NAME })).toBeVisible();
+    const toast = gm.locator('#toasts .toast', { hasText: STARTER_GATE.name });
+    await expect(toast).toBeVisible();
+    await expect(toast).not.toContainText(EMPTY_SEAT_NAME);
 
-    await expect(gm.locator('#gm-stories [data-st-turnon]')).toBeVisible();
-    await expect(gm.locator('#gm-stories')).toContainText('No story is running.');
+    await expect(gm.locator('#gm-stories')).toContainText(STORY_WORDS.noStories);
+    await expect(gm.locator('#gm-stories [data-st-new]')).not.toHaveClass(/\bprimary\b/);
 
     const state = await gm.evaluate(() => {
       const s = hunterApp.store.get();
@@ -85,7 +91,7 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
         runs: s.storyRuns.length,
       };
     });
-    expect(state.stories).toEqual([STARTER_STORY_NAME]);
+    expect(state.stories).toEqual([]);
     expect(state.gates).toEqual([STARTER_GATE.name]);
     expect(state.hunters).toEqual(['Hunter', ...PREGENS.map(p => p.name)]);
     expect(state.runs).toBe(0);
@@ -94,7 +100,7 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
     await expect(gm.locator('#view-gates .gate .gt-name', { hasText: STARTER_GATE.name })).toBeVisible();
   });
 
-  await test.step('GM creates a room, a player joins, and starting The Empty Seat delivers Chapter 1', async () => {
+  await test.step('GM creates a room, a player joins, and copying The Empty Seat from Workshop lets the GM start Chapter 1', async () => {
     const code = await createRoom(gm);
     expect(code).toMatch(ROOM_CODE);
 
@@ -105,11 +111,16 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
       { timeout: 20_000 },
     ).toEqual(['Kira Sol']);
 
+    await copyExampleStory(gm, EMPTY_SEAT_NAME);
+
     await go(gm, 'gm');
     await openGmSection(gm, 'stories');
-    await gm.locator('#gm-stories [data-st-turnon]').tap();
+    const turnOn = gm.locator('#gm-stories [data-st-turnon]');
+    await expect(turnOn).toBeVisible();
+    await expect(turnOn).not.toHaveClass(/\bprimary\b/);
+    await turnOn.tap();
     const storyWin = gm.locator('.st-ov [role=dialog]');
-    await storyWin.locator('[data-st-story]', { hasText: STARTER_STORY_NAME }).tap();
+    await storyWin.locator('[data-st-story]', { hasText: EMPTY_SEAT_NAME }).tap();
     await expect(storyWin.locator('[data-st-for="table"]')).toHaveAttribute('aria-pressed', 'true');
     await storyWin.locator('[data-st-go]').tap();
 
@@ -153,7 +164,7 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
         hunters: s.hunters.map((h: any) => h.name),
       };
     });
-    expect(after.stories).toEqual([STARTER_STORY_NAME]);
+    expect(after.stories).toEqual([EMPTY_SEAT_NAME]);
     expect(after.gates).toEqual([STARTER_GATE.name]);
     expect(after.hunters).toEqual(['Hunter', ...PREGENS.map(p => p.name)]);
   });
@@ -172,10 +183,11 @@ test('after clearing Tidewall Cannery Gate, Load starter campaign prompts to add
     await expect(dialog).toBeVisible();
     await dialog.locator('.sys-actions button.primary', { hasText: STARTER_WORDS.button }).tap();
     await expect(dialog).toHaveCount(0);
-    const toast = gm.locator('#toasts .toast', { hasText: STARTER_STORY_NAME });
+    const toast = gm.locator('#toasts .toast', { hasText: STARTER_GATE.name });
     await expect(toast).toBeVisible();
     await toast.locator('.t-x').tap();
     await expect(toast).toHaveCount(0);
+    expect(await gm.evaluate(() => hunterApp.store.get().library.stories.length)).toBe(0);
   });
 
   const firstGateId = await gm.evaluate(

@@ -102,7 +102,7 @@ test('on a 390 px phone in a room, the empty Table feed is one line that covers 
 test('at 1280 a player\'s roll that arrives while the GM is on another view is still new until the GM opens Combat', async ({ device }) => {
   const gm = await laptopGM(device);
   await go(gm, 'gm');
-  await gm.locator('[data-gmcreate]').click();
+  await gm.locator('#gm-room [data-gmcreate]').click();
   await expect(gm.locator('[data-gmroomcode]')).toHaveText(ROOM_CODE);
   await go(gm, 'combat');
   await expect(combat(gm).locator('[data-tb-list]')).toBeVisible();
@@ -125,7 +125,7 @@ test('at 1280 a player\'s roll that arrives while the GM is on another view is s
 test('at 1280 by 800 the GM\'s top nav is one row holding all thirteen views', async ({ device }) => {
   const gm = await laptopGM(device);
   await go(gm, 'gm');
-  await gm.locator('[data-gmcreate]').click();
+  await gm.locator('#gm-room [data-gmcreate]').click();
   await expect(gm.locator('[data-gmroomcode]')).toHaveText(ROOM_CODE);
   const tabs = gm.locator('#nav-top .tab');
   await expect(tabs).toHaveCount(13);

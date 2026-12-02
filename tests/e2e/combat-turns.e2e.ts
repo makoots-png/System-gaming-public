@@ -93,7 +93,7 @@ test('a fight with no map shows the order ahead, a Toward step brings Brakk next
     await expect.poll(async () => { const g = await fightRow(page, name); return g.hp < g.sheet.hpMax; }).toBe(true);
     const goblin = await fightRow(page, name);
     await expect(combat(page).locator('.cmb-row', { has: page.locator(`[data-pick="${goblin.id}"]`) }).locator('.cmb-mini')).toContainText(`${goblin.hp}/${goblin.sheet.hpMax}`);
-    await expect(page.locator('#toasts .toast', { hasText: `Brakk Ironhide uses` })).toContainText(name);
+    await expect(page.locator('#toasts .toast', { hasText: `Brakk Ironhide used` })).toContainText(name);
   });
 });
 

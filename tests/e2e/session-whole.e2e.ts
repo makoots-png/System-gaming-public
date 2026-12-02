@@ -161,6 +161,8 @@ test('a whole session: a death and a raising in a fight, a rest, a fudged roll, 
       await mira.locator('#view-status [data-hp="-5"]').first().tap();
       await mira.locator('#view-status [data-mana="-5"]').first().tap();
     }
+    // The sheet redraws a frame after a tap (app.js `scheduleUpdate`): read the numbers only once the last taps are drawn.
+    await mira.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     const hp = await num(mira, 'hp'), mana = await num(mira, 'mana');
     expect(hp.cur, 'hurt').toBeLessThan(hp.max);
     expect(mana.cur, 'spent').toBeLessThan(mana.max);

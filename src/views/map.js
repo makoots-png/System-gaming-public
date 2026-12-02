@@ -8,7 +8,7 @@
 // its `destroy` when it takes the map's box off the page. Its own
 // arithmetic is tiles to pixels and back. Tokens are buttons in one transformed layer, the shaded tiles a layer under
 // them; both update in place (src/views/patch.ts) and every move is one of src/views/motion.ts.
-import { NO_CHOICE, choose, hotbar, mapScene } from '../core/combat/map-view.ts';
+import { NO_CHOICE, choose, freshUses, hotbar, logWords, mapScene } from '../core/combat/map-view.ts';
 import { IDLE, MAX_ZOOM, gesture, zoomAbout } from '../core/combat/gesture.ts';
 import { BLANK, mapMount } from '../core/combat/map-mount.ts';
 import { place } from '../core/combat/space.ts';
@@ -28,6 +28,14 @@ const SAY_HALF = 75;
 const EDGE = 0.5;
 /** The least height of the map's frame on a phone, when the screen has little room left under the header. */
 const FRAME_MIN = 200;
+/**
+ * How long the lines over the map stay after the last one came. A use's sentence is about eight words, read in about
+ * 2.5 s; a foe's turn plays a step every 650 ms (combat.js `NPC_AUTO_MS`), so a line may be joined by the next before
+ * it is read, and both stay this long after the newer.
+ */
+const NEWS_MS = 5000;
+/** The most lines over the map at once: a second keeps the first in sight when two come close together. */
+const NEWS_LINES = 2;
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -40,7 +48,7 @@ export function register(app) {
   let mounts = 0;
 
   ui.css('map', `
-.mp{display:flex;flex-direction:column;gap:8px;min-width:0}
+.mp{display:flex;flex-direction:column;gap:6px;min-width:0}
 .mp-order{list-style:none;margin:0;padding:0;display:flex;gap:6px;overflow:hidden;white-space:nowrap;font-size:13px;color:var(--cyan-dim);min-height:24px;align-items:center}
 .mp-order li{flex:0 0 auto;max-width:9em;display:flex;align-items:center;gap:3px;min-width:0}
 .mp-order li span{overflow:hidden;text-overflow:ellipsis}
@@ -88,6 +96,7 @@ export function register(app) {
 .mp-sh.dash{fill:color-mix(in srgb,var(--sc) 7%,transparent);stroke:color-mix(in srgb,var(--sc) 26%,transparent);stroke-width:1px}
 .mp-sh.way{fill:color-mix(in srgb,var(--sc) 34%,transparent);stroke:var(--sc);stroke-width:2px}
 .mp-sh.reach{fill:color-mix(in srgb,var(--sc) 8%,transparent);stroke:color-mix(in srgb,var(--sc) 34%,transparent);stroke-width:1.5px}
+.mp-sh.ends{fill:color-mix(in srgb,var(--sc) 18%,transparent);stroke:color-mix(in srgb,var(--sc) 55%,transparent);stroke-width:1.5px;stroke-dasharray:4 3}
 .mp-sh.ring{fill:color-mix(in srgb,var(--sc) 16%,transparent);stroke:color-mix(in srgb,var(--sc) 55%,transparent);stroke-width:1.5px;stroke-dasharray:5 4}
 .mp-sh.splash{fill:color-mix(in srgb,var(--sc) 34%,transparent);stroke:var(--sc);stroke-width:2px}
 .mp-ddots{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
@@ -149,24 +158,35 @@ export function register(app) {
 .mp-num.heal{color:#4dff9d}.mp-num.shield{color:var(--ice);opacity:.85}
 .mp-blast{position:absolute;left:0;top:0;border-radius:50%;border:2px solid var(--red);pointer-events:none}
 .mp-tools{position:absolute;right:6px;top:6px;z-index:3;display:flex;gap:6px}
-.mp-news{position:absolute;left:6px;right:6px;top:calc(var(--control-h) + 12px);z-index:3;margin:0;padding:6px 10px;pointer-events:none;font-size:13px;line-height:1.35;color:var(--ice);background:color-mix(in srgb,var(--ground) 88%,transparent);border:1px solid var(--line);border-left:3px solid var(--cyan)}
-.mp-news.warning{border-left-color:var(--red)}.mp-news.good{border-left-color:var(--green)}
+.mp-news{position:absolute;left:6px;right:6px;top:calc(var(--control-h) + 12px);z-index:3;margin:0;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.mp-news p{margin:0;padding:6px 10px;font-size:13px;line-height:1.35;color:var(--ice);background:color-mix(in srgb,var(--ground) 88%,transparent);border:1px solid var(--line);border-left:3px solid var(--cyan)}
+.mp-news p.warning{border-left-color:var(--red)}.mp-news p.good{border-left-color:var(--green)}
+.mp-log{position:absolute;left:6px;right:6px;top:calc(var(--control-h) + 12px);z-index:5;max-height:min(60%,260px);overflow-y:auto;margin:0;padding:6px 10px;list-style:none;font-size:13px;line-height:1.35;color:var(--ice);background:color-mix(in srgb,var(--ground) 95%,var(--panel-solid,#0a1a2e));border:1px solid var(--line-bright);box-shadow:0 8px 22px rgba(0,0,0,.6)}
+.mp-log li+li{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+.mp-log[hidden]{display:none}
 .mp-seenas{position:absolute;left:6px;top:6px;z-index:3;margin:0;padding:4px 10px;max-width:calc(100% - 150px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;font-size:13px;color:var(--warm);background:color-mix(in srgb,var(--ground) 88%,transparent);border:1px solid var(--line)}
 .mp-sending{position:absolute;left:6px;bottom:6px;z-index:3;margin:0;padding:4px 10px;pointer-events:none;font-size:13px;color:var(--ice);background:color-mix(in srgb,var(--ground) 88%,transparent);border:1px solid var(--line)}
 .mp-tog{min-height:var(--control-h);min-width:var(--control-h);padding:0 10px;font-size:13px;background:color-mix(in srgb,var(--ground) 80%,transparent)}
 .mp-tog[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:var(--ground)}
-.mp-now{display:flex;gap:10px;align-items:center;min-height:28px;font-size:13px}
-.mp-now b{color:var(--ice);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%}
-.mp-now .bar{flex:1 1 0;height:6px;min-width:30px}
-.mp-now small{color:var(--muted);white-space:nowrap}
+.mp-now{display:flex;gap:10px;align-items:stretch;height:28px;font-size:12px;line-height:15px}
+.mp-now>b{flex:0 1 auto;align-self:center;color:var(--ice);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:30%;font-size:13px}
+.mp-now>p{margin:0;align-self:center;color:var(--muted)}
+.mp-vit{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.mp-vit[hidden]{display:none}
+.mp-vit span{display:flex;gap:4px;white-space:nowrap;overflow:hidden;color:var(--cyan-dim)}
+.mp-vit span b{color:var(--ice);font:600 12px/15px var(--font-mono)}
+.mp-vit .bar{height:5px}
 .mp-dock{position:relative;min-height:28px}
 .mp-paint{display:flex;gap:6px;flex-wrap:wrap;padding:4px 0}
 .mp-frame.painting{cursor:crosshair}
-.mp-confirm{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;gap:8px;align-items:center;padding:6px 8px;background:color-mix(in srgb,var(--ground) 92%,transparent);border:1px solid var(--line-bright);box-shadow:0 -6px 18px rgba(0,0,0,.45)}
+/* the hotbar's row, one height whether the hotbar shows or not; while a choice stands its words, Cancel and Move or Use
+   take the row in the hotbar's place, so they never cover the map's bottom tiles nor the numbers above */
+.mp-low{position:relative;min-height:calc(var(--control-h) + 20px)}
+.mp-confirm{position:absolute;inset:0;z-index:6;display:flex;gap:8px;align-items:center;padding:6px 8px;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));border:1px solid var(--line-bright);box-shadow:0 -6px 18px rgba(0,0,0,.45)}
 .mp-confirm p{margin:0;flex:1 1 0;min-width:0;font-size:13px;line-height:1.3;color:var(--ice)}
 .mp-confirm button{flex:0 0 auto}
 .mp-confirm [data-go]{max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mp-hot{display:flex;gap:6px;padding:2px 0 4px}
+.mp-hot{display:flex;gap:6px;padding:2px 0}
 .mp-hot[hidden],.mp-confirm[hidden],.mp-paint[hidden],.mp-drawer[hidden]{display:none}
 .mp-slots{flex:1 1 0;min-width:0;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
 .mp-passbox{display:contents}
@@ -218,19 +238,20 @@ export function register(app) {
    */
   function mount(el, src) {
     el.innerHTML = `<div class="mp">
-      <ol class="mp-order" aria-label="Turn order"></ol>
-      <div class="mp-frame" data-frame>
+      ${src.order ? '<ol class="mp-order" aria-label="Turn order"></ol>' : ''}
+      <div class="mp-stage"><div class="mp-frame" data-frame>
         <div class="mp-world" data-world><div class="mp-ground"><div class="mp-floor"></div><div class="mp-layer" data-terrain></div><svg class="mp-walls" data-walls aria-hidden="true"></svg><svg class="mp-zones" data-zones aria-hidden="true"></svg><svg class="mp-fog" data-fog aria-hidden="true"></svg></div><div class="mp-layer" data-zlabels aria-hidden="true"></div><svg class="mp-shades" data-area aria-hidden="true"></svg><svg class="mp-ddots" data-ddots aria-hidden="true"></svg><svg class="mp-lines" data-lines aria-hidden="true"></svg><div class="mp-layer" data-tokens></div><div class="mp-says" data-says></div><div class="mp-layer" data-fx></div></div>
-        <p class="mp-news" data-news role="status" aria-live="polite" hidden></p>
+        <div class="mp-news" data-news role="status" aria-live="polite" hidden></div>
         <p class="mp-sending" data-sending hidden></p>
         <p class="mp-seenas" data-seenas hidden></p>
-        <div class="mp-tools">${src.paint ? '<button type="button" class="mp-tog" data-painttog aria-pressed="false" title="Paint terrain or fields">Paint</button>' : ''}<button type="button" class="mp-tog" data-grid aria-pressed="false" title="Toggle grid lines">Grid</button></div>
+        <div class="mp-tools">${src.paint ? '<button type="button" class="mp-tog" data-painttog aria-pressed="false" title="Paint terrain or fields">Paint</button>' : ''}<button type="button" class="mp-tog" data-grid aria-pressed="false" title="Toggle grid lines">Grid</button>${src.logButton ? `<button type="button" class="mp-tog" data-logtog aria-pressed="false" aria-controls="mp-log-${mounts + 1}" title="Show the last lines of the fight's log">Fight log</button>` : ''}</div>
       </div>
+      <ol class="mp-log" id="mp-log-${mounts + 1}" data-maplog aria-label="The fight's last log lines" hidden></ol></div>
       <div class="mp-paint seg" data-paint role="group" aria-label="Terrain and field brush" hidden></div>
-      <div class="mp-dock"><div class="mp-now" data-now></div>
-      <div class="mp-confirm" data-confirm hidden><p data-words role="status"></p><button type="button" data-cancel>Cancel</button><button type="button" class="primary" data-go></button></div>
+      <div class="mp-dock"><div class="mp-now" data-now role="group" aria-label="HP, mana and fatigue"></div>
       <div class="mp-dt" data-mapdt></div></div>
-      <div class="mp-hot" data-hot role="toolbar" aria-label="Abilities"><div class="mp-slots" data-slots></div><div class="mp-passbox" data-passbox></div></div>
+      <div class="mp-low"><div class="mp-hot" data-hot role="toolbar" aria-label="Abilities"><div class="mp-slots" data-slots></div><div class="mp-passbox" data-passbox></div></div>
+      <div class="mp-confirm" data-confirm hidden><p data-words role="status"></p><button type="button" data-cancel>Cancel</button><button type="button" class="primary" data-go></button></div></div>
       <div class="mp-drawer" data-drawer hidden></div>
     </div>`;
     const $ = s => /** @type {HTMLElement} */ (el.querySelector(s));
@@ -251,6 +272,8 @@ export function register(app) {
     let along = null;
     /** How many times the map has drawn: a tap's own redraw is skipped when the screen's redraw came first. */
     let draws = 0;
+    /** The fight's log as the last draw read it (map-view.ts `SaidLog`), so a use told since is said over the map once; null before the first. */
+    let saidWas = null;
     /** Where each token was and its HP, for its slide and the number that rises off it. */
     const was = new Map();
     /**
@@ -313,9 +336,9 @@ export function register(app) {
       const r = frame.getBoundingClientRect(), all = /** @type {HTMLElement} */ (el.firstElementChild).getBoundingClientRect();
       const nav = document.querySelector('.nav-bottom'), nr = nav && nav.getBoundingClientRect();
       const floor = nr && nr.height ? nr.top : innerHeight;
-      // the dock and a hotbar of one row under the frame, whether or not the hotbar is drawn yet (a player off turn)
-      const below = Math.max(all.bottom - r.bottom, 112);
-      frame.style.height = `${Math.max(FRAME_MIN, Math.floor(floor - (r.top + scrollY) - below - 8))}px`;
+      // the numbers and a hotbar of one row under the frame, whether or not the hotbar is drawn yet
+      const below = Math.max(all.bottom - r.bottom, 104);
+      frame.style.height = `${Math.max(FRAME_MIN, Math.floor(floor - (r.top + scrollY) - below - 4))}px`;
     }
     /** The frame waiting for the next frame to be worked out again after the window's resize: its request, or 0. */
     let sized = 0;
@@ -334,7 +357,7 @@ export function register(app) {
         switch (fx.kind) {
           case 'forget':
             clearTimeout(holdTimer); holdTimer = 0; g = IDLE; frame.classList.remove('panning');
-            choice = NO_CHOICE; brush = null; along = null; areaSig = '';
+            choice = NO_CHOICE; brush = null; along = null; areaSig = ''; saidWas = null; unsay();
             was.clear(); zonesWas = []; edges.clear();
             D().move(dtList, { kind: 'close' }, drawDetail);
             break;
@@ -364,7 +387,8 @@ export function register(app) {
         switch (fx.kind) {
           case 'card': src.card(fx.id); break;
           case 'zone': D().move(dtList, { kind: 'toggle', key: `zone:${fx.id}` }, drawDetail); break;
-          case 'refuse': toast('Out of reach.'); break;
+          case 'refuse': toast(fx.words); break;
+          case 'dropped': toast(fx.words); break;
           case 'offTurn': src.offTurn(); break;
           case 'move': src.move(fx.to, fx.dash); break;
           case 'use': {
@@ -431,6 +455,7 @@ export function register(app) {
       const d = b.dataset;
       if (b.hasAttribute('data-grid')) return 'grid';
       if (b.hasAttribute('data-painttog')) return 'paint';
+      if (b.hasAttribute('data-logtog')) return 'log';
       if (d.abInfo) return `info:${d.abInfo}`;
       if (d.arm) return `arm:${d.arm}`;
       if (d.ab) return `ab:${d.ab}`;
@@ -507,6 +532,7 @@ export function register(app) {
       const i = control.indexOf(':'), kind = i < 0 ? control : control.slice(0, i), arg = i < 0 ? '' : control.slice(i + 1);
       switch (kind) {
         case 'grid': store.setPrefs({ mapGrid: !store.prefs().mapGrid }); draw(); return;
+        case 'log': { const box = $('[data-maplog]'); box.hidden = !box.hidden; drawLog(); return; }
         case 'paint': brush = brush ? null : { terrain: 'wall', zone: null }; act({ kind: 'cancel' }); draw(); return;
         // a reaction on the hotbar arms, or disarms when it is the one armed; it is never aimed (kits design 8.4.2)
         case 'arm': { const k = src.kit(); if (k) src.arm(k.armed && k.armed.ability === arg ? null : /** @type {any} */ (arg)); redrawSoon(); return; }
@@ -577,8 +603,8 @@ export function register(app) {
     // ── drawing ──
     const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y"><span class="mp-disc"><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
     function tokDesc(t, f) {
-      const aim = f.kind === 'aim' ? f : null, inHit = aim && aim.aim && aim.aim.hit.includes(t.id), inRing = aim && aim.aim && aim.aim.ringed.includes(t.id);
-      const area = aim && aim.ability.aim === 'place', can = aim && !area && aim.targets.includes(t.id), dim = aim && !area && !can && t.id !== scene.actor;
+      const aim = f.kind === 'aim' || f.kind === 'reach' ? f : null, inHit = aim && aim.aim && aim.aim.hit.includes(t.id), inRing = aim && aim.aim && aim.aim.ringed.includes(t.id);
+      const area = aim && aim.ability.aim === 'place', can = aim && !area && (aim.targets.includes(t.id) || (f.kind === 'reach' && f.target === t.id)), dim = aim && !area && !can && t.id !== scene.actor;
       const mark = area && inHit ? 'Caught' : area && inRing ? 'Outer ring' : '', x = t.extras;
       const hp = t.ring.band ? t.ring.band : t.bars ? `HP ${t.bars.hp[0]} of ${t.bars.hp[1]}` : '';
       return {
@@ -647,13 +673,13 @@ export function register(app) {
         if (node.getAttribute('class') !== c) { node.setAttribute('class', c); node.dataset.shade = x.kind; }
       });
       // the area breathes in when it is a new one (another kind, another ability), not when a tile of it changes
-      const sig = f.kind === 'aim' ? `aim:${f.ability.range}:${f.ability.aim}:${f.ability.shape.kind}` : f.kind === 'dodge' ? `dodge:${f.n}` : f.kind;
+      const sig = f.kind === 'aim' || f.kind === 'reach' ? `aim:${f.ability.range}:${f.ability.aim}:${f.ability.shape.kind}` : f.kind === 'dodge' ? `dodge:${f.n}` : f.kind;
       if (sig !== areaSig) { areaSig = sig; if (scene.shades.length) void motion.enter(/** @type {any} */ (svg), 'fade'); }
       const dots = /** @type {any} */ (el.querySelector('[data-ddots]'));
       if (dots.getAttribute('width') !== String(w)) { dots.setAttribute('width', String(w)); dots.setAttribute('height', String(h)); }
-      const dhtml = f.kind === 'dodge'
-        ? `<circle class="mp-ddot on" data-dtile="${f.picked.x},${f.picked.y}" cx="${(f.picked.x + 0.5) * TILE}" cy="${(f.picked.y + 0.5) * TILE}" r="6"/>`
-        : '';
+      // the tile a dodge picked, or the tile a walk and a use ends on
+      const dot = f.kind === 'dodge' ? f.picked : f.kind === 'reach' && f.path ? f.to : null;
+      const dhtml = dot ? `<circle class="mp-ddot on" data-dtile="${dot.x},${dot.y}" cx="${(dot.x + 0.5) * TILE}" cy="${(dot.y + 0.5) * TILE}" r="6"/>` : '';
       if (dots.dataset.sig !== dhtml) { dots.dataset.sig = dhtml; dots.innerHTML = dhtml; }
     }
     /**
@@ -746,20 +772,26 @@ export function register(app) {
       }
     }
     const share = (v, max) => (max > 0 ? Math.max(0, Math.min(1, v / max)) : 0);
+    /**
+     * The numbers under the map (the source's `vitals`: a player's own hunter, on its turn and off it; on the GM's phone
+     * the row whose turn it is), each of HP, mana and fatigue as now and most with its bar, or the words for none.
+     */
     function drawNow() {
-      const t = scene.tokens.find(x => x.current), box = $('[data-now]');
-      const d = t ? {
-        name: t.name, hp: t.bars ? `${t.bars.hp[0]} / ${t.bars.hp[1]}` : (t.ring.band || ''), hpF: t.ring.share,
-        mana: t.bars && t.bars.mana ? `${t.bars.mana[0]}` : null, manaF: t.bars && t.bars.mana ? share(t.bars.mana[0], t.bars.mana[1]) : null,
-        fat: t.bars && t.bars.fatigue ? `${t.bars.fatigue[0]}` : null, fatF: t.bars && t.bars.fatigue ? share(t.bars.fatigue[0], t.bars.fatigue[1]) : null,
-      } : { name: 'No turn yet', hp: '', hpF: 0, mana: null, manaF: null, fat: null, fatF: null };
-      if (!box.firstElementChild) box.innerHTML = `<b data-text="name"></b><span class="bar bar-hp" data-fill="hpF">${motion.fillMarkup(0)}</span><small data-text="hp"></small>
-        <span class="bar bar-mp" data-show="manaF" data-fill="manaF">${motion.fillMarkup(0)}</span><span class="bar bar-fat" data-show="fatF" data-fill="fatF">${motion.fillMarkup(0)}</span>`;
+      const v = src.vitals(), box = $('[data-now]');
+      const n = pair => (pair ? `${pair[0]}/${pair[1]}` : ''), f = pair => (pair ? share(pair[0], pair[1]) : 0);
+      const d = v.kind === 'row'
+        ? { none: '', noNone: true, name: v.name ?? '', noName: v.name === null, hp: n(v.hp), hpF: f(v.hp), mana: n(v.mana), manaF: f(v.mana), noMana: !v.mana, fat: n(v.fatigue), fatF: f(v.fatigue), noFat: !v.fatigue, noHp: false }
+        : { none: v.words, noNone: false, name: '', noName: true, hp: '', hpF: 0, mana: '', manaF: 0, noMana: true, fat: '', fatF: 0, noFat: true, noHp: true };
+      if (!box.firstElementChild) box.innerHTML = `<p data-text="none" data-attr="hidden:noNone"></p><b data-text="name" data-attr="hidden:noName"></b>
+        <div class="mp-vit" data-vit="hp" data-attr="hidden:noHp"><span>HP <b data-text="hp"></b></span><span class="bar bar-hp" role="presentation" data-fill="hpF">${motion.fillMarkup(0)}</span></div>
+        <div class="mp-vit" data-vit="mana" data-attr="hidden:noMana"><span>Mana <b data-text="mana"></b></span><span class="bar bar-mana" role="presentation" data-fill="manaF">${motion.fillMarkup(0)}</span></div>
+        <div class="mp-vit" data-vit="fatigue" data-attr="hidden:noFat"><span>Fatigue <b data-text="fat"></b></span><span class="bar bar-ft" role="presentation" data-fill="fatF">${motion.fillMarkup(0)}</span></div>`;
       bind(box, d);
     }
     /** A name in the order ahead, after its token's picture. */
     const orderTemplate = () => ui.h('<li data-attr="class:cls"><svg class="ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><span data-text="text"></span></li>');
     function drawOrder() {
+      if (!src.order) return;
       const list = src.order(), box = $('.mp-order');
       const els = keyed(box, list.map((o, i) => `${i}`), orderTemplate);
       // a staggered monster's turn is pushed back: it stands later in the line, marked; each name after its token's picture
@@ -782,6 +814,12 @@ export function register(app) {
           const hit = f.aim.hit.map(name), ring = f.aim.ringed.map(name);
           say = !f.aim.ok ? 'Out of reach.' : `${hit.length ? `Hits ${hit.join(', ')}` : 'Hits nobody'}.${ring.length ? ` In outer ring (reduced damage): ${ring.join(', ')}.` : ''}`;
         }
+      }
+      if (f.kind === 'reach') {
+        show = true; label = 'Walk and use';
+        on = !!(f.path && f.aim && f.aim.ok);
+        const target = (scene.tokens.find(t => t.id === f.target) || { name: 'the target' }).name;
+        say = on ? f.words : `Tap a tile from which ${f.ability.name} reaches ${target}.`;
       }
       if (f.kind === 'dodge') {
         show = true; on = true;
@@ -820,7 +858,8 @@ export function register(app) {
     };
     function drawHotbar() {
       const k = scene && scene.focus.kind === 'dodge' ? null : src.kit(), bar = $('[data-hot]'), hot = $('[data-slots]'), passBox = $('[data-passbox]'), dr = $('[data-drawer]');
-      bar.hidden = !k;
+      // while a choice's bar takes the hotbar's row (drawConfirm), the hotbar is off the page: Cancel puts the choice down
+      bar.hidden = !k || !$('[data-confirm]').hidden;
       if (!k) { keyed(hot, [], hbTemplate); keyed(passBox, [], hbTemplate); dr.hidden = true; return; }
       const h = hotbar(k.list, k.readyAt, k.now, k.costCut, store.prefs().pins[k.pinKey] ?? null, app.rules(), { armed: k.armed ?? null, left: k.left ?? {}, itemOf: k.itemOf, answers: k.answers ?? {}, hpMax: k.hpMax, cantAfford: k.cantAfford });
       const btn = s => { const d = slotDesc(s); return `<button type="button" class="${d.cls}"${d.ab ? ` data-ab="${esc(d.ab)}"` : ''}${d.arm ? ` data-arm="${esc(d.arm)}"` : ''}${d.unaffordable ? ' data-unaffordable="true"' : ''} aria-pressed="${d.pressed}"${d.wait ? ' disabled' : ''} aria-label="${esc(d.label)}">${icon(s.icon)}<span>${esc(d.name)}</span><small>${esc(d.small)}</small>${d.ans ? `<small class="ans">${esc(d.ans)}</small>` : ''}</button>`; };
@@ -868,17 +907,23 @@ export function register(app) {
       if (input.dodge && brush) brush = null;
       const turned = input.actor !== choice.actor, enteredDodge = !!input.dodge && (choice.now.kind !== 'dodge' || choice.now.n !== input.dodge.n), k = src.kit(), waiting = src.waiting();
       act({ kind: 'seen', actor: input.actor, kit: k ? k.list : null, waiting, dodge: input.dodge ? { n: input.dodge.n, auto: input.dodge.auto } : null });
+      const said = src.said();
+      for (const line of freshUses(saidWas, said)) say(line, 'info');
+      saidWas = said;
       scene = mapScene({ ...input, before: zonesWas, sent: waiting ? choice.sent : null }, choice.now, app.rules());
+      const drawnFrom = choice.now;
       act({ kind: 'drawn', scene });
+      // a use held for a walk is aimed once the walk was taken: the scene of that aim is drawn, and its draw sends the use
+      if (choice.now !== drawnFrom && choice.now.kind === 'aim') { scene = mapScene({ ...input, before: zonesWas, sent: null }, choice.now, app.rules()); act({ kind: 'drawn', scene }); }
       const f = scene.focus;
       world.style.width = `${scene.w * TILE}px`; world.style.height = `${scene.h * TILE}px`;
       world.classList.toggle('grid', store.prefs().mapGrid);
-      const tone = f.kind === 'aim' && scene.shades.length ? scene.shades[0].tone : '';
+      const tone = f.kind === 'aim' || f.kind === 'reach' ? (scene.shades.find(x => x.tone !== 'move') || { tone: '' }).tone : '';
       if (world.dataset.tone !== tone) world.dataset.tone = tone;
       const gt = $('[data-grid]'); gt.setAttribute('aria-pressed', String(store.prefs().mapGrid));
       drawTerrain(); drawZones(); drawFog(); drawArea(f); drawLines(); drawTokens(f); drawOrder(); drawNow();
       const confirmOpened = drawConfirm(f);
-      drawHotbar(); drawPaint(); drawSending(waiting); drawSeenAs();
+      drawHotbar(); drawPaint(); drawSending(waiting); drawSeenAs(); drawLog();
       const dt = D().openIn(dtList);
       if (dt && (enteredDodge || confirmOpened)) D().move(dtList, { kind: 'close' }, drawDetail);
       else if (dt && !thingOf(dt)) D().move(dtList, { kind: 'drop', key: dt }, drawDetail);
@@ -890,19 +935,39 @@ export function register(app) {
       live({ kind: 'drawn', tokens: scene.tokens.length > 0, over: src.over ? src.over() : '', lost });
     }
     /**
-     * The fight's news while this map shows a fight (the screen's view shown, a turn running): the latest in one line over
-     * the map, under Paint and Grid, for as long as a toast stays. The fight's log keeps every use.
+     * The lines over the map, under Paint, Grid and Log: each use the fight tells as it comes (its sentence, use-line.ts)
+     * and the fight's news while this map shows a fight (the screen's view shown, a turn running). The newest
+     * `NEWS_LINES` show, oldest first; a line already shown moves to the end rather than showing twice (the GM's phone
+     * tells its own use as news too). All stay `NEWS_MS` after the newest came. The Log keeps the last lines after.
      */
     const newsBox = $('[data-news]');
-    /** The timer that hides the news line after a toast's time, or 0. */
+    /** The lines over the map, oldest first, each its words and kind: what the screen shows, lost with the page. */
+    const newsShown = [];
+    /** The timer that takes the lines down `NEWS_MS` after the newest came, or 0. */
     let newsTimer = 0;
+    function say(text, kind) {
+      const at = newsShown.findIndex(n => n.text === text), fresh = !newsShown.length;
+      if (at >= 0) newsShown.splice(at, 1);
+      newsShown.push({ text, kind });
+      newsShown.splice(0, Math.max(0, newsShown.length - NEWS_LINES));
+      newsBox.replaceChildren(...newsShown.map(n => { const p = document.createElement('p'); p.className = n.kind; p.textContent = n.text; return p; }));
+      if (fresh) { newsBox.hidden = false; void motion.enter(newsBox, 'fade'); }
+      clearTimeout(newsTimer); newsTimer = setTimeout(() => { newsTimer = 0; newsShown.length = 0; void motion.hide(newsBox); }, NEWS_MS);
+    }
+    function unsay() { clearTimeout(newsTimer); newsTimer = 0; newsShown.length = 0; newsBox.hidden = true; newsBox.replaceChildren(); }
     const off = ui.newsLine((msg, kind) => {
       if (el.hidden || !scene || !scene.tokens.some(t => t.current) || !el.closest('.view:not([hidden])')) return false;
-      newsBox.textContent = msg; newsBox.className = `mp-news ${kind}`; newsBox.hidden = false;
-      void motion.enter(newsBox, 'fade');
-      clearTimeout(newsTimer); newsTimer = setTimeout(() => { void motion.hide(newsBox); }, ui.TOAST_MS);
+      say(msg, kind);
       return true;
     });
+    /** The Log under the map's tools while it is open: the last lines of the fight's log, newest first, each with its round in words. */
+    function drawLog() {
+      const box = $('[data-maplog]'), tog = el.querySelector('[data-logtog]'), open = !box.hidden;
+      if (tog && tog.getAttribute('aria-pressed') !== String(open)) tog.setAttribute('aria-pressed', String(open));
+      if (!open) return;
+      const lines = saidWas ? saidWas.log : [], html = lines.length ? lines.map(l => `<li>${esc(logWords(l))}</li>`).join('') : '<li>Nothing has happened in this fight yet.</li>';
+      if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+    }
     return { draw, fit, destroy: () => live({ kind: 'gone' }) };
   }
 }

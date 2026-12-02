@@ -1,17 +1,15 @@
 // starter.ts: what first-run setup does to the save. The seed hunter a new install starts with (`seed: true`, made by
 // `starterHunter` in save.ts) either becomes the player's own (`ownSeed`) or makes way for the starter campaign
-// (`starterCampaign`): optional sample hunters with their job, stats, skills, gear and `Cap: 9` display, one
-// deterministic two-wave gate (`Tidewall Cannery Gate`), and the 5-chapter `The Empty Seat` Story in
-// `save.library.stories` (not started at load), in one atomic step so `store.apply` writes all of it or none. Pure:
-// every id comes from the save's `seq`.
+// (`starterCampaign`): optional sample hunters with their job, stats, skills, gear and `Cap: 9` display and one
+// deterministic two-wave gate (`Tidewall Cannery Gate`), in one atomic step so `store.apply` writes all of it or none.
+// Pure: every id comes from the save's `seq`.
 import { SHOP_ITEMS, STARTER_GEAR } from './registry/items.ts';
 import type { ItemSeed } from './registry/items.ts';
 import type { ItemGrant } from './registry/item-book.ts';
 import { STARTER_SKILLS, skillOf } from './registry/skills.ts';
 import type { SkillDef } from './registry/skills.ts';
-import { capDisplayLevel, confirm, raiseMany, setCapDisplay } from './hunter/progress.ts';
+import { confirm, raiseMany, setCapDisplay } from './hunter/progress.ts';
 import type { StatPoints } from './hunter/progress.ts';
-import { debtPayoffClears, raiseOwes } from './hunter/revive-standing.ts';
 import { setJob } from './hunter/classes.ts';
 import { learnSkill } from './hunter/skills-held.ts';
 import { equip, putItem } from './hunter/inventory.ts';
@@ -21,21 +19,18 @@ import { neutralSeed } from './hunter/identity.ts';
 import { can, newGate, parseGate } from './gates/gate.ts';
 import type { Gate, GateMonster, GateType } from './gates/gate.ts';
 import type { GateDifficulty } from './gates/difficulty.ts';
-import { clearGoldEach } from './gates/pay.ts';
 import { spawnGate } from './gates/world.ts';
-import { namedLike, saveEntry } from './library.ts';
-import { newRewards } from './rewards.ts';
-import { parseStory } from './story/story.ts';
-import type { Chapter, Story, StoryTemplate } from './story/story.ts';
 import { chooseMode } from './role.ts';
 import { told } from './session-log.ts';
 import type { Stamp } from './session-log.ts';
 import { isRefused, refuse } from './save-step.ts';
 import type { Refused } from './save-step.ts';
-import { makeHunter } from './save.ts';
+import { LIMITS, makeHunter } from './save.ts';
 import type { Hunter, Rank, Save } from './save.ts';
-import { RULES, clearOf, priceBaseOf } from './rules.ts';
+import { newNpc } from './registry/npcs.ts';
+import type { Npc } from './registry/npcs.ts';
 import type { Rules } from './rules.ts';
+import { LEDGER_WORDS } from './ledger-copy.ts';
 import { builtInItemId, saveId, seedId } from './ids.ts';
 import type { IdOf, MonsterId } from './ids.ts';
 
@@ -99,12 +94,12 @@ export const PREGENS: readonly StarterPregen[] = [
 /** Name of the sample hunter who starts with unspent creation points for solo testing. */
 export const STARTER_UNSPENT_HUNTER = 'Tessa Corbin';
 
-/** Fixed authored E-rank gate for the first mission: Day 6 of 7 (`breakDay: today + 1`), two waves, difficulty 1, class offer on boss fall. */
+/** Fixed authored E-rank gate for The Ledger (Mission 1): Day 6 of 7 (`breakDay: today + 1`), two cannery waves, no fight-triggered class offer (offers open at the pier). */
 export const STARTER_GATE: {
   readonly name: string;
   readonly rank: Rank;
   readonly type: GateType;
-  readonly classOffer: true;
+  readonly classOffer: boolean;
   readonly difficulty: GateDifficulty;
   readonly bossId: MonsterId;
   readonly monsters: readonly GateMonster[];
@@ -113,161 +108,72 @@ export const STARTER_GATE: {
   name: 'Tidewall Cannery Gate',
   rank: 'E',
   type: 'normal',
-  classOffer: true,
+  classOffer: false,
   difficulty: { gate: { at: 'set', level: 3 }, boss: { at: 'own', level: 1 } },
-  bossId: seedId<'m'>('head-usher'),
+  bossId: seedId<'m'>('ledger-goblin-chief'),
   monsters: [
-    { monsterId: seedId<'m'>('goblin'), count: 1, wave: 1 },
-    { monsterId: seedId<'m'>('goblin-shaman'), count: 1, wave: 1 },
-    { monsterId: seedId<'m'>('goblin-chief'), count: 1, wave: 1 },
-    { monsterId: seedId<'m'>('usher'), count: 2, wave: 2 },
+    { monsterId: seedId<'m'>('brine-goblin-scrapper'), count: 3, wave: 1 },
+    { monsterId: seedId<'m'>('harpoon-skirmisher'), count: 1, wave: 1 },
+    { monsterId: seedId<'m'>('brine-goblin-scrapper'), count: 2, wave: 2 },
+    { monsterId: seedId<'m'>('packing-brute'), count: 1, wave: 2 },
+    { monsterId: seedId<'m'>('bone-shaman'), count: 1, wave: 2 },
   ],
-  notes: 'Day 6 of 7 at the Tidewall loading bay. Wave 1: cannery tunnels. Wave 2: stone hall (Head Usher).',
+  notes: 'Day 6 of 7 at the Tidewall loading bay. Wave 1: Brine Dock Skirmish (with Tomas Greer and Mara Vance). Wave 2: Packing Floor (with Jin-ho Park and Sera Lin, Goblin Chief boss). Class offers open at the pier after the hall.',
 };
 
-/** Name of the preloaded first-mission Story in `save.library.stories`. */
-export const STARTER_STORY_NAME = 'The Empty Seat';
+/** One next-step instruction pointing the GM at The Ledger after loading or reloading the starter campaign. */
+export const STARTER_NEXT = `Open GM -> ${LEDGER_WORDS.gmSectionTitle}, check that ${LEDGER_WORDS.gmReadySeatsLabel} names each player's hunter, and tap ${LEDGER_WORDS.gmStartButton}.`;
 
-const chapter = (c: Partial<Chapter> & Pick<Chapter, 'name' | 'words'>): Chapter => ({
-  rewards: newRewards(),
-  quest: null,
-  note: '',
-  ...c,
-});
+/** One seeded Ledger ally NPC definition for the starter campaign. */
+export type StarterNpc = {
+  readonly name: string;
+  readonly archetype: Npc['archetype'];
+  readonly skills: readonly SkillDef[];
+  readonly notes: string;
+};
 
-/** Builds the 5-chapter `The Empty Seat` Story template (Health Potion (E) travels as a built-in ref grant). */
-export function starterStory(R: Rules = RULES): StoryTemplate {
-  const twoPotions: ItemGrant = { kind: 'ref', defId: HEALTH_POTION_E.defId, qty: 2 };
-  const eCap = capDisplayLevel('E', R) ?? 9;
-  const eGold = clearGoldEach(R, 'E', R.gateParty);
-  const eMid = Math.round(clearOf(R, 'E'));
-  const eBase = priceBaseOf(R, 'E');
-  const laborerDay = Math.max(1, Math.round(eBase * 0.12));
-  const entryFee = Math.max(1, Math.round(eBase * 0.1));
-  const eDebt = raiseOwes('debt', 'E', R);
-  const eDebtClears = debtPayoffClears(eDebt, 'E', R);
-  const eCrystal = Math.round(R.revivePrices * eBase);
-  const debtText = eDebtClears !== null
-    ? `${eDebt.toLocaleString('en-US')} gold in debt (about ${eDebtClears} E-rank clear${eDebtClears === 1 ? '' : 's'} to pay off)`
-    : `${eDebt.toLocaleString('en-US')} gold in debt`;
-  const crystalText = eCrystal.toLocaleString('en-US');
-  return {
-    name: STARTER_STORY_NAME,
-    when: 'Start in Session 1 at the Halfway House to open Chapter 1 (required) for the table.',
-    for: 'table',
-    chapters: [
-      chapter({
-        name: 'Seat Assigned',
-        required: true,
-        words: {
-          title: 'SEAT ASSIGNED',
-          line: `The Bureau assigned your party to Tidewall Cannery Gate (E-rank, breaks tomorrow). Collect your license from Pim Aldous at the Halfway House. Level 1. Cap: ${eCap}.`,
-        },
-        rewards: { ...newRewards(), items: [twoPotions] },
-        quest: {
-          kind: 'main',
-          title: "Thursday's Gate",
-          desc: `Collect your license from seat clerk Pim Aldous at the Halfway House, pay the ${entryFee}-gold entry fee, and reach Tidewall Cannery Gate before dark. An E-rank Clear pays ${eGold.low} to ${eGold.high} gold per hunter (a laborer earns ${laborerDay} gold a day). Your daily quest does not heal wounds.`,
-          objectives: [
-            { label: 'Collect your license from Pim Aldous', target: 1, progress: 0 },
-            { label: 'Reach Tidewall Cannery Gate', target: 1, progress: 0 },
-          ],
-          rewards: { ...newRewards(), xp: 50 },
-          onFail: newRewards(),
-          dueHours: null,
-          penaltyText: '',
-        },
-        note: [
-          'Required (do not skip).',
-          "Bridge: you survived the three-day fever a few weeks back, registered as E-rank at San Francisco's Bureau hall, and got your license. This morning your names came up on the public board.",
-          `Halfway House scene. Wages and poverty: a laborer earns ${laborerDay} gold a day. An E-rank Clear pays ${eGold.low} to ${eGold.high} gold per hunter (average ${eMid}) after a ${entryFee}-gold entry fee, but unsigned hunters wait months for seats and spend gold on potions and gear, so most stay poor while a few at the top grow rich.`,
-          `Revive ladder (Pim reads the card): first return within an hour is free (takes a memory), second puts you ${debtText}, and third and after need a pre-bought ${crystalText}-gold Resurrection Crystal within an hour (gold after death does not help). None of it works on anyone who never awakened.`,
-          `Level cap: an E-rank hunter stops at level ${eCap} (Cap: ${eCap}).`,
-          'An older man does squats in the queue. The license has one extra paid line with no name. Pim assumes someone is late. At the cordon, watches stop near the light.',
-        ].join(' '),
-      }),
-      chapter({
-        name: 'Gate Entered',
-        words: {
-          title: 'GATE ENTERED',
-          line: 'You entered Tidewall Cannery Gate. Your party holds one more seat than it has hunters. The entry fee for the extra seat is paid. The seat holder is present.',
-        },
-        quest: {
-          kind: 'main',
-          title: 'Tidewall Cannery Gate',
-          desc: 'Defeat the goblins inside the cannery tunnels and clear the gate before it breaks tomorrow.',
-          objectives: [
-            { label: 'Defeat the outer goblin pack', target: 1, progress: 0 },
-            { label: 'Defeat the Goblin Chief', target: 1, progress: 0 },
-          ],
-          rewards: { ...newRewards(), xp: 100, points: 1 },
-          onFail: newRewards(),
-          dueHours: null,
-          penaltyText: '',
-        },
-        note: 'Open Gates, tap Mark as raiding on Tidewall Cannery Gate, and tap Start fight (Wave 1 is preselected). Do not explain the extra seat. The Goblin Chief backs from an empty tile and counts one finger too many as it dies. Settle with Award XP, then say the extra seat declined its share.',
-      }),
-      chapter({
-        name: 'The Stone Hall',
-        words: {
-          title: 'TRIAL ISSUED',
-          line: 'Party incomplete. Exit locked until all seated hunters assemble. Take your seat, answer when asked, and remain seated. Reward: not stated. Penalty: not stated.',
-        },
-        note: 'Exit locked. Past the boss room: stone hall, fitted chairs, one extra chair facing the wall, 3 lamps. Pay 20 gold per answer (GM -> Award), kill a lamp each round, turn the extra chair. Ask: (1) Who is waiting outside? (2) What were you before the fever? (3) What will you not do for gold?',
-      }),
-      chapter({
-        name: 'Final Objective',
-        words: {
-          title: 'FINAL OBJECTIVE',
-          line: 'When the lights return, one seat at this table must be empty. Time: 03:14.',
-        },
-        note: 'Kill the last lamp, start a 3:14 timer, stay silent. No forced-stand roll. Standing starts Fight 2 free. Staying seated starts one restrained. Tap Gates -> Start fight (Wave 2: Head Usher, Ushers). Revive downed hunters free (Collateral taken) before the offer. A wipe wakes everyone in chairs.',
-      }),
-      chapter({
-        name: 'Trial Complete',
-        words: {
-          title: 'TRIAL COMPLETE',
-          line: 'The seat holder left. One seat is empty. Remain seated: failed (no penalty stated). Cost paid by seat holder. Your cap is removed (Cap: none).',
-        },
-        rewards: {
-          ...newRewards(),
-          title: {
-            name: 'Guest',
-            desc: 'Someone paid for your trial inside Tidewall Cannery Gate. You do not know who.',
-            bonus: { dis: 1 },
-          },
-        },
-        note: 'Revive downed hunters first. Tap Lift cap and offer classes, wait for picks, tap Close offer, then Clear gate on Tidewall Cannery Gate. Local 7 cuts crystal in the boss room with solid brick behind them. Outside, Pim notes 12 minutes and one line fewer. End on one blank line below Cap: none.',
-      }),
-    ],
-  };
-}
+/** The four canon Ledger veterans seeded into `save.library.npcs` as E-rank Support allies. */
+export const STARTER_NPCS: readonly StarterNpc[] = [
+  { name: 'Tomas Greer', archetype: 'brute', skills: [], notes: 'Ledger Fight 1 veteran (Fighter).' },
+  { name: 'Jin-ho Park', archetype: 'skirmisher', skills: [], notes: 'Ledger Fight 2 veteran (Assassin).' },
+  { name: 'Mara Vance', archetype: 'brute', skills: [STARTER_SKILLS.shieldWall], notes: 'Ledger Fight 1 veteran (Tanker).' },
+  { name: 'Sera Lin', archetype: 'caster', skills: [STARTER_SKILLS.mendingAura], notes: 'Ledger Fight 2 veteran (Healer).' },
+];
 
 /** Options for loading the starter campaign. `includePregens` defaults to true (4 sample hunters). */
 export type StarterOptions = { readonly includePregens?: boolean };
 
 /** Which parts of the starter campaign `save` is missing for the requested options. */
 export type StarterMissing = {
-  readonly story: boolean;
   readonly gate: boolean;
   readonly pregens: readonly StarterPregen[];
+  readonly npcs: readonly StarterNpc[];
   readonly replaceSeed: boolean;
 };
 
-/** Why the starter campaign cannot be written: everything requested is already loaded, validation failed, or the story library refused it. */
-export type StarterRefusal = Refused<'already' | 'pregen' | 'gate' | 'story' | 'full' | 'taken'>;
+/** Why the starter campaign cannot be written: everything requested is already loaded or validation failed. */
+export type StarterRefusal = Refused<'already' | 'pregen' | 'gate'>;
 
-/** What parts of the starter campaign `save` does not have yet for `options` (by canonical name, case-insensitive). Only a still-to-be-cleared gate (`detected`, `raiding`, or `broken`) counts as present. */
+/** The still-to-be-cleared starter gate (`detected`, `raiding`, or `broken`) in `save`, by canonical name, or `null`. */
+export function starterGate(save: Save): Gate | null {
+  return save.gates.find(g => can(g, 'clear') && g.name.toLowerCase() === STARTER_GATE.name.toLowerCase()) ?? null;
+}
+
+/** What parts of the starter campaign `save` does not have yet for `options` (by canonical name, case-insensitive). Only a still-to-be-cleared gate (`detected`, `raiding`, or `broken`) counts as present, and missing Ledger NPCs are capped to free slots under `LIMITS.libraryNpcs`. */
 export function starterMissing(save: Save, options: StarterOptions = {}): StarterMissing {
   const includePregens = options.includePregens !== false;
-  const hasStory = namedLike(save.library.stories, STARTER_STORY_NAME, null) !== null;
-  const hasGate = save.gates.some(g => can(g, 'clear') && g.name.toLowerCase() === STARTER_GATE.name.toLowerCase());
+  const hasGate = starterGate(save) !== null;
   const seed = seedOf(save);
-  const replaceSeed = !save.settings.onboarded && !hasStory && !hasGate && seed !== null;
+  const replaceSeed = !save.settings.onboarded && !hasGate && seed !== null;
   const keptHunters = replaceSeed ? save.hunters.filter(h => h !== seed) : save.hunters;
   const existingNames = new Set(keptHunters.map(h => h.name.toLowerCase()));
   const pregens = includePregens ? PREGENS.filter(p => !existingNames.has(p.name.toLowerCase())) : [];
-  return { story: !hasStory, gate: !hasGate, pregens, replaceSeed };
+  const existingNpcNames = new Set(save.library.npcs.map(n => n.name.toLowerCase()));
+  const freeNpcSlots = Math.max(0, LIMITS.libraryNpcs - save.library.npcs.length);
+  const npcs = STARTER_NPCS
+    .filter(spec => !existingNpcNames.has(spec.name.toLowerCase()))
+    .slice(0, freeNpcSlots);
+  return { gate: !hasGate, pregens, npcs, replaceSeed };
 }
 
 const joinWords = (parts: readonly string[]): string =>
@@ -276,10 +182,12 @@ const joinWords = (parts: readonly string[]): string =>
 /** Plain list of what `missing` adds, for the session log and post-load message. */
 export function starterAddedList(missing: StarterMissing): string {
   const parts: string[] = [];
-  if (missing.story) parts.push(`the story ${STARTER_STORY_NAME}`);
   if (missing.gate) parts.push(`${STARTER_GATE.name} (${STARTER_GATE.rank})`);
   if (missing.pregens.length > 0) {
     parts.push(`${missing.pregens.length} sample ${missing.pregens.length === 1 ? 'hunter' : 'hunters'}`);
+  }
+  if (missing.npcs.length > 0) {
+    parts.push(`${missing.npcs.length} Ledger ${missing.npcs.length === 1 ? 'NPC' : 'NPCs'}`);
   }
   return joinWords(parts);
 }
@@ -291,49 +199,51 @@ export const STARTER_WORDS = {
   button: 'Load starter campaign',
   cancel: 'Cancel',
   pregensLabel: 'Include 4 sample hunters',
-  pregensHelp: 'Uncheck if players will make hunters on their phones.',
+  pregensHelp: 'Uncheck when each player makes a hunter on their own phone.',
   lobbyTitle: 'Starter campaign',
-  lobbyHint: `Load ${STARTER_STORY_NAME} and ${STARTER_GATE.name} into this campaign.`,
+  lobbyHint: `Load ${STARTER_GATE.name} and optional sample hunters for ${LEDGER_WORDS.gmSectionTitle}.`,
 } as const;
 
 /** Dialog body describing what a starter load will add without overwriting existing data. */
 export function starterConfirmBody(missing: StarterMissing): string {
-  if (missing.story && missing.gate) {
-    return `Add ${STARTER_STORY_NAME} and ${STARTER_GATE.name} (${STARTER_GATE.rank}-rank) to this campaign. Your existing hunters, gates, and stories stay.`;
-  }
-  if (missing.story) {
-    return `Add ${STARTER_STORY_NAME} to this campaign. ${STARTER_GATE.name} and your existing data stay.`;
-  }
+  const npcText = missing.npcs.length > 0
+    ? `${missing.npcs.length} Ledger ${missing.npcs.length === 1 ? 'NPC' : 'NPCs'}`
+    : '';
   if (missing.gate) {
-    return `Add ${STARTER_GATE.name} (${STARTER_GATE.rank}-rank) to this campaign. ${STARTER_STORY_NAME} and your existing data stay.`;
+    return npcText
+      ? `Add ${STARTER_GATE.name} (${STARTER_GATE.rank}-rank) and ${npcText} to this campaign. Your existing hunters, gates, NPCs, and stories stay.`
+      : `Add ${STARTER_GATE.name} (${STARTER_GATE.rank}-rank) to this campaign. Your existing hunters, gates, and stories stay.`;
   }
-  return `${STARTER_STORY_NAME} and ${STARTER_GATE.name} are already in this campaign. You can still add the missing sample hunters.`;
+  if (npcText && missing.pregens.length > 0) {
+    return `${STARTER_GATE.name} is already in this campaign. You can add ${npcText} and the missing sample hunters. Your existing hunters, gates, NPCs, and stories stay.`;
+  }
+  if (npcText) {
+    return `${STARTER_GATE.name} is already in this campaign. Add ${npcText} to your NPC library. Your existing hunters, gates, NPCs, and stories stay.`;
+  }
+  return `${STARTER_GATE.name} is already in this campaign. You can still add the missing sample hunters.`;
 }
 
-/** Toast message after a successful starter load, naming what was added and pointing to Stories. */
+/** Toast message after a successful starter load, naming what was added and pointing to The Ledger. */
 export function starterLoadedMessage(missing: StarterMissing): string {
-  return `Added ${starterAddedList(missing)}. Open GM -> Stories and tap Start a story for ${STARTER_STORY_NAME}.`;
+  return `Added ${starterAddedList(missing)}. ${STARTER_NEXT}`;
 }
 
 /** Refusal messages for `ui.wrote` when `starterCampaign` refuses a write. */
 export const STARTER_REFUSAL_WORDS: Readonly<Record<StarterRefusal['why'], string>> = {
-  already: `The starter campaign is already loaded. Open GM -> Stories and tap Start a story for ${STARTER_STORY_NAME}.`,
-  full: 'Could not load the starter campaign because your story library is full. Delete a story in the Workshop, then try again.',
-  taken: `Could not load the starter campaign because ${STARTER_STORY_NAME} is already in your story library.`,
-  story: 'Could not load the starter campaign. Check your rules in the GM tab, then try again.',
+  already: `The starter campaign is already loaded. ${STARTER_NEXT}`,
   gate: 'Could not load the starter campaign. Check your rules in the GM tab, then try again.',
   pregen: 'Could not load the starter campaign. Check your rules in the GM tab, then try again.',
 };
 
 /**
  * Loads missing pieces of the starter campaign onto `save` in one atomic step (additive and idempotent by canonical
- * name). On a first-time load (before onboarding, neither starter story nor still-to-be-cleared starter gate present,
- * and the unowned seed still present), replaces the seed with the 4 sample hunters (with `capDisplay: 'E'` and full
- * HP/mana; Tessa Corbin keeps her 12 creation points unspent) or neutralizes the seed when `includePregens` is false.
- * On a reload after setup, keeps all existing hunters (including a seed from Reset campaign), stories, and gates
- * untouched and adds only missing pieces. Refuses with `'already'` (writing nothing and changing no seq or log) when
- * everything requested is already present, where a starter gate counts as present only while still to be cleared
- * (`detected`, `raiding`, or `broken`, not `cleared` or `closed`).
+ * name). On a first-time load (before onboarding, no still-to-be-cleared starter gate present, and the unowned seed
+ * still present), replaces the seed with the 4 sample hunters (with `capDisplay: 'E'` and full HP/mana; Tessa Corbin
+ * keeps her 12 creation points unspent) or neutralizes the seed when `includePregens` is false. On a reload after
+ * setup, keeps all existing hunters (including a seed from Reset campaign), stories, and gates untouched and adds only
+ * missing pieces. Refuses with `'already'` (writing nothing and changing no seq or log) when everything requested is
+ * already present, where a starter gate counts as present only while still to be cleared (`detected`, `raiding`, or
+ * `broken`, not `cleared` or `closed`).
  */
 export function starterCampaign(
   save: Save,
@@ -343,21 +253,11 @@ export function starterCampaign(
 ): Save | StarterRefusal {
   const includePregens = options.includePregens !== false;
   const missing = starterMissing(save, { includePregens });
-  if (!missing.story && !missing.gate && missing.pregens.length === 0) return refuse('already');
+  if (!missing.gate && missing.pregens.length === 0 && missing.npcs.length === 0) return refuse('already');
 
   let seq = save.seq;
   const next = <P extends string>(prefix: P): IdOf<P> => saveId(prefix, ++seq);
   const now = new Date(stamp.at);
-
-  let nextLibrary = save.library;
-  if (missing.story) {
-    const parsedStory = parseStory(starterStory(R));
-    if (!parsedStory) return refuse('story');
-    const story: Story = { ...parsedStory, id: next('st') };
-    const savedLib = saveEntry(save.library, 'stories', story);
-    if (isRefused(savedLib)) return refuse(savedLib.why === 'taken' ? 'taken' : 'full');
-    nextLibrary = savedLib;
-  }
 
   let gate: Gate | null = null;
   if (missing.gate) {
@@ -437,11 +337,33 @@ export function starterCampaign(
       ? save.settings.activeHunterId
       : hunters[0]!.id;
 
+  const addedNpcs: Npc[] = missing.npcs.map(spec => {
+    const abilities = spec.skills.flatMap(k => {
+      const s = skillOf(k, R);
+      return s.type === 'active' && s.ability ? [s.ability] : [];
+    });
+    return {
+      ...newNpc({
+        name: spec.name,
+        rank: 'E',
+        archetype: spec.archetype,
+        defaultSide: 'party',
+        skill: 3,
+        abilities,
+        notes: spec.notes,
+      }, R),
+      id: next('npc_'),
+    };
+  });
+  const library = addedNpcs.length > 0
+    ? { ...save.library, npcs: [...save.library.npcs, ...addedNpcs] }
+    : save.library;
+
   let s: Save = {
     ...save,
     seq,
     hunters,
-    library: nextLibrary,
+    library,
     settings: chooseMode({ ...save.settings, activeHunterId }, 'gm'),
   };
   if (gate) s = spawnGate(s, gate, [], stamp);

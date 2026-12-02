@@ -1,5 +1,5 @@
-// The map's choice and the events a viewer gives it on one small fight: the hunter `@` with a foe beside it and one two
-// tiles off, a strike and a self ward in its kit. Shared by the state chart (scripts/charts/choice.ts) and any test that
+// The map's choice and the events a viewer gives it on one small fight: the hunter `@` with a foe beside it and one
+// four tiles off (a walk of 3 brings it into a strike's reach), a strike and a self ward in its kit. Shared by the state chart (scripts/charts/choice.ts) and any test that
 // walks the choice, so both walk the same events.
 import { RULES } from '../../src/core/rules.ts';
 import { abilityId, combatantId } from '../../src/core/combat/ability-types.ts';
@@ -52,4 +52,7 @@ export const WALK_EVENTS: readonly { readonly name: string; readonly of: (c: Cho
   { name: 'the aimed ability leaves the kit', of: c => ({ kind: 'seen', actor: c.actor, kit: [WARD], waiting: false }) },
   { name: 'dodge opens', of: () => ({ kind: 'seen', actor: null, kit: KIT, waiting: false, dodge: { n: DODGE.n, auto: DODGE.auto } }) },
   { name: 'dodge closes', of: () => ({ kind: 'seen', actor: HUNTER, kit: KIT, waiting: false, dodge: null }) },
+  { name: 'tap another end tile', of: c => ({ kind: 'tap', scene: sceneOf(c), at: place(4, 1) }) },
+  { name: 'the walk is on its way', of: () => ({ kind: 'seen', actor: null, kit: KIT, waiting: true }) },
+  { name: 'the map draws', of: c => ({ kind: 'drawn', scene: sceneOf(c) }) },
 ];

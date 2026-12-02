@@ -81,7 +81,7 @@ export function givePotions(h: Hunter, qty: number, idNum: number): Hunter {
   return putItem(h, refGrant(HEALTH_POTION_E.defId, qty), saveId('i', idNum), RULES);
 }
 
-/** Wave 1 (Cannery Tunnels) or Wave 2 (Stone Hall) monsters built directly from `STARTER_GATE` through core `scaleMonsterForParty` (`gateFoeScale`). */
+/** Wave 1 (Brine Dock Skirmish) or Wave 2 (Packing Floor) monsters built directly from `STARTER_GATE` through core `scaleMonsterForParty` (`gateFoeScale`). */
 export function act1WaveFoes(wave: 1 | 2, headcount: number): SimRow[] {
   const roster = waveRoster({ monsters: [...STARTER_GATE.monsters], bossId: STARTER_GATE.bossId, npcs: [] }, wave);
   const gate = { difficulty: STARTER_GATE.difficulty };
@@ -97,7 +97,7 @@ export function act1WaveFoes(wave: 1 | 2, headcount: number): SimRow[] {
     const boss = ACT1_MONSTERS.find(x => x.id === roster.bossId);
     if (!boss) throw new Error(`missing starter gate boss ${roster.bossId}`);
     const scaled = scaleMonsterForParty(boss, gate, 'boss', headcount, RULES);
-    for (const row of monsterRows(scaled, [combatantId('head-usher-1')], RULES)) out.push({ row, policy: sensiblePolicy });
+    for (const row of monsterRows(scaled, [combatantId(`${roster.bossId}-1`)], RULES)) out.push({ row, policy: sensiblePolicy });
   }
   return out;
 }

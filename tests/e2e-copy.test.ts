@@ -723,7 +723,6 @@ export function formatStaleCopy(hits: readonly StaleCopy[]): string {
 
 export const ALLOWLIST: readonly AllowEntry[] = [
   { file: 'tests/e2e/character.e2e.ts', chunk: '60 armor cuts damage by 38%', reason: 'Worked example clause interpolated mid-sentence from RULES.fight in src/views/rulesref.js.' },
-  { file: 'tests/e2e/combat-turns.e2e.ts', chunk: 'Brakk Ironhide uses', reason: 'Prefix of the fight log template where "uses" is too short to match with open holes.' },
   { file: 'tests/e2e/feel.e2e.ts', chunk: 'Cave Rat B', reason: 'Pack-lettered copy of the quick-add input "Cave Rat x4, E, brute" in the same file.' },
   { file: 'tests/e2e/kits.e2e.ts', chunk: 'When one inside it starts its turn', reason: 'Zone trigger line built from concatenated timing words in src/core/combat/effect-ops.ts.' },
   { file: 'tests/e2e/layout.e2e.ts', chunk: 'Kai · Longsword 1d8 = 6', reason: 'Dice feed entry combining test hunter Kai, weapon Longsword, and the rolled result.' },

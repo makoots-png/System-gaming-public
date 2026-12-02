@@ -16,9 +16,9 @@ import { costOf, hpPriceTotal } from './charge.ts';
 import { inRange, whoIsIn } from './resolve.ts';
 import type { Ability, CombatantId } from './ability-types.ts';
 import type { Body, Op } from './effect-ops.ts';
-import { band, docDodgeOptions, gridOfDoc, tilesOfRuns, UNSEEN } from './fight-doc.ts';
+import { band, docDodgeOptions, DOC_LOG, gridOfDoc, tilesOfRuns, UNSEEN } from './fight-doc.ts';
 import type { Band, FightDoc, FightDocRow } from './fight-doc.ts';
-import { partyView } from './fight-turn.ts';
+import { lineRound, partyView } from './fight-turn.ts';
 import { eyesOf, figureOf, perceivedBy, perceives, rangeOf } from './sight.ts';
 import { isUp } from './row-hp.ts';
 import { lifeWord } from './row-life.ts';
@@ -276,6 +276,8 @@ export type Selection =
   | { readonly kind: 'none' }
   | { readonly kind: 'move'; readonly to: Place }
   | { readonly kind: 'aim'; readonly ability: Aiming; readonly at: Place | null }
+  /** An ability aimed at a body out of its reach, with the tile of the free walk the actor goes to first to reach it. */
+  | { readonly kind: 'reach'; readonly ability: Aiming & Pick<Ability, 'name'>; readonly target: CombatantId; readonly to: Place }
   | { readonly kind: 'dodge'; readonly to: Place };
 
 // ── the scene ──
@@ -318,11 +320,21 @@ export type MapAim = {
   readonly hit: readonly CombatantId[]; readonly ringed: readonly CombatantId[];
   readonly ok: boolean; readonly send: CombatantId | Place | null;
 };
-/** What the selection draws: nothing, the actor's movement area (stride, and lighter the dash) with a chosen way, or an ability's aim. */
+/**
+ * What the selection draws: nothing, the actor's movement area (stride, and lighter the dash) with a chosen way, an
+ * ability's aim, or a walk and then a use (`reach`): the stride, the tiles of it from which the ability reaches the body
+ * (`ends`), the way to the end tile `to` and what the use covers from there (both null when `to` is not one of `ends`),
+ * the bodies it can hit from where the actor stands now (`targets`), and the words of the choice.
+ */
 export type MapFocus =
   | { readonly kind: 'none' }
   | { readonly kind: 'move'; readonly stride: readonly Place[]; readonly dash: readonly Place[]; readonly path: MapPath | null }
   | { readonly kind: 'aim'; readonly ability: Aiming; readonly reach: readonly Place[]; readonly targets: readonly CombatantId[]; readonly aim: MapAim | null }
+  | {
+    readonly kind: 'reach'; readonly ability: Aiming & Pick<Ability, 'name'>; readonly target: CombatantId; readonly at: Place;
+    readonly stride: readonly Place[]; readonly ends: readonly Place[]; readonly to: Place;
+    readonly path: MapPath | null; readonly aim: MapAim | null; readonly targets: readonly CombatantId[]; readonly words: string;
+  }
   | {
     readonly kind: 'dodge'; readonly n: number; readonly who: CombatantId; readonly ability: string | null; readonly mode: Dodge;
     readonly reach: Tiles; readonly left: Tiles; readonly max: Tiles;
@@ -338,11 +350,12 @@ export type MapTerrain = { readonly place: Place; readonly terrain: Terrain };
 /** A corner of the grid, in tiles: (x, y) is the top left corner of tile (x, y). */
 export type Corner = { readonly x: number; readonly y: number };
 /**
- * Which area a shade is: the stride, the dash past it, the chosen way, an ability's reach, its splash and its outer ring.
+ * Which area a shade is: the stride, the dash past it, the tiles of the stride a walk and a use may end on (`ends`), the
+ * chosen way, an ability's reach, its splash and its outer ring.
  * `tone` is the area's colour family: `move` for a body's own movement, `hostile` for an ability aimed at a foe or a place
  * (warm), `helpful` for one aimed at an ally or the user (cool).
  */
-export const SHADE_KINDS = ['dash', 'stride', 'way', 'reach', 'ring', 'splash'] as const;
+export const SHADE_KINDS = ['dash', 'stride', 'ends', 'way', 'reach', 'ring', 'splash'] as const;
 export type ShadeKind = (typeof SHADE_KINDS)[number];
 export type Tone = 'move' | 'hostile' | 'helpful';
 /** One area to shade: its kind and tone, and its outline as closed loops of corners (a hole is a loop the other way round). */
@@ -409,6 +422,10 @@ function shadesOf(f: MapFocus): Shade[] {
       const tone: Tone = f.ability.aim === 'ally' || f.ability.aim === 'self' ? 'helpful' : 'hostile';
       return [...shade('reach', tone, f.reach), ...shade('ring', tone, f.aim ? f.aim.ring : []), ...shade('splash', tone, f.aim ? f.aim.splash : [])];
     }
+    case 'reach': {
+      const tone: Tone = f.ability.aim === 'ally' || f.ability.aim === 'self' ? 'helpful' : 'hostile';
+      return [...shade('stride', 'move', f.stride), ...shade('ends', tone, f.ends), ...shade('way', 'move', f.path ? f.path.tiles : [])];
+    }
     case 'dodge':
       return [...shade('ring', 'hostile', f.ring), ...shade('splash', 'hostile', f.hit), ...shade('stride', 'move', f.tiles), ...shade('way', 'move', f.path.length ? f.path : [f.picked])];
     default: return f satisfies never;
@@ -462,6 +479,36 @@ export function docGround(e: Extract<FightDoc, { ended: false }>): { grid: Grid;
   return { grid, zones, sight: { lit: set(i => lit[i] === '1'), known: set(i => text?.[i] !== UNSEEN), gm: false } };
 }
 
+// ── what the fight said: its log, and the uses the map says over it as they come ──
+
+/** The newest lines of a fight's log as this phone may read them, newest first, and which of them tell a use (by place). */
+export type SaidLog = { readonly log: readonly string[]; readonly uses: readonly number[] };
+/** The GM's phone: the newest `DOC_LOG` lines of the fight's log in the GM's words. */
+export const saidOfFight = (f: Pick<Fight, 'log'>): SaidLog => {
+  const top = f.log.slice(0, DOC_LOG);
+  return { log: top.map(l => l.text), uses: top.flatMap((l, i) => (l.use ? [i] : [])) };
+};
+/** A player's phone: the room doc's log, in the party's words, and its uses. */
+export const saidOfDoc = (e: Pick<Extract<FightDoc, { ended: false }>, 'log' | 'uses'>): SaidLog => ({ log: e.log, uses: e.uses ?? [] });
+/**
+ * The uses told since `before` (the log as this phone last read it), oldest first, each without its round: the lines
+ * on top of `now` that `before` does not hold, as the log grows at its top and loses its bottom. With nothing read before
+ * nothing is new, so a reload or a fight just opened tells nothing again. After a log read empty (a fight whose log the GM
+ * emptied, or a doc put again without it, sync.ts `shorter`) every line is new.
+ */
+export function freshUses(before: SaidLog | null, now: SaidLog): string[] {
+  if (!before) return [];
+  const n = now.log.length;
+  let k = 0;
+  while (k < n && !now.log.slice(k).every((l, i) => l === before.log[i])) k++;
+  return now.uses.filter(i => i < k).sort((a, b) => b - a).map(i => lineRound(now.log[i]!).words);
+}
+/** A line of the log as the map's Log shows it: its round in words ("Round 2: ...") where the log has one. */
+export function logWords(text: string): string {
+  const { round, words } = lineRound(text);
+  return round === null ? words : `Round ${round}: ${words}`;
+}
+
 /** Everything the map draws. `actor` is the body whose turn this viewer plays (null: the viewer only watches). */
 export type MapScene = {
   readonly w: number; readonly h: number;
@@ -485,6 +532,13 @@ export type MapScene = {
   readonly anchor: Place | null;
   /** The row whose eyes the GM's map shows (`MapInput.eyes`) and whether it is down (it then sees nothing of the other side); null for everything. */
   readonly eyes: { readonly name: string; readonly down: boolean } | null;
+  /** The grid the scene is drawn on, so a tap can ask what an ability reaches from a tile (`tapOn`). */
+  readonly grid: Grid;
+  /**
+   * The tiles the actor's free walk reaches, in the order space.ts `reachable` gives (fewest steps, then top to bottom,
+   * then left to right); none when this viewer plays no row, the walk is taken this turn, or the actor is rooted.
+   */
+  readonly walk: readonly MoveReach[];
 };
 /** A box of tiles, both ends inside. */
 export type Box = { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
@@ -659,6 +713,7 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
       };
     })()
     : user && sel.kind !== 'dodge' ? focusOf(user, shown, grid, sel, R) : { kind: 'none' };
+  const walk = user && !dg ? area(user, shown.filter(b => b.id !== user.id).map(b => b.place), grid).walks : [];
   const aimedAt = focus.kind === 'aim' && focus.aim ? focus.aim.target : null;
   const plates = platesOf(shown, grid, aimedAt ? [aimedAt] : []);
   const tokens: MapToken[] = shown.map(b => ({
@@ -697,13 +752,14 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
   const anchor = dodgeAnchor ?? (dodger ?? user ?? shown.find(b => b.mine) ?? shown.find(b => b.id === input.currentId) ?? null)?.place ?? null;
   const walls = outline(terrain.filter(t => t.terrain === 'wall').map(t => t.place));
   const eyes = input.eyes ? { name: input.eyes.name, down: bodies.find(b => b.id === input.eyes!.id)?.down ?? false } : null;
-  return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, focus, shades: focus.kind === 'none' && input.sent && input.sent.way.length ? [{ kind: 'way', tone: 'move', loops: outline(input.sent.way) }] : shadesOf(focus), lines, zones, fog, frame, anchor, eyes };
+  return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, focus, shades: focus.kind === 'none' && input.sent && input.sent.way.length ? [{ kind: 'way', tone: 'move', loops: outline(input.sent.way) }] : shadesOf(focus), lines, zones, fog, frame, anchor, eyes, grid, walk };
 }
 
 function focusOf(user: MapBody, shown: readonly MapBody[], grid: Grid, sel: Exclude<Selection, { readonly kind: 'dodge' }>, R: MapRules): MapFocus {
   if (sel.kind === 'aim') return aimFocus(user, shown, grid, sel.ability, sel.at);
   const others = shown.filter(b => b.id !== user.id).map(b => b.place);
   const { walks, stride, dash } = area(user, others, grid);
+  if (sel.kind === 'reach') return reachFocus(user, shown, grid, sel, walks, others);
   if (sel.kind === 'none') return { kind: 'move', stride, dash, path: null };
   const walked = walks.find(r => same(r.place, sel.to)), run = !walked && has(dash, sel.to);
   const way = walked ? walkPath(user.place, sel.to, grid, others) : run ? straightPath(user.place, sel.to, grid, others) : null;
@@ -735,6 +791,37 @@ function aimFocus(user: MapBody, shown: readonly MapBody[], grid: Grid, a: Aimin
   };
 }
 
+/**
+ * The tiles of the free walk `walk` (in its order: fewest steps, then top to bottom, then left to right) from which `a`
+ * reaches `target`: with the user standing there, the target in the ability's range and in its shape (fight-view.ts
+ * `aims`, rules 5 and 6). The first is the end a walk and a use suggests.
+ */
+function endsFor(spots: readonly Spot[], by: CombatantId, a: Aiming, target: CombatantId, walk: readonly MoveReach[], grid: Grid): MoveReach[] {
+  return walk.filter(w => aims(spots.map(s => (s.id === by ? { ...s, place: w.place } : s)), by, a, grid).some(x => x.target.id === target && x.inRange && x.inShape));
+}
+/** The words of a walk and a use: "Walk 3 tiles, then use Strike on Cave Rat A." */
+const reachWords = (steps: number, ability: string, target: string): string =>
+  `Walk ${steps} tile${steps === 1 ? '' : 's'}, then use ${ability} on ${target}.`;
+/**
+ * A walk and then a use (design 4.6's free walk, then the action): the stride, the tiles of it from which the ability
+ * reaches the target, the way to the chosen end and what the use covers from there, as `aimFocus` works it out with the
+ * user standing on that end. An end that is not one of them draws no way and no aim.
+ */
+function reachFocus(user: MapBody, shown: readonly MapBody[], grid: Grid, sel: Extract<Selection, { readonly kind: 'reach' }>, walks: readonly MoveReach[], others: readonly Place[]): MapFocus {
+  const a = sel.ability, body = shown.find(b => b.id === sel.target);
+  const ends = body ? endsFor(shown, user.id, a, sel.target, walks, grid) : [];
+  const end = ends.find(e => same(e.place, sel.to)) ?? null, targets = hittable(user, shown, grid, a), stride = walks.map(r => r.place);
+  const at = body ? body.place : sel.to;
+  if (!end || !body) return { kind: 'reach', ability: a, target: sel.target, at, stride, ends: ends.map(e => e.place), to: sel.to, path: null, aim: null, targets, words: '' };
+  const there = { ...user, place: end.place }, moved = shown.map(b => (b.id === user.id ? there : b));
+  const f = aimFocus(there, moved, grid, a, body.place), way = walkPath(user.place, end.place, grid, others) ?? [end.place];
+  const words = reachWords(end.steps, a.name, body.name);
+  return {
+    kind: 'reach', ability: a, target: sel.target, at, stride, ends: ends.map(e => e.place), to: end.place,
+    path: { to: end.place, tiles: way, steps: end.steps, dash: false, words }, aim: f.kind === 'aim' ? f.aim : null, targets, words,
+  };
+}
+
 /** The bodies `a` can hit from where the user stands: fight-view.ts `aims` in range and in its shape, in the order shown. */
 function hittable(user: MapBody, shown: readonly MapBody[], grid: Grid, a: Aiming): CombatantId[] {
   const can = new Set(aims(shown, user.id, a, grid).filter(x => x.inRange && x.inShape).map(x => x.target.id));
@@ -751,14 +838,26 @@ export type Tap =
   | { readonly kind: 'card'; readonly id: CombatantId }
   | { readonly kind: 'moveTo'; readonly to: Place }
   | { readonly kind: 'aimAt'; readonly at: Place }
+  /** A body out of the ability's reach that the free walk brings into it: walk to `to` (`endsFor`'s first), then use it. */
+  | { readonly kind: 'reachTo'; readonly target: CombatantId; readonly to: Place }
+  /** Another tile of the walk from which the ability still reaches the body: the walk ends there instead. */
+  | { readonly kind: 'endAt'; readonly to: Place }
   | { readonly kind: 'dodgeTo'; readonly to: Place }
-  | { readonly kind: 'refuse'; readonly reason: 'range' }
+  /** A body the ability cannot reach (`range`), or a tile of the walk from which it would not reach the body (`noReach`). */
+  | { readonly kind: 'refuse'; readonly reason: 'range' | 'noReach' }
   | { readonly kind: 'cancel' }
   /** A tap on a zone and nothing else: the map says its name. */
   | { readonly kind: 'zone'; readonly id: ZoneId }
   | { readonly kind: 'nothing' };
 export function tapOn(scene: MapScene, p: Place): Tap {
   const token = scene.tokens.find(t => same(t.place, p)) ?? null, f = scene.focus;
+  const actorSide = scene.tokens.find(t => t.id === scene.actor)?.side;
+  /** A tap on a body of the side `a` aims at that it cannot reach from here: the walk that brings it into reach, else refused. */
+  const outOfReach = (a: Aiming): Tap | null => {
+    if (!token || token.id === scene.actor || (a.aim === 'ally') !== (actorSide === token.side)) return null;
+    const end = a.aim === 'foe' && scene.actor ? endsFor(scene.tokens, scene.actor, a, token.id, scene.walk, scene.grid)[0] : undefined;
+    return end ? { kind: 'reachTo', target: token.id, to: end.place } : { kind: 'refuse', reason: 'range' };
+  };
   switch (f.kind) {
     case 'none': case 'move': {
       if (f.kind === 'move' && (has(f.stride, p) || has(f.dash, p))) return { kind: 'moveTo', to: p };
@@ -771,8 +870,13 @@ export function tapOn(scene: MapScene, p: Place): Tap {
       if (f.ability.aim === 'self') return token && token.id === scene.actor ? { kind: 'nothing' } : { kind: 'cancel' };
       if (f.ability.aim === 'place') return has(f.reach, p) ? { kind: 'aimAt', at: p } : { kind: 'cancel' };
       if (token && f.targets.includes(token.id)) return { kind: 'aimAt', at: p };
-      if (token && token.id !== scene.actor && (f.ability.aim === 'ally') === (scene.tokens.find(t => t.id === scene.actor)?.side === token.side)) return { kind: 'refuse', reason: 'range' };
-      return { kind: 'cancel' };
+      return outOfReach(f.ability) ?? { kind: 'cancel' };
+    case 'reach':
+      if (token && token.id === f.target) return { kind: 'nothing' };
+      if (has(f.ends, p)) return { kind: 'endAt', to: p };
+      if (has(f.stride, p) || (token && token.id === scene.actor)) return { kind: 'refuse', reason: 'noReach' };
+      if (token && f.targets.includes(token.id)) return { kind: 'aimAt', at: p };
+      return outOfReach(f.ability) ?? { kind: 'cancel' };
     case 'dodge':
       if (has(f.tiles, p)) return { kind: 'dodgeTo', to: p };
       if (token) return { kind: 'card', id: token.id };
@@ -783,27 +887,40 @@ export function tapOn(scene: MapScene, p: Place): Tap {
 
 // ── the choice: select, pick, aim, confirm (docs/state-machines.md, "What the map has chosen") ──
 
-/** What the viewer has chosen: nothing, a tile to move to, an ability of its kit with the tile it is aimed at, or a dodge tile for prompt `n`. */
+/**
+ * What the viewer has chosen: nothing, a tile to move to, an ability of its kit with the tile it is aimed at, a walk to
+ * tile `to` and then that ability on `target` (`reach`), or a dodge tile for prompt `n`.
+ */
 export type Chosen =
   | { readonly kind: 'none' }
   | { readonly kind: 'move'; readonly to: Place }
   | { readonly kind: 'aim'; readonly ability: Ability; readonly at: Place | null }
+  | { readonly kind: 'reach'; readonly ability: Ability; readonly target: CombatantId; readonly to: Place }
   | { readonly kind: 'dodge'; readonly n: number; readonly to: Place };
-export const CHOSEN_KINDS = ['none', 'move', 'aim', 'dodge'] as const satisfies readonly Chosen['kind'][];
+export const CHOSEN_KINDS = ['none', 'move', 'aim', 'reach', 'dodge'] as const satisfies readonly Chosen['kind'][];
+/**
+ * The use a walk and a use holds back until the walk is taken: its user, ability, target and the walk's end. `sent` while
+ * the walk is on its way; `answered` once its answer came with the turn still the user's (the next draw checks the walk
+ * was taken and aims the ability at the target); `aimed` once it is aimed (the draw of that aim sends it, or drops it
+ * when it no longer reaches).
+ */
+export type UseAfterWalk = { readonly at: 'sent' | 'answered' | 'aimed'; readonly by: CombatantId; readonly ability: Ability; readonly target: CombatantId; readonly to: Place };
 /**
  * The map's choice. `now` is drawn (it is the scene's `Selection`). `taps` is what the last taps changed, oldest first,
  * at most two, so a double tap puts back what its two taps chose. `actor` is whose turn this viewer plays as last
  * drawn: a new one starts with nothing chosen. `drawer`: the hotbar's More is open. `sent`: a move this phone sent
  * that the GM's phone has not answered; its way stays drawn until the answer, and the token then goes along it.
  * `dodgeSent`: prompt id of a dodge this phone just sent while `waiting` is true, so a redraw before the GM answers
- * does not reopen it (and a refusal that clears `waiting` reopens it for another pick).
+ * does not reopen it (and a refusal that clears `waiting` reopens it for another pick). `held`: the use a walk and a use
+ * holds back until its walk is taken (`UseAfterWalk`), null when none.
  */
 export type Choice = {
   readonly now: Chosen; readonly taps: readonly Chosen[]; readonly actor: CombatantId | null; readonly drawer: boolean;
   readonly sent: { readonly by: CombatantId; readonly way: readonly Place[] } | null;
   readonly dodgeSent: number | null;
+  readonly held: UseAfterWalk | null;
 };
-export const NO_CHOICE: Choice = { now: { kind: 'none' }, taps: [], actor: null, drawer: false, sent: null, dodgeSent: null };
+export const NO_CHOICE: Choice = { now: { kind: 'none' }, taps: [], actor: null, drawer: false, sent: null, dodgeSent: null, held: null };
 
 export const CHOICE_EVENTS = ['seen', 'drawn', 'tap', 'double', 'pick', 'cancel', 'go', 'pass', 'more'] as const;
 export type ChoiceEventKind = (typeof CHOICE_EVENTS)[number];
@@ -825,14 +942,16 @@ export type ChoiceEvent =
   | { readonly kind: 'pass'; readonly scene: MapScene }
   | { readonly kind: 'more' };
 /**
- * What the view carries out. `card`, `zone`: open a body's card or a zone's detail. `refuse`: the body tapped is out of
- * the ability's reach. `offTurn`: a turn's control tapped off the turn. `move`, `use`, `pass`, `dodge`: the commands
- * sent. `along`: the answer to a sent move came, and the token goes along the way it asked for.
+ * What the view carries out. `card`, `zone`: open a body's card or a zone's detail. `refuse`: the body or tile tapped
+ * does not reach, and the words that say so. `offTurn`: a turn's control tapped off the turn. `move`, `use`, `pass`,
+ * `dodge`: the commands sent. `along`: the answer to a sent move came, and the token goes along the way it asked for.
+ * `dropped`: a use held for a walk was not sent, and the words that say why.
  */
 export type ChoiceFx =
   | { readonly kind: 'card'; readonly id: CombatantId }
   | { readonly kind: 'zone'; readonly id: ZoneId }
-  | { readonly kind: 'refuse' }
+  | { readonly kind: 'refuse'; readonly words: string }
+  | { readonly kind: 'dropped'; readonly words: string }
   | { readonly kind: 'offTurn' }
   | { readonly kind: 'move'; readonly to: Place; readonly dash: boolean }
   | { readonly kind: 'use'; readonly ability: Ability; readonly aim: CombatantId | Place; readonly at: Place }
@@ -848,34 +967,91 @@ const kept = (choice: Choice, ...fx: ChoiceFx[]): Chose => ({ choice, fx });
 /** Nothing chosen, and no tap left for a double tap to put back. */
 const cleared = (c: Choice): Choice => ({ ...c, now: NONE, taps: [] });
 
+/** Why a use held for a walk was not sent, in words: the walk refused, the turn moved on (or a dodge came first), the target out of reach. */
+export const HELD_WORDS = {
+  walk: (ability: string): string => `Your walk was refused, so you did not use ${ability}.`,
+  turn: (ability: string): string => `The turn moved on before ${ability}, so you did not use it.`,
+  reach: (ability: string, target: string): string => `${ability} cannot reach ${target} from where you stand, so you did not use it.`,
+} as const;
+/** What a refused tap says: a body out of the ability's reach, or a tile of the walk from which it would not reach its target. */
+export const REACH_WORDS = {
+  range: 'Out of reach.',
+  noReach: (ability: string, target: string): string => `${ability} cannot reach ${target} from that tile.`,
+} as const;
+/** The choice with its held use dropped, and the words that say why. */
+const dropped = (c: Choice, words: string, ...fx: ChoiceFx[]): Chose => kept({ ...c, held: null }, ...fx, { kind: 'dropped', words });
+
 const seen: ChoiceStep<'seen'> = (c, e) => {
   const dodgeSent = !e.waiting || !e.dodge || e.dodge.n !== c.dodgeSent ? null : c.dodgeSent;
+  // a held use waits while its walk is on its way; a dodge prompt, or an answer that left the turn to another, drops it
+  const held = c.held, lost = held && !e.waiting && (e.dodge || e.actor !== held.by) ? held : null;
+  const base = lost ? { ...c, held: null } : held && !e.waiting && held.at === 'sent' ? { ...c, held: { ...held, at: 'answered' as const } } : c;
+  const out = (r: Chose): Chose => (lost ? { choice: r.choice, fx: [...r.fx, { kind: 'dropped', words: HELD_WORDS.turn(lost.ability.name) }] } : r);
   if (e.dodge) {
-    if (e.waiting && dodgeSent === e.dodge.n) return kept({ ...cleared(c), actor: e.actor, drawer: false, sent: null, dodgeSent });
-    if (c.now.kind === 'dodge' && c.now.n === e.dodge.n) return kept({ ...c, actor: e.actor, drawer: false, sent: null, dodgeSent });
-    return kept({ now: { kind: 'dodge', n: e.dodge.n, to: e.dodge.auto }, taps: [], actor: e.actor, drawer: false, sent: null, dodgeSent });
+    if (e.waiting && dodgeSent === e.dodge.n) return out(kept({ ...cleared(base), actor: e.actor, drawer: false, sent: null, dodgeSent }));
+    if (base.now.kind === 'dodge' && base.now.n === e.dodge.n) return out(kept({ ...base, actor: e.actor, drawer: false, sent: null, dodgeSent }));
+    return out(kept({ now: { kind: 'dodge', n: e.dodge.n, to: e.dodge.auto }, taps: [], actor: e.actor, drawer: false, sent: null, dodgeSent, held: base.held }));
   }
-  let next = c.now.kind === 'dodge' || e.actor !== c.actor ? { ...cleared(c), actor: e.actor, drawer: false, dodgeSent } : { ...c, dodgeSent };
+  let next = base.now.kind === 'dodge' || e.actor !== base.actor ? { ...cleared(base), actor: e.actor, drawer: false, dodgeSent } : { ...base, dodgeSent };
   // an aimed ability is the kit's as it is now; one that left the kit is put down
-  if (next.now.kind === 'aim') {
+  if (next.now.kind === 'aim' || next.now.kind === 'reach') {
     const id = next.now.ability.id, a = (e.kit ?? []).find(x => x.id === id);
     next = a ? { ...next, now: { ...next.now, ability: a } } : { ...next, now: NONE };
   }
-  if (e.waiting || !next.sent) return kept(next);
-  return kept({ ...next, sent: null }, { kind: 'along', id: next.sent.by, tiles: next.sent.way });
+  if (next.held && !e.waiting) {
+    const id = next.held.ability.id, a = (e.kit ?? []).find(x => x.id === id);
+    if (!a) return out(dropped(next, HELD_WORDS.turn(next.held.ability.name)));
+    next = { ...next, held: { ...next.held, ability: a } };
+  }
+  if (e.waiting || !next.sent) return out(kept(next));
+  return out(kept({ ...next, sent: null }, { kind: 'along', id: next.sent.by, tiles: next.sent.way }));
 };
+/**
+ * A held use as the map draws after its walk's answer: `answered`, the walk was taken (the user stands on its end, still
+ * on its turn) and the target is up, so the ability is aimed at it and the next draw shows that aim; `aimed`, the scene
+ * drawn from that aim offers the use at the target, which is sent and puts the choice down, as Use does, else it is
+ * dropped with why. Null when no held use waits for this draw.
+ */
+function heldDrawn(c: Choice, scene: MapScene): Chose | null {
+  const h = c.held;
+  if (!h || h.at === 'sent') return null;
+  const target = scene.tokens.find(t => t.id === h.target), name = target ? target.name : 'the target';
+  if (h.at === 'answered') {
+    const me = scene.tokens.find(t => t.id === h.by);
+    if (scene.actor !== h.by || !me) return dropped(c, HELD_WORDS.turn(h.ability.name));
+    if (!same(me.place, h.to)) return dropped(c, HELD_WORDS.walk(h.ability.name));
+    if (!target || target.down) return dropped(c, HELD_WORDS.reach(h.ability.name, name));
+    return kept({ ...c, now: { kind: 'aim', ability: h.ability, at: target.place }, taps: [], held: { ...h, at: 'aimed' } });
+  }
+  const f = scene.focus, now = c.now;
+  if (f.kind === 'aim' && f.aim && f.aim.ok && f.aim.send !== null && f.aim.target === h.target && now.kind === 'aim' && now.ability.id === h.ability.id && f.ability === now.ability) {
+    return kept({ ...cleared(c), sent: null, held: null }, { kind: 'use', ability: now.ability, aim: f.aim.send, at: f.aim.at });
+  }
+  return dropped({ ...cleared(c) }, HELD_WORDS.reach(h.ability.name, name));
+}
 /** A tile to move to that the scene no longer offers (a body stepped on it, the stride shrank) is put down. */
-const drawn: ChoiceStep<'drawn'> = (c, e) => (e.scene.focus.kind === 'move' && e.scene.focus.path ? kept(c) : kept({ ...c, now: NONE }));
+const drawn: ChoiceStep<'drawn'> = (c, e) => heldDrawn(c, e.scene) ?? (e.scene.focus.kind === 'move' && e.scene.focus.path ? kept(c) : kept({ ...c, now: NONE }));
+/** Nothing chosen, or an ability aimed: only a held use moves at a draw. */
+const drawnHeld: ChoiceStep<'drawn'> = (c, e) => heldDrawn(c, e.scene) ?? kept(c);
+/** A walk and a use whose end the scene no longer offers (a body stepped on it, the target moved) goes back to the ability picked. */
+const drawnReach: ChoiceStep<'drawn'> = (c, e) => heldDrawn(c, e.scene)
+  ?? (e.scene.focus.kind === 'reach' && e.scene.focus.path || c.now.kind !== 'reach' ? kept(c) : kept({ ...c, now: { kind: 'aim', ability: c.now.ability, at: null } }));
 /** A dodge prompt that closed before draw is put down. */
 const drawnDodge: ChoiceStep<'drawn'> = (c, e) => (e.scene.focus.kind === 'dodge' ? kept(c) : kept({ ...c, now: NONE }));
 const tapped: ChoiceStep<'tap'> = (c, e) => {
   const t = tapOn(e.scene, e.at), taps = [...c.taps, c.now].slice(-2), was = { ...c, taps };
+  const picked = c.now.kind === 'aim' || c.now.kind === 'reach' ? c.now.ability : null;
   switch (t.kind) {
     case 'card': return kept(c.now.kind === 'dodge' ? c : was, { kind: 'card', id: t.id });
     case 'moveTo': return kept({ ...was, now: { kind: 'move', to: t.to } });
-    case 'aimAt': return kept(c.now.kind === 'aim' ? { ...was, now: { ...c.now, at: t.at } } : was);
-    case 'dodgeTo': return kept(c.now.kind === 'dodge' ? { ...c, now: { ...c.now, to: t.to }, taps: [] } : c);
-    case 'refuse': return kept(was, { kind: 'refuse' });
+    case 'aimAt': return kept(picked ? { ...was, now: { kind: 'aim', ability: picked, at: t.at } } : was);
+    case 'reachTo': return kept(picked ? { ...was, now: { kind: 'reach', ability: picked, target: t.target, to: t.to } } : was);
+    case 'endAt': return kept(c.now.kind === 'reach' ? { ...was, now: { ...c.now, to: t.to } } : was);
+    case 'dodgeTo': return kept(c.now.kind === 'dodge' ? { ...c, now: { ...c.now, to: t.to } } : c);
+    case 'refuse': {
+      const f = e.scene.focus, target = f.kind === 'reach' ? e.scene.tokens.find(x => x.id === f.target) : null;
+      return kept(was, { kind: 'refuse', words: t.reason === 'noReach' && picked && target ? REACH_WORDS.noReach(picked.name, target.name) : REACH_WORDS.range });
+    }
     case 'cancel': return kept({ ...was, now: NONE });
     case 'zone': return kept(was, { kind: 'zone', id: t.id });
     case 'nothing': return kept(c.now.kind === 'dodge' ? c : was);
@@ -886,13 +1062,14 @@ const doubled: ChoiceStep<'double'> = c => kept(c.taps.length ? { ...c, now: c.t
 /** An ability from the hotbar: its reach and targets show (a self ability is aimed at once); the same again puts it down. */
 const picked: ChoiceStep<'pick'> = (c, e) => {
   if (!e.scene.actor) return kept(c, { kind: 'offTurn' });
-  if (c.now.kind === 'aim' && c.now.ability.id === e.ability.id) return kept(cleared(c));
+  if ((c.now.kind === 'aim' || c.now.kind === 'reach') && c.now.ability.id === e.ability.id) return kept(cleared(c));
   return kept({ ...c, now: { kind: 'aim', ability: e.ability, at: null }, taps: [], drawer: false });
 };
 /**
- * Move, Dash, Use or Dodge sends what the scene offers for what is chosen now, and puts the choice down in the same
- * step, so a second press before the next draw (a stale scene still offers it) sends nothing, and a scene drawn before
- * the last tap or pick sends nothing either.
+ * Move, Dash, Use, Dodge or a walk and a use sends what the scene offers for what is chosen now, and puts the choice
+ * down in the same step, so a second press before the next draw (a stale scene still offers it) sends nothing, and a
+ * scene drawn before the last tap or pick sends nothing either. A walk and a use sends the walk and holds the use
+ * (`UseAfterWalk`) until the walk is taken.
  */
 const went: ChoiceStep<'go'> = (c, e) => {
   const f = e.scene.focus, by = e.scene.actor, now = c.now;
@@ -903,6 +1080,9 @@ const went: ChoiceStep<'go'> = (c, e) => {
   if (f.kind === 'move' && f.path && now.kind === 'move' && same(f.path.to, now.to)) {
     return kept({ ...cleared(c), sent: { by, way: f.path.tiles } }, { kind: 'move', to: f.path.to, dash: f.path.dash });
   }
+  if (f.kind === 'reach' && f.path && f.aim && f.aim.ok && now.kind === 'reach' && f.ability === now.ability && f.target === now.target && same(f.to, now.to)) {
+    return kept({ ...cleared(c), sent: { by, way: f.path.tiles }, held: { at: 'sent', by, ability: now.ability, target: now.target, to: f.to } }, { kind: 'move', to: f.to, dash: false });
+  }
   // the scene must be the one drawn from this choice: the same ability aimed at the same tile (a self or self-centered place ability at its user)
   const autoSelf = f.kind === 'aim' && (f.ability.aim === 'self' || (f.ability.aim === 'place' && f.ability.range === 0));
   if (f.kind === 'aim' && f.aim && f.aim.ok && f.aim.send !== null && now.kind === 'aim' && f.ability === now.ability && (now.at ? same(f.aim.at, now.at) : autoSelf)) {
@@ -910,15 +1090,17 @@ const went: ChoiceStep<'go'> = (c, e) => {
   }
   return kept(c);
 };
-const passed: ChoiceStep<'pass'> = (c, e) => (e.scene.actor ? kept(cleared(c), { kind: 'pass' }) : kept(c, { kind: 'offTurn' }));
-const cancelled: ChoiceStep<'cancel'> = c => kept(cleared(c));
+const passed: ChoiceStep<'pass'> = (c, e) => (e.scene.actor ? kept({ ...cleared(c), held: null }, { kind: 'pass' }) : kept(c, { kind: 'offTurn' }));
+/** Cancel, or Paint turned on or off: the choice goes down, and so does a use held for a walk. */
+const cancelled: ChoiceStep<'cancel'> = c => kept({ ...cleared(c), held: null });
 const more: ChoiceStep<'more'> = c => kept({ ...c, drawer: !c.drawer });
 
 /** Each kind of choice's answer to each event; null where the event changes nothing. The typecheck asks for every cell. */
 const CHOICE_TABLE: { readonly [K in Chosen['kind']]: ChoiceRow } = {
-  none: { seen, drawn: null, tap: tapped, double: doubled, pick: picked, cancel: cancelled, go: null, pass: passed, more },
+  none: { seen, drawn: drawnHeld, tap: tapped, double: doubled, pick: picked, cancel: cancelled, go: null, pass: passed, more },
   move: { seen, drawn, tap: tapped, double: doubled, pick: picked, cancel: cancelled, go: went, pass: passed, more },
-  aim: { seen, drawn: null, tap: tapped, double: doubled, pick: picked, cancel: cancelled, go: went, pass: passed, more },
+  aim: { seen, drawn: drawnHeld, tap: tapped, double: doubled, pick: picked, cancel: cancelled, go: went, pass: passed, more },
+  reach: { seen, drawn: drawnReach, tap: tapped, double: doubled, pick: picked, cancel: cancelled, go: went, pass: passed, more },
   dodge: { seen, drawn: drawnDodge, tap: tapped, double: null, pick: null, cancel: null, go: went, pass: null, more: null },
 };
 /** The choice after `e`, and what the view carries out. The same choice and nothing to do where `e` does not apply. */

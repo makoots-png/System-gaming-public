@@ -74,11 +74,11 @@ const holderCtx = (
   heldRemote,
 });
 
-describe('starter Tidewall Cannery Gate classOffer gate field & boss-fall trigger', () => {
-  test('starter Tidewall Cannery Gate carries classOffer: true, new gates default false, and parseGate/shownOf handle it cleanly', () => {
+describe('gate classOffer field & boss-fall trigger (Tidewall defers offers to the Ledger pier)', () => {
+  test('starter Tidewall Cannery Gate carries classOffer: false (offers open at the pier), new gates default false, and parseGate/shownOf handle it cleanly', () => {
     const s = gmSave();
     const den = s.gates.find(g => g.name === STARTER_GATE.name);
-    expect(den?.classOffer).toBe(true);
+    expect(den?.classOffer).toBe(false);
     expect(den?.bossId).toBe(STARTER_GATE.bossId);
     expect(newGate().classOffer).toBe(false);
 
@@ -89,7 +89,9 @@ describe('starter Tidewall Cannery Gate classOffer gate field & boss-fall trigge
   });
 
   test('settleEncounter signals offerClasses only after the gate boss falls, openClassOffer fallback checks bossFell, and OFFER_WORDS copy is neutral', () => {
-    const s0 = gmSave();
+    // An authored gate with classOffer on: the starter gate with the flag set, since Tidewall itself ships it off.
+    const base = gmSave();
+    const s0: Save = { ...base, gates: base.gates.map(g => (g.name === STARTER_GATE.name ? { ...g, classOffer: true } : g)) };
     const den = s0.gates.find(g => g.name === STARTER_GATE.name)!;
     const h0 = s0.hunters[0]!;
     const seeds = seedMonsters(RULES);
@@ -128,7 +130,7 @@ describe('starter Tidewall Cannery Gate classOffer gate field & boss-fall trigge
     const adHocClosed = closeClassOffer(adHoc.save, { at: AT, R: RULES });
     if (isRefused(adHocClosed)) throw new Error(adHocClosed.why);
 
-    // Fight 2 defeats the gate boss (Head Usher): bossFell flips true and offerClasses signals den.id.
+    // Fight 2 defeats the gate boss: bossFell flips true and offerClasses signals den.id.
     const rows2 = [
       hunterRow(h0, combatantId('c3'), RULES),
       ...monsterRows(boss, [combatantId('c4')], RULES),
@@ -263,7 +265,9 @@ describe('classOfferDocOf, DOCS.classOffer, classOfferFor & wire redaction', () 
   });
 
   test('combined Lift cap and offer classes atomically sets capDisplay to none for local hunters and queues capSet for remote hunters', () => {
-    const s0 = gmSave();
+    // An authored gate with classOffer on: the starter gate with the flag set, since Tidewall itself ships it off.
+    const base = gmSave();
+    const s0: Save = { ...base, gates: base.gates.map(g => (g.name === STARTER_GATE.name ? { ...g, classOffer: true } : g)) };
     const den = s0.gates.find(g => g.name === STARTER_GATE.name)!;
     const capped: Save = {
       ...s0,

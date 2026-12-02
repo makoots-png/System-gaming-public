@@ -1,7 +1,8 @@
 // ledger.js: The Ledger (first mission, revision 8 + 45 s threat-page timer and 1 s press-and-hold) GM controls and player panel.
-// Extends the existing room doc (`DOCS.ledger`), sealed events (`ledgerForm`, `ledgerStance`, `ledgerToll`),
+// Extends the existing room doc (`DOCS.ledger`), sealed events (`ledgerForm`, `ledgerStance`),
 // class offer (`openClassOffer`), and title system (`giveTitle`). Sole save writer: `src/core/ledger.ts`.
 import { stepTime } from '../core/day.ts';
+import { PRIMER_WORDS, WORLD_PRIMER } from '../core/first-run.ts';
 import { HOLD_IDLE, holdProgress, holdStep } from '../core/hold.ts';
 import { putItem } from '../core/hunter/inventory.ts';
 import { capDisplayLevel } from '../core/hunter/progress.ts';
@@ -9,17 +10,15 @@ import { fitted } from '../core/hunter/sheet.ts';
 import {
   LEDGER_PAGE_META,
   LEDGER_WORDS,
+  WORLD_PRIMER_SUMMARY,
   choiceTimeReadout,
   choiceTimeoutLine,
   clueSvgFor,
   gmHoldCueLine,
-  gmMaraSettledCue,
-  gmVerdictHelperLine,
   holdCueLine,
   inkHoldsLine,
   invoiceLines,
   outcomeSummaryLine,
-  parkGatePayVoidLine,
   pendingResultsLine,
   pierVeteranLine,
   sevenGlyphsSvg,
@@ -28,6 +27,18 @@ import {
   timeoutReceiptLine,
   wipeOutcomeLine,
 } from '../core/ledger-copy.ts';
+import {
+  CANNERY_FLAG_LABELS,
+  LEDGER_HOOK_IDS,
+  LEDGER_HOOK_WORDS,
+  STRIP_WORDS,
+  hooksCheckedLine,
+  hooksKept,
+  parseHooksMemory,
+  session1Strip,
+  stripFightStateOf,
+  stripHeaderSummary,
+} from '../core/ledger-strip.ts';
 import {
   LEDGER_CHOICE_MS,
   LEDGER_HOLD_MS,
@@ -38,6 +49,7 @@ import {
   ledgerChoiceStage,
 } from '../core/ledger-types.ts';
 import {
+  formFiled,
   ledgerDefiance,
   ledgerEnd,
   ledgerGrantPierTitle,
@@ -46,6 +58,7 @@ import {
   ledgerOpenOfferFor,
   ledgerRecordStance,
   ledgerRuleReading,
+  ledgerSeatsOf,
   ledgerShowSevenNames,
   ledgerStall,
   ledgerTimeout,
@@ -58,16 +71,10 @@ import {
   setCanneryFlag,
   startLedger,
 } from '../core/ledger.ts';
+import { oneOf } from '../core/one-of.ts';
 import { atHunter, isRefused } from '../core/save-step.ts';
-
-/** Reversible Cannery judgment flags rendered on the owner's panel until the hall seals. */
-const CANNERY_FLAG_ROWS = [
-  ['greerSharedCover', 'Greer shared cover at the dock'],
-  ['parkChalkMarked', 'Park floor chalk mark used'],
-  ['maraTeaShared', 'Mara shared tea at the cordon'],
-  ['seraBondNamed', 'Sera bond named before the gate'],
-  ['slabWedge', 'Wedge placed under the stone slab'],
-];
+import { STARTER_WORDS, starterGate } from '../core/starter.ts';
+import { startGateFight } from './gates.js';
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -76,12 +83,14 @@ export function register(app) {
   const A = () => app.api;
   const S = () => store.get();
 
+  const hooksMemory = store.device('ledger-hooks');
+
   // Page-only display memory and gesture/timer handles (registered in tests/lint.test.ts):
   // - inkPage/inkNotice: temporary touch-clause line ("The ink holds...") on the current invoice, never persisted.
   // - gmMethod: GM's current reading method toggle ('known' | 'other') on the active veteran page.
-  // - localDone: immediate player completion feedback (chosen or timed out at 0:00) before the next room poll.
+  // - localDone: immediate player completion state (chosen or timed out at 0:00) before the next room poll.
   // - hold: active press-and-hold machine state (`src/core/hold.ts`), its button/root, hold timer, fill rAF id, and starting player page signature.
-  // - viewHandles: mounted player/GM boxes, last rendered markup and deferred-rebuild flags (skip innerHTML rebuild mid-hold), deadline timer, countdown tick timer, and short-press cue highlight expiry.
+  // - viewHandles: mounted player/GM boxes and header summary node, last rendered markup, deferred-rebuild flags (skip innerHTML rebuild mid-hold), rail auto-center step, primer drawer open flag, deadline timer, countdown tick timer, and short-press cue highlight expiry.
   let inkPage = '';
   let inkNotice = '';
   let gmMethod = /** @type {'known' | 'other'} */ ('known');
@@ -94,13 +103,16 @@ export function register(app) {
     raf: 0,
     pageSig: '',
   });
-  let viewHandles = /** @type {{ playerEl: HTMLElement | null; gmBox: HTMLElement | null; playerHtml: string; gmHtml: string; playerDeferred: boolean; gmDeferred: boolean; deadlineTimer: ReturnType<typeof setTimeout> | null; tickTimer: ReturnType<typeof setInterval> | null; cueHotUntil: number }} */ ({
+  let viewHandles = /** @type {{ playerEl: HTMLElement | null; gmBox: HTMLElement | null; gmSum: HTMLElement | null; playerHtml: string; gmHtml: string; playerDeferred: boolean; gmDeferred: boolean; lastStep: string; primerOpen: boolean; deadlineTimer: ReturnType<typeof setTimeout> | null; tickTimer: ReturnType<typeof setInterval> | null; cueHotUntil: number }} */ ({
     playerEl: null,
     gmBox: null,
+    gmSum: null,
     playerHtml: '',
     gmHtml: '',
     playerDeferred: false,
     gmDeferred: false,
+    lastStep: '',
+    primerOpen: false,
     deadlineTimer: null,
     tickTimer: null,
     cueHotUntil: 0,
@@ -148,15 +160,11 @@ export function register(app) {
 .ldg-hold-btn.is-holding.ldg-hold-sign{border-color:#7be8ff;box-shadow:inset 0 2px 0 rgba(190,250,255,.9),inset 0 -2px 0 rgba(190,250,255,.9)}
 .ldg-hold-btn.is-holding.ldg-hold-refuse{border-color:#ff8a96;box-shadow:inset 0 2px 0 rgba(255,180,190,.88),inset 0 -2px 0 rgba(255,180,190,.88)}
 .ldg-hold-label{position:relative;z-index:1;pointer-events:none}
-.ldg-liens{border:1px solid rgba(255,138,150,.35);background:rgba(36,10,16,.38);padding:10px;display:flex;flex-direction:column;gap:6px}
-.ldg-lien-row{font-size:13px;color:#ffd6dc}
-.ldg-lien-due{font-family:var(--font-mono);font-size:11px;color:var(--muted);margin-left:6px}
 .ldg-stone{border:1px solid var(--line-bright);background:rgba(14,22,34,.75);padding:10px;display:flex;flex-direction:column;gap:4px}
 .ldg-stone-row{font-family:var(--font-mono);font-size:13px;color:var(--ice)}
 .ldg-verdict{border:1px solid rgba(255,255,255,.2);background:#07090d;color:#edf2f7;padding:14px;display:flex;flex-direction:column;gap:10px}
 .ldg-verdict.good{border-color:rgba(77,216,255,.45)}
 .ldg-verdict.bad{border-color:rgba(255,93,115,.5)}
-.ldg-struck{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;color:#cbd8e6}
 .ldg-speech{margin:0;font-size:15px;line-height:1.5;color:#ffffff}
 .ldg-pier-row{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:10px;display:flex;flex-direction:column;gap:4px}
 .ldg-pier-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600}
@@ -166,26 +174,83 @@ export function register(app) {
 .ldg-seven{border:1px solid rgba(255,255,255,.3);background:#05070b;color:#edf2f7;padding:14px;display:flex;flex-direction:column;gap:8px}
 .ldg-seven-svg{width:100%;max-width:320px;height:auto;display:block}
 .ldg-gm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.ldg-gm-chk{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.ldg-gm-row button{min-height:var(--control-h,44px)}
+.ldg-trail{margin-left:auto}
+.ldg-gm-chk{display:flex;align-items:center;gap:8px;min-height:var(--control-h,44px);font-size:13px;cursor:pointer}
+.ldg-gm-chk input{width:20px;height:20px;flex:0 0 auto;margin:0}
 .ldg-gm-seat{border:1px solid var(--line);background:rgba(10,26,46,.45);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .ldg-gm-meta{font-size:12px;color:var(--cyan-dim);margin:0}
 .ldg-undo{font-size:12px;opacity:.85}
+.ldg-strip{display:flex;flex-direction:column;gap:10px}
+.ldg-rail{list-style:none;margin:0;padding:2px 0;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:thin}
+.ldg-pill{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid var(--line);background:rgba(10,20,34,.75);color:var(--muted);font-family:var(--font-mono);font-size:12px;line-height:1.2;white-space:nowrap}
+.ldg-pill.is-done{border-color:rgba(77,216,255,.35);color:var(--cyan-dim);background:rgba(10,30,48,.55)}
+.ldg-pill.is-now{border-color:var(--cyan);background:var(--cyan);color:#04121f;font-weight:700}
+.ldg-pill.is-now[data-ldg-stage="warn"]{border-color:#f5c451;background:#f5c451;color:#1b1200}
+.ldg-pill.is-now[data-ldg-stage="crit"]{border-color:#ff5d73;background:#ff5d73;color:#1b0206}
+#gm-hsum-ledger[data-ldg-stage="warn"]{color:#ffe29a;font-weight:600}
+#gm-hsum-ledger[data-ldg-stage="crit"]{color:#ff9ba8;font-weight:600}
+.ldg-gm-timer[data-ldg-stage="warn"]{color:#ffe29a}
+.ldg-gm-timer[data-ldg-stage="crit"]{color:#ff9ba8}
+.ldg-strip-body{display:flex;flex-direction:column;gap:10px}
+.ldg-step-area{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ldg-step-note{margin:0;font-size:13px;line-height:1.45;color:var(--ice)}
+.ldg-note{margin:0;font-size:13px;line-height:1.45;color:var(--cyan-dim)}
+.ldg-seat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ldg-seat-chip{font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border:1px solid var(--line);color:var(--cyan-dim)}
+.ldg-seat-chip[data-ldg-seat-from="room"]{border-color:rgba(77,216,255,.5);color:var(--cyan)}
+.ldg-seat-chip[data-ldg-seat-from="phone"]{border-color:rgba(245,196,81,.55);color:#ffe29a}
+.ldg-seat-chip[data-ldg-seat-from="none"]{border-color:rgba(255,93,115,.5);color:#ff9ba8}
+.ldg-primer{border:1px solid var(--line);background:rgba(10,26,46,.45);padding:0 10px}
+.ldg-primer>summary{cursor:pointer;min-height:var(--control-h,44px);display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--cyan)}
+.ldg-primer-body{padding:0 0 10px;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.5;color:var(--ice)}
+.ldg-primer-body p{margin:0}
+.ldg-hooks-wrap{min-width:0}
+.ldg-hooks{border:1px solid var(--line);background:rgba(7,16,30,.72)}
+.ldg-hooks-sum{cursor:pointer;min-height:var(--control-h,44px);padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--ice);list-style:none}
+.ldg-hooks-sum::-webkit-details-marker{display:none}
+.ldg-hooks-cnt{font-family:var(--font-mono);font-size:12px;color:var(--cyan-dim);font-weight:400}
+.ldg-hooks-list{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
+.ldg-hook{border:1px solid var(--line);background:rgba(10,26,46,.45);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.ldg-hook.is-now{border-color:rgba(77,216,255,.55);background:rgba(12,34,58,.62)}
+.ldg-hook.is-done{opacity:.72}
+.ldg-hook-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:var(--control-h,44px);cursor:pointer;font-size:13px;font-weight:600;color:var(--ice)}
+.ldg-hook-head input{width:20px;height:20px;flex:0 0 auto;margin:0;accent-color:var(--cyan)}
+.ldg-hook-lines{display:flex;flex-direction:column;gap:6px;padding-left:28px;font-size:13px;line-height:1.45;color:var(--cyan-dim)}
+.ldg-hook-lines p{margin:0}
+.ldg-tag.warn{border-color:rgba(245,196,81,.55);color:#ffe29a}
+.ldg-ending-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+@media (min-width:1100px){.ldg-strip-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}.ldg-hooks-list{max-height:460px;overflow-y:auto}}
 .co-stamps{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
 .co-stamp{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border:1px solid #ff8a96;color:#ffd6dc;background:rgba(70,12,20,.45)}
 .co-title-stamp{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border:1px solid #cbd8e6;color:#f5f8fc;background:#0a0d12}
 .co-title-stamp.tone-red{border-color:#ff5d73;color:#ff9ba8;background:rgba(90,12,24,.55)}
 `);
 
-  /** Collects current remote sheets + local hunters (when alone) as Ledger seat inputs. */
+  /** Collects current remote sheets + local hunters (when alone) via shared core rule `ledgerSeatsOf`. */
   function tableSeats() {
-    const remotes = A().sync.remoteSheets();
-    if (remotes.length) {
-      return remotes.map(r => ({ key: r.key, name: r.data.name, stats: r.data.stats }));
-    }
-    return S().hunters.map(h => ({ key: h.id, name: h.name, stats: h.stats }));
+    return ledgerSeatsOf(A().sync.remoteSheets(), S().hunters);
   }
 
-  /** Collects remote hunter sheets keyed by SheetKey for toll accounting and stat-fit pools. */
+  /** Reads and reconciles phone-local GM hooks memory (`store.device('ledger-hooks')`) for `runId`. */
+  function readHooksMemory(runId) {
+    const parsed = parseHooksMemory(hooksMemory.read());
+    const kept = hooksKept(parsed, runId);
+    if (kept !== parsed) hooksMemory.write(kept);
+    return kept;
+  }
+
+  /** Marks Step 1 (`1. Primer`) read on this GM phone so the rail advances to Step 2 (`2. Start`). */
+  function markPrimerRead() {
+    const runId = S().ledger?.id ?? null;
+    const cur = readHooksMemory(runId);
+    if (!cur.primerRead) {
+      hooksMemory.write({ ...cur, primerRead: true });
+      if (viewHandles.gmBox?.isConnected) paintGm(viewHandles.gmBox);
+    }
+  }
+
+  /** Collects remote hunter sheets keyed by SheetKey for stat-fit pools and pier summaries. */
   function remoteHuntersMap() {
     /** @type {Record<string, import('../core/save.ts').Hunter>} */
     const out = {};
@@ -206,10 +271,10 @@ export function register(app) {
   function gmCtx(s) {
     const { at, today } = stepTime(s, new Date());
     const room = app.seat() === 'gm' ? A().sync.room() : null;
-    const remoteHunters = remoteHuntersMap();
+    const remotes = remoteHuntersMap();
     /** @type {Record<string, Partial<import('../core/stats.ts').Stats>>} */
     const remoteStats = {};
-    for (const [k, h] of Object.entries(remoteHunters)) remoteStats[k] = h.stats;
+    for (const [k, h] of Object.entries(remotes)) remoteStats[k] = h.stats;
     return {
       at,
       today,
@@ -217,7 +282,6 @@ export function register(app) {
       room,
       stamp: room ? A().sync.stamp() : null,
       remoteStats,
-      remoteHunters,
     };
   }
 
@@ -551,13 +615,29 @@ export function register(app) {
   function updateGmTimer(box) {
     if (!box || !box.isConnected) return;
     const run = S().ledger;
+    const now = Date.now();
+    const head = stripHeaderSummary(run, now);
+    const sum = viewHandles.gmSum?.isConnected
+      ? viewHandles.gmSum
+      : /** @type {HTMLElement | null} */ (box.closest('.gm-sec')?.querySelector('#gm-hsum-ledger') ?? null);
+    if (sum) {
+      viewHandles.gmSum = sum;
+      if (sum.textContent !== head.summary) sum.textContent = head.summary;
+      if (head.timerStage) sum.dataset.ldgStage = head.timerStage;
+      else delete sum.dataset.ldgStage;
+    }
     if (!run || run.phase !== 'hall') return;
     const page = run.pages[run.currentPage];
     if (!page || page.state !== 'verdict') return;
-    const el = box.querySelector('[data-ldg-gm-timer]');
-    if (!el) return;
-    const left = ledgerChoiceLeftMs(page, Date.now()) ?? 0;
-    el.textContent = choiceTimeReadout(left);
+    const left = head.timerLeftMs ?? ledgerChoiceLeftMs(page, now) ?? 0;
+    const stage = head.timerStage ?? ledgerChoiceStage(left);
+    const el = /** @type {HTMLElement | null} */ (box.querySelector('[data-ldg-gm-timer]'));
+    if (el) {
+      el.textContent = choiceTimeReadout(left);
+      el.dataset.ldgStage = stage;
+    }
+    const pill = /** @type {HTMLElement | null} */ (box.querySelector('[data-ldg-step="timer"][aria-current="step"]'));
+    if (pill) pill.dataset.ldgStage = stage;
   }
 
   function updatePlayerTimer(el, doc) {
@@ -610,8 +690,10 @@ export function register(app) {
     }
     if (viewHandles.gmBox && !viewHandles.gmBox.isConnected) {
       viewHandles.gmBox = null;
+      viewHandles.gmSum = null;
       viewHandles.gmHtml = '';
       viewHandles.gmDeferred = false;
+      viewHandles.lastStep = '';
     }
     if (viewHandles.cueHotUntil > 0 && Date.now() >= viewHandles.cueHotUntil) {
       viewHandles.cueHotUntil = 0;
@@ -662,52 +744,136 @@ export function register(app) {
     box.innerHTML = html;
   }
 
-  function paintGm(box) {
-    if (!box) return '';
-    viewHandles.gmBox = box;
-    if (!box.dataset.ldgWired) {
-      box.dataset.ldgWired = '1';
-      wireGm(box);
+  function centerRailIfChanged(box, stepId) {
+    if (viewHandles.lastStep === stepId) return;
+    viewHandles.lastStep = stepId;
+    const rail = box.querySelector('[data-ldg-rail]');
+    const cur = rail?.querySelector('[aria-current="step"]');
+    if (rail instanceof HTMLElement && cur instanceof HTMLElement) {
+      const target = cur.offsetLeft - (rail.clientWidth - cur.offsetWidth) / 2;
+      rail.scrollLeft = Math.max(0, Math.min(rail.scrollWidth - rail.clientWidth, target));
     }
-    const run = S().ledger;
-    if (!run) {
-      const seats = tableSeats();
-      const seatSummary = seats.length
-        ? `Ready seats: ${seats.map(x => x.name).join(', ')}.`
-        : 'Join players to the room (or add local hunters) before starting.';
-      setGmHtml(box, `<div class="ldg-box" data-ldg-gm-idle>
-        <p class="ldg-gm-meta">${esc(seatSummary)}</p>
-        <div class="ldg-gm-row"><button type="button" class="primary" data-ldg-start>${esc(LEDGER_WORDS.gmStartButton)}</button></div>
-      </div>`);
-      syncCountdownTimer();
-      return 'Not started';
-    }
+  }
 
+  function railHtml(strip) {
+    const items = strip.steps.map(st => {
+      const isNow = st.state === 'now';
+      const curAttr = isNow ? ' aria-current="step"' : '';
+      const stageAttr = isNow && st.id === 'timer' && strip.timerStage ? ` data-ldg-stage="${esc(strip.timerStage)}"` : '';
+      const prefix = st.state === 'done'
+        ? `<span class="ldg-pill-chk" aria-hidden="true">✓</span><span class="sr-only">${esc(STRIP_WORDS.donePrefix)}</span>`
+        : '';
+      return `<li class="ldg-pill is-${esc(st.state)}" data-ldg-step="${esc(st.id)}" data-ldg-step-state="${esc(st.state)}"${curAttr}${stageAttr}>${prefix}<span>${esc(st.label)}</span></li>`;
+    }).join('');
+    return `<ol class="ldg-rail" data-ldg-rail aria-label="${esc(STRIP_WORDS.railLabel)}">${items}</ol>`;
+  }
+
+  function hooksDrawerHtml(strip, drawerOpen) {
+    const openAttr = drawerOpen ? ' open' : '';
+    const items = strip.hooks.map(h => {
+      const cls = `ldg-hook${h.now ? ' is-now' : ''}${h.checked ? ' is-done' : ''}`;
+      const nowTag = h.now ? ` <span class="ldg-tag ret" data-ldg-hook-now>${esc(LEDGER_HOOK_WORDS.nowTag)}</span>` : '';
+      const badgeTag = h.badge ? ` <span class="ldg-tag warn" data-ldg-hook-badge>${esc(h.badge)}</span>` : '';
+      const lines = h.lines.map(line => `<p>${esc(line)}</p>`).join('');
+      return `<div class="${cls}" data-ldg-hook="${esc(h.id)}">
+        <label class="ldg-hook-head">
+          <input type="checkbox" data-ldg-hook-chk="${esc(h.id)}"${h.checked ? ' checked' : ''}>
+          <span>${esc(h.title)}</span>${nowTag}${badgeTag}
+        </label>
+        <div class="ldg-hook-lines">${lines}</div>
+      </div>`;
+    }).join('');
+    return `<aside class="ldg-hooks-wrap">
+      <details class="ldg-hooks" data-ldg-hooks data-ldg-hooks-painted="${drawerOpen ? '1' : '0'}"${openAttr}>
+        <summary class="ldg-hooks-sum" data-ldg-hooks-sum>
+          <span>${esc(LEDGER_HOOK_WORDS.drawerTitle)}</span>
+          <span class="ldg-hooks-cnt" data-ldg-hooks-count>${esc(hooksCheckedLine(strip.hooksDoneCount, strip.hooksTotal))}</span>
+        </summary>
+        <div class="ldg-hooks-list">${items}</div>
+      </details>
+    </aside>`;
+  }
+
+  function fightLinkHtml(link) {
+    const buttons = link.kind === 'start-fight'
+      ? `<button type="button" class="primary" data-ldg-tidewall-fight="${esc(link.gateId)}">${esc(link.button)}</button>`
+      : link.kind === 'active-fight'
+        ? `<button type="button" class="primary" data-ldg-open-combat>${esc(link.button)}</button>`
+        : `<button type="button" data-gmstarter>${esc(link.starterButton)}</button><button type="button" data-ldg-open-gates>${esc(link.button)}</button>`;
+    return `<div class="ldg-card ldg-fight-card" data-ldg-fight-link="${esc(link.kind)}">
+      <p class="ldg-note">${esc(link.helper)}</p>
+      <div class="ldg-gm-row">${buttons}</div>
+    </div>`;
+  }
+
+  function gmStepBody(s, run, strip, inRoom, roomsOn, primerOn) {
+    if (!run) {
+      const primerOpen = viewHandles.primerOpen;
+      const primerActs = [
+        inRoom
+          ? `<button type="button" data-ldg-intro-table>${esc(STRIP_WORDS.showPicturesButton)}</button>`
+          : `<button type="button" data-ldg-intro-solo>${esc(STRIP_WORDS.playIntroButton)}</button>`,
+        ...(inRoom
+          ? [
+              `<button type="button" data-gmprimer>${esc(primerOn ? PRIMER_WORDS.hide : PRIMER_WORDS.show)}</button>`,
+              `<button type="button" data-gminvite>${esc(STRIP_WORDS.invitePlayersButton)}</button>`,
+            ]
+          : roomsOn
+            ? [`<button type="button" data-gmcreate>${esc(STRIP_WORDS.createRoomButton)}</button>`]
+            : []),
+        ...(strip.missingGate
+          ? [`<button type="button" data-gmstarter>${esc(STARTER_WORDS.button)}</button>`]
+          : []),
+      ].join('');
+      const seatNotice = strip.currentStep === 'primer'
+        ? `<p class="ldg-note" data-ldg-seat-note>${esc(strip.seatSource.notice)}</p>`
+        : '';
+      return {
+        canDefer: false,
+        stepHtml: `<div class="ldg-box" data-ldg-gm-idle>
+          <p class="ldg-step-note" data-ldg-step-note>${esc(strip.instruction)}</p>
+          <details class="ldg-primer" data-ldg-primer data-ldg-primer-painted="${primerOpen ? '1' : '0'}"${primerOpen ? ' open' : ''}>
+            <summary>${esc(WORLD_PRIMER_SUMMARY)}</summary>
+            <div class="ldg-primer-body">${WORLD_PRIMER.map(p => `<p>${esc(p)}</p>`).join('')}</div>
+          </details>
+          <div class="ldg-gm-row">${primerActs}</div>
+          <div class="ldg-card">
+            <div class="ldg-seat-row">
+              <p class="ldg-gm-meta" data-ldg-ready-seats>${esc(strip.seatSource.readyLine)}</p>
+              <span class="ldg-seat-chip" data-ldg-seat-from="${esc(strip.seatSource.from)}">${esc(strip.seatSource.chip)}</span>
+            </div>
+            ${seatNotice}
+            <div class="ldg-gm-row"><button type="button" class="primary" data-ldg-start>${esc(LEDGER_WORDS.gmStartButton)}</button></div>
+          </div>
+        </div>`,
+      };
+    }
     if (run.phase === 'cannery') {
-      const flagHtml = CANNERY_FLAG_ROWS.map(([key, label]) => {
+      const flagHtml = CANNERY_FLAG_LABELS.map(([key, label]) => {
         const checked = run.canneryFlags[key] ? ' checked' : '';
         return `<label class="ldg-gm-chk"><input type="checkbox" data-ldg-flag="${esc(key)}"${checked}><span>${esc(label)}</span></label>`;
       }).join('');
-      const seatRows = run.seats.map(s => {
-        const filed = Boolean(s.form.promise || s.form.beneficiary || s.form.keepsake);
-        return `<div class="ldg-gm-seat" data-ldg-gm-seat="${esc(s.key)}">
-          <div><strong>${esc(s.name)}</strong> <span class="ldg-tag">${filed ? 'Form 14-B filed' : 'Waiting on Form 14-B'}</span></div>
-          ${filed ? `<p class="ldg-gm-meta">Promise: ${esc(s.form.promise || 'None')} · Keepsake: ${esc(s.form.keepsake || 'None')}</p>` : ''}
+      const seatRows = run.seats.map(seat => {
+        const filed = formFiled(seat);
+        return `<div class="ldg-gm-seat" data-ldg-gm-seat="${esc(seat.key)}">
+          <div><strong>${esc(seat.name)}</strong> <span class="ldg-tag">${filed ? 'Form 14-B filed' : 'Waiting on Form 14-B'}</span></div>
+          ${filed ? `<p class="ldg-gm-meta">Promise: ${esc(seat.form.promise || 'None')} · Keepsake: ${esc(seat.form.keepsake || 'None')}</p>` : ''}
         </div>`;
       }).join('');
-      setGmHtml(box, `<div class="ldg-box" data-ldg-gm-phase="cannery">
-        <p class="ldg-gm-meta">Cannery flags are reversible until the hall seals.</p>
-        <div class="ldg-card">${flagHtml}</div>
-        ${seatRows}
-        <div class="ldg-gm-row">
-          <button type="button" class="primary" data-ldg-seal>${esc(LEDGER_WORDS.gmSealHallButton)}</button>
-          <button type="button" class="danger" data-ldg-end>${esc(LEDGER_WORDS.gmResetButton)}</button>
-        </div>
-      </div>`);
-      syncCountdownTimer();
-      return 'Cannery';
+      return {
+        canDefer: false,
+        stepHtml: `<div class="ldg-box" data-ldg-gm-phase="cannery">
+          <p class="ldg-step-note" data-ldg-step-note>${esc(strip.instruction)}</p>
+          ${fightLinkHtml(strip.fightLink)}
+          <div class="ldg-card">${flagHtml}</div>
+          ${seatRows}
+          <div class="ldg-gm-row">
+            <button type="button" class="primary" data-ldg-seal>${esc(LEDGER_WORDS.gmSealHallButton)}</button>
+            <button type="button" class="danger ldg-trail" data-ldg-end>${esc(LEDGER_WORDS.gmResetButton)}</button>
+          </div>
+        </div>`,
+      };
     }
-
     if (run.phase === 'hall') {
       const page = run.pages[run.currentPage];
       const meta = LEDGER_PAGE_META[page.id];
@@ -722,8 +888,8 @@ export function register(app) {
           if (prev && prev.state === 'resolved' && prev.outcome !== 'not-offered') {
             const prevMeta = LEDGER_PAGE_META[prev.id];
             const prevStone = run.seats
-              .filter(s => Boolean(prev.stoneMarks[s.key]))
-              .map(s => `<div class="ldg-stone-row">${esc(stoneMarkText(s.name, prev.stoneMarks[s.key]))}</div>`)
+              .filter(seat => Boolean(prev.stoneMarks[seat.key]))
+              .map(seat => `<div class="ldg-stone-row">${esc(stoneMarkText(seat.name, prev.stoneMarks[seat.key]))}</div>`)
               .join('');
             prevSettledHtml = `<div class="ldg-card" data-ldg-gm-settled="${esc(prev.id)}">
               <p class="ldg-gm-meta">${esc(prevMeta.fullName)} settled: <strong>${esc(prev.outcome)}</strong></p>
@@ -732,6 +898,7 @@ export function register(app) {
           }
         }
         controlsHtml = `${prevSettledHtml}<div class="ldg-card" data-ldg-gm-reading>
+          <p class="ldg-step-note" data-ldg-step-note>${esc(strip.instruction)}</p>
           <p class="ldg-gm-meta">Known answer: ${esc(meta.knownAnswer)}</p>
           <div class="ldg-gm-row" role="group" aria-label="Reading method">
             <button type="button" data-ldg-method="known" aria-pressed="${gmMethod === 'known'}">${esc(LEDGER_WORDS.gmKnownWay)}</button>
@@ -748,28 +915,28 @@ export function register(app) {
           </div>
         </div>`;
       } else if (page.state === 'verdict') {
-        const seatControls = run.seats.map(s => {
-          const st = page.stances[s.key];
+        const seatControls = run.seats.map(seat => {
+          const st = page.stances[seat.key];
           const tagText = !st
             ? 'Deciding privately'
             : st.via === 'timeout'
               ? LEDGER_WORDS.gmTimedOutTag
               : `Sealed (${st.stance})`;
-          return `<div class="ldg-gm-seat" data-ldg-gm-seat="${esc(s.key)}">
+          return `<div class="ldg-gm-seat" data-ldg-gm-seat="${esc(seat.key)}">
             <div class="ldg-gm-row">
-              <strong>${esc(s.name)}</strong>
+              <strong>${esc(seat.name)}</strong>
               <span class="ldg-tag">${esc(tagText)}</span>
             </div>
             ${st ? '' : `<div class="ldg-gm-row">
-              ${holdBtnHtml({ holdId: `gm:sign:${s.key}`, cls: 'ldg-hold-sign', attrs: `data-ldg-proxy-sign="${esc(s.key)}"`, label: LEDGER_WORDS.gmProxySign })}
-              ${holdBtnHtml({ holdId: `gm:refuse:${s.key}`, cls: 'ldg-hold-refuse', attrs: `data-ldg-proxy-refuse="${esc(s.key)}"`, label: LEDGER_WORDS.gmProxyRefuse })}
-              ${holdBtnHtml({ holdId: `gm:absent:${s.key}`, cls: 'ldg-hold-refuse', attrs: `data-ldg-proxy-absent="${esc(s.key)}"`, label: LEDGER_WORDS.gmMarkAbsent })}
+              ${holdBtnHtml({ holdId: `gm:sign:${seat.key}`, cls: 'ldg-hold-sign', attrs: `data-ldg-proxy-sign="${esc(seat.key)}"`, label: LEDGER_WORDS.gmProxySign })}
+              ${holdBtnHtml({ holdId: `gm:refuse:${seat.key}`, cls: 'ldg-hold-refuse', attrs: `data-ldg-proxy-refuse="${esc(seat.key)}"`, label: LEDGER_WORDS.gmProxyRefuse })}
+              ${holdBtnHtml({ holdId: `gm:absent:${seat.key}`, cls: 'ldg-hold-refuse', attrs: `data-ldg-proxy-absent="${esc(seat.key)}"`, label: LEDGER_WORDS.gmMarkAbsent })}
             </div>`}
           </div>`;
         }).join('');
         controlsHtml = `<div class="ldg-card" data-ldg-gm-verdict>
-          <div class="ldg-gm-timer" data-ldg-gm-timer></div>
-          <p class="ldg-gm-meta">${esc(gmVerdictHelperLine(page.id))}</p>
+          <div class="ldg-gm-timer" data-ldg-gm-timer data-ldg-stage="${esc(strip.timerStage ?? 'normal')}"></div>
+          <p class="ldg-step-note" data-ldg-step-note>${esc(strip.instruction)}</p>
           <p class="ldg-hold-cue" data-ldg-hold-cue>${esc(gmHoldCueLine())}</p>
           ${seatControls}
           <div class="ldg-gm-row">
@@ -782,17 +949,15 @@ export function register(app) {
         </div>`;
       } else {
         const stoneHtml = run.seats
-          .filter(s => Boolean(page.stoneMarks[s.key]))
-          .map(s => `<div class="ldg-stone-row">${esc(stoneMarkText(s.name, page.stoneMarks[s.key]))}</div>`)
+          .filter(seat => Boolean(page.stoneMarks[seat.key]))
+          .map(seat => `<div class="ldg-stone-row">${esc(stoneMarkText(seat.name, page.stoneMarks[seat.key]))}</div>`)
           .join('');
-        const maraCueHtml = page.id === 'mara' && page.outcome !== 'not-offered'
-          ? `<p class="ldg-gm-meta" data-ldg-gm-mara-cue>${esc(gmMaraSettledCue())}</p>`
-          : '';
+        const maraAttr = page.id === 'mara' ? ' data-ldg-gm-mara-cue' : '';
         controlsHtml = `<div class="ldg-card" data-ldg-gm-resolved>
           <p class="ldg-gm-meta">Page outcome: <strong>${esc(page.outcome)}</strong></p>
           ${page.coldLine ? `<p class="ldg-cold">${esc(page.coldLine)}</p>` : ''}
           ${stoneHtml ? `<div class="ldg-stone"><div class="lbl">${esc(LEDGER_WORDS.stoneHeading)}</div>${stoneHtml}</div>` : ''}
-          ${maraCueHtml}
+          <p class="ldg-step-note" data-ldg-step-note${maraAttr}>${esc(strip.instruction)}</p>
           <div class="ldg-gm-row">
             ${run.currentPage < 3 ? `<button type="button" class="primary" data-ldg-next-page>${esc(LEDGER_WORDS.gmNextPageButton)}</button>` : ''}
             ${canUndo ? `<button type="button" class="ldg-undo" data-ldg-undo>${esc(LEDGER_WORDS.gmUndoButton)}</button>` : ''}
@@ -800,92 +965,81 @@ export function register(app) {
         </div>`;
       }
 
-      setGmHtml(box, `<div class="ldg-box" data-ldg-gm-phase="hall" data-ldg-page="${esc(page.id)}">
-        <div class="ldg-card">
-          <div><strong>Page ${run.currentPage + 1} of 4: ${esc(meta.fullName)}</strong> <span class="ldg-tag">${esc(page.state)}</span></div>
-          <p class="ldg-death">${esc(deathText)}</p>
-          <p class="ldg-gm-meta">${esc(meta.formSummary)}</p>
-        </div>
-        ${controlsHtml}
-        <div class="ldg-gm-row">
-          <button type="button" class="danger" data-ldg-wipe>${esc(LEDGER_WORDS.gmWipeButton)}</button>
-        </div>
-      </div>`, page.state === 'verdict');
-      updateGmTimer(box);
-      syncCountdownTimer();
-      return `Hall · Page ${run.currentPage + 1} (${meta.shortName})`;
+      return {
+        canDefer: page.state === 'verdict',
+        stepHtml: `<div class="ldg-box" data-ldg-gm-phase="hall" data-ldg-page="${esc(page.id)}">
+          <div class="ldg-card">
+            <div><strong>Page ${run.currentPage + 1} of 4: ${esc(meta.fullName)}</strong> <span class="ldg-tag">${esc(page.state)}</span></div>
+            <p class="ldg-death">${esc(deathText)}</p>
+            <p class="ldg-gm-meta">${esc(meta.formSummary)}</p>
+          </div>
+          ${controlsHtml}
+          <div class="ldg-gm-row">
+            <button type="button" class="danger ldg-trail" data-ldg-wipe>${esc(LEDGER_WORDS.gmWipeButton)}</button>
+          </div>
+        </div>`,
+      };
     }
-
     if (run.phase === 'dark') {
       const ending = partyEndingOf(run);
-      const anyOther = run.pages.some(p => p.readMethod === 'other');
-      const headTiltNote = (run.bookDamaged || run.termsChallenged || anyOther || run.canneryFlags.slabWedge)
-        ? 'GM note: One unscripted public act occurred. Deliver the single unremarked head tilt once in the good-entity scene (never explain it).'
-        : 'GM note: No unscripted public act recorded for head tilt.';
       const seraPage = run.pages[3];
       const seraStoneRows = run.seats
-        .filter(s => Boolean(seraPage.stoneMarks[s.key]))
-        .map(s => `<div class="ldg-stone-row">${esc(stoneMarkText(s.name, seraPage.stoneMarks[s.key]))}</div>`)
+        .filter(seat => Boolean(seraPage.stoneMarks[seat.key]))
+        .map(seat => `<div class="ldg-stone-row">${esc(stoneMarkText(seat.name, seraPage.stoneMarks[seat.key]))}</div>`)
         .join('');
       const endingHtml = `<div class="ldg-card" data-ldg-gm-ending>
         <div class="lbl">Hall ending cues</div>
-        <p class="ldg-gm-meta" data-ldg-cue-kneel>Kneel: ${ending.kneel ? 'Yes' : 'No'}</p>
-        <p class="ldg-gm-meta" data-ldg-cue-honor>Honor guard: ${ending.honorGuard ? 'Yes' : 'No'}</p>
-        <p class="ldg-gm-meta" data-ldg-cue-sentinels>Sentinels: ${ending.sentinels}</p>
-        <p class="ldg-gm-meta" data-ldg-cue-light>Sera light: ${esc(ending.seraLight ?? 'none')}</p>
+        <div class="ldg-ending-grid">
+          <p class="ldg-gm-meta" data-ldg-cue-kneel>Kneel: ${ending.kneel ? 'Yes' : 'No'}</p>
+          <p class="ldg-gm-meta" data-ldg-cue-honor>Honor guard: ${ending.honorGuard ? 'Yes' : 'No'}</p>
+          <p class="ldg-gm-meta" data-ldg-cue-sentinels>Sentinels: ${ending.sentinels}</p>
+          <p class="ldg-gm-meta" data-ldg-cue-light>Sera light: ${esc(ending.seraLight ?? 'none')}</p>
+        </div>
       </div>`;
-      const verdictRows = run.seats.map(s => {
-        const v = run.verdicts[s.key];
+      const verdictRows = run.seats.map(seat => {
+        const v = run.verdicts[seat.key];
         if (!v) return '';
-        return `<div class="ldg-gm-seat" data-ldg-gm-verdict-row="${esc(s.key)}">
+        return `<div class="ldg-gm-seat" data-ldg-gm-verdict-row="${esc(seat.key)}">
           <div><strong>${esc(v.hunterName)}</strong> <span class="ldg-tag">${esc(v.path)}</span>${v.title ? ` <span class="ldg-tag ret">${esc(v.title)}</span>` : ''}${v.wrongStamp ? ` <span class="ldg-tag dead">${esc(v.wrongStamp)}</span>` : ''}</div>
           <p class="ldg-gm-meta">Offer pool: ${esc(v.offerPool.join(', ') || 'None')}</p>
         </div>`;
       }).join('');
-      setGmHtml(box, `<div class="ldg-box" data-ldg-gm-phase="dark">
-        <p class="ldg-gm-meta">Private struck-lien verdicts and final speeches are on each player's phone. Clean readings: ${ending.read} of 3.</p>
-        <p class="ldg-gm-meta">${esc(headTiltNote)}</p>
-        ${endingHtml}
-        ${seraStoneRows ? `<div class="ldg-stone" data-ldg-gm-sera-stone><div class="lbl">${esc(LEDGER_PAGE_META.sera.fullName)} · ${esc(LEDGER_WORDS.stoneHeading)}</div>${seraStoneRows}</div>` : ''}
-        ${verdictRows}
-        <div class="ldg-gm-row">
-          <button type="button" class="primary" data-ldg-leave-dark>${esc(LEDGER_WORDS.gmLeaveDarkButton)}</button>
-        </div>
-      </div>`);
-      syncCountdownTimer();
-      return 'Dark room';
+      return {
+        canDefer: false,
+        stepHtml: `<div class="ldg-box" data-ldg-gm-phase="dark">
+          <p class="ldg-step-note" data-ldg-step-note>${esc(strip.instruction)}</p>
+          <p class="ldg-gm-meta" data-ldg-head-tilt-note>${esc(strip.headTiltNote)}</p>
+          ${endingHtml}
+          ${seraStoneRows ? `<div class="ldg-stone" data-ldg-gm-sera-stone><div class="lbl">${esc(LEDGER_PAGE_META.sera.fullName)} · ${esc(LEDGER_WORDS.stoneHeading)}</div>${seraStoneRows}</div>` : ''}
+          ${verdictRows}
+          <div class="ldg-gm-row">
+            <button type="button" class="primary" data-ldg-leave-dark>${esc(LEDGER_WORDS.gmLeaveDarkButton)}</button>
+          </div>
+        </div>`,
+      };
     }
-
     if (run.phase === 'pier') {
       const remotes = remoteHuntersMap();
       const pierHtml = LEDGER_VETERAN_PAGES.map((vid, idx) => {
         const returned = run.pages[idx].outcome === 'saved';
         return `<div class="ldg-pier-row">
           <div class="ldg-pier-head"><span>${esc(LEDGER_PAGE_META[vid].fullName)}</span><span class="ldg-tag ${returned ? 'ret' : 'dead'}">${returned ? 'Returned' : 'Did not return'}</span></div>
-          <p class="ldg-gm-meta">${esc(pierVeteranLine(vid, returned, run.canneryFlags))}</p>
+          <p class="ldg-gm-meta">${esc(pierVeteranLine(vid, returned, run.canneryFlags, run.seats.length))}</p>
         </div>`;
       }).join('');
-      const parkPaid = run.pages[1].paid;
-      const gatePayVoidRows = run.seats
-        .filter(s => {
-          const p = parkPaid[s.key];
-          return Boolean(p && p.page === 'park' && p.gatePayVoid);
-        })
-        .map(s => `<p class="ldg-gm-meta" data-ldg-gm-gate-pay-void="${esc(s.key)}">${esc(parkGatePayVoidLine(s.name))}</p>`)
-        .join('');
-      const offerRows = run.seats.map(s => {
-        const v = run.verdicts[s.key];
+      const offerRows = run.seats.map(seat => {
+        const v = run.verdicts[seat.key];
         if (!v) return '';
-        const h = S().hunters.find(x => x.id === s.key) ?? remotes[s.key] ?? null;
+        const h = s.hunters.find(x => x.id === seat.key) ?? remotes[seat.key] ?? null;
         const goldDelta = run.pages.reduce((sum, pg) => (
-          pg.outcome === 'refused' && pg.stances[s.key]?.stance === 'refuse'
+          pg.outcome === 'refused' && pg.stances[seat.key]?.stance === 'refuse'
             ? sum + LEDGER_PAGE_META[pg.id].refusalPayout.gold
             : sum
         ), 0);
-        const heldCls = Object.entries(S().classHolders.held).find(([, entry]) => (
+        const heldCls = Object.entries(s.classHolders.held).find(([, entry]) => (
           entry && (
-            (entry.kind === 'local' && entry.hunterId === s.key)
-            || (entry.kind === 'remote' && entry.sheetKey === s.key)
+            (entry.kind === 'local' && entry.hunterId === seat.key)
+            || (entry.kind === 'remote' && entry.sheetKey === seat.key)
           )
         ))?.[0] ?? null;
         const summary = outcomeSummaryLine({
@@ -896,48 +1050,139 @@ export function register(app) {
           titleName: v.title,
           wrongStamp: v.wrongStamp,
         });
-        const activeTag = run.activeOfferKey === s.key ? ' <span class="ldg-tag ret">Active offer</span>' : '';
-        return `<div class="ldg-gm-seat" data-ldg-gm-offer="${esc(s.key)}">
+        const activeTag = run.activeOfferKey === seat.key ? ' <span class="ldg-tag ret">Active offer</span>' : '';
+        return `<div class="ldg-gm-seat" data-ldg-gm-offer="${esc(seat.key)}">
           <div><strong>${esc(v.hunterName)}</strong> <span class="ldg-tag">${esc(v.path)}</span>${activeTag}</div>
           <p class="ldg-gm-meta">${esc(summary)}</p>
           <p class="ldg-gm-meta">Pool: ${esc(v.offerPool.join(', ') || 'None')}</p>
           <div class="ldg-gm-row">
-            <button type="button" class="primary" data-ldg-open-offer="${esc(s.key)}"${v.path === 'none' ? ' disabled' : ''}>${esc(LEDGER_WORDS.gmOpenOfferButton)}</button>
-            ${v.title ? `<button type="button" data-ldg-grant-title="${esc(s.key)}"${v.titleGranted ? ' disabled' : ''}>${esc(v.titleGranted ? `${v.title} granted` : `${LEDGER_WORDS.gmGrantTitleButton} (${v.title})`)}</button>` : ''}
+            <button type="button" class="primary" data-ldg-open-offer="${esc(seat.key)}"${v.path === 'none' ? ' disabled' : ''}>${esc(LEDGER_WORDS.gmOpenOfferButton)}</button>
+            ${v.title ? `<button type="button" data-ldg-grant-title="${esc(seat.key)}"${v.titleGranted ? ' disabled' : ''}>${esc(v.titleGranted ? `${v.title} granted` : `${LEDGER_WORDS.gmGrantTitleButton} (${v.title})`)}</button>` : ''}
           </div>
         </div>`;
       }).join('');
-      setGmHtml(box, `<div class="ldg-box" data-ldg-gm-phase="pier">
-        <p class="ldg-gm-meta">Deliver class offers one hunter at a time. The first offer lifts the table Cap chip to Cap: none.</p>
-        ${gatePayVoidRows ? `<div class="ldg-card" data-ldg-gm-gate-pay>${gatePayVoidRows}</div>` : ''}
-        ${pierHtml}
-        ${offerRows}
+      return {
+        canDefer: false,
+        stepHtml: `<div class="ldg-box" data-ldg-gm-phase="pier">
+          <p class="ldg-step-note" data-ldg-step-note>${esc(strip.instruction)}</p>
+          ${pierHtml}
+          ${offerRows}
+          <div class="ldg-gm-row">
+            <button type="button" data-ldg-seven${run.sevenNamesShown ? ' disabled' : ''}>${esc(LEDGER_WORDS.gmShowSevenButton)}</button>
+            <button type="button" class="danger ldg-trail" data-ldg-end>${esc(LEDGER_WORDS.gmFinishButton)}</button>
+          </div>
+        </div>`,
+      };
+    }
+    return {
+      canDefer: false,
+      stepHtml: `<div class="ldg-box" data-ldg-gm-phase="wipe">
+        <p class="ldg-step-note" data-ldg-step-note>${esc(strip.instruction)}</p>
         <div class="ldg-gm-row">
-          <button type="button" data-ldg-seven${run.sevenNamesShown ? ' disabled' : ''}>${esc(LEDGER_WORDS.gmShowSevenButton)}</button>
-          <button type="button" class="danger" data-ldg-end>${esc(LEDGER_WORDS.gmFinishButton)}</button>
+          <button type="button" class="danger ldg-trail" data-ldg-end>${esc(LEDGER_WORDS.gmFinishButton)}</button>
         </div>
-      </div>`);
-      syncCountdownTimer();
-      return 'Pier';
+      </div>`,
+    };
+  }
+
+  function paintGm(box) {
+    if (!box || !app.isGM()) return '';
+    viewHandles.gmBox = box;
+    const sumEl = /** @type {HTMLElement | null} */ (box.closest('.gm-sec')?.querySelector('#gm-hsum-ledger') ?? null);
+    viewHandles.gmSum = sumEl;
+    if (!box.dataset.ldgWired) {
+      box.dataset.ldgWired = '1';
+      wireGm(box);
     }
 
-    // Wipe phase
-    const firstHunter = S().hunters[0] ?? A().sync.remoteSheets()[0]?.data ?? null;
-    setGmHtml(box, `<div class="ldg-box" data-ldg-gm-phase="wipe">
-      <p class="ldg-gm-meta">${esc(wipeOutcomeLine(capLabelFor(firstHunter), { includeLiens: true }))}</p>
-      <div class="ldg-gm-row">
-        <button type="button" class="danger" data-ldg-end>${esc(LEDGER_WORDS.gmFinishButton)}</button>
+    const s = S();
+    const run = s.ledger;
+    const seats = tableSeats();
+    const gate = starterGate(s);
+    const inRoom = app.seat() === 'gm';
+    const roomsOn = A().sync.status() !== 'off';
+    const primerOn = app.rules().primer.on;
+    const mem = readHooksMemory(run?.id ?? null);
+    const firstSeatKey = run?.seats[0]?.key ?? null;
+    const remotes = A().sync.remoteSheets();
+    const firstHunter = (firstSeatKey
+      ? (remotes.find(r => r.key === firstSeatKey)?.data ?? s.hunters.find(h => h.id === firstSeatKey))
+      : null) ?? remotes[0]?.data ?? s.hunters[0] ?? null;
+    const strip = session1Strip({
+      run,
+      seats,
+      inRoom,
+      roomsOn,
+      primerOn,
+      primerRead: mem.primerRead,
+      gate,
+      fight: stripFightStateOf(s.fight, s.fightRefs, gate),
+      nowMs: Date.now(),
+      capLabel: capLabelFor(firstHunter),
+      hooksDone: mem.done,
+    }, app.rules());
+
+    const desktop = Boolean(app.layout?.desktop?.());
+    const drawerOpen = mem.open !== null ? mem.open : desktop;
+    const { stepHtml, canDefer } = gmStepBody(s, run, strip, inRoom, roomsOn, primerOn);
+
+    const fullHtml = `<div class="ldg-strip" data-ldg-strip>
+      ${railHtml(strip)}
+      <div class="ldg-strip-body">
+        <div class="ldg-step-area" data-ldg-step-area>${stepHtml}</div>
+        ${hooksDrawerHtml(strip, drawerOpen)}
       </div>
-    </div>`);
+    </div>`;
+
+    setGmHtml(box, fullHtml, canDefer);
+    centerRailIfChanged(box, strip.currentStep);
+    if (sumEl) {
+      sumEl.textContent = strip.summary;
+      if (strip.timerStage) sumEl.dataset.ldgStage = strip.timerStage;
+      else delete sumEl.dataset.ldgStage;
+    }
+    updateGmTimer(box);
     syncCountdownTimer();
-    return 'Wipe';
+    return strip.summary;
   }
 
   function wireGm(box) {
     wireHold(box);
+    box.addEventListener('toggle', e => {
+      const t = e.target;
+      if (!(t instanceof HTMLDetailsElement)) return;
+      if ('ldgHooks' in t.dataset) {
+        const nowStr = t.open ? '1' : '0';
+        if (t.dataset.ldgHooksPainted === nowStr) return;
+        t.dataset.ldgHooksPainted = nowStr;
+        const cur = readHooksMemory(S().ledger?.id ?? null);
+        hooksMemory.write({ ...cur, open: t.open });
+        return;
+      }
+      if ('ldgPrimer' in t.dataset) {
+        const nowStr = t.open ? '1' : '0';
+        if (t.dataset.ldgPrimerPainted === nowStr) return;
+        t.dataset.ldgPrimerPainted = nowStr;
+        viewHandles.primerOpen = t.open;
+        if (t.open) markPrimerRead();
+      }
+    }, true);
     box.addEventListener('change', e => {
       const t = e.target;
-      if (t instanceof HTMLInputElement && t.dataset.ldgFlag) {
+      if (!(t instanceof HTMLInputElement)) return;
+      if (t.dataset.ldgHookChk) {
+        const hid = oneOf(t.dataset.ldgHookChk, LEDGER_HOOK_IDS, null);
+        if (!hid) return;
+        const cur = readHooksMemory(S().ledger?.id ?? null);
+        const set = new Set(cur.done);
+        if (t.checked) set.add(hid);
+        else set.delete(hid);
+        const done = LEDGER_HOOK_IDS.filter(id => set.has(id));
+        hooksMemory.write({ ...cur, done });
+        paintGm(box);
+        return;
+      }
+      if (t.dataset.ldgFlag) {
         const flag = /** @type {keyof import('../core/ledger-types.ts').LedgerCanneryFlags} */ (t.dataset.ldgFlag);
         gmStep('ledger-flag', s => setCanneryFlag(s, flag, t.checked));
       }
@@ -946,13 +1191,35 @@ export function register(app) {
       const b = e.target.closest('button');
       if (!b || !box.contains(b)) return;
       if (b.dataset.ldgHold) return;
+      if ('ldgIntroTable' in b.dataset) {
+        markPrimerRead();
+        void A().intro.startTable();
+        return;
+      }
+      if ('ldgIntroSolo' in b.dataset) {
+        markPrimerRead();
+        A().intro.openSolo();
+        return;
+      }
+      if (b.dataset.ldgTidewallFight) {
+        void startGateFight(app, b.dataset.ldgTidewallFight);
+        return;
+      }
+      if ('ldgOpenCombat' in b.dataset) {
+        app.go('combat');
+        return;
+      }
+      if ('ldgOpenGates' in b.dataset) {
+        app.go('gates');
+        return;
+      }
       if ('ldgStart' in b.dataset) {
         const room = app.seat() === 'gm' ? A().sync.room() : null;
-        gmStep('ledger-start', s => startLedger(s, { at: new Date().toISOString(), room, R: app.rules(), seats: tableSeats() }).save, 'The Ledger started.');
+        gmStep('ledger-start', s => startLedger(s, { at: new Date().toISOString(), room, R: app.rules(), seats: tableSeats().seats }).save, 'The Ledger started.');
         return;
       }
       if ('ldgSeal' in b.dataset) {
-        gmStep('ledger-seal', s => sealHall(s, { at: new Date().toISOString(), R: app.rules(), seats: tableSeats() }), 'Hall sealed. Page 1 opened.');
+        gmStep('ledger-seal', s => sealHall(s, { at: new Date().toISOString(), R: app.rules(), seats: tableSeats().seats }), 'Hall sealed. Page 1 opened.');
         return;
       }
       if (b.dataset.ldgMethod) {
@@ -986,7 +1253,7 @@ export function register(app) {
       if ('ldgLeaveDark' in b.dataset) {
         gmStep('ledger-pier', s => {
           const ctx = gmCtx(s);
-          return ledgerLeaveDark(s, { at: ctx.at, R: ctx.R, room: ctx.room, stamp: ctx.stamp });
+          return ledgerLeaveDark(s, { at: ctx.at, R: ctx.R });
         }, 'Moved to Tidewall Cannery pier.');
         return;
       }
@@ -1068,13 +1335,6 @@ export function register(app) {
     if (doc.phase === 'hall') {
       const meta = LEDGER_PAGE_META[doc.pageId];
       const deathText = doc.deathVariant === 'flag' ? meta.deathVariant : meta.deathDefault;
-      const ownLiens = doc.liens.filter(l => l.hunterKey === myKey);
-      const liensHtml = ownLiens.length
-        ? `<div class="ldg-liens" data-ldg-liens>
-            <div class="lbl">Pending claims</div>
-            ${ownLiens.map(l => `<div class="ldg-lien-row" data-ldg-lien="${esc(l.page)}"><strong>${esc(l.personName)}:</strong> ${esc(l.bluffText)}<span class="ldg-lien-due">${esc(l.dueText)}</span></div>`).join('')}
-          </div>`
-        : '';
 
       if (doc.pageState === 'reading' && doc.pageId !== 'sera') {
         const shardMode = seat ? seat.shardMode : 'all';
@@ -1088,7 +1348,7 @@ export function register(app) {
           <div class="ldg-poem" data-ldg-poem>${poemHtml}</div>
           <div data-ldg-shards="${esc(shardMode)}">${svgHtml}</div>
           ${doc.coldLine ? `<p class="ldg-cold">${esc(doc.coldLine)}</p>` : ''}
-        </div>${liensHtml}`;
+        </div>`;
       }
       if (doc.pageState === 'verdict') {
         const localHere = localDone && localDone.sig === pageSig ? localDone : null;
@@ -1102,6 +1362,7 @@ export function register(app) {
         );
 
         if (timedOutHere || chosenHere) {
+          const solo = seat?.shardMode === 'all';
           const timeoutHtml = timedOutHere
             ? `<p class="ldg-timeout" data-ldg-timeout-receipt>${esc(timeoutReceiptLine(doc.pageId))}</p>`
             : '';
@@ -1112,16 +1373,18 @@ export function register(app) {
               ${timeoutHtml}
               <div class="lbl">${esc(nextMeta.fullName)}</div>
               <p class="ldg-death">${esc(nextDeath)}</p>
-              <p class="ldg-pending" data-ldg-pending>${esc(pendingResultsLine(doc.pageId))}</p>
-            </div>${liensHtml}`;
+              <p class="ldg-pending" data-ldg-pending>${esc(pendingResultsLine(doc.pageId, solo))}</p>
+            </div>`;
           }
           // After Sera (Page 4): no next page, dark-room wait card.
-          const waitLine = timedOutHere ? LEDGER_WORDS.seraWaitTimedOut : LEDGER_WORDS.seraWaitSealed;
+          const waitLine = timedOutHere
+            ? (solo ? LEDGER_WORDS.seraWaitTimedOutSolo : LEDGER_WORDS.seraWaitTimedOut)
+            : (solo ? LEDGER_WORDS.seraWaitSealedSolo : LEDGER_WORDS.seraWaitSealed);
           return `<div class="ldg-iso" data-ldg-sera-wait data-ldg-locked>
             <div class="ldg-iso-tag">${esc(LEDGER_WORDS.privateHeader)}</div>
             ${timeoutHtml}
             <p class="ldg-death">${esc(waitLine)}</p>
-          </div>${liensHtml}`;
+          </div>`;
         }
 
         const lines = invoiceLines(doc.pageId);
@@ -1152,7 +1415,7 @@ export function register(app) {
             ${holdBtnHtml({ holdId: 'player:sign', cls: 'primary ldg-hold-sign', attrs: 'data-ldg-stance="sign"', label: LEDGER_WORDS.signButton })}
             ${holdBtnHtml({ holdId: 'player:refuse', cls: 'ldg-hold-refuse', attrs: 'data-ldg-stance="refuse"', label: refuseLabel })}
           </div>
-        </div>${liensHtml}`;
+        </div>`;
       }
 
       // Resolved page: either Mara waiting for the GM's Sera tap (`doc.next` is Sera), or a Fails page.
@@ -1164,7 +1427,7 @@ export function register(app) {
           <div class="lbl">${esc(seraMeta.fullName)}</div>
           <p class="ldg-death">${esc(seraDeath)}</p>
           <p class="ldg-pending" data-ldg-wait-offer>${esc(LEDGER_WORDS.waitGmOffer)}</p>
-        </div>${liensHtml}`;
+        </div>`;
       }
 
       const stoneHtml = doc.stoneRows.length
@@ -1177,7 +1440,7 @@ export function register(app) {
         <div class="lbl">${esc(meta.fullName)}</div>
         ${doc.coldLine ? `<p class="ldg-cold">${esc(doc.coldLine)}</p>` : ''}
         ${stoneHtml}
-      </div>${liensHtml}`;
+      </div>`;
     }
     if (doc.phase === 'dark') {
       const verdict = doc.verdicts.find(v => v.hunterKey === myKey) ?? null;
@@ -1189,8 +1452,7 @@ export function register(app) {
         return `<div class="ldg-verdict ${tone}" data-ldg-player-verdict>
           <div class="ldg-iso-tag">${esc(LEDGER_WORDS.privateHeader)}</div>
           ${seraTimeoutHtml}
-          ${verdict.struckLines.length ? `<ul class="ldg-struck">${verdict.struckLines.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}
-          ${verdict.bookAdmission.length ? `<div class="ldg-card">${verdict.bookAdmission.map(line => `<p class="ldg-death">${esc(line)}</p>`).join('')}</div>` : ''}
+          ${verdict.bookAdmission.length ? `<div class="ldg-card" data-ldg-book-admission>${verdict.bookAdmission.map(line => `<p class="ldg-death">${esc(line)}</p>`).join('')}</div>` : ''}
           ${verdict.speechLines.map(line => `<p class="ldg-speech">${esc(line)}</p>`).join('')}
           <p class="ldg-gm-meta">${esc(LEDGER_WORDS.darkRoomWaiting)}</p>
         </div>`;
@@ -1285,7 +1547,7 @@ export function register(app) {
       const keepsake = String(fd.get('keepsake') || '').trim();
       if (!promise || !beneficiary || !keepsake) return;
 
-      const keepsakeItemId = store.id('i');
+      const itemId = store.id('i');
       const keepsakeGrant = {
         kind: /** @type {const} */ ('adhoc'),
         qty: 1,
@@ -1301,7 +1563,7 @@ export function register(app) {
           resist: 0,
         },
       };
-      const w = store.apply('ledger-keepsake', atHunter(h.id, x => fitted(putItem(x, keepsakeGrant, keepsakeItemId, app.rules()), app.rules())));
+      const w = store.apply('ledger-keepsake', atHunter(h.id, x => fitted(putItem(x, keepsakeGrant, itemId, app.rules()), app.rules())));
       if (!ui.wrote('The Ledger', w)) return;
       const ev = A().sync.event('ledgerForm', {
         by: myKey,
@@ -1309,7 +1571,6 @@ export function register(app) {
         promise,
         beneficiary,
         keepsake,
-        keepsakeItemId,
       });
       if (ev) {
         A().sync.post(ev);
@@ -1359,7 +1620,6 @@ export function register(app) {
         promise: p.promise,
         beneficiary: p.beneficiary,
         keepsake: p.keepsake,
-        keepsakeItemId: p.keepsakeItemId,
       }))) return;
       app.redraw();
       return;

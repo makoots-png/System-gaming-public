@@ -548,7 +548,7 @@ test('capDisplay chip stays hidden on blank saves, updates via GM picker and ran
   });
 });
 
-test('starter Tidewall Cannery Gate gates the class offer on Head Usher falling, uses neutral offer copy, and recovers after Clear', async ({ device }) => {
+test('starter Tidewall Cannery Gate fights the Ledger card and opens no class offer when the Goblin Chief falls (offers wait for the pier)', async ({ device }) => {
   const gm = (await device('gm-tidewall')).page;
   await onboardGM(gm);
   await chooseList(gm);
@@ -560,7 +560,7 @@ test('starter Tidewall Cannery Gate gates the class offer on Head Usher falling,
   await expect(card.locator('[data-wave-head="2"]')).toHaveText('Wave 2');
   await expect(card.locator('[data-act="class-offer"]')).toHaveCount(0);
 
-  // Wave 1 (Goblins + Goblin Shaman + Goblin Chief): no Gate cleared? modal and no class offer button.
+  // Wave 1 (Brine Dock Skirmish): no Gate cleared? modal and no class offer button.
   await card.locator('[data-act="encounter"]').tap();
   await expect(gm.locator('[aria-modal="true"] [data-wave-pick] input[name="wave"][value="1"]')).toBeChecked();
   await gm.locator('[aria-modal="true"] [data-apply]').tap();
@@ -574,20 +574,24 @@ test('starter Tidewall Cannery Gate gates the class offer on Head Usher falling,
   await dismissAll(gm);
   await expect(modalWin(gm, 'Gate cleared?')).toHaveCount(0);
 
-  // Wave 2 (Ushers + Head Usher): opens Gate cleared? with neutral offer copy (no carved altar).
+  // Wave 2 (Packing Floor, Goblin Chief boss): the boss falls, and no class offer opens before the pier.
   await go(gm, 'gates');
   await expect(card.locator('[data-act="class-offer"]')).toHaveCount(0);
   await card.locator('[data-act="encounter"]').tap();
   await expect(gm.locator('[aria-modal="true"] [data-wave-pick] input[name="wave"][value="2"]')).toBeChecked();
   await gm.locator('[aria-modal="true"] [data-apply]').tap();
   await expect(gm.locator('#view-combat [data-end]').first()).toBeVisible();
+  const w2Foes = await gm.evaluate(() => hunterApp.store.get().fight.rows.filter((r: any) => r.side === 'foe').map((r: any) => r.name as string));
+  expect(w2Foes.some((n: string) => n.includes('Goblin Chief'))).toBe(true);
+  expect(w2Foes.some((n: string) => n.includes('Usher'))).toBe(false);
   await gm.evaluate(() => hunterApp.store.update((d: any) => {
     for (const r of d.fight.rows) if (r.side === 'foe') r.life = { at: 'dead' };
   }, 'test-tidewall-w2'));
   await gm.locator('#view-combat [data-end]').first().evaluate((el: any) => el.scrollIntoView({ block: 'center' }));
   await gm.locator('#view-combat [data-end]').first().tap();
   await gm.locator('.sys-overlay.show .sys-actions button', { hasText: 'Award XP to party' }).first().tap();
-
+  // Fight rewards opens first and Gate cleared? waits behind it: answer the others until Gate cleared? is on top,
+  // then check that window itself carries no offer.
   const clearedDlg = modalWin(gm, 'Gate cleared?');
   const otherPrimary = gm.locator('.sys-overlay.show', { hasNotText: 'Gate cleared?' }).locator('.sys-actions button.primary').first();
   await expect.poll(async () => {
@@ -595,12 +599,16 @@ test('starter Tidewall Cannery Gate gates the class offer on Head Usher falling,
     if (await otherPrimary.isVisible()) await otherPrimary.tap();
     return false;
   }, { timeout: 15_000 }).toBe(true);
-
-  await expect(clearedDlg).toContainText(OFFER_WORDS.gatePromptNote);
-  await expect(clearedDlg).not.toContainText(/carved altar/i);
-  await clearedDlg.locator('.sys-actions button', { hasText: OFFER_WORDS.gmLiftAndOfferButton }).tap();
-  const coModal = gm.locator('[data-co-modal]');
-  await expect(coModal).toBeVisible();
-  await expect(coModal).not.toContainText(/carved altar/i);
-  await coModal.locator('[data-co-close-offer]').tap();
+  await expect(clearedDlg.locator('.sys-actions button', { hasText: OFFER_WORDS.gmLiftAndOfferButton })).toHaveCount(0);
+  await expect(clearedDlg).not.toContainText(OFFER_WORDS.gatePromptNote);
+  await clearedDlg.locator('.sys-actions button', { hasText: 'Not yet' }).tap();
+  await dismissAll(gm);
+  await expect(gm.locator('[data-co-modal]')).toHaveCount(0);
+  const tide = await gm.evaluate(name => {
+    const g = hunterApp.store.get().gates.find((x: any) => x.name === name);
+    return { classOffer: g?.classOffer, bossFell: g?.bossFell };
+  }, STARTER_GATE.name);
+  expect(tide).toEqual({ classOffer: false, bossFell: true });
+  await go(gm, 'gates');
+  await expect(card.locator('[data-act="class-offer"]')).toHaveCount(0);
 });

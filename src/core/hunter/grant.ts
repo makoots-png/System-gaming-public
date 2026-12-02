@@ -628,35 +628,6 @@ export function systemRaise(save: Save, hid: string, o: { at: string; room: Room
   };
 }
 
-/** Result of spending a hunter's System revive standing as a real price (for example, Page 2 of The Ledger). */
-export type ReviveTollResult = {
-  readonly save: Save;
-  readonly from: Hunter['reviveLeft'];
-  readonly to: Hunter['reviveLeft'];
-  readonly debtAdded: number;
-};
-
-/**
- * Spends one step of hunter `hid`'s System revive ladder without killing or raising the hunter.
- * From `free`, moves to `debt` with zero gold owed. From `debt`, moves to `none` and adds one rank-scaled
- * revive debt. From `none`, leaves `reviveLeft` at `none` and adds one rank-scaled revive debt.
- * Lives in `grant.ts` because `grant.ts` is the sole writer of `Hunter.reviveLeft` and `Hunter.debt`.
- */
-export function spendReviveToll(save: Save, hid: string, R: Rules): ReviveTollResult | Refused<'no-hunter'> {
-  const h = save.hunters.find(x => x.id === hid);
-  if (!h) return refuse('no-hunter');
-  const from = h.reviveLeft;
-  const stepped = standingStep(from, { type: 'raise' });
-  const to = isRefused(stepped) ? 'none' : stepped;
-  const debtAdded = from === 'free' ? 0 : raiseOwes('debt', h.rank, R);
-  const debt = debtAdded > 0 ? debtStep(h.debt, { type: 'incur', amount: debtAdded }, R).debt : h.debt;
-  const next: Save = {
-    ...save,
-    hunters: save.hunters.map(x => (x.id === hid ? { ...x, reviveLeft: to, debt } : x)),
-  };
-  return { save: next, from, to, debtAdded };
-}
-
 /**
  * Whether a status put on or taken off fits the vitals to the maxima it leaves. Both do (SMX-rules-1.3, the owner, Nov 22:
  * "Yes"): HP, mana and fatigue come down to the new maxima at once, and max HP is at least 1 (derive.ts `hpMax`).

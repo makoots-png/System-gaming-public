@@ -711,7 +711,7 @@ describe('a free walk is stored with the fight (fight.ts `move`)', () => {
  */
 const KIT_LINES: readonly (readonly [string, RegExp])[] = [
   ['trigger', /^R\d+: Then: /], ['extraction', /: The extraction of .+ fails|rises as a shadow|corpse is destroyed/], ['threshold', /Resonance goes off/], ['delayed end', /Hemoplague lands/], ['zone upkeep lapse or end', /Boundary ends/],
-  ['summon', /calls Sprite/], ['summon leaves', /Sprite (leaves|fades)/], ['zone price', /uses shatter/], ['stack price', /uses violence/], ['hp price', /uses pact/],
+  ['summon', /calls Sprite/], ['summon leaves', /Sprite (leaves|fades)/], ['zone price', /used shatter/], ['stack price', /used violence/], ['hp price', /used pact/],
 ];
 
 describe('every trigger chain stops (kits design 1.3.7, 3.1)', () => {

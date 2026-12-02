@@ -14,8 +14,8 @@ import {
   LEDGER_VETERAN_PAGES, parseLedgerId,
 } from './ledger-types.ts';
 import type {
-  LedgerDoc, LedgerDocLien, LedgerDocNext, LedgerDocSeat, LedgerDocSettled, LedgerDocVerdict, LedgerPageId,
-  LedgerPierLine, LedgerStoneRow, LedgerVeteranId,
+  LedgerDoc, LedgerDocNext, LedgerDocSeat, LedgerDocSettled, LedgerDocVerdict, LedgerPageId,
+  LedgerPierLine, LedgerStoneRow,
 } from './ledger-types.ts';
 import { ARCHETYPE_LIST, MONSTER_BOUNDS, parseMonster } from './registry/monsters.ts';
 import type { MonsterTemplate } from './registry/monsters.ts';
@@ -594,22 +594,11 @@ export type ClassGrantRefusedPayload = Base & { by: SheetKey; name: string; clas
 export type IntroAnswerPayload = Base & { by: SheetKey; name: string; run: string };
 /** A player filed Bureau Form 14-B at the Tidewall Cannery cordon (sealed to GM and sender). */
 export type LedgerFormPayload = Base & {
-  by: SheetKey; name: string; promise: string; beneficiary: string; keepsake: string; keepsakeItemId: ItemId | null;
+  by: SheetKey; name: string; promise: string; beneficiary: string; keepsake: string;
 };
 /** A player sealed their private Sign or Refuse stance on a Ledger page (sealed to GM and sender). */
 export type LedgerStancePayload = Base & {
   by: SheetKey; name: string; ledgerId: string; page: LedgerPageId; stance: 'sign' | 'refuse';
-};
-/**
- * The GM applies a veteran page's small real Save price on a player's phone (`greer`: remove keepsake;
- * `park`: spend free System revive or add debt; `mara`: issue Binding Promise quest and Ledger Burden status).
- * Sealed to GM and that hunter's phone. Cannot carry class, cap, gold debt of 1,000,000, gate ban, or rarity.
- */
-export type LedgerTollPayload = Base & {
-  to: [SheetKey];
-  page: LedgerVeteranId;
-  keepsakeItemId: ItemId | null;
-  promise: string;
 };
 type Payloads = {
   offer: OfferPayload; offerEnd: OfferEndPayload; offerStop: OfferStopPayload; stashAsk: StashAskPayload; stashAnswer: StashAnswerPayload;
@@ -620,7 +609,7 @@ type Payloads = {
   systemRaise: SystemRaisePayload; respec: RespecPayload; rewardAsk: RewardAskPayload; guild: GuildPayload; capSet: CapSetPayload;
   classGrant: ClassGrantPayload; classRevoke: ClassRevokePayload; classSwap: ClassSwapPayload; classNode: ClassNodePayload; classPick: ClassPickPayload;
   classPickRefused: ClassPickRefusedPayload; classGrantRefused: ClassGrantRefusedPayload; introAnswer: IntroAnswerPayload;
-  ledgerForm: LedgerFormPayload; ledgerStance: LedgerStancePayload; ledgerToll: LedgerTollPayload;
+  ledgerForm: LedgerFormPayload; ledgerStance: LedgerStancePayload;
 };
 export type EventType = keyof Payloads;
 export type PayloadOf<K extends EventType> = Payloads[K];
@@ -928,7 +917,6 @@ const DEFS: { readonly [K in EventType]: EventDef<K> } = {
     promise: opt(own(o, 'promise'), text(LEDGER_FORM_MAX), ''),
     beneficiary: opt(own(o, 'beneficiary'), text(LEDGER_FORM_MAX), ''),
     keepsake: opt(own(o, 'keepsake'), text(LEDGER_FORM_MAX), ''),
-    keepsakeItemId: nullOr(v => need(parseSaveId<'i'>(v)))(opt(own(o, 'keepsakeItemId'), v => v, null)),
   }) },
   ledgerStance: { gmOnly: false, ownSheet: true, audience: 'named', read: o => ({
     ...base(o),
@@ -938,17 +926,6 @@ const DEFS: { readonly [K in EventType]: EventDef<K> } = {
     page: choiceOf(LEDGER_PAGES)(own(o, 'page')),
     stance: choiceOf(['sign', 'refuse'] as const)(own(o, 'stance')),
   }) },
-  ledgerToll: { gmOnly: true, ownSheet: false, audience: 'named', read: o => {
-    const to = toList(own(o, 'to'));
-    if (to.length !== 1) return refuse();
-    return {
-      ...base(o),
-      to: [to[0]!],
-      page: choiceOf(LEDGER_VETERAN_PAGES)(own(o, 'page')),
-      keepsakeItemId: nullOr(v => need(parseSaveId<'i'>(v)))(opt(own(o, 'keepsakeItemId'), v => v, null)),
-      promise: opt(own(o, 'promise'), text(LEDGER_FORM_MAX), ''),
-    };
-  } },
 };
 
 type EventEntry<K extends EventType> = {
@@ -969,7 +946,7 @@ export const EVENTS: { readonly [K in EventType]: EventEntry<K> } = {
   systemRaise: entry('systemRaise'), respec: entry('respec'), rewardAsk: entry('rewardAsk'), guild: entry('guild'), capSet: entry('capSet'),
   classGrant: entry('classGrant'), classRevoke: entry('classRevoke'), classSwap: entry('classSwap'), classNode: entry('classNode'), classPick: entry('classPick'),
   classPickRefused: entry('classPickRefused'), classGrantRefused: entry('classGrantRefused'), introAnswer: entry('introAnswer'),
-  ledgerForm: entry('ledgerForm'), ledgerStance: entry('ledgerStance'), ledgerToll: entry('ledgerToll'),
+  ledgerForm: entry('ledgerForm'), ledgerStance: entry('ledgerStance'),
 };
 function entry<K extends EventType>(type: K): EventEntry<K> {
   const def: EventDef<K> = DEFS[type];
@@ -1156,8 +1133,10 @@ export type { Band, DocDodge, DocRefusal, FightDoc, FightDocRow, TableRefusal } 
  * `defs` and only their status refs on rows (119 characters for 4 longest-key enemy NPC keystones, 166 for 5 awakened
  * hunter keystones). With 4 awakened hunters holding 5 keystones each, 4 hunter-like enemy rows holding 4 keystones
  * each, 22 monsters (4 mythics), the last refusal's `text` (up to 120 characters, 130 with its key) and `turnMoved` (the
- * tiles the current row walked, `"turnMoved":64` with its comma, 15), the worst case measures 47,285 (built-in defs) and
- * 54,982 (full defs table), leaving 129 to spare under 55,111 (it was 274 before the refusal text and `turnMoved`). Even
+ * tiles the current row walked, `"turnMoved":64` with its comma, 15), the worst case measured 47,285 (built-in defs) and
+ * 54,982 (full defs table), 129 to spare under 55,111 (it was 274 before the refusal text and `turnMoved`). The log
+ * lines that tell a use (`uses`, `"uses":[0,1,2,3,4]` with its comma, 19) make it 47,304 and 55,001 (measured by the
+ * test), 110 to spare. Even
  * 30 keystone-holding enemy rows fit under `DOC_MAX` at 51,490 (built-in) and 59,187 (full defs table). Variable
  * Grievous Wounds uses a compact `h` cut field (`"h":100`, 7 characters) instead of inline `b` (up to 51 characters)
  * when a row's cut differs from `defs[k]`, so the full-defs-table worst case is unchanged.
@@ -1500,16 +1479,25 @@ function withinMythics(rows: FightDocRow[]): FightDocRow[] {
 function fightDocOf(o: Rec): FightDoc {
   const docId = fightId(id(own(o, 'id'))), at = text(40)(own(o, 'at'));
   if (own(o, 'ended') === true) return { ended: true, active: false, id: docId, at };
-  const defs = docDefs(own(o, 'defs')), grid = docGrid(own(o, 'grid'));
+  const defs = docDefs(own(o, 'defs')), grid = docGrid(own(o, 'grid')), log = listOf(own(o, 'log'), DOC_LOG, text(LOG_LINE_MAX));
   return {
     ended: false, active: bool(own(o, 'active')), by: deviceId(own(o, 'by')), id: docId, at, now: time0(own(o, 'now')),
     currentId: nullOr(rowId)(own(o, 'currentId')), ahead: listOf(own(o, 'ahead'), DOC_AHEAD, rowId), grid,
     zones: opt(own(o, 'zones'), v => listOf(v, MAX_ZONES, docZone), []),
-    rows: withinMythics(listOf(own(o, 'rows'), DOC_ROWS, v => fightRow(v, defs))), log: listOf(own(o, 'log'), DOC_LOG, text(LOG_LINE_MAX)),
+    rows: withinMythics(listOf(own(o, 'rows'), DOC_ROWS, v => fightRow(v, defs))), log, ...docUses(own(o, 'uses'), log.length),
     refused: attempt(() => opt(own(o, 'refused'), nullOr(docRefusal), null)),
     ready: docReady(own(o, 'ready')), ...docLeft(own(o, 'left')), ...docIds('armed', own(o, 'armed')), ...docIds('spent', own(o, 'spent')), ...docReacts(own(o, 'reacts')),
     ...docBurst(own(o, 'burst')), ...docDodge(own(o, 'dodge'), grid), ...docTurnMoved(own(o, 'turnMoved')),
   };
+}
+/**
+ * The lines of the log that tell a use, by their place in it: each a whole number below the log's length (a doc put again
+ * without its log, sync.ts `shorter`, keeps none), once each. Absent or empty, nothing; a value that is not a list refuses the doc.
+ */
+function docUses(v: unknown, lines: number): { uses?: number[] } {
+  const at = opt(v, x => listOf(x, DOC_LOG, int(0, DOC_LOG - 1)), [] as number[]);
+  const uses = [...new Set(at.filter(i => i < lines))];
+  return uses.length ? { uses } : {};
 }
 /** The tiles the current row has walked this turn, clamped to 0 to `MAX_TILE + 1`; absent or 0, nothing; a value that is not a number refuses the doc. */
 function docTurnMoved(v: unknown): { turnMoved?: number } {
@@ -1937,16 +1925,6 @@ function ledgerSettledOf(v: unknown): LedgerDocSettled {
     stoneRows: listOf(own(o, 'stoneRows'), LEDGER_HUNTERS_MAX, ledgerStoneRowOf),
   };
 }
-function ledgerLienOf(v: unknown): LedgerDocLien {
-  const o = obj(v);
-  return {
-    hunterKey: sheetKey(own(o, 'hunterKey')),
-    page: choiceOf(LEDGER_PAGES)(own(o, 'page')),
-    personName: filled(60)(own(o, 'personName')),
-    bluffText: filled(120)(own(o, 'bluffText')),
-    dueText: filled(80)(own(o, 'dueText')),
-  };
-}
 function ledgerVerdictOf(v: unknown): LedgerDocVerdict {
   const o = obj(v);
   const titleRaw = own(o, 'title');
@@ -1957,7 +1935,6 @@ function ledgerVerdictOf(v: unknown): LedgerDocVerdict {
     hunterKey: sheetKey(own(o, 'hunterKey')),
     wrongStamp,
     title,
-    struckLines: listOf(own(o, 'struckLines'), LEDGER_LINES_MAX, text(LEDGER_TEXT_MAX)),
     speechVoice: choiceOf(LEDGER_SPEECH_VOICES)(own(o, 'speechVoice')),
     bookAdmission: listOf(own(o, 'bookAdmission'), LEDGER_LINES_MAX, text(LEDGER_TEXT_MAX)),
     speechLines: listOf(own(o, 'speechLines'), LEDGER_LINES_MAX, text(LEDGER_TEXT_MAX)),
@@ -1996,7 +1973,6 @@ function ledgerDocOfWire(o: Rec): LedgerDoc {
     stalled: bool(own(o, 'stalled')),
     coldLine,
     stoneRows: listOf(own(o, 'stoneRows'), LEDGER_HUNTERS_MAX, ledgerStoneRowOf),
-    liens: listOf(own(o, 'liens'), LEDGER_HUNTERS_MAX * 4, ledgerLienOf),
     verdicts: listOf(own(o, 'verdicts'), LEDGER_HUNTERS_MAX, ledgerVerdictOf),
     pierLines: listOf(own(o, 'pierLines'), 3, ledgerPierLineOf),
     sevenNamesShown: bool(own(o, 'sevenNamesShown')),
@@ -2032,9 +2008,9 @@ export const WIRES: { readonly [K in DocName]: (doc: Docs[K]) => object } = {
   holders: d => d, classOffer: d => d, intro: d => d, ledger: d => d,
 };
 /**
- * The `ledger` doc filtered for `v`: the GM sees all seats, liens, and verdicts; an unproven `anyone` viewer gets null;
- * a proven player phone receives ONLY its own device's seat(s), its own liens, and its own private verdict, never
- * a partner's stance lock, Form 14-B, liens, or verdict.
+ * The `ledger` doc filtered for `v`: the GM sees all seats and verdicts; an unproven `anyone` viewer gets null;
+ * a proven player phone receives ONLY its own device's seat(s) and its own private verdict, never
+ * a partner's stance lock, Form 14-B, or verdict.
  */
 export function ledgerFor(doc: LedgerDoc, v: RoomViewer): LedgerDoc | null {
   if (v.kind === 'gm') return doc;
@@ -2043,7 +2019,6 @@ export function ledgerFor(doc: LedgerDoc, v: RoomViewer): LedgerDoc | null {
   return {
     ...doc,
     seats: doc.seats.filter(s => deviceOf(s.key) === v.device),
-    liens: doc.liens.filter(l => deviceOf(l.hunterKey) === v.device),
     verdicts: doc.verdicts.filter(vd => deviceOf(vd.hunterKey) === v.device),
   };
 }

@@ -415,27 +415,81 @@ export function skilled(f: Running, me: Body, R: Rules, best: TurnChoice, random
   return { type: 'act', ability: last.a, aim: last.aim };
 }
 
-/** Delay in ms before an automatic NPC turn plays itself on the GM's phone (npc-final.md section 3). */
+/** Delay in ms before an automatic NPC or monster turn plays itself on the GM's phone (npc-final.md section 3). */
 export const NPC_AUTO_MS = 650;
+
+/** Combatant groups that the GM may switch between Auto-play and Play by hand. */
+export const AUTO_GROUPS = ['npc', 'monster'] as const;
+/** One GM autoplay group: NPCs (`kind === 'hunter'` with `npc`) or monsters (`kind === 'monster'`). */
+export type AutoGroup = (typeof AUTO_GROUPS)[number];
+
+/** Which GM-controlled combatant groups auto-play their turns on the GM's phone. */
+export type AutoPlay = { readonly npc: boolean; readonly monster: boolean };
+/** Default autoplay settings preserving existing behavior: NPCs auto-play, monsters wait for the GM. */
+export const DEFAULT_AUTO_PLAY: AutoPlay = { npc: true, monster: false };
+
+/** Plain-English labels for the GM fight autoplay controls (one name for one thing everywhere). */
+export const AUTO_PLAY_WORDS = {
+  dialogLegend: 'Auto-play in fights',
+  groupLabel: { npc: 'NPC turns', monster: 'Monster turns' } as const satisfies Record<AutoGroup, string>,
+  on: 'Auto-play',
+  off: 'Play by hand',
+  step: 'Auto turn',
+  help: 'Choose Auto-play to let NPCs or monsters take their own turns, or Play by hand to control each turn yourself.',
+} as const;
 
 /** Why `autoTurnOf` cannot build an automatic turn right now. */
 export type AutoTurnRefusal = 'notNow' | 'dodging' | 'notYourTurn' | 'unknown' | 'down' | 'notMonster' | 'needsRandom';
 
+/** Which GM autoplay group `b` belongs to, or null for player hunters, shadows, and summons. */
+export const autoGroupOf = (b: Body): AutoGroup | null =>
+  b.kind === 'monster' ? 'monster' : b.kind === 'hunter' && b.npc !== undefined ? 'npc' : null;
+
 /** Whether `b` is a row eligible for automatic GM turns: monsters and NPCs (`kind === 'hunter'` with `npc`). */
-export const isAutoRow = (b: Body): boolean => b.kind === 'monster' || (b.kind === 'hunter' && b.npc !== undefined);
+export const isAutoRow = (b: Body): boolean => autoGroupOf(b) !== null;
 
 /**
- * Whether an NPC's turn is due to play itself on the GM's phone right now: returns `f.currentId` while `f` is running
- * in `acting` state (not dodging, owing dice, or landing a mythic omen) and the current row is an up NPC
- * (`kind === 'hunter'` with `npc`). Monsters, player hunters, shadows, summons, down rows, and non-running fights
- * return `null`.
+ * Whether the current row's turn is due to play itself on the GM's phone right now under `mode` (default: NPCs on,
+ * monsters off). Returns `f.currentId` while `f` is running, neither dodging nor owing dice, the current row is up,
+ * and its group is enabled in `mode`: an NPC in `acting` state, or a monster in `acting` or mythic `landing` state.
+ * Player hunters, shadows, summons, down rows, and non-running fights return `null`.
  */
-export function autoDue(f: Fight | null): CombatantId | null {
+export function autoDue(f: Fight | null, mode: AutoPlay = DEFAULT_AUTO_PLAY): CombatantId | null {
   if (!f || f.phase !== 'running') return null;
-  if (runningState(f).at !== 'acting') return null;
+  const state = runningState(f);
+  if (state.at === 'dodging' || state.at === 'owing') return null;
   const cur = f.rows.find(r => r.id === f.currentId);
-  if (!cur || !isUp(cur) || cur.kind !== 'hunter' || cur.npc === undefined) return null;
-  return f.currentId;
+  if (!cur || !isUp(cur)) return null;
+  const group = autoGroupOf(cur);
+  if (group === 'npc') return mode.npc && state.at === 'acting' ? f.currentId : null;
+  if (group === 'monster') return mode.monster && (state.at === 'acting' || (state.at === 'landing' && state.id === cur.id)) ? f.currentId : null;
+  return null;
+}
+
+/** Phone-side guards checked before arming or running automatic NPC or monster turns on the GM phone. */
+export type AutoPlayGuards = {
+  readonly canRun: boolean;
+  readonly readOnly: boolean;
+  readonly awaitingDocs: boolean;
+  readonly otherGMRunning: boolean;
+  readonly visible: boolean;
+  readonly modalOpen: boolean;
+};
+
+/**
+ * Whether an automatic NPC or monster turn may be armed or run right now: returns `autoDue(f, mode)` only when every
+ * GM phone guard holds (can run the fight, writable storage, live room has heard docs, no other GM owns the room
+ * fight, tab is visible, and no modal dialog is open), else `null`.
+ */
+export function autoPlayDue(
+  f: Fight | null,
+  mode: AutoPlay = DEFAULT_AUTO_PLAY,
+  guards: AutoPlayGuards = { canRun: true, readOnly: false, awaitingDocs: false, otherGMRunning: false, visible: true, modalOpen: false },
+): CombatantId | null {
+  if (!guards.canRun || guards.readOnly || guards.awaitingDocs || guards.otherGMRunning || !guards.visible || guards.modalOpen) {
+    return null;
+  }
+  return autoDue(f, mode);
 }
 
 /**

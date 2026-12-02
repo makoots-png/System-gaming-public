@@ -1,4 +1,4 @@
-// ledger-copy.ts: all player-facing and GM-facing copy, poems, SVG drawing shards, invoices, struck-lien lines,
+// ledger-copy.ts: all player-facing and GM-facing copy, poems, SVG drawing shards, invoices,
 // final speeches, rewritten pier lines, cosmetic titles, and outcome-sentence builders for The Ledger (revision 8).
 // Pure. Every player-facing line follows docs/guide/voice.md (no em dashes, no semicolons, no "just", no AI filler,
 // no British spellings, no incantation chains, no vague abstract state, no personified UI, no exposition about Hosts,
@@ -8,7 +8,6 @@ import type { UniqueClassName } from './registry/jobs.ts';
 import type {
   LedgerCanneryFlags,
   LedgerPageId,
-  LedgerPaid,
   LedgerPath,
   LedgerSpeechVoice,
   LedgerStoneMark,
@@ -17,22 +16,18 @@ import type {
 } from './ledger-types.ts';
 import { LEDGER_CHOICE_MS, LEDGER_HOLD_MS } from './ledger-types.ts';
 
-/** Structured display-only bluff on a Ledger page, used to build invoices, liens, and struck lines from one value. */
+/** Verbatim truth line behind every Ledger bluff (the owner's ruling): one constant shared across all verdict paths. */
+export const LEDGER_LIED_LINE = 'I lied, you would have lost nothing.';
+
+/** Shared summary label for the collapsible 4-minute world primer drawer (used by the GM strip and onboard.js). */
+export const WORLD_PRIMER_SUMMARY = 'Read aloud: World primer';
+
+/** Structured display-only bluff on a Ledger page, used to build invoices from one value. */
 export type LedgerBluff =
   | { readonly kind: 'gold-debt'; readonly gold: number }
   | { readonly kind: 'level-cap'; readonly cap: number }
   | { readonly kind: 'gate-ban' }
   | { readonly kind: 'lose-class' };
-
-/** Builds the short lien text from a page's structured bluff. */
-export function bluffLienText(bluff: LedgerBluff): string {
-  switch (bluff.kind) {
-    case 'gold-debt': return `${bluff.gold.toLocaleString('en-US')} gold in debt`;
-    case 'level-cap': return `level cap ${bluff.cap} forever`;
-    case 'gate-ban': return 'a lifetime ban from every gate';
-    case 'lose-class': return 'your class forever';
-  }
-}
 
 /** Builds the invoice clause from a page's structured bluff. */
 export function bluffInvoiceClause(bluff: LedgerBluff): string {
@@ -41,16 +36,6 @@ export function bluffInvoiceClause(bluff: LedgerBluff): string {
     case 'level-cap': return `your level cap drops to ${bluff.cap} forever`;
     case 'gate-ban': return 'you are banned from every gate for life';
     case 'lose-class': return 'you lose your class forever';
-  }
-}
-
-/** Builds the struck-verdict noun phrase from a page's structured bluff. */
-export function bluffStruckPhrase(bluff: LedgerBluff): string {
-  switch (bluff.kind) {
-    case 'gold-debt': return `a debt of ${bluff.gold.toLocaleString('en-US')} gold`;
-    case 'level-cap': return `a level cap of ${bluff.cap} forever`;
-    case 'gate-ban': return 'a lifetime ban from every gate';
-    case 'lose-class': return 'a debt of your class';
   }
 }
 
@@ -63,8 +48,6 @@ export type LedgerPageMeta = {
   readonly role: string;
   readonly formSummary: string;
   readonly bluff: LedgerBluff;
-  readonly bluffPhrase: string;
-  readonly realPriceClause: string | null;
   readonly deathDefault: string;
   readonly deathVariant: string;
   readonly coldFailLine: string;
@@ -84,7 +67,7 @@ const PARK_BLUFF: LedgerBluff = { kind: 'level-cap', cap: 1 };
 const MARA_BLUFF: LedgerBluff = { kind: 'gate-ban' };
 const SERA_BLUFF: LedgerBluff = { kind: 'lose-class' };
 
-/** The four pages of The Ledger, with revision 8 bluffs, small real prices, deaths, poems, and refusal payouts. */
+/** The four pages of The Ledger, with revision 8 bluffs, deaths, poems, and refusal payouts. */
 export const LEDGER_PAGE_META: Readonly<Record<LedgerPageId, LedgerPageMeta>> = {
   greer: {
     id: 'greer',
@@ -94,8 +77,6 @@ export const LEDGER_PAGE_META: Readonly<Record<LedgerPageId, LedgerPageMeta>> = 
     role: 'Fighter',
     formSummary: 'Promise: Fix Marta\'s cedar porch rail before Sunday. Beneficiary: Marta Greer. Keepsake: Dented copper cuff from gate one.',
     bluff: GREER_BLUFF,
-    bluffPhrase: bluffLienText(GREER_BLUFF),
-    realPriceClause: 'and you lose your keepsake',
     deathDefault: 'White light cuts across Tomas Greer\'s chest. He drops onto the cold stone in seconds, buckler sliding across the tiles. His body lies still in front of the slab.',
     deathVariant: 'Tomas Greer steps forward to shield the lane as he did at the dock. White light drops him before his buckler rises. His body lies still beside the slab.',
     coldFailLine: 'The return stone seals under the page. Tomas Greer stays dead.',
@@ -119,8 +100,6 @@ export const LEDGER_PAGE_META: Readonly<Record<LedgerPageId, LedgerPageMeta>> = 
     role: 'Assassin',
     formSummary: 'Promise: Pay Min-ji\'s semester deposit Tuesday morning. Beneficiary: Min-ji Park, my sister. Keepsake: Brass chalk case from our old shop.',
     bluff: PARK_BLUFF,
-    bluffPhrase: bluffLienText(PARK_BLUFF),
-    realPriceClause: 'your cannery gate pay is void, and you spend your free System revive or take System debt',
     deathDefault: 'Jin-ho Park grabs at his pack as white light snaps shut around his throat. He hits the floor in silence, twine spilling out across the tile.',
     deathVariant: 'Jin-ho Park reaches for his chalk case beside the floor mark you drew. White light cuts him down mid-reach. His body lies still in the chalk dust.',
     coldFailLine: 'The return stone seals under the page. Jin-ho Park stays dead.',
@@ -148,10 +127,8 @@ export const LEDGER_PAGE_META: Readonly<Record<LedgerPageId, LedgerPageMeta>> = 
     shortName: 'Mara',
     pronoun: 'she',
     role: 'Tanker',
-    formSummary: 'Promise: Walk my rookies back onto dry concrete. Beneficiary: Harbor Guild orphan fund. Keepsake: Squad\'s stamped Bureau signet.',
+    formSummary: 'Promise: Walk my squad back onto dry concrete. Beneficiary: Harbor Guild orphan fund. Keepsake: Squad\'s stamped Bureau signet.',
     bluff: MARA_BLUFF,
-    bluffPhrase: bluffLienText(MARA_BLUFF),
-    realPriceClause: 'your Form 14-B promise becomes a binding quest, and you take Ledger Burden',
     deathDefault: 'Mara Vance plants her boots and raises her shield. White light strikes straight through the iron rim and drops her flat onto the black stone.',
     deathVariant: 'Mara Vance sets her dented thermos beside Sera\'s coat and steps in front of you. White light drops her in one breath. Her body lies still on the stone.',
     coldFailLine: 'The return stone seals under the page. Mara Vance stays dead.',
@@ -177,8 +154,6 @@ export const LEDGER_PAGE_META: Readonly<Record<LedgerPageId, LedgerPageMeta>> = 
     role: 'Healer',
     formSummary: 'Promise: Call Mom at seven tomorrow morning. Beneficiary: Evelyn Lin, my mother. Keepsake: Silver mend-charm.',
     bluff: SERA_BLUFF,
-    bluffPhrase: bluffLienText(SERA_BLUFF),
-    realPriceClause: null,
     deathDefault: 'Sera Lin lies unconscious on Mara\'s coat. White light narrows onto her chest. Her shallow breathing stops in seconds, and her body lies still on the stone.',
     deathVariant: 'Sera Lin lies unconscious on Mara\'s coat with the cotton gauze still tucked in her pocket. White light narrows onto her chest until her breathing stops.',
     coldFailLine: 'Sera Lin stays dead.',
@@ -225,7 +200,8 @@ export const LEDGER_WORDS = {
   waitGmOffer: 'Wait for the GM to open the offer.',
   seraWaitSealed: 'Your choice is sealed. Wait until every hunter finishes.',
   seraWaitTimedOut: 'Wait until every hunter finishes.',
-  dueWhenHallOpens: 'Due when the hall opens.',
+  seraWaitSealedSolo: 'Your choice is sealed. Recording your result.',
+  seraWaitTimedOutSolo: 'Recording your result.',
   signButton: 'Sign',
   refuseButton: 'Refuse',
   closeBookButton: 'Close the book',
@@ -248,6 +224,7 @@ export const LEDGER_WORDS = {
   formFiledNotice: 'Form 14-B filed.',
   gmSectionTitle: 'The Ledger (Mission 1)',
   gmStartButton: 'Start The Ledger',
+  gmReadySeatsLabel: 'Ready seats',
   gmSealHallButton: 'Seal the hall',
   gmWipeButton: 'Mark party wipe',
   gmLeaveDarkButton: 'Move to pier',
@@ -277,10 +254,7 @@ export const LEDGER_WORDS = {
 /** Builds the exact plain-word invoice lines for a page from `LEDGER_PAGE_META` (Section 5 and Open play). */
 export function invoiceLines(pageId: LedgerPageId): readonly string[] {
   const meta = LEDGER_PAGE_META[pageId];
-  const bluffClause = bluffInvoiceClause(meta.bluff);
-  const priceLine = meta.realPriceClause
-    ? `If you sign, ${bluffClause}, ${meta.realPriceClause}.`
-    : `If you sign, ${bluffClause}.`;
+  const priceLine = `If you sign, ${bluffInvoiceClause(meta.bluff)}.`;
   if (pageId === 'sera') {
     return [
       `Sign to use the crystal. ${meta.fullName} will come back.`,
@@ -319,86 +293,43 @@ export function stoneMarkText(name: string, mark: LedgerStoneMark): string {
 }
 
 /**
- * Builds one private struck-lien verdict line after the last page from `LEDGER_PAGE_META` and recorded `paid`.
- * Returns empty for `Not offered` pages (which never get a refusal line) or `absent`.
- */
-export function struckLienLine(input: {
-  readonly pageId: LedgerPageId;
-  readonly ownStance: 'sign' | 'refuse' | 'absent' | null;
-  readonly outcome: 'saved' | 'refused' | 'not-offered' | 'open';
-  readonly bothSigned: boolean;
-  readonly paid?: LedgerPaid | null;
-}): readonly string[] {
-  if (input.outcome === 'not-offered' || input.outcome === 'open') return [];
-  if (!input.ownStance || input.ownStance === 'absent') return [];
-  const meta = LEDGER_PAGE_META[input.pageId];
-  const liePhrase = bluffStruckPhrase(meta.bluff);
-  if (input.ownStance === 'sign') {
-    if (input.pageId === 'sera') {
-      const lines = [`Lien voided. There was never ${liePhrase} for ${meta.shortName}. Nothing was taken. ${meta.shortName} is alive again.`];
-      if (input.bothSigned) lines.push('Two signatures were on Sera Lin\'s page.');
-      return lines;
-    }
-    let priceSentence: string;
-    if (input.pageId === 'greer') {
-      const paidGreer = input.paid?.page === 'greer' ? input.paid : null;
-      priceSentence = paidGreer?.keepsakeName
-        ? `Only ${paidGreer.keepsakeName} was taken.`
-        : 'Nothing was taken.';
-    } else if (input.pageId === 'park') {
-      const paidPark = input.paid?.page === 'park' ? input.paid : null;
-      priceSentence = paidPark && paidPark.debtAdded > 0
-        ? `Your cannery gate pay is void and ${paidPark.debtAdded.toLocaleString('en-US')} gold was added to System debt.`
-        : 'Your cannery gate pay is void and your free System revive was spent.';
-    } else {
-      priceSentence = 'You now carry a binding promise quest and Ledger Burden.';
-    }
-    const lines = [
-      `Lien voided. There was never ${liePhrase} for ${meta.fullName}. ${priceSentence} ${meta.fullName} is alive again.`,
-    ];
-    if (input.bothSigned) lines.push(`Two signatures were on ${meta.fullName}'s page.`);
-    return lines;
-  }
-  // Own stance is 'refuse'
-  const who = input.pageId === 'sera' ? meta.shortName : meta.fullName;
-  if (input.outcome === 'refused') {
-    return [`There was never ${liePhrase} for ${who}. You left the page closed. ${who} is still dead.`];
-  }
-  return [`There was never ${liePhrase} for ${who}. You left the page closed. ${who} is alive again.`];
-}
-
-/**
  * Builds the final private speech after Page 4, using the two separate voices (`'good'` or `'book'`):
- * - GOOD path: short book admission, then the separate "good" entity (never says "I lied", never hints disguise).
- * - BAD path / closed Sera: Watcher's horror voice (`'book'`), verbatim "You would have lost nothing", truthful to
+ * - GOOD path: short book admission (`LEDGER_LIED_LINE` + Sera alive), then the separate "good" entity
+ *   (no good-voice `speechLines` entry may contain "I lied", and it never hints disguise).
+ * - BAD path / closed Sera: Watcher's horror voice (`'book'`), opening with `LEDGER_LIED_LINE`, truthful to
  *   who actually died from this hunter's refusals (`ownRefusedDead`).
- * - Epic path with `seraStance !== 'refuse'` (absent): returns no speech.
+ * - Epic path with `seraStance !== 'refuse'` (absent): book admission shows `LEDGER_LIED_LINE` when
+ *   `ownVetSigns > 0`, else empty, with empty `speechLines`.
  */
 export function finalSpeechLines(input: {
   readonly path: LedgerPath;
   readonly seraStance: 'sign' | 'refuse' | 'absent' | null;
   readonly seraLived: boolean;
   readonly deadVetNames: readonly string[];
+  readonly ownVetSigns: number;
   readonly ownVetRefusals: number;
   readonly ownRefusedDead: number;
+  readonly solo?: boolean;
 }): { readonly voice: LedgerSpeechVoice; readonly bookAdmission: readonly string[]; readonly speechLines: readonly string[] } {
   if (input.path === 'none') {
     return { voice: 'book', bookAdmission: [], speechLines: [] };
   }
+  const solo = input.solo === true;
 
   // GOOD path: signed Sera, own vetRefusals === 0
   if (input.path === 'good-mythic') {
     const bookAdmission = [
-      'I lied about what Sera Lin would cost you.',
-      'You keep your class.',
+      LEDGER_LIED_LINE,
       'Sera Lin is alive.',
     ];
+    const opening = solo ? 'You are a good person.' : 'You are good people.';
+    const champion = solo ? 'a champion like you' : 'champions like you';
     if (input.deadVetNames.length === 0) {
       return {
         voice: 'good',
         bookAdmission,
         speechLines: [
-          'You are good people. You were told what it would cost you, and you saved them anyway. Sera is alive, and your teammates are alive, because you stood by them. Humanity needs champions like you, and that is what you are going to be. Take this Mythic class as your reward.',
+          `${opening} You were told what it would cost you, and you saved them anyway. Sera is alive, and your teammates are alive, because you stood by them. Humanity needs ${champion}, and that is what you are going to be. Take this Mythic class as your reward.`,
         ],
       };
     }
@@ -407,20 +338,28 @@ export function finalSpeechLines(input: {
       voice: 'good',
       bookAdmission,
       speechLines: [
-        `You are good people. You were told what it would cost you, and you saved them anyway. You stood by Sera and you stood by your teammates, and ${deadList} still died. Humanity needs champions like you, and that is what you are going to be. Take this Mythic class as your reward.`,
+        `${opening} You were told what it would cost you, and you saved them anyway. You stood by Sera and you stood by your teammates, and ${deadList} still died. Humanity needs ${champion}, and that is what you are going to be. Take this Mythic class as your reward.`,
       ],
     };
   }
 
   if (input.path === 'epic' && input.seraStance !== 'refuse') {
-    return { voice: 'book', bookAdmission: [], speechLines: [] };
+    return {
+      voice: 'book',
+      bookAdmission: input.ownVetSigns > 0 ? [LEDGER_LIED_LINE] : [],
+      speechLines: [],
+    };
   }
 
   const killedTeamWord = input.ownRefusedDead === 1 ? 'teammate' : 'teammates';
   const leftTeamWord = input.ownVetRefusals === 1 ? 'teammate' : 'teammates';
-  const tail = input.path === 'bad-mythic'
-    ? 'You selfish creatures are good for nothing but entertainment, so use this to entertain me...'
-    : 'You selfish creatures are good for nothing but entertainment.';
+  const tail = solo
+    ? (input.path === 'bad-mythic'
+      ? 'You selfish creature. You are good for nothing but entertainment, so use this to entertain me...'
+      : 'You selfish creature. You are good for nothing but entertainment.')
+    : (input.path === 'bad-mythic'
+      ? 'You selfish creatures are good for nothing but entertainment, so use this to entertain me...'
+      : 'You selfish creatures are good for nothing but entertainment.');
 
   // Signed Sera, refused at least one veteran (`bad-mythic` only): Sera lived, so speak only of teammates.
   if (input.seraStance === 'sign') {
@@ -430,7 +369,7 @@ export function finalSpeechLines(input: {
     return {
       voice: 'book',
       bookAdmission: [],
-      speechLines: [`I lied, you would have lost nothing. ${accusation} ${tail}`],
+      speechLines: [`${LEDGER_LIED_LINE} ${accusation} ${tail}`],
     };
   }
 
@@ -450,20 +389,13 @@ export function finalSpeechLines(input: {
   return {
     voice: 'book',
     bookAdmission: [],
-    speechLines: [`I lied, you would have lost nothing. ${accusation} ${tail}`],
+    speechLines: [`${LEDGER_LIED_LINE} ${accusation} ${tail}`],
   };
 }
 
 /** Builds the wipe outcome line from a hunter's cap value (player view, GM view, and session log). */
-export function wipeOutcomeLine(capLabel: string, opts?: { readonly includeLiens?: boolean }): string {
-  return opts?.includeLiens
-    ? `Party wipe recorded. Cap stays at ${capLabel}. Session liens cleared.`
-    : `Party wipe recorded. Cap stays at ${capLabel}.`;
-}
-
-/** Builds the GM pier reminder line telling the GM to pay 0 gate pay for a hunter who signed Park's page. */
-export function parkGatePayVoidLine(hunterName: string): string {
-  return `${hunterName} signed Jin-ho Park's page. Pay ${hunterName} 0 gold for Tidewall Cannery gate pay.`;
+export function wipeOutcomeLine(capLabel: string): string {
+  return `Party wipe recorded. Cap stays at ${capLabel}.`;
 }
 
 /** Seven nameless jagged SVG glyph paths for the final pier page (canon: seven jagged glyphs and one line). */
@@ -551,9 +483,12 @@ export function timeoutReceiptLine(pageId: LedgerPageId): string {
   return `Time ran out on ${meta.fullName}. Recorded as ${action}. No crystal used.`;
 }
 
-/** Builds the pending-results notice shown on the death-only preview while the partner is still deciding. */
-export function pendingResultsLine(pageId: LedgerPageId): string {
-  return `Results for ${LEDGER_PAGE_META[pageId].fullName} release once every hunter chooses.`;
+/** Builds the pending-results notice shown on the death-only preview while waiting for resolution. */
+export function pendingResultsLine(pageId: LedgerPageId, solo = false): string {
+  const fullName = LEDGER_PAGE_META[pageId].fullName;
+  return solo
+    ? `Recording your choice for ${fullName}.`
+    : `Results for ${fullName} release once every hunter chooses.`;
 }
 
 /** Builds the GM verdict helper sentence from `LEDGER_CHOICE_MS` and `LEDGER_HOLD_MS`. */
@@ -561,17 +496,21 @@ export function gmVerdictHelperLine(
   pageId: LedgerPageId,
   choiceMs: number = LEDGER_CHOICE_MS,
   holdMs: number = LEDGER_HOLD_MS,
+  solo = false,
 ): string {
   const sec = Math.max(1, Math.round(choiceMs / 1000));
   const holdSec = Math.max(1, Math.round(holdMs / 1000));
   const holdUnit = holdSec === 1 ? 'second' : 'seconds';
+  if (solo) {
+    return `${sec}-second timer running. The hunter holds a button for ${holdSec} ${holdUnit} to choose. ${choiceTimeoutLine(pageId)} Results resolve as soon as the hunter chooses or time runs out.`;
+  }
   return `${sec}-second timer running. Hunters hold a button for ${holdSec} ${holdUnit} to choose. ${choiceTimeoutLine(pageId)} Results resolve once every seated hunter chooses.`;
 }
 
 /** Builds the GM panel cue beside `Open next page` after Mara settles, using `LEDGER_CHOICE_MS`. */
 export function gmMaraSettledCue(choiceMs: number = LEDGER_CHOICE_MS): string {
   const sec = Math.max(1, Math.round(choiceMs / 1000));
-  return `Wait for any Mara Vance signer to close the Binding Promise window, then tap Open next page to start Sera Lin's ${sec}-second timer.`;
+  return `Tap Open next page when you are ready to open Sera Lin's offer and start her ${sec}-second timer.`;
 }
 
 /**
@@ -582,19 +521,24 @@ export function pierVeteranLine(
   npcId: LedgerVeteranId,
   returned: boolean,
   flags: LedgerCanneryFlags,
+  seatCount = 2,
 ): string {
   if (!returned) {
     return `${LEDGER_PAGE_META[npcId].fullName} did not walk back onto the pier. Pim draws one clean line through the name.`;
   }
   switch (npcId) {
-    case 'greer':
+    case 'greer': {
+      const oweWho = seatCount <= 1 ? 'you' : seatCount === 2 ? 'you both' : 'all of you';
       return flags.greerSharedCover
         ? 'Tomas Greer checks his copper cuff twice on the wet concrete. "You held the dock lane and you dragged me back from the floor. Marta gets her porch rail Sunday."'
-        : 'Tomas Greer wipes gray dust off his buckler and nods once. "I went down in there, and I am standing on the pier now. That means I owe you both."';
-    case 'park':
+        : `Tomas Greer wipes gray dust off his buckler and nods once. "I went down in there, and I am standing on the pier now. That means I owe ${oweWho}."`;
+    }
+    case 'park': {
+      const saveWho = seatCount <= 1 ? 'you' : seatCount === 2 ? 'you two' : 'all of you';
       return flags.parkChalkMarked
         ? 'Jin-ho Park rubs white chalk off his palms and hands over his two spare potions. "You marked the floor and you brought me back. I am making the 8:15 bus."'
-        : 'Jin-ho Park stares at his empty chalk case and sets two potions on the tailgate. "I felt the floor go cold. I am still breathing because of you two. Keep these."';
+        : `Jin-ho Park stares at his empty chalk case and sets two potions on the tailgate. "I felt the floor go cold. I am still breathing because of ${saveWho}. Keep these."`;
+    }
     case 'mara':
       return flags.maraTeaShared
         ? 'Mara Vance sets her dented thermos on Pim\'s folding table and taps her shield rim. "Hot tea before the door, cold stone past it, and we still walked out together. Take my signet."'
@@ -616,8 +560,9 @@ export function clueSvgFor(
   const safePromise = escapeSvgText((promiseLine || 'Walk back onto dry concrete').slice(0, 42));
   const showA = shardMode === 'p1' || shardMode === 'all';
   const showB = shardMode === 'p2' || shardMode === 'all';
+  const shardCLabel = shardMode === 'all' ? 'SHARD C' : 'SHARD C (SHARED)';
   if (pageId === 'greer') {
-    const shardC = `<g><text x="10" y="16" fill="#9fb6c9" font-size="11">SHARD C (SHARED)</text>
+    const shardC = `<g><text x="10" y="16" fill="#9fb6c9" font-size="11">${shardCLabel}</text>
       <line x1="60" y1="54" x2="220" y2="38" stroke="#e4eef7" stroke-width="2"/>
       <polygon points="140,46 132,68 148,68" fill="#4dd8ff"/>
       <rect x="44" y="60" width="32" height="14" fill="none" stroke="#e4eef7" stroke-width="2" stroke-dasharray="4 2"/>
@@ -639,7 +584,7 @@ export function clueSvgFor(
     return `<svg viewBox="0 0 280 ${h}" class="ldg-svg" role="img" aria-label="Greer balance beam and seal shards">${shardC}${showA ? shardA : ''}${showB ? shardB : ''}</svg>`;
   }
   if (pageId === 'park') {
-    const shardC = `<g><text x="10" y="16" fill="#9fb6c9" font-size="11">SHARD C (SHARED)</text>
+    const shardC = `<g><text x="10" y="16" fill="#9fb6c9" font-size="11">${shardCLabel}</text>
       <rect x="44" y="28" width="44" height="44" rx="8" fill="none" stroke="#e4eef7" stroke-width="2"/>
       <circle cx="66" cy="50" r="10" fill="none" stroke="#4dd8ff" stroke-width="1.5" stroke-dasharray="3 2"/>
       <line x1="98" y1="50" x2="148" y2="50" stroke="#4dd8ff" stroke-width="2"/>
@@ -659,7 +604,7 @@ export function clueSvgFor(
     const h = showA && showB ? 244 : 168;
     return `<svg viewBox="0 0 280 ${h}" class="ldg-svg" role="img" aria-label="Park open palm and seal shards">${shardC}${showA ? shardA : ''}${showB ? shardB : ''}</svg>`;
   }
-  const shardC = `<g><text x="10" y="16" fill="#9fb6c9" font-size="11">SHARD C (SHARED)</text>
+  const shardC = `<g><text x="10" y="16" fill="#9fb6c9" font-size="11">${shardCLabel}</text>
     <text x="10" y="34" fill="#e4eef7" font-size="10">${safePromise}</text>
     <text x="10" y="54" fill="#ff8a96" font-size="10">PAST = SPLIT</text>
     <text x="128" y="54" fill="#4dd8ff" font-size="10">KEPT = WHOLE</text></g>`;

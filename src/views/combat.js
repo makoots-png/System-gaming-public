@@ -22,7 +22,7 @@ import { classExtractOf } from '../core/registry/class-powers.ts';
 import { canRiseFor, canRiseInFight, riseBonus, riseDc } from '../core/combat/rise.ts';
 import { isRisen } from '../core/combat/summons.ts';
 import { needs } from '../core/combat/resolve.ts';
-import { NPC_AUTO_MS, autoDue, autoTurnOf, isAutoRow } from '../core/combat/policy.ts';
+import { AUTO_GROUPS, AUTO_PLAY_WORDS, NPC_AUTO_MS, autoGroupOf, autoPlayDue, autoTurnOf } from '../core/combat/policy.ts';
 import { WAIT_WORDS, aims, answersBy, bodyCantAfford, cardOf, channelView, fudgeShown, mythicHand, mythicSeenOf, mythicStrip, omenBanner, order, readyIn, spotOf, statusGrant, stepAway, stepToward, timeOf, usesLeft, waitChoices } from '../core/combat/fight-view.ts';
 import { omenMove, omenNeeds } from '../core/combat/fight-turn.ts';
 import { runningState } from '../core/combat/fight.ts';
@@ -30,7 +30,7 @@ import { mythicScriptOf } from '../core/registry/mythics.ts';
 import { mythicSwitched } from '../core/mythic-switch.ts';
 import { MYTHIC_SWITCH_WORDS } from '../core/rules-text.ts';
 import { MYTHIC_CSS, mythicBox } from './mythic-html.js';
-import { EVERYTHING, eyesChoices, fightBodies, fightDodge, fightGround, pinKeyOf, viewAsOf } from '../core/combat/map-view.ts';
+import { EVERYTHING, eyesChoices, fightBodies, fightDodge, fightGround, pinKeyOf, saidOfFight, viewAsOf } from '../core/combat/map-view.ts';
 import { SCREEN, buildDrawer, mapSlot } from '../core/combat/map-mount.ts';
 import { hunterRow, monsterRows, npcRows, remoteRow, remoteShadowRow, shadowRow } from '../core/combat/rows.ts';
 import { TABLE_REFUSALS, fightDoc, fightWire } from '../core/combat/fight-doc.ts';
@@ -107,10 +107,15 @@ export function register(app) {
   const picks = new Map();
   /** GM-only preference for whether NPC turns play automatically (default true), kept on this phone only. */
   const npcAutoMemory = store.device('npcAuto');
+  /** GM-only preference for whether monster turns play automatically (default false), kept on this phone only. */
+  const monsterAutoMemory = store.device('monsterAuto');
   const npcAutoOn = () => npcAutoMemory.read() !== false;
+  const monsterAutoOn = () => monsterAutoMemory.read() === true;
+  /** @returns {import('../core/combat/policy.ts').AutoPlay} */
+  const autoPlayMode = () => ({ npc: npcAutoOn(), monster: monsterAutoOn() });
   /**
-   * The one timer waiting to play the current NPC's automatic turn (`autoDue`, `NPC_AUTO_MS`), tagged with the row id
-   * and fight tick it was armed for so unrelated store writes neither reset nor duplicate it.
+   * The one timer waiting to play the current NPC or monster automatic turn (`autoDue`, `NPC_AUTO_MS`), tagged with the
+   * row id and fight tick it was armed for so unrelated store writes neither reset nor duplicate it.
    * @type {{ timer: ReturnType<typeof setTimeout>; id: import('../core/combat/ability-types.ts').CombatantId; at: import('../core/combat/timeline.ts').Tick } | null}
    */
   let npcAutoTimer = null;
@@ -259,18 +264,23 @@ export function register(app) {
   function cancelNpcAuto() {
     if (npcAutoTimer) { clearTimeout(npcAutoTimer.timer); npcAutoTimer = null; }
   }
+  /** Phone-side guards that must all hold before automatic NPC or monster turns may arm or run. */
+  const autoGuards = () => ({
+    canRun: canRun(),
+    readOnly: store.readOnly,
+    awaitingDocs: awaitingDocs(),
+    otherGMRunning: otherGMRunning(),
+    visible: document.visibilityState === 'visible',
+    modalOpen: ui.modalOpen(),
+  });
   /**
-   * Schedules the one named timer (`NPC_AUTO_MS`) to run the current NPC's turn automatically when `autoDue` holds,
-   * this phone runs the fight, the GM switch is on, a live GM room has heard this stretch, no other GM device owns
-   * the room fight, the tab is visible, and storage is writable. Idempotent for the same `(id, f.now)` so unrelated
-   * store writes never reset the countdown.
+   * Schedules the one named timer (`NPC_AUTO_MS`) to run the current NPC or monster turn automatically when `autoPlayDue`
+   * holds under this phone's GM switches and guards (can run the fight, live GM room has heard this stretch, no other GM
+   * device owns the room fight, the tab is visible, storage is writable, and no GM modal is open). Idempotent for the
+   * same `(id, f.now)` so unrelated store writes never reset the countdown.
    */
   function scheduleNpcAuto() {
-    if (!canRun() || store.readOnly || !npcAutoOn() || awaitingDocs() || otherGMRunning() || document.visibilityState !== 'visible') {
-      cancelNpcAuto();
-      return;
-    }
-    const f = fight(), id = autoDue(f);
+    const f = fight(), id = autoPlayDue(f, autoPlayMode(), autoGuards());
     if (!id || !running(f)) { cancelNpcAuto(); return; }
     if (npcAutoTimer && npcAutoTimer.id === id && npcAutoTimer.at === f.now) return;
     cancelNpcAuto();
@@ -281,11 +291,15 @@ export function register(app) {
     }, NPC_AUTO_MS);
     npcAutoTimer = { timer, id, at };
   }
-  /** Updates this phone's GM switch for automatic NPC turns (`store.device('npcAuto')`) and updates the timer. */
-  function setNpcAuto(on) {
-    npcAutoMemory.write(Boolean(on));
-    if (on) scheduleNpcAuto();
-    else cancelNpcAuto();
+  /**
+   * Updates this phone's GM switch for automatic NPC or monster turns (`store.device('npcAuto')` /
+   * `store.device('monsterAuto')`) and reconciles the timer immediately.
+   * @param {import('../core/combat/policy.ts').AutoGroup} group
+   * @param {boolean} on
+   */
+  function setAutoPlay(group, on) {
+    (group === 'npc' ? npcAutoMemory : monsterAutoMemory).write(Boolean(on));
+    scheduleNpcAuto();
     render();
   }
   // a fight stored with dice still owed (the page was left before they were rolled) is paid when the app opens,
@@ -295,8 +309,10 @@ export function register(app) {
     if (document.visibilityState === 'visible') scheduleNpcAuto();
     else cancelNpcAuto();
   });
+  document.addEventListener('ui:modal-open', cancelNpcAuto);
+  document.addEventListener('ui:modal-close', scheduleNpcAuto);
   app.on('change', p => {
-    if (!canRun() || store.readOnly || awaitingDocs() || otherGMRunning() || (p && p.reason === 'storage')) { cancelNpcAuto(); return; }
+    if (!canRun() || store.readOnly || awaitingDocs() || otherGMRunning() || ui.modalOpen() || (p && p.reason === 'storage')) { cancelNpcAuto(); return; }
     if (p && (p.replaced || p.reason === 'mode')) scheduleNpcAuto();
   });
   app.on('sync:docs', scheduleNpcAuto);
@@ -572,15 +588,14 @@ export function register(app) {
       if (cmd.type !== 'move' || cmd.dash || !running(h) || h.currentId !== g.currentId || h.now !== g.now) return;
     }
   }
-  /** Runs the scheduled automatic NPC turn once `NPC_AUTO_MS` elapses, re-verifying every guard before acting. */
+  /** Runs the scheduled automatic NPC or monster turn once `NPC_AUTO_MS` elapses, re-verifying every guard before acting. */
   function runNpcAuto(by, at) {
-    if (!canRun() || store.readOnly || !npcAutoOn() || awaitingDocs() || otherGMRunning() || document.visibilityState !== 'visible') return;
     const g = fight();
-    if (!running(g) || autoDue(g) !== by || g.now !== at) return;
+    if (!running(g) || autoPlayDue(g, autoPlayMode(), autoGuards()) !== by || g.now !== at) return;
     playAutoTurn(by, at, false);
   }
   /**
-   * Runs monster or NPC `by`'s current turn on GM tap (`Auto turn` for monsters, `Step once` for NPCs): its walk and the action after it.
+   * Runs monster or NPC `by`'s current turn on GM tap (`Auto turn`): its walk and the action after it.
    * @param {import('../core/combat/ability-types.ts').CombatantId} by
    * @param {import('../core/combat/timeline.ts').Tick | undefined} at
    * @param {{ disabled: boolean } | null} [btn]
@@ -837,6 +852,11 @@ export function register(app) {
     const alliesHtml = allies.length
       ? `<fieldset class="cmb-party" data-npc-pick><legend>${esc(PARTY_SCALE_WORDS.alliesLegend)}</legend>${allies.map(n => `<label class="cmb-chk"><input type="checkbox" name="nid" value="${esc(n.id)}"> <span>${esc(n.name)} (${esc(n.rank)})</span></label>`).join('')}</fieldset>`
       : '';
+    const draft = { npc: npcAutoOn(), monster: monsterAutoOn() };
+    const autoHtml = `<fieldset class="cmb-party cmb-autopick" data-autoplay-pick><legend>${esc(AUTO_PLAY_WORDS.dialogLegend)}</legend>`
+      + autoSegHtml('npc', 'dlg', draft.npc)
+      + autoSegHtml('monster', 'dlg', draft.monster)
+      + `<p class="cmb-hint">${esc(AUTO_PLAY_WORDS.help)}</p></fieldset>`;
     return A().maker.open({
       tag: '! Fight', title: o.title, save: 'Start fight', cls: 'cmbd', focus: win => win.querySelector('[data-apply]'),
       build(el) {
@@ -845,7 +865,19 @@ export function register(app) {
           <fieldset class="cmb-party"><legend>Party</legend>${partyItems || '<p class="empty">No hunters yet.</p>'}</fieldset>
           ${alliesHtml}
           ${o.scalesWithParty ? '<p class="n-body" data-party-scale></p>' : ''}
+          ${autoHtml}
           <label class="cmb-chk"><input type="checkbox" name="roll" checked> <span>Start the fight now</span></label>`;
+        el.addEventListener('click', ev => {
+          const b = ev.target instanceof Element ? ev.target.closest('button[data-dlg-auto]') : null;
+          if (!b || !el.contains(b)) return;
+          const g = oneOf(b.getAttribute('data-dlg-auto'), AUTO_GROUPS, null);
+          if (!g) return;
+          const on = b.getAttribute('data-auto-val') === 'on';
+          draft[g] = on;
+          for (const btn of el.querySelectorAll(`button[data-dlg-auto="${g}"]`)) {
+            btn.setAttribute('aria-pressed', String((btn.getAttribute('data-auto-val') === 'on') === on));
+          }
+        });
         const syncScale = () => {
           const out = el.querySelector('[data-party-scale]');
           if (!out) return;
@@ -875,6 +907,8 @@ export function register(app) {
             nids: [...el.querySelectorAll('input[name=nid]:checked')].map(i => i.value),
             roll: Boolean(el.querySelector('input[name=roll]')?.checked),
             wave: el.querySelector('input[name=wave]:checked')?.value ?? null,
+            npcAuto: draft.npc,
+            monsterAuto: draft.monster,
           }),
         };
       },
@@ -884,8 +918,11 @@ export function register(app) {
   async function startFlow(cs, o = {}) {
     if (!canRun()) return false;
     if (otherGMLive() && !(await confirmReplace())) return false;
+    cancelNpcAuto();
     const pick = await partyDialog({ gateId: o.gateId, title: o.title || 'Start fight', body: o.body, waves: o.waves, wave: o.wave, rosterRows: o.rosterRows, scalesWithParty: !!o.scalesWithParty });
-    if (!pick) return false;
+    if (!pick) { scheduleNpcAuto(); return false; }
+    npcAutoMemory.write(Boolean(pick.npcAuto));
+    monsterAutoMemory.write(Boolean(pick.monsterAuto));
     const f = fight(), have = haveKeys(f);
     const joining = Boolean(f && f.phase !== 'ended' && o.gateId && refs().gate === o.gateId);
     const hs = store.get().hunters.filter(h => pick.hids.includes(h.id) && !have.ids.has(h.id)).map(hunterJoin);
@@ -900,8 +937,9 @@ export function register(app) {
     const foeRows = waveRows.filter(j => j.row.side === 'foe');
     const allyRows = waveRows.filter(j => j.row.side !== 'foe');
     const joins = [...foeRows, ...partyJoins, ...allyRows];
-    if (joins.length && !add(joins, o.gateId || null, !!o.scalesWithParty)) return false;
+    if (joins.length && !add(joins, o.gateId || null, !!o.scalesWithParty)) { scheduleNpcAuto(); return false; }
     if (pick.roll) start();
+    scheduleNpcAuto();
     app.go('combat');
     return true;
   }
@@ -974,6 +1012,9 @@ export function register(app) {
 .cmb-quick button{flex:1 1 44px}
 .cmb-auto{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .cmb-auto button{min-height:var(--control-h)}
+.cmb-autoseg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;flex:1 1 200px}
+.cmb-autoseg .seg{flex:1 1 180px;min-width:0}
+.cmb-autoseg .seg>button{min-width:0}
 .cmb-stats{font-family:var(--font-mono);font-size:13px;color:var(--ice);display:flex;flex-wrap:wrap;gap:4px 14px}
 .cmb-conds{display:flex;flex-wrap:wrap;gap:6px}
 .cmb-fx{list-style:none;margin:4px 0 0;padding:0;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
@@ -1060,7 +1101,11 @@ export function register(app) {
 .cmb-fdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px rgba(255,201,77,.7);margin-left:6px;vertical-align:middle}
 .cmb-fz{display:flex;flex-direction:column;gap:6px}.cmb-fz .seg>button{min-width:0}
 .cmb-npcskill:empty{display:none}.cmb-nskill{flex:1 1 100%;min-width:0}.cmb-nskill[hidden]{display:none}
-.cmb-npcauto{display:flex;flex-direction:column;gap:4px}.cmb-npcauto[hidden]{display:none}.cmb-npcauto .seg>button{min-width:0}
+.cmb-npcauto{display:flex;flex-direction:column;gap:8px}.cmb-npcauto[hidden]{display:none}.cmb-npcauto .seg>button{min-width:0}
+.cmb-autorow{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cmb-autorow .seg>button{min-height:var(--control-h);min-width:0}
+.cmb-autopick{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cmb-autopick .cmb-hint,.cmb-npcauto .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-adj{display:flex;flex-direction:column;gap:4px}.cmb-adj-box{display:flex;flex-direction:column;gap:6px}.cmb-adj .cmb-step{flex-wrap:wrap;justify-content:space-between;width:100%}.cmb-adj .cmb-step .lbl{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}.cmb-adj .cmb-step-btns{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}.cmb-adj-in{width:4.5em;min-height:var(--control-h);padding:4px 6px;text-align:center;font-family:var(--font-mono);color:var(--ice)}.cmb-adj .seg>button{min-width:0}.cmb-adj .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-eyes{display:flex;flex-direction:column;gap:4px}.cmb-eyes .seg>button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .win.cmb-mapmode .cmb-log{max-height:none}
@@ -1141,8 +1186,8 @@ export function register(app) {
       const f = fight();
       if (!running(f)) return '';
       const c = rowOf(f, f.currentId);
-      const auto = c && isAutoRow(c) && isUp(c) ? 1 : 0;
-      return `${f.dodge ? `d:${f.dodge.n}` : ''}|a:${auto}`;
+      const group = c && isUp(c) ? autoGroupOf(c) : null;
+      return `${f.dodge ? `d:${f.dodge.n}` : ''}|a:${group ?? 0}`;
     },
     input: () => {
       const f = fight(); if (!f || f.phase === 'ended') return null;
@@ -1157,6 +1202,15 @@ export function register(app) {
       set: v => { const f = fight(); if (f) { eyesMemory.write(/** @type {import('../core/combat/map-view.ts').KeptEyes} */ ({ fight: f.id, as: v })); render(); } },
     },
     order: () => { const f = fight(); return running(f) ? order(f, 6, rules()).map(t => ({ id: t.row.id, name: t.row.name })) : []; },
+    said: () => { const f = fight(); return f ? saidOfFight(f) : { log: [], uses: [] }; },
+    // the GM's whole log is in Fight tools
+    logButton: false,
+    // the GM plays the row whose turn it is: its numbers under the map
+    vitals: () => {
+      const f = fight(), c = cur(); if (!f || !c) return { kind: 'none', words: 'Nobody has a turn yet.' };
+      const k = cardOf(f, c, rules());
+      return { kind: 'row', name: c.name, hp: [k.hp, k.hpMax], mana: k.manaMax > 0 ? [k.mana, k.manaMax] : null, fatigue: k.fatigueMax > 0 ? [k.fatigue, k.fatigueMax] : null };
+    },
     kit: () => {
       const f = fight(), c = cur(); if (!running(f) || f.dodge || !c || isRemote(c)) return null;
       const R = rules(), list = shownAbilities(c).map(x => x.a), ch = channelView(c, R);
@@ -1316,9 +1370,9 @@ export function register(app) {
         return isRefused(vesselUpgradePlan(active.entry.vessels, rankOf(r), vKind, spec.cap)) ? [] : [{ row: x, h, label: spec.label }];
       }) : [];
     const waitDodge = running(f) && !!f.dodge;
-    const autoLabel = r.kind === 'hunter' && r.npc ? 'Step once' : 'Auto turn';
-    const turnAct = now && !k.down && isAutoRow(r) && running(f)
-      ? `<div class="cmb-auto"><button type="button" class="primary" data-fk="auto" data-auto="${esc(r.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${autoLabel}</button></div>`
+    const autoGroup = autoGroupOf(r);
+    const turnAct = now && !k.down && autoGroup && running(f)
+      ? `<div class="cmb-auto"><button type="button" class="primary" data-fk="auto" data-auto="${esc(r.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>${autoSegHtml(autoGroup, 'card')}</div>`
       : '';
     return {
       ...base,
@@ -1561,7 +1615,13 @@ export function register(app) {
         return;
       }
       if (b.hasAttribute('data-mythsw-btn')) { ui.wrote('GM', store.apply('gm-rules', st => mythicSwitched(st, !rules().fight.mythic.scripts))); return; }
-      if (b.dataset.npcAuto) { setNpcAuto(b.dataset.npcAuto === 'on'); return; }
+      if (b.dataset.npcAuto) { setAutoPlay('npc', b.dataset.npcAuto === 'on'); return; }
+      if (b.dataset.monsterAuto) { setAutoPlay('monster', b.dataset.monsterAuto === 'on'); return; }
+      if (b.dataset.cardAuto || b.dataset.barAuto) {
+        const g = oneOf(b.dataset.cardAuto || b.dataset.barAuto, AUTO_GROUPS, null);
+        if (g) setAutoPlay(g, b.dataset.autoVal === 'on');
+        return;
+      }
       const mid = b.dataset.myland || b.dataset.mydrop || b.dataset.mynext, mrow = mid && rowOf(f, mid);
       if (mrow) {
         if (b.dataset.myland) return landOmenOf(mrow);
@@ -1851,8 +1911,9 @@ export function register(app) {
     const seg = n && f.phase !== 'ended' ? `<div class="seg cmb-view" role="group" aria-label="Fight view">${FIGHT_VIEWS.map(v => `<button type="button" data-fk="fv-${v}" data-fview="${v}" aria-pressed="${fightView() === v}">${v === 'map' ? 'Map' : 'List'}</button>`).join('')}</div>` : '';
     if (mapMode) {
       const c = act ? rowOf(f, f.currentId) : null;
-      const autoBtn = c && isAutoRow(c) && isUp(c)
-        ? `<button type="button" data-fk="bar-auto" data-auto="${esc(c.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${c.kind === 'hunter' && c.npc ? 'Step once' : 'Auto turn'}</button>`
+      const group = c && isUp(c) ? autoGroupOf(c) : null;
+      const autoBtn = c && group
+        ? `<button type="button" data-fk="bar-auto" data-auto="${esc(c.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>`
         : '';
       return {
         head: `${elsewhere}<div class="cmb-head">Round ${firstTurn ? firstTurn.round : 1}</div>`,
@@ -1903,17 +1964,33 @@ export function register(app) {
     return `<span class="lbl">${esc(W.label)}</span><button type="button" data-mythsw-btn aria-pressed="${on}">${on ? W.on : W.off}</button><p class="cmb-hint">${esc(W.hint)}</p>`;
   }
   /**
-   * The GM's device-only switch for automatic NPC turns (`store.device('npcAuto')`, default on), drawn in Fight tools
-   * when this phone holds saved NPCs or the fight has an NPC.
+   * Renders one GM autoplay switch (`NPC turns` or `Monster turns`: `Auto-play` / `Play by hand`) with consistent
+   * labels across `Start fight` dialog (`dlg`), `Fight tools` (`tools`), and the active card (`card`). The Map top bar keeps
+   * only Auto turn so it stays one row and the map keeps its frame.
+   * @param {import('../core/combat/policy.ts').AutoGroup} group
+   * @param {'dlg' | 'tools' | 'card'} where
+   * @param {boolean} [on]
    */
-  function npcAutoMarkup(f) {
-    const hasNpcs = store.get().library.npcs.length > 0 || !!(f && f.rows.some(r => r.kind === 'hunter' && r.npc));
-    if (!hasNpcs) return '';
-    const on = npcAutoOn();
-    return `<span class="lbl">NPC turns</span><div class="seg" role="group" aria-label="NPC turns">`
-      + `<button type="button" data-fk="npc-auto-on" data-npc-auto="on" aria-pressed="${on}">Play automatically</button>`
-      + `<button type="button" data-fk="npc-auto-off" data-npc-auto="off" aria-pressed="${!on}">Wait for my tap</button>`
+  function autoSegHtml(group, where, on = (group === 'npc' ? npcAutoOn() : monsterAutoOn())) {
+    const label = AUTO_PLAY_WORDS.groupLabel[group];
+    const attrs = where === 'tools'
+      ? { on: `data-fk="${group}-auto-on" data-${group}-auto="on"`, off: `data-fk="${group}-auto-off" data-${group}-auto="off"` }
+      : { on: `data-fk="${where}-${group}-auto-on" data-${where}-auto="${group}" data-auto-val="on"`, off: `data-fk="${where}-${group}-auto-off" data-${where}-auto="${group}" data-auto-val="off"` };
+    const seg = `<div class="seg" role="group" aria-label="${esc(label)}">`
+      + `<button type="button" ${attrs.on} aria-pressed="${on}">${esc(AUTO_PLAY_WORDS.on)}</button>`
+      + `<button type="button" ${attrs.off} aria-pressed="${!on}">${esc(AUTO_PLAY_WORDS.off)}</button>`
       + `</div>`;
+    if (where === 'card') return `<div class="cmb-autoseg"><span class="lbl">${esc(label)}</span>${seg}</div>`;
+    return `<div class="cmb-autorow"><span class="lbl">${esc(label)}</span>${seg}</div>`;
+  }
+  /**
+   * The GM's device-only switches for automatic NPC and monster turns (`store.device('npcAuto')` default on,
+   * `store.device('monsterAuto')` default off), drawn in Fight tools.
+   */
+  function autoPlayMarkup() {
+    return autoSegHtml('npc', 'tools')
+      + autoSegHtml('monster', 'tools')
+      + `<p class="cmb-hint">${esc(AUTO_PLAY_WORDS.help)}</p>`;
   }
 
   /** The log, newest first: a line the fight added goes in at the top, and only a shorter log is drawn again (patch.ts `prepended`). */
@@ -1992,7 +2069,7 @@ export function register(app) {
     if (ta.innerHTML !== bd.tools) ta.innerHTML = bd.tools;
     const fh = gm ? fudgeBlock(f) : '';
     fz.hidden = !fh; if (fz.innerHTML !== fh) fz.innerHTML = fh;
-    const nah = gm ? npcAutoMarkup(f) : '';
+    const nah = gm ? autoPlayMarkup() : '';
     na.hidden = !nah; if (na.innerHTML !== nah) na.innerHTML = nah;
     const swh = gm ? mythicSwitchMarkup() : '';
     sw.hidden = !swh; if (sw.innerHTML !== swh) sw.innerHTML = swh;

@@ -225,15 +225,11 @@ export const VALID: Record<EventType, [Raw, Raw]> = {
     { eid: EID, by: KEY, name: 'Mira', run: 'i-gm1-run1' },
   ],
   ledgerForm: [
-    { eid: EID, by: KEY, name: 'Mira', promise: 'Call Mom at seven', beneficiary: 'Evelyn Lin', keepsake: 'Brass compass', keepsakeItemId: 'i1' },
-    { eid: EID, by: KEY, name: 'Mira', promise: 'Call Mom at seven', beneficiary: 'Evelyn Lin', keepsake: 'Brass compass', keepsakeItemId: 'i1' },
+    { eid: EID, by: KEY, name: 'Mira', promise: 'Call Mom at seven', beneficiary: 'Evelyn Lin', keepsake: 'Brass compass' },
+    { eid: EID, by: KEY, name: 'Mira', promise: 'Call Mom at seven', beneficiary: 'Evelyn Lin', keepsake: 'Brass compass' },
   ],
   ledgerStance: [
     { eid: EID, by: KEY, name: 'Mira', ledgerId: 'ldg1-abc', page: 'greer', stance: 'sign' },
     { eid: EID, by: KEY, name: 'Mira', ledgerId: 'ldg1-abc', page: 'greer', stance: 'sign' },
-  ],
-  ledgerToll: [
-    { eid: EID, to: [KEY], page: 'greer', keepsakeItemId: 'i1' },
-    { eid: EID, to: [KEY], page: 'greer', keepsakeItemId: 'i1', promise: '' },
   ],
 };

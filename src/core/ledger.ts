@@ -1,14 +1,11 @@
 // ledger.ts: sole writer of `Save.ledger` (besides save.ts defaults/repair/export).
 // Owns The Ledger first-mission state machine (revision 8): Cannery flags, Form 14-B intake,
-// Hall seal, veteran reading/verdict/stone-page flow, Sera's page, session-only liens that never
-// touch Hunter, double-Sign real prices, refusal payouts, dark-room private verdicts, pier
-// one-at-a-time class offers, cosmetic titles (Zero Loss, Full Yield), and allow-listed `DOCS.ledger`. Pure.
+// Hall seal, veteran reading/verdict/stone-page flow, Sera's page, bluff-only sign threats
+// (signing costs nothing), refusal payouts, dark-room private verdicts, pier one-at-a-time
+// class offers, cosmetic titles (Zero Loss, Full Yield), and allow-listed `DOCS.ledger`. Pure.
 import type { DayKey } from './day.ts';
-import { statusKey } from './combat/effect-ops.ts';
-import type { StatusDef } from './combat/effect-ops.ts';
-import { gmSource } from './effects.ts';
 import { builtInItemId, parseSaveId, parseSheetKey } from './ids.ts';
-import type { HunterId, ItemId, RoomCode, SheetKey } from './ids.ts';
+import type { HunterId, RoomCode, SheetKey } from './ids.ts';
 import { newEvent } from './protocol.ts';
 import type { EventStamp } from './protocol.ts';
 import { newRewards } from './rewards.ts';
@@ -22,24 +19,18 @@ import type { Refused } from './save-step.ts';
 import { told } from './session-log.ts';
 import type { StatKey, Stats } from './stats.ts';
 import { atOutbox, post } from './sync/outbox.ts';
-import { dropStatus, putStatus } from './hunter/conditions.ts';
 import type { ClassHolders } from './hunter/class-locker.ts';
 import { openClassOffer } from './hunter/class-offer.ts';
-import { grant, idsFrom, spendReviveToll } from './hunter/grant.ts';
-import { heldItem, takeItems } from './hunter/inventory.ts';
+import { grant } from './hunter/grant.ts';
 import { capDisplayLevel } from './hunter/progress.ts';
-import { issueQuest } from './hunter/quests.ts';
-import { fitted } from './hunter/sheet.ts';
 import {
   LEDGER_CLASS_POOLS,
   LEDGER_PAGE_META,
   LEDGER_TITLES,
   LEDGER_WORDS,
-  bluffLienText,
   finalSpeechLines,
   pierVeteranLine,
   refusalPayoutLine,
-  struckLienLine,
   wipeOutcomeLine,
   wrongStampOf,
 } from './ledger-copy.ts';
@@ -56,16 +47,13 @@ import {
 import type {
   LedgerCanneryFlags,
   LedgerDoc,
-  LedgerDocLien,
   LedgerDocNext,
   LedgerDocSeat,
   LedgerDocSettled,
   LedgerDocVerdict,
   LedgerForm14B,
-  LedgerLien,
   LedgerPage,
   LedgerPageId,
-  LedgerPaid,
   LedgerPath,
   LedgerPierLine,
   LedgerPrivateVerdict,
@@ -77,30 +65,7 @@ import type {
   LedgerStoneMark,
   LedgerStoneRow,
   LedgerTitleName,
-  LedgerVeteranId,
 } from './ledger-types.ts';
-
-/** Status key for Mara Vance's real Save price (`Ledger Burden`, cleared when leaving the hall). */
-export const LEDGER_BURDEN_KEY = statusKey('ledger-burden');
-
-/** Discipline penalty applied by Mara Vance's Ledger Burden while inside the hall. */
-export const LEDGER_BURDEN_DIS = -4;
-
-const BURDEN_TIERS = [
-  { kind: 'number', value: LEDGER_BURDEN_DIS },
-  { kind: 'number', value: LEDGER_BURDEN_DIS },
-  { kind: 'number', value: LEDGER_BURDEN_DIS },
-  { kind: 'number', value: LEDGER_BURDEN_DIS },
-  { kind: 'number', value: LEDGER_BURDEN_DIS },
-  { kind: 'number', value: LEDGER_BURDEN_DIS },
-] as const;
-
-/** Status applied on Page 3 Save: lowers Discipline while inside the hall; clears at the pier. */
-export const LEDGER_BURDEN_STATUS: StatusDef = {
-  label: 'Ledger Burden',
-  desc: `Lowers Discipline by ${Math.abs(LEDGER_BURDEN_DIS)} while inside the hall. Clears when you step outside the gate.`,
-  ops: [{ op: 'stat', key: 'dis', amount: [...BURDEN_TIERS] }],
-};
 
 /** Input seat for starting a Ledger run (local hunter id or remote sheet key). */
 export type LedgerSeatInput = {
@@ -108,6 +73,64 @@ export type LedgerSeatInput = {
   readonly name: string;
   readonly stats?: Partial<Stats>;
 };
+
+/** Where ready seats come from when starting or sealing The Ledger: room player phones, local phone hunters, or none. */
+export type LedgerSeatSource = 'room' | 'phone' | 'none';
+
+/** Resolved table seats for Start, Seal, and the Session 1 strip. */
+export type LedgerSeatsResult = {
+  readonly seats: readonly LedgerSeatInput[];
+  readonly names: readonly string[];
+  readonly from: LedgerSeatSource;
+};
+
+/** Whether a seated hunter has filed Bureau Form 14-B (any non-empty answer line). */
+export function formFiled(seat: Pick<LedgerSeat, 'form'>): boolean {
+  return Boolean(seat.form.promise || seat.form.beneficiary || seat.form.keepsake);
+}
+
+/**
+ * Whether an unscripted public act occurred in the run, triggering the single unremarked head tilt
+ * during the good-entity scene (Other reading held, book damaged, terms challenged, or slab wedge placed).
+ */
+export function headTiltDue(
+  run: Pick<LedgerRun, 'bookDamaged' | 'termsChallenged' | 'pages' | 'canneryFlags'> | null,
+): boolean {
+  if (!run) return false;
+  return Boolean(
+    run.bookDamaged
+    || run.termsChallenged
+    || run.canneryFlags.slabWedge
+    || run.pages.some(p => p.readMethod === 'other'),
+  );
+}
+
+/**
+ * Collects ready Ledger seats from room player phones when any have pushed a sheet, otherwise from local hunters
+ * on this phone. Shared by Start, Seal, and the GM Session 1 strip so Ready seats never disagrees with Start.
+ */
+export function ledgerSeatsOf(
+  remotes: readonly { readonly key: string; readonly data: Pick<Hunter, 'name' | 'stats'> }[],
+  hunters: readonly Pick<Hunter, 'id' | 'name' | 'stats'>[],
+): LedgerSeatsResult {
+  if (remotes.length > 0) {
+    const seats = remotes.map(r => ({ key: r.key, name: r.data.name, stats: r.data.stats }));
+    return { seats, names: seats.map(s => s.name), from: 'room' };
+  }
+  if (hunters.length > 0) {
+    const seats = hunters.map(h => ({ key: h.id, name: h.name, stats: h.stats }));
+    return { seats, names: seats.map(s => s.name), from: 'phone' };
+  }
+  return { seats: [], names: [], from: 'none' };
+}
+
+/**
+ * Whether the GM tab's Session 1 strip opens by default at mount: open while a Ledger run is active,
+ * or while there is no run and Tidewall Cannery Gate is still to be cleared; otherwise collapsed.
+ */
+export function ledgerOpenAtMount(run: LedgerRun | null, gate: { readonly id: string } | null): boolean {
+  return Boolean(run || gate);
+}
 
 /** Per-hunter path result derived from `pathOf` (exact 5-step PART 2 order). */
 export type LedgerPathResult = {
@@ -144,39 +167,7 @@ export type LedgerStepCtx = {
   readonly room?: RoomCode | null;
   readonly stamp?: EventStamp | null;
   readonly remoteStats?: Readonly<Record<string, Partial<Stats>>> | undefined;
-  readonly remoteHunters?: Readonly<Record<string, Hunter>> | undefined;
 };
-
-/** Input for applying one veteran page's small real Save price through `payLedgerToll`. */
-export type LedgerTollInput = {
-  readonly page: LedgerVeteranId;
-  readonly keepsakeItemId?: ItemId | null;
-  readonly promise?: string;
-};
-
-/**
- * Derives active session-only liens from `run`: one per signer of a `saved` page while `phase === 'hall'`,
- * and none once the hall closes (dark room, pier, or wipe). Never stored on `Save.ledger` or `Hunter`.
- */
-export function liensOf(run: LedgerRun): LedgerLien[] {
-  if (run.phase !== 'hall') return [];
-  const out: LedgerLien[] = [];
-  for (const page of run.pages) {
-    if (page.outcome !== 'saved') continue;
-    const meta = LEDGER_PAGE_META[page.id];
-    const bluffText = bluffLienText(meta.bluff);
-    for (const seat of run.seats) {
-      if (page.stances[seat.key]?.stance !== 'sign') continue;
-      out.push({
-        hunterKey: seat.key,
-        page: page.id,
-        personName: meta.fullName,
-        bluffText,
-      });
-    }
-  }
-  return out;
-}
 
 /**
  * Computes one hunter's class path, cosmetic title, and competence scar stamp from `run`
@@ -313,7 +304,7 @@ const stamp36 = (at: string): string => {
 };
 const makeLedgerId = (seq: number, at: string): string => `ldg${seq}-${stamp36(at)}`;
 
-const emptyForm = (): LedgerForm14B => ({ promise: '', beneficiary: '', keepsake: '', keepsakeItemId: null });
+const emptyForm = (): LedgerForm14B => ({ promise: '', beneficiary: '', keepsake: '' });
 
 function nextEventStamp(base: EventStamp, offset: number): EventStamp {
   return {
@@ -358,11 +349,10 @@ function statsForSeat(
   save: Save,
   key: string,
   remoteStats?: Readonly<Record<string, Partial<Stats>>>,
-  remoteHunters?: Readonly<Record<string, Hunter>>,
 ): Partial<Stats> | undefined {
   const local = save.hunters.find(h => h.id === key);
   if (local) return local.stats;
-  return remoteStats?.[key] ?? remoteHunters?.[key]?.stats;
+  return remoteStats?.[key];
 }
 
 function refusalRewardsFor(pageId: LedgerPageId): Rewards {
@@ -376,145 +366,34 @@ function refusalRewardsFor(pageId: LedgerPageId): Rewards {
   };
 }
 
-/** Builds Mara Vance's Binding Promise quest draft from a hunter's Form 14-B promise string. */
-export function promiseQuestDraft(promise: string): {
-  kind: 'side';
-  title: string;
-  desc: string;
-  objectives: { label: string; target: number; progress: number }[];
-  rewards: Rewards;
-  onFail: Rewards;
-  dueAt: null;
-  penaltyText: string;
-  secret: false;
-} {
-  const promiseText = promise.trim() || 'Keep the promise written on Bureau Form 14-B.';
-  return {
-    kind: 'side',
-    title: 'Binding Promise',
-    desc: `Signed on Mara Vance's page. Promise: ${promiseText}`,
-    objectives: [{ label: promiseText.slice(0, 80), target: 1, progress: 0 }],
-    rewards: newRewards(),
-    onFail: newRewards(),
-    dueAt: null,
-    penaltyText: '',
-    secret: false,
-  };
-}
-
-/**
- * Single real Save price function for all three veteran pages (`greer`, `park`, `mara`).
- * Called by both the local branch of `ledgerRecordStance` and the player `ledgerToll` applier.
- */
-export function payLedgerToll(
-  save: Save,
-  hid: string,
-  toll: LedgerTollInput,
-  ctx: { readonly at: string; readonly R: Rules },
-): { readonly save: Save; readonly paid: LedgerPaid } | Refused<'no-hunter'> {
-  const h = save.hunters.find(x => x.id === hid);
-  if (!h) return refuse('no-hunter');
-
-  if (toll.page === 'greer') {
-    if (toll.keepsakeItemId) {
-      const it = heldItem(h, toll.keepsakeItemId, ctx.R);
-      const taken = takeItems(h, toll.keepsakeItemId, 1);
-      if (!isRefused(taken)) {
-        const nextSave: Save = {
-          ...save,
-          hunters: save.hunters.map(x => (x.id === hid ? fitted(taken, ctx.R) : x)),
-        };
-        return { save: nextSave, paid: { page: 'greer', keepsakeName: it?.name ?? null } };
-      }
-    }
-    return { save, paid: { page: 'greer', keepsakeName: null } };
-  }
-
-  if (toll.page === 'park') {
-    const r = spendReviveToll(save, hid, ctx.R);
-    if (isRefused(r)) return r;
-    return {
-      save: r.save,
-      paid: { page: 'park', gatePayVoid: true, reviveFrom: r.from, debtAdded: r.debtAdded },
-    };
-  }
-
-  // Mara Vance: Binding Promise quest + Ledger Burden status in one write.
-  const ids = idsFrom(save.seq);
-  const draft = promiseQuestDraft(toll.promise ?? '');
-  let nextH = issueQuest(h, draft, ids.next('q'), ctx.at).hunter;
-  const burdened = putStatus(
-    nextH,
-    { key: LEDGER_BURDEN_KEY, def: LEDGER_BURDEN_STATUS, source: gmSource('E'), rounds: null },
-    ctx.R.conditions,
-  );
-  let burdenApplied = false;
-  if (!isRefused(burdened)) {
-    nextH = fitted(burdened, ctx.R);
-    burdenApplied = true;
-  } else {
-    burdenApplied = nextH.conditions.some(c => c.key === LEDGER_BURDEN_KEY);
-  }
-  const nextSave: Save = {
-    ...save,
-    seq: ids.seq(),
-    hunters: save.hunters.map(x => (x.id === hid ? nextH : x)),
-  };
-  return { save: nextSave, paid: { page: 'mara', questTitle: draft.title, burdenApplied } };
-}
-
-function remotePaidFallback(page: LedgerVeteranId, seat: LedgerSeat): LedgerPaid {
-  if (page === 'greer') {
-    return { page: 'greer', keepsakeName: seat.form.keepsakeItemId ? (seat.form.keepsake || null) : null };
-  }
-  if (page === 'park') {
-    return { page: 'park', gatePayVoid: true, reviveFrom: 'free', debtAdded: 0 };
-  }
-  return { page: 'mara', questTitle: 'Binding Promise', burdenApplied: true };
-}
-
 function buildVerdicts(
   save: Save,
   run: LedgerRun,
   remoteStats?: Readonly<Record<string, Partial<Stats>>>,
-  remoteHunters?: Readonly<Record<string, Hunter>>,
 ): Readonly<Record<string, LedgerPrivateVerdict>> {
   const ending = partyEndingOf(run);
   const out: Record<string, LedgerPrivateVerdict> = {};
   for (const seat of run.seats) {
     const p = pathOf(run, seat.key);
-    const struckLines: string[] = [];
-    for (const page of run.pages) {
-      const ownStance = page.stances[seat.key]?.stance ?? null;
-      const signers = Object.values(page.stances).filter(e => e.stance === 'sign').length;
-      struckLines.push(
-        ...struckLienLine({
-          pageId: page.id,
-          ownStance,
-          outcome: page.outcome,
-          bothSigned: signers >= 2,
-          paid: page.paid[seat.key] ?? null,
-        }),
-      );
-    }
     const speech = finalSpeechLines({
       path: p.path,
       seraStance: p.seraStance,
       seraLived: ending.seraLived,
       deadVetNames: ending.deadVetNames,
+      ownVetSigns: p.ownVetSigns,
       ownVetRefusals: p.ownVetRefusals,
       ownRefusedDead: p.ownRefusedDead,
+      solo: run.seats.length <= 1,
     });
     const offerPool = p.path === 'none'
       ? []
-      : statFitOfferPool(p.path, statsForSeat(save, seat.key, remoteStats, remoteHunters), save.classHolders);
+      : statFitOfferPool(p.path, statsForSeat(save, seat.key, remoteStats), save.classHolders);
     out[seat.key] = {
       hunterKey: seat.key,
       hunterName: seat.name,
       path: p.path,
       title: p.title,
       wrongStamp: p.wrongStamp,
-      struckLines,
       speechVoice: speech.voice,
       bookAdmission: speech.bookAdmission,
       speechLines: speech.speechLines,
@@ -605,7 +484,7 @@ export function setCanneryFlag(
 }
 
 /**
- * Records a hunter's Bureau Form 14-B intake answers (Promise, Beneficiary, Keepsake, and bag item id).
+ * Records a hunter's Bureau Form 14-B intake answers (Promise, Beneficiary, and Keepsake).
  * Adds the hunter as a seat if not already seated while in `cannery`.
  */
 export function recordForm14B(
@@ -616,7 +495,6 @@ export function recordForm14B(
     readonly promise: string;
     readonly beneficiary: string;
     readonly keepsake: string;
-    readonly keepsakeItemId: ItemId | null;
   },
 ): Save | Refused<'no-ledger' | 'bad-seat'> {
   const run = save.ledger;
@@ -627,7 +505,6 @@ export function recordForm14B(
     promise: opts.promise.trim().slice(0, LEDGER_FORM_MAX),
     beneficiary: opts.beneficiary.trim().slice(0, LEDGER_FORM_MAX),
     keepsake: opts.keepsake.trim().slice(0, LEDGER_FORM_MAX),
-    keepsakeItemId: opts.keepsakeItemId,
   };
   const exists = run.seats.some(s => s.key === key);
   let seats: readonly LedgerSeat[];
@@ -812,12 +689,10 @@ export function ledgerStall(save: Save): Save | Refused<'no-ledger' | 'not-verdi
 /**
  * Records one hunter's private stance (`sign`, `refuse`, or `absent`) on the current `verdict` page.
  * When every seated hunter has a recorded stance, the page resolves automatically in the same write:
- * - Veteran saved (>= 1 `sign`): every signer pays their own small real price and receives a session-only lien;
+ * - Page saved (>= 1 `sign`): signing costs nothing (zero hunter mutations and zero room events);
  *   refusers receive no blood gold.
- * - Veteran refused (0 `sign`): every non-absent refuser receives that page's sealed refusal payout.
- * - Sera saved (>= 1 `sign`): zero real price, zero class/cap/gold/debt mutations; signers receive a session-only lien.
- * - Sera refused (0 `sign`): every non-absent closer receives Sera's sealed refusal payout.
- * - After Sera resolves, all session-only liens are voided, private verdicts are computed, and `phase` moves to `dark`.
+ * - Page refused (0 `sign`): every non-absent refuser receives that page's sealed refusal payout.
+ * - After Sera resolves, private verdicts are computed and `phase` moves to `dark`.
  */
 export function ledgerRecordStance(
   save: Save,
@@ -865,55 +740,11 @@ export function ledgerRecordStance(
   }
 
   const meta = LEDGER_PAGE_META[page.id];
-  const paid: Record<string, LedgerPaid> = {};
   let sSave: Save = save;
   const room = opts.room ?? run.room;
   let evOffset = 0;
 
-  if (outcome === 'saved') {
-    // Apply each signer's own small real price on veteran pages through `payLedgerToll`. Sera has ZERO real price.
-    if (page.id !== 'sera') {
-      const vetPage: LedgerVeteranId = page.id;
-      for (const signer of signers) {
-        const toll: LedgerTollInput = {
-          page: vetPage,
-          keepsakeItemId: vetPage === 'greer' ? signer.form.keepsakeItemId : null,
-          promise: vetPage === 'mara' ? signer.form.promise : '',
-        };
-        const localHid = isLocalHunterId(sSave, signer.key);
-        if (localHid) {
-          const res = payLedgerToll(sSave, localHid, toll, { at: opts.at, R: opts.R });
-          if (!isRefused(res)) {
-            sSave = res.save;
-            paid[signer.key] = res.paid;
-          }
-        } else {
-          const sk = parseSheetKey(signer.key);
-          if (sk && room && opts.stamp) {
-            const ev = newEvent(
-              'ledgerToll',
-              {
-                to: [sk],
-                page: vetPage,
-                keepsakeItemId: toll.keepsakeItemId ?? null,
-                promise: toll.promise ?? '',
-              },
-              nextEventStamp(opts.stamp, ++evOffset),
-            );
-            sSave = queueEvent(sSave, room, ev);
-          }
-          const remoteHunter = opts.remoteHunters?.[signer.key];
-          if (remoteHunter) {
-            const sim = payLedgerToll({ ...sSave, hunters: [remoteHunter] }, remoteHunter.id, toll, { at: opts.at, R: opts.R });
-            paid[signer.key] = isRefused(sim) ? remotePaidFallback(vetPage, signer) : sim.paid;
-          } else {
-            paid[signer.key] = remotePaidFallback(vetPage, signer);
-          }
-        }
-      }
-    }
-    // Page 4 (sera): strictly ZERO real price, ZERO class/cap/gold/debt writes, ZERO events.
-  } else {
+  if (outcome === 'refused') {
     // Outcome === 'refused' (0 signers): pay each non-absent refuser their sealed refusal payout.
     const rewards = refusalRewardsFor(page.id);
     for (const refuser of refusers) {
@@ -938,13 +769,12 @@ export function ledgerRecordStance(
     verdictAt: null,
     stances,
     stoneMarks,
-    paid,
     sealedAt: opts.at,
   };
 
   const nextPages = replacePage(run.pages, idx, resolvedPage);
 
-  // If Page 4 (Sera) just resolved, compute private verdicts and enter `dark` (derived liens clear automatically).
+  // If Page 4 (Sera) just resolved, compute private verdicts and enter `dark`.
   // If Page 1 (Greer) or Page 2 (Park) settled after a Holds reading, open the next veteran page in `reading`
   // in the same write. Mara (Page 3) stays resolved so the GM taps Open next page to start Sera's 45-second timer.
   let nextRun: LedgerRun;
@@ -956,7 +786,7 @@ export function ledgerRecordStance(
       pages: nextPages,
       undo: null,
     };
-    const verdicts = buildVerdicts(sSave, preVerdictRun, opts.remoteStats, opts.remoteHunters);
+    const verdicts = buildVerdicts(sSave, preVerdictRun, opts.remoteStats);
     nextRun = { ...preVerdictRun, verdicts };
   } else if (idx === 0 || idx === 1) {
     const nextIdx = idx + 1;
@@ -1107,41 +937,17 @@ export function ledgerNextPage(
   );
 }
 
-/**
- * Moves the party from the dark room (`dark`) onto the Tidewall Cannery pier (`pier`),
- * clearing `Ledger Burden` from any hunter who signed Mara's page.
- */
+/** Moves the party from the dark room (`dark`) onto the Tidewall Cannery pier (`pier`). */
 export function ledgerLeaveDark(
   save: Save,
-  opts: { readonly at: string; readonly R: Rules; readonly room?: RoomCode | null; readonly stamp?: EventStamp | null },
+  opts: { readonly at: string; readonly R: Rules },
 ): Save | Refused<'no-ledger' | 'not-dark'> {
   const run = save.ledger;
   if (!run) return refuse('no-ledger');
   if (run.phase !== 'dark') return refuse('not-dark');
 
-  let sSave: Save = save;
-  const room = opts.room ?? run.room;
-  const maraSigners = run.seats.filter(s => run.pages[2].stances[s.key]?.stance === 'sign');
-  let evOffset = 0;
-  for (const signer of maraSigners) {
-    const localHid = isLocalHunterId(sSave, signer.key);
-    if (localHid) {
-      const h = sSave.hunters.find(x => x.id === localHid)!;
-      const dropped = dropStatus(h, LEDGER_BURDEN_KEY);
-      if (!isRefused(dropped)) {
-        sSave = { ...sSave, hunters: sSave.hunters.map(x => (x.id === localHid ? fitted(dropped, opts.R) : x)) };
-      }
-    } else {
-      const sk = parseSheetKey(signer.key);
-      if (sk && room && opts.stamp) {
-        const ev = newEvent('status', { to: [sk], add: [], remove: [LEDGER_BURDEN_KEY], reason: 'Left the Ledger hall' }, nextEventStamp(opts.stamp, ++evOffset));
-        sSave = queueEvent(sSave, room, ev);
-      }
-    }
-  }
-
   return told(
-    { ...sSave, ledger: { ...run, phase: 'pier' as const } },
+    { ...save, ledger: { ...run, phase: 'pier' as const } },
     { at: opts.at, cap: opts.R.logCap },
     { kind: 'system', hunterId: null, title: 'Moved to pier', text: 'The party stepped back onto Tidewall Cannery pier.' },
   );
@@ -1253,7 +1059,7 @@ export function ledgerShowSevenNames(save: Save): Save | Refused<'no-ledger' | '
 }
 
 /**
- * Marks a party wipe: records `phase: 'wipe'`, clears derived hall liens, grants no class offer,
+ * Marks a party wipe: records `phase: 'wipe'`, grants no class offer,
  * and leaves every hunter's Cap chip unchanged.
  */
 export function ledgerWipe(
@@ -1275,14 +1081,11 @@ export function ledgerWipe(
   return told(
     { ...save, ledger: nextRun },
     { at: opts.at, cap: opts.R.logCap },
-    { kind: 'system', hunterId: null, title: 'The Ledger wiped', text: wipeOutcomeLine(capLabel, { includeLiens: true }) },
+    { kind: 'system', hunterId: null, title: 'The Ledger wiped', text: wipeOutcomeLine(capLabel) },
   );
 }
 
-/**
- * Ends or resets a Ledger run cleanly: drops `Save.ledger` to `null` (so any session-only liens vanish
- * completely without touching any Hunter sheet).
- */
+/** Ends or resets a Ledger run cleanly by dropping `Save.ledger` to `null`. */
 export function ledgerEnd(
   save: Save,
   opts: { readonly at: string; readonly R: Rules },
@@ -1369,7 +1172,7 @@ export function ledgerDocOf(
       name: s.name,
       slot: s.slot,
       shardMode,
-      formFiled: Boolean(s.form.promise || s.form.beneficiary || s.form.keepsake),
+      formFiled: formFiled(s),
       promise: s.form.promise,
       keepsake: s.form.keepsake,
       locked: page.state === 'verdict' && Boolean(page.stances[s.key]),
@@ -1378,19 +1181,6 @@ export function ledgerDocOf(
   }
 
   const stoneRows = stoneRowsOf(run, page);
-
-  const liens: LedgerDocLien[] = [];
-  for (const l of liensOf(run)) {
-    const sk = parseSheetKey(l.hunterKey);
-    if (!sk) continue;
-    liens.push({
-      hunterKey: sk,
-      page: l.page,
-      personName: l.personName,
-      bluffText: l.bluffText,
-      dueText: LEDGER_WORDS.dueWhenHallOpens,
-    });
-  }
 
   const verdicts: LedgerDocVerdict[] = [];
   if (run.phase === 'dark' || run.phase === 'pier') {
@@ -1401,7 +1191,6 @@ export function ledgerDocOf(
         hunterKey: sk,
         wrongStamp: v.wrongStamp,
         title: v.title,
-        struckLines: [...v.struckLines],
         speechVoice: v.speechVoice,
         bookAdmission: [...v.bookAdmission],
         speechLines: [...v.speechLines],
@@ -1416,7 +1205,7 @@ export function ledgerDocOf(
           veteranId: vid,
           name: LEDGER_PAGE_META[vid].fullName,
           returned,
-          line: pierVeteranLine(vid, returned, run.canneryFlags),
+          line: pierVeteranLine(vid, returned, run.canneryFlags, run.seats.length),
         };
       })
     : [];
@@ -1438,7 +1227,6 @@ export function ledgerDocOf(
     stalled: page.stalled,
     coldLine: page.coldLine,
     stoneRows,
-    liens,
     verdicts,
     pierLines,
     sevenNamesShown: run.sevenNamesShown,

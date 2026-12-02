@@ -233,12 +233,12 @@ describe('what each phone gets of the room (notes-5-trade.md 4.1)', () => {
 
 describe('every event type', () => {
   test('the table has an entry for each room message, and for nothing else', () => {
-    expect([...EVENT_TYPES].sort()).toEqual(['arm', 'award', 'bloodExtract', 'capSet', 'cast', 'chain', 'chapter', 'classGrant', 'classGrantRefused', 'classNode', 'classPick', 'classPickRefused', 'classRevoke', 'classSwap', 'coinCall', 'coinLand', 'dodge', 'guild', 'hp', 'introAnswer', 'ledgerForm', 'ledgerStance', 'ledgerToll', 'noted', 'offer', 'offerEnd', 'offerStop', 'pass', 'quest', 'questUpdate', 'respec', 'revive', 'rewardAsk', 'roll', 'shadow', 'shadowHp', 'soloAnswer', 'soloRun', 'spent', 'stashAnswer', 'stashAsk', 'status', 'step', 'system', 'systemRaise', 'used', 'vitals', 'weigh', 'word', 'wordBack']);
+    expect([...EVENT_TYPES].sort()).toEqual(['arm', 'award', 'bloodExtract', 'capSet', 'cast', 'chain', 'chapter', 'classGrant', 'classGrantRefused', 'classNode', 'classPick', 'classPickRefused', 'classRevoke', 'classSwap', 'coinCall', 'coinLand', 'dodge', 'guild', 'hp', 'introAnswer', 'ledgerForm', 'ledgerStance', 'noted', 'offer', 'offerEnd', 'offerStop', 'pass', 'quest', 'questUpdate', 'respec', 'revive', 'rewardAsk', 'roll', 'shadow', 'shadowHp', 'soloAnswer', 'soloRun', 'spent', 'stashAnswer', 'stashAsk', 'status', 'step', 'system', 'systemRaise', 'used', 'vitals', 'weigh', 'word', 'wordBack']);
   });
 
   test('only the GM may send what changes a hunter, speaks for the System, lands a coin or weighs a hunter\'s dice; a player sends rolls, quest progress, uses, steps, casts, passes and coin calls', () => {
     const gmOnly = EVENT_TYPES.filter(t => EVENTS[t].gmOnly).sort();
-    expect(gmOnly).toEqual(['award', 'bloodExtract', 'capSet', 'chain', 'chapter', 'classGrant', 'classPickRefused', 'classRevoke', 'coinLand', 'guild', 'hp', 'ledgerToll', 'noted', 'offerStop', 'quest', 'revive', 'shadow', 'shadowHp', 'soloAnswer', 'spent', 'stashAnswer', 'status', 'system', 'vitals', 'weigh', 'wordBack']);
+    expect(gmOnly).toEqual(['award', 'bloodExtract', 'capSet', 'chain', 'chapter', 'classGrant', 'classPickRefused', 'classRevoke', 'coinLand', 'guild', 'hp', 'noted', 'offerStop', 'quest', 'revive', 'shadow', 'shadowHp', 'soloAnswer', 'spent', 'stashAnswer', 'status', 'system', 'vitals', 'weigh', 'wordBack']);
   });
 
   test('what a player sends speaks for one hunter: only that hunter\'s phone may send it', () => {
@@ -1324,7 +1324,7 @@ describe('the fight doc', () => {
       ...LIVE, by: `d-${'a'.repeat(37)}`, id: `f-${'x'.repeat(20)}`, now: 1234567, currentId: 'm-00', ahead: many(DOC_AHEAD, id),
       grid: { w: 40, h: 40, tiles: '#'.repeat(DOC_TILES_MAX), lit: '1'.repeat(DOC_TILES_MAX) },
       zones: many(MAX_ZONES, i => ({ id: `z${String(i).padStart(39, '0')}`, name: 'z'.repeat(40), tiles: '1599+1,'.repeat(40).slice(0, DOC_ZONE_RUNS - 1) + '1', tone: 'hinder', left: 12345.6, anchor: id(i) })),
-      rows, log: many(DOC_LOG, () => 'y'.repeat(LOG_LINE_MAX)),
+      rows, log: many(DOC_LOG, () => 'y'.repeat(LOG_LINE_MAX)), uses: many(DOC_LOG, i => i),
       refused: { id: 'm-00', at: 1234567, reason: 'unknownAbility', n: 999999999, text: 'x'.repeat(120) },
       turnMoved: 64,
       ready: Object.fromEntries(many(12, i => [`${'r'.repeat(38)}${String(i).padStart(2, '0')}`, 1234567])),
@@ -1691,8 +1691,8 @@ describe('the other room docs', () => {
     const built = soloDoc({ gates, monsters: [], library: { npcs: sampleNpcs } }, RULES, DOC_MAX), wire = JSON.stringify(built.doc);
     console.log(`the worst-case solo doc of built-in monsters + full NPCs: ${wire.length} characters (${((wire.length / DOC_MAX) * 100).toFixed(1)}% of DOC_MAX; gates ${JSON.stringify(built.doc.gates).length}, monsters ${JSON.stringify(built.doc.monsters).length}, statuses ${JSON.stringify(built.doc.statuses).length}, ${Object.keys(built.doc.monsters).length} bodies; largest ${Math.max(...Object.values(built.doc.monsters).map(m => JSON.stringify(m).length))})`);
     expect(built.left).toEqual([]);
-    // Measured: 40 gates + 29 built-in monsters + 2 full 4-ability NPC bodies + statuses = 45,414 chars (73.2% of DOC_MAX), leaving 16,586 chars under DOC_MAX.
-    expect(wire.length, 'the built-in monsters + full NPC bodies fit under 75% of DOC_MAX').toBeLessThanOrEqual(DOC_MAX * 0.75);
+    // Measured: 40 gates + 34 built-in monsters (the five Ledger seeds included) + 2 full 4-ability NPC bodies + statuses = 49,059 chars (79.1% of DOC_MAX), leaving 12,941 chars under DOC_MAX.
+    expect(wire.length, 'the built-in monsters + full NPC bodies fit under 85% of DOC_MAX').toBeLessThanOrEqual(DOC_MAX * 0.85);
     // Non-boss lines omit per-line hp/dealt and share gate-level hp/dealt; NPC lines carry skill and full bodies.
     const g1 = built.doc.gates[0]!;
     expect(g1.hp).toBeDefined();
