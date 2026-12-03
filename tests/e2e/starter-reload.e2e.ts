@@ -262,7 +262,7 @@ test('after clearing Tidewall Cannery Gate, Load starter campaign prompts to add
 test('a save holding the older Head Usher Tidewall gate: the strip will not start it, Load starter campaign upgrades it in place and says so, and a second load changes nothing', async ({ device }) => {
   const gm = (await device('gm-legacy-tidewall', { viewport: PHONE })).page;
 
-  await test.step('blank GM loads the starter campaign, then the gate is rewritten to the older Head Usher card', async () => {
+  await test.step('blank GM loads the starter campaign, starts The Ledger, and then the gate is rewritten to the older Head Usher card', async () => {
     await onboardBlankGM(gm);
     await go(gm, 'gm');
     await openGmSection(gm, 'stories');
@@ -271,23 +271,28 @@ test('a save holding the older Head Usher Tidewall gate: the strip will not star
     await dialog.locator('.sys-actions button.primary', { hasText: STARTER_WORDS.button }).tap();
     await expect(dialog).toHaveCount(0);
     await dismissAll(gm);
+    await openGmSection(gm, 'ledger');
+    await gm.locator('#gm-ledger [data-ldg-start]').tap();
+    await expect(gm.locator('#gm-ledger [data-ldg-staged-fights]')).toBeVisible();
+    await dismissAll(gm);
     await gm.evaluate((name: string) => hunterApp.store.update((d: any) => {
       const g = d.gates.find((x: any) => x.name === name);
       g.classOffer = true;
       g.bossId = 'seed:head-usher';
       g.monsters = [{ monsterId: 'seed:goblin', count: 1, wave: 1 }, { monsterId: 'seed:usher', count: 2, wave: 2 }];
+      g.npcs = [];
     }, 'drive-legacy-gate'), STARTER_GATE.name);
   });
 
   const gateId = await gm.evaluate((name: string) => hunterApp.store.get().gates.find((g: any) => g.name === name).id as string, STARTER_GATE.name);
 
-  await test.step('the strip offers Load starter campaign and no Start Tidewall fight, and the load says it upgrades in place', async () => {
+  await test.step('the active Cannery strip offers no staged fight buttons for the legacy gate, and Load starter campaign in Stories says it upgrades in place', async () => {
     await go(gm, 'gm');
     await openGmSection(gm, 'ledger');
     await gm.evaluate(() => scrollTo(0, 0));
-    await expect(gm.locator('#gm-ledger [data-gmstarter]').first()).toBeVisible();
-    await expect(gm.locator('#gm-ledger [data-ldg-tidewall-fight]')).toHaveCount(0);
-    await gm.locator('#gm-ledger [data-gmstarter]').first().tap();
+    await expect(gm.locator('#gm-ledger [data-ldg-stage-start]')).toHaveCount(0);
+    await openGmSection(gm, 'stories');
+    await gm.locator('#gm-stories [data-st-starter]').tap();
     const dialog = gm.locator('.sys-overlay.show .sys-window', { hasText: STARTER_WORDS.title });
     await expect(dialog).toContainText('Upgrade the older');
     await dialog.locator('.sys-actions button.primary', { hasText: STARTER_WORDS.button }).tap();
@@ -295,11 +300,11 @@ test('a save holding the older Head Usher Tidewall gate: the strip will not star
     await expect(gm.locator('#toasts .toast', { hasText: 'Upgraded the older' })).toBeVisible();
   });
 
-  await test.step('the same gate now carries the Ledger card, there is one Tidewall gate, and a second load says already loaded', async () => {
+  await test.step('the same gate now carries the Ledger card with its wave roster, there is one Tidewall gate, and a second load says already loaded', async () => {
     const gates = await gm.evaluate((name: string) => hunterApp.store.get().gates
       .filter((g: any) => g.name === name)
-      .map((g: any) => ({ id: g.id as string, classOffer: g.classOffer as boolean, bossId: g.bossId as string, status: g.status as string })), STARTER_GATE.name);
-    expect(gates).toEqual([{ id: gateId, classOffer: false, bossId: STARTER_GATE.bossId, status: 'detected' }]);
+      .map((g: any) => ({ id: g.id as string, classOffer: g.classOffer as boolean, bossId: g.bossId as string, status: g.status as string, npcCount: (g.npcs ?? []).length })), STARTER_GATE.name);
+    expect(gates).toEqual([{ id: gateId, classOffer: false, bossId: STARTER_GATE.bossId, status: 'detected', npcCount: 4 }]);
     await dismissAll(gm);
     await go(gm, 'gm');
     await openGmSection(gm, 'stories');
@@ -308,6 +313,12 @@ test('a save holding the older Head Usher Tidewall gate: the strip will not star
     await go(gm, 'gm');
     await openGmSection(gm, 'ledger');
     await gm.evaluate(() => scrollTo(0, 0));
-    await expect(gm.locator('#gm-ledger [data-gmstarter]')).toHaveCount(0);
+    const roster = await gm.evaluate((name: string) => {
+      const s = hunterApp.store.get();
+      const g = s.gates.find((x: any) => x.name === name);
+      const nameOf = (id: string) => s.library.npcs.find((n: any) => n.id === id)?.name as string;
+      return (g.npcs as { npcId: string; wave: number }[]).map(n => `${n.wave}:${nameOf(n.npcId)}`).sort();
+    }, STARTER_GATE.name);
+    expect(roster).toEqual(['1:Mara Vance', '1:Tomas Greer', '2:Jin-ho Park', '2:Sera Lin']);
   });
 });

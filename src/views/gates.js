@@ -40,10 +40,35 @@ const typeChip = t => (t === 'break' ? 'Dungeon break' : `${TYPE_LABEL[t] || t} 
 /** A gate still to be cleared: detected, raiding or broken. The rest are listed under Finished gates. */
 const active = g => can(g, 'clear');
 
+/**
+ * Splits `waveRoster(g, pick).npcs` into checkbox-controlled party ally ids (first copy of each `defaultSide === 'party'`
+ * library NPC) and remaining roster NPC entries (foes, non-party-default allies, and extra copies beyond 1).
+ * Keeps Start fight's Ally NPC checkboxes in sync with the gate's wave roster without duplicating combatants or headcount.
+ */
+function splitWaveNpcs(app, g, pick, joining = false) {
+  const allyIds = [];
+  const seenAlly = new Set();
+  const extraEntries = [];
+  for (const entry of waveRoster(g, pick).npcs) {
+    if (joining && entry.wave === undefined) continue;
+    const npc = app.api.npcs.get(entry.npcId);
+    if (!npc) continue;
+    if (entry.side === 'party' && npc.defaultSide === 'party' && !seenAlly.has(entry.npcId)) {
+      seenAlly.add(entry.npcId);
+      allyIds.push(entry.npcId);
+      if (entry.count > 1) extraEntries.push({ ...entry, count: entry.count - 1 });
+    } else {
+      extraEntries.push(entry);
+    }
+  }
+  return { allyIds, extraEntries };
+}
+
 /** Resolved gate NPCs for wave slice `pick` as weighted `HeadcountRow` entries (omitting untagged All-waves NPCs when `joining` a running fight of this gate). */
-function gateRosterRowsOf(app, g, pick, joining = false) {
+function gateRosterRowsOf(app, g, pick, joining = false, entries = null) {
+  const list = entries ?? waveRoster(g, pick).npcs;
   return gateNpcHeadcountRows(
-    waveRoster(g, pick).npcs.flatMap(entry => {
+    list.flatMap(entry => {
       if (joining && entry.wave === undefined) return [];
       const n = app.api.npcs.get(entry.npcId);
       return n ? [{ side: entry.side, count: entry.count, tier: n.tier, tweak: n.tweak }] : [];
@@ -53,20 +78,23 @@ function gateRosterRowsOf(app, g, pick, joining = false) {
 }
 
 /**
- * Opens the Start fight dialog for gate `id` (wave picker on wave gates, party picker, and Combat hand-off).
+ * Opens the Start fight dialog for gate `id` (wave picker on wave gates, party picker with Ally NPCs from `waveRoster`,
+ * and Combat hand-off), or starts directly when `prefill.directStart` is true.
  * Never mutates the gate on tap: `fightStarted` moves `detected` to `raiding` only when Start is confirmed,
  * so Cancel leaves the gate untouched. Shared by the Gates view, Dungeon Break prompts, and the GM Session 1 strip.
  * @param {import('./app.ts').App} app
  * @param {string} id
+ * @param {{ wave?: string; partyKeys?: readonly string[]; directStart?: boolean }} [prefill]
  */
-async function startGateFight(app, id) {
+async function startGateFight(app, id, prefill = {}) {
   const { store, ui } = app;
   const api = app.api;
   const g = store.get().gates.find(x => x.id === id) || null;
   if (!g) return false;
   const monsterOf = mid => api.bestiary.get(mid);
   const npcOf = nid => api.npcs.get(nid);
-  const gateRosterRows = (pick, joining = false) => gateRosterRowsOf(app, g, pick, joining);
+  const gateWaveAllies = (pick, joining = false) => splitWaveNpcs(app, g, pick, joining).allyIds;
+  const gateRosterRows = (pick, joining = false) => gateRosterRowsOf(app, g, pick, joining, splitWaveNpcs(app, g, pick, joining).extraEntries);
   const gateCombatants = (pick, joining = false) => {
     const R = app.rules(), gateLevel = effectiveGateLevel(g.difficulty, R), bossLevel = effectiveBossLevel(g.difficulty, R);
     const slice = waveRoster(g, pick), cs = [];
@@ -80,8 +108,7 @@ async function startGateFight(app, id) {
       const scale = boss ? difficultyFactor(boss.kind, boss.rank, bossLevel, R, boss.archetype) : undefined;
       cs.push(...api.bestiary.toCombatant(slice.bossId, 1, scale));
     }
-    for (const entry of slice.npcs) {
-      if (joining && entry.wave === undefined) continue;
+    for (const entry of splitWaveNpcs(app, g, pick, joining).extraEntries) {
       const npc = npcOf(entry.npcId); if (!npc) continue;
       const scaled = scaleNpcForGate(npc, entry.side, g, R);
       const ids = Array.from({ length: entry.count }, () => combatantId(store.id('c')));
@@ -102,9 +129,9 @@ async function startGateFight(app, id) {
         ...s.npcs.map(x => `${x.count} ${npcOf(x.npcId)?.name || 'Unknown NPC'} (${x.side === 'party' ? 'ally' : 'foe'})`),
       ].join(', ');
       const waves = [
-        { id: '1', label: `Wave 1 (${countOf(s1)}: ${namesOf(s1)})`, rows: joining => gateCombatants(1, joining), rosterRows: joining => gateRosterRows(1, joining) },
-        { id: '2', label: `Wave 2 (${countOf(s2)}: ${namesOf(s2)})`, rows: joining => gateCombatants(2, joining), rosterRows: joining => gateRosterRows(2, joining) },
-        { id: 'all', label: `${sAll.npcs.length ? 'All waves' : 'All monsters'} (${countOf(sAll)})`, rows: joining => gateCombatants('all', joining), rosterRows: joining => gateRosterRows('all', joining) },
+        { id: '1', label: `Wave 1 (${countOf(s1)}: ${namesOf(s1)})`, rows: joining => gateCombatants(1, joining), rosterRows: joining => gateRosterRows(1, joining), allyNpcIds: joining => gateWaveAllies(1, joining) },
+        { id: '2', label: `Wave 2 (${countOf(s2)}: ${namesOf(s2)})`, rows: joining => gateCombatants(2, joining), rosterRows: joining => gateRosterRows(2, joining), allyNpcIds: joining => gateWaveAllies(2, joining) },
+        { id: 'all', label: `${sAll.npcs.length ? 'All waves' : 'All monsters'} (${countOf(sAll)})`, rows: joining => gateCombatants('all', joining), rosterRows: joining => gateRosterRows('all', joining), allyNpcIds: joining => gateWaveAllies('all', joining) },
       ];
       return api.combat.startFlow([], {
         gateId: g.id,
@@ -112,14 +139,16 @@ async function startGateFight(app, id) {
         body: `Choose a wave and who fights in this ${g.rank}-rank gate.`,
         scalesWithParty: true,
         waves,
-        wave: String(activeGateWave(g)),
+        wave: prefill.wave ?? String(activeGateWave(g)),
+        partyKeys: prefill.partyKeys,
+        directStart: prefill.directStart,
       });
     }
   }
-  const cs = gateCombatants('all');
-  if (!cs.some(j => j.row.side === 'foe')) { ui.toast('Gates', 'This gate has no foes.', { kind: 'warning' }); return false; }
-  const monCount = cs.filter(j => j.row.kind === 'monster').length;
-  const npcCount = cs.filter(j => j.row.kind === 'hunter' && j.row.npc).length;
+  const sAll = waveRoster(g, 'all');
+  if (!hasResolvedFoes(sAll)) { ui.toast('Gates', 'This gate has no foes.', { kind: 'warning' }); return false; }
+  const monCount = sAll.monsters.reduce((n, m) => n + (monsterOf(m.monsterId) ? m.count : 0), 0) + (sAll.bossId && monsterOf(sAll.bossId) ? 1 : 0);
+  const npcCount = sAll.npcs.reduce((n, x) => n + (npcOf(x.npcId) ? x.count : 0), 0);
   const parts = [
     ...(monCount ? [`${monCount} monster${monCount === 1 ? '' : 's'}`] : []),
     ...(npcCount ? [`${npcCount} NPC${npcCount === 1 ? '' : 's'}`] : []),
@@ -132,6 +161,9 @@ async function startGateFight(app, id) {
     scalesWithParty: true,
     rosterRows: joining => gateRosterRows('all', joining),
     buildFoes: joining => gateCombatants('all', joining),
+    allyNpcIds: joining => gateWaveAllies('all', joining),
+    partyKeys: prefill.partyKeys,
+    directStart: prefill.directStart,
   });
 }
 
@@ -211,7 +243,7 @@ export function register(app) {
   // ── encounter hand-off ──
   const gateRosterRows = (g, pick, joining = false) => gateRosterRowsOf(app, g, pick, joining);
   /** @type {import('../core/api.ts').GatesApi['startFight']} */
-  const startFight = id => startGateFight(app, id);
+  const startFight = (id, opts) => startGateFight(app, id, opts);
   const startEncounter = startFight;
 
   function enter(id) {

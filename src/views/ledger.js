@@ -72,9 +72,16 @@ import {
   setCanneryFlag,
   startLedger,
 } from '../core/ledger.ts';
+import {
+  LEDGER_LOAD_WORDS,
+  ledgerFightPartyKeys,
+  ledgerLoad,
+  ledgerNpcCount,
+  ledgerStagedFights,
+} from '../core/ledger-load.ts';
 import { oneOf } from '../core/one-of.ts';
 import { atHunter, isRefused } from '../core/save-step.ts';
-import { STARTER_WORDS, legacyStarterGateState, starterGate } from '../core/starter.ts';
+import { clearedStarterGate, legacyStarterGateState, starterGate } from '../core/starter.ts';
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -221,6 +228,13 @@ export function register(app) {
 .ldg-hook-lines{display:flex;flex-direction:column;gap:6px;padding-left:28px;font-size:13px;line-height:1.45;color:var(--cyan-dim)}
 .ldg-hook-lines p{margin:0}
 .ldg-tag.warn{border-color:rgba(245,196,81,.55);color:#ffe29a}
+.ldg-tag.done{border-color:rgba(120,230,170,.45);color:var(--green,#6be6a3)}
+.ldg-fights-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ldg-fights{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ldg-fight-row{border:1px solid var(--line);background:rgba(7,18,34,.62);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.ldg-fight-row.is-active{border-color:rgba(77,216,255,.65);background:rgba(12,34,58,.68)}
+.ldg-fight-row.is-done{opacity:.82}
+.ldg-fight-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--ice)}
 .ldg-ending-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
 @media (min-width:1100px){.ldg-strip-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}.ldg-hooks-list{max-height:460px;overflow-y:auto}}
 .co-stamps{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
@@ -796,13 +810,56 @@ export function register(app) {
     </aside>`;
   }
 
-  function fightLinkHtml(link) {
-    const buttons = link.kind === 'start-fight'
-      ? `<button type="button" class="primary" data-ldg-tidewall-fight="${esc(link.gateId)}">${esc(link.button)}</button>`
-      : link.kind === 'active-fight'
-        ? `<button type="button" class="primary" data-ldg-open-combat>${esc(link.button)}</button>`
-        : `<button type="button" data-gmstarter>${esc(link.starterButton)}</button><button type="button" data-ldg-open-gates>${esc(link.button)}</button>`;
+  function fightLinkHtml(strip) {
+    const link = strip.fightLink;
+    if (strip.stagedFights.length > 0) {
+      const anyActive = link.kind === 'active-fight';
+      const stagedActive = strip.stagedFights.some(f => f.status === 'active');
+      const otherBanner = anyActive && !stagedActive
+        ? `<p class="ldg-note">${esc(LEDGER_LOAD_WORDS.otherFightHelp)}</p><div class="ldg-gm-row"><button type="button" class="primary" data-ldg-open-combat>${esc(STRIP_WORDS.activeFightButton)}</button></div>`
+        : '';
+      const rows = strip.stagedFights.map(f => {
+        const cls = `ldg-fight-row${f.status === 'active' ? ' is-active' : f.status === 'done' ? ' is-done' : ''}`;
+        const statusCls = f.status === 'active' ? ' ret' : f.status === 'done' ? ' done' : '';
+        const statusLabel = f.status === 'active'
+          ? LEDGER_LOAD_WORDS.statusActive
+          : f.status === 'done'
+            ? LEDGER_LOAD_WORDS.statusDone
+            : LEDGER_LOAD_WORDS.statusReady;
+        const startLabel = f.status === 'done'
+          ? LEDGER_LOAD_WORDS.rerunFightButton(f.wave)
+          : LEDGER_LOAD_WORDS.startFightButton(f.wave);
+        const startCls = f.recommended && !anyActive ? ' class="primary"' : '';
+        const dis = anyActive ? ' disabled' : '';
+        const acts = f.status === 'active'
+          ? `<button type="button" class="primary" data-ldg-open-combat>${esc(STRIP_WORDS.activeFightButton)}</button>`
+          : `<button type="button"${startCls} data-ldg-stage-start="${f.wave}"${dis}>${esc(startLabel)}</button><button type="button" class="quiet" data-ldg-stage-edit="${f.wave}"${dis}>${esc(LEDGER_LOAD_WORDS.editPartyButton)}</button>`;
+        const alliesLine = f.allyNames.length > 0 ? `<p class="ldg-gm-meta">Allies: ${esc(f.allyNames.join(', '))}</p>` : '';
+        return `<li class="${cls}" data-ldg-fight="${f.wave}" data-ldg-fight-status="${esc(f.status)}">
+          <div class="ldg-fight-head"><strong>${esc(f.title)}</strong><span class="ldg-tag${statusCls}" data-ldg-fight-tag="${f.wave}">${esc(statusLabel)}</span></div>
+          <p class="ldg-gm-meta">Foes: ${esc(f.foesSummary)}</p>
+          ${alliesLine}
+          <div class="ldg-gm-row">${acts}</div>
+        </li>`;
+      }).join('');
+      return `<div class="ldg-card ldg-fight-card" data-ldg-staged-fights data-ldg-fight-link="${esc(link.kind)}">
+        <div class="ldg-fights-head">
+          <span class="lbl">${esc(LEDGER_LOAD_WORDS.stagedHeading)}</span>
+          <span class="ldg-tag" data-ldg-npcs-ready>${esc(LEDGER_LOAD_WORDS.npcsReadyChip(strip.npcCount, strip.npcTotal))}</span>
+        </div>
+        ${otherBanner}
+        <ol class="ldg-fights">${rows}</ol>
+      </div>`;
+    }
+    const isCleared = link.kind === 'cleared-gate';
+    const headHtml = isCleared
+      ? `<div class="ldg-fights-head"><span class="lbl">${esc(LEDGER_LOAD_WORDS.stagedHeading)}</span><span class="ldg-tag done" data-ldg-cleared-tag>${esc(LEDGER_LOAD_WORDS.statusDone)}</span></div>`
+      : '';
+    const buttons = link.kind === 'active-fight'
+      ? `<button type="button" class="primary" data-ldg-open-combat>${esc(link.button)}</button>`
+      : `<button type="button"${isCleared ? '' : ' class="primary"'} data-ldg-reload>${esc(link.reloadButton)}</button><button type="button" data-ldg-open-gates>${esc(link.button)}</button>`;
     return `<div class="ldg-card ldg-fight-card" data-ldg-fight-link="${esc(link.kind)}">
+      ${headHtml}
       <p class="ldg-note">${esc(link.helper)}</p>
       <div class="ldg-gm-row">${buttons}</div>
     </div>`;
@@ -822,9 +879,6 @@ export function register(app) {
           : roomsOn
             ? [`<button type="button" data-gmcreate>${esc(STRIP_WORDS.createRoomButton)}</button>`]
             : []),
-        ...(strip.missingGate
-          ? [`<button type="button" data-gmstarter>${esc(STARTER_WORDS.button)}</button>`]
-          : []),
       ].join('');
       const seatNotice = strip.currentStep === 'primer'
         ? `<p class="ldg-note" data-ldg-seat-note>${esc(strip.seatSource.notice)}</p>`
@@ -844,6 +898,7 @@ export function register(app) {
               <span class="ldg-seat-chip" data-ldg-seat-from="${esc(strip.seatSource.from)}">${esc(strip.seatSource.chip)}</span>
             </div>
             ${seatNotice}
+            <p class="ldg-gm-meta" data-ldg-load-note>${esc(LEDGER_LOAD_WORDS.startLoadsNote)}</p>
             <div class="ldg-gm-row"><button type="button" class="primary" data-ldg-start>${esc(LEDGER_WORDS.gmStartButton)}</button></div>
           </div>
         </div>`,
@@ -865,7 +920,7 @@ export function register(app) {
         canDefer: false,
         stepHtml: `<div class="ldg-box" data-ldg-gm-phase="cannery">
           <p class="ldg-step-note" data-ldg-step-note>${esc(strip.instruction)}</p>
-          ${fightLinkHtml(strip.fightLink)}
+          ${fightLinkHtml(strip)}
           <div class="ldg-card">${flagHtml}</div>
           ${seatRows}
           <div class="ldg-gm-row">
@@ -1118,11 +1173,15 @@ export function register(app) {
       primerOn,
       primerRead: mem.primerRead,
       gate,
+      clearedGate: clearedStarterGate(s),
       legacyGate,
+      libraryNpcs: s.library.npcs,
       fight: stripFightStateOf(s.fight, s.fightRefs, gate),
       nowMs: Date.now(),
       capLabel: capLabelFor(firstHunter),
       hooksDone: mem.done,
+      stagedFights: ledgerStagedFights(s),
+      npcCount: ledgerNpcCount(s),
     }, app.rules());
 
     const desktop = Boolean(app.layout?.desktop?.());
@@ -1147,6 +1206,61 @@ export function register(app) {
     updateGmTimer(box);
     syncCountdownTimer();
     return strip.summary;
+  }
+
+  /** One-action Ledger load and start (repairs/upgrades without spawning when already running); optionally focuses the GM strip. */
+  function startLedgerRun(opts = {}) {
+    if (!app.isGM()) return false;
+    const cur = S();
+    const wasRunning = Boolean(cur.ledger);
+    const room = app.seat() === 'gm' ? A().sync.room() : null;
+    const R = app.rules();
+    const at = new Date().toISOString();
+    if (wasRunning && ledgerLoad(cur, R, { at, cap: R.logCap }, { allowSpawn: false }).save === cur) {
+      if (opts && opts.focus) {
+        A().gm.openSection('ledger');
+      }
+      return true;
+    }
+    const loaded = { result: /** @type {import('../core/ledger-load.ts').LedgerLoadOutcome | null} */ (null) };
+    const ok = gmStep('ledger-start', s => {
+      if (s.ledger) {
+        const res = ledgerLoad(s, R, { at, cap: R.logCap }, { allowSpawn: false });
+        loaded.result = res;
+        return res.save;
+      }
+      const res = startLedger(s, { at, room, R, seats: tableSeats().seats });
+      loaded.result = res.load;
+      return res.save;
+    });
+    if (!ok) return false;
+    const r = loaded.result;
+    if (!wasRunning && r) {
+      ui.toast('GM', LEDGER_LOAD_WORDS.outcomeLine(r, true), { kind: 'info' });
+    } else if (wasRunning && r && (r.addedGate || r.upgradedGate || r.repairedRoster || r.addedNpcs.length > 0)) {
+      ui.toast('GM', LEDGER_LOAD_WORDS.outcomeLine(r, false), { kind: 'info' });
+    }
+    if (opts && opts.focus) {
+      A().gm.openSection('ledger');
+    }
+    return true;
+  }
+
+  /** Launches or edits a staged Cannery fight (`wave`: 1 or 2) via `A().gates.startFight` using the gate's wave roster. */
+  function launchStagedFight(wave, directStart) {
+    if (directStart && S().fight) {
+      app.go('combat');
+      return;
+    }
+    const staged = ledgerStagedFights(S());
+    const fight = staged.find(f => f.wave === wave);
+    if (!fight) return;
+    const partyKeys = ledgerFightPartyKeys(tableSeats(), S().ledger?.seats ?? []);
+    void A().gates.startFight(fight.gateId, {
+      wave: String(fight.wave),
+      partyKeys,
+      directStart,
+    });
   }
 
   function wireGm(box) {
@@ -1204,8 +1318,24 @@ export function register(app) {
         A().intro.openSolo();
         return;
       }
-      if (b.dataset.ldgTidewallFight) {
-        void A().gates.startFight(b.dataset.ldgTidewallFight);
+      if (b.dataset.ldgStageStart) {
+        launchStagedFight(Number(b.dataset.ldgStageStart), true);
+        return;
+      }
+      if (b.dataset.ldgStageEdit) {
+        launchStagedFight(Number(b.dataset.ldgStageEdit), false);
+        return;
+      }
+      if ('ldgReload' in b.dataset) {
+        const R = app.rules();
+        const loaded = { result: /** @type {import('../core/ledger-load.ts').LedgerLoadResult | null} */ (null) };
+        if (gmStep('ledger-load', s => {
+          const res = ledgerLoad(s, R, { at: new Date().toISOString(), cap: R.logCap });
+          loaded.result = res;
+          return res.save;
+        }) && loaded.result) {
+          ui.toast('GM', LEDGER_LOAD_WORDS.outcomeLine(loaded.result, false), { kind: 'info' });
+        }
         return;
       }
       if ('ldgOpenCombat' in b.dataset) {
@@ -1217,8 +1347,7 @@ export function register(app) {
         return;
       }
       if ('ldgStart' in b.dataset) {
-        const room = app.seat() === 'gm' ? A().sync.room() : null;
-        gmStep('ledger-start', s => startLedger(s, { at: new Date().toISOString(), room, R: app.rules(), seats: tableSeats().seats }).save, 'The Ledger started.');
+        startLedgerRun();
         return;
       }
       if ('ldgSeal' in b.dataset) {
@@ -1668,5 +1797,7 @@ export function register(app) {
   /** @type {import('../core/api.ts').LedgerApi} */
   app.api.ledger = {
     paint: paintGm,
+    start: startLedgerRun,
+    summary: () => (S().ledger ? stripHeaderSummary(S().ledger, Date.now()).summary : ''),
   };
 }

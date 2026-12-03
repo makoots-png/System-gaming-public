@@ -129,13 +129,17 @@ describe('the starter campaign, one atomic step', () => {
     expect(g.bossId).toBe(seedId<'m'>('ledger-goblin-chief'));
     expect(hasGateWaves(g)).toBe(true);
     expect(activeGateWave(g)).toBe(1);
+    const npcIdByName = (name: string) => s.library.npcs.find(n => n.name === name)!.id;
     expect(waveRoster(g, 1)).toEqual({
       monsters: [
         { monsterId: seedId<'m'>('brine-goblin-scrapper'), count: 3, wave: 1 },
         { monsterId: seedId<'m'>('harpoon-skirmisher'), count: 1, wave: 1 },
       ],
       bossId: null,
-      npcs: [],
+      npcs: [
+        { npcId: npcIdByName('Tomas Greer'), count: 1, side: 'party', wave: 1 },
+        { npcId: npcIdByName('Mara Vance'), count: 1, side: 'party', wave: 1 },
+      ],
     });
     expect(waveRoster(g, 2)).toEqual({
       monsters: [
@@ -144,7 +148,10 @@ describe('the starter campaign, one atomic step', () => {
         { monsterId: seedId<'m'>('bone-shaman'), count: 1, wave: 2 },
       ],
       bossId: seedId<'m'>('ledger-goblin-chief'),
-      npcs: [],
+      npcs: [
+        { npcId: npcIdByName('Jin-ho Park'), count: 1, side: 'party', wave: 2 },
+        { npcId: npcIdByName('Sera Lin'), count: 1, side: 'party', wave: 2 },
+      ],
     });
     expect(parseGate(JSON.parse(JSON.stringify(g)))).toEqual(g);
 
@@ -474,10 +481,20 @@ describe('idempotent reload after setup', () => {
     const atLimit = [...almostFull, { ...newNpc({ name: 'Guild Ally Last' }, RULES), id: saveId('npc_', 999) }];
     expect(starterMissing({ ...oldSave, library: { ...oldSave.library, npcs: atLimit } }, { includePregens: true }).npcs).toEqual([]);
 
-    // Loading once adds the 4 NPCs; loading twice refuses 'already' with zero duplicates.
+    // Loading once adds the 4 NPCs and repairs Tidewall's wave roster to their assigned ids; loading twice refuses 'already' with zero duplicates.
     const upgraded = ok(starterCampaign(oldSave, stamp, RULES, { includePregens: true }));
     expect(upgraded.library.npcs.map(n => n.name)).toEqual(STARTER_NPCS.map(n => n.name));
-    expect(upgraded.gates).toEqual(oldSave.gates);
+    expect(upgraded.gates).toHaveLength(oldSave.gates.length);
+    const idOf = (name: string) => upgraded.library.npcs.find(n => n.name === name)!.id;
+    expect(upgraded.gates[0]).toEqual({
+      ...oldSave.gates[0]!,
+      npcs: [
+        { npcId: idOf('Tomas Greer'), count: 1, side: 'party', wave: 1 },
+        { npcId: idOf('Mara Vance'), count: 1, side: 'party', wave: 1 },
+        { npcId: idOf('Jin-ho Park'), count: 1, side: 'party', wave: 2 },
+        { npcId: idOf('Sera Lin'), count: 1, side: 'party', wave: 2 },
+      ],
+    });
     expect(upgraded.hunters).toEqual(oldSave.hunters);
     expect(upgraded.log[0]!.text).toBe('Starter campaign loaded with 4 Ledger NPCs.');
 

@@ -4,13 +4,13 @@
 import type { Gate } from './gates/gate.ts';
 import { clearGoldEach } from './gates/pay.ts';
 import { capDisplayLevel } from './hunter/progress.ts';
-import { seedId } from './ids.ts';
 import { LEDGER_PAGE_META } from './ledger-copy.ts';
+import { formatCountedName, seedMonsterName } from './ledger-load.ts';
 import { LEDGER_PAGES, parseLedgerId } from './ledger-types.ts';
 import type { LedgerCanneryFlags, LedgerRun } from './ledger-types.ts';
 import { headTiltDue } from './ledger.ts';
 import { oneOf } from './one-of.ts';
-import { SEEDS } from './registry/monsters.ts';
+import type { Npc } from './registry/npcs.ts';
 import { isObj } from './repair.ts';
 import { reviveCardLine } from './revive-card.ts';
 import { RULES, clearOf, priceBaseOf } from './rules.ts';
@@ -129,19 +129,12 @@ export function eRankCapLine(R: Rules = RULES): string {
   return `Level cap: an E-rank hunter stops at level ${eCap} (Cap: ${eCap}). Pim stamps the E-rank license and issues 2 Health Potions (E) per hunter. The daily quest does not heal wounds.`;
 }
 
-function seedMonsterName(id: string): string {
-  const found = SEEDS.find(row => seedId<'m'>(row[0]) === id);
-  return found ? found[1] : id;
-}
-
-function formatCountedName(count: number, name: string): string {
-  return `${count} ${name}${count === 1 ? '' : 's'}`;
-}
-
 /** Gate context passed to `starterGateWavesNote` / `ledgerHooksOf` so the app-wave note never lists `STARTER_GATE` monsters for a different gate. */
 export type HookGateContext = {
-  readonly gate: Pick<Gate, 'bossId' | 'monsters' | 'classOffer'> | null;
-  readonly legacyGate?: LegacyStarterGateState;
+  readonly gate: Pick<Gate, 'bossId' | 'monsters' | 'classOffer' | 'npcs'> | null;
+  readonly clearedGate?: Pick<Gate, 'id'> | null | undefined;
+  readonly legacyGate?: LegacyStarterGateState | undefined;
+  readonly npcs?: readonly Pick<Npc, 'id' | 'name'>[] | undefined;
 };
 
 /**
@@ -153,30 +146,32 @@ export type HookGateContext = {
 export function starterGateWavesNote(gateCtx?: HookGateContext): string {
   if (gateCtx) {
     if (gateCtx.gate) {
-      if (!gateMatchesStarterCard(gateCtx.gate)) {
+      if (!gateMatchesStarterCard(gateCtx.gate, gateCtx.npcs)) {
         return `In the app, ${STARTER_GATE.name} was edited from the default Ledger waves. Open Gates to check its current waves before starting Fight 1.`;
       }
+    } else if (gateCtx.clearedGate) {
+      return `In the app, ${STARTER_GATE.name} is cleared. Both Cannery fights are done.`;
     } else if (gateCtx.legacyGate === 'upgrade') {
-      return `In the app, ${STARTER_GATE.name} uses an older fight card with different monsters. Tap Load starter campaign to upgrade it to the Ledger waves before starting Fight 1.`;
+      return `In the app, ${STARTER_GATE.name} uses an older fight card with different monsters. Tap Start The Ledger or Load Ledger fights to upgrade it to the Ledger waves before starting Fight 1.`;
     } else if (gateCtx.legacyGate === 'keep') {
-      return `In the app, the older ${STARTER_GATE.name} uses different monsters and is marked as raiding or already has a fight or a fallen boss. Tap Load starter campaign to leave it as it is and add a new ${STARTER_GATE.name} with the Ledger waves.`;
+      return `In the app, the older ${STARTER_GATE.name} uses different monsters and is marked as raiding or already has a fight or a fallen boss. Tap Start The Ledger or Load Ledger fights to leave it as it is and add a new ${STARTER_GATE.name} with the Ledger waves.`;
     } else {
-      return `In the app, ${STARTER_GATE.name} is not in this campaign yet. Tap Load starter campaign to add it with the Ledger waves.`;
+      return `In the app, ${STARTER_GATE.name} is not in this campaign yet. Tap Start The Ledger or Load Ledger fights to add it with the Ledger waves.`;
     }
   }
   const w1 = STARTER_GATE.monsters
     .filter(m => m.wave === 1)
-    .map(m => formatCountedName(m.count, seedMonsterName(m.monsterId)))
+    .map(m => formatCountedName(m.count, seedMonsterName(m.monsterId) ?? m.monsterId))
     .join(', ');
-  const bossName = seedMonsterName(STARTER_GATE.bossId);
+  const bossName = seedMonsterName(STARTER_GATE.bossId) ?? STARTER_GATE.bossId;
   const w2Parts = [
     ...STARTER_GATE.monsters
       .filter(m => m.wave === 2)
-      .map(m => formatCountedName(m.count, seedMonsterName(m.monsterId))),
+      .map(m => formatCountedName(m.count, seedMonsterName(m.monsterId) ?? m.monsterId)),
     formatCountedName(1, bossName),
   ];
   const w2 = w2Parts.join(', ');
-  const base = `In the app, ${STARTER_GATE.name} has Wave 1 (${w1}) and Wave 2 (${w2}). Pick Wave 1 for Fight 1. After Fight 1, Wave 2 is preselected.`;
+  const base = `In the app, ${STARTER_GATE.name} has Wave 1 (${w1}) and Wave 2 (${w2}). Tap Start Fight 1 or Start Fight 2 on the GM strip to start each fight with its veterans.`;
   if (!STARTER_GATE.classOffer) return base;
   return `${base} Defeating ${bossName} opens a gate class offer before the Ledger pier, so switch back to Wave 1 or run Fight 2 at the table instead.`;
 }

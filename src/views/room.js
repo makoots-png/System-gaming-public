@@ -8,6 +8,8 @@ import { PRIMER_WORDS, ROOM_IS, ROOM_PATH } from '../core/first-run.ts';
 import { primerRuleSet } from '../core/rules.ts';
 import { LOBBY_START, checkAnswer, checkAsking, lobbyStep, seatBusy } from '../core/sync/lobby.ts';
 import { rosterSignature, rosterStatus } from '../core/sync/connection.ts';
+import { LEDGER_WORDS } from '../core/ledger-copy.ts';
+import { LEDGER_LOAD_WORDS } from '../core/ledger-load.ts';
 import { STARTER_WORDS } from '../core/starter.ts';
 import { loadStarterCampaign } from './starter.js';
 /** Whether `v` is a room code (src/core/ids.ts `parseRoomCode`). */
@@ -145,6 +147,10 @@ export function register(app) {
       <section class="win" data-who><span class="cb"></span><h2>Who is here</h2>
         <p class="rm-sub" data-count></p><ul class="rm-list" data-roster></ul>
         <div class="rm-sec" data-kickbox hidden><h3>Recently removed</h3><ul class="rm-list" data-kicks></ul></div>
+      </section>
+      <section class="win" data-ledgerbox hidden><span class="cb"></span><h2>${esc(LEDGER_WORDS.gmSectionTitle)}</h2>
+        <p class="rm-sub" data-ledgerstate></p>
+        <button type="button" class="primary rm-wide" data-roomledger></button>
       </section>
       <section class="win" data-primerbox hidden><span class="cb"></span><h2>${esc(PRIMER_WORDS.title)}</h2>
         <p class="rm-sub" data-primerstate></p>
@@ -315,6 +321,10 @@ export function register(app) {
       try { await navigator.clipboard.writeText(k); flash(e.currentTarget, 'Copied'); } catch { q.gmkey.type = 'text'; q.gmkey.select(); flash(e.currentTarget, 'Select and copy'); } // the browser refused the clipboard: the key is shown and selected
     });
     q.leave.addEventListener('click', () => { Y().leave(); window.scrollTo(0, 0); });
+    q.roomledger.addEventListener('click', () => {
+      if (app.seat() !== 'gm') return;
+      app.api.ledger.start({ focus: true });
+    });
     q.primertoggle.addEventListener('click', () => {
       if (app.seat() !== 'gm') return;
       ui.wrote('Room', store.apply('gm-rules', s => primerRuleSet(s, !app.rules().primer.on)));
@@ -413,7 +423,7 @@ export function register(app) {
     q.card.dataset.gm = gm ? '1' : '0';
     q.state.dataset.conn = c; set(q.statetxt, (STATE[c] || STATE.reconnecting)[0]);
     setCode(q.roomcode, code);
-    q.who.hidden = !gm; q.primerbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
+    q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.primerbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
     place(q.sharebox, gm ? q.sharehost_g : q.sharehost_p);
     place(q.roomsbox, q.roomshost_c);
     // connection
@@ -443,6 +453,10 @@ export function register(app) {
     const ks = A.recentKicks().filter(k => !rs.some(r => r.key === k.key)), ksig = JSON.stringify(ks) + '|' + ks.map(k => waits(k.key)).join();
     q.kickbox.hidden = !ks.length;
     if (q.kicks.dataset.sig !== ksig) { q.kicks.dataset.sig = ksig; q.kicks.innerHTML = ks.map(k => `<li class="rm-kick"><b>${esc(k.name)}</b><button type="button" class="primary" data-gmallow="${esc(k.key)}"${waits(k.key)} aria-label="Allow ${esc(k.name)} back into the room">Allow back</button></li>`).join(''); }
+    // Ledger one-action start
+    const ledgerSummary = app.api.ledger.summary();
+    set(q.ledgerstate, ledgerSummary ? LEDGER_LOAD_WORDS.runningLine(ledgerSummary) : LEDGER_LOAD_WORDS.roomReadyNote);
+    set(q.roomledger, ledgerSummary ? LEDGER_LOAD_WORDS.openLedgerButton : LEDGER_WORDS.gmStartButton);
     // primer unlock
     const primerOn = app.rules().primer.on;
     set(q.primerstate, primerOn ? PRIMER_WORDS.shown : PRIMER_WORDS.hidden);

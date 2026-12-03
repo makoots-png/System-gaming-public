@@ -34,6 +34,8 @@ import {
   wipeOutcomeLine,
   wrongStampOf,
 } from './ledger-copy.ts';
+import { ledgerLoad } from './ledger-load.ts';
+import type { LedgerLoadOutcome } from './ledger-load.ts';
 import {
   DEFAULT_CANNERY_FLAGS,
   LEDGER_FORM_MAX,
@@ -435,8 +437,10 @@ export function startLedger(
     readonly R: Rules;
     readonly seats: readonly LedgerSeatInput[];
   },
-): { readonly save: Save; readonly run: LedgerRun } {
-  const nextSeq = save.seq + 1;
+): { readonly save: Save; readonly run: LedgerRun; readonly load: LedgerLoadOutcome } {
+  const loaded = ledgerLoad(save, opts.R, { at: opts.at, cap: opts.R.logCap });
+  const base = loaded.save;
+  const nextSeq = base.seq + 1;
   const seats: LedgerSeat[] = [];
   for (const raw of opts.seats) {
     if (seats.length >= LEDGER_HUNTERS_MAX) break;
@@ -471,11 +475,20 @@ export function startLedger(
     undo: null,
   };
   const next = told(
-    { ...save, seq: nextSeq, ledger: run },
+    { ...base, seq: nextSeq, ledger: run },
     { at: opts.at, cap: opts.R.logCap },
     { kind: 'system', hunterId: null, title: 'The Ledger started', text: `Started The Ledger with ${seats.length} hunter${seats.length === 1 ? '' : 's'}.` },
   );
-  return { save: next, run };
+  return {
+    save: next,
+    run,
+    load: {
+      addedGate: loaded.addedGate,
+      upgradedGate: loaded.upgradedGate,
+      repairedRoster: loaded.repairedRoster,
+      addedNpcs: loaded.addedNpcs,
+    },
+  };
 }
 
 /**

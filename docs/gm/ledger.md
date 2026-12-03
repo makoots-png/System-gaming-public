@@ -4,11 +4,11 @@ This file is for the GM only. Never read GM-only notes onto a player phone or in
 
 ## Starting Session 1
 
-- Load the starter campaign, create a room, and share the code, link, or QR code.
-- If an earlier save holds an older Tidewall Cannery Gate, tap Load starter campaign to upgrade an unfought gate in place (if that gate is marked as raiding, or a fight already started or the boss fell, it stays as it is and a new Ledger gate is added).
-- Let each player make a hunter and join the room.
+- Create a room and share the code, link, or QR code so each player can make a hunter and join the room (or start from a room that already has players joined).
 - Open Read aloud: World primer (in Campaign ready or the ? guide) and read it aloud (4 minutes).
-- Open GM -> The Ledger (Mission 1), check that Ready seats names each player's hunter, and tap Start The Ledger.
+- Open GM -> The Ledger (Mission 1), check that Ready seats names each player's hunter, and tap Start The Ledger (or tap Start The Ledger from GM -> Stories or the Room tab). One tap loads Tidewall Cannery Gate with its wave roster (Tomas Greer and Mara Vance on Wave 1, Jin-ho Park and Sera Lin on Wave 2), seeds those four veterans into your NPC library as Support allies without adding sample hunters, and lists Fight 1 and Fight 2 on the GM strip.
+- If an earlier save holds an unfought older Tidewall Cannery Gate, starting The Ledger upgrades it in place (if that gate is marked as raiding, or a fight already started or the boss fell, it stays as it is and a new Ledger gate is added). While a run is active, opening The Ledger never adds a new gate or duplicates NPCs. Use Load Ledger fights on the GM strip if you want to add Tidewall Cannery Gate mid-run.
+- If you remove one to three veterans from Tidewall Cannery Gate, your roster edit stays. If you remove all four veterans on purpose, the next load puts them back because that shape equals the older starter gate.
 
 ## GM-only truth (never said at the table)
 
@@ -36,7 +36,7 @@ During the breather before Fight 2, Sera wraps scraped knuckles in clean cotton 
 - Fight 1 (Brine Dock Skirmish): 2 players (or 1 solo player) plus Tomas Greer and Mara Vance against 3 Brine Goblin Scrappers and 1 Harpoon Skirmisher. Greer gives his spare leather hilt-wrap afterward.
 - Fight 2 (Packing Floor): 2 players (or 1 solo player) plus Jin-ho Park and Sera Lin against 2 Brine Goblin Scrappers, 1 Packing Brute, 1 Bone Shaman, and 1 Goblin Chief. Sera takes the falling iron hoist pulley to save the player party and is knocked unconscious.
 - Before sealing the hall, toggle only the reversible cannery judgment flags on the GM Ledger panel. Those flags adjust death staging and pier lines without changing any poem clue.
-- In the app, Tidewall Cannery Gate has Wave 1 (3 Brine Goblin Scrappers, 1 Harpoon Skirmisher) and Wave 2 (2 Brine Goblin Scrappers, 1 Packing Brute, 1 Bone Shaman, 1 Goblin Chief). Pick Wave 1 for Fight 1. After Fight 1, Wave 2 is preselected.
+- In the app, Tidewall Cannery Gate has Wave 1 (3 Brine Goblin Scrappers, 1 Harpoon Skirmisher) and Wave 2 (2 Brine Goblin Scrappers, 1 Packing Brute, 1 Bone Shaman, 1 Goblin Chief). Tap Start Fight 1 or Start Fight 2 on the GM strip to start each fight with its veterans.
 - Defeating the Goblin Chief opens no class offer and keeps Cap: 9. Class offers open at the pier.
 
 ## Running the hall
@@ -75,14 +75,15 @@ You can run The Ledger from setup to End Ledger run with one GM phone, one playe
 
 ### Setup and seats
 
-- During starter setup, uncheck Include 4 sample hunters so the player creates their hunter on their own phone. Loading the starter campaign seeds Tomas Greer, Jin-ho Park, Mara Vance, and Sera Lin into your NPC library as Support allies, never as player seats.
-- Create a room and have the player join on their phone.
-- On the GM tab, check that Ready seats names the player's hunter with the Player phone badge, then tap Start The Ledger.
+- Create a room and have the player join on their phone (or start from a room that already has players joined). You do not need to load the starter campaign separately or add sample hunters.
+- Tap Start The Ledger from the GM tab strip, GM -> Stories, or the Room tab. One tap adds Tidewall Cannery Gate with its wave roster, seeds Tomas Greer, Jin-ho Park, Mara Vance, and Sera Lin into your NPC library as Support allies (never as player seats or sample hunters), and stages Fight 1 and Fight 2 on the GM strip. Players stay in the room and keep their seats.
+- While a run is active, opening The Ledger never adds a new gate or duplicates NPCs. Use Load Ledger fights on the GM strip if you want to add Tidewall Cannery Gate mid-run.
 - Run the Halfway House and cordon hooks as written, addressing the single rookie. Sera Lin knows the rookie by first name and asks for one small favor owed from before today.
 
 ### Cannery fights with NPC companions
 
-- Tap Start Tidewall fight, keep the player hunter checked under Party, and check the fight's two veterans under Ally NPCs (Fight 1: Tomas Greer and Mara Vance. Fight 2: Jin-ho Park and Sera Lin).
+- On the GM strip under Cannery fights, Fight 1 (Brine Dock Skirmish with Tomas Greer and Mara Vance) and Fight 2 (Packing Floor with Jin-ho Park and Sera Lin) appear in order with their status (Ready, Active, or Done).
+- Tap Start Fight 1 or Start Fight 2 to start that fight right away with the seated player party and its two veterans from the gate wave roster. Tap Edit party if you want to review or change who fights before initiative rolls.
 - The gate's waves size themselves automatically for the party (one player plus two Support allies) when the fight starts, so monster pressure stays matched to a two-player table.
 - NPC and monster combat turns: in the Start fight dialog, in Fight tools, or right on the active combatant's card, choose Auto-play or Play by hand for NPC turns (Auto-play by default) and for Monster turns (Play by hand by default). With Auto-play, each NPC or monster takes its turn automatically after a short pause. With Play by hand, the turn pauses so you pick its move and ability yourself, or tap Auto turn to run one turn automatically. Switching to Play by hand cancels any pending auto-play timer right away. Outside fights, NPCs always stay GM-run.
 

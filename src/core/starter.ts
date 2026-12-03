@@ -17,7 +17,8 @@ import { refill } from './hunter/vitals.ts';
 import { hunterSheet } from './hunter/sheet.ts';
 import { neutralSeed } from './hunter/identity.ts';
 import { can, newGate, parseGate } from './gates/gate.ts';
-import type { Gate, GateMonster, GateType } from './gates/gate.ts';
+import type { Gate, GateMonster, GateNpc, GateType, GateWave } from './gates/gate.ts';
+import type { Side } from './combat/space.ts';
 import type { GateDifficulty } from './gates/difficulty.ts';
 import { spawnGate } from './gates/world.ts';
 import { chooseMode } from './role.ts';
@@ -32,7 +33,7 @@ import type { Npc } from './registry/npcs.ts';
 import type { Rules } from './rules.ts';
 import { LEDGER_WORDS } from './ledger-copy.ts';
 import { builtInItemId, saveId, seedId } from './ids.ts';
-import type { IdOf, MonsterId } from './ids.ts';
+import type { GateId, IdOf, MonsterId, NpcId } from './ids.ts';
 
 /** The hunter a new install starts with, while first-run setup has not replaced it or made it the player's. */
 export const seedOf = (save: Save): Hunter | null => save.hunters.find(h => h.seed === true) ?? null;
@@ -94,7 +95,15 @@ export const PREGENS: readonly StarterPregen[] = [
 /** Name of the sample hunter who starts with unspent creation points for solo testing. */
 export const STARTER_UNSPENT_HUNTER = 'Tessa Corbin';
 
-/** Fixed authored E-rank gate for The Ledger (Mission 1): Day 6 of 7 (`breakDay: today + 1`), two cannery waves, no fight-triggered class offer (offers open at the pier). */
+/** One authored NPC placement on `STARTER_GATE`, resolved to a library NPC id by case-insensitive name at load time. */
+export type StarterGateNpc = {
+  readonly name: string;
+  readonly count: number;
+  readonly side: Side;
+  readonly wave: GateWave;
+};
+
+/** Fixed authored E-rank gate for The Ledger (Mission 1): Day 6 of 7 (`breakDay: today + 1`), two cannery waves with wave-tagged ally NPCs, no fight-triggered class offer (offers open at the pier). */
 export const STARTER_GATE: {
   readonly name: string;
   readonly rank: Rank;
@@ -103,6 +112,7 @@ export const STARTER_GATE: {
   readonly difficulty: GateDifficulty;
   readonly bossId: MonsterId;
   readonly monsters: readonly GateMonster[];
+  readonly npcs: readonly StarterGateNpc[];
   readonly notes: string;
 } = {
   name: 'Tidewall Cannery Gate',
@@ -117,6 +127,12 @@ export const STARTER_GATE: {
     { monsterId: seedId<'m'>('brine-goblin-scrapper'), count: 2, wave: 2 },
     { monsterId: seedId<'m'>('packing-brute'), count: 1, wave: 2 },
     { monsterId: seedId<'m'>('bone-shaman'), count: 1, wave: 2 },
+  ],
+  npcs: [
+    { name: 'Tomas Greer', count: 1, side: 'party', wave: 1 },
+    { name: 'Mara Vance', count: 1, side: 'party', wave: 1 },
+    { name: 'Jin-ho Park', count: 1, side: 'party', wave: 2 },
+    { name: 'Sera Lin', count: 1, side: 'party', wave: 2 },
   ],
   notes: 'Day 6 of 7 at the Tidewall loading bay. Wave 1: Brine Dock Skirmish (with Tomas Greer and Mara Vance). Wave 2: Packing Floor (with Jin-ho Park and Sera Lin, Goblin Chief boss). Class offers open at the pier after the hall.',
 };
@@ -140,6 +156,9 @@ export const STARTER_NPCS: readonly StarterNpc[] = [
   { name: 'Sera Lin', archetype: 'caster', skills: [STARTER_SKILLS.mendingAura], notes: 'Ledger Fight 2 veteran (Healer).' },
 ];
 
+/** Canonical names of the four Ledger story NPCs seeded as E-rank Support allies (never player seats). */
+export const LEDGER_NPC_NAMES: readonly string[] = STARTER_NPCS.map(n => n.name);
+
 /** Options for loading the starter campaign. `includePregens` defaults to true (4 sample hunters). */
 export type StarterOptions = { readonly includePregens?: boolean };
 
@@ -161,15 +180,29 @@ export type StarterRefusal = Refused<'already' | 'pregen' | 'gate'>;
 const isStarterGateName = (g: Pick<Gate, 'name'>): boolean =>
   g.name.toLowerCase() === STARTER_GATE.name.toLowerCase();
 
-/** Whether `gate` matches the current Ledger `STARTER_GATE` fight card (boss, classOffer, and monster waves). */
-export function gateMatchesStarterCard(gate: Pick<Gate, 'bossId' | 'monsters' | 'classOffer'>): boolean {
+/** Whether `gate` matches the current Ledger `STARTER_GATE` fight card (boss, classOffer, monster waves, and when `npcs` is given, the resolved wave NPC roster). */
+export function gateMatchesStarterCard(
+  gate: Pick<Gate, 'bossId' | 'monsters' | 'classOffer' | 'npcs'>,
+  npcs?: readonly Pick<Npc, 'id' | 'name'>[],
+): boolean {
   if (gate.bossId !== STARTER_GATE.bossId) return false;
   if (gate.classOffer !== STARTER_GATE.classOffer) return false;
   if (gate.monsters.length !== STARTER_GATE.monsters.length) return false;
-  return STARTER_GATE.monsters.every((m, i) => {
+  const monstersMatch = STARTER_GATE.monsters.every((m, i) => {
     const g = gate.monsters[i]!;
     return g.monsterId === m.monsterId && g.count === m.count && g.wave === m.wave;
   });
+  if (!monstersMatch) return false;
+  if (npcs !== undefined) {
+    const expected = resolveStarterGateNpcs(npcs);
+    if (expected.length !== STARTER_GATE.npcs.length || gate.npcs.length !== expected.length) return false;
+    return expected.every(want =>
+      gate.npcs.some(
+        entry => entry.npcId === want.npcId && entry.count === want.count && entry.side === want.side && entry.wave === want.wave,
+      ),
+    );
+  }
+  return true;
 }
 
 /**
@@ -187,6 +220,11 @@ export function isGateUnfought(save: Pick<Save, 'fight' | 'fightRefs'>, g: Gate)
 /** The still-to-be-cleared starter gate (`detected`, `raiding`, or `broken`) in `save` carrying the current Ledger card (`STARTER_GATE.bossId`), or `null`. */
 export function starterGate(save: Save): Gate | null {
   return save.gates.find(g => can(g, 'clear') && isStarterGateName(g) && g.bossId === STARTER_GATE.bossId) ?? null;
+}
+
+/** A cleared starter gate (`status === 'cleared'`) in `save` carrying the current Ledger card (`STARTER_GATE.bossId`), or `null`. */
+export function clearedStarterGate(save: Pick<Save, 'gates'>): Gate | null {
+  return save.gates.find(g => g.status === 'cleared' && isStarterGateName(g) && g.bossId === STARTER_GATE.bossId) ?? null;
 }
 
 /**
@@ -320,6 +358,129 @@ export const STARTER_REFUSAL_WORDS: Readonly<Record<StarterRefusal['why'], strin
 };
 
 /**
+ * Resolves `STARTER_GATE.npcs` (authored by stable NPC name and wave) into `GateNpc` entries pointing at the matching
+ * library NPC ids (matched case-insensitively by name). Entries whose NPC is absent from `npcs` are omitted so the
+ * gate never stores a dangling NPC id.
+ */
+export function resolveStarterGateNpcs(npcs: readonly Pick<Npc, 'id' | 'name'>[]): GateNpc[] {
+  const byLower = new Map<string, NpcId>();
+  for (const n of npcs) {
+    const key = n.name.toLowerCase();
+    if (!byLower.has(key)) byLower.set(key, n.id);
+  }
+  const out: GateNpc[] = [];
+  for (const entry of STARTER_GATE.npcs) {
+    const npcId = byLower.get(entry.name.toLowerCase());
+    if (!npcId) continue;
+    out.push({ npcId, count: entry.count, side: entry.side, wave: entry.wave });
+  }
+  return out;
+}
+
+/**
+ * Whether `gate` has at least one live canon Ledger veteran (`STARTER_GATE.npcs`) on its party roster in `npcs`.
+ * When false, the gate is in the PR 193 shape (no veterans on the party roster) and eligible for roster repair.
+ */
+export function hasStarterGateVeteran(
+  gate: Pick<Gate, 'npcs'>,
+  npcs: readonly Pick<Npc, 'id' | 'name'>[],
+): boolean {
+  const desiredIds = new Set(resolveStarterGateNpcs(npcs).map(d => d.npcId));
+  return gate.npcs.some(entry => entry.side === 'party' && desiredIds.has(entry.npcId));
+}
+
+/**
+ * Repairs only the PR 193 shape (none of the four canon Ledger veterans on the gate's party roster) by appending
+ * the resolved `STARTER_GATE.npcs` entries without touching any other gate field or any live custom NPC. Once any
+ * veteran is on the party roster (wave-tagged or untagged All-waves), the roster is the GM's and edits stay untouched.
+ * Drops dangling `npcId` entries not present in `npcs`, and treats an untagged (All-waves) entry as covering both waves.
+ * Returns the exact input `gate` reference when nothing changed.
+ */
+export function repairStarterGateNpcs(gate: Gate, npcs: readonly Pick<Npc, 'id' | 'name'>[]): Gate {
+  const liveIds = new Set(npcs.map(n => n.id));
+  const kept = gate.npcs.filter(entry => liveIds.has(entry.npcId));
+  if (hasStarterGateVeteran(gate, npcs)) {
+    return kept.length === gate.npcs.length ? gate : { ...gate, npcs: kept };
+  }
+  const desired = resolveStarterGateNpcs(npcs);
+  if (kept.length === gate.npcs.length && desired.length === 0) return gate;
+  return { ...gate, npcs: [...kept, ...desired] };
+}
+
+/**
+ * Builds the missing canon Ledger NPCs (`STARTER_NPCS`) for `save.library.npcs`, matched case-insensitively by name
+ * and capped to free slots under `LIMITS.libraryNpcs` so a full library never blocks loading. Shared by
+ * `starterCampaign` and `ledgerLoad`.
+ */
+export function buildMissingStarterNpcs(save: Pick<Save, 'library'>, nextId: () => NpcId, R: Rules): Npc[] {
+  const existingNpcNames = new Set(save.library.npcs.map(n => n.name.toLowerCase()));
+  const freeNpcSlots = Math.max(0, LIMITS.libraryNpcs - save.library.npcs.length);
+  if (freeNpcSlots === 0) return [];
+  return STARTER_NPCS
+    .filter(spec => !existingNpcNames.has(spec.name.toLowerCase()))
+    .slice(0, freeNpcSlots)
+    .map(spec => {
+      const abilities = spec.skills.flatMap(k => {
+        const s = skillOf(k, R);
+        return s.type === 'active' && s.ability ? [s.ability] : [];
+      });
+      return {
+        ...newNpc({
+          name: spec.name,
+          rank: 'E',
+          archetype: spec.archetype,
+          defaultSide: 'party',
+          skill: 3,
+          abilities,
+          notes: spec.notes,
+        }, R),
+        id: nextId(),
+      };
+    });
+}
+
+/** Builds a fresh detected Tidewall Cannery Gate from `STARTER_GATE` with wave-tagged ally NPCs resolved from `npcs`. */
+export function buildStarterGate(
+  id: GateId,
+  today: number,
+  npcs: readonly Pick<Npc, 'id' | 'name'>[] = [],
+): Gate | null {
+  return parseGate({
+    ...newGate(),
+    id,
+    name: STARTER_GATE.name,
+    rank: STARTER_GATE.rank,
+    type: STARTER_GATE.type,
+    status: 'detected',
+    createdDay: today,
+    breakDay: today + 1,
+    monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
+    bossId: STARTER_GATE.bossId,
+    npcs: resolveStarterGateNpcs(npcs),
+    difficulty: STARTER_GATE.difficulty,
+    notes: STARTER_GATE.notes,
+    classOffer: STARTER_GATE.classOffer,
+    bossFell: false,
+  });
+}
+
+/** Upgrades an unfought older Tidewall Cannery Gate in place to the current Ledger fight card and wave NPC roster. */
+export function upgradeStarterGateInPlace(
+  target: Gate,
+  npcs: readonly Pick<Npc, 'id' | 'name'>[] = [],
+): Gate | null {
+  return parseGate({
+    ...target,
+    monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
+    bossId: STARTER_GATE.bossId,
+    npcs: repairStarterGateNpcs(target, npcs).npcs,
+    difficulty: STARTER_GATE.difficulty,
+    notes: STARTER_GATE.notes,
+    classOffer: STARTER_GATE.classOffer,
+  });
+}
+
+/**
  * Loads missing pieces of the starter campaign onto `save` in one atomic step (additive and idempotent by canonical
  * name). On a first-time load (before onboarding, no still-to-be-cleared starter gate present, and the unowned seed
  * still present), replaces the seed with the 4 sample hunters (with `capDisplay: 'E'` and full HP/mana; Tessa Corbin
@@ -343,39 +504,28 @@ export function starterCampaign(
   const next = <P extends string>(prefix: P): IdOf<P> => saveId(prefix, ++seq);
   const now = new Date(stamp.at);
 
+  // Seed missing Ledger NPCs first so Tidewall Cannery Gate's wave roster resolves to their assigned library ids.
+  const addedNpcs = buildMissingStarterNpcs(save, () => next('npc_'), R);
+  const allNpcs = addedNpcs.length > 0 ? [...save.library.npcs, ...addedNpcs] : save.library.npcs;
+  const library = addedNpcs.length > 0 ? { ...save.library, npcs: allNpcs } : save.library;
+
   let gate: Gate | null = null;
   let upgradedGate: Gate | null = null;
+  let repairedGate: Gate | null = null;
   if (missing.gate) {
     const upgradeTarget = missing.legacyGate === 'upgrade' ? upgradeableStarterGate(save) : null;
     if (upgradeTarget) {
-      upgradedGate = parseGate({
-        ...upgradeTarget,
-        monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
-        bossId: STARTER_GATE.bossId,
-        difficulty: STARTER_GATE.difficulty,
-        notes: STARTER_GATE.notes,
-        classOffer: STARTER_GATE.classOffer,
-      });
+      upgradedGate = upgradeStarterGateInPlace(upgradeTarget, allNpcs);
       if (!upgradedGate) return refuse('gate');
     } else {
-      const today = save.world.day;
-      gate = parseGate({
-        ...newGate(),
-        id: next('g'),
-        name: STARTER_GATE.name,
-        rank: STARTER_GATE.rank,
-        type: STARTER_GATE.type,
-        status: 'detected',
-        createdDay: today,
-        breakDay: today + 1,
-        monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
-        bossId: STARTER_GATE.bossId,
-        difficulty: STARTER_GATE.difficulty,
-        notes: STARTER_GATE.notes,
-        classOffer: STARTER_GATE.classOffer,
-        bossFell: false,
-      });
+      gate = buildStarterGate(next('g'), save.world.day, allNpcs);
       if (!gate) return refuse('gate');
+    }
+  } else {
+    const existing = starterGate(save);
+    if (existing) {
+      const nextGate = repairStarterGateNpcs(existing, allNpcs);
+      if (nextGate !== existing) repairedGate = nextGate;
     }
   }
 
@@ -435,30 +585,9 @@ export function starterCampaign(
       ? save.settings.activeHunterId
       : hunters[0]!.id;
 
-  const addedNpcs: Npc[] = missing.npcs.map(spec => {
-    const abilities = spec.skills.flatMap(k => {
-      const s = skillOf(k, R);
-      return s.type === 'active' && s.ability ? [s.ability] : [];
-    });
-    return {
-      ...newNpc({
-        name: spec.name,
-        rank: 'E',
-        archetype: spec.archetype,
-        defaultSide: 'party',
-        skill: 3,
-        abilities,
-        notes: spec.notes,
-      }, R),
-      id: next('npc_'),
-    };
-  });
-  const library = addedNpcs.length > 0
-    ? { ...save.library, npcs: [...save.library.npcs, ...addedNpcs] }
-    : save.library;
-
-  const gates = upgradedGate
-    ? save.gates.map(g => (g.id === upgradedGate.id ? upgradedGate : g))
+  const replacedGate = upgradedGate ?? repairedGate;
+  const gates = replacedGate
+    ? save.gates.map(g => (g.id === replacedGate.id ? replacedGate : g))
     : save.gates;
 
   let s: Save = {

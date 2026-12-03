@@ -126,6 +126,7 @@ export function register(app) {
   /** The ids of the hunters picked in Award (`targetList`'s `id`): read back through the list, never taken apart. */
   const sel = new Set();
   let root = null;       // view body, set on mount
+  /** @type {Partial<Record<import('../core/api.ts').GmSectionId, boolean>>} */
   const open = matchMedia('(max-width:720px)').matches ? { party: true } : matchMedia('(min-width:1100px)').matches ? { party: true, award: true } : { cheat: true, party: true, award: true }; // phones start collapsed except Party; desktop (D04) starts with the cheat-sheet folded so Party + Award lead
 
   const ov = () => (isObj(S().rulesOverrides) ? S().rulesOverrides : {});
@@ -549,6 +550,17 @@ export function register(app) {
     const d = drop ? lootOffered(S().loot) : null;
     draft({ type: 'open', rewards, bundle: bundleId || null, tie: d ? { kind: 'drop', fight: d.fight } : null }); app.go('gm');
   } };
+  app.api.gm = {
+    /** @param {import('../core/api.ts').GmSectionId} id */
+    openSection(id) {
+      open[id] = true;
+      app.go('gm');
+      if (!root) return;
+      applyOpen();
+      const sec = root.querySelector(`.gm-sec[data-sec="${id}"]`);
+      if (sec instanceof HTMLElement) sec.scrollIntoView({ block: 'start' });
+    },
+  };
   function openDraft() {
     if (!draft({ type: 'drawn' })) return;
     open.award = true; applyOpen();

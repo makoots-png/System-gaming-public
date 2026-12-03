@@ -171,13 +171,17 @@ describe('Tidewall Cannery Gate Ledger fight card and no class offer before pier
     expect(hasGateWaves(gate)).toBe(true);
     expect(activeGateWave(gate)).toBe(1);
 
+    const npcIdByName = (name: string) => loaded.library.npcs.find(n => n.name === name)!.id;
     expect(waveRoster(gate, 1)).toEqual({
       monsters: [
         { monsterId: seedId<'m'>('brine-goblin-scrapper'), count: 3, wave: 1 },
         { monsterId: seedId<'m'>('harpoon-skirmisher'), count: 1, wave: 1 },
       ],
       bossId: null,
-      npcs: [],
+      npcs: [
+        { npcId: npcIdByName('Tomas Greer'), count: 1, side: 'party', wave: 1 },
+        { npcId: npcIdByName('Mara Vance'), count: 1, side: 'party', wave: 1 },
+      ],
     });
     expect(waveRoster(gate, 2)).toEqual({
       monsters: [
@@ -186,7 +190,10 @@ describe('Tidewall Cannery Gate Ledger fight card and no class offer before pier
         { monsterId: seedId<'m'>('bone-shaman'), count: 1, wave: 2 },
       ],
       bossId: seedId<'m'>('ledger-goblin-chief'),
-      npcs: [],
+      npcs: [
+        { npcId: npcIdByName('Jin-ho Park'), count: 1, side: 'party', wave: 2 },
+        { npcId: npcIdByName('Sera Lin'), count: 1, side: 'party', wave: 2 },
+      ],
     });
 
     const xpLookup = (id: string) => {

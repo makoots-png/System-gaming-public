@@ -19,6 +19,8 @@ import { cryptoRandom } from '../edge/roll.ts';
 import { isRefused } from '../core/save-step.ts';
 import { uniqueJobRefusalText } from '../core/hunter/grant.ts';
 import { introEnd } from '../core/intro.ts';
+import { LEDGER_WORDS } from '../core/ledger-copy.ts';
+import { LEDGER_LOAD_WORDS } from '../core/ledger-load.ts';
 import { STARTER_WORDS } from '../core/starter.ts';
 import { INTRO_WRITE_WORDS } from '../core/sync/intro-write.ts';
 import { loadStarterCampaign } from './starter.js';
@@ -29,6 +31,8 @@ css('stories', `
 .st p{margin:0;overflow-wrap:anywhere}
 .st-empty{color:var(--cyan-dim)}
 .st-top{display:flex;flex-wrap:wrap;gap:8px}.st-top button{min-height:var(--control-h)}
+.st-ledger{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.st-ledger-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--ice)}
 .st-card{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .st-card h3{margin:0;font-size:calc(17px*var(--ts));color:var(--ice);overflow-wrap:anywhere}
 .st-who,.st-at{font-size:calc(14px*var(--ts));color:var(--cyan-dim)}
@@ -278,9 +282,15 @@ export function register(app) {
   }
   function bodyHtml() {
     const s = S(), live = running(s.storyRuns), ended = s.storyRuns.filter(r => r.state.at === 'ended').reverse();
+    const ledgerSummary = A().ledger.summary();
+    const ledgerBox = `<div class="st-ledger" data-st-ledger-box>
+      <div class="st-ledger-head"><strong>${esc(LEDGER_WORDS.gmSectionTitle)}</strong>${ledgerSummary ? `<span class="st-who">${esc(ledgerSummary)}</span>` : ''}</div>
+      <p class="st-note">${esc(ledgerSummary ? LEDGER_LOAD_WORDS.runningLine(ledgerSummary) : LEDGER_LOAD_WORDS.storiesReadyNote)}</p>
+      <div class="st-top"><button type="button" data-st-ledger>${esc(ledgerSummary ? LEDGER_LOAD_WORDS.openLedgerButton : LEDGER_WORDS.gmStartButton)}</button></div>
+    </div>`;
     const starterBtn = `<button type="button" data-st-starter>${esc(STARTER_WORDS.button)}</button>`;
-    if (!s.library.stories.length && !s.storyRuns.length) return `<p class="st-empty">${esc(W.noStories)}</p><div class="st-top">${starterBtn}<button type="button" data-st-new>${esc(W.newStory)}</button></div>`;
-    return `<div class="st-top">${s.library.stories.length ? `<button type="button" data-st-turnon>${esc(W.turnOnButton)}</button>` : `<button type="button" data-st-new>${esc(W.newStory)}</button>`}${starterBtn}</div>
+    if (!s.library.stories.length && !s.storyRuns.length) return `${ledgerBox}<p class="st-empty">${esc(W.noStories)}</p><div class="st-top">${starterBtn}<button type="button" data-st-new>${esc(W.newStory)}</button></div>`;
+    return `${ledgerBox}<div class="st-top">${s.library.stories.length ? `<button type="button" data-st-turnon>${esc(W.turnOnButton)}</button>` : `<button type="button" data-st-new>${esc(W.newStory)}</button>`}${starterBtn}</div>
       ${live.length ? live.map(cardHtml).join('') : `<p class="st-empty">${esc(W.noneRunning)}</p>`}
       ${ended.length ? `<details class="st-ended"><summary>${esc(W.ended(ended.length))}</summary><ul>${ended.map(r => `<li>${esc(W.endedLine(r.name, forWho(r), r.state.chapter, r.state.at === 'ended' ? r.state.session : 0))}</li>`).join('')}</ul></details>` : ''}`;
   }
@@ -289,6 +299,7 @@ export function register(app) {
     box.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || !box.contains(b)) return;
       const runId = b.closest('[data-run]') ? b.closest('[data-run]').dataset.run : null;
+      if (b.hasAttribute('data-st-ledger')) return void A().ledger.start({ focus: true });
       if (b.hasAttribute('data-st-starter')) return void loadStarterCampaign(app);
       if (b.hasAttribute('data-st-new')) return void storyMaker(app, null);
       if (b.hasAttribute('data-st-turnon')) return turnOnWindow(null);

@@ -828,28 +828,43 @@ export function register(app) {
       actions: [{ label: 'Close', value: true, primary: true }] }).then(() => undefined);
   }
 
-  // Start-encounter dialog: optional wave picker + party checkboxes (defaults from `defaultParty`, saved ally NPCs optional) + live weighted headcount note + "Start the fight now", on the maker shell.
+  function resolveAllyNpcIds(o, waveId, joining) {
+    if (Array.isArray(o.allyNpcIds)) return [...o.allyNpcIds];
+    const pickedWave = o.waves && waveId ? o.waves.find(w => w.id === waveId) : null;
+    if (pickedWave?.allyNpcIds) return [...pickedWave.allyNpcIds(joining)];
+    if (typeof o.allyNpcIds === 'function') return [...o.allyNpcIds(joining)];
+    return [];
+  }
+
+  // Start-encounter dialog: optional wave picker + party checkboxes (defaults from `partyKeys` or `defaultParty`, saved ally NPCs pre-checked from the selected wave's roster) + live weighted headcount note + "Start the fight now", on the maker shell.
   function partyDialog(o) {
     const hs = store.get().hunters;
     const rs = remoteList();
     const R = rules();
+    const prefillParty = Array.isArray(o.partyKeys) ? new Set(o.partyKeys) : null;
     const def = defaultParty(hs, rs, { inRoom: inRoomAsGM(), nowMs: A().sync.serverNow(), R });
-    const defHids = new Set(def.hunters.map(h => h.id));
-    const defRkeys = new Set(def.remotes.map(r => r.key));
+    const defHids = prefillParty
+      ? new Set(hs.filter(h => prefillParty.has(h.id)).map(h => h.id))
+      : new Set(def.hunters.map(h => h.id));
+    const defRkeys = prefillParty
+      ? new Set(rs.filter(r => prefillParty.has(r.key)).map(r => r.key))
+      : new Set(def.remotes.map(r => r.key));
     const allies = A().npcs.list().filter(n => n.defaultSide === 'party');
     const cur = fight();
     const existing = cur ? cur.rows : [];
     const have = haveKeys(cur);
     const joining = Boolean(cur && cur.phase !== 'ended' && o.gateId && refs().gate === o.gateId);
+    const initialWave = o.wave ?? (o.waves?.[0]?.id ?? null);
+    const defNids = new Set(resolveAllyNpcIds(o, initialWave, joining));
     const wavesHtml = o.waves && o.waves.length
-      ? `<fieldset class="cmb-party" data-wave-pick><legend>Fight wave</legend>${o.waves.map(w => `<label class="cmb-chk"><input type="radio" name="wave" value="${esc(w.id)}"${w.id === o.wave ? ' checked' : ''}> <span>${esc(w.label)}</span></label>`).join('')}</fieldset>`
+      ? `<fieldset class="cmb-party" data-wave-pick><legend>Fight wave</legend>${o.waves.map(w => `<label class="cmb-chk"><input type="radio" name="wave" value="${esc(w.id)}"${w.id === initialWave ? ' checked' : ''}> <span>${esc(w.label)}</span></label>`).join('')}</fieldset>`
       : '';
     const partyItems = [
       ...hs.map(h => `<label class="cmb-chk"><input type="checkbox" name="hid" value="${esc(h.id)}"${defHids.has(h.id) ? ' checked' : ''}> <span>${esc(h.name)}</span></label>`),
       ...rs.map(r => `<label class="cmb-chk"><input type="checkbox" name="rkey" value="${esc(r.key)}"${defRkeys.has(r.key) ? ' checked' : ''}> <span>${esc(r.data.name)}</span></label>`),
     ].join('');
     const alliesHtml = allies.length
-      ? `<fieldset class="cmb-party" data-npc-pick><legend>${esc(PARTY_SCALE_WORDS.alliesLegend)}</legend>${allies.map(n => `<label class="cmb-chk"><input type="checkbox" name="nid" value="${esc(n.id)}"> <span>${esc(n.name)} (${esc(n.rank)})</span></label>`).join('')}</fieldset>`
+      ? `<fieldset class="cmb-party" data-npc-pick><legend>${esc(PARTY_SCALE_WORDS.alliesLegend)}</legend>${allies.map(n => `<label class="cmb-chk"><input type="checkbox" name="nid" value="${esc(n.id)}"${defNids.has(n.id) ? ' checked' : ''}> <span>${esc(n.name)} (${esc(n.rank)})</span></label>`).join('')}</fieldset>`
       : '';
     const draft = { npc: npcAutoOn(), monster: monsterAutoOn() };
     const autoHtml = `<fieldset class="cmb-party cmb-autopick" data-autoplay-pick><legend>${esc(AUTO_PLAY_WORDS.dialogLegend)}</legend>`
@@ -895,10 +910,20 @@ export function register(app) {
           const hunterRows = Array.from({ length: addLocal + addRemote }, () => ({ kind: /** @type {const} */ ('hunter'), side: /** @type {const} */ ('party') }));
           out.textContent = PARTY_SCALE_WORDS.dialogSize(partyHeadcount([...existing, ...hunterRows, ...addNpcRows, ...gateRoster], R));
         };
-        if (o.scalesWithParty) {
-          syncScale();
-          el.addEventListener('change', syncScale);
-        }
+        if (o.scalesWithParty) syncScale();
+        el.addEventListener('change', ev => {
+          const t = ev.target;
+          if (t instanceof HTMLInputElement && t.name === 'wave' && o.waves && o.waves.length) {
+            const pickedWave = o.waves.find(w => w.id === t.value);
+            if (pickedWave?.allyNpcIds) {
+              const nextNids = new Set(pickedWave.allyNpcIds(joining));
+              for (const chk of el.querySelectorAll('input[name="nid"]')) {
+                if (chk instanceof HTMLInputElement) chk.checked = nextNids.has(chk.value);
+              }
+            }
+          }
+          if (o.scalesWithParty) syncScale();
+        });
         return {
           save: () => ({
             hids: [...el.querySelectorAll('input[name=hid]:checked')].map(i => i.value),
@@ -918,7 +943,38 @@ export function register(app) {
     if (!canRun()) return false;
     if (otherGMLive() && !(await confirmReplace())) return false;
     cancelNpcAuto();
-    const pick = await partyDialog({ gateId: o.gateId, title: o.title || 'Start fight', body: o.body, waves: o.waves, wave: o.wave, rosterRows: o.rosterRows, scalesWithParty: !!o.scalesWithParty });
+    const f0 = fight();
+    const joining0 = Boolean(f0 && f0.phase !== 'ended' && o.gateId && refs().gate === o.gateId);
+    const resolveDirectPick = () => {
+      const hsAll = store.get().hunters, rsAll = remoteList();
+      const prefillParty = Array.isArray(o.partyKeys) ? new Set(o.partyKeys) : null;
+      const def = defaultParty(hsAll, rsAll, { inRoom: inRoomAsGM(), nowMs: A().sync.serverNow(), R: rules() });
+      const wave = o.wave ?? (o.waves?.[0]?.id ?? null);
+      const hids = prefillParty ? hsAll.filter(h => prefillParty.has(h.id)).map(h => h.id) : def.hunters.map(h => h.id);
+      const rkeys = prefillParty ? rsAll.filter(r => prefillParty.has(r.key)).map(r => r.key) : def.remotes.map(r => r.key);
+      if (hids.length === 0 && rkeys.length === 0) return null;
+      return {
+        hids,
+        rkeys,
+        nids: resolveAllyNpcIds(o, wave, joining0),
+        roll: true,
+        wave,
+        npcAuto: npcAutoOn(),
+        monsterAuto: monsterAutoOn(),
+      };
+    };
+    const directPick = o.directStart ? resolveDirectPick() : null;
+    const pick = directPick ?? await partyDialog({
+      gateId: o.gateId,
+      title: o.title || 'Start fight',
+      body: o.body,
+      waves: o.waves,
+      wave: o.wave,
+      rosterRows: o.rosterRows,
+      scalesWithParty: !!o.scalesWithParty,
+      allyNpcIds: o.allyNpcIds,
+      partyKeys: o.directStart ? undefined : o.partyKeys,
+    });
     if (!pick) { scheduleNpcAuto(); return false; }
     npcAutoMemory.write(Boolean(pick.npcAuto));
     monsterAutoMemory.write(Boolean(pick.monsterAuto));

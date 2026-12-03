@@ -27,8 +27,11 @@ import { formFiled, headTiltDue, isLedgerSoloSeats, partyEndingOf } from './ledg
 import type { LedgerSeatSource, LedgerSeatsResult } from './ledger.ts';
 import { RULES } from './rules.ts';
 import type { Rules } from './rules.ts';
+import type { Npc } from './registry/npcs.ts';
 import type { Save } from './save.ts';
-import { STARTER_WORDS } from './starter.ts';
+import { LEDGER_LOAD_WORDS } from './ledger-load.ts';
+import type { LedgerStagedFight } from './ledger-load.ts';
+import { LEDGER_NPC_NAMES } from './starter.ts';
 import type { LegacyStarterGateState } from './starter.ts';
 
 export {
@@ -83,14 +86,14 @@ export const STRIP_STEP_LABELS: Readonly<Record<StripStepId, string>> = {
 export const STRIP_WORDS = {
   donePrefix: 'Done: ',
   railLabel: 'Session 1 steps',
-  startFightButton: 'Start Tidewall fight',
-  startFightHelp: 'Tap Start Tidewall fight to pick a wave and party and open Combat.',
+  startFightHelp: 'Tap Load Ledger fights to refresh Tidewall Cannery Gate, or tap Open Gates to inspect it.',
   activeFightButton: 'Open active fight',
   activeFightHelp: 'A fight is running. Tap Open active fight to return to Combat.',
   openGatesButton: 'Open Gates',
-  missingGateHelp: 'Tidewall Cannery Gate is not in this campaign. Tap Load starter campaign to add it, or tap Open Gates to add a gate yourself.',
-  legacyUpgradeGateHelp: 'Tidewall Cannery Gate in Gates uses an older fight card. Tap Load starter campaign to upgrade it to the Ledger fight card, or tap Open Gates to inspect it.',
-  legacyKeepGateHelp: 'Tidewall Cannery Gate in Gates uses an older fight card and is marked as raiding or already has a fight or a fallen boss. Tap Load starter campaign to leave it as it is and add a new Ledger gate, or tap Open Gates.',
+  clearedGateHelp: 'Tidewall Cannery Gate is cleared. Both Cannery fights are done. Tap Load Ledger fights if you want to add a fresh Tidewall gate.',
+  missingGateHelp: 'Tidewall Cannery Gate is not in this campaign. Tap Load Ledger fights to add it, or tap Open Gates to add a gate yourself.',
+  legacyUpgradeGateHelp: 'Tidewall Cannery Gate in Gates uses an older fight card. Tap Load Ledger fights to upgrade it to the Ledger fight card, or tap Open Gates to inspect it.',
+  legacyKeepGateHelp: 'Tidewall Cannery Gate in Gates uses an older fight card and is marked as raiding or already has a fight or a fallen boss. Tap Load Ledger fights to leave it as it is and add a new Ledger gate, or tap Open Gates.',
   seatChipRoom: 'Player phones',
   seatChipRoomSolo: 'Player phone',
   seatChipPhone: 'Hunters on this phone',
@@ -108,9 +111,10 @@ export type StripFightState = 'none' | 'this-gate' | 'other';
 
 /** Derived Tidewall fight-link block shown during Cannery. */
 export type StripFightLink =
-  | { readonly kind: 'start-fight'; readonly button: string; readonly helper: string; readonly gateId: string }
+  | { readonly kind: 'start-fight'; readonly button: string; readonly reloadButton: string; readonly helper: string; readonly gateId: string }
   | { readonly kind: 'active-fight'; readonly button: string; readonly helper: string; readonly gateId: string | null }
-  | { readonly kind: 'missing-gate'; readonly button: string; readonly starterButton: string; readonly helper: string; readonly gateId: null };
+  | { readonly kind: 'cleared-gate'; readonly button: string; readonly reloadButton: string; readonly helper: string; readonly gateId: string }
+  | { readonly kind: 'missing-gate'; readonly button: string; readonly reloadButton: string; readonly helper: string; readonly gateId: null };
 
 /** Derived seat-source presentation for the Start step. */
 export type StripSeatSourceView = {
@@ -129,11 +133,15 @@ export type StripInput = {
   readonly primerOn: boolean;
   readonly primerRead: boolean;
   readonly gate: Gate | null;
+  readonly clearedGate?: Gate | null;
   readonly legacyGate?: LegacyStarterGateState;
+  readonly libraryNpcs?: readonly Pick<Npc, 'id' | 'name'>[];
   readonly fight: StripFightState;
   readonly nowMs: number;
   readonly capLabel: string;
   readonly hooksDone?: readonly LedgerHookId[];
+  readonly stagedFights?: readonly LedgerStagedFight[];
+  readonly npcCount?: number;
 };
 
 /** Complete derived state of the GM tab's Session 1 strip. */
@@ -146,7 +154,9 @@ export type Session1Strip = {
   readonly instruction: string;
   readonly seatSource: StripSeatSourceView;
   readonly fightLink: StripFightLink;
-  readonly missingGate: boolean;
+  readonly stagedFights: readonly LedgerStagedFight[];
+  readonly npcCount: number;
+  readonly npcTotal: number;
   readonly headTiltDue: boolean;
   readonly headTiltNote: string;
   readonly hooks: readonly LedgerHook[];
@@ -270,6 +280,7 @@ function fightLinkOf(
   gate: Gate | null,
   fight: StripFightState,
   legacyGate: LegacyStarterGateState = 'none',
+  clearedGate: Gate | null = null,
 ): StripFightLink {
   if (fight !== 'none') {
     return {
@@ -282,9 +293,19 @@ function fightLinkOf(
   if (gate) {
     return {
       kind: 'start-fight',
-      button: STRIP_WORDS.startFightButton,
+      button: STRIP_WORDS.openGatesButton,
+      reloadButton: LEDGER_LOAD_WORDS.reloadFightsButton,
       helper: STRIP_WORDS.startFightHelp,
       gateId: gate.id,
+    };
+  }
+  if (clearedGate) {
+    return {
+      kind: 'cleared-gate',
+      button: STRIP_WORDS.openGatesButton,
+      reloadButton: LEDGER_LOAD_WORDS.reloadFightsButton,
+      helper: STRIP_WORDS.clearedGateHelp,
+      gateId: clearedGate.id,
     };
   }
   const helper = legacyGate === 'upgrade'
@@ -295,7 +316,7 @@ function fightLinkOf(
   return {
     kind: 'missing-gate',
     button: STRIP_WORDS.openGatesButton,
-    starterButton: STARTER_WORDS.button,
+    reloadButton: LEDGER_LOAD_WORDS.reloadFightsButton,
     helper,
     gateId: null,
   };
@@ -377,10 +398,16 @@ export function session1Strip(input: StripInput, R: Rules = RULES): Session1Stri
   const { summary, timerLeftMs, timerStage } = stripHeaderSummary(input.run, input.nowMs);
   const seatSource = seatSourceViewOf(input.seats);
   const legacyGate = input.legacyGate ?? 'none';
-  const fightLink = fightLinkOf(input.gate, input.fight, legacyGate);
+  const clearedGate = input.clearedGate ?? null;
+  const fightLink = fightLinkOf(input.gate, input.fight, legacyGate, clearedGate);
   const instruction = instructionOf(input, currentStep, seatSource);
   const tilt = headTiltDue(input.run);
-  const hooks = ledgerHooksOf(input.run, input.hooksDone ?? [], R, { gate: input.gate, legacyGate });
+  const hooks = ledgerHooksOf(input.run, input.hooksDone ?? [], R, {
+    gate: input.gate,
+    clearedGate,
+    legacyGate,
+    npcs: input.libraryNpcs,
+  });
   const hooksDoneCount = hooks.filter(h => h.checked).length;
 
   return {
@@ -392,7 +419,9 @@ export function session1Strip(input: StripInput, R: Rules = RULES): Session1Stri
     instruction,
     seatSource,
     fightLink,
-    missingGate: input.gate === null,
+    stagedFights: input.stagedFights ?? [],
+    npcCount: input.npcCount ?? 0,
+    npcTotal: LEDGER_NPC_NAMES.length,
     headTiltDue: tilt,
     headTiltNote: tilt ? STRIP_WORDS.headTiltDueNote : STRIP_WORDS.headTiltNoneNote,
     hooks,

@@ -143,8 +143,8 @@ export type CombatApi = {
   /** Rows join the fight (a new one in setup when there is none; while it runs each rolls its opening). Answers how many joined. */
   add(list: JoinRow[]): number;
   isActive(): boolean;
-  /** Starts a fight from a gate or the bestiary: asks the GM who fights (and which wave on a wave gate), adds them, and starts it (gate fights scale foes in core at start). */
-  startFlow(cs: JoinRow[], o?: { gateId?: string; title?: string; body?: string; buildFoes?: (joining?: boolean) => JoinRow[]; rosterRows?: (joining?: boolean) => readonly HeadcountRow[]; scalesWithParty?: boolean; waves?: readonly { readonly id: string; readonly label: string; readonly rows: (joining?: boolean) => JoinRow[]; readonly rosterRows?: (joining?: boolean) => readonly HeadcountRow[] }[]; wave?: string }): Promise<boolean>;
+  /** Starts a fight from a gate or the bestiary: asks the GM who fights (and which wave on a wave gate), adds them, and starts it (gate fights scale foes in core at start). With `directStart: true`, starts immediately using the selected wave, `partyKeys`, and wave roster allies. */
+  startFlow(cs: JoinRow[], o?: { gateId?: string; title?: string; body?: string; buildFoes?: (joining?: boolean) => JoinRow[]; rosterRows?: (joining?: boolean) => readonly HeadcountRow[]; scalesWithParty?: boolean; waves?: readonly { readonly id: string; readonly label: string; readonly rows: (joining?: boolean) => JoinRow[]; readonly rosterRows?: (joining?: boolean) => readonly HeadcountRow[]; readonly allyNpcIds?: (joining?: boolean) => readonly string[] }[]; wave?: string; allyNpcIds?: readonly string[] | ((joining?: boolean) => readonly string[]); partyKeys?: readonly string[]; directStart?: boolean }): Promise<boolean>;
   /** One party reward window for rewards already given in one step (pay.ts): each hunter's lines and level-ups, listed together. */
   showParty(granted: readonly { hid: string; g: Granted }[], o?: { title?: string; body?: string; lines?: string[] }): Promise<void>;
   /** False when another GM phone runs a fight and the GM declines to replace it. */
@@ -246,10 +246,11 @@ export type GatesApi = {
    */
   tick(): void;
   /**
-   * Opens the Start fight dialog for gate `id` (wave picker on wave gates, party picker, and Combat hand-off).
+   * Opens the Start fight dialog for gate `id` (wave picker on wave gates, party picker with Ally NPC checkboxes
+   * prefilled from `waveRoster`, and Combat hand-off), or starts directly when `opts.directStart` is true.
    * Never mutates the gate on tap: Cancel leaves the gate untouched. Answers whether the fight started.
    */
-  startFight(id: string): Promise<boolean>;
+  startFight(id: string, opts?: { readonly wave?: string; readonly partyKeys?: readonly string[]; readonly directStart?: boolean }): Promise<boolean>;
 };
 /** The odds control (src/views/odds-box.js): one box per key, the engine's run of it page memory only. */
 export type OddsApi = {
@@ -943,10 +944,38 @@ export type IntroApi = {
   startTable(): Promise<void>;
 };
 
+/** Section ids in the GM view (`src/views/gm.js`). */
+export type GmSectionId =
+  | 'ledger'
+  | 'cheat'
+  | 'party'
+  | 'waiting'
+  | 'words'
+  | 'trade'
+  | 'stories'
+  | 'classes'
+  | 'award'
+  | 'bcast'
+  | 'quest'
+  | 'gate'
+  | 'tables'
+  | 'rules'
+  | 'log';
+
+/** The GM view's section controls (src/views/gm.js). */
+export type GmApi = {
+  /** Switches to the GM view if needed, unfolds section `id`, and scrolls it into view. */
+  openSection(id: GmSectionId): void;
+};
+
 /** The Ledger first-mission GM controls and player view (src/views/ledger.js). */
 export type LedgerApi = {
   /** Draws the GM view's "The Ledger (Mission 1)" section in `box`; answers its head summary. */
   paint(box: HTMLElement): string;
+  /** Starts The Ledger with one-action idempotent load (Tidewall Cannery Gate + 4 ally NPCs + wave roster), or repairs/upgrades in place without spawning while a run is active. With `focus: true`, opens the GM strip. */
+  start(opts?: { focus?: boolean }): boolean;
+  /** Current GM-facing status summary for The Ledger (empty string when no run is active). */
+  summary(): string;
 };
 
 /** Every `app.api` name and the type of what its module registers. */
@@ -963,6 +992,7 @@ export type AppApi = {
   effects: EffectsApi;
   forge: ForgeApi;
   gates: GatesApi;
+  gm: GmApi;
   guild: GuildApi;
   hunter: HunterApi;
   identity: IdentityApi;

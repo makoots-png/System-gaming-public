@@ -166,8 +166,10 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await expect(gm.locator('#gm-ledger [data-ldg-hook-chk="pim-revive"]')).toBeChecked({ timeout: 15_000 });
   await expect(gm.locator('#gm-ledger [data-ldg-hooks-count]')).toHaveText('1 of 6 checked');
 
-  // Direct Tidewall fight link opens Start fight: Tidewall Cannery Gate with both players listed; Cancel leaves gate detected.
-  await gm.locator('#gm-ledger [data-ldg-tidewall-fight]').tap();
+  // Staged Cannery fights list Fight 1 and Fight 2; Edit party opens Start fight: Tidewall Cannery Gate with Wave 1 allies pre-checked from waveRoster, and Cancel leaves gate detected.
+  await expect(gm.locator('#gm-ledger [data-ldg-fight="1"]')).toBeVisible();
+  await expect(gm.locator('#gm-ledger [data-ldg-fight="2"]')).toBeVisible();
+  await gm.locator('#gm-ledger [data-ldg-stage-edit="1"]').tap();
   const fightDialog = gm.locator('[aria-modal="true"]');
   await expect(fightDialog).toBeVisible({ timeout: 15_000 });
   await expect(fightDialog).toContainText(`Start fight: ${STARTER_GATE.name}`);
@@ -600,12 +602,14 @@ test('solo Ledger mission runs from setup (no sample hunters) through NPC Ally p
   await expect(gm.locator('#gm-ledger [data-ldg-seat-from="room"]')).toHaveText(STRIP_WORDS.seatChipRoomSolo);
   await gm.screenshot({ path: join(SHOTS_DIR, 'solo-start.png') });
 
-  // Start The Ledger -> Cannery with solo wording and Start Tidewall fight showing the 4 seeded Ledger NPCs under Ally NPCs.
+  // Start The Ledger -> Cannery with solo wording and Edit party showing the 4 seeded Ledger NPCs under Ally NPCs (Greer and Mara pre-checked for Wave 1).
   await gm.locator('#gm-ledger [data-ldg-start]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="cannery"]')).toBeVisible();
   await expect(gm.locator('#gm-ledger [data-ldg-step-note]')).toContainText('Form 14-B filed: 0 of 1.');
 
-  await gm.locator('#gm-ledger [data-ldg-tidewall-fight]').tap();
+  await expect(gm.locator('#gm-ledger [data-ldg-fight="1"]')).toBeVisible();
+  await expect(gm.locator('#gm-ledger [data-ldg-fight="2"]')).toBeVisible();
+  await gm.locator('#gm-ledger [data-ldg-stage-edit="1"]').tap();
   const fightDialog = gm.locator('[aria-modal="true"]');
   await expect(fightDialog).toBeVisible({ timeout: 15_000 });
   await expect(fightDialog).toContainText(`Start fight: ${STARTER_GATE.name}`);
@@ -614,8 +618,8 @@ test('solo Ledger mission runs from setup (no sample hunters) through NPC Ally p
   await expect(fightDialog.locator('[data-npc-pick]')).toContainText('Mara Vance');
   await expect(fightDialog.locator('[data-npc-pick]')).toContainText('Sera Lin');
   await expect(fightDialog.locator('[data-autoplay-pick]')).toBeVisible();
-  await fightDialog.locator('[data-npc-pick] label', { hasText: 'Tomas Greer' }).locator('input').check();
-  await fightDialog.locator('[data-npc-pick] label', { hasText: 'Mara Vance' }).locator('input').check();
+  await expect(fightDialog.locator('[data-npc-pick] label', { hasText: 'Tomas Greer' }).locator('input')).toBeChecked();
+  await expect(fightDialog.locator('[data-npc-pick] label', { hasText: 'Mara Vance' }).locator('input')).toBeChecked();
   await gm.screenshot({ path: join(SHOTS_DIR, 'solo-fight-dialog.png') });
   await fightDialog.getByRole('button', { name: 'Cancel' }).tap();
   await expect(fightDialog).toHaveCount(0);
