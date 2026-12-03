@@ -48,7 +48,7 @@ async function expectSeatsReady(gm: import('@playwright/test').Page, names: read
   const pattern = names.length === 1
     ? new RegExp(`^Ready seats: ${names[0]}\\.$`)
     : new RegExp(`^Ready seats: (${names[0]}, ${names[1]}|${names[1]}, ${names[0]})\\.$`);
-  await expect(gm.locator('#gm-ledger [data-ldg-gm-idle] .ldg-gm-meta')).toHaveText(pattern, { timeout: 20_000 });
+  await expect(gm.locator('#gm-ledger [data-ldg-gm-idle] [data-ldg-ready-seats]')).toHaveText(pattern, { timeout: 20_000 });
 }
 
 /** Press-and-hold helper delivering bubbling pointerdown/pointerup on the button for `ms` milliseconds (default: full 1 s hold + buffer). */
