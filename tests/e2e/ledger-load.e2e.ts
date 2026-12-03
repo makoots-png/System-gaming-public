@@ -183,16 +183,21 @@ test('fresh room + 1 player phone: GM starts The Ledger in one action, gate wave
   const monHp0 = (await fightRow(gm, monName)).hp;
   const greerHp0 = (await fightRow(gm, 'Tomas Greer')).hp;
 
-  // NPC Auto-play is on by default -> Greer acts automatically and hands the turn to the monster. The wait is NPC_AUTO_MS
-  // plus her walk and swing, so the clock runs two waits.
-  await gm.clock.runFor(NPC_AUTO_MS * 2);
-  expect((await fightRow(gm, monName)).hp).toBeLessThan(monHp0);
+  // NPC Auto-play is on by default -> Greer acts automatically and hands the turn to the monster. The turn is the timer
+  // plus her walk and swing, which finish in real time after the fake clock fires, so the clock steps until the turn
+  // is paid or 20 s of real time pass.
+  await expect.poll(async () => {
+    await gm.clock.runFor(NPC_AUTO_MS);
+    return (await fightRow(gm, monName)).hp;
+  }, { timeout: 20_000 }).toBeLessThan(monHp0);
   expect(await gm.evaluate(() => hunterApp.store.get().fight.currentId as string)).toBe(monId);
 
   // Flip Monster turns to Auto-play right on the monster's active card -> monster acts automatically and hands off to Aria.
   await gm.locator('#view-combat .cmb-card.turn [data-card-auto="monster"][data-auto-val="on"]').tap();
-  await gm.clock.runFor(NPC_AUTO_MS * 2);
-  expect((await fightRow(gm, 'Tomas Greer')).hp).toBeLessThan(greerHp0);
+  await expect.poll(async () => {
+    await gm.clock.runFor(NPC_AUTO_MS);
+    return (await fightRow(gm, 'Tomas Greer')).hp;
+  }, { timeout: 20_000 }).toBeLessThan(greerHp0);
   expect(await gm.evaluate(() => hunterApp.store.get().fight.currentId as string)).toBe(ariaId);
 
   // Stops on the human player's turn even with both NPC and Monster autoplay on.
