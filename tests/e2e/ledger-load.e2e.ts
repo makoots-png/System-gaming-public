@@ -193,7 +193,13 @@ test('fresh room + 1 player phone: GM starts The Ledger in one action, gate wave
   expect(await gm.evaluate(() => hunterApp.store.get().fight.currentId as string)).toBe(monId);
 
   // Flip Monster turns to Auto-play right on the monster's active card -> monster acts automatically and hands off to Aria.
-  await gm.locator('#view-combat .cmb-card.turn [data-card-auto="monster"][data-auto-val="on"]').tap();
+  // The view redraws in requestAnimationFrame, so step the paused clock until the monster's turn card is painted.
+  const monsterAutoOn = gm.locator('#view-combat .cmb-card.turn [data-card-auto="monster"][data-auto-val="on"]');
+  await expect.poll(async () => {
+    await gm.clock.runFor(50);
+    return monsterAutoOn.count();
+  }, { timeout: 20_000 }).toBe(1);
+  await monsterAutoOn.tap();
   await expect.poll(async () => {
     await gm.clock.runFor(NPC_AUTO_MS);
     return (await fightRow(gm, 'Tomas Greer')).hp;
