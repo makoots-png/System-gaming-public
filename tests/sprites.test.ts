@@ -4,7 +4,7 @@
 // provenance table & allowed licences, painted-vs-generated source protection, strict 36-color PNG import,
 // preview path guard, customization/tint resolution, and the 900,000 JSON.stringify size limit.
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   buildGeneratedEnemyDocs,
@@ -416,13 +416,39 @@ describe('cut 1 sprite registry: architecture, art bounds, freshness, and size c
     expect(isPreviewDirAllowed(join(REPO_ROOT, 'public'), REPO_ROOT)).toBe(false);
     expect(isPreviewDirAllowed(join(REPO_ROOT, 'public/sprites'), REPO_ROOT)).toBe(false);
     expect(isPreviewDirAllowed(join(REPO_ROOT, 'src/core/registry/sprites'), REPO_ROOT)).toBe(false);
-    expect(isPreviewDirAllowed(`${REPO_ROOT}/../sg-sprites/public`, REPO_ROOT)).toBe(false);
+    expect(isPreviewDirAllowed(`${REPO_ROOT}/public/../public/sprites`, REPO_ROOT)).toBe(false);
     // Even when repoRoot points elsewhere, a target inside any checkout of this repo is refused via git/package detection
     expect(isPreviewDirAllowed(REPO_ROOT, '/tmp/unrelated-root')).toBe(false);
     expect(isPreviewDirAllowed(join(REPO_ROOT, 'public/sprites'), '/tmp/unrelated-root')).toBe(false);
     expect(normalizeRemoteSlug('git@github.com:the-owner/systemgaming.git')).toBe('the-owner/systemgaming');
     expect(normalizeRemoteSlug('https://github.com/the-owner/System-gaming-public.git')).toBe('the-owner/system-gaming-public');
-    expect(isPreviewDirAllowed('/tmp/sg-sprites-preview-outside', REPO_ROOT)).toBe(true);
+
+    // Another checkout or clean copy built in a temp directory (independent of the local checkout folder name)
+    const tmpBase = `/tmp/sg-preview-guard-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    try {
+      const cleanCopy = join(tmpBase, 'other-clean-copy');
+      mkdirSync(join(cleanCopy, 'src/core'), { recursive: true });
+      writeFileSync(join(cleanCopy, 'package.json'), JSON.stringify({ name: 'hunter-system' }));
+      writeFileSync(join(cleanCopy, 'server.ts'), '// marker\n');
+      writeFileSync(join(cleanCopy, 'src/core/protocol.ts'), '// marker\n');
+      expect(isPreviewDirAllowed(cleanCopy, REPO_ROOT)).toBe(false);
+      expect(isPreviewDirAllowed(join(cleanCopy, 'public'), REPO_ROOT)).toBe(false);
+
+      const remoteClone = join(tmpBase, 'other-git-clone');
+      mkdirSync(join(remoteClone, '.git'), { recursive: true });
+      writeFileSync(
+        join(remoteClone, '.git/config'),
+        '[remote "origin"]\n\turl = https://github.com/the-owner/System-gaming-public.git\n',
+      );
+      expect(isPreviewDirAllowed(remoteClone, REPO_ROOT)).toBe(false);
+      expect(isPreviewDirAllowed(join(remoteClone, 'public/sprites'), REPO_ROOT)).toBe(false);
+
+      const outsideDir = join(tmpBase, 'outside-preview');
+      mkdirSync(outsideDir, { recursive: true });
+      expect(isPreviewDirAllowed(outsideDir, REPO_ROOT)).toBe(true);
+    } finally {
+      rmSync(tmpBase, { recursive: true, force: true });
+    }
   });
 
   test('hunter customization ramps (skin, hair, all HUNTER_COLORS) and summon/shadow tint resolve cleanly', () => {
