@@ -91,4 +91,21 @@ describe('the service worker\'s install', () => {
       expect(served!.body.byteLength).toBeLessThan(250 * 1024);
     }
   });
+
+  test('the precache shell excludes /sprites/ art while the build still serves sprite PNGs on demand', async () => {
+    const sample = '/sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png';
+    expect(isShellPath(sample)).toBe(false);
+    expect(built.shell.filter(p => p.startsWith('sprites/'))).toEqual([]);
+    expect(built.code).not.toContain('sprites/wesnoth-');
+
+    const r = await install(new Set());
+    expect(r.outcome).toBe('resolved');
+    const cached = [...r.caches.get(`hunter-system-${built.build}`)!];
+    expect(cached.filter(p => p.startsWith('sprites/'))).toEqual([]);
+
+    const served = built.files.get(sample);
+    expect(served, `buildApp must still serve ${sample}`).toBeDefined();
+    expect(served!.type).toBe('image/png');
+    expect(served!.body.byteLength).toBeGreaterThan(0);
+  });
 });

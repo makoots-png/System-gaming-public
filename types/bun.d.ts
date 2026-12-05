@@ -118,6 +118,7 @@ declare module 'bun:test' {
     (name: string, fn: Fn, timeoutMs?: number): void;
     only(name: string, fn: Fn, timeoutMs?: number): void;
     skip(name: string, fn: Fn, timeoutMs?: number): void;
+    skipIf(condition: boolean): TestFn;
     todo(name: string, fn?: Fn): void;
   }
 

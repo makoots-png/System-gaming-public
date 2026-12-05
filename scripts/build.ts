@@ -64,7 +64,7 @@ async function bundle(entry: string, format: 'esm' | 'iife', define: Record<stri
 }
 
 /** URL path prefixes served by the app that stay out of the service worker install precache (loaded on demand). */
-export const SHELL_EXCLUDED_PREFIXES = ['/intro/primer/'] as const;
+export const SHELL_EXCLUDED_PREFIXES = ['/intro/primer/', '/sprites/'] as const;
 
 /** Whether a built URL path belongs in the service worker's install-time `__SHELL__` precache. */
 export const isShellPath = (path: string): boolean =>
