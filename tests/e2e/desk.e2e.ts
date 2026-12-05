@@ -402,6 +402,22 @@ test('at 1280 and 1920 Quests, Gates, Dice, Shadows, Device, Data, Room and Comb
     expect(metrics.maxW).toBeLessThanOrEqual(682);
     expect(metrics.tabGrow).toBe('0');
     expect(metrics.actGrow).toBe('0');
+
+    const qgCurrent = gm.locator('#view-quests [data-qg="quests"]');
+    await expect(qgCurrent).toBeVisible();
+    await qgCurrent.hover();
+    const qgState = await qgCurrent.evaluate(el => ({
+      canHover: matchMedia('(hover: hover)').matches,
+      hovered: el.matches(':hover'),
+      color: getComputedStyle(el).color,
+      ground: getComputedStyle(document.body).backgroundColor,
+      flexGrow: getComputedStyle(el).flexGrow,
+    }));
+    expect(qgState.canHover).toBe(true);
+    expect(qgState.hovered).toBe(true);
+    expect(qgState.color).toBe(qgState.ground);
+    expect(qgState.color).toBe('rgb(4, 7, 15)');
+    expect(qgState.flexGrow).toBe('0');
   });
 
   await test.step('Gates puts GM controls in a 380 px left column, 1 card column at 1280, 2 at 1920, and open edit panels full width', async () => {

@@ -79,11 +79,12 @@ async function submitClear(page: Page, form: ReturnType<Page['locator']>): Promi
 const topWindow = (page: Page) => page.locator('.sys-overlay.show .sys-window').first();
 const windowTitle = (page: Page) => topWindow(page).locator('.sys-title');
 
-/** Taps Complete on a quest, confirms, and returns once the completion window ("... COMPLETE") is on screen. */
-async function completeQuest(page: Page, tab: 'active' | 'daily', title?: RegExp | string): Promise<void> {
+/** Taps Complete on a quest on Active, confirms, and returns once the completion window ("... COMPLETE") is on screen. */
+async function completeQuest(page: Page, which: 'active' | 'daily', title?: RegExp | string): Promise<void> {
   await go(page, 'quests');
-  await page.locator(`#view-quests [data-tab="${tab}"]`).tap();
-  const scope = title ? page.locator('#view-quests .qc', { hasText: title }) : page.locator('#view-quests');
+  await page.locator('#view-quests [data-tab="active"]').tap();
+  const base = which === 'daily' ? page.locator('#view-quests .qc.kind-daily') : page.locator('#view-quests .qc');
+  const scope = title ? base.filter({ hasText: title }) : base;
   const done = scope.locator('[data-done]').first();
   await done.evaluate((el: any) => el.scrollIntoView({ block: 'center' }));
   await done.tap();
@@ -488,6 +489,21 @@ test('a daily streak keeps counting across the night the clocks fall back', asyn
   await expect(topWindow(page)).toContainText('Streak: 1 day');
   await dismissAll(page);
 
+  await test.step('with the daily completed: no Daily tab, countdown hidden on Active, daily in Completed, and Quests | Gates header switches views', async () => {
+    await expect(page.locator('#view-quests [data-tab="daily"]')).toHaveCount(0);
+    await expect(page.locator('#view-quests [data-countdown]')).toBeHidden();
+    await page.locator('#view-quests [data-tab="done"]').tap();
+    await expect(page.locator('#view-quests .qc.kind-daily[data-st="done"]')).toHaveCount(1);
+    await page.locator('#view-quests [data-qg="gates"]').tap();
+    await expect(page).toHaveURL(/#\/gates$/);
+    await expect(page.locator('#view-gates')).toBeVisible();
+    await expect(page.locator('#view-gates [data-qg="gates"]')).toHaveAttribute('aria-current', 'page');
+    await page.locator('#view-gates [data-qg="quests"]').tap();
+    await expect(page).toHaveURL(/#\/quests$/);
+    await expect(page.locator('#view-quests')).toBeVisible();
+    await expect(page.locator('#view-quests [data-qg="quests"]')).toHaveAttribute('aria-current', 'page');
+  });
+
   await passMinutePast(page, '2026-11-01T23:30:00-05:00');
   await dismissAll(page);
   await completeQuest(page, 'daily');
@@ -506,7 +522,8 @@ test('on the morning the clocks spring forward, a missed daily is penalized when
     await page.clock.pauseAt(new Date('2026-03-08T03:58:00-04:00'));
     await page.clock.runFor(61_000);
     await go(page, 'quests');
-    await page.locator('#view-quests [data-tab="daily"]').tap();
+    await page.locator('#view-quests [data-tab="active"]').tap();
+    await expect(page.locator('#view-quests [data-countdown]')).toBeVisible();
     await expect(page.locator('#view-quests [data-countdown]')).toHaveText('Resets in 00:00:59');
     await page.clock.runFor(58_000);
     expect(await topWindow(page).isVisible()).toBe(false);
@@ -744,7 +761,7 @@ test('a player sees no Delete on the Penalty Zone quest that holds their penalty
     const failed = await penaltyCards(page, 'failed');
     await expect(failed).toHaveCount(1);
     await expect(failed.locator('[data-del]')).toHaveCount(0);
-    await page.locator('#view-quests [data-tab="daily"]').tap();
+    await page.locator('#view-quests [data-tab="active"]').tap();
     await expect(page.locator('#view-quests .qc.kind-daily [data-del]')).toHaveCount(1);
   });
 
@@ -1116,7 +1133,7 @@ test('a GM\'s daily the System counts opens QUEST COMPLETE on the second day as 
     await passMinutePast(page, '2026-11-11T12:00:00-05:00');
     await dismissAll(page);
     await go(page, 'quests');
-    await page.locator('#view-quests [data-tab="daily"]').tap();
+    await page.locator('#view-quests [data-tab="active"]').tap();
     await expect(page.locator('#view-quests .qc', { hasText: 'Catch your breath' })).toHaveAttribute('data-st', 'active');
     await rest();
     await answerWindow(page, 'QUEST COMPLETE');

@@ -21,19 +21,24 @@ import { sent } from '../core/award.ts';
 import { isRefused, refuse } from '../core/save-step.ts';
 import { postNews } from '../core/sync/connection.ts';
 import { COUNTED_WORDS, FAIL_WORDS, KIND_LABEL, questFields, questFieldsCss } from './quest-fields.js';
+import { oneOf } from '../core/one-of.ts';
+import { questGateNavCss, questGateNavHtml } from './quest-gate-nav.ts';
 
-const TABS = [['active', 'Active'], ['daily', 'Daily'], ['done', 'Completed'], ['failed', 'Failed']];
+const TABS = [['active', 'Active'], ['done', 'Completed'], ['failed', 'Failed']];
+const TAB_KEYS = /** @type {const} */ (['active', 'done', 'failed']);
 /** What Reopen says of a failed quest it may not reopen as it is (quests.ts `reopenQuest`). */
 const REOPEN_WORDS = { pastDue: 'Set a new due time first.' };
 
 const STYLE = `
 .q-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px}
+#view-quests .warn{margin:0 0 10px}
+#view-quests .empty{padding:12px 2px;font-style:normal}
 .q-tabs{flex:1 1 auto}
 .q-tabs button{white-space:nowrap}
 .q-tabs .n{font-family:var(--font-mono);font-size:12px;margin-left:5px;color:var(--muted)}
 .q-tabs button[aria-selected=true] .n{color:inherit}
 .q-reset{font-family:var(--font-mono);color:var(--cyan);font-size:14px;margin:0 0 10px}
-.qc{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.qc{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .qc.done{border-color:rgba(89,230,168,.35)}
 .qc.failed{border-color:rgba(255,77,94,.4)}
 .qc.kind-penalty{border-color:rgba(255,77,94,.5)}
@@ -360,6 +365,7 @@ export function register(app) {
   // ── view ──
   ui.css('quests', STYLE);
   questFieldsCss(ui.css);
+  questGateNavCss(ui.css);
   let tab = 'active', form = QUEST_FORM_CLOSED;
   /** What each objective's bar showed last, by quest id and objective. */
   const barsWas = new Map();
@@ -546,7 +552,7 @@ export function register(app) {
     id: 'quests', label: 'Quests', icon: '❖', order: 20,
     mount(el) {
       viewEl = el;
-      el.innerHTML = `<section class="win"><span class="cb"></span><h2>Quest Log</h2>
+      el.innerHTML = `<section class="win"><span class="cb"></span>${questGateNavHtml('quests')}<h2>Quest Log</h2>
         <div class="warn" data-warn hidden role="status"></div>
         <div class="q-top"><div class="q-tabs seg" role="tablist" aria-label="Quest lists" data-tabs></div>
           <span><button type="button" data-chain hidden>Issue Job Change Quest</button> <button type="button" class="primary" data-new>+ New quest</button></span></div>
@@ -577,7 +583,7 @@ export function register(app) {
       el.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
         const h = store.active(), d = b.dataset, find = id => h.quests.find(x => x.id === id);
-        if (b.closest('[data-tabs]')) { tab = d.tab; this.update(el); return; }
+        if (b.closest('[data-tabs]')) { tab = oneOf(d.tab, TAB_KEYS, 'active'); this.update(el); return; }
         if ('new' in d) return openForm(el, null);
         if ('chain' in d) { if (app.isGM()) pickChain(); return; }
         if (d.rchain && app.isGM() && (d.kind === 'reissue' || d.kind === 'abandon')) return sendChain(d.rchain, d.job, d.kind);
@@ -619,16 +625,16 @@ export function register(app) {
       setInterval(() => { if (el.isConnected && !el.closest('[hidden]')) tick(el); }, 1000);
     },
     update(el) {
+      tab = oneOf(tab, TAB_KEYS, 'active');
       const h = store.active(), gm = app.isGM(), qs = h.quests;
       const sets = {
-        active: qs.filter(q => q.status === 'active' && q.kind !== 'daily'),
-        daily: qs.filter(q => q.kind === 'daily'),
-        done: qs.filter(q => q.status === 'done' && q.kind !== 'daily'),
+        active: qs.filter(q => q.status === 'active'),
+        done: qs.filter(q => q.status === 'done'),
         failed: qs.filter(q => q.status === 'failed'),
       };
       const a = document.activeElement, keep = a && el.contains(a) && !a.closest('form') && Object.entries(a.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
       el.querySelector('[data-tabs]').innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}<span class="n">${sets[k].length}</span></button>`).join('');
-      const empty = { active: 'No active quests.', daily: 'No daily quests. Tap + New quest and choose Daily to add one.', done: 'No completed quests yet.', failed: 'No failed quests.' };
+      const empty = { active: 'No active quests.', done: 'No completed quests yet.', failed: 'No failed quests.' };
       el.querySelector('[data-list]').innerHTML = sets[tab].length ? sets[tab].map(q => cardHtml(q, gm, h)).join('') : `<li class="empty">${empty[tab]}</li>`;
       // an objective's bar fills from what it showed before the list was drawn again (motion.ts `fillTo`)
       for (const b of el.querySelectorAll('[data-qbar]')) { const k = b.dataset.qbar, f = Number(b.dataset.f); void fillTo(b, f, { from: barsWas.get(k) ?? f, trail: false }); barsWas.set(k, f); }
@@ -639,7 +645,7 @@ export function register(app) {
       failedBox.innerHTML = canReissue(chain) ? `<div class="qc-head"><span class="qk k-job">Job Change</span><h3 class="qc-title">Job Change failed: ${esc(chain.job)}, step ${esc(chain.step)} of 3</h3><span class="qc-st">Failed</span></div>
         <p class="qc-desc">${gm ? 'Reissue the step to let the hunter try again, or abandon the Job Change.' : 'The GM can reissue it.'}</p>
         ${gm ? '<div class="qa"><button type="button" class="primary" data-reissue>Reissue</button><button type="button" class="danger" data-abandon>Abandon</button></div>' : ''}` : '';
-      el.querySelector('[data-countdown]').hidden = tab !== 'daily';
+      el.querySelector('[data-countdown]').hidden = !(tab === 'active' && sets.active.some(q => q.kind === 'daily'));
       // the form opened for another hunter or role closes (quest-form.ts `seen`)
       formMoved(el, { type: 'seen', role: gm ? 'gm' : 'player', hid: h.id });
       tick(el);

@@ -33,6 +33,7 @@ import { NO_RUN, mayEnter, playingOn, runPhaseStep } from '../core/gates/solo-ru
 import { IDLE, ODDS_FRAME_MS, oddsStep, progressOf } from '../core/combat/odds.ts';
 import { oddsSeed } from '../edge/roll.ts';
 import * as motion from './motion.ts';
+import { questGateNavCss, questGateNavHtml } from './quest-gate-nav.ts';
 import { DOC_MAX } from '../core/protocol.ts';
 const STATUS_LABEL = { detected: 'Detected', raiding: 'Raiding', cleared: 'Cleared', broken: 'Dungeon break', closed: 'Closed' };
 const TYPE_LABEL = { normal: 'Normal', red: 'Red', double: 'Double', break: 'Break' };
@@ -517,6 +518,7 @@ export function register(app) {
   });
 
   // ── view ──
+  questGateNavCss(ui.css);
   ui.css('gates', `
 .gt-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .gt-day{font-family:var(--font-display);font-weight:700;font-size:26px;letter-spacing:.12em;text-transform:uppercase;color:var(--ice);text-shadow:0 0 16px rgba(77,216,255,.6);margin-right:auto}
@@ -604,7 +606,7 @@ export function register(app) {
     id: 'gates', label: 'Gates', icon: '◎', order: 30,
     mount(el) {
       const opts = list => list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
-      el.innerHTML = `<section class="win"><span class="cb"></span><h2>Gates</h2>
+      el.innerHTML = `<section class="win"><span class="cb"></span>${questGateNavHtml('gates')}<h2>Gates</h2>
         <div class="gt-top"><div class="gt-day" id="gt-day" aria-live="polite"></div>
           <div class="gt-gm" data-gm><button type="button" data-act="day" data-n="-1" aria-label="Go back one day">◀ −1 day</button>
             <button type="button" data-act="day" data-n="1" aria-label="Advance one day">+1 day ▶</button>

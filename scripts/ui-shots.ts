@@ -751,16 +751,14 @@ async function playerScreens(p: Phone) {
     await shot(p, 'give-window');
     await closeWindows(p, 2);
   });
-  await step(p, 2, 'quests', async () => {
+  await step(p, 1, 'quests', async () => {
     await go(p, 'quests');
     await shot(p, 'quests-active-job-step');
-    await press(p, page.locator('#view-quests [data-tab="daily"]'));
-    await shot(p, 'quests-daily');
   });
   await step(p, 1, 'quest reward window', async () => {
     await go(p, 'quests');
-    await press(p, page.locator('#view-quests [data-tab="daily"]'));
-    await press(p, page.locator('#view-quests [data-done]'));
+    await press(p, page.locator('#view-quests [data-tab="active"]'));
+    await press(p, page.locator('#view-quests .qc.kind-daily [data-done]'));
     await page.locator('.sys-overlay.show').waitFor();
     await shot(p, 'quest-reward-window');
     await closeWindows(p, 4);

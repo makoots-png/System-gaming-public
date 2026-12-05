@@ -24,8 +24,8 @@ test('a player who finishes the daily seven days running sees SEVEN DAYS once, a
 
   await test.step('the player completes today\'s daily: its window, then the feat\'s', async () => {
     await go(page, 'quests');
-    await page.locator('#view-quests [data-tab="daily"]').tap();
-    const done = page.locator('#view-quests [data-done]').first();
+    await page.locator('#view-quests [data-tab="active"]').tap();
+    const done = page.locator('#view-quests .qc.kind-daily [data-done]').first();
     await done.evaluate((el: any) => el.scrollIntoView({ block: 'center' }));
     await done.tap();
     await topWindow(page).locator('.sys-actions button.primary', { hasText: 'Complete' }).tap();
@@ -99,8 +99,8 @@ test('the GM turns feats off in the GM view: a hunter who then finishes a sevent
 
   await test.step('the seventh daily in a row opens its own window and no feat\'s', async () => {
     await go(gm, 'quests');
-    await gm.locator('#view-quests [data-tab="daily"]').tap();
-    const done = gm.locator('#view-quests [data-done]').first();
+    await gm.locator('#view-quests [data-tab="active"]').tap();
+    const done = gm.locator('#view-quests .qc.kind-daily [data-done]').first();
     await done.evaluate((el: any) => el.scrollIntoView({ block: 'center' }));
     await done.tap();
     await topWindow(gm).locator('.sys-actions button.primary', { hasText: 'Complete' }).tap();
