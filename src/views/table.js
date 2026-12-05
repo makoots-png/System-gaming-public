@@ -152,7 +152,6 @@ export function register(app) {
       .tb-fwrap.open .tb-flist{margin-top:6px}
       #view-combat .panels:has([data-fresh]){position:sticky;bottom:0;z-index:20;background:var(--ground)}
     }
-    @media (min-width:1500px){.tb-you,.tb-turn,.tb-band,.tb-conds{font-size:13px}}
     @media (max-width:720px){#view-combat .panels:has([data-fresh]){bottom:var(--nav-h)}}
 @media (pointer:coarse),(max-width:720px){.tb-kl button{min-height:44px}}
   `);

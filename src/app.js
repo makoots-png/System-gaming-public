@@ -8,7 +8,7 @@ import { RULES, rules } from './edge/rules.ts';
 import { chooseMode, roleOf, seatOf } from './core/role.ts';
 import { atSettings } from './core/save-step.ts';
 import { createHunter } from './core/save.ts';
-import { panelDraw, panelDrawn } from './core/panel.ts';
+import { packPanels, panelDraw, panelDrawn, panelPlanFor } from './core/panel.ts';
 import { isReadOnlyWhy } from './core/store-life.ts';
 import { PANEL_DEFAULTS, VIEW_DEFAULTS } from './views/app.ts';
 import * as ui from './views/ui.js';
@@ -161,6 +161,46 @@ function ensureSection(v) {
   return s;
 }
 
+/** Whether `parent` holds the exact element list `want` in order. */
+const sameChildren = (parent, want) =>
+  parent.children.length === want.length && want.every((el, i) => parent.children[i] === el);
+
+/** Places view `v`'s shown panels into `s.pbox`: flat stack below desktop (or with no plan), column wrappers on desktop. */
+function placePanels(s, v, want) {
+  const plan = panelPlanFor(v.panels, { desktop: mqD.matches, wide: mqW.matches });
+  const ae = document.activeElement;
+  if (!plan) {
+    s.pbox.classList.remove('panels-packed');
+    const boxes = want.map(({ p }) => s.pmounted.get(p.id).box);
+    if (!sameChildren(s.pbox, boxes)) s.pbox.replaceChildren(...boxes); // never churn DOM the user may be typing in
+  } else {
+    const packed = packPanels(want.map(({ p }) => p.id), plan);
+    const topBoxes = packed.top.map(id => s.pmounted.get(id).box);
+    const colBoxes = packed.cols.map(col => col.map(id => s.pmounted.get(id).box));
+    const colsCls = `panels-cols panels-c${packed.cols.length}`;
+    const existingCols = s.pbox.lastElementChild;
+    const matches = s.pbox.classList.contains('panels-packed')
+      && s.pbox.children.length === topBoxes.length + 1
+      && topBoxes.every((b, i) => s.pbox.children[i] === b)
+      && existingCols && existingCols.className === colsCls
+      && existingCols.children.length === colBoxes.length
+      && colBoxes.every((col, i) => sameChildren(existingCols.children[i], col));
+    if (!matches) {
+      const wrap = document.createElement('div');
+      wrap.className = colsCls;
+      for (const col of colBoxes) {
+        const c = document.createElement('div');
+        c.className = 'panels-col';
+        c.append(...col);
+        wrap.appendChild(c);
+      }
+      s.pbox.classList.add('panels-packed');
+      s.pbox.replaceChildren(...topBoxes, wrap);
+    }
+  }
+  if (ae && ae instanceof HTMLElement && s.pbox.contains(ae) && document.activeElement !== ae) ae.focus({ preventScroll: true });
+}
+
 /** Draws view `v`, whose `when` said `when` this draw (not no), and the panels its own draw shows. */
 function renderView(v, when) {
   const s = ensureSection(v);
@@ -172,8 +212,7 @@ function renderView(v, when) {
       s.pmounted.set(p.id, { box, el: box.querySelector('.panel-body'), at: 'asked' });
     }
   }
-  const boxes = want.map(({ p }) => s.pmounted.get(p.id).box);
-  if (boxes.length !== s.pbox.children.length || boxes.some((b, i) => s.pbox.children[i] !== b)) s.pbox.replaceChildren(...boxes); // never churn DOM the user may be typing in
+  placePanels(s, v, want);
   drawPart(s.main, v, when, v.label);
   for (const { p, said: w } of want) drawPart(s.pmounted.get(p.id), p, w, null);
 }
@@ -307,6 +346,13 @@ let ruled = rules();
 const rulesMoved = () => { const R = rules(); if (R !== ruled) { ruled = R; scheduleUpdate(); } };
 app.on('sync:docs', rulesMoved); app.on('sync:status', rulesMoved);
 app.on('sync:catalog', () => { ruled = rules(); scheduleUpdate(); });
+app.on('layout', () => {
+  const v = views.get(current), s = v && sections.get(v.id);
+  if (!v || !s || !v.panels) return;
+  const want = shownPanels(v.id);
+  if (want.every(({ p }) => s.pmounted.has(p.id))) placePanels(s, v, want);
+  else scheduleUpdate();
+});
 
 // ── boot ──
 // Registration order is load order: a module's register may read the api of a module listed before it (a read of one

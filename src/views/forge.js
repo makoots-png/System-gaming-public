@@ -51,7 +51,7 @@ function openForge(opts) {
   const title = apply ? opts.title : editKey ? `Edit ${editDef.label}` : 'New status';
 
   return M.open({
-    tag: '! Status', title, save: apply ? 'Apply' : 'Save status', cls: 'fg',
+    tag: '! Status', title, save: apply ? 'Apply' : 'Save status', cls: 'fg', wide: apply,
     // the window opens at its top: on a touch screen the first existing status takes the focus, not a text field
     focus: win => (!touch || !chipKeys.length ? win.querySelector('[data-name]') : win.querySelector('[data-existing] button')),
     build(el, shell) {
@@ -159,6 +159,7 @@ export function register(app) {
   .fg-col[data-newcol]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto 1fr;column-gap:22px;row-gap:8px;align-items:start}
   .fg-a1,.fg-a2,.fg-b{display:flex;flex-direction:column;gap:8px;min-width:0}
   .fg-a1{grid-column:1;grid-row:1}.fg-a2{grid-column:1;grid-row:2}.fg-b{grid-column:2;grid-row:1/span 2}
+  .fg-row,.fg-sw{flex-wrap:wrap}
   .fg-chips[data-existing]{max-height:300px}
 }
 @media (pointer:coarse),(max-width:720px){.fg-inf,.fg-save{min-height:44px}.fg-win .fg-swatch{min-height:44px;height:44px}}`);

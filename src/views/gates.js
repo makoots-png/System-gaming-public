@@ -547,7 +547,7 @@ export function register(app) {
 .gt-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .gt-panel{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:10px}
 .gt-panel .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.gt-chk{display:flex;align-items:center;gap:10px;min-height:44px;min-width:0;overflow-wrap:anywhere;padding:0 10px;border:1px solid var(--line);background:rgba(6,14,26,.7);cursor:pointer}
+.gt-chk{display:flex;align-items:center;gap:10px;min-height:var(--ctl-h);min-width:0;overflow-wrap:anywhere;padding:0 10px;border:1px solid var(--line);background:rgba(6,14,26,.7);cursor:pointer}
 .gt-chk input{width:20px;height:20px;flex:0 0 auto}
 .gt-mrow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
 .gt-mrow .field:first-child{flex:1 1 160px;min-width:0}.gt-mrow .field.n{flex:0 0 80px}.gt-mrow .field.s{flex:1 1 136px;min-width:0}.gt-mrow .field.w{flex:0 0 118px}
@@ -555,16 +555,16 @@ export function register(app) {
 .gt-npcs legend{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan-dim);padding:0 6px}
 .gt-pitems{display:flex;flex-direction:column;gap:8px}
 .gt-prow{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);background:rgba(6,14,26,.55)}
-.gt-pchk{border:0;background:none;padding:0;min-height:44px}
+.gt-pchk{border:0;background:none;padding:0;min-height:var(--ctl-h)}
 .gt-prar{color:var(--cyan-dim);font-size:12px;margin-left:4px}
 .gt-pdest{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .gt-pdest .field{flex:1 1 150px;min-width:0}
-.gt-pdest select{width:100%;min-width:0;min-height:44px}
-.gt-prm{min-height:44px;flex:0 0 auto;white-space:nowrap}
+.gt-pdest select{width:100%;min-width:0;min-height:var(--ctl-h)}
+.gt-prm{min-height:var(--ctl-h);flex:0 0 auto;white-space:nowrap}
 .gt-padd{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .gt-padd .field{flex:1 1 180px;min-width:0}
-.gt-padd select{width:100%;min-width:0;min-height:44px}
-.gt-padd button{min-height:44px;flex:0 0 auto}
+.gt-padd select{width:100%;min-width:0;min-height:var(--ctl-h)}
+.gt-padd button{min-height:var(--ctl-h);flex:0 0 auto}
 .gt-switch{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .gt-solo{margin-top:14px;display:flex;flex-direction:column;gap:14px}
 .gt-solo h3{margin:0;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan)}
@@ -572,9 +572,32 @@ export function register(app) {
 .gt-done{margin-top:18px}.gt-done summary{cursor:pointer;color:var(--cyan-dim);min-height:40px;display:flex;align-items:center}
 @media (pointer:coarse),(max-width:720px){.gt-done summary{min-height:44px}}
 .gt-spawn .diff-ctl{flex:1 1 100%}
-.diff-reset{min-height:44px;font-size:12px}
+.diff-reset{min-height:var(--ctl-h);font-size:12px}
 .diff-boss{gap:8px}
 .diff-boss-body{display:flex;flex-direction:column;gap:4px}
+@media (min-width:1100px){
+  /* GM view: 380px left control column (World Day, Personal Gate switch, Spawner) with gate cards on the right */
+  #view-gates .win:has(> .gt-spawn:not([hidden])){display:flow-root;--gt-side:380px}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > :is(.gt-top,.gt-switch,.gt-spawn){float:left;clear:left;width:var(--gt-side)}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > :is(.gt-switch,.gt-spawn){padding-top:12px;border-top:1px solid var(--line)}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) .gt-spawn > .field{flex:1 1 140px}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > :is(.gt-solo,.gt-list,.gt-done){margin-left:calc(var(--gt-side) + 18px)}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > .gt-solo{margin-top:0}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > .gt-solo[hidden] + .gt-list{margin-top:0}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) .gt-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) .gt-solo{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+  /* Player view: card grid with each card capped at 680px */
+  #view-gates .win:has(> .gt-spawn[hidden]) :is(.gt-solo,.gt-list){display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px;align-items:start}
+  #view-gates .win:has(> .gt-spawn[hidden]) .gate{max-width:680px}
+  #view-gates :is(.gt-solo,.gt-list) > :is(h3,.empty){grid-column:1/-1}
+  #view-gates .gate{min-width:0}
+  #view-gates .gate:has(.gt-panel){grid-column:1/-1;max-width:none}
+}
+@media (min-width:1500px){
+  /* GM view at 1500+: two card columns when more than one gate is shown; open panels still span full width */
+  #view-gates .win:has(> .gt-spawn:not([hidden])) .gt-list:has(> .gate + .gate){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) .gt-solo:has(> .gate + .gate){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 `);
 
   app.registerView({

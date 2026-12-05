@@ -28,7 +28,7 @@ const CSS = `
 .rr-credit a{color:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
 .rr-toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .rr-toc a{font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);border:1px solid var(--line);padding:4px 8px;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}
-.rr-toc a:hover{color:var(--cyan);border-color:var(--cyan)}
+@media (hover:hover){.rr-toc a:hover{color:var(--cyan);border-color:var(--cyan)}}
 .rr-sec h2{scroll-margin-top:12px}
 .rr-sec h3{margin:14px 0 6px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan-dim)}
 .rr-sec ul{margin:0 0 10px;padding-left:20px}
@@ -44,6 +44,15 @@ const CSS = `
 .cs{font-size:13px}.cs-fx{color:var(--cyan-dim)}.cs h3{margin:10px 0 4px}.cs-t{border-collapse:collapse;width:100%}.cs-t caption{text-align:left;color:var(--cyan-dim);font-size:12px;letter-spacing:.08em;padding-bottom:4px}.cs-t th,.cs-t td{border:1px solid var(--line);padding:3px 6px;text-align:center}.cs-t thead th{font-size:12px;color:var(--cyan-dim)}.cs-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:2px 12px}.cs-l li{overflow-wrap:anywhere}.cs p{margin:0}
 .rr-none{color:var(--muted);font-style:italic}
 @media (pointer:coarse),(max-width:720px){.rr-toc a{min-height:44px}}
+@media (min-width:1100px){
+  #view-rules > .view-main{max-width:min(calc(260px + 18px + 74ch),100%);margin-inline:auto;display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px 18px;align-items:start}
+  #view-rules > .view-main > section.win:first-child{grid-column:1;grid-row:1 / span 3;position:sticky;top:12px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto}
+  #view-rules .rr-search .field{flex:1 1 180px;min-width:0}
+  #view-rules .rr-toc{flex-direction:column;gap:4px}
+  #view-rules .rr-toc a{width:100%}
+  #view-rules [data-rr-body],#view-rules [data-rr-none],#view-rules .rr-credit{grid-column:2;min-width:0}
+  #view-rules [data-rr-body]{display:flex;flex-direction:column;gap:14px}
+}
 `;
 
 // Overrides are free-form JSON: any leaf whose type differs from the default falls back to the default.

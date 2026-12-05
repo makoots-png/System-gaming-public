@@ -174,6 +174,19 @@ export function register(app) {
 .bst-enc{flex-direction:row;align-items:center;gap:8px;min-height:40px}.bst-tag.cdx{color:var(--rarity-ok,#59e6a8);border-color:rgba(89,230,168,.5)}
 @media (max-width:720px){.bst-grid{grid-template-columns:minmax(0,1fr)}.bst-st{grid-template-columns:repeat(3,1fr)}}
 @media (pointer:coarse),(max-width:720px){.bst-form .chk{min-height:44px}label.field[style*="min-height:40px"]{min-height:44px!important}}
+@media (min-width:1100px){
+  .bst-filter{gap:8px 10px;margin-bottom:10px}
+  .bst-filter .grow{flex:1 1 220px;max-width:340px}
+  .bst-filter .md{flex:0 0 120px}
+  .bst-filter [data-gmnew]{margin-left:auto}
+  .bst-enc{min-height:var(--ctl-h)}
+  .bst-gen{margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);background:rgba(10,26,46,.35)}
+  .bst-gen .grow{flex:1 1 200px;max-width:320px}
+  .bst-gen .sm{flex:0 0 116px}
+}
+@media (min-width:1500px){
+  .bst-grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+}
 `);
 
   const f = { rank: '', type: '', q: '', enc: false }; const counts = new Map(); let lastHtml = '';

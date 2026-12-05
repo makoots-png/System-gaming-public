@@ -45,6 +45,12 @@ export function register(app) {
 .mpm-brush [data-brush=floor]::before,.mpm-brush [data-brush=erase]::before,.mpm-brush [data-brush^="zone:"]::before{display:none}
 .mpm-zone{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);padding:8px}
 .mpm-zrow{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.mpm-cols,.mpm-col{display:contents}
+.mpm-col>*{flex-shrink:0}
+@media (min-width:1100px){
+  .mpm-cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0 22px;align-items:start}
+  .mpm-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+}
 `);
 
   /**
@@ -57,17 +63,18 @@ export function register(app) {
     const st = mapToForm(base);
     let brush = 'wall', zoneAt = 0, eff = /** @type {import('../core/api.ts').MakerEffects | null} */ (null), painting = false;
     return M.open({
-      tag: '! Map', title: m ? `Edit ${m.name}` : 'New map', save: 'Save map', cls: 'mpm',
+      tag: '! Map', title: m ? `Edit ${m.name}` : 'New map', save: 'Save map', cls: 'mpm', wide: true,
       build(el, shell) {
         const step = (k, label) => `<span class="mpm-step"><span class="lbl">${label}</span><button type="button" class="icon-btn" data-step="${k}" data-d="-1" aria-label="Fewer ${k === 'w' ? 'columns' : 'rows'}">−</button><b data-size="${k}"></b><button type="button" class="icon-btn" data-step="${k}" data-d="1" aria-label="More ${k === 'w' ? 'columns' : 'rows'}">+</button></span>`;
-        el.innerHTML = `<label class="field"><span class="lbl">Name</span><input type="text" maxlength="${MAP_BOUNDS.name}" data-name value="${esc(st.name)}" autocomplete="off"></label>
+        el.innerHTML = `<div class="mpm-cols"><div class="mpm-col"><label class="field"><span class="lbl">Name</span><input type="text" maxlength="${MAP_BOUNDS.name}" data-name value="${esc(st.name)}" autocomplete="off"></label>
           <div class="mpm-size">${step('w', 'Width')}${step('h', 'Height')}</div>
           <div class="lbl">Paint tool</div><div class="mpm-brush seg" role="group" aria-label="Paint tool" data-brushes></div>
           <div class="mpm-scroll"><div class="mpm-grid" data-grid data-mk-paint role="grid" aria-label="Map grid: tap or drag to paint"></div></div>
-          <div class="mpm-zone" data-zonebox hidden></div>
+          </div><div class="mpm-col"><div class="mpm-zone" data-zonebox hidden></div>
           <label class="mk-check"><input type="checkbox" data-fog${st.fog ? ' checked' : ''}><span>Fog of war (party only sees within sight range)</span></label>
           <label class="field"><span class="lbl">Sight range (tiles)</span><input type="number" min="${MAP_BOUNDS.sight[0]}" max="${MAP_BOUNDS.sight[1]}" inputmode="numeric" data-sight value="${st.sight}"></label>
-          ${m ? '<button type="button" data-asnew>Save as a new map</button>' : ''}`;
+          ${m ? '<button type="button" data-asnew>Save as a new map</button>' : ''}
+          <div data-mk-preview></div></div></div>`;
         /** @param {string} s */
         const $ = s => el.querySelector(s), gridEl = $('[data-grid]');
         if (!gridEl) return { save: () => undefined };

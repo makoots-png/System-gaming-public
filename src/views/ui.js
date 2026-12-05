@@ -58,9 +58,11 @@ export function css(id, text) {
   if (!el) { el = document.createElement('style'); el.dataset.mod = id; document.head.appendChild(el); }
   el.textContent = themed(text);
 }
-// module CSS follows the device accent and text size: hardcoded accent glows become variables, px font sizes scale with --ts
+// module CSS follows the device accent and text size: hardcoded accent glows become variables, 12/13/14 px sizes use --fs-* (+1 px at 1500+) and other px sizes scale with --ts
 export const themed = t => String(t).replace(/rgba\(77,\s*216,\s*255,/g, 'rgba(var(--acc-rgb),').replace(/rgba\(63,\s*192,\s*255,/g, 'rgba(var(--acc2-rgb),')
-  .replace(/rgba\(20,\s*80,\s*130,/g, 'rgba(var(--deep-rgb),').replace(/font-size:\s*([\d.]+)px/g, 'font-size:calc($1px*var(--ts))');
+  .replace(/rgba\(20,\s*80,\s*130,/g, 'rgba(var(--deep-rgb),')
+  .replace(/font-size:\s*([\d.]+)px\b/g, (_, n) => (n === '12' || n === '13' || n === '14' ? `font-size:var(--fs-${n})` : `font-size:calc(${n}px*var(--ts))`))
+  .replace(/font-size:\s*calc\((12|13|14)px\s*\*\s*var\(--ts\)\)/g, 'font-size:var(--fs-$1)');
 
 /** How long a toast, or the fight's line over the map, stays. */
 export const TOAST_MS = 3200;

@@ -1,0 +1,762 @@
+import type { Page } from '@playwright/test';
+import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, go, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
+
+const DESK_SIZES = [LAPTOP, DESKTOP, WIDE] as const;
+
+/** Every route this device's desktop top nav offers. */
+const viewsOf = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [...new Set([...document.querySelectorAll('#nav-top a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '')).filter(Boolean))]);
+
+/** A GM on a desktop viewport with a mouse, using the legacy Goblin Den fixture and a live room so all 13 tabs show. */
+async function deskGM(
+  device: (label: string, options?: DeviceOptions) => Promise<{ page: Page }>,
+  viewport: { width: number; height: number },
+): Promise<Page> {
+  const gm = (await device('gm', { viewport, mouse: true })).page;
+  await setupGoblinDenGM(gm);
+  await go(gm, 'gm');
+  await gm.locator('#gm-room [data-gmcreate]').click();
+  await expect(gm.locator('[data-gmroomcode]')).toHaveText(ROOM_CODE);
+  return gm;
+}
+
+/** Walks every route in the top nav and reports any that overflow the viewport width. */
+async function checkRoutesFit(page: Page, role: string, expectedMin: number): Promise<string[]> {
+  const views = await viewsOf(page);
+  expect(views.length, `${role} desktop nav route count`).toBeGreaterThanOrEqual(expectedMin);
+  const overflows: string[] = [];
+  for (const view of views) {
+    await go(page, view);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(page.locator(`#view-${view}`)).toBeVisible();
+    const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+      scrollWidth: document.scrollingElement!.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    if (scrollWidth > innerWidth) {
+      overflows.push(`${role} #/${view}: scrollWidth ${scrollWidth} > innerWidth ${innerWidth}`);
+    }
+  }
+  return overflows;
+}
+
+/** Checks that at max scroll the floating d20 button does not overlap any visible footer text. */
+async function checkFabClearsFooter(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const fab = document.getElementById('dice-fab');
+    if (!fab) return false;
+    const root = document.scrollingElement!;
+    scrollTo(0, Math.max(0, root.scrollHeight - innerHeight));
+    const fr = fab.getBoundingClientRect();
+    if (fr.width <= 0 || fr.height <= 0) return false;
+    const items = [...document.querySelectorAll('.foot > *')].filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    if (!items.length) return false;
+    const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    return items.every(el => !overlaps(fr, el.getBoundingClientRect()));
+  });
+}
+
+for (const size of DESK_SIZES) {
+  test(`at ${size.width} by ${size.height} every main GM and player route fits with no horizontal scroll`, async ({ device }) => {
+    const gm = await deskGM(device, size);
+    const gmOverflows = await checkRoutesFit(gm, `gm ${size.width}x${size.height}`, 13);
+    expect(gmOverflows, 'GM desktop routes must not scroll horizontally').toEqual([]);
+    await go(gm, 'status');
+    expect(await checkFabClearsFooter(gm), `GM d20 button clears the footer at ${size.width}x${size.height}`).toBe(true);
+
+    const player = (await device('player', { viewport: size, mouse: true })).page;
+    await onboardDesktopPlayer(player, 'Mira Desk');
+    const playerOverflows = await checkRoutesFit(player, `player ${size.width}x${size.height}`, 9);
+    expect(playerOverflows, 'player desktop routes must not scroll horizontally').toEqual([]);
+    await go(player, 'status');
+    expect(await checkFabClearsFooter(player), `player d20 button clears the footer at ${size.width}x${size.height}`).toBe(true);
+  });
+}
+
+test('at 1280 by 800 the GM top nav holds all thirteen tabs on one row, even with desktop scrollbars', async ({ device }) => {
+  const gm = await deskGM(device, LAPTOP);
+  const tabs = gm.locator('#nav-top .tab');
+  await expect(tabs).toHaveCount(13);
+  const rows = () => tabs.evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size);
+  expect(await rows()).toBe(1);
+  await gm.evaluate(() => {
+    document.documentElement.style.overflowY = 'scroll';
+    document.documentElement.style.scrollbarGutter = 'stable both-edges';
+  });
+  expect(await rows(), 'still one row with a desktop scrollbar on both edges, as when a window is open').toBe(1);
+});
+
+test('at 1280 by 800 wide windows and two-column makers fit without sideways scroll and keep previews in columns', async ({ device }) => {
+  const gm = (await device('gm', { viewport: LAPTOP, mouse: true })).page;
+  await setupGoblinDenGM(gm);
+  await chooseList(gm);
+
+  await test.step('Give shelf uses the wide tier and wraps its moment chips without clipping', async () => {
+    await go(gm, 'gm');
+    await gm.locator('#gm-board .gm-card').first().locator('[data-ggive]').click();
+    const shelf = gm.locator('.gs-ov .gs-win');
+    await expect(shelf).toBeVisible();
+    await expect(shelf).toHaveClass(/dlg-wide/);
+    const metrics = await shelf.evaluate(win => {
+      const chips = win.querySelector('.gs-chips') as HTMLElement;
+      return {
+        width: (win as HTMLElement).offsetWidth,
+        winOverflow: win.scrollWidth > win.clientWidth,
+        chipsOverflow: chips.scrollWidth > chips.clientWidth,
+        chipsWrap: getComputedStyle(chips).flexWrap,
+      };
+    });
+    expect(metrics.width).toBeGreaterThanOrEqual(1000);
+    expect(metrics.winOverflow).toBe(false);
+    expect(metrics.chipsOverflow).toBe(false);
+    expect(metrics.chipsWrap).toBe('wrap');
+    await shelf.locator('[data-gs-cancel]').click();
+    await expect(shelf).toHaveCount(0);
+  });
+
+  await test.step('Status apply uses the wide tier with wrapping row and swatches and no horizontal scroll', async () => {
+    await go(gm, 'gates');
+    await gm.locator('#view-gates .gate [data-act="encounter"]').first().click();
+    await gm.locator('[aria-modal="true"] [data-apply]').click();
+    await expect(gm.locator('#view-combat .cmb-card [data-cforge]').first()).toBeVisible();
+    await gm.locator('#view-combat .cmb-card [data-cforge]').first().click();
+    const fg = gm.locator('.fg-overlay [role=dialog]');
+    await expect(fg).toBeVisible();
+    await expect(fg).toHaveClass(/dlg-wide/);
+    await expect(fg.locator('[data-later]')).toHaveCount(0);
+    const metrics = await fg.evaluate(win => {
+      const scroller = win.querySelector('.mk-scroll') as HTMLElement;
+      const row = win.querySelector('.fg-row') as HTMLElement;
+      const sw = win.querySelector('.fg-sw') as HTMLElement;
+      return {
+        width: (win as HTMLElement).offsetWidth,
+        overflow: scroller.scrollWidth > scroller.clientWidth + 1,
+        rowWrap: getComputedStyle(row).flexWrap,
+        swWrap: getComputedStyle(sw).flexWrap,
+      };
+    });
+    expect(metrics.width).toBeGreaterThanOrEqual(1000);
+    expect(metrics.overflow).toBe(false);
+    expect(metrics.rowWrap).toBe('wrap');
+    expect(metrics.swWrap).toBe('wrap');
+    await fg.locator('.mk-actions [data-cancel]').click();
+    await expect(fg).toHaveCount(0);
+  });
+
+  await go(gm, 'workshop');
+
+  await test.step('Map maker uses the wide tier with its preview in the right column beside the map grid', async () => {
+    await gm.locator('#view-workshop [data-ws="map"] [data-new]').click();
+    const dlg = gm.locator('.mpm-overlay [role=dialog]');
+    await expect(dlg).toBeVisible();
+    await expect(dlg).toHaveClass(/dlg-wide/);
+    const metrics = await dlg.evaluate(win => {
+      const scroller = win.querySelector('.mk-scroll') as HTMLElement;
+      const grid = (win.querySelector('.mpm-scroll') as HTMLElement).getBoundingClientRect();
+      const prev = (win.querySelector('.mk-preview') as HTMLElement).getBoundingClientRect();
+      return {
+        width: (win as HTMLElement).offsetWidth,
+        overflow: scroller.scrollWidth > scroller.clientWidth + 1,
+        beside: prev.left >= grid.right - 2,
+      };
+    });
+    expect(metrics.width).toBeGreaterThanOrEqual(1000);
+    expect(metrics.overflow).toBe(false);
+    expect(metrics.beside).toBe(true);
+    await dlg.locator('.mk-actions [data-cancel]').click();
+    await expect(dlg).toHaveCount(0);
+  });
+
+  await test.step('Story and Feat makers use the 840 px standard width with preview beside fields', async () => {
+    await gm.locator('#view-workshop [data-ws="story"] [data-new]').click();
+    const stm = gm.locator('.stm-overlay [role=dialog]');
+    await expect(stm).toBeVisible();
+    await expect(stm.locator('[data-later]')).toHaveCount(0);
+    const stmMetrics = await stm.evaluate(win => {
+      const scroller = win.querySelector('.mk-scroll') as HTMLElement;
+      const chs = (win.querySelector('[data-chs]') as HTMLElement).getBoundingClientRect();
+      const prev = (win.querySelector('.mk-preview') as HTMLElement).getBoundingClientRect();
+      return {
+        width: (win as HTMLElement).offsetWidth,
+        overflow: scroller.scrollWidth > scroller.clientWidth + 1,
+        beside: chs.left >= prev.right - 2,
+      };
+    });
+    expect(stmMetrics.width).toBeGreaterThanOrEqual(800);
+    expect(stmMetrics.width).toBeLessThanOrEqual(860);
+    expect(stmMetrics.overflow).toBe(false);
+    expect(stmMetrics.beside).toBe(true);
+    await stm.locator('.mk-actions [data-cancel]').click();
+    await expect(stm).toHaveCount(0);
+
+    await gm.locator('#view-workshop [data-ws="feat"] [data-new]').click();
+    const fm = gm.locator('.fm-overlay [role=dialog]');
+    await expect(fm).toBeVisible();
+    await expect(fm.locator('[data-later]')).toHaveCount(0);
+    const fmMetrics = await fm.evaluate(win => {
+      const scroller = win.querySelector('.mk-scroll') as HTMLElement;
+      const count = (win.querySelector('[data-fm-count]') as HTMLElement).getBoundingClientRect();
+      const prev = (win.querySelector('.mk-preview') as HTMLElement).getBoundingClientRect();
+      return {
+        width: (win as HTMLElement).offsetWidth,
+        overflow: scroller.scrollWidth > scroller.clientWidth + 1,
+        beside: prev.left >= count.right - 2,
+      };
+    });
+    expect(fmMetrics.width).toBeGreaterThanOrEqual(800);
+    expect(fmMetrics.width).toBeLessThanOrEqual(860);
+    expect(fmMetrics.overflow).toBe(false);
+    expect(fmMetrics.beside).toBe(true);
+    await fm.locator('.mk-actions [data-cancel]').click();
+    await expect(fm).toHaveCount(0);
+  });
+
+  await test.step('Item and Skill makers reach 840 px and single-column Monster maker preview is not sticky', async () => {
+    for (const [ws, ov] of [['item', '.lf-overlay'], ['skill', '.skm-overlay']] as const) {
+      await gm.locator(`#view-workshop [data-ws="${ws}"] [data-new]`).click();
+      const dlg = gm.locator(`${ov} [role=dialog]`);
+      await expect(dlg).toBeVisible();
+      const w = await dlg.evaluate(win => (win as HTMLElement).offsetWidth);
+      expect(w, `${ws} maker width`).toBeGreaterThanOrEqual(800);
+      expect(w, `${ws} maker width`).toBeLessThanOrEqual(860);
+      await dlg.locator('.mk-actions [data-cancel]').click();
+      await expect(dlg).toHaveCount(0);
+    }
+
+    await gm.locator('#view-workshop [data-ws="monster"] [data-new]').click();
+    const enm = gm.locator('.enm-overlay [role=dialog]');
+    await expect(enm).toBeVisible();
+    await expect(enm.locator('[data-later]')).toHaveCount(0);
+    const pos = await enm.locator('.mk-preview').evaluate(el => getComputedStyle(el).position);
+    expect(pos).not.toBe('sticky');
+    await enm.locator('.mk-actions [data-cancel]').click();
+    await expect(enm).toHaveCount(0);
+  });
+});
+
+test('at 1280 and 1920 Status packs panels into 2 and 3 columns with a slim jump bar, and unwraps to one stack at phone width', async ({ device }) => {
+  const gm = (await device('gm', { viewport: LAPTOP, mouse: true })).page;
+  await setupGoblinDenGM(gm);
+  await go(gm, 'status');
+
+  await test.step('at 1280 Status packs into 2 explicit column wrappers with a compact jump bar', async () => {
+    const panels = gm.locator('#view-status .panels');
+    await expect(panels).toHaveClass(/panels-packed/);
+    const cols = gm.locator('#view-status .panels-cols');
+    await expect(cols).toHaveClass(/panels-c2/);
+    await expect(cols.locator(':scope > .panels-col')).toHaveCount(2);
+
+    const metrics = await gm.evaluate(() => {
+      const colEls = [...document.querySelectorAll('#view-status .panels-cols > .panels-col')];
+      const ids = colEls.map(c => [...c.querySelectorAll(':scope > [data-panel]')].map(p => (p as HTMLElement).dataset.panel));
+      const rects = colEls.map(c => c.getBoundingClientRect());
+      const jumpH = (document.querySelector('#view-status .jump-chips button') as HTMLElement).getBoundingClientRect().height;
+      return { ids, beside: rects[1]!.left >= rects[0]!.right - 2, jumpH };
+    });
+    expect(metrics.beside).toBe(true);
+    expect(metrics.ids[0]!.slice(0, 4)).toEqual(['status-window', 'derived', 'skills', 'inventory']);
+    expect(metrics.ids[1]![0]).toBe('attributes');
+    expect(metrics.jumpH).toBeLessThanOrEqual(38);
+  });
+
+  await test.step('at 1920 Status switches live on the layout event to 3 columns', async () => {
+    await gm.setViewportSize(WIDE);
+    const cols = gm.locator('#view-status .panels-cols');
+    await expect(cols).toHaveClass(/panels-c3/);
+    await expect(cols.locator(':scope > .panels-col')).toHaveCount(3);
+
+    const metrics = await gm.evaluate(() => {
+      const colEls = [...document.querySelectorAll('#view-status .panels-cols > .panels-col')];
+      const ids = colEls.map(c => [...c.querySelectorAll(':scope > [data-panel]')].map(p => (p as HTMLElement).dataset.panel));
+      const rects = colEls.map(c => c.getBoundingClientRect());
+      return {
+        ids,
+        ordered: rects[1]!.left >= rects[0]!.right - 2 && rects[2]!.left >= rects[1]!.right - 2,
+      };
+    });
+    expect(metrics.ordered).toBe(true);
+    expect(metrics.ids[0]![0]).toBe('status-window');
+    expect(metrics.ids[1]![0]).toBe('attributes');
+    expect(metrics.ids[2]![0]).toBe('classes');
+  });
+
+  await test.step('below 1100 Status unwraps to the flat phone stack in DOM order', async () => {
+    await gm.setViewportSize({ width: 390, height: 844 });
+    const panels = gm.locator('#view-status .panels');
+    await expect(panels).not.toHaveClass(/panels-packed/);
+    await expect(gm.locator('#view-status .panels-cols')).toHaveCount(0);
+    const directIds = await gm.evaluate(() =>
+      [...document.querySelectorAll('#view-status .panels > [data-panel]')].map(p => (p as HTMLElement).dataset.panel),
+    );
+    expect(directIds.indexOf('status-window')).toBeLessThan(directIds.indexOf('attributes'));
+    expect(directIds.indexOf('attributes')).toBeLessThan(directIds.indexOf('derived'));
+  });
+});
+
+test('at 1280 and 1920 GM board uses one toolbar row, full-width Party board on top, balanced columns, capped Award inputs, and a height-capped Mission 1; phone keeps its stack order', async ({ device }) => {
+  const gm = (await device('gm', { viewport: LAPTOP, mouse: true })).page;
+  await setupGoblinDenGM(gm);
+  await go(gm, 'gm');
+
+  await test.step('at 1280 Make, Reported uses, and Notifications share one toolbar row, Party sits full width above 2 balanced columns, Award inputs are capped, and Mission 1 is height-capped', async () => {
+    const ldgTog = gm.locator('[data-tog="ledger"]');
+    if ((await ldgTog.getAttribute('aria-expanded')) !== 'true') await ldgTog.click();
+
+    const metrics = await gm.evaluate(() => {
+      const bar = document.getElementById('gm-bar')!;
+      const makeBtn = document.querySelector('#gm-make [data-make="status"]')!.getBoundingClientRect();
+      const usesBtn = document.getElementById('gm-uses-go')!.getBoundingClientRect();
+      const party = document.querySelector('#view-gm .gm-sec[data-sec="party"]') as HTMLElement;
+      const cols = document.querySelector('#view-gm .gm-cols') as HTMLElement;
+      const colCounts = [...cols.querySelectorAll(':scope > .gm-col')].map(c => c.querySelectorAll(':scope > .gm-sec').length);
+      const award = document.querySelector('#view-gm .gm-sec[data-sec="award"]') as HTMLElement;
+      const rw = award.querySelector('.rw') as HTMLElement;
+      const numWidths = [...award.querySelectorAll('.rw-nums input')].map(i => (i as HTMLElement).getBoundingClientRect().width);
+      const stripBody = document.querySelector('#gm-ledger .ldg-strip-body') as HTMLElement;
+      return {
+        barOverflow: bar.scrollWidth > bar.clientWidth + 1,
+        sameRow: Math.abs(makeBtn.top - usesBtn.top) < 12,
+        partyWideTop: party.classList.contains('gm-wide-top'),
+        partyAboveCols: party.getBoundingClientRect().bottom <= cols.getBoundingClientRect().top + 2,
+        partyFullWidth: Math.abs(party.getBoundingClientRect().width - cols.getBoundingClientRect().width) <= 2,
+        colsClass: cols.className,
+        colCounts,
+        awardWide: award.classList.contains('gm-wide'),
+        rwWidth: rw.getBoundingClientRect().width,
+        maxNumWidth: Math.max(...numWidths),
+        stripMaxH: getComputedStyle(stripBody).maxHeight,
+        stripH: stripBody.getBoundingClientRect().height,
+      };
+    });
+    expect(metrics.barOverflow).toBe(false);
+    expect(metrics.sameRow).toBe(true);
+    expect(metrics.partyWideTop).toBe(true);
+    expect(metrics.partyAboveCols).toBe(true);
+    expect(metrics.partyFullWidth).toBe(true);
+    expect(metrics.colsClass).toContain('gm-c2');
+    expect(metrics.colCounts).toEqual([6, 6]);
+    expect(metrics.awardWide).toBe(true);
+    expect(metrics.rwWidth).toBeLessThanOrEqual(1060);
+    expect(metrics.maxNumWidth).toBeLessThanOrEqual(160);
+    expect(metrics.stripMaxH).toBe('280px');
+    expect(metrics.stripH).toBeLessThanOrEqual(290);
+  });
+
+  await test.step('at 1920 GM switches to 3 balanced columns and keeps Award inputs capped', async () => {
+    await gm.setViewportSize(WIDE);
+    await expect(gm.locator('#view-gm .gm-cols')).toHaveClass(/gm-c3/);
+    const metrics = await gm.evaluate(() => {
+      const cols = document.querySelector('#view-gm .gm-cols') as HTMLElement;
+      const colCounts = [...cols.querySelectorAll(':scope > .gm-col')].map(c => c.querySelectorAll(':scope > .gm-sec').length);
+      const rw = document.querySelector('#view-gm .gm-sec[data-sec="award"] .rw') as HTMLElement;
+      const numWidths = [...document.querySelectorAll('#view-gm .gm-sec[data-sec="award"] .rw-nums input')].map(i => (i as HTMLElement).getBoundingClientRect().width);
+      const stripBody = document.querySelector('#gm-ledger .ldg-strip-body') as HTMLElement;
+      return {
+        colCounts,
+        rwWidth: rw.getBoundingClientRect().width,
+        maxNumWidth: Math.max(...numWidths),
+        stripMaxH: getComputedStyle(stripBody).maxHeight,
+      };
+    });
+    expect(metrics.colCounts).toEqual([4, 4, 4]);
+    expect(metrics.rwWidth).toBeLessThanOrEqual(1060);
+    expect(metrics.maxNumWidth).toBeLessThanOrEqual(160);
+    expect(metrics.stripMaxH).toBe('320px');
+  });
+
+  await test.step('below 1100 GM restores the phone stack with cheat before party', async () => {
+    await gm.setViewportSize({ width: 390, height: 844 });
+    await expect(gm.locator('#view-gm .gm-cols')).toHaveCount(0);
+    await expect(gm.locator('#view-gm .gm-sec[data-sec="party"]')).not.toHaveClass(/gm-wide-top/);
+    const order = await gm.evaluate(() =>
+      [...document.querySelectorAll('#view-gm > .view-main > .gm-sec')].map(s => (s as HTMLElement).dataset.sec),
+    );
+    expect(order[0]).toBe('ledger');
+    expect(order.indexOf('cheat')).toBeLessThan(order.indexOf('party'));
+  });
+});
+
+test('at 1280 and 1920 Quests, Gates, Dice, Shadows, Device, Data, Room and Combat use desktop layouts without breaking phone or quick sheet', async ({ device }) => {
+  const gm = await deskGM(device, LAPTOP);
+  await chooseList(gm);
+
+  await test.step('Quests uses a card grid capped at 680 px with natural-width tabs and actions', async () => {
+    await go(gm, 'quests');
+    const metrics = await gm.evaluate(() => {
+      const cards = [...document.querySelectorAll('#view-quests [data-list] > .qc')].map(el => el.getBoundingClientRect());
+      const tabGrow = getComputedStyle(document.querySelector('#view-quests .q-tabs > button')!).flexGrow;
+      const actGrow = getComputedStyle(document.querySelector('#view-quests .qa button')!).flexGrow;
+      return {
+        count: cards.length,
+        beside: cards.length >= 2 && Math.abs(cards[1]!.top - cards[0]!.top) < 4 && cards[1]!.left >= cards[0]!.right - 2,
+        maxW: Math.max(...cards.map(c => c.width)),
+        tabGrow,
+        actGrow,
+      };
+    });
+    expect(metrics.count).toBeGreaterThanOrEqual(2);
+    expect(metrics.beside).toBe(true);
+    expect(metrics.maxW).toBeLessThanOrEqual(682);
+    expect(metrics.tabGrow).toBe('0');
+    expect(metrics.actGrow).toBe('0');
+  });
+
+  await test.step('Gates puts GM controls in a 380 px left column, 1 card column at 1280, 2 at 1920, and open edit panels full width', async () => {
+    await go(gm, 'gates');
+    const at1280 = await gm.evaluate(() => {
+      const top = document.querySelector('#view-gates .gt-top')!.getBoundingClientRect();
+      const spawn = document.querySelector('#view-gates form.gt-spawn')!.getBoundingClientRect();
+      const list = document.querySelector('#gt-list')!.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('#gt-list > .gate')].map(el => el.getBoundingClientRect());
+      return {
+        topW: top.width,
+        spawnW: spawn.width,
+        listRightOfControls: list.left >= top.right + 12,
+        stacked: cards.length >= 2 && cards[1]!.top >= cards[0]!.bottom - 2,
+      };
+    });
+    expect(at1280.topW).toBeGreaterThanOrEqual(376);
+    expect(at1280.topW).toBeLessThanOrEqual(384);
+    expect(at1280.spawnW).toBeGreaterThanOrEqual(376);
+    expect(at1280.spawnW).toBeLessThanOrEqual(384);
+    expect(at1280.listRightOfControls).toBe(true);
+    expect(at1280.stacked).toBe(true);
+
+    await gm.setViewportSize(WIDE);
+    const at1920 = await gm.evaluate(() => {
+      const cards = [...document.querySelectorAll('#gt-list > .gate')].map(el => el.getBoundingClientRect());
+      return {
+        beside: cards.length >= 2 && Math.abs(cards[1]!.top - cards[0]!.top) < 4 && cards[1]!.left >= cards[0]!.right - 2,
+      };
+    });
+    expect(at1920.beside).toBe(true);
+
+    await gm.locator('#gt-list > .gate [data-act="edit"]').first().click();
+    const editSpans = await gm.evaluate(() => {
+      const list = document.querySelector('#gt-list')!.getBoundingClientRect();
+      const card = document.querySelector('#gt-list > .gate:has(.gt-panel)')!.getBoundingClientRect();
+      return Math.abs(card.width - list.width) <= 2;
+    });
+    expect(editSpans).toBe(true);
+    await gm.locator('#gt-list > .gate [data-act="cancel-panel"]').first().click();
+    await gm.setViewportSize(LAPTOP);
+  });
+
+  await test.step('Dice splits #view-dice into two columns without altering the quick sheet', async () => {
+    await go(gm, 'dice');
+    const metrics = await gm.evaluate(() => {
+      const wins = [...document.querySelectorAll('#view-dice > .view-main > .win')].map(el => el.getBoundingClientRect());
+      const checks = [...document.querySelectorAll('#view-dice .dx-checks button')].map(el => el.getBoundingClientRect());
+      const row1 = checks.filter(c => Math.abs(c.top - checks[0]!.top) < 4).length;
+      return {
+        beside: wins.length === 2 && Math.abs(wins[1]!.top - wins[0]!.top) < 4 && wins[1]!.left >= wins[0]!.right - 2,
+        row1,
+      };
+    });
+    expect(metrics.beside).toBe(true);
+    expect(metrics.row1).toBe(4);
+  });
+
+  await test.step('Shadows caps the GM grant form, Device caps around 800 px, Data uses 2 columns with full-width Danger zone, and Room keeps action buttons natural width', async () => {
+    await go(gm, 'shadows');
+    const shW = await gm.locator('#view-shadows [data-shgm]').evaluate(el => el.getBoundingClientRect().width);
+    expect(shW).toBeLessThanOrEqual(682);
+
+    await go(gm, 'device');
+    const devW = await gm.locator('#view-device > .view-main').evaluate(el => el.getBoundingClientRect().width);
+    expect(devW).toBeLessThanOrEqual(802);
+
+    await go(gm, 'data');
+    const dataMetrics = await gm.evaluate(() => {
+      const main = document.querySelector('#view-data > .view-main')!.getBoundingClientRect();
+      const wins = [...document.querySelectorAll('#view-data > .view-main > .win')].map(el => el.getBoundingClientRect());
+      const dz = document.querySelector('#view-data .danger-zone')!.getBoundingClientRect();
+      return {
+        beside: wins.length >= 2 && Math.abs(wins[1]!.top - wins[0]!.top) < 4 && wins[1]!.left >= wins[0]!.right - 2,
+        dzFull: Math.abs(dz.width - main.width) <= 2,
+        dzLast: dz.top >= wins[wins.length - 2]!.bottom - 2,
+      };
+    });
+    expect(dataMetrics.beside).toBe(true);
+    expect(dataMetrics.dzFull).toBe(true);
+    expect(dataMetrics.dzLast).toBe(true);
+
+    await go(gm, 'room');
+    const rmBtnMax = await gm.evaluate(() =>
+      Math.max(...[...document.querySelectorAll('#view-room .rm-r .rm-wide')].filter(el => !(el as HTMLElement).hidden && el.getBoundingClientRect().width > 0).map(el => el.getBoundingClientRect().width)),
+    );
+    expect(rmBtnMax).toBeGreaterThan(0);
+    expect(rmBtnMax).toBeLessThanOrEqual(322);
+  });
+
+  await test.step('Combat puts empty turn bars side by side, keeps Quick HP +10 compact, pairs Mana buttons, and sizes Table Feed to 300 px at 1280 and 380 px at 1920', async () => {
+    await go(gm, 'combat');
+    const autoBeside = await gm.evaluate(() => {
+      const rows = [...document.querySelectorAll('#view-combat .cmb-npcauto > .cmb-autorow')].map(el => el.getBoundingClientRect());
+      return rows.length === 2 && Math.abs(rows[1]!.top - rows[0]!.top) < 4 && rows[1]!.left >= rows[0]!.right - 2;
+    });
+    expect(autoBeside).toBe(true);
+
+    await go(gm, 'gates');
+    await gm.locator('#view-gates .gate [data-act="encounter"]').first().click();
+    await gm.locator('[aria-modal="true"] [data-apply]').click();
+    const brakkRow = gm.locator('#view-combat .cmb-row', { hasText: 'Brakk Ironhide' });
+    await expect(brakkRow).toBeVisible();
+    await brakkRow.locator('.cmb-pick').click();
+
+    const fight1280 = await gm.evaluate(() => {
+      const feedPanel = document.querySelector('#view-combat > .panels')!.getBoundingClientRect();
+      const feedList = document.querySelector('#view-combat [data-tb-list]') as HTMLElement;
+      const plus10 = document.querySelector('#view-combat .cmb-quick [data-q="10"]')!.getBoundingClientRect();
+      const mMinus = document.querySelector('#view-combat [data-mana="-1"]')!.getBoundingClientRect();
+      const mPlus = document.querySelector('#view-combat [data-mana="1"]')!.getBoundingClientRect();
+      return {
+        feedW: feedPanel.width,
+        feedVisible: getComputedStyle(feedList).display !== 'none' && feedList.getBoundingClientRect().height > 0,
+        plus10W: plus10.width,
+        manaPaired: Math.abs(mMinus.top - mPlus.top) < 4,
+      };
+    });
+    expect(fight1280.feedW).toBeGreaterThanOrEqual(295);
+    expect(fight1280.feedW).toBeLessThanOrEqual(305);
+    expect(fight1280.feedVisible).toBe(true);
+    expect(fight1280.plus10W).toBeLessThanOrEqual(100);
+    expect(fight1280.manaPaired).toBe(true);
+
+    await gm.setViewportSize(WIDE);
+    const feed1920 = await gm.locator('#view-combat > .panels').evaluate(el => el.getBoundingClientRect().width);
+    expect(feed1920).toBeGreaterThanOrEqual(375);
+    expect(feed1920).toBeLessThanOrEqual(385);
+  });
+});
+
+test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboarding, Workshop pairing, Esc close, and 1500+ text tokens work while phone keeps 44 px and --ts', async ({ device }) => {
+  const gm = (await device('gm', { viewport: LAPTOP, mouse: true })).page;
+  await setupGoblinDenGM(gm);
+
+  await test.step('fine pointer uses 34 px --ctl-h while a phone keeps 44 px', async () => {
+    await go(gm, 'status');
+    const deskCtl = await gm.evaluate(() => {
+      const ctlH = getComputedStyle(document.documentElement).getPropertyValue('--ctl-h').trim();
+      const editH = document.querySelector('#view-status .id-read [data-idedit]')!.getBoundingClientRect().height;
+      return { ctlH, editH };
+    });
+    expect(deskCtl.ctlH).toBe('34px');
+    expect(deskCtl.editH).toBeGreaterThanOrEqual(33);
+    expect(deskCtl.editH).toBeLessThanOrEqual(38);
+
+    const phone = (await device('phone-ctl', { viewport: PHONE })).page;
+    await setupGoblinDenGM(phone);
+    await go(phone, 'status');
+    const phoneCtl = await phone.evaluate(() => {
+      const ctlH = getComputedStyle(document.documentElement).getPropertyValue('--ctl-h').trim();
+      const editH = document.querySelector('#view-status .id-read [data-idedit]')!.getBoundingClientRect().height;
+      return { ctlH, editH };
+    });
+    expect(phoneCtl.ctlH).toBe('44px');
+    expect(phoneCtl.editH).toBeGreaterThanOrEqual(44);
+  });
+
+  await test.step('Rules shows a 260 px sticky left list beside prose and Bestiary compacts filters and widens cards at 1500+', async () => {
+    await go(gm, 'rules');
+    const rr = await gm.evaluate(() => {
+      const navWin = document.querySelector('#view-rules > .view-main > section.win:first-child') as HTMLElement;
+      const body = document.querySelector('#view-rules [data-rr-body]') as HTMLElement;
+      const toc = document.querySelector('#view-rules [data-rr-toc]') as HTMLElement;
+      const nr = navWin.getBoundingClientRect(), br = body.getBoundingClientRect();
+      return {
+        navW: nr.width,
+        sticky: getComputedStyle(navWin).position,
+        tocDir: getComputedStyle(toc).flexDirection,
+        beside: br.left >= nr.right + 12,
+      };
+    });
+    expect(rr.navW).toBeGreaterThanOrEqual(256);
+    expect(rr.navW).toBeLessThanOrEqual(264);
+    expect(rr.sticky).toBe('sticky');
+    expect(rr.tocDir).toBe('column');
+    expect(rr.beside).toBe(true);
+
+    await go(gm, 'bestiary');
+    const bst1280 = await gm.evaluate(() => {
+      const search = document.querySelector('#view-bestiary .bst-filter .grow')!.getBoundingClientRect();
+      const addBtn = document.querySelector('#view-bestiary .bst-filter [data-gmnew]')!.getBoundingClientRect();
+      return { searchW: search.width, addRight: addBtn.left > search.right };
+    });
+    expect(bst1280.searchW).toBeLessThanOrEqual(342);
+    expect(bst1280.addRight).toBe(true);
+
+    await gm.setViewportSize(WIDE);
+    const cardW1920 = await gm.locator('#view-bestiary .bst-grid > .bst-card').first().evaluate(el => el.getBoundingClientRect().width);
+    expect(cardW1920).toBeGreaterThanOrEqual(340);
+    await gm.setViewportSize(LAPTOP);
+  });
+
+  await test.step('Chronicle widens via CSS at 1100+ and Escape closes Chronicle, Detail, Status maker and Share modal', async () => {
+    await go(gm, 'gm');
+    await gm.locator('#gm-board .gm-card [data-gchron]').first().click();
+    const chrWin = gm.locator('.sys-overlay.show .sys-window', { has: gm.locator('.chr-win') });
+    await expect(chrWin).toBeVisible();
+    const chrW = await chrWin.evaluate(el => el.getBoundingClientRect().width);
+    expect(chrW).toBeGreaterThanOrEqual(700);
+    expect(chrW).toBeLessThanOrEqual(780);
+    await gm.keyboard.press('Escape');
+    await expect(chrWin).toHaveCount(0);
+
+    await go(gm, 'status');
+    await gm.locator('#view-status button.dv[data-dt-key]').first().click();
+    const dt = gm.locator('#view-status [data-dt-panel="sheet-numbers"]');
+    await expect(dt).toBeVisible();
+    await gm.keyboard.press('Escape');
+    await expect(dt).toHaveCount(0);
+
+    await go(gm, 'workshop');
+    await gm.locator('#view-workshop [data-ws="status"] [data-new]').click();
+    const fg = gm.locator('.fg-overlay [role=dialog]');
+    await expect(fg).toBeVisible();
+    await gm.keyboard.press('Escape');
+    await expect(fg).toHaveCount(0);
+  });
+
+  await test.step('at 1280 with a mouse, hovering a pressed icon picker cell keeps --ground text, focusing a text input shows the cyan border, and focused .id-input keeps box-shadow none', async () => {
+    await go(gm, 'workshop');
+    await gm.locator('#view-workshop [data-ws="item"] [data-new]').click();
+    const dlg = gm.locator('.lf-overlay [role=dialog]');
+    await expect(dlg).toBeVisible();
+
+    const nameInput = dlg.locator('#lf-name');
+    await nameInput.focus();
+    const focusState = await nameInput.evaluate(el => ({
+      focused: document.activeElement === el,
+      borderColor: getComputedStyle(el).borderTopColor,
+    }));
+    expect(focusState.focused).toBe(true);
+    expect(focusState.borderColor).toBe('rgb(77, 216, 255)');
+
+    await dlg.locator('[data-ic-open]').click();
+    const pressed = dlg.locator('.mk-ic-panel .mk-ic-cell[aria-pressed="true"]');
+    await expect(pressed).toBeVisible();
+    await pressed.hover();
+    const hoverState = await pressed.evaluate(el => ({
+      canHover: matchMedia('(hover: hover)').matches,
+      hovered: el.matches(':hover'),
+      color: getComputedStyle(el).color,
+      ground: getComputedStyle(document.body).backgroundColor,
+    }));
+    expect(hoverState.canHover).toBe(true);
+    expect(hoverState.hovered).toBe(true);
+    expect(hoverState.color).toBe(hoverState.ground);
+    expect(hoverState.color).toBe('rgb(4, 7, 15)');
+
+    await dlg.locator('[data-ic-shut]').click();
+    await expect(dlg.locator('.mk-ic-panel')).toHaveCount(0);
+    await dlg.locator('.mk-actions [data-cancel]').click();
+    await expect(dlg).toHaveCount(0);
+
+    await go(gm, 'status');
+    await gm.locator('#view-status .id-read [data-idedit]').click();
+    const idInput = gm.locator('#view-status [data-idform] .id-input').first();
+    await expect(idInput).toBeVisible();
+    await idInput.focus();
+    const idFocus = await idInput.evaluate(el => ({
+      focused: document.activeElement === el,
+      boxShadow: getComputedStyle(el).boxShadow,
+    }));
+    expect(idFocus.focused).toBe(true);
+    expect(idFocus.boxShadow).toBe('none');
+    await gm.locator('#view-status [data-idform] [data-iddone]').click();
+    await expect(gm.locator('#view-status [data-idform]')).toBeHidden();
+  });
+
+  await test.step('Workshop pairs short sections at 1100+ and expands open or populated sections full width, and Share modal closes on Escape', async () => {
+    await go(gm, 'workshop');
+    const pairedBefore = await gm.evaluate(() => {
+      const a = document.querySelector('#view-workshop [data-ws="status"]')!.getBoundingClientRect();
+      const b = document.querySelector('#view-workshop [data-ws="item"]')!.getBoundingClientRect();
+      return Math.abs(b.top - a.top) < 4 && b.left >= a.right - 2;
+    });
+    expect(pairedBefore).toBe(true);
+
+    await gm.locator('#view-workshop [data-ws="status"] .ws-built summary').click();
+    const expanded = await gm.evaluate(() => {
+      const main = document.querySelector('#view-workshop > .view-main')!.getBoundingClientRect();
+      const sec = document.querySelector('#view-workshop [data-ws="status"]')!.getBoundingClientRect();
+      const item = document.querySelector('#view-workshop [data-ws="item"]')!.getBoundingClientRect();
+      const skill = document.querySelector('#view-workshop [data-ws="skill"]')!.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('#view-workshop [data-ws="status"] .ws-built .ws-list > li')].slice(0, 2).map(el => el.getBoundingClientRect());
+      return {
+        full: Math.abs(sec.width - main.width) <= 2,
+        nextPaired: Math.abs(skill.top - item.top) < 4 && skill.left >= item.right - 2,
+        beside: cards.length === 2 && Math.abs(cards[1]!.top - cards[0]!.top) < 4 && cards[1]!.left >= cards[0]!.right - 2,
+      };
+    });
+    expect(expanded.full).toBe(true);
+    expect(expanded.nextPaired).toBe(true);
+    expect(expanded.beside).toBe(true);
+
+    await gm.locator('#view-workshop [data-ws="status"] [data-examples] summary').click();
+    await gm.locator('#view-workshop [data-ws="status"] [data-examples] [data-act="example"]').first().click();
+    await gm.locator('#view-workshop [data-share-all]').click();
+    const shareWin = gm.locator('.sys-overlay.show .sys-window');
+    await expect(shareWin).toBeVisible();
+    await gm.keyboard.press('Escape');
+    await expect(shareWin).toHaveCount(0);
+  });
+
+  await test.step('Onboarding welcome widens to 640 px with role cards side by side at 1100+', async () => {
+    const fresh = (await device('welcome', { viewport: LAPTOP, mouse: true })).page;
+    await openApp(fresh);
+    const welcome = fresh.locator('.ob-overlay .ob-win.ob-welcome');
+    await expect(welcome).toBeVisible();
+    const ob = await welcome.evaluate(el => {
+      const w = el.getBoundingClientRect().width;
+      const roles = [...el.querySelectorAll('.ob-roles li')].map(li => li.getBoundingClientRect());
+      return {
+        w,
+        beside: roles.length === 2 && Math.abs(roles[1]!.top - roles[0]!.top) < 4 && roles[1]!.left >= roles[0]!.right - 2,
+      };
+    });
+    expect(ob.w).toBeGreaterThanOrEqual(600);
+    expect(ob.w).toBeLessThanOrEqual(644);
+    expect(ob.beside).toBe(true);
+  });
+
+  await test.step('text tokens rise by 1 px at 1500+ and scale with --ts at 360, 1280 and 1920', async () => {
+    await go(gm, 'rules');
+    const readSizes = () => gm.evaluate(() => ({
+      lbl: parseFloat(getComputedStyle(document.querySelector('#view-rules .lbl')!).fontSize),
+      toc: parseFloat(getComputedStyle(document.querySelector('#view-rules .rr-toc a')!).fontSize),
+      btn: parseFloat(getComputedStyle(document.querySelector('#help-btn')!).fontSize),
+      inp: parseFloat(getComputedStyle(document.querySelector('#view-rules [data-rr-q]')!).fontSize),
+    }));
+    const s1280 = await readSizes();
+    expect(s1280.lbl).toBeCloseTo(12, 1);
+    expect(s1280.toc).toBeCloseTo(12, 1);
+    expect(s1280.btn).toBeCloseTo(13, 1);
+    expect(s1280.inp).toBeCloseTo(14, 1);
+
+    await gm.setViewportSize(WIDE);
+    const s1920 = await readSizes();
+    expect(s1920.lbl).toBeCloseTo(13, 1);
+    expect(s1920.toc).toBeCloseTo(13, 1);
+    expect(s1920.btn).toBeCloseTo(14, 1);
+    expect(s1920.inp).toBeCloseTo(15, 1);
+
+    await gm.evaluate(() => { document.documentElement.dataset.ts = '1.3'; });
+    const s1920Scaled = await readSizes();
+    expect(s1920Scaled.lbl).toBeCloseTo(16.9, 1);
+    expect(s1920Scaled.toc).toBeCloseTo(16.9, 1);
+
+    await gm.setViewportSize(SMALL_PHONE);
+    const s360Scaled = await gm.evaluate(() => ({
+      lbl: parseFloat(getComputedStyle(document.querySelector('#view-rules .lbl')!).fontSize),
+      footSmall: parseFloat(getComputedStyle(document.querySelector('.foot small')!).fontSize),
+    }));
+    expect(s360Scaled.lbl).toBeCloseTo(15.6, 1);
+    expect(s360Scaled.footSmall).toBeCloseTo(15.6, 1);
+    await gm.evaluate(() => { delete document.documentElement.dataset.ts; });
+  });
+});

@@ -5,6 +5,7 @@
 // the edge imports nothing from the views.
 
 import type { AppApi } from '../core/api.ts';
+import type { PanelPlans } from '../core/panel.ts';
 import type { Rules } from '../core/rules.ts';
 import type { Seat } from '../core/role.ts';
 import type { RULES } from '../edge/rules.ts';
@@ -15,6 +16,8 @@ import type * as Ui from './ui.js';
 /** A screen: one entry in the nav. `mount` runs once with the view's element, `update` after each change while shown. */
 export type ViewDef = {
   id: string; label: string; icon?: string; order?: number; gmOnly?: boolean; when?: () => boolean;
+  /** Optional desktop column plan for this view's panels (applied by the shell at 1100+ and 1500+). */
+  panels?: PanelPlans;
   mount?(el: HTMLElement): void; update?(el: HTMLElement): void;
 };
 /** A panel under a view's main part. */

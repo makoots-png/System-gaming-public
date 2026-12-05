@@ -4285,3 +4285,84 @@ test('only tests/e2e/ledger.e2e.ts (and the CI files) names tests/e2e/shots, not
   const snapHits = snapScope.filter(line => snapshotMatcher.test(line.text));
   expect(report(snapHits), 'do not use toHaveScreenshot, toMatchSnapshot, or snapshotDir; screenshot PNGs are not test inputs').toEqual([]);
 });
+
+test('width media breakpoints stay on 720, 721/1099, 1100 and 1500 (existing non-standard widths are frozen)', async () => {
+  // Desktop and mobile layouts share one set of breakpoints: 720 (phone), 721..1099 (landscape phone / below desktop),
+  // 1100 (desktop) and 1500 (wide desktop). Existing one-off and 900/899 widths are frozen at their exact counts so no
+  // new 900 rules or ad-hoc widths creep in.
+  const STANDARD = new Set([
+    'max-width:720px',
+    'min-width:721px',
+    'max-width:1099px',
+    'min-width:1100px',
+    'min-width:1500px',
+  ]);
+  const FROZEN: Readonly<Record<string, number>> = {
+    'public/app.css max-width:374px': 1,
+    'public/app.css max-width:430px': 1,
+    'src/views/combat.js min-width:900px': 3,
+    'src/views/combat.js max-width:899px': 4,
+    'src/views/gm.js max-width:899px': 1,
+    'src/views/inventory.js max-width:400px': 1,
+    'src/views/maker.js max-width:600px': 1,
+    'src/views/map.js min-width:900px': 2,
+    'src/views/npc-maker.js min-width:460px': 1,
+    'src/views/npc-maker.js min-width:520px': 1,
+    'src/views/table.js max-width:899px': 2,
+    'src/views/workshop.js min-width:900px': 1,
+  };
+
+  const extractWidths = (text: string): { width: string; offset: number }[] => {
+    // Replace block comments with same-length whitespace/newlines so line numbers stay exact and commented examples are skipped.
+    const clean = text.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '));
+    const queries: { text: string; offset: number }[] = [];
+    for (const m of clean.matchAll(/@media\s*([^{;'"`]+)/gi)) queries.push({ text: m[1]!, offset: m.index! });
+    for (const m of clean.matchAll(/\bmatchMedia\s*\(\s*(['"`])([^'"`]+)\1/g)) queries.push({ text: m[2]!, offset: m.index! });
+    const out: { width: string; offset: number }[] = [];
+    for (const q of queries) {
+      for (const m of q.text.matchAll(/\(\s*(min-width|max-width)\s*:\s*([^)]+)\)/gi)) {
+        out.push({ width: `${m[1]!.toLowerCase()}:${m[2]!.replace(/\s+/g, '').toLowerCase()}`, offset: q.offset });
+      }
+      for (const m of q.text.matchAll(/\(\s*(?:width\s*[<>]=?\s*[^)]+|[^()<>]+?[<>]=?\s*width(?:\s*[<>]=?\s*[^)]+)?)\)/gi)) {
+        out.push({ width: `range:${m[0]!.replace(/\s+/g, '').toLowerCase()}`, offset: q.offset });
+      }
+    }
+    return out;
+  };
+  const widthsOnly = (text: string) => extractWidths(text).map(x => x.width);
+
+  // Self-test: catches new 900px / ad-hoc / range width breakpoints in @media and matchMedia; ignores comments and CSS declarations.
+  expect(widthsOnly('@media (min-width: 900px){.x{max-width:840px}}')).toEqual(['min-width:900px']);
+  expect(widthsOnly('const mq = matchMedia("(max-width: 768px)");')).toEqual(['max-width:768px']);
+  expect(widthsOnly('@media (width >= 900px){.x{display:grid}}')).toEqual(['range:(width>=900px)']);
+  expect(widthsOnly('/* @media (min-width: 900px) */\n.box{max-width:840px}.win{min-width:0}')).toEqual([]);
+  expect(widthsOnly('@media (min-width:1100px) and (hover:hover){.x{display:block}}')).toEqual(['min-width:1100px']);
+
+  const filePaths: string[] = ['public/app.css', 'src/app.js'];
+  for (const dir of ['src/views', 'src/edge']) {
+    const names = (await readdir(`${ROOT}/${dir}`, { recursive: true })).filter(name => /\.(ts|js)$/.test(name)).sort();
+    for (const name of names) filePaths.push(`${dir}/${name}`);
+  }
+  const counts = new Map<string, number>();
+  const extra: string[] = [];
+
+  for (const file of filePaths) {
+    const raw = await Bun.file(`${ROOT}/${file}`).text();
+    // Blank out // comment lines while preserving newlines so commented examples are skipped without shifting line numbers.
+    const text = raw.split('\n').map(l => (/^\s*\/\//.test(l) ? '' : l)).join('\n');
+    for (const hit of extractWidths(text)) {
+      if (STANDARD.has(hit.width)) continue;
+      const key = `${file} ${hit.width}`;
+      const next = (counts.get(key) ?? 0) + 1;
+      counts.set(key, next);
+      if (!(key in FROZEN) || next > FROZEN[key]!) {
+        const lineNo = text.slice(0, hit.offset).split('\n').length;
+        extra.push(`${file}:${lineNo}: ${hit.width}`);
+      }
+    }
+  }
+
+  expect(extra, 'use one of the standard width breakpoints (720, 721/1099, 1100, 1500); do not add new 900 or ad-hoc width rules').toEqual([]);
+  const stale = Object.entries(FROZEN).filter(([k, n]) => (counts.get(k) ?? 0) !== n).map(([k, n]) => `${k} (expected ${n}, found ${counts.get(k) ?? 0})`);
+  expect(stale, 'update the frozen legacy width count when a non-standard breakpoint is removed').toEqual([]);
+});

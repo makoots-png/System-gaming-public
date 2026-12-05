@@ -65,7 +65,8 @@ export function register(app) {
     .ob-help{display:block;margin-top:4px;font-size:13px;color:var(--cyan-dim)}
     .ob-skip{background:none;border:0;color:var(--cyan-dim);text-decoration:underline;min-height:44px;margin-top:6px;font-size:13px}
     @media (max-height:500px){.ob-chip{font-size:24px;margin-bottom:4px}}
-    @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.ob-overlay{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}.ob-win{padding:14px 20px 12px}.ob-win.ob-welcome{padding:16px 20px 12px}.ob-win h2{font-size:20px;margin-bottom:8px}.ob-win p{margin-bottom:8px}.ob-roles{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}.ob-act{margin-top:8px}}`);
+    @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.ob-overlay{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}.ob-win{padding:14px 20px 12px}.ob-win.ob-welcome{padding:16px 20px 12px}.ob-win h2{font-size:20px;margin-bottom:8px}.ob-win p{margin-bottom:8px}.ob-roles{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}.ob-act{margin-top:8px}}
+    @media (min-width:1100px){.ob-win.ob-welcome{width:min(640px,100%);padding:32px 30px 24px}.ob-roles{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}`);
 
   /** The first-run window: one overlay on the window stack (ui.js), its content swapped per step. */
   let root = null, me = null;

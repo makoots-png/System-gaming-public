@@ -464,8 +464,8 @@ export type MakerShell<T> = {
   /** Shows a line above the bar ('' clears it). */
   error(text: string): void;
 };
-/** What a maker dialog is opened with: its tag, title and Save label, its class, where focus goes first, and the body `build` fills. */
-export type MakerOptions<T> = { tag: string; title: string; save?: string; cls?: string; focus?(win: HTMLElement): HTMLElement | null; build(body: HTMLElement, shell: MakerShell<T>): MakerBody<T> };
+/** What a maker dialog is opened with: its tag, title and Save label, its class, whether it uses the wide desktop tier, where focus goes first, and the body `build` fills. */
+export type MakerOptions<T> = { tag: string; title: string; save?: string; cls?: string; wide?: boolean; focus?(win: HTMLElement): HTMLElement | null; build(body: HTMLElement, shell: MakerShell<T>): MakerBody<T> };
 /** A def's kits fields as the status maker's groups hold them, each absent when none: its stacks, its triggers and its end. */
 export type KitFields = { stack?: StackRule; triggers?: readonly Trigger[]; end?: End };
 export type MakerApi = {

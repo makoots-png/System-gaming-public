@@ -2,8 +2,8 @@
 // A new view or panel is checked here with no new test. Then the life of a view's part or a panel on the page.
 import { expect, test } from 'bun:test';
 import { buildMap } from '../scripts/deps.ts';
-import { PANEL_SAID, PANEL_STATES, panelDraw, panelDrawn } from '../src/core/panel.ts';
-import type { PanelCall, PanelSaid, PanelState } from '../src/core/panel.ts';
+import { PANEL_SAID, PANEL_STATES, packPanels, panelDraw, panelDrawn, panelPlanFor } from '../src/core/panel.ts';
+import type { PanelCall, PanelPlan, PanelPlans, PanelSaid, PanelState } from '../src/core/panel.ts';
 
 const map = await buildMap();
 const appJs = await Bun.file(`${import.meta.dir}/../src/app.js`).text();
@@ -64,4 +64,59 @@ test('a panel whose when throws before it ever showed is never mounted: it shows
 test('a part whose mount throws is not updated, and one whose update throws fails', () => {
   expect(drawOnce('asked', 'yes', 'mount')).toEqual({ calls: ['mount'], to: 'failed', shown: true });
   expect(drawOnce('live', 'yes', 'update')).toEqual({ calls: ['update'], to: 'failed', shown: true });
+});
+
+test('panelPlanFor returns null below desktop, picks desktop at 1100 to 1499 and wide at 1500+', () => {
+  const plans: PanelPlans = {
+    top: ['table-banner', 'ledger'],
+    desktop: [['status-window', 'derived'], ['attributes', 'equipment']],
+    wide: [['status-window'], ['attributes'], ['equipment']],
+  };
+  expect(panelPlanFor(undefined, { desktop: true, wide: true })).toBeNull();
+  expect(panelPlanFor(plans, { desktop: false, wide: false })).toBeNull();
+  expect(panelPlanFor(plans, { desktop: false, wide: true })).toBeNull();
+  expect(panelPlanFor(plans, { desktop: true, wide: false })).toEqual({
+    top: ['table-banner', 'ledger'],
+    cols: [['status-window', 'derived'], ['attributes', 'equipment']],
+  });
+  expect(panelPlanFor(plans, { desktop: true, wide: true })).toEqual({
+    top: ['table-banner', 'ledger'],
+    cols: [['status-window'], ['attributes'], ['equipment']],
+  });
+  const desktopOnly: PanelPlans = { desktop: [['a'], ['b']] };
+  expect(panelPlanFor(desktopOnly, { desktop: true, wide: true })).toEqual({ cols: [['a'], ['b']] });
+});
+
+test('packPanels packs shown panels into top and columns, omits hidden panels, avoids duplicates, and keeps unlisted ids', () => {
+  const status2: PanelPlan = {
+    top: ['table-banner', 'ledger'],
+    cols: [
+      ['status-window', 'derived', 'skills', 'inventory', 'party', 'titles', 'chronicle', 'gm-edit'],
+      ['attributes', 'keystones', 'build', 'classes', 'equipment', 'loadouts'],
+    ],
+  };
+  // Player subset: no table-banner, ledger, keystones, build, or gm-edit
+  const playerIds = [
+    'status-window', 'attributes', 'classes', 'derived', 'titles', 'chronicle',
+    'party', 'skills', 'equipment', 'loadouts', 'inventory',
+  ];
+  expect(packPanels(playerIds, status2)).toEqual({
+    top: [],
+    cols: [
+      ['status-window', 'derived', 'skills', 'inventory', 'party', 'titles', 'chronicle'],
+      ['attributes', 'classes', 'equipment', 'loadouts'],
+    ],
+  });
+
+  // Top alerts stay full width above columns; unlisted ids append to the last column; duplicates are ignored
+  expect(packPanels(
+    ['table-banner', 'status-window', 'attributes', 'extra-a', 'status-window', 'extra-b'],
+    { top: ['table-banner', 'ledger'], cols: [['status-window', 'status-window'], ['attributes', 'status-window']] },
+  )).toEqual({
+    top: ['table-banner'],
+    cols: [['status-window'], ['attributes', 'extra-a', 'extra-b']],
+  });
+
+  // With no columns planned, unlisted ids land in top
+  expect(packPanels(['a', 'b'], { top: ['b'], cols: [] })).toEqual({ top: ['b', 'a'], cols: [] });
 });

@@ -1049,7 +1049,7 @@ function openMaker(o) {
   return new Promise(resolve => {
     const uid = 'mk' + Math.random().toString(36).slice(2, 7), cls = o.cls || 'mk';
     const el = h(`<div class="overlay sys-overlay show mk-overlay ${cls}-overlay">
-      <div class="sys-window mk-win ${cls}-win dlg-form" role="dialog" aria-modal="true" aria-labelledby="${uid}-t"><span class="cb"></span>
+      <div class="sys-window mk-win ${cls}-win dlg-form${o.wide ? ' dlg-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${uid}-t"><span class="cb"></span>
         <div class="mk-scroll">
           <div class="n-tag">${esc(o.tag)}</div>
           <h2 class="n-big sys-title mk-title" id="${uid}-t">${esc(o.title)}</h2>
@@ -1294,18 +1294,17 @@ export function register(app) {
 .mk-body{display:flex;flex-direction:column;gap:8px}
 .mk-win .n-tag{margin-bottom:0}
 .mk-title.n-big{font-size:22px;margin:0}
-.mk-win input[type=text],.mk-win input[type=number],.mk-win select,.mk-win textarea{width:100%;box-sizing:border-box;min-height:44px}
+.mk-win input[type=text],.mk-win input[type=number],.mk-win select,.mk-win textarea{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
 .mk-win textarea{min-height:56px;resize:vertical}
 .mk-chips{display:flex;flex-wrap:wrap;gap:6px}
-.mk-chip{min-height:44px;padding:6px 12px;font-size:14px}
+.mk-chip{min-height:var(--ctl-h);padding:6px 12px;font-size:14px}
 .mk-bonus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.mk-bonus input{width:100%;box-sizing:border-box;min-height:44px}
+.mk-bonus input{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
 .mk-preview{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:6px 10px}
-@media (min-width:1100px){.mk-preview{position:sticky;bottom:0;background:var(--panel-solid)}} /* two columns: the preview stays in view while the effects scroll */
 .mk-lines{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
 .mk-none{margin:4px 0 0;font-size:13px;color:var(--cyan-dim)}
 .mk-actions{position:sticky;bottom:0;background:var(--panel-solid);padding:10px 0 14px;margin:0;display:flex;gap:10px;border-top:1px solid var(--line)}
-.mk-actions button{flex:1;min-height:44px}
+.mk-actions button{flex:1;min-height:var(--ctl-h)}
 .mk-chip.lib{border-color:var(--gold)}
 .mk-fxs{display:flex;flex-direction:column;gap:8px}
 .mk-fx{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px}
@@ -1313,7 +1312,7 @@ export function register(app) {
 .mk-fx-top{display:flex;gap:6px;align-items:center}
 .mk-fx-top select{flex:1 1 0;min-width:0}
 .mk-pick{display:flex;flex-direction:column;gap:4px;flex:1 1 0;min-width:0}
-.mk-pick .mk-pick-q{width:100%;box-sizing:border-box;min-height:var(--control-h)}
+.mk-pick .mk-pick-q{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
 .mk-keep{flex:1 1 0;min-width:0;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
 .mk-fx-two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:6px}
 .mk-tiers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
@@ -1321,7 +1320,7 @@ export function register(app) {
 .mk-win .mk-tier input{padding:4px 2px;text-align:center;font-size:14px;min-width:0}
 .mk-fx-err{margin:0;font-size:13px;color:#ff8a96}.mk-fx-err:empty{display:none}
 .mk-win [aria-invalid=true]{border-color:var(--red)}
-.mk-add{align-self:flex-start;min-height:44px}
+.mk-add{align-self:flex-start;min-height:var(--ctl-h)}
 .mk-modes .mk-chip{flex:1 1 0;padding:6px 4px}
 .mk-formula{display:flex;flex-direction:column;gap:6px}
 .mk-formula-row{display:flex;gap:6px;align-items:stretch}.mk-formula-row input{flex:1 1 0;min-width:0;font-family:var(--font-mono)}
@@ -1331,10 +1330,15 @@ export function register(app) {
 .mk-group{border:1px solid var(--line);background:rgba(10,26,46,.55)}
 .mk-group>summary{display:flex;align-items:center;padding:0 10px;cursor:pointer;font-size:14px;color:var(--ice)}
 .mk-group-body{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
-.mk-check{display:flex;align-items:center;gap:8px;min-height:var(--control-h);cursor:pointer}.mk-check input{width:20px;height:20px;margin:0}
+.mk-check{display:flex;align-items:center;gap:8px;min-height:var(--ctl-h);cursor:pointer}.mk-check input{width:20px;height:20px;margin:0}
 .mk-gap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mk-gap[hidden]{display:none}
 .mk-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-@media (min-width:1100px){.mk-win.dlg-form{max-height:min(760px,calc(100vh - 48px));max-height:min(760px,calc(100dvh - 48px))}}
+@media (min-width:1100px){
+  .mk-win.dlg-form{max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px)}
+  .mk-win.dlg-form:not(.dlg-wide){width:min(840px,calc(100vw - 48px))}
+  /* sticky only when the body placed the preview inside a column, not directly in .mk-body or a display:contents .slot */
+  .mk-body>:where(:not(.mk-preview):not(.slot)) .mk-preview{position:sticky;bottom:0;background:var(--panel-solid)}
+}
 @media (pointer:coarse),(max-width:720px){.mk-scroll{scroll-padding-bottom:12px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.mk-actions{padding:6px 0 8px}}
 @media (max-width:600px){.mk-win{padding:14px 14px 0}.mk-chip{padding:6px 10px}.mk-overlay{--ovp:8px}}

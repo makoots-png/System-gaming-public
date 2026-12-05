@@ -26,7 +26,17 @@ const CSS = `
 .stm-chb{display:flex;flex-direction:column;gap:10px;padding:0 10px 10px;min-width:0}
 .stm-chb textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:60px}
 .stm-hint{margin:0;font-size:13px;color:var(--cyan-dim)}
-.stm-acts{display:flex;gap:6px;flex-wrap:wrap}.stm-acts button{flex:1 1 auto;min-height:var(--control-h)}
+.stm-acts{display:flex;gap:6px;flex-wrap:wrap}.stm-acts button{flex:1 1 auto;min-height:var(--ctl-h)}
+.stm-cols,.stm-meta,.stm-main,.stm-prev{display:contents}
+.stm-meta>*,.stm-main>*,.stm-prev>*{flex-shrink:0}
+@media (min-width:1100px){
+  .stm-cols{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.25fr);grid-template-rows:auto 1fr;gap:8px 22px;align-items:start}
+  .stm-meta,.stm-main,.stm-prev{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .stm-meta{grid-column:1;grid-row:1}
+  .stm-prev{grid-column:1;grid-row:2;position:sticky;top:0}
+  .stm-cols .stm-prev .mk-preview{position:static}
+  .stm-main{grid-column:2;grid-row:1/span 2}
+}
 `;
 
 /**
@@ -47,11 +57,12 @@ export function storyMaker(app, story) {
       let rewards = null;
       /** @type {import('../core/api.ts').QuestFields | null} the open chapter's quest form, while "Issues a quest" is ticked */
       let quest = null;
-      body.innerHTML = `${field('Name', `<input type="text" id="stm-name" maxlength="${STORY_BOUNDS.name}" autocomplete="off" value="${esc(story ? story.name : '')}">`)}
+      body.innerHTML = `<div class="stm-cols"><div class="stm-meta">${field('Name', `<input type="text" id="stm-name" maxlength="${STORY_BOUNDS.name}" autocomplete="off" value="${esc(story ? story.name : '')}">`)}
         ${field('When to start (GM note only)', `<input type="text" id="stm-when" maxlength="${STORY_BOUNDS.when}" autocomplete="off" value="${esc(story ? story.when : '')}">`)}
         <div class="lbl">Who sees this story</div>${A.maker.chips('for', FOR, story ? story.for : 'table', { label: 'Who sees this story' })}
-        <div class="lbl">Chapters</div><ol class="stm-chs" data-chs></ol>
-        <button type="button" data-chadd>Add a chapter</button>`;
+        </div><div class="stm-main"><div class="lbl">Chapters</div><ol class="stm-chs" data-chs></ol>
+        <button type="button" data-chadd>Add a chapter</button>
+        </div><div class="stm-prev"><div data-mk-preview></div></div></div>`;
       const $ = sel => body.querySelector(sel);
 
       /** A chapter's line: its number, its name and its window title. */

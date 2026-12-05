@@ -72,6 +72,15 @@ const CSS = `
   .dx-fab{display:none}
   .dx-sheet{top:auto;bottom:calc(8px + var(--sab));right:calc(8px + var(--sar));width:min(380px,calc(100vw - var(--rail-w) - var(--sal) - var(--sar) - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
   .dx-sheet header button{min-height:44px;min-width:44px}
+}
+/* desktop: clear the floating d20 button at the bottom-right without adding a right page gutter, and split #view-dice into two columns */
+@media (min-width:1100px){
+  body{padding-bottom:calc(84px + var(--sab))}
+  .foot{padding-right:64px}
+  #view-dice > .view-main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+  #view-dice > .view-main > .win{min-width:0}
+  #view-dice .dx-checks{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #view-dice .dx-row.flush{justify-content:space-between;align-items:center}
 }`;
 
 /** A roll with one kept d20 as its face, the rest and the total: "14 + 3 = 17". None for a roll without one. */

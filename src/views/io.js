@@ -154,6 +154,10 @@ export function register(app) {
     #view-data input[type=file]{max-width:100%;min-height:40px}
     .io-code{width:100%;font-family:var(--font-mono);font-size:12px;word-break:break-all;resize:vertical;min-height:88px;max-height:45vh;overflow-y:auto}  /* rows fit the code up to 12 lines; a longer one scrolls */
 @media (pointer:coarse),(max-width:720px){#view-data input[type=file]{min-height:44px}}
+@media (min-width:1100px){
+  #view-data .view-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+  #view-data .danger-zone{grid-column:1/-1}
+}
   `);
 
   let refresh = () => {};

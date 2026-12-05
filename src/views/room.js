@@ -58,7 +58,18 @@ const STYLE = `
 @media (max-height:500px){.sys-window:has(.rm-sys-qr) .n-tag{display:none}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px),(pointer:coarse),(max-width:720px){#view-room button,#view-room summary,#view-room select,#view-room input{min-height:44px;min-width:44px}#view-room select,#view-room input{font-size:16px}#view-room input[data-code]{font-size:20px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.rm-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}.rm-l{width:300px}}
-@media (min-width:1100px){.rm-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}.rm-l{width:340px}.rm-lobby{max-width:640px}}
+@media (min-width:1100px){
+  .rm-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
+  .rm-l{width:340px}
+  .rm-lobby,#view-room [data-invite]{max-width:640px}
+  #view-room .rm-wide{width:auto;max-width:320px;align-self:flex-start}
+  #view-room .rm-fields>button{width:auto;max-width:320px;align-self:flex-start}
+  #view-room .rm-pact{flex-direction:row;flex-wrap:wrap}
+  #view-room .rm-r .rm-btns{width:auto;max-width:320px}
+  #view-room .rm-r .rm-btns button{flex:0 1 auto}
+  #view-room [data-wordsec] .wd-box{max-width:74ch}
+  #view-room [data-wordsec] [data-wd-send]{align-self:flex-start;max-width:320px}
+}
 `;
 
 /** @param {import('./app.ts').App} app */

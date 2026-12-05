@@ -45,6 +45,10 @@ const STYLE = `
 .id-del .emb-btn{margin-right:auto;color:var(--ice);border-color:var(--edge);display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 6px}
 ${TOUCH}{.lo-acts button,.lo-row .lo-chip,.id-del .emb-btn,.sys-actions button{min-height:44px}
   .lo-row .lo-more{min-width:44px;min-height:44px}.cz-check{min-height:44px}}
+@media (min-width:1100px){
+  #view-device > .view-main{max-width:800px;margin-inline:auto}
+  #view-device .seg{max-width:440px}
+}
 `;
 
 /** @param {import('./app.ts').App} app */

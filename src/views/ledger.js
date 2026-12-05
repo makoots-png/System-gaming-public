@@ -236,7 +236,8 @@ export function register(app) {
 .ldg-fight-row.is-done{opacity:.82}
 .ldg-fight-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--ice)}
 .ldg-ending-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
-@media (min-width:1100px){.ldg-strip-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}.ldg-hooks-list{max-height:460px;overflow-y:auto}}
+@media (min-width:1100px){.ldg-strip-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start;max-height:280px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}.ldg-hooks-list{max-height:210px;overflow-y:auto}}
+@media (min-width:1500px){.ldg-strip-body{max-height:320px}.ldg-hooks-list{max-height:250px}}
 .co-stamps{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
 .co-stamp{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border:1px solid #ff8a96;color:#ffd6dc;background:rgba(70,12,20,.45)}
 .co-title-stamp{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border:1px solid #cbd8e6;color:#f5f8fc;background:#0a0d12}

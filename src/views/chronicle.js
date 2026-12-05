@@ -22,8 +22,11 @@ export function register(app) {
 .chr-when{flex:0 0 84px;font-size:calc(12px*var(--ts));color:var(--muted)}
 .chr-line{flex:1 1 auto;min-width:0}
 .chr-note{margin:6px 0 0;font-size:calc(13px*var(--ts));color:var(--cyan-dim)}
-.chr-all{width:100%;min-height:var(--control-h);margin-top:10px;white-space:normal}
-.chr-win{text-align:left}`);
+.chr-all{width:100%;min-height:var(--ctl-h);margin-top:10px;white-space:normal}
+.chr-win{text-align:left}
+@media (min-width:1100px){
+  .sys-window:has(.chr-win){width:min(760px,calc(100vw - 48px));max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px)}
+}`);
 
   /** The feats that apply on this phone: a player in a room reads the GM's from the room's feats doc, any other phone its own library. */
   const book = () => featsFor(app.rules(), BUILT_IN_FEATS, app.seat() === 'player' ? app.api.sync.doc('feats')?.feats ?? {} : store.get().library.feats);

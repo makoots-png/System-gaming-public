@@ -68,10 +68,15 @@ const STYLE = `
 .qf{margin-top:12px;display:flex;flex-direction:column;gap:10px}
 .qf[hidden]{display:none}
 @media (min-width:1100px){
+  .q-tabs{flex:0 1 auto}
+  .q-tabs>button{flex:0 0 auto}
+  #view-quests [data-list]{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px;align-items:start}
+  #view-quests [data-list]>.empty{grid-column:1/-1}
+  .qc{max-width:680px}
+  .qa button{flex:0 0 auto}
   .qf .qfx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;align-items:start}
   .qf .dlg-actions button{min-width:120px}
 }
-@media (min-width:1500px){.qk,.qc-st,.qf legend,.qb h4,.pq .st{font-size:13px}}
 .qf fieldset{border:1px solid var(--line);padding:8px 10px;margin:0;min-width:0}
 .qf legend{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan-dim);padding:0 4px}
 .qf .chk{display:inline-flex;align-items:center;gap:6px;margin-right:12px;min-height:40px}

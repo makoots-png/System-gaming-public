@@ -181,19 +181,19 @@ export function register(app) {
 .gm-card.remote{border-style:dashed}
 .gm-card h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}
 .gm-card .tagline{font-size:12px;color:var(--muted);letter-spacing:.06em}
-.gm-chron{width:100%;min-height:var(--control-h);margin:8px 0 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
-.gm-switch{margin:0 0 14px}.gm-switch .seg{margin:6px 0}.gm-switch .seg button{min-height:var(--control-h);min-width:72px}
+.gm-chron{width:100%;min-height:var(--ctl-h);margin:8px 0 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.gm-switch{margin:0 0 14px}.gm-switch .seg{margin:6px 0}.gm-switch .seg button{min-height:var(--ctl-h);min-width:72px}
 .gm-dt{margin:0 0 14px;display:flex;flex-direction:column;gap:8px}
 .gm-dt-list{display:flex;flex-direction:column;gap:8px}
 .gm-dt-row{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid var(--line);background:rgba(10,26,46,.45);min-width:0}
 .gm-dt-lbl{font-size:13px;color:var(--ice);overflow-wrap:anywhere}
 .gm-dt-sub{font-size:11px;color:var(--cyan-dim);margin-left:6px;letter-spacing:.06em;text-transform:uppercase}
-.gm-dt-seg{display:flex;gap:4px;width:100%}.gm-dt-seg button{flex:1 1 0;min-width:0;min-height:var(--control-h);padding:6px 4px;font-size:13px}
+.gm-dt-seg{display:flex;gap:4px;width:100%}.gm-dt-seg button{flex:1 1 0;min-width:0;min-height:var(--ctl-h);padding:6px 4px;font-size:13px}
 .gm-dt-fold{border:1px solid var(--line);background:rgba(10,26,46,.35);padding:6px 10px}
-.gm-dt-fold>summary{cursor:pointer;min-height:var(--control-h);display:flex;align-items:center;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
+.gm-dt-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
 .gm-dt-fold[open]>summary{margin-bottom:8px}
 .gm-dt-q{margin-bottom:8px}
-.gm-gw-ctrl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.gm-gw-ctrl input{width:92px;min-height:var(--control-h)}.gm-gw-ctrl button{min-height:var(--control-h)}
+.gm-gw-ctrl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.gm-gw-ctrl input{width:92px;min-height:var(--ctl-h)}.gm-gw-ctrl button{min-height:var(--ctl-h)}
 .gm-gw-note{font-size:12px;color:var(--cyan-dim)}
 .gm-chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
 .gm-chip{font-size:12px;padding:1px 7px;border:1px solid var(--line);color:var(--ice)}
@@ -213,7 +213,7 @@ export function register(app) {
 .gm-msg.bad{color:#ff8a96}
 .gm-tie{margin:6px 0;padding:6px 8px;border-left:3px solid var(--gold);font-size:13px;overflow-wrap:anywhere}
 .gm-pw{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
-.gm-pw-bar{margin:4px 0 6px}.gm-pw-bar button{min-height:44px}
+.gm-pw-bar{margin:4px 0 6px}.gm-pw-bar button{min-height:var(--ctl-h)}
 .gm-pw-row{border:1px solid var(--line);border-left:3px solid var(--gold);background:rgba(10,26,46,.45);padding:8px 10px;overflow-wrap:anywhere}
 .gm-pw-what{color:var(--cyan);font-size:13px}
 .gm-pw-lines{font-size:13px;margin:4px 0 6px}
@@ -233,11 +233,11 @@ export function register(app) {
 .gm-log .t{color:var(--muted);font-family:var(--font-mono);font-size:12px}
 .gm-log .lt{display:block;margin-top:2px}.gm-log .lx{display:block;color:var(--ice);margin-top:2px}
 .gm-make{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}
-.gm-make-h{display:flex;align-items:center;justify-content:space-between}.gm-make-h button{min-height:var(--control-h)}
+.gm-make-h{display:flex;align-items:center;justify-content:space-between}.gm-make-h button{min-height:var(--ctl-h)}
 .gm-make-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.gm-make-row button{min-height:var(--control-h);padding:6px 4px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (min-width:1100px){.gm-make-h{justify-content:flex-start;gap:12px}.gm-make-row{display:flex;flex-wrap:wrap}.gm-make-row button{padding:6px 18px}}
-.gm-uses{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}.gm-uses .gm-row{margin:0}.gm-uses .gm-row button{min-height:44px}
+.gm-make-row button{min-height:var(--ctl-h);padding:6px 4px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:1100px){.gm-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:12px 0 18px;padding:8px 12px;border:1px solid var(--line);background:rgba(8,20,38,.55)}.gm-bar .gm-make{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0}.gm-make-h{justify-content:flex-start;gap:8px}.gm-make-h button{min-height:var(--ctl-h)}.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}.gm-make-row button{min-height:var(--ctl-h);padding:4px 12px;font-size:inherit}.gm-bar .gm-uses{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0;min-width:0}.gm-bar .gm-uses-go{min-height:var(--ctl-h);padding:4px 12px;font-size:inherit;gap:8px}.gm-bar .gm-uses .gm-row{gap:6px 10px}.gm-bar .gm-uses .gm-row button{min-height:var(--ctl-h)}.gm-bar #gm-notify-state{margin:0;min-height:0}}
+.gm-uses{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}.gm-uses .gm-row{margin:0}.gm-uses .gm-row button{min-height:var(--ctl-h)}
 .gm-uses-go{align-self:flex-start;min-height:48px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px}
 @media (max-width:899px){.gm-uses-go{align-self:stretch}}
 .gm-uses-n{min-width:26px;padding:1px 8px;border-radius:13px;background:var(--gold);color:#000;font-weight:700}
@@ -247,19 +247,19 @@ export function register(app) {
 .gm-whint{flex:1 1 100%;margin:0;font-size:13px;color:var(--cyan-dim)}
 .gm-weight{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:8px}
 .gm-wstep{display:flex;flex-wrap:nowrap;align-items:center;gap:6px}.gm-wstep b{min-width:2.2em;text-align:center}
-.gm-wstep button{min-width:44px;min-height:44px;padding:0}
-.gm-wnext{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.gm-wnext .seg{margin:0}.gm-wnext .seg button{min-height:44px;min-width:44px}
+.gm-wstep button{min-width:var(--ctl-h);min-height:var(--ctl-h);padding:0}
+.gm-wnext{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.gm-wnext .seg{margin:0}.gm-wnext .seg button{min-height:var(--ctl-h);min-width:var(--ctl-h)}
 .gm-wline{display:flex;gap:10px;font-size:13px;color:var(--gold);margin:4px 0 0}
 .gm-wdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px rgba(255,201,77,.7);margin-left:4px}
 .gm-rm-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .gm-rm-code{display:flex;gap:.7em;font-family:var(--font-mono);font-size:24px;letter-spacing:.15em;color:var(--gold);line-height:1.1}
 .gm-rm-st{font-size:13px;color:var(--cyan-dim);white-space:nowrap}.gm-rm-st[data-conn=reconnecting]{color:#ffb02e}
 .gm-rm-n{flex:1 1 auto;min-width:0;font-size:13px;color:var(--cyan-dim)}
-.gm-rm-acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.gm-rm-acts button{min-height:44px}
+.gm-rm-acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.gm-rm-acts button{min-height:var(--ctl-h)}
 .gm-rm-none{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.gm-rm-none p,.gm-rm-hint{margin:0;color:var(--cyan-dim);overflow-wrap:anywhere;flex:1 1 180px}.gm-rm-hint{margin-top:6px;font-size:13px}
-@media (min-width:1100px){.gm-cols{display:grid;gap:18px;align-items:start}.gm-cols.gm-c2{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.gm-col{display:flex;flex-direction:column;gap:18px;min-width:0}.gm-col>.gm-sec{margin:0}.gm-col .gm-cards{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}}
-@media (min-width:1100px){.gm-sec.gm-wide{margin-top:18px}.gm-wide .rw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;align-items:end}.gm-wide .rw > :not(.rw-bundle):not(.rw-nums){grid-column:1/-1}.gm-wide .rw-rows{display:block;columns:2;column-gap:18px}.gm-wide .rw-rows > .rw-row{break-inside:avoid;margin-bottom:8px}.gm-wide .gm-targets{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
-@media (min-width:1500px){.gm-cols.gm-c3{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr)}.gm-tog .ar,.gm-chip{font-size:13px}}
+@media (min-width:1100px){.gm-sec.gm-wide-top{margin-bottom:18px}.gm-wide-top .gm-cards{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.gm-cols{display:grid;gap:18px;align-items:start}.gm-cols.gm-c2{grid-template-columns:repeat(2,minmax(0,1fr))}.gm-col{display:flex;flex-direction:column;gap:18px;min-width:0}.gm-col>.gm-sec{margin:0}.gm-col .gm-cards{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}}
+@media (min-width:1100px){.gm-sec.gm-wide{margin-top:18px}.gm-wide .gm-targets{grid-template-columns:repeat(auto-fill,minmax(180px,220px));max-width:1040px}.gm-wide .rw{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:10px 18px;align-items:end;max-width:1040px}.gm-wide .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-wide .rw > :not(.rw-bundle):not(.rw-nums){grid-column:1/-1}.gm-wide .rw-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;align-items:start}.gm-wide .rw-rows:empty{display:none}.gm-wide .rw-preview{max-width:680px}}
+@media (min-width:1500px){.gm-cols.gm-c3{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (pointer:coarse),(max-width:720px){.gm-tog,.gm-hp button,.gm-x{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea{font-size:16px}}
 @media(max-width:720px){.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{grid-template-columns:1fr}}`);
 
@@ -1120,11 +1120,11 @@ export function register(app) {
       if (!('ledger' in open) && ledgerOpenAtMount(S().ledger, starterGate(S()))) open.ledger = true;
       const rankOpts = RANKS.map(r => opt(r, `${r}-rank`)).join('');
       el.innerHTML = section('ledger', LEDGER_WORDS.gmSectionTitle, '<div id="gm-ledger"></div>', false, true)
-        + `<nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
+        + `<div class="gm-bar" id="gm-bar"><nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
           <div class="gm-make-row">${MAKE.map(([k, l]) => `<button type="button" data-make="${k}" aria-label="Make ${l.toLowerCase()}">${l}</button>`).join('')}</div></nav>
         <div class="gm-uses" id="gm-uses">
           <button type="button" class="gm-uses-go" id="gm-uses-go">Reported uses <span class="gm-uses-n" id="gm-uses-n" hidden></span></button>
-          <div class="gm-row"><button type="button" id="gm-notify">Turn on player notifications</button><span class="gm-msg" id="gm-notify-state" role="status"></span></div></div>` + [
+          <div class="gm-row"><button type="button" id="gm-notify">Turn on player notifications</button><span class="gm-msg" id="gm-notify-state" role="status"></span></div></div></div>` + [
         section('cheat', 'GM cheat sheet', `
           <div class="gm-row"><button type="button" class="primary" id="gm-s-go">Start session</button></div>
           <div class="gm-msg" id="gm-s-msg" role="status"></div><div id="gm-cheat"></div>`),
@@ -1203,13 +1203,22 @@ export function register(app) {
       ].join('');
       wireDifficultyLive(el, () => app.rules());
 
-      // D04: desktop columns. Top blocks (Session 1 strip, Make, Reported uses) stay full width above the columns;
-      // remaining sections move into column wrappers at >=1100 (2 cols) / >=1500 (3 cols); phone/tablet keep one stack.
-      const TOP_BLOCKS = ['.gm-sec[data-sec="ledger"]', '#gm-make', '#gm-uses'];
+      // D04: desktop columns. Top blocks (Session 1 strip and the toolbar) stay full width above on every screen;
+      // on desktop (>=1100), Party board also sits full width above the columns, remaining sections split into
+      // 2 cols (>=1100) / 3 cols (>=1500), and Award sits full width below. Phone/tablet keep ORDER untouched.
+      const TOP_BLOCKS = ['.gm-sec[data-sec="ledger"]', '#gm-bar'];
+      const DESK_TOP = ['party'];
       const ORDER = ['cheat', 'party', 'waiting', 'words', 'trade', 'stories', 'classes', 'award', 'bcast', 'quest', 'gate', 'tables', 'rules', 'log'];
       // A20: the Award form is a full-width row under the columns, its reward rows two to a line
-      const PLAN2 = [['party', 'waiting', 'words', 'trade', 'stories', 'classes', 'quest'], ['cheat', 'bcast', 'gate', 'tables', 'rules', 'log']];
-      const PLAN3 = [['party', 'waiting', 'words', 'trade', 'stories', 'classes'], ['quest', 'bcast'], ['cheat', 'gate', 'tables', 'rules', 'log']];
+      const PLAN2 = [
+        ['waiting', 'words', 'trade', 'stories', 'classes', 'quest'],
+        ['bcast', 'gate', 'tables', 'cheat', 'rules', 'log'],
+      ];
+      const PLAN3 = [
+        ['waiting', 'words', 'trade', 'stories'],
+        ['classes', 'quest', 'bcast', 'gate'],
+        ['tables', 'cheat', 'rules', 'log'],
+      ];
       let planSig = '';
       const arrange = () => {
         const L = app.layout || { desktop: () => false, wide: () => false };
@@ -1220,15 +1229,17 @@ export function register(app) {
         const ae = document.activeElement;
         el.querySelector('.gm-cols')?.remove();
         if (secs.award) secs.award.classList.toggle('gm-wide', !!plan);
+        for (const id of DESK_TOP) if (secs[id]) secs[id].classList.toggle('gm-wide-top', !!plan);
         if (!plan) {
           for (const id of ORDER) if (secs[id]) el.appendChild(secs[id]);
           for (const node of [...tops].reverse()) el.prepend(node);
         } else {
           const wrap = document.createElement('div'); wrap.className = 'gm-cols gm-c' + plan.length;
           for (const col of plan) { const c = document.createElement('div'); c.className = 'gm-col'; for (const id of col) if (secs[id]) c.appendChild(secs[id]); wrap.appendChild(c); }
-          for (const id of ORDER) if (id !== 'award' && secs[id] && !secs[id].parentElement.classList.contains('gm-col')) wrap.lastElementChild.appendChild(secs[id]);
+          for (const id of ORDER) if (id !== 'award' && !DESK_TOP.includes(id) && secs[id] && !secs[id].parentElement.classList.contains('gm-col')) wrap.lastElementChild.appendChild(secs[id]);
           el.prepend(wrap);
           if (secs.award) wrap.after(secs.award);
+          for (const id of [...DESK_TOP].reverse()) if (secs[id]) el.prepend(secs[id]);
           for (const node of [...tops].reverse()) el.prepend(node);
         }
         if (ae && el.contains(ae) && document.activeElement !== ae) ae.focus({ preventScroll: true });

@@ -37,11 +37,11 @@ export function register(app) {
 .tr-give{display:flex;flex-direction:column;gap:8px;text-align:left}
 .tr-give .tr-have{margin:0;font-size:13px;color:var(--cyan-dim)}
 .tr-to,.tr-bag{display:flex;flex-wrap:wrap;gap:6px}
-.tr-to>button,.tr-bag>button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:var(--control-h);min-width:0;max-width:100%;padding:4px 12px;text-align:left;overflow-wrap:anywhere}
+.tr-to>button,.tr-bag>button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:var(--ctl-h);min-width:0;max-width:100%;padding:4px 12px;text-align:left;overflow-wrap:anywhere}
 .tr-to>button small{font-size:12px;color:var(--cyan-dim);font-weight:400}
 .tr-to>button[aria-checked=true],.tr-bag>button[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:var(--ground);box-shadow:none}
 .tr-to>button[aria-checked=true] small{color:var(--ground)}
-.tr-ask summary{min-height:var(--control-h);display:flex;align-items:center;cursor:pointer;color:var(--cyan)}
+.tr-ask summary{min-height:var(--ctl-h);display:flex;align-items:center;cursor:pointer;color:var(--cyan)}
 .tr-ask[open]>div{display:flex;flex-direction:column;gap:8px;padding:0 0 4px}
 .tr-hint{margin:0;font-size:13px;color:var(--cyan-dim)}
 .tr-offers{margin-bottom:10px}
@@ -51,13 +51,13 @@ export function register(app) {
 .tr-offer p{margin:0}
 .tr-offer .tr-state{font-size:13px;color:var(--cyan-dim)}
 .tr-offer .acts{display:flex;gap:6px;flex-wrap:wrap}
-.tr-offer .acts button{min-height:var(--control-h)}
+.tr-offer .acts button{min-height:var(--ctl-h)}
 .tr-gm .tr-offer{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .tr-gm .tr-offer span{flex:1 1 180px;min-width:0}
 .tr-offers .tr-line,.tr-gold{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .tr-offers .tr-line span,.tr-gold span{flex:1 1 160px;min-width:0}
 .tr-gold{margin:0 0 6px}
-.tr-gold button,.tr-offers .tr-line button{min-height:var(--control-h)}
+.tr-gold button,.tr-offers .tr-line button{min-height:var(--ctl-h)}
 `);
 
   /** What a refused tap says, by its kind (goods.ts `refusalWords`); none for a read-only tab's refusal, which `ui.wrote` tells. */

@@ -58,22 +58,28 @@ export function register(app) {
   ui.css('workshop', `
 .ws-sec{display:flex;flex-direction:column;gap:8px}
 .ws-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-head h2{flex:1 1 auto;margin:0}
-.ws-head button,.ws-acts button,.ws-more{min-height:44px}
+.ws-head button,.ws-acts button,.ws-more{min-height:var(--ctl-h)}
 .ws-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .ws-list li{border:1px solid var(--line);background:rgba(10,26,46,.55);display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;min-width:0}
-.ws-row{flex:1 1 60%;min-width:0;min-height:var(--control-h);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:8px 12px;background:none;border:0;box-shadow:none;text-align:left;font:inherit;letter-spacing:normal;text-transform:none;color:inherit}
+.ws-row{flex:1 1 60%;min-width:0;min-height:var(--ctl-h);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:8px 12px;background:none;border:0;box-shadow:none;text-align:left;font:inherit;letter-spacing:normal;text-transform:none;color:inherit}
 .ws-row:hover{box-shadow:none;background:rgba(77,216,255,.06)}
 .ws-list .nm{font-weight:600;overflow-wrap:anywhere}.ws-list .tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan-dim);margin-left:8px}
 .ws-list .meta{font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
 .ws-acts{display:flex;gap:6px;align-items:center;padding:6px 6px 6px 0;flex:0 0 auto;margin-left:auto}
 @media (min-width:900px){.ws-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.ws-acts{align-items:flex-start}} /* A20: entries are cards on a desktop */
 .ws-empty{margin:0;font-size:14px;color:var(--muted)}
-.ws-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-top h2{flex:1 1 auto;margin:0}.ws-top button{min-height:44px}
-.ws-fold summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--cyan)}
+.ws-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-top h2{flex:1 1 auto;margin:0}.ws-top button{min-height:var(--ctl-h)}
+.ws-fold summary{min-height:var(--ctl-h);display:flex;align-items:center;cursor:pointer;color:var(--cyan)}
 .ws-acts button{white-space:nowrap}
 .ws-warn{border:1px solid var(--gold,#f5c24b);background:rgba(245,194,75,.09);padding:12px;display:flex;flex-direction:column;gap:8px}
 .ws-warn h3{margin:0;color:var(--gold,#f5c24b);font-size:15px}.ws-warn p{margin:0;font-size:14px}
-.ws-warn-acts{display:flex;gap:8px;flex-wrap:wrap}.ws-warn-acts button{min-height:44px}
+.ws-warn-acts{display:flex;gap:8px;flex-wrap:wrap}.ws-warn-acts button{min-height:var(--ctl-h)}
+@media (min-width:1100px){
+  #view-workshop > .view-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
+  #view-workshop > .view-main > :not(.ws-sec),
+  #view-workshop .ws-sec:has(> .ws-list),
+  #view-workshop .ws-sec:has(.ws-fold[open]){grid-column:1 / -1}
+}
 `);
 
   // ── each kind's rows: [id, name, tag, meta, actions] ──

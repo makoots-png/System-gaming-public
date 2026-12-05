@@ -57,10 +57,10 @@ const CSS = `
 .id-name{font-family:var(--font-display);font-weight:600;font-size:calc(20px*var(--ts));color:var(--ice);overflow-wrap:anywhere}
 .id-sub{font-size:calc(13px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere}
 .id-guild{font-size:calc(12px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere;margin-top:2px}
-.id-read [data-idedit]{min-height:var(--control-h)}
+.id-read [data-idedit]{min-height:var(--ctl-h)}
 .id-done{flex:1 1 100%;display:flex;justify-content:flex-end}
-.id-done button{min-height:var(--control-h)}
-.hp-amt{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0 10px}.hp-amt .field{flex:1 1 120px;min-width:0}.hp-amt input{width:100%;min-height:44px}.hp-amt button{min-height:44px;min-width:76px}.hp-amt-msg{flex:1 1 100%;margin:0;font-size:13px;color:var(--cyan-dim);min-height:0}.hp-amt-msg:empty{display:none}
+.id-done button{min-height:var(--ctl-h)}
+.hp-amt{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0 10px}.hp-amt .field{flex:1 1 120px;min-width:0}.hp-amt input{width:100%;min-height:var(--ctl-h)}.hp-amt button{min-height:var(--ctl-h);min-width:76px}.hp-amt-msg{flex:1 1 100%;margin:0;font-size:13px;color:var(--cyan-dim);min-height:0}.hp-amt-msg:empty{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line-bright);background:rgba(17,42,70,.6);padding:0 0 0 10px;font-size:13px;color:var(--cyan)}
 .chip.warn-c{border-color:var(--red);color:#ff8a96}
@@ -82,7 +82,7 @@ const CSS = `
 .death[hidden]{display:none}
 .death b{color:#ff8a96;letter-spacing:.12em;text-transform:uppercase;font-size:13px}
 .death [data-wayback]{flex:1 1 100%;margin:0;font-size:14px;color:var(--ice)}
-.stat .s-roll{display:block;width:100%;border:0;background:none;padding:2px 0;color:inherit;font:inherit;cursor:pointer;min-height:44px}
+.stat .s-roll{display:block;width:100%;border:0;background:none;padding:2px 0;color:inherit;font:inherit;cursor:pointer;min-height:var(--ctl-h)}
 .stat .s-roll:hover{background:rgba(77,216,255,.08)}
 .stat .s-roll span{display:block}
 .stat .s-bonus{font-family:var(--font-mono);font-size:14px;color:var(--green);margin-left:4px;font-weight:400}
@@ -105,7 +105,7 @@ const CSS = `
 .ks-next[hidden]{display:none}
 .derived{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .dv{border:1px solid var(--line);background:rgba(10,26,46,.6);padding:6px 10px;text-align:center}
-button.dv{display:block;width:100%;min-height:var(--control-h);color:inherit;font:inherit}
+button.dv{display:block;width:100%;min-height:var(--ctl-h);color:inherit;font:inherit}
 .derived .dt{grid-column:1/-1}
 .dv .lbl{display:block;letter-spacing:.1em}
 .dv b{font-family:var(--font-display);font-size:22px;color:var(--ice)}
@@ -126,10 +126,10 @@ button.dv{display:block;width:100%;min-height:var(--control-h);color:inherit;fon
 .raw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 .af-pick{text-align:left;display:grid;gap:10px}
 .af-presets{display:flex;flex-wrap:wrap;gap:6px}
-.af-presets button{min-height:44px;padding:6px 10px;font-size:13px}
+.af-presets button{min-height:var(--ctl-h);padding:6px 10px;font-size:13px}
 .af-presets button[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan);background:rgba(77,216,255,.16)}
 .af-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
-.af-fields select{width:100%;min-height:44px;box-sizing:border-box}
+.af-fields select{width:100%;min-height:var(--ctl-h);box-sizing:border-box}
 .af-match{margin:0;font-size:13px;color:var(--cyan-dim)}
 .af-match[hidden]{display:none}
 .af-pv{list-style:none;margin:0;padding:0;font-size:14px}
@@ -477,6 +477,7 @@ export function register(app) {
 .jump-chips.fade-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
 .jump-chips.fade-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px);mask-image:linear-gradient(90deg,transparent,#000 36px)}
 .jump-chips.fade-l.fade-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+@media (min-width:1100px){[data-panel]{scroll-margin-top:52px}.jump-chips{gap:6px;padding:4px 2px;margin:0 0 8px}.jump-chips button{min-height:var(--ctl-h);padding:0 12px}}
 @media (pointer:coarse),(max-width:720px){.jump-chips button{min-height:44px}[data-panel]{scroll-margin-top:calc(var(--sat) + 74px)}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){[data-panel]{scroll-margin-top:12px}}`;
     document.head.appendChild(st);
@@ -488,7 +489,19 @@ export function register(app) {
     nav.dataset.sig = sig;
     nav.innerHTML = items.map(j => `<button type="button" data-jump="${ui.esc(j.id)}">${ui.esc(j.label)}</button>`).join('');
   };
-  app.registerView({ id: 'status', label: 'Status', icon: '◈', order: 10,
+  const STATUS_PANELS = {
+    top: ['table-banner', 'ledger'],
+    desktop: [
+      ['status-window', 'derived', 'skills', 'inventory', 'party', 'titles', 'chronicle', 'gm-edit'],
+      ['attributes', 'keystones', 'build', 'classes', 'equipment', 'loadouts'],
+    ],
+    wide: [
+      ['status-window', 'derived', 'party', 'titles', 'chronicle', 'gm-edit'],
+      ['attributes', 'keystones', 'build', 'skills', 'inventory'],
+      ['classes', 'equipment', 'loadouts'],
+    ],
+  };
+  app.registerView({ id: 'status', label: 'Status', icon: '◈', order: 10, panels: STATUS_PANELS,
     mount(el) {
       el.insertAdjacentHTML('afterbegin', '<nav class="jump-chips" aria-label="Jump to section"></nav>');
       // A15: the row fades at the edge it can still scroll toward, so a player sees there is more than "Stats … Ge…".

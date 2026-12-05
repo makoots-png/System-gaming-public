@@ -35,3 +35,62 @@ export function panelDrawn(at: PanelState, said: PanelSaid, ran: (call: PanelCal
   const d = TABLE[at][said];
   return d.runs.every(ran) ? d.to : 'failed';
 }
+
+/** A desktop column plan for a view's panels: full-width ids above the columns, and each column's ordered ids. */
+export type PanelPlan = {
+  readonly top?: readonly string[];
+  readonly cols: readonly (readonly string[])[];
+};
+
+/** A view's panel plans across desktop breakpoints (1100 to 1499, and 1500+ when `wide` is given). */
+export type PanelPlans = {
+  readonly top?: readonly string[];
+  readonly desktop: readonly (readonly string[])[];
+  readonly wide?: readonly (readonly string[])[];
+};
+
+/** The shown panel ids packed into a full-width top list and ordered column lists. */
+export type PackedPanels = {
+  readonly top: readonly string[];
+  readonly cols: readonly (readonly string[])[];
+};
+
+/** The column plan in force for `plans` at the current layout, or null below desktop (single stack). */
+export function panelPlanFor(
+  plans: PanelPlans | undefined,
+  layout: { readonly desktop: boolean; readonly wide: boolean },
+): PanelPlan | null {
+  if (!plans || !layout.desktop) return null;
+  const cols = layout.wide && plans.wide ? plans.wide : plans.desktop;
+  return plans.top ? { top: plans.top, cols } : { cols };
+}
+
+/**
+ * Packs the shown panel `ids` into `plan`'s full-width top list and column lists. Each id present in `ids` appears once;
+ * ids absent from `ids` are omitted; any shown id missing from `plan` is appended to the last column (or `top` if no
+ * columns are planned) in its input order so nothing is ever dropped.
+ */
+export function packPanels(ids: readonly string[], plan: PanelPlan): PackedPanels {
+  const present = new Set(ids);
+  const placed = new Set<string>();
+  const take = (list: readonly string[] | undefined): string[] => {
+    const out: string[] = [];
+    for (const id of list ?? []) {
+      if (present.has(id) && !placed.has(id)) {
+        placed.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  };
+  const top = take(plan.top);
+  const cols = plan.cols.map(col => take(col));
+  for (const id of ids) {
+    if (!placed.has(id)) {
+      placed.add(id);
+      if (cols.length > 0) cols[cols.length - 1]!.push(id);
+      else top.push(id);
+    }
+  }
+  return { top, cols };
+}

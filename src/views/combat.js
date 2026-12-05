@@ -1107,7 +1107,7 @@ export function register(app) {
 .cmb-ab.cant-afford{opacity:.6;border-style:dashed}
 .cmb-qerr{color:var(--red);font-size:13px;margin:6px 0 0}
 @media (min-width:1100px){
-  #view-combat:has(> .view-main .cmb-ck):has(> .panels > [data-panel="table-feed"]):not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+  #view-combat:has(> .view-main .cmb-ck):has(> .panels > [data-panel="table-feed"]):not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
   #view-combat:has(> .view-main .cmb-ck) > .panels{order:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;margin-top:0}
   #view-combat:has(> .view-main .cmb-ck) > .panels .tb-feed{max-height:none}
   .win.cmb-ck{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr auto;column-gap:14px;align-items:start}
@@ -1120,6 +1120,13 @@ export function register(app) {
   .win.cmb-ck [data-buildwrap]{grid-row:7}
   .win.cmb-ck > .hp-amt-msg{margin:0 0 6px}
   .cmb-card .cmb-line .field.sm{flex:0 0 120px}
+  .cmb-card .cmb-line:has([data-mana]){gap:6px}
+  .cmb-card .cmb-line:has([data-mana]) .field.sm{flex:0 0 96px}
+  .cmb-card .cmb-line [data-part="manaBtns"]{display:inline-flex;gap:6px;flex:0 0 auto}
+  .cmb-card .cmb-line [data-part="manaBtns"]:empty{display:none}
+  .cmb-quick:has(>[data-q]){align-items:center}
+  .cmb-quick:has(>[data-q]) > .lbl{flex:0 0 auto}
+  .cmb-quick > button[data-q]{flex:0 1 auto;min-width:44px}
   .cmb-bgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px;align-items:start}
   .cmb-bgrid > .cmb-wide{grid-column:1/-1}
 }
@@ -1129,7 +1136,6 @@ export function register(app) {
   .win.cmb-ck .cmb-main > div{grid-column:2}
   .win.cmb-ck .cmb-list, .win.cmb-ck [data-loglbl], .win.cmb-ck [data-log]{grid-column:1}
   .win.cmb-ck [data-log]{max-height:320px}
-  .cmb-head small,.cmb-tag,.cmb-mini,.cmb-cs,.cmb-build legend{font-size:13px}
 }
 @media (pointer:coarse),(max-width:720px){.cmb-build summary{min-height:44px}.cmb-ab{min-height:44px}}
 .cmb-view{flex:0 0 auto;flex-wrap:nowrap}.cmb-view>button{min-width:64px}
@@ -1174,6 +1180,8 @@ export function register(app) {
 }
 @media (min-width:900px){.cmb-main.map{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.cmb-main.map > [data-mapbox]{grid-row:1 / span 2}}
 @media (min-width:1100px){
+  .win:not(.cmb-mapmode) .cmb-npcauto:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,340px));gap:8px 18px;align-items:start}
+  .win:not(.cmb-mapmode) .cmb-npcauto:not([hidden]) > .cmb-hint{grid-column:1/-1}
   .win.cmb-ck:has(.cmb-main.map){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto}
   .win.cmb-ck .cmb-main.map > [data-mapbox]{grid-column:1;grid-row:4 / span 4}
   .win.cmb-ck .cmb-main.map > [data-cardbox]{grid-column:2;grid-row:4}

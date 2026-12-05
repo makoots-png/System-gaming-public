@@ -201,7 +201,7 @@ export function register(app) {
 .inv-card .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .inv-card .inv-ic{--ic:var(--icon-bag)}
 .inv-card .i-name{flex:1 1 140px;min-width:0;overflow-wrap:anywhere;font-weight:600}
-.inv-card button.i-name{min-height:var(--control-h);border:0;background:none;padding:0;text-align:left;color:inherit;font:inherit;font-weight:600}
+.inv-card button.i-name{min-height:var(--ctl-h);border:0;background:none;padding:0;text-align:left;color:inherit;font:inherit;font-weight:600}
 .inv-card .meta{font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
 .inv-slots{display:flex;flex-direction:column;gap:8px}
 .inv-card .acts{display:flex;gap:6px;flex-wrap:wrap}

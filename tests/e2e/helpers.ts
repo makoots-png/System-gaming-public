@@ -39,6 +39,7 @@ const POPUP_DELAY = Number(process.env.E2E_POPUP_DELAY) || 0;
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 export const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
 export const PHONE = { width: 390, height: 844 }, SMALL_PHONE = { width: 360, height: 780 }, LANDSCAPE = { width: 844, height: 390 };
+export const LAPTOP = { width: 1280, height: 800 }, DESKTOP = { width: 1440, height: 900 }, WIDE = { width: 1920, height: 1080 };
 export const ROOM_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 
 export type Device = { label: string; page: Page; ctx: BrowserContext; errors: string[] };
@@ -325,6 +326,27 @@ export async function onboardPlayer(page: Page, name: string, roomCode = ''): Pr
   // the System opens the new hunter's first personal gate at once (src/core/gates/solo.ts `soloTick`), and says so
   await answerWindow(page, 'A GATE HAS APPEARED');
   await page.waitForTimeout(500);
+}
+
+/**
+ * First run as a player on a mouse device (`mouse: true`, where `.tap()` is not supported): creates one hunter,
+ * opens their sheet, and answers the first personal gate window.
+ */
+export async function onboardDesktopPlayer(page: Page, name: string): Promise<void> {
+  await openApp(page);
+  await page.locator('.ob-overlay [data-yes]').click();
+  await page.locator('.ob-overlay [data-player]').click();
+  await page.fill('.ob-overlay [data-name]', name);
+  await page.locator('.ob-overlay [data-go]').click();
+  const created = page.locator('.ob-overlay', { has: page.locator('h2', { hasText: 'Hunter created' }) });
+  await expect(created).toBeVisible();
+  await created.locator('[data-obsheet]').click();
+  await expect(page.locator('.ob-overlay')).toHaveCount(0);
+  const gate = page.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
+  await expect(gate).toBeVisible();
+  const id = await gate.locator('.sys-window').first().getAttribute('aria-labelledby');
+  await gate.locator('.sys-actions button.primary').first().click();
+  await expect(id ? page.locator(`.sys-overlay.show .sys-window[aria-labelledby="${id}"]`) : gate).toHaveCount(0);
 }
 
 export async function go(page: Page, view: string): Promise<void> {

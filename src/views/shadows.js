@@ -275,6 +275,11 @@ export function register(app) {
 .sh-adj-line{margin:0;font-size:13px;font-weight:700;color:var(--gold)}
 .sh-adj-line[hidden]{display:none}
 .sh-adj-hint{margin:0;font-size:12px;color:var(--muted)}
+@media (min-width:1100px){
+  #view-shadows [data-shgm]{max-width:680px;margin-top:18px}
+  #view-shadows [data-shgm] .sh-row{align-items:flex-end}
+  #view-shadows [data-shgm] .sh-row .grow{max-width:420px}
+}
 `);
 
   function rosterHtml(h) {

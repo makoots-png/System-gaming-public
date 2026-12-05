@@ -30,10 +30,12 @@ export function register(app) {
 @media (pointer:coarse),(max-width:720px){.dt-close{min-height:44px;min-width:44px;padding:0 12px}}
 `);
 
-  /** The open detail of each list, by list name (src/core/detail-open.ts); a list not here is closed. */
+  /** The open detail of each list, by list name (src/core/detail-open.ts), with its view redraw; a list not here is closed. */
   const open = new Map();
+  /** The state of `list`, CLOSED when absent. */
+  const stateOf = list => open.get(list)?.state ?? CLOSED;
   /** The key open in `list`, or null. */
-  const openIn = list => { const s = open.get(list) ?? CLOSED; return s.at === 'open' ? s.key : null; };
+  const openIn = list => { const s = stateOf(list); return s.at === 'open' ? s.key : null; };
   /** One part of an id: a character an id cannot hold is written as its code, so two keys never share an id. */
   const idPart = part => String(part).replace(/[^A-Za-z0-9]/g, c => `_${c.charCodeAt(0).toString(16)}_`);
   const idOf = (list, key) => `dt-${idPart(list)}-${idPart(key)}`;
@@ -65,15 +67,26 @@ export function register(app) {
    * (the redraw takes the panel itself away), the one now open comes in. An event that changes nothing draws nothing.
    */
   function move(list, e, redraw) {
-    const was = open.get(list) ?? CLOSED, now = detailStep(was, e);
+    const was = stateOf(list), now = detailStep(was, e);
     if (now === was) return;
     const leaving = was.at === 'open' ? document.getElementById(idOf(list, was.key)) : null;
     if (leaving) void motion.fadeOff(leaving);
-    if (now.at === 'open') open.set(list, now); else open.delete(list);
+    if (now.at === 'open') open.set(list, { state: now, redraw }); else open.delete(list);
     redraw();
     const p = now.at === 'open' ? document.getElementById(idOf(list, now.key)) : null;
     if (p) void motion.enter(p);
   }
+
+  /** Open detail lists whose panel is currently visible on the page. */
+  const visibleOpen = () => [...open.entries()].filter(([list, entry]) => {
+    const el = entry.state.at === 'open' ? document.getElementById(idOf(list, entry.state.key)) : null;
+    return !!el && el.offsetParent !== null;
+  });
+  app.keys.add({
+    key: 'Escape', label: 'Close open detail', group: 'Global',
+    when: () => visibleOpen().length > 0,
+    run: () => { for (const [list, entry] of visibleOpen()) move(list, { kind: 'close' }, entry.redraw); },
+  });
 
   /** Taps on the controls inside `root` open and close their details; `redraw` draws the view with the open one. */
   function wire(root, redraw) {

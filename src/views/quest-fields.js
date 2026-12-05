@@ -154,6 +154,5 @@ export function questFieldsCss(css) {
 .qfx .qfx-hint{margin:0;font-size:13px;color:var(--muted)}
 .qfx fieldset{border:1px solid var(--line);padding:8px 10px;margin:0;min-width:0}
 .qfx legend{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan-dim);padding:0 4px}
-@media (min-width:1500px){.qfx legend{font-size:13px}}
 @media (pointer:coarse),(max-width:720px){.qfx [data-oadd]{margin-top:8px}}`);
 }

@@ -362,7 +362,7 @@ export function register(app) {
 .skm-win{max-width:540px;width:100%}
 .skm-cols,.skm-col{display:contents}
 @media (min-width:1100px){
-  .skm-win.dlg-form{max-width:760px;width:min(760px,calc(100vw - 48px))}
+  .skm-win.dlg-form{max-width:none}
   .skm-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;align-items:start}
   .skm-col{display:flex;flex-direction:column;gap:8px;min-width:0}
 }

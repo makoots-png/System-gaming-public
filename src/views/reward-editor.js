@@ -284,9 +284,9 @@ export function rewardEditor(app, box, o = {}) {
 export function rewardEditorCss(css) {
   css('reward-editor', `
 .rw{display:flex;flex-direction:column;gap:8px;min-width:0}
-.rw input[type=text],.rw input[type=number],.rw select,.rw textarea{width:100%;box-sizing:border-box;min-height:44px}
+.rw input[type=text],.rw input[type=number],.rw select,.rw textarea{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
 .rw-bundle{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
-.rw-bundle button{min-height:44px}
+.rw-bundle button{min-height:var(--ctl-h)}
 .rw-nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .rw-rows{display:flex;flex-direction:column;gap:8px}
 .rw-row{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px;min-width:0}
@@ -295,10 +295,10 @@ export function rewardEditorCss(css) {
 .rw-tag{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan-dim);font-weight:400}
 .rw-meta,.rw-hint{margin:0;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
 .rw-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;align-items:end}
-.rw-chk{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:1px solid var(--line);cursor:pointer}
+.rw-chk{display:flex;align-items:center;gap:8px;min-height:var(--ctl-h);padding:0 10px;border:1px solid var(--line);cursor:pointer}
 .rw-chk input{width:20px;height:20px;flex:0 0 auto;margin:0}
 .rw-spend{margin:0;font-size:13px;color:var(--green);overflow-wrap:anywhere}.rw-spend.over{color:var(--gold)}
-.rw-row .mk-chips{display:flex;gap:6px}.rw-row .mk-chips .mk-chip{flex:1 1 0;min-width:0;min-height:44px;padding:0}
+.rw-row .mk-chips{display:flex;gap:6px}.rw-row .mk-chips .mk-chip{flex:1 1 0;min-width:0;min-height:var(--ctl-h);padding:0}
 .rw-err{margin:0;font-size:13px;color:#ff8a96}.rw-err:empty{display:none}
 .rw-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.rw-add .lbl{margin-right:4px}
 .rw-preview{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:6px 10px}

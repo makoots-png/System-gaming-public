@@ -61,7 +61,7 @@ export function register(app) {
 .lf-active-body{display:flex;flex-direction:column;gap:8px;min-width:0}
 .lf-spend{margin:0;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}.lf-spend.over{color:var(--gold)}
 @media (min-width:1100px){
-  .lf-win.dlg-form{max-width:760px;width:min(760px,calc(100vw - 48px))}
+  .lf-win.dlg-form{max-width:none}
   .lf-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;align-items:start}
   .lf-col{display:flex;flex-direction:column;gap:8px;min-width:0}
 }
