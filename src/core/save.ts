@@ -74,6 +74,8 @@ import { newClassHolders, parseClassHolders, parseClassOffer } from './hunter/cl
 import type { ClassEntry, ClassHolder, ClassHolders, ClassLocker, ClassOffer } from './hunter/class-locker.ts';
 import { parseLedgerRun } from './ledger-types.ts';
 import type { LedgerRun } from './ledger-types.ts';
+import { parseSentCards } from './sent-cards.ts';
+import type { SentCard } from './sent-cards.ts';
 import type { OfferRecord } from './trade/offer.ts';
 import type { Penalty } from './hunter/penalty.ts';
 import type { JobChain } from './hunter/job-chain.ts';
@@ -278,6 +280,8 @@ export type Save = {
   classOffer: ClassOffer | null;
   /** Active GM Ledger first-mission state (`null` when inactive; written only by src/core/ledger.ts). */
   ledger: LedgerRun | null;
+  /** GM-only log of cards sent to phones with room times and GM-only fact keys (Reserve 2; written only by src/core/sent-cards.ts). */
+  sentCards: SentCard[];
 };
 /** A monster kind this campaign has defeated. `room`: copied from the GM's codex doc, with the numbers it carried in `info`. */
 export type CodexEntry = { name: string; rank: Rank; kills: number; firstAt: string; lastAt: string; monsterId: MonsterId | null; room?: true; info?: CodexInfo };
@@ -311,7 +315,7 @@ export const newRollEntry = (): RollEntry => ({
 export const newSave = (deviceId: DeviceId): Save => ({
   schema: SCHEMA, savedAt: '', seq: 100, settings: newSettings(deviceId), rulesOverrides: {}, world: newWorld(), hunters: [], gates: [],
   monsters: [], library: { items: {}, catalogId: null, statuses: {}, skills: [], rewards: [], maps: [], feats: {}, stories: [], npcs: [] }, shop: null, heardItems: {}, fight: null, loot: { at: 'none' }, log: [], rolls: [], codex: {}, codexSeen: [], coins: [], calls: [], storyRuns: [],
-  tableWeight: NO_TABLE_WEIGHT, stash: NO_STASH, classHolders: newClassHolders(deviceId), classOffer: null, ledger: null,
+  tableWeight: NO_TABLE_WEIGHT, stash: NO_STASH, classHolders: newClassHolders(deviceId), classOffer: null, ledger: null, sentCards: [],
 });
 
 // ── parser ──
@@ -523,6 +527,7 @@ function repair(s: Rec, env: ParseEnv, fight: FightRepair = 'read'): Save {
   save.classHolders = parseClassHolders(save.classHolders, env.now.toISOString(), fallbackReg);
   save.classOffer = parseClassOffer(save.classOffer, env.now.toISOString());
   save.ledger = parseLedgerRun(save.ledger, env.now.toISOString());
+  save.sentCards = parseSentCards(save.sentCards);
   save.tableWeight = parseTableWeight(save.tableWeight);
   save.monsters = monsters(run, save.monsters);
   // A fight the fight's parser does not read as one is dropped. One its reducer stored in this app is kept.
@@ -572,6 +577,7 @@ function repair(s: Rec, env: ParseEnv, fight: FightRepair = 'read'): Save {
   } else {
     save.classOffer = null;
     save.ledger = null;
+    save.sentCards = [];
   }
   // A save holds a hunter: one read with none gets the starter here, so every view has an active one to read. It is made
   // after the rename, its ids from `seq` (its title's is the rule title's `t1`).

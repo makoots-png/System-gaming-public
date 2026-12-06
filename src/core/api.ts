@@ -4,6 +4,8 @@
 // checks what a type cannot: every member declared here is registered by its module, and every one is used. Types are
 // what the module answers: a shape a view builds and reads alone stays `unknown` or a record rather than a guess.
 
+import type { FeedReceipt } from './card.ts';
+import type { Cue } from './cue.ts';
 import type { FeatBook } from './hunter/feats.ts';
 import type { End, Op, SheetStatus, Source, StackRule, StatusDef } from './combat/effect-ops.ts';
 import type { Trigger } from './combat/triggers.ts';
@@ -668,7 +670,7 @@ export type SkillsApi = {
  * A hunter sheet another phone pushed to the room (a deleted hunter's tombstone is not one): its key, the phone and the
  * hunter id on that phone the key names (src/core/ids.ts), and `polledAt`, when that phone last polled.
  */
-export type RemoteSheet = { key: SheetKey; polledAt: string | null; deviceId: DeviceId; hunterId: HunterId; at: string; from: string; data: Hunter };
+export type RemoteSheet = { key: SheetKey; polledAt: string | null; deviceId: DeviceId; hunterId: HunterId; at: string; from: string; data: Hunter; feed?: FeedReceipt };
 
 /** Another player's hunter in the room as this phone gets it: its sheet key and its face (protocol.ts `HunterFace`), for the Give window. */
 export type RoomFace = { key: SheetKey } & HunterFace['face'];
@@ -947,6 +949,7 @@ export type IntroApi = {
 /** Section ids in the GM view (`src/views/gm.js`). */
 export type GmSectionId =
   | 'ledger'
+  | 'cards'
   | 'cheat'
   | 'party'
   | 'waiting'
@@ -978,9 +981,20 @@ export type LedgerApi = {
   summary(): string;
 };
 
+/** GM-side card composer, cue sender, and sent-cards section (src/views/cards-gm.js). */
+export type CardsApi = {
+  /** Opens the improvised "Send a card" composer with a live "What the players see" preview. */
+  compose(): Promise<void>;
+  /** Sends a Session 1 cue's player-safe card directly to the seated room phones (or `targetKeys`), recording room time and GM-only fact keys. */
+  sendCue(cue: Cue, targetKeys?: readonly SheetKey[] | null): boolean;
+  /** Draws the GM tab's Cards section (sent cards with landing receipts, Open card for sealed cards, Take back) in `box`; answers its head summary. */
+  paint(box: HTMLElement): string;
+};
+
 /** Every `app.api` name and the type of what its module registers. */
 export type AppApi = {
   award: AwardApi;
+  cards: CardsApi;
   classUi: ClassesApi;
   coin: CoinApi;
   bestiary: BestiaryApi;

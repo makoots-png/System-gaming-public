@@ -124,6 +124,12 @@ export function grantRefusalIdOf(grantId: string): EventId {
 export type FeatKey = Id<'FeatKey'>;
 const FEAT_KEY_RE = /^[a-z0-9-]{1,40}$/;
 export const parseFeatKey = (v: unknown): FeatKey | null => (typeof v === 'string' && FEAT_KEY_RE.test(v) ? (v as FeatKey) : null);
+/** A card's stable id on the wire and in a hunter's Journal (1 to 40 word/hyphen characters). */
+export type CardId = Id<'CardId'>;
+export const parseCardId = (v: unknown): CardId | null => (typeof v === 'string' && WORD_RE.test(v) ? (v as CardId) : null);
+/** A GM-only fact key recorded on the GM's sent-cards list (Reserve 2: lowercase slug, never sent on the wire). */
+export type FactKey = Id<'FactKey'>;
+export const parseFactKey = (v: unknown): FactKey | null => (typeof v === 'string' && FEAT_KEY_RE.test(v) ? (v as FactKey) : null);
 /** A node inside a class skill tree (src/core/registry/class-trees.ts). Lowercase slug, 1 to 32 characters. */
 export type ClassNodeId = Id<'ClassNodeId'>;
 export const CLASS_NODE_ID_MAX = 32;

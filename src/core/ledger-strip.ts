@@ -27,8 +27,11 @@ import { formFiled, headTiltDue, isLedgerSoloSeats, partyEndingOf } from './ledg
 import type { LedgerSeatSource, LedgerSeatsResult } from './ledger.ts';
 import { RULES } from './rules.ts';
 import type { Rules } from './rules.ts';
+import type { RoomCode } from './ids.ts';
 import type { Npc } from './registry/npcs.ts';
 import type { Save } from './save.ts';
+import { latestSentForCue, sentLandingCount, sentLandingLine } from './sent-cards.ts';
+import type { ReceiptSheet, SentCard } from './sent-cards.ts';
 import { LEDGER_LOAD_WORDS } from './ledger-load.ts';
 import type { LedgerStagedFight } from './ledger-load.ts';
 import { LEDGER_NPC_NAMES } from './starter.ts';
@@ -40,6 +43,7 @@ export {
   LEDGER_HOOK_WORDS,
   hooksCheckedLine,
   hooksKept,
+  ledgerHooksOf,
   parseHooksMemory,
 };
 export type { LedgerHook, LedgerHookId, LedgerHooksMemory };
@@ -142,6 +146,10 @@ export type StripInput = {
   readonly hooksDone?: readonly LedgerHookId[];
   readonly stagedFights?: readonly LedgerStagedFight[];
   readonly npcCount?: number;
+  /** Room code, GM sent cards, and remote sheet receipts for deriving "Landed on X of Y phones" on hook rows. */
+  readonly room?: RoomCode | null;
+  readonly sentCards?: readonly SentCard[];
+  readonly receiptSheets?: readonly ReceiptSheet[];
 };
 
 /** Complete derived state of the GM tab's Session 1 strip. */
@@ -402,11 +410,21 @@ export function session1Strip(input: StripInput, R: Rules = RULES): Session1Stri
   const fightLink = fightLinkOf(input.gate, input.fight, legacyGate, clearedGate);
   const instruction = instructionOf(input, currentStep, seatSource);
   const tilt = headTiltDue(input.run);
-  const hooks = ledgerHooksOf(input.run, input.hooksDone ?? [], R, {
+  const baseHooks = ledgerHooksOf(input.run, input.hooksDone ?? [], R, {
     gate: input.gate,
     clearedGate,
     legacyGate,
     npcs: input.libraryNpcs,
+  });
+  const sentCards = input.sentCards ?? [];
+  const receiptSheets = input.receiptSheets ?? [];
+  const room = input.room ?? null;
+  const hooks = baseHooks.map((h): LedgerHook => {
+    if (!h.cue.card) return h;
+    const sent = latestSentForCue(sentCards, h.cue.id, room);
+    if (!sent) return h;
+    const { landed, total } = sentLandingCount(sent, receiptSheets);
+    return { ...h, landedLine: sentLandingLine(landed, total) };
   });
   const hooksDoneCount = hooks.filter(h => h.checked).length;
 

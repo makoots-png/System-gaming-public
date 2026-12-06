@@ -71,10 +71,12 @@ import type { Side } from './combat/space.ts';
 import { MYTHIC_STATES } from './combat/mythic.ts';
 import { isMythicScriptId, mythicScriptOf, omensOf } from './registry/mythics.ts';
 import { MAX_ZONES, ZONE_NAME_MAX, zoneId } from './combat/zones.ts';
-import { catalogOfItemDefId, deviceOf, fightId, hunterIdOf, isBuiltInItemId, isCustomItemDefId, parseCatalogId, parseCatalogKey, parseClassNodeId, parseDeviceId, parseEventId, parseGateId, parseItemDefId, parseRoomCode, parseSaveId, parseSheetKey } from './ids.ts';
+import { catalogOfItemDefId, deviceOf, fightId, hunterIdOf, isBuiltInItemId, isCustomItemDefId, parseCardId, parseCatalogId, parseCatalogKey, parseClassNodeId, parseDeviceId, parseEventId, parseGateId, parseItemDefId, parseRoomCode, parseSaveId, parseSheetKey } from './ids.ts';
+import { CARD_BOUNDS, CARD_WIRE_MAX, cardWireBytes, parseFeedReceipt, parseWireCard, shownText } from './card.ts';
+import type { FeedReceipt, ShownText, WireCard } from './card.ts';
 import { COIN_TEXT_MAX, SIDES, faceOf, rollId } from './coin.ts';
 import type { CoinNatural, LandingBody, RollId, CoinSide } from './coin.ts';
-import type { CatalogId, CatalogKey, ClassNodeId, DeviceId, EventId, FightId, ItemDefId, ItemId, RoomCode, ShadowId, SheetKey } from './ids.ts';
+import type { CardId, CatalogId, CatalogKey, ClassNodeId, DeviceId, EventId, FightId, ItemDefId, ItemId, RoomCode, ShadowId, SheetKey } from './ids.ts';
 import { OFFER_ID_MAX, approvalIdOf, endIdOf, grantRefusalIdOf, isEndId, parseOfferId } from './ids.ts';
 import type { OfferId } from './ids.ts';
 import { GOODS_GOLD_MAX, OFFER_MAX, goodsSize, noGoods, parseBagPick, parseGoods, parseStashAsk } from './trade/goods.ts';
@@ -602,6 +604,25 @@ export type LedgerFormPayload = Base & {
 export type LedgerStancePayload = Base & {
   by: SheetKey; name: string; ledgerId: string; page: LedgerPageId; stance: 'sign' | 'refuse';
 };
+/** A GM-sent card (window, handout, line, clue, NPC entry, or place), open or sealed cover (Reserve 1). */
+export type CardPayload = Base & {
+  to?: SheetKey[];
+  card: WireCard;
+  rewards?: Rewards;
+};
+/** A GM-sent body reveal for a previously sent sealed card cover (Reserve 1). */
+export type CardOpenPayload = Base & {
+  to?: SheetKey[];
+  cardId: CardId;
+  body: ShownText;
+  lines: readonly ShownText[];
+  rewards?: Rewards;
+};
+/** A GM-sent take-back that moves a player phone's card to `'gone'`. */
+export type CardGonePayload = Base & {
+  to?: SheetKey[];
+  cardId: CardId;
+};
 type Payloads = {
   offer: OfferPayload; offerEnd: OfferEndPayload; offerStop: OfferStopPayload; stashAsk: StashAskPayload; stashAnswer: StashAnswerPayload;
   system: SystemPayload; award: AwardPayload; quest: QuestPayload; hp: HpPayload; vitals: VitalsPayload; spent: SpentPayload; status: StatusPayload; revive: RevivePayload;
@@ -612,6 +633,7 @@ type Payloads = {
   classGrant: ClassGrantPayload; classRevoke: ClassRevokePayload; classSwap: ClassSwapPayload; classNode: ClassNodePayload; classPick: ClassPickPayload;
   classPickRefused: ClassPickRefusedPayload; classGrantRefused: ClassGrantRefusedPayload; introAnswer: IntroAnswerPayload;
   ledgerForm: LedgerFormPayload; ledgerStance: LedgerStancePayload;
+  card: CardPayload; cardOpen: CardOpenPayload; cardGone: CardGonePayload;
 };
 export type EventType = keyof Payloads;
 export type PayloadOf<K extends EventType> = Payloads[K];
@@ -928,6 +950,45 @@ const DEFS: { readonly [K in EventType]: EventDef<K> } = {
     page: choiceOf(LEDGER_PAGES)(own(o, 'page')),
     stance: choiceOf(['sign', 'refuse'] as const)(own(o, 'stance')),
   }) },
+  card: { gmOnly: true, ownSheet: false, audience: p => (p.to === undefined ? 'room' : 'named'), read: o => {
+    const to = own(o, 'to');
+    const card = need(parseWireCard(own(o, 'card')));
+    if (card.private && to === undefined) return refuse();
+    const rawRewards = own(o, 'rewards');
+    if (card.sealed && rawRewards !== undefined) return refuse();
+    const out: CardPayload = {
+      ...base(o),
+      ...(to === undefined ? {} : { to: toList(to) }),
+      card,
+      ...(rawRewards === undefined ? {} : { rewards: rewards(rawRewards) }),
+    };
+    return cardWireBytes(out) > CARD_WIRE_MAX ? refuse() : out;
+  } },
+  cardOpen: { gmOnly: true, ownSheet: false, audience: p => (p.to === undefined ? 'room' : 'named'), read: o => {
+    const to = own(o, 'to');
+    const cardId = need(parseCardId(own(o, 'cardId')));
+    const body = shownText(opt(own(o, 'body'), text(CARD_BOUNDS.body), ''));
+    const lines = opt(own(o, 'lines'), v => listOf(v, CARD_BOUNDS.linesMax, x => shownText(filled(CARD_BOUNDS.line)(x))), []);
+    if (!body.trim() && lines.length === 0) return refuse();
+    const rawRewards = own(o, 'rewards');
+    const out: CardOpenPayload = {
+      ...base(o),
+      ...(to === undefined ? {} : { to: toList(to) }),
+      cardId,
+      body,
+      lines,
+      ...(rawRewards === undefined ? {} : { rewards: rewards(rawRewards) }),
+    };
+    return cardWireBytes(out) > CARD_WIRE_MAX ? refuse() : out;
+  } },
+  cardGone: { gmOnly: true, ownSheet: false, audience: p => (p.to === undefined ? 'room' : 'named'), read: o => {
+    const to = own(o, 'to');
+    return {
+      ...base(o),
+      ...(to === undefined ? {} : { to: toList(to) }),
+      cardId: need(parseCardId(own(o, 'cardId'))),
+    };
+  } },
 };
 
 type EventEntry<K extends EventType> = {
@@ -949,6 +1010,7 @@ export const EVENTS: { readonly [K in EventType]: EventEntry<K> } = {
   classGrant: entry('classGrant'), classRevoke: entry('classRevoke'), classSwap: entry('classSwap'), classNode: entry('classNode'), classPick: entry('classPick'),
   classPickRefused: entry('classPickRefused'), classGrantRefused: entry('classGrantRefused'), introAnswer: entry('introAnswer'),
   ledgerForm: entry('ledgerForm'), ledgerStance: entry('ledgerStance'),
+  card: entry('card'), cardOpen: entry('cardOpen'), cardGone: entry('cardGone'),
 };
 function entry<K extends EventType>(type: K): EventEntry<K> {
   const def: EventDef<K> = DEFS[type];
@@ -2132,11 +2194,11 @@ export const parseDocName = (v: unknown): DocName | null => (typeof v === 'strin
 /** What a phone leaves for a hunter it deleted, so the GM's board drops the hunter. */
 export type Tombstone = { deleted: true };
 /**
- * What a player's phone pushes for its hunter: the hunter as it is now, and the custom defs its bag reads
- * (item-book.ts `bagDefs`), so the GM's phone reads an item of another catalog, or one deleted from the library, as the
- * player's phone does, and the server can name a custom item on a face.
+ * What a player's phone pushes for its hunter: the hunter as it is now, the custom defs its bag reads
+ * (item-book.ts `bagDefs`), and an optional compact `feed` receipt (`landed` and `unopened` card ids, at most 24 each)
+ * visible to the GM only (never on `HunterFace`).
  */
-export type PushedSheet = { hunter: Hunter; defs: Record<ItemDefId, ItemDefData> };
+export type PushedSheet = { hunter: Hunter; defs: Record<ItemDefId, ItemDefData>; feed?: FeedReceipt };
 export type RoomSheet = PushedSheet | Tombstone;
 const SHEET_LISTS = ['conditions', 'titles', 'quests', 'skills', 'items', 'shadows', 'loadouts', 'boons'] as const;
 const SHEET_LIST_MAX = 100;
@@ -2157,7 +2219,10 @@ export function parseSheet(key: SheetKey, data: unknown): RoomSheet | null {
   if (!isObj(copy)) return null;
   for (const k of SHEET_LISTS) { const list = copy[k]; if (Array.isArray(list)) copy[k] = list.slice(0, SHEET_LIST_MAX); }
   const h = parseSheetHunter(copy);
-  return h && h.id === hunterIdOf(key) ? { hunter: h, defs: linesDefs(plainCopy(own(data, 'defs')), h.items) } : null;
+  if (!h || h.id !== hunterIdOf(key)) return null;
+  const rawFeed = own(data, 'feed');
+  const feed = rawFeed === undefined ? undefined : parseFeedReceipt(rawFeed) ?? undefined;
+  return { hunter: h, defs: linesDefs(plainCopy(own(data, 'defs')), h.items), ...(feed ? { feed } : {}) };
 }
 
 // ── what each phone gets of the room (notes-5-trade.md 4.1, rulings 1 and 4) ──

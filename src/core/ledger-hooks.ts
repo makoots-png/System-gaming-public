@@ -1,9 +1,14 @@
 // ledger-hooks.ts: GM-only Session 1 table hooks checklist, derived from docs/gm/ledger.md, RULES, STARTER_GATE,
 // and LEDGER_PAGE_META so no lore or numbers drift. Never imported by player views or room docs (enforced by
 // tests/ledger-strip.test.ts). Pure.
+import { shownText } from './card.ts';
+import { keptText } from './cue.ts';
+import type { Cue } from './cue.ts';
 import type { Gate } from './gates/gate.ts';
 import { clearGoldEach } from './gates/pay.ts';
 import { capDisplayLevel } from './hunter/progress.ts';
+import { parseFactKey } from './ids.ts';
+import type { FactKey } from './ids.ts';
 import { LEDGER_PAGE_META } from './ledger-copy.ts';
 import { formatCountedName, seedMonsterName } from './ledger-load.ts';
 import { LEDGER_PAGES, parseLedgerId } from './ledger-types.ts';
@@ -29,7 +34,7 @@ export const CANNERY_FLAG_LABELS: readonly (readonly [keyof LedgerCanneryFlags, 
 
 const SERA_FLAG_LABEL = CANNERY_FLAG_LABELS.find(([k]) => k === 'seraBondNamed')![1];
 
-/** Canonical ids for the six GM-only Session 1 table hooks, in run order. */
+/** Canonical ids for the seven GM-only Session 1 table hooks, in run order. */
 export const LEDGER_HOOK_IDS = [
   'pim-revive',
   'crying-man',
@@ -37,11 +42,12 @@ export const LEDGER_HOOK_IDS = [
   'fight-hooks',
   'poem-answers',
   'head-tilt',
+  'collateral-taken',
 ] as const;
 
 export type LedgerHookId = (typeof LEDGER_HOOK_IDS)[number];
 
-/** One GM-only table hook entry rendered inside the Session 1 strip's hooks drawer. */
+/** One GM-only table hook entry rendered inside the Session 1 strip's hooks drawer (first cue data). */
 export type LedgerHook = {
   readonly id: LedgerHookId;
   readonly title: string;
@@ -49,6 +55,10 @@ export type LedgerHook = {
   readonly now: boolean;
   readonly checked: boolean;
   readonly badge: string | null;
+  /** Structured GM cue (with optional player-safe card half and GM-only fact keys). */
+  readonly cue: Cue;
+  /** Derived landing receipt line for this hook's card (e.g. "Landed on 2 of 2 phones"), or null when unsent / cue-only. */
+  readonly landedLine: string | null;
 };
 
 /** Phone-local memory stored in `store.device('ledger-hooks')`. Never saved in `Save` and never synced. */
@@ -72,6 +82,8 @@ export const LEDGER_HOOK_WORDS = {
   drawerTitle: 'Table hooks (GM only)',
   nowTag: 'Now',
   headTiltBadge: 'Head tilt due',
+  sendButton: 'Send',
+  resendButton: 'Send again',
 } as const;
 
 /** Builds the checked-count summary line (`2 of 6 checked`). */
@@ -186,7 +198,9 @@ export function knownAnswerLines(): readonly string[] {
   });
 }
 
-/** Builds all six GM-only Session 1 table hooks with phase-aware `Now` tags, ticks, and head-tilt badge. */
+const fact = (slug: string): FactKey => parseFactKey(slug)!;
+
+/** Builds all seven GM-only Session 1 table hooks as the first Cue data, with phase-aware `Now` tags, ticks, and head-tilt badge. */
 export function ledgerHooksOf(
   run: LedgerRun | null,
   done: readonly LedgerHookId[] = [],
@@ -197,69 +211,165 @@ export function ledgerHooksOf(
   const phase = run?.phase ?? null;
   const pageState = run && run.phase === 'hall' ? run.pages[run.currentPage]?.state ?? null : null;
   const tilt = headTiltDue(run);
+  const pimLines = [
+    reviveCardLine(R),
+    eRankWagesLine(R),
+    eRankCapLine(R),
+  ];
+  const cryingLines = [
+    'An unnamed man in his fifties does squats in the Halfway House queue (the crying man). Do not explain him.',
+  ];
+  const seraLines = [
+    `Before Bureau Form 14-B wraps at the cordon, Sera Lin already knows each rookie by first name. Ask each player aloud: "What small favor did Sera do for you before today that you still owe her for?" Write the answer down, then check ${SERA_FLAG_LABEL} once a player names a favor.`,
+  ];
+  const fightLines = [
+    'Fight 1 (Brine Dock Skirmish): 2 players (or 1 solo player) plus Tomas Greer and Mara Vance against 3 Brine Goblin Scrappers and 1 Harpoon Skirmisher. Greer gives his spare leather hilt-wrap afterward.',
+    'During the breather before Fight 2, Sera wraps scraped knuckles in clean cotton gauze, calls back to that exact favor, and gets a promise to grab dinner after check-out.',
+    'Fight 2 (Packing Floor): 2 players (or 1 solo player) plus Jin-ho Park and Sera Lin against 2 Brine Goblin Scrappers, 1 Packing Brute, 1 Bone Shaman, and 1 Goblin Chief. Sera takes the falling iron hoist pulley to save the player party and is knocked unconscious.',
+    starterGateWavesNote(gateCtx),
+  ];
+  const poemLines = knownAnswerLines();
+  const tiltLines = [
+    'If a hunter took a public unscripted action during the hall (for example, an Other reading held, a defiance mark was tapped, or a wedge was placed under the stone slab), add one unremarked head tilt during the good-entity scene. Never tilt for a private verdict and never explain it.',
+  ];
+  const collateralLines = [
+    'If a hunter dies and is raised outside the hall, send one GM-approved line: Collateral taken. Do not say what was taken.',
+  ];
+
   return [
     {
       id: 'pim-revive',
       title: 'Pim\'s revive card',
-      lines: [
-        reviveCardLine(R),
-        eRankWagesLine(R),
-        eRankCapLine(R),
-      ],
+      lines: pimLines,
       now: phase === null || phase === 'cannery',
       checked: doneSet.has('pim-revive'),
       badge: null,
+      cue: {
+        id: 'pim-revive',
+        title: keptText('Pim\'s revive card'),
+        lines: pimLines.map(keptText),
+        leaveUnsaid: [keptText('Do not explain why the first revive is free or where collateral goes.')],
+        card: {
+          kind: 'handout',
+          skin: 'paper',
+          title: shownText('Pim\'s revive card'),
+          voice: shownText('Pim Aldous'),
+          body: shownText(pimLines[0]!),
+          lines: [shownText(pimLines[1]!), shownText(pimLines[2]!)],
+          private: false,
+        },
+        factKeys: [fact('pim-revive-ladder'), fact('e-rank-wages'), fact('e-rank-cap')],
+      },
+      landedLine: null,
     },
     {
       id: 'crying-man',
       title: 'The crying man',
-      lines: [
-        'An unnamed man in his fifties does squats in the Halfway House queue (the crying man). Do not explain him.',
-      ],
+      lines: cryingLines,
       now: phase === null || phase === 'cannery',
       checked: doneSet.has('crying-man'),
       badge: null,
+      cue: {
+        id: 'crying-man',
+        title: keptText('The crying man'),
+        lines: cryingLines.map(keptText),
+        leaveUnsaid: [keptText('Do not explain him.')],
+        card: null,
+        factKeys: [],
+      },
+      landedLine: null,
     },
     {
       id: 'sera-favor',
       title: 'Sera favor question',
-      lines: [
-        `Before Bureau Form 14-B wraps at the cordon, Sera Lin already knows each rookie by first name. Ask each player aloud: "What small favor did Sera do for you before today that you still owe her for?" Write the answer down, then check ${SERA_FLAG_LABEL} once a player names a favor.`,
-      ],
+      lines: seraLines,
       now: phase === 'cannery',
       checked: doneSet.has('sera-favor'),
       badge: null,
+      cue: {
+        id: 'sera-favor',
+        title: keptText('Sera favor question'),
+        lines: seraLines.map(keptText),
+        leaveUnsaid: [keptText('Do not tell players this is a test.')],
+        card: null,
+        factKeys: [],
+      },
+      landedLine: null,
     },
     {
       id: 'fight-hooks',
       title: 'Fight hooks',
-      lines: [
-        'Fight 1 (Brine Dock Skirmish): 2 players (or 1 solo player) plus Tomas Greer and Mara Vance against 3 Brine Goblin Scrappers and 1 Harpoon Skirmisher. Greer gives his spare leather hilt-wrap afterward.',
-        'During the breather before Fight 2, Sera wraps scraped knuckles in clean cotton gauze, calls back to that exact favor, and gets a promise to grab dinner after check-out.',
-        'Fight 2 (Packing Floor): 2 players (or 1 solo player) plus Jin-ho Park and Sera Lin against 2 Brine Goblin Scrappers, 1 Packing Brute, 1 Bone Shaman, and 1 Goblin Chief. Sera takes the falling iron hoist pulley to save the player party and is knocked unconscious.',
-        starterGateWavesNote(gateCtx),
-      ],
+      lines: fightLines,
       now: phase === 'cannery',
       checked: doneSet.has('fight-hooks'),
       badge: null,
+      cue: {
+        id: 'fight-hooks',
+        title: keptText('Fight hooks'),
+        lines: fightLines.map(keptText),
+        leaveUnsaid: [keptText('Do not tell players Sera is removed from the hall choices.')],
+        card: null,
+        factKeys: [],
+      },
+      landedLine: null,
     },
     {
       id: 'poem-answers',
       title: 'Known poem answers',
-      lines: knownAnswerLines(),
+      lines: poemLines,
       now: phase === 'hall' && pageState === 'reading',
       checked: doneSet.has('poem-answers'),
       badge: null,
+      cue: {
+        id: 'poem-answers',
+        title: keptText('Known poem answers'),
+        lines: poemLines.map(keptText),
+        leaveUnsaid: [keptText('Never send poem answers to player phones.')],
+        card: null,
+        factKeys: [],
+      },
+      landedLine: null,
     },
     {
       id: 'head-tilt',
       title: 'Head-tilt rule',
-      lines: [
-        'If a hunter took a public unscripted action during the hall (for example, an Other reading held, a defiance mark was tapped, or a wedge was placed under the stone slab), add one unremarked head tilt during the good-entity scene. Never tilt for a private verdict and never explain it.',
-      ],
+      lines: tiltLines,
       now: phase === 'hall' || phase === 'dark',
       checked: doneSet.has('head-tilt'),
       badge: tilt ? LEDGER_HOOK_WORDS.headTiltBadge : null,
+      cue: {
+        id: 'head-tilt',
+        title: keptText('Head-tilt rule'),
+        lines: tiltLines.map(keptText),
+        leaveUnsaid: [keptText('Never explain the head tilt or name the Watcher.')],
+        card: null,
+        factKeys: [],
+      },
+      landedLine: null,
+    },
+    {
+      id: 'collateral-taken',
+      title: 'Collateral taken',
+      lines: collateralLines,
+      now: phase === 'cannery' || phase === 'pier',
+      checked: doneSet.has('collateral-taken'),
+      badge: null,
+      cue: {
+        id: 'collateral-taken',
+        title: keptText('Collateral taken'),
+        lines: collateralLines.map(keptText),
+        leaveUnsaid: [keptText('Do not say what was taken or who took it.')],
+        card: {
+          kind: 'line',
+          skin: 'stamp',
+          title: shownText('Collateral taken'),
+          body: shownText('Collateral taken.'),
+          lines: [],
+          private: false,
+        },
+        factKeys: [fact('first-return-collateral')],
+      },
+      landedLine: null,
     },
   ];
 }

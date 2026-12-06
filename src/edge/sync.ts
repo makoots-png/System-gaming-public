@@ -89,6 +89,9 @@ import { boot, hiddenWait, paceOf, reduce as linkReduce } from '../core/sync/lin
 import { notifying } from './notify.ts';
 import type { BootInput, FailKind, Gen, GmKey, Last, Link, LinkCall, LinkEffect, LinkEvent, LinkNotice, SaveFields } from '../core/sync/link.ts';
 import { pushedSheet } from '../core/hunter/chronicle.ts';
+import { feedOf, withoutJournal } from '../core/journal.ts';
+import { recordSentLandings, stampSentCards } from '../core/sent-cards.ts';
+import type { ReceiptSheet } from '../core/sent-cards.ts';
 import { PUSH_OFF, reduce as pushReduce } from '../core/sync/push.ts';
 import type { Push, PushEffect, PushEvent, RefusedWhy } from '../core/sync/push.ts';
 import { PUBLISH_IDLE, publishStep, publishWait } from '../core/sync/publish.ts';
@@ -639,12 +642,25 @@ export function register(app: SyncHost): void {
     catActivated: CatalogRead | null,
   ): void {
     const me = link.at === 'live' ? { room: link.code, seat: link.key === null ? 'player' as const : 'gm' as const } : null;
+    const gmReceipts: ReceiptSheet[] = me?.seat === 'gm'
+      ? Object.entries(shown.sheets).flatMap(([text, s]) => {
+          const key = parseSheetKey(text);
+          return key && 'hunter' in s.data && s.data.feed ? [{ key, feed: s.data.feed }] : [];
+        })
+      : [];
+    const landingWrite = me !== null && gmReceipts.length > 0 && recordSentLandings(store.get(), me.room, gmReceipts) !== store.get();
     const catWrite = catActivated !== null && catalogReleaseStep(store.get(), catActivated, app.rules(), noticeHeld, fitted) !== store.get();
-    if (!cursor && !(events && (events.length || sy().held?.length)) && !(me && page.length) && !catWrite) return; // nothing to write
+    if (!cursor && !(events && (events.length || sy().held?.length)) && !(me && page.length) && !catWrite && !landingWrite) return; // nothing to write
     const lines: string[] = [], awayApp = awayDeps(deps, lines), did: { page: PageLanded | null; news: readonly OfferNews[] } = { page: null, news: [] };
+    const atByEid = new Map<string, string>(page.map(e => [e.payload.eid, e.at]));
+    const depsFor = (ev: RoomEvent): ApplyDeps => {
+      const base = away.has(ev) ? awayApp : deps;
+      const stampedAt = atByEid.get(ev.payload.eid);
+      return stampedAt ? { ...base, roomAt: () => stampedAt } : base;
+    };
     const wrote = store.apply('sync-page', s => {
       const at = cursor ? linkWritten(s, cursor, before) : s;
-      const landed = events ? did.page = landAll(at, at.settings.sync.held ?? [], events, deps, ev => (away.has(ev) ? awayApp : deps)) : null;
+      const landed = events ? did.page = landAll(at, at.settings.sync.held ?? [], events, deps, depsFor) : null;
       // the GM's fight's last message to this phone's hunter, kept in the write that lands it (fight-heard.ts): it holds the hunter before the fight's doc does
       const heard = landed && me ? fightHeard(landed.save.settings.sync.heard ?? null, me.room, page, deviceId()) : null;
       const next = landed ? atSync(sy => ({ ...sy, held: landed.held, ...(heard ? { heard } : {}) }))(landed.save) : at;
@@ -654,6 +670,10 @@ export function register(app: SyncHost): void {
         did.news = seen.news;
         const logs = seen.news.flatMap(n => (n.kind === 'log' ? [{ kind: 'trade' as const, hunterId: null, title: 'Trade', text: n.text }] : []));
         out = told(seen.save, { at: new Date().toISOString(), cap: app.rules().logCap }, ...logs);
+        if (me.seat === 'gm') {
+          out = stampSentCards(out, page);
+          if (gmReceipts.length) out = recordSentLandings(out, me.room, gmReceipts);
+        }
       }
       return catActivated ? catalogReleaseStep(out, catActivated, app.rules(), noticeHeld, fitted) : out;
     });
@@ -696,21 +716,37 @@ export function register(app: SyncHost): void {
       }
     }
   }
-  /** Trims chronicle inbox and inactive class entries before sending a sheet on the wire. */
-  const wireSheet = (h: Hunter): Hunter => pushedClasses(pushedSheet(h));
-  /** The sheet as it goes on the wire: the hunter, and the custom defs its bag reads (protocol.ts `PushedSheet`), as one text. */
-  const sheetWire = (h: Hunter): string => { const w = wireSheet(h); return JSON.stringify({ hunter: w, defs: bagDefs(w.items, rules()) }); };
+  /** Trims chronicle inbox, Journal, and inactive class entries before sending a sheet on the wire. */
+  const wireSheet = (h: Hunter): Hunter => pushedClasses(withoutJournal(pushedSheet(h)));
+  /**
+   * Change signature for triggering a sheet upload: includes `feed.landed` (so a newly landed card reports back for
+   * "Landed on X of Y phones") and excludes `feed.unopened` so opening a card in the Journal never forces a sheet upload.
+   */
+  const sheetSig = (h: Hunter): string => {
+    const w = wireSheet(h);
+    return JSON.stringify({ hunter: w, defs: bagDefs(w.items, rules()), landed: feedOf(h).landed });
+  };
+  /** The sheet as it goes on the wire: the hunter, custom bag defs, and the compact `feed` receipt (`PushedSheet`). */
+  const sheetWire = (h: Hunter): string => {
+    const w = wireSheet(h);
+    const f = feedOf(h);
+    return JSON.stringify({
+      hunter: w,
+      defs: bagDefs(w.items, rules()),
+      ...(f.landed.length || f.unopened.length ? { feed: f } : {}),
+    });
+  };
   /**
    * PUT the bound sheet as it is now. A 403 removed and a 426 are the link's to hear.
    */
   function sendSheet(gen: Gen, timeoutMs: number): void {
     const b = bound();
     if (link.at !== 'live' || link.gen !== gen || !b) { queueMicrotask(() => pushDo({ type: 'sent', gen })); return; } // nothing to send
-    const h = wireSheet(b), text = sheetWire(b), code = link.code;
+    const h = wireSheet(b), text = sheetWire(b), sig = sheetSig(b), code = link.code;
     // the room's own bound, counted before the request: a sheet past it is refused as too large, as the server would
     if (text.length > SHEET_MAX) { queueMicrotask(() => pushDo({ type: 'refused', gen, why: 'too-large' })); return; }
     const ac = track(gen);
-    sheetText = text;
+    sheetText = sig;
     void (async (): Promise<void> => {
       let e: PushEvent | LinkEvent;
       try {
@@ -902,6 +938,7 @@ export function register(app: SyncHost): void {
     soloRun: 'a solo run', soloAnswer: 'the answer to a solo run', stashAsk: 'a stash request', stashAnswer: 'a stash reply',
     word: 'your word to the GM', wordBack: 'your answer to a word', rewardAsk: 'a reward request', respec: 'a point respec report', capSet: 'a level cap update',
     ledgerForm: 'your Form 14-B intake', ledgerStance: 'your sealed page choice',
+    card: 'a card', cardOpen: 'a card reveal', cardGone: 'a card take-back',
   };
   /** A hunter deleted on this phone leaves the GM's board: its sheet is replaced by a tombstone, through the outbox. */
   const forget = (hid: HunterId): void => { if (playerRoom()) postLetter({ kind: 'tomb', hid }, null); };
@@ -1041,7 +1078,7 @@ export function register(app: SyncHost): void {
       const key = parseSheetKey(text);
       if (!key || !('hunter' in s.data)) return [];
       const deviceId = deviceOf(key);
-      return [{ key, polledAt: view().presence[deviceId] || null, deviceId, hunterId: hunterIdOf(key), at: s.at, from: s.from, data: backedRemoteHunter(s.data.hunter, key, holders) }];
+      return [{ key, polledAt: view().presence[deviceId] || null, deviceId, hunterId: hunterIdOf(key), at: s.at, from: s.from, data: backedRemoteHunter(s.data.hunter, key, holders), ...(s.data.feed ? { feed: s.data.feed } : {}) }];
     });
   };
   /** The other players' hunters as this player's phone gets them (protocol.ts `HunterFace`), for the Give window; none on the GM's phone or alone. */
@@ -1475,7 +1512,7 @@ export function register(app: SyncHost): void {
   function bindHeard(): void {
     const h = bound(), id = h?.id ?? null;
     if (id !== boundSeen) { boundSeen = id; if (push.at !== 'off' && h) pushDo({ type: 'rebound' }); return; }
-    if (push.at !== 'off' && h && sheetWire(h) !== sheetText) pushDo({ type: 'changed' });
+    if (push.at !== 'off' && h && sheetSig(h) !== sheetText) pushDo({ type: 'changed' });
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') linkDo({ type: 'visible' }); });
   addEventListener('online', () => { linkDo({ type: 'online' }); syncCatalog(true); }); // the link polls at once, and a good poll sends what waits

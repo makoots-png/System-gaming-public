@@ -160,11 +160,11 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   }
   await expect(gm.locator('#gm-ledger [data-ldg-hooks-sum]')).toContainText(LEDGER_HOOK_WORDS.drawerTitle);
   await gm.locator('#gm-ledger [data-ldg-hook-chk="pim-revive"]').check();
-  await expect(gm.locator('#gm-ledger [data-ldg-hooks-count]')).toHaveText('1 of 6 checked');
+  await expect(gm.locator('#gm-ledger [data-ldg-hooks-count]')).toHaveText('1 of 7 checked');
   await gm.reload();
   await go(gm, 'gm');
   await expect(gm.locator('#gm-ledger [data-ldg-hook-chk="pim-revive"]')).toBeChecked({ timeout: 15_000 });
-  await expect(gm.locator('#gm-ledger [data-ldg-hooks-count]')).toHaveText('1 of 6 checked');
+  await expect(gm.locator('#gm-ledger [data-ldg-hooks-count]')).toHaveText('1 of 7 checked');
 
   // Staged Cannery fights list Fight 1 and Fight 2; Edit party opens Start fight: Tidewall Cannery Gate with Wave 1 allies pre-checked from waveRoster, and Cancel leaves gate detected.
   await expect(gm.locator('#gm-ledger [data-ldg-fight="1"]')).toBeVisible();

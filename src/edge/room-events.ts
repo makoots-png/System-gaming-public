@@ -35,7 +35,8 @@ import { GUILD_WORDS, guildStep } from '../core/hunter/guild.ts';
 import { setCapDisplay } from '../core/hunter/progress.ts';
 import type { ChapterGiven } from '../core/story/story.ts';
 import { deviceOf, hunterIdOf } from '../core/protocol.ts';
-import { rewardLines } from '../core/rewards.ts';
+import { journalLandCard, journalOpenCard, journalTakeBack } from '../core/journal.ts';
+import { isEmptyReward, rewardLines } from '../core/rewards.ts';
 import type { EventId, EventType, PayloadOf, QuestOffer, RoomEvent, SheetKey, SystemKind } from '../core/protocol.ts';
 import type { ToastKind, WarningInput } from '../core/warning.ts';
 import type { Hunter, Rules, Save } from '../core/save.ts';
@@ -55,6 +56,8 @@ export type ApplyDeps = {
   rules: () => Rules;
   /** The time a change is written at. */
   now: () => string;
+  /** The authoritative room timestamp (`StoredEvent.at`) when available; falls back to `now()`. */
+  roomAt?: () => string;
   /** Today's day key at the save's reset hour (src/core/rules.ts `dayKey`). */
   today: () => DayKey;
   toast: (tag: string, text: string, opts?: { kind: ToastKind }) => void;
@@ -271,7 +274,133 @@ const APPLIERS: { readonly [K in EventType]: Applier<K> | typeof GM_ONLY_READS }
   // a player filed Bureau Form 14-B or sealed their private stance on a Ledger page: the GM's phone reads it (ledger.js)
   ledgerForm: GM_ONLY_READS,
   ledgerStance: GM_ONLY_READS,
+  // a GM-sent card, sealed reveal, or take-back (core/journal.ts): lands once on each named hunter's Journal
+  card: { once: true, land: landCard },
+  cardOpen: { once: true, land: landCardOpen },
+  cardGone: { once: true, land: landCardGone },
 };
+
+/** For a table-wide card message (no `to`), narrows to the phone's bound hunter so hunters from other campaigns are untouched. */
+function cardTargets(to: readonly SheetKey[] | undefined, hids: readonly string[], save: Save): string[] {
+  if (to !== undefined) return [...hids];
+  const bound = save.settings.sync.boundHunterId;
+  return bound && hids.includes(bound) ? [bound] : [];
+}
+
+/**
+ * A GM-sent card: writes the card into each targeted hunter's Journal (core/journal.ts `journalLandCard`) in one
+ * atomic write, and applies any attached `rewards` through `grant` (respecting a held fight's vitals/statuses).
+ * Mid-fight: never opens a blocking window or toast (waits quietly as the Journal pill badge); if a reward carried
+ * fight-held statuses or refill, calls `app.hunter.gmHolds()`.
+ */
+function landCard(p: PayloadOf<'card'>, hids: string[], app: ApplyDeps): Land {
+  return save => {
+    const targetHids = cardTargets(p.to, hids, save);
+    const roomAt = app.roomAt ? app.roomAt() : app.now();
+    const hasReward = p.rewards !== undefined && !p.card.sealed && !isEmptyReward(p.rewards);
+    let s = save;
+    const given: [string, Granted | null, boolean, boolean][] = [];
+    for (const hid of targetHids) {
+      const at = app.hunter.fightOf({ hid });
+      const inFight = at !== null;
+      const landedSave = orKeep(atHunter(hid, h => journalLandCard(h, p.card, roomAt)))(s);
+      if (!hasReward) {
+        s = landedSave;
+        given.push([hid, null, false, inFight]);
+        continue;
+      }
+      const g = grant(landedSave, hid, p.rewards!, { at: app.now(), today: app.today(), R: app.rules(), vitals: inFight ? 'fight' : 'sheet', from: null });
+      if (isRefused(g)) {
+        s = landedSave;
+        given.push([hid, null, false, inFight]);
+        continue;
+      }
+      const off = at?.at === 'row' && (g.fight.statuses.length > 0 || g.fight.refill);
+      s = g.save;
+      given.push([hid, off ? { ...g, fight: { statuses: [], refill: false } } : g, off, inFight]);
+    }
+    return {
+      save: s,
+      tell: () => {
+        let toasted = false;
+        for (const [hid, g, off, inFight] of given) {
+          if (g && (g.lines.length || g.levelup || g.done.length || g.fight.statuses.length || g.fight.refill)) {
+            const cardBody = 'body' in p.card ? p.card.body : '';
+            app.hunter.granted(hid, g, { tag: '! Card', title: p.card.title, body: cardBody, kind: 'quest', popup: false, levelPopup: !inFight });
+          }
+          if (off) app.hunter.gmHolds();
+          if (!inFight && !toasted) {
+            toasted = true;
+            app.toast('Journal', p.card.title, { kind: 'info' });
+          }
+        }
+      },
+    };
+  };
+}
+
+/**
+ * A GM-sent `cardOpen` message: opens a sealed cover in each targeted hunter's Journal, bringing its body and lines
+ * (and applying optional rewards with the same held-fight guard as `landCard`). Mid-fight: waits quietly as a badge.
+ */
+function landCardOpen(p: PayloadOf<'cardOpen'>, hids: string[], app: ApplyDeps): Land {
+  return save => {
+    const targetHids = cardTargets(p.to, hids, save);
+    const roomAt = app.roomAt ? app.roomAt() : app.now();
+    const hasReward = p.rewards !== undefined && !isEmptyReward(p.rewards);
+    let s = save;
+    const given: [string, Granted | null, boolean, boolean, string | null][] = [];
+    for (const hid of targetHids) {
+      const at = app.hunter.fightOf({ hid });
+      const inFight = at !== null;
+      const before = s.hunters.find(x => x.id === hid);
+      const entry = before?.journal.find(e => e.id === p.cardId);
+      const openedSave = orKeep(atHunter(hid, h => journalOpenCard(h, p.cardId, p.body, p.lines, roomAt)))(s);
+      if (!hasReward) {
+        s = openedSave;
+        given.push([hid, null, false, inFight, entry?.title ?? null]);
+        continue;
+      }
+      const g = grant(openedSave, hid, p.rewards!, { at: app.now(), today: app.today(), R: app.rules(), vitals: inFight ? 'fight' : 'sheet', from: null });
+      if (isRefused(g)) {
+        s = openedSave;
+        given.push([hid, null, false, inFight, entry?.title ?? null]);
+        continue;
+      }
+      const off = at?.at === 'row' && (g.fight.statuses.length > 0 || g.fight.refill);
+      s = g.save;
+      given.push([hid, off ? { ...g, fight: { statuses: [], refill: false } } : g, off, inFight, entry?.title ?? null]);
+    }
+    return {
+      save: s,
+      tell: () => {
+        let toasted = false;
+        for (const [hid, g, off, inFight, title] of given) {
+          if (g && (g.lines.length || g.levelup || g.done.length || g.fight.statuses.length || g.fight.refill)) {
+            app.hunter.granted(hid, g, { tag: '! Card', title: title ?? 'Card opened', body: p.body, kind: 'quest', popup: false, levelPopup: !inFight });
+          }
+          if (off) app.hunter.gmHolds();
+          if (!inFight && !toasted && title) {
+            toasted = true;
+            app.toast('Journal', `Opened: ${title}`, { kind: 'info' });
+          }
+        }
+      },
+    };
+  };
+}
+
+/** A GM-sent `cardGone` message: moves the card to `'gone'` in each targeted hunter's Journal. Silent. */
+function landCardGone(p: PayloadOf<'cardGone'>, hids: string[], app: ApplyDeps): Land {
+  return save => {
+    const targetHids = cardTargets(p.to, hids, save);
+    const roomAt = app.roomAt ? app.roomAt() : app.now();
+    return forEach(save, targetHids, (s, h) => ({
+      save: withHunter(s, journalTakeBack(h, p.cardId, roomAt)),
+      tell: nothing,
+    }));
+  };
+}
 
 /**
  * A chapter of a story the GM opened: each hunter of this phone it names given it by the one step that gives a chapter on
@@ -545,7 +674,7 @@ function lineOf(tag: string, title: string, rest: readonly string[]): string {
  */
 export function awayDeps(app: ApplyDeps, lines: string[]): ApplyDeps {
   return {
-    store: app.store, once: app.once, rules: app.rules, now: app.now, today: app.today, stepsDone: app.stepsDone, coinRuled: app.coinRuled,
+    store: app.store, once: app.once, rules: app.rules, now: app.now, ...(app.roomAt ? { roomAt: app.roomAt } : {}), today: app.today, stepsDone: app.stepsDone, coinRuled: app.coinRuled,
     toast: (_tag, text) => { lines.push(text); },
     system: w => { lines.push(lineOf(w.tag, w.title, [w.body ?? '', ...(w.lines ?? []), ...(w.rewards ?? [])])); },
     warn: w => { const body = Array.isArray(w.body) ? w.body : [w.body ?? '']; lines.push(lineOf(w.tag, w.title, [...body, ...(w.lines ?? [])])); },

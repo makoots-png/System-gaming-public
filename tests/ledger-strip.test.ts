@@ -597,7 +597,7 @@ describe('Session 1 strip (ledger-strip.ts & ledger-hooks.ts)', () => {
     const gmDoc = await Bun.file(`${ROOT}/docs/gm/ledger.md`).text();
     const hooks = ledgerHooksOf(null, [], RULES);
     expect(hooks.map(h => h.id)).toEqual([...LEDGER_HOOK_IDS]);
-    expect(hooks).toHaveLength(6);
+    expect(hooks).toHaveLength(7);
 
     for (const h of hooks) {
       expect(h.lines.length).toBeGreaterThan(0);

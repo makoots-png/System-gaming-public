@@ -270,6 +270,20 @@ describe('events', () => {
     expect((await call('POST', `/api/rooms/${code}/events`, { headers: gm, body: { from: 'gm', type: 'capSet', payload: capEv } })).status).toBe(200);
   });
 
+  test('a player cannot post card, cardOpen, or cardGone, and the GM can', async () => {
+    const { code, gm } = await newRoom();
+    const cardEv = { eid: 'd-gm-c1', to: [`${PLAYER}:h1`], card: { id: 'c1', kind: 'handout', skin: 'paper', title: 'Note', private: true, sealed: true, openWhen: 'After Fight 1' } };
+    const openEv = { eid: 'd-gm-c2', to: [`${PLAYER}:h1`], cardId: 'c1', body: 'Secret body.', lines: [] };
+    const goneEv = { eid: 'd-gm-c3', to: [`${PLAYER}:h1`], cardId: 'c1' };
+    for (const [type, payload] of [['card', cardEv], ['cardOpen', openEv], ['cardGone', goneEv]] as const) {
+      expect(await call('POST', `/api/rooms/${code}/events`, { headers: token('p1'), body: { from: PLAYER, type, payload } })).toEqual({ status: 403, body: apiError('gmOnly') });
+    }
+    expect((await call('GET', `/api/rooms/${code}`)).body.events).toEqual([]);
+    for (const [type, payload] of [['card', cardEv], ['cardOpen', openEv], ['cardGone', goneEv]] as const) {
+      expect((await call('POST', `/api/rooms/${code}/events`, { headers: gm, body: { from: 'gm', type, payload } })).status).toBe(200);
+    }
+  });
+
   for (const [type, payload] of [['roll', roll], ['questUpdate', questUpdate], ['used', used], ['step', step], ['cast', cast], ['coinCall', coinCall], ['arm', arm], ['soloRun', soloRun], ['systemRaise', systemRaise]] as const) {
     test(`a player can send a ${type} event`, async () => {
       const { code } = await newRoom();

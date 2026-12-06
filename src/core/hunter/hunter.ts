@@ -49,6 +49,8 @@ import { CLASS_NAME_MAX, gmBackedClasses, parseClasses } from './class-locker.ts
 import type { ClassHolders, ClassLocker } from './class-locker.ts';
 import { newChronicle, parseChronicle } from './chronicle.ts';
 import type { Chronicle } from './chronicle.ts';
+import { parseJournal } from '../journal.ts';
+import type { JournalEntry } from '../journal.ts';
 import { newSolo, parseSolo } from '../gates/personal.ts';
 import type { Solo } from '../gates/personal.ts';
 import { parseDayKey, timeOf } from '../day.ts';
@@ -156,6 +158,8 @@ export type Hunter = Progress & Vitals & {
   solo: Solo;
   /** What the System remembers of it (its facts, kept and waiting, and its lifetime numbers): src/core/hunter/chronicle.ts. Only `record` and `noticed` change it. */
   chronicle: Chronicle;
+  /** Cards the GM has sent this hunter (src/core/journal.ts): bounded at 300, kept off the room sheet push. Only journal.ts changes it. */
+  journal: JournalEntry[];
   /** The hunter a new install starts with (`starterHunter`), until first-run setup replaces it or makes it the player's (src/core/starter.ts). */
   seed?: true;
 };
@@ -183,7 +187,7 @@ export const newHunter = (R: Rules = BASE_RULES): Hunter => {
     gold: 0, crystal: 0, guild: null, stats, hpAdj: 0, manaAdj: 0, conditions: [], titleId: null, titles: [],
     quests: [], skills: [], items: [], equipped: newEquipped(), shadows: [],
     daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: null }, penalty: null, jobChain: null, notes: '', updatedAt: '',
-    emblem: '', color: '', figure: '', loadouts: [], boons: [], restsTaken: 0, reviveLeft: 'free', debt: 0, solo: newSolo(), chronicle: newChronicle(),
+    emblem: '', color: '', figure: '', loadouts: [], boons: [], restsTaken: 0, reviveLeft: 'free', debt: 0, solo: newSolo(), chronicle: newChronicle(), journal: [],
   };
   return Object.assign(h, newVitals(hunterSheet(h, R).sheet));
 };
@@ -311,6 +315,7 @@ export function fixHunter(saveRun: RepairRun, h: Hunter): void {
   d.streak = Math.max(0, d.streak);
   h.solo = parseSolo(h.solo);
   h.chronicle = parseChronicle(h.chronicle);
+  h.journal = parseJournal(h.journal);
   // Looks: an unknown emblem, color or figure means "automatic". A lowered loadoutCap keeps saved sets. A loadout's slots are references: `fixRefs` reads them.
   if (!isIconKey(h.emblem)) h.emblem = '';
   if (!HUNTER_COLORS.includes(h.color)) h.color = '';
@@ -387,6 +392,8 @@ export function parseSheetHunter(value: unknown): Hunter | null {
   fixHunter(run, h);
   // Server-side 1-entry wire cap: a pushed room sheet carries only the active class entry (matches client `pushedClasses`).
   h.classes = h.job && Object.hasOwn(h.classes, h.job) ? { [h.job]: h.classes[h.job]! } : {};
+  // Server-side wire cap: a hunter's Journal stays on its own save and never rides inside a pushed room sheet.
+  h.journal = [];
   fixRefs(h, new Map(), now.toISOString());
   return h;
 }

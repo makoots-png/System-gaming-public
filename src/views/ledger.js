@@ -34,6 +34,7 @@ import {
   STRIP_WORDS,
   hooksCheckedLine,
   hooksKept,
+  ledgerHooksOf,
   parseHooksMemory,
   session1Strip,
   stripFightStateOf,
@@ -227,6 +228,8 @@ export function register(app) {
 .ldg-hook-head input{width:20px;height:20px;flex:0 0 auto;margin:0;accent-color:var(--cyan)}
 .ldg-hook-lines{display:flex;flex-direction:column;gap:6px;padding-left:28px;font-size:13px;line-height:1.45;color:var(--cyan-dim)}
 .ldg-hook-lines p{margin:0}
+.ldg-hook-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-left:28px}
+.ldg-hook-acts button{min-height:var(--ctl-h)}
 .ldg-tag.warn{border-color:rgba(245,196,81,.55);color:#ffe29a}
 .ldg-tag.done{border-color:rgba(120,230,170,.45);color:var(--green,#6be6a3)}
 .ldg-fights-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -792,12 +795,18 @@ export function register(app) {
       const nowTag = h.now ? ` <span class="ldg-tag ret" data-ldg-hook-now>${esc(LEDGER_HOOK_WORDS.nowTag)}</span>` : '';
       const badgeTag = h.badge ? ` <span class="ldg-tag warn" data-ldg-hook-badge>${esc(h.badge)}</span>` : '';
       const lines = h.lines.map(line => `<p>${esc(line)}</p>`).join('');
+      const sendHtml = h.cue.card
+        ? `<div class="ldg-hook-acts">
+            <button type="button" class="primary" data-ldg-hook-send="${esc(h.id)}">${esc(h.landedLine ? LEDGER_HOOK_WORDS.resendButton : LEDGER_HOOK_WORDS.sendButton)}</button>
+            ${h.landedLine ? `<span class="ldg-tag done" data-ldg-hook-landed="${esc(h.id)}">${esc(h.landedLine)}</span>` : ''}
+          </div>`
+        : '';
       return `<div class="${cls}" data-ldg-hook="${esc(h.id)}">
         <label class="ldg-hook-head">
           <input type="checkbox" data-ldg-hook-chk="${esc(h.id)}"${h.checked ? ' checked' : ''}>
           <span>${esc(h.title)}</span>${nowTag}${badgeTag}
         </label>
-        <div class="ldg-hook-lines">${lines}</div>
+        <div class="ldg-hook-lines">${lines}</div>${sendHtml}
       </div>`;
     }).join('');
     return `<aside class="ldg-hooks-wrap">
@@ -1183,6 +1192,9 @@ export function register(app) {
       hooksDone: mem.done,
       stagedFights: ledgerStagedFights(s),
       npcCount: ledgerNpcCount(s),
+      room: inRoom ? A().sync.room() : null,
+      sentCards: s.sentCards,
+      receiptSheets: A().sync.remoteSheets(),
     }, app.rules());
 
     const desktop = Boolean(app.layout?.desktop?.());
@@ -1309,6 +1321,16 @@ export function register(app) {
       const b = e.target.closest('button');
       if (!b || !box.contains(b)) return;
       if (b.dataset.ldgHold) return;
+      if (b.dataset.ldgHookSend) {
+        const hid = oneOf(b.dataset.ldgHookSend, LEDGER_HOOK_IDS, null);
+        if (!hid) return;
+        const s = S();
+        const mem = readHooksMemory(s.ledger?.id ?? null);
+        const hook = ledgerHooksOf(s.ledger, mem.done, app.rules()).find(h => h.id === hid);
+        if (!hook || !hook.cue.card) return;
+        if (A().cards.sendCue(hook.cue)) paintGm(box);
+        return;
+      }
       if ('ldgIntroTable' in b.dataset) {
         markPrimerRead();
         void A().intro.startTable();

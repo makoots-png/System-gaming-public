@@ -24,6 +24,7 @@ This file is for the GM only. Never read GM-only notes onto a player phone or in
 - Wages: a laborer earns 12 gold a day. An E-rank Clear pays 100 to 350 gold per hunter (average 225) after a 10-gold entry fee.
 - Level cap: an E-rank hunter stops at level 9 (Cap: 9). Pim stamps the E-rank license and issues 2 Health Potions (E) per hunter. The daily quest does not heal wounds.
 - An unnamed man in his fifties does squats in the Halfway House queue (the crying man). Do not explain him.
+- If a hunter dies and is raised outside the hall, send one GM-approved line: Collateral taken. Do not say what was taken.
 
 ## Sera's pre-gate bond (cordon hook)
 

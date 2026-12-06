@@ -122,13 +122,13 @@ test('at 1280 a player\'s roll that arrives while the GM is on another view is s
   });
 });
 
-test('at 1280 by 800 the GM\'s top nav is one row holding all thirteen views', async ({ device }) => {
+test('at 1280 by 800 the GM\'s top nav is one row holding all fourteen views', async ({ device }) => {
   const gm = await laptopGM(device);
   await go(gm, 'gm');
   await gm.locator('#gm-room [data-gmcreate]').click();
   await expect(gm.locator('[data-gmroomcode]')).toHaveText(ROOM_CODE);
   const tabs = gm.locator('#nav-top .tab');
-  await expect(tabs).toHaveCount(13);
+  await expect(tabs).toHaveCount(14);
   const rows = () => tabs.evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await gm.evaluate(() => { document.documentElement.style.overflowY = 'scroll'; document.documentElement.style.scrollbarGutter = 'stable both-edges'; });

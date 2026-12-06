@@ -232,4 +232,16 @@ export const VALID: Record<EventType, [Raw, Raw]> = {
     { eid: EID, by: KEY, name: 'Mira', ledgerId: 'ldg1-abc', page: 'greer', stance: 'sign' },
     { eid: EID, by: KEY, name: 'Mira', ledgerId: 'ldg1-abc', page: 'greer', stance: 'sign' },
   ],
+  card: [
+    { eid: EID, to: [KEY], card: { id: 'c1', kind: 'handout', skin: 'paper', title: 'Revive ladder', voice: 'Pim Aldous', private: false, sealed: false, body: 'First return is free.', lines: ['Cap: 9'] } },
+    { eid: EID, to: [KEY], card: { id: 'c1', kind: 'handout', skin: 'paper', title: 'Revive ladder', voice: 'Pim Aldous', private: false, sealed: false, body: 'First return is free.', lines: ['Cap: 9'] } },
+  ],
+  cardOpen: [
+    { eid: EID, to: [KEY], cardId: 'c1', body: 'The seal breaks.', lines: ['Read this now.'] },
+    { eid: EID, to: [KEY], cardId: 'c1', body: 'The seal breaks.', lines: ['Read this now.'] },
+  ],
+  cardGone: [
+    { eid: EID, to: [KEY], cardId: 'c1' },
+    { eid: EID, to: [KEY], cardId: 'c1' },
+  ],
 };

@@ -1104,6 +1104,11 @@ export function register(app) {
     const box = $('#gm-ledger'), sum = $('#gm-hsum-ledger');
     if (box && sum) sum.textContent = A().ledger.paint(box);
   }
+  function paintCards() {
+    if (!root || !root.isConnected) return;
+    const box = $('#gm-cards-list'), sum = $('#gm-hsum-cards');
+    if (box && sum) sum.textContent = A().cards.paint(box);
+  }
 
   // ── view ──
   app.registerView({
@@ -1123,8 +1128,9 @@ export function register(app) {
         + `<div class="gm-bar" id="gm-bar"><nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
           <div class="gm-make-row">${MAKE.map(([k, l]) => `<button type="button" data-make="${k}" aria-label="Make ${l.toLowerCase()}">${l}</button>`).join('')}</div></nav>
         <div class="gm-uses" id="gm-uses">
-          <button type="button" class="gm-uses-go" id="gm-uses-go">Reported uses <span class="gm-uses-n" id="gm-uses-n" hidden></span></button>
+          <div class="gm-row"><button type="button" class="primary" id="gm-send-card">Send a card</button><button type="button" class="gm-uses-go" id="gm-uses-go">Reported uses <span class="gm-uses-n" id="gm-uses-n" hidden></span></button></div>
           <div class="gm-row"><button type="button" id="gm-notify">Turn on player notifications</button><span class="gm-msg" id="gm-notify-state" role="status"></span></div></div></div>` + [
+        section('cards', 'Cards', '<div id="gm-cards-list"></div>', false, true),
         section('cheat', 'GM cheat sheet', `
           <div class="gm-row"><button type="button" class="primary" id="gm-s-go">Start session</button></div>
           <div class="gm-msg" id="gm-s-msg" role="status"></div><div id="gm-cheat"></div>`),
@@ -1208,14 +1214,14 @@ export function register(app) {
       // 2 cols (>=1100) / 3 cols (>=1500), and Award sits full width below. Phone/tablet keep ORDER untouched.
       const TOP_BLOCKS = ['.gm-sec[data-sec="ledger"]', '#gm-bar'];
       const DESK_TOP = ['party'];
-      const ORDER = ['cheat', 'party', 'waiting', 'words', 'trade', 'stories', 'classes', 'award', 'bcast', 'quest', 'gate', 'tables', 'rules', 'log'];
+      const ORDER = ['cards', 'cheat', 'party', 'waiting', 'words', 'trade', 'stories', 'classes', 'award', 'bcast', 'quest', 'gate', 'tables', 'rules', 'log'];
       // A20: the Award form is a full-width row under the columns, its reward rows two to a line
       const PLAN2 = [
-        ['waiting', 'words', 'trade', 'stories', 'classes', 'quest'],
+        ['cards', 'waiting', 'words', 'trade', 'stories', 'classes', 'quest'],
         ['bcast', 'gate', 'tables', 'cheat', 'rules', 'log'],
       ];
       const PLAN3 = [
-        ['waiting', 'words', 'trade', 'stories'],
+        ['cards', 'waiting', 'words', 'trade', 'stories'],
         ['classes', 'quest', 'bcast', 'gate'],
         ['tables', 'cheat', 'rules', 'log'],
       ];
@@ -1271,6 +1277,7 @@ export function register(app) {
       });
       el.addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
+        if (t.id === 'gm-send-card') { void A().cards.compose(); return; }
         if (t.hasAttribute('data-gminvite')) { app.go('room'); return; }
         if (t.hasAttribute('data-gmstarter')) { void loadStarterCampaign(app); return; }
         if (t.hasAttribute('data-gmprimer')) {
@@ -1383,6 +1390,7 @@ export function register(app) {
       $('#gm-hsum-trade').textContent = A().trade.paint($('#gm-trade'));
       $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories'));
       $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes'));
+      paintCards();
       paintLedger();
       editor.refresh();
       $('#gm-day').textContent = `Day ${S().world.day}`;
@@ -1395,8 +1403,8 @@ export function register(app) {
   });
 
   setInterval(() => { if (root && root.isConnected && !root.closest('[hidden]') && document.visibilityState === 'visible') renderRoom(); }, 5000); // presence ages
-  app.on('sync:status', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderRoom(); paintLedger(); } });
-  app.on('sync:sheets', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderBoard(); renderTargets(); $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories')); $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes')); paintLedger(); } });
+  app.on('sync:status', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderRoom(); paintCards(); paintLedger(); } });
+  app.on('sync:sheets', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderBoard(); renderTargets(); $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories')); $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes')); paintCards(); paintLedger(); } });
   app.on('sync:sheets', weighJoined);
   // a player's reward asked of the GM (hunter/pending.ts): kept waiting once by its id, with its log line
   app.on('sync:event', ({ event: ev }) => {

@@ -76,10 +76,10 @@ for (const size of DESK_SIZES) {
   });
 }
 
-test('at 1280 by 800 the GM top nav holds all thirteen tabs on one row, even with desktop scrollbars', async ({ device }) => {
+test('at 1280 by 800 the GM top nav holds all fourteen tabs on one row, even with desktop scrollbars', async ({ device }) => {
   const gm = await deskGM(device, LAPTOP);
   const tabs = gm.locator('#nav-top .tab');
-  await expect(tabs).toHaveCount(13);
+  await expect(tabs).toHaveCount(14);
   const rows = () => tabs.evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await gm.evaluate(() => {
@@ -337,7 +337,7 @@ test('at 1280 and 1920 GM board uses one toolbar row, full-width Party board on 
     expect(metrics.partyAboveCols).toBe(true);
     expect(metrics.partyFullWidth).toBe(true);
     expect(metrics.colsClass).toContain('gm-c2');
-    expect(metrics.colCounts).toEqual([6, 6]);
+    expect(metrics.colCounts).toEqual([7, 6]);
     expect(metrics.awardWide).toBe(true);
     expect(metrics.rwWidth).toBeLessThanOrEqual(1060);
     expect(metrics.maxNumWidth).toBeLessThanOrEqual(160);
@@ -361,7 +361,7 @@ test('at 1280 and 1920 GM board uses one toolbar row, full-width Party board on 
         stripMaxH: getComputedStyle(stripBody).maxHeight,
       };
     });
-    expect(metrics.colCounts).toEqual([4, 4, 4]);
+    expect(metrics.colCounts).toEqual([5, 4, 4]);
     expect(metrics.rwWidth).toBeLessThanOrEqual(1060);
     expect(metrics.maxNumWidth).toBeLessThanOrEqual(160);
     expect(metrics.stripMaxH).toBe('320px');

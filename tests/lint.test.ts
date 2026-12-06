@@ -1521,6 +1521,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/custom.js': { count: 1, why: 'the HP last felt, so a buzz follows only a change' },
     'src/views/intro.js': { count: 2, why: 'the intro player state (src/core/intro.ts) and its open overlay / focus-restore refs' },
     'src/views/inventory.js': { count: 1, why: 'the bag\'s tab on screen' },
+    'src/views/journal.js': { count: 1, why: 'the Journal view\'s active shelf, open card id, root handle, and last drawn markup (view)' },
     'src/views/ledger.js': { count: 8, why: 'ephemeral touch-clause ink feedback (inkPage, inkNotice), GM reading method toggle (gmMethod), immediate player completion state before next poll (localDone), active press-and-hold controller (hold), strip rail auto-center step (lastStep), primer disclosure open state (primerOpen), and mounted DOM/timer/markup handles (viewHandles)' },
     'src/views/loot.js': { count: 1, why: 'the item maker\'s type on screen and whether its slot was set by hand' },
     'src/views/map-maker.js': { count: 1, why: 'the map maker\'s brush' },
@@ -1718,6 +1719,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'intro.js state': 'the world-primer intro player state (src/core/intro.ts), moved only through pure transitions',
     'intro.js refs': what.handle,
     'inventory.js tab': what.shown,
+    'journal.js view': what.handle,
     'io.js refresh': 'the Data view\'s redraw, set by its mount',
     'ledger.js inkPage': what.shown,
     'ledger.js inkNotice': what.shown,
@@ -4381,4 +4383,89 @@ test('no getImageData call in src/: sprite pixels come from the pure PNG decoder
   expect(reads.test('ctx.putImageData(img, 0, 0);'), 'putImageData is allowed').toBe(false);
   const hits = (await sourceLines('src')).filter(line => !isComment(line.text) && reads.test(line.text));
   expect(report(hits), 'never read sprite pixels back from a canvas with getImageData; decode PNG bytes with src/core/registry/sprites/png-decode.ts and write with putImageData').toEqual([]);
+});
+
+test('only src/core/journal.ts (and hunter.ts defaults/repair/wire-strip) writes hunter.journal', async () => {
+  const owners = new Set(['src/core/journal.ts', 'src/core/hunter/hunter.ts']);
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  const write = /\.journal\s*(?:=(?![=>])|\?\?=|\|\|=)|\{\s*\.\.\.[^,{}]+,[^{}]*(?<![.\w$])journal\s*[:,}]/g;
+  const hasWrite = (s: string): boolean => { write.lastIndex = 0; return write.test(s); };
+  expect(hasWrite('h.journal = [];'), 'catches dot write').toBe(true);
+  expect(hasWrite('return { ...h, journal: next };'), 'catches spread write').toBe(true);
+  expect(hasWrite('const list = h.journal;'), 'allows read').toBe(false);
+  const files = (await readdir(`${ROOT}/src`, { recursive: true }))
+    .filter(n => /\.(ts|js)$/.test(n))
+    .sort()
+    .map(n => `src/${n}`);
+  const hits: Line[] = [];
+  for (const file of files) {
+    if (owners.has(file)) continue;
+    const cleaned = stripComments(await Bun.file(`${ROOT}/${file}`).text());
+    write.lastIndex = 0;
+    for (const m of cleaned.matchAll(write)) {
+      const line = cleaned.slice(0, m.index).split('\n').length;
+      hits.push({ file, line, text: m[0].replace(/\s+/g, ' ').trim() });
+    }
+  }
+  expect(report(hits), 'write hunter.journal only through src/core/journal.ts').toEqual([]);
+});
+
+test('only src/core/sent-cards.ts (and save.ts defaults/repair) writes Save.sentCards', async () => {
+  const owners = new Set(['src/core/sent-cards.ts', 'src/core/save.ts']);
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  const write = /\.sentCards\s*(?:=(?![=>])|\?\?=|\|\|=)|\{\s*\.\.\.[^,{}]+,[^{}]*(?<![.\w$])sentCards\s*[:,}]/g;
+  const hasWrite = (s: string): boolean => { write.lastIndex = 0; return write.test(s); };
+  expect(hasWrite('save.sentCards = [];'), 'catches dot write').toBe(true);
+  expect(hasWrite('return { ...save, sentCards: next };'), 'catches spread write').toBe(true);
+  expect(hasWrite('const sent = save.sentCards;'), 'allows read').toBe(false);
+  const files = (await readdir(`${ROOT}/src`, { recursive: true }))
+    .filter(n => /\.(ts|js)$/.test(n))
+    .sort()
+    .map(n => `src/${n}`);
+  const hits: Line[] = [];
+  for (const file of files) {
+    if (owners.has(file)) continue;
+    const cleaned = stripComments(await Bun.file(`${ROOT}/${file}`).text());
+    write.lastIndex = 0;
+    for (const m of cleaned.matchAll(write)) {
+      const line = cleaned.slice(0, m.index).split('\n').length;
+      hits.push({ file, line, text: m[0].replace(/\s+/g, ' ').trim() });
+    }
+  }
+  expect(report(hits), 'write Save.sentCards only through src/core/sent-cards.ts').toEqual([]);
+});
+
+test('GM-only cue.ts and sent-cards.ts are never imported by wire code, player Journal modules, or player views', async () => {
+  const allowedCue = new Set([
+    'src/core/api.ts',
+    'src/core/ledger-hooks.ts',
+    'src/views/cards-gm.js',
+  ]);
+  const allowedSent = new Set([
+    'src/core/save.ts',
+    'src/core/ledger-strip.ts',
+    'src/edge/sync.ts',
+    'src/views/cards-gm.js',
+  ]);
+  const importRe = /\b(?:import|export)\b[\s\S]*?\bfrom\s*['"]([^'"]+)['"]/g;
+  const files = (await readdir(`${ROOT}/src`, { recursive: true }))
+    .filter(n => /\.(ts|js)$/.test(n))
+    .sort()
+    .map(n => `src/${n}`);
+  const badCue: string[] = [];
+  const badSent: string[] = [];
+  for (const file of files) {
+    const clean = (await Bun.file(`${ROOT}/${file}`).text())
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+    for (const m of clean.matchAll(importRe)) {
+      const resolved = join(file, '..', m[1]!);
+      if (resolved === 'src/core/cue.ts' && !allowedCue.has(file)) badCue.push(file);
+      if (resolved === 'src/core/sent-cards.ts' && !allowedSent.has(file)) badSent.push(file);
+    }
+  }
+  expect(badCue, 'only GM-only modules may import src/core/cue.ts; player views and wire code import only src/core/card.ts').toEqual([]);
+  expect(badSent, 'only GM save/strip/cards-gm/sync may import src/core/sent-cards.ts').toEqual([]);
 });
