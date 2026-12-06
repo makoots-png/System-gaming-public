@@ -327,10 +327,13 @@ export function slideTo(box: Element, rows: () => Iterable<HTMLElement>, key: (e
  * A token goes along its way: through each of `points` (its `transform` at each tile, the first where it stood) at a
  * walk's pace, a tile at a time, and ends in its own style. A straight move is two points.
  */
-export function along(el: Element, points: readonly string[]): Move {
+export function along(el: Element, points: readonly string[], o: { readonly ms?: number } = {}): Move {
   if (points.length < 2) return DONE;
   const frames = points.map((transform, i) => ({ transform, offset: i / (points.length - 1) }));
-  return play(el, frames, 'base', 'arrive', { scale: Math.min(2.5, Math.max(1, (points.length - 1) / 2)), from: null });
+  return play(el, frames, 'base', 'arrive', {
+    ...(o.ms !== undefined ? { ms: o.ms } : { scale: Math.min(2.5, Math.max(1, (points.length - 1) / 2)) }),
+    from: null,
+  });
 }
 /** A number rises off a token and fades: what a hit or a heal just did. It stays invisible after; the caller removes it. */
 export const rise = (el: Element): Move => play(el, [

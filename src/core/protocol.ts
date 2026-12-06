@@ -67,7 +67,7 @@ import type { Tick } from './combat/timeline.ts';
 import { BANDS, DOC_AHEAD, DOC_DEFS_MAX, DOC_DODGE_RUNS, DOC_INTENT_LINES, DOC_LOG, DOC_MYTHICS, DOC_READY, DOC_ROWS, DOC_STATUSES, DOC_TILES_MAX, DOC_ZONE_RUNS, INTENT_LINE_MAX, TABLE_REFUSALS, UNSEEN, fightWire, shippedStatusDef, unpackBits } from './combat/fight-doc.ts';
 import type { Band, DocBurst, DocChannel, DocDodge, DocGrid, DocIntent, DocStanding, DocPlace, DocTaunt, DocRefusal, DocStatus, DocUseCue, DocZone, FightDoc, FightDocRow } from './combat/fight-doc.ts';
 import { TERRAIN, TERRAINS } from './combat/space.ts';
-import type { Side } from './combat/space.ts';
+import type { Foot, Side } from './combat/space.ts';
 import { MYTHIC_STATES } from './combat/mythic.ts';
 import { isMythicScriptId, mythicScriptOf, omensOf } from './registry/mythics.ts';
 import { MAX_ZONES, ZONE_NAME_MAX, zoneId } from './combat/zones.ts';
@@ -1211,6 +1211,9 @@ export type { Band, DocDodge, DocRefusal, FightDoc, FightDocRow, TableRefusal } 
  * 56,063 (full defs table). Raising `DOC_MAX` to 64,000 sets the eight-ninths cap at 56,888 (825 to spare), keeps 30
  * keystone-holding enemy rows with figures and cues under `DOC_MAX` at 52,483 / 60,180, and leaves ~1.5 KB under
  * `server.ts` `MAX_BODY` (65,536 bytes) for the `{ data }` JSON envelope and non-ASCII UTF-8 slack.
+ * Multi-tile footprints (sprite footprints unit 8b): each large row carries `fp` (`,"fp":[3,3]`, 11 bytes, omitted for
+ * 1x1 rows), adding 286 bytes across 26 monster rows (48,652 built-in / 56,349 full defs table, 539 to spare under
+ * 56,888) and 330 bytes across 30 enemy rows (52,813 / 60,510, still under `DOC_MAX`).
  */
 export const DOC_MAX = 64000;
 /**
@@ -1424,6 +1427,13 @@ function wirePlace(v: unknown): DocPlace {
   if (!Array.isArray(v) || v.length !== 2) return refuse();
   return tile({ x: v[0], y: v[1] });
 }
+/** A footprint on the wire, `[w, h]`, whole numbers 1 to 4; `[1, 1]` reads as absent (default 1x1). */
+function wireFoot(v: unknown): Foot | undefined {
+  if (!Array.isArray(v) || v.length !== 2) return refuse();
+  const side = (x: unknown): number => (typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 4 ? x : refuse());
+  const w = side(v[0]), h = side(v[1]);
+  return w === 1 && h === 1 ? undefined : { w, h };
+}
 /** An intent on the wire: n name, t its aim (a row id or a place), r its revealed numbers (l lines, r radius, o outer). */
 function docIntent(v: unknown): DocIntent {
   const o = obj(v), r = opt(own(o, 'r'), obj, null), t = own(o, 't');
@@ -1478,9 +1488,10 @@ const figureColorOrNull = (v: unknown): string | null => (typeof v === 'string' 
  */
 function fightRow(v: unknown, defs: Record<string, StatusDef>): FightDocRow {
   const o = obj(v), n = (k: string): number => num(0, MAX_TOTAL)(own(o, k));
+  const foot = opt(own(o, 'fp'), wireFoot, undefined);
   const row = {
     id: rowId(own(o, 'i')), name: text(NAME_MAX)(own(o, 'n')), side: choiceOf(['party', 'foe'] as const)(own(o, 's')),
-    key: opt(own(o, 'k'), sheetKey, null), place: wirePlace(own(o, 'p')), at: time0(own(o, 'a')), speed: n('v'),
+    key: opt(own(o, 'k'), sheetKey, null), place: wirePlace(own(o, 'p')), ...(foot ? { foot } : {}), at: time0(own(o, 'a')), speed: n('v'),
     band: bandAt(own(o, 'b')), statuses: opt(own(o, 'st'), x => listOf(x, DOC_STATUSES, s => docStatus(s, defs)), []),
     shield: opt(own(o, 'sh'), num(0, MAX_TOTAL), null), shieldLeft: opt(own(o, 'sl'), num(0, MAX_TOTAL), null), channel: opt(own(o, 'c'), docChannel, null),
     taunt: opt(own(o, 't'), docTaunt, null), icon: opt(own(o, 'ic'), iconOrNull, null),

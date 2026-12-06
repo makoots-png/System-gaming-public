@@ -8,8 +8,8 @@
 // tests/map-view.test.ts.
 import type { Rules } from '../rules.ts';
 import { ATTACK_ID, itemOfAbility } from '../registry/abilities.ts';
-import { dist, percent, place, reachable, seenBy, straightPath, tiles, tilesOf, walkPath } from './space.ts';
-import type { Dodge, DodgeTile, Grid, Place, MoveReach, Shape, Side, Terrain, Tiles } from './space.ts';
+import { aimTile, covered, covers, dist, filled, fits, nearest, ONE, percent, place, reachable, seenBy, straightPath, tiles, tilesOf, walkPath } from './space.ts';
+import type { Dodge, DodgeTile, Foot, Grid, Place, MoveReach, Shape, Side, Stand, Terrain, Tiles } from './space.ts';
 import { roundsOf, tick } from './timeline.ts';
 import type { Tick } from './timeline.ts';
 import { costOf, hpPriceTotal } from './charge.ts';
@@ -99,18 +99,36 @@ export type MapAimLine = {
   /** What is coming, said at the line's end once revealed: the ability's name and what it does (null before, and for a suggestion). */
   readonly words: { readonly name: string; readonly what: string | null } | null;
 };
+const footOf = (s: { readonly foot?: Foot }): Foot => s.foot ?? ONE;
+const isLargeFoot = (f: Foot | undefined): boolean => !!f && (f.w > 1 || f.h > 1);
+const centerOf = (s: Stand): Place => {
+  const f = footOf(s);
+  return f.w === 1 && f.h === 1 ? s.place : place(s.place.x + (f.w - 1) / 2, s.place.y + (f.h - 1) / 2);
+};
+function footUnion(anchors: readonly Place[], foot?: Foot): Place[] {
+  if (!isLargeFoot(foot) || !anchors.length) return [...anchors];
+  const seen = new Set<number>(), out: Place[] = [];
+  for (const a of anchors) {
+    for (const p of covered({ place: a, ...(foot ? { foot } : {}) })) {
+      const k = (p.y + 2) * 65536 + p.x + 2;
+      if (!seen.has(k)) { seen.add(k); out.push(p); }
+    }
+  }
+  return out;
+}
 /**
  * A mythic's standing omen as a line from its token (B.5, "The map"): to the body or tile it is aimed at, with the tiles of
  * an area move's reach around it, its name and when it lands said at the end. A move on the whole field, or an aim the
  * phone may not know (the doc left it out), draws none.
  */
-function omenLine(m: MythicSeen | null, from: Place, at: (aim: CombatantId | Place) => Place | null, grid: Grid): MapAimLine | null {
+function omenLine(m: MythicSeen | null, from: Stand, at: (aim: CombatantId | Place) => Stand | null, grid: Grid): MapAimLine | null {
   const aimed = m?.omen?.aim, found = m && omenMoveOf(m);
   if (!m || !found || !aimed || found.move.reach === 'field') return null;
-  const to = at(typeof aimed === 'string' ? aimed : place(aimed.x, aimed.y));
-  if (!to) return null;
-  const area = found.move.kind === 'blast' ? (({ hit, ring }) => [...hit, ...ring])(tilesOf({ kind: 'radius', radius: tiles(found.move.reach), ring: null }, from, to, grid)) : null;
-  return { kind: 'omen', to, area, revealed: true, words: { name: found.omen.name, what: m.omen!.faltering ? 'Weakened. Lands on its next turn' : 'Lands on its next turn' } };
+  const toStand = at(typeof aimed === 'string' ? aimed : place(aimed.x, aimed.y));
+  if (!toStand) return null;
+  const toTile = aimTile(from, toStand, grid);
+  const area = found.move.kind === 'blast' ? (({ hit, ring }) => [...hit, ...ring])(tilesOf({ kind: 'radius', radius: tiles(found.move.reach), ring: null }, nearest(from, toTile), toTile, grid)) : null;
+  return { kind: 'omen', to: centerOf(toStand), area, revealed: true, words: { name: found.omen.name, what: m.omen!.faltering ? 'Weakened. Lands on its next turn' : 'Lands on its next turn' } };
 }
 const NO_EXTRAS: Extras = { shield: null, stagger: null, channel: null, taunted: false, reacted: false };
 
@@ -169,7 +187,7 @@ export function reachLeft(stride: number, move: number, current: boolean, turnMo
  * behind a hunter's row, for its emblem (row-icon.ts); absent, a hunter's token shows its initials.
  */
 export function fightBodies(f: Fight, R: Rules, mine: (b: Body) => boolean, as: ViewAs, hunterOf?: HunterOf): MapBody[] {
-  const at = (aim: Place | CombatantId): Place | null => typeof aim === 'string' ? f.rows.find(r => r.id === aim)?.place ?? null : aim;
+  const at = (aim: Place | CombatantId): Stand | null => typeof aim === 'string' ? f.rows.find(r => r.id === aim) ?? null : { place: aim };
   const viewer = viewerOf(f, as), range = rangeOf(f);
   const shown = viewer ? f.rows.filter(b => perceives(eyesOf(viewer), figureOf(b), f.grid, range)) : f.rows;
   const unseen = (b: Body): boolean => !viewer && f.rows.some(o => o.side !== b.side && isUp(o)) && !perceivedBy(otherSide(b.side), b, f);
@@ -179,13 +197,15 @@ export function fightBodies(f: Fight, R: Rules, mine: (b: Body) => boolean, as: 
   const askPlaces = ask ? new Map(ask.bodies.map(b => [b.id, b.place] as const)) : null;
   return shown.map(b => {
     const sp = spotOf(b), atPlace = askPlaces?.get(b.id) ?? (moved && Object.hasOwn(moved, b.id) ? moved[b.id]! : sp.place);
-    const k = cardOf(f, b, R), i = k.intent, to = i ? at(i.target) : k.threat?.suggest ? at(k.threat.suggest) : null;
+    const selfStand: Stand = { place: atPlace, ...(sp.foot ? { foot: sp.foot } : {}) };
+    const k = cardOf(f, b, R), i = k.intent, toStand = i ? at(i.target) : k.threat?.suggest ? at(k.threat.suggest) : null;
+    const toTile = toStand ? aimTile(selfStand, toStand, f.grid) : null;
     const a = i && b.abilities.find(x => x.id === (i.channel ? i.channel.ability : b.intent?.ability));
-    const area = i && to && a && a.shape.kind === 'radius' ? (({ hit, ring }) => [...hit, ...ring])(tilesOf(a.shape, atPlace, to, f.grid)) : null;
+    const area = i && toTile && a && a.shape.kind === 'radius' ? (({ hit, ring }) => [...hit, ...ring])(tilesOf(a.shape, nearest(selfStand, toTile), toTile, f.grid)) : null;
     const holder = hunterOf ? hunterOf(b) : null;
     const fig = rowFigure(b, holder);
     return {
-      id: sp.id, side: sp.side, kind: sp.kind, place: atPlace, down: sp.down, name: b.name, ring: ringOf(b.side === 'party', k.hp, k.hpMax), statuses: k.statuses.length > 0, mine: mine(b),
+      id: sp.id, side: sp.side, kind: sp.kind, place: atPlace, ...(sp.foot ? { foot: sp.foot } : {}), down: sp.down, name: b.name, ring: ringOf(b.side === 'party', k.hp, k.hpMax), statuses: k.statuses.length > 0, mine: mine(b),
       ...reachLeft(b.sheet.stride, b.sheet.move, f.phase === 'running' && f.currentId === b.id, walked),
       bars: { hp: [k.hp, k.hpMax], mana: k.manaMax > 0 ? [k.mana, k.manaMax] : null, fatigue: k.fatigueMax > 0 ? [k.fatigue, k.fatigueMax] : null },
       extras: {
@@ -194,7 +214,7 @@ export function fightBodies(f: Fight, R: Rules, mine: (b: Body) => boolean, as: 
         channel: k.channel && { charge: k.channel.charge, max: k.channel.max, state: k.channel.state }, taunted: k.taunt !== null,
         reacted: b.armed?.spent === true,
       },
-      aim: omenLine(mythicSeenOf(b), atPlace, at, f.grid) ?? (to ? { kind: i ? 'intent' : 'suggest', to, area, revealed: i ? i.revealed : false, words: i && i.revealed ? { name: i.name, what: i.lines[0] ?? null } : null } : null),
+      aim: omenLine(mythicSeenOf(b), selfStand, at, f.grid) ?? (toStand ? { kind: i ? 'intent' : 'suggest', to: centerOf(toStand), area, revealed: i ? i.revealed : false, words: i && i.revealed ? { name: i.name, what: i.lines[0] ?? null } : null } : null),
       summon: b.kind === 'summon' ? { owner: b.owner, left: k.summon } : null,
       unseen: unseen(b), word: lifeWord(b), icon: rowIcon(b, holder),
       figure: fig?.figure ?? null, figureColor: fig?.color ?? null,
@@ -247,25 +267,27 @@ export function docBodies(
   rows: readonly FightDocRow[], mine: (r: FightDocRow) => boolean, grid: Grid, spent: readonly CombatantId[] = [],
   currentId: CombatantId | null = null, turnMoved = 0,
 ): MapBody[] {
-  const at = (aim: CombatantId | { readonly x: number; readonly y: number }): Place | null => {
-    if (typeof aim !== 'string') return place(aim.x, aim.y);
+  const at = (aim: CombatantId | { readonly x: number; readonly y: number }): Stand | null => {
+    if (typeof aim !== 'string') return { place: place(aim.x, aim.y) };
     const r = rows.find(x => x.id === aim);
-    return r ? place(r.place.x, r.place.y) : null;
+    return r ? { place: place(r.place.x, r.place.y), ...(r.foot ? { foot: r.foot } : {}) } : null;
   };
   return rows.map(r => {
     const from = place(r.place.x, r.place.y);
+    const fromStand: Stand = { place: from, ...(r.foot ? { foot: r.foot } : {}) };
     const extras: Extras = {
       shield: r.shield === null ? null : r.kind === 'monster' || r.hp === undefined ? 1 : Math.min(1, r.shield / Math.max(1, r.hpMax)),
       stagger: (r.kind === 'monster' || (r.kind === 'hunter' && r.hp === undefined)) && r.stagger ? { share: r.stagger.max > 0 ? Math.min(1, r.stagger.fill / r.stagger.max) : 0, staggered: r.stagger.staggered !== null } : null,
       channel: r.channel && { charge: r.channel.charge, max: r.channel.max, state: r.channel.state }, taunted: r.taunt !== null,
       reacted: spent.includes(r.id),
     };
-    const base = { id: r.id, side: r.side, kind: r.kind, place: from, down: !isUp(r), word: lifeWord(r), name: r.name, statuses: r.statuses.length > 0, mine: mine(r), extras, summon: r.kind === 'summon' ? { owner: r.owner, left: r.left } : null, unseen: false, icon: r.icon, figure: r.figure ?? null, figureColor: r.figureColor ?? null, pack: r.kind === 'monster' || (r.kind === 'hunter' && r.key === null) };
+    const base = { id: r.id, side: r.side, kind: r.kind, place: from, ...(r.foot ? { foot: r.foot } : {}), down: !isUp(r), word: lifeWord(r), name: r.name, statuses: r.statuses.length > 0, mine: mine(r), extras, summon: r.kind === 'summon' ? { owner: r.owner, left: r.left } : null, unseen: false, icon: r.icon, figure: r.figure ?? null, figureColor: r.figureColor ?? null, pack: r.kind === 'monster' || (r.kind === 'hunter' && r.key === null) };
     if (r.kind === 'monster') {
-      const i = r.intent, to = i ? at(i.target) : r.suggest ? at(r.suggest) : null, v = i?.reveal ?? null;
+      const i = r.intent, toStand = i ? at(i.target) : r.suggest ? at(r.suggest) : null, v = i?.reveal ?? null;
+      const toTile = toStand ? aimTile(fromStand, toStand, grid) : null;
       const shape: Shape | null = v && v.radius !== null ? { kind: 'radius', radius: tiles(v.radius), ring: v.outer === null ? null : { outer: tiles(v.outer), share: percent(50) } } : null;
-      const area = shape && to ? (({ hit, ring }) => [...hit, ...ring])(tilesOf(shape, from, to, grid)) : null;
-      const aim: MapAimLine | null = omenLine(mythicSeenOfDoc(r, {}), from, at, grid) ?? (to ? { kind: i ? 'intent' : 'suggest', to, area, revealed: v !== null, words: i && v ? { name: i.name, what: v.lines[0] ?? null } : null } : null);
+      const area = shape && toTile ? (({ hit, ring }) => [...hit, ...ring])(tilesOf(shape, nearest(fromStand, toTile), toTile, grid)) : null;
+      const aim: MapAimLine | null = omenLine(mythicSeenOfDoc(r, {}), fromStand, at, grid) ?? (toStand ? { kind: i ? 'intent' : 'suggest', to: centerOf(toStand), area, revealed: v !== null, words: i && v ? { name: i.name, what: v.lines[0] ?? null } : null } : null);
       return { ...base, ring: { share: BAND_SHARE[r.band], band: r.band }, stride: tiles(0), dash: tiles(0), bars: null, aim };
     }
     if (r.hp === undefined) {
@@ -301,7 +323,7 @@ export type FigureFacing = 1 | -1;
  * `bars` what the viewer may see of its numbers.
  */
 export type MapToken = {
-  readonly id: CombatantId; readonly place: Place; readonly side: MapBody['side']; readonly kind: MapBody['kind'];
+  readonly id: CombatantId; readonly place: Place; readonly foot?: Foot; readonly side: MapBody['side']; readonly kind: MapBody['kind'];
   readonly name: string; readonly label: string; readonly icon: IconKey | null; readonly letter: string | null;
   readonly figure: SpritePngId | null; readonly figureColor: string | null; readonly facing: FigureFacing;
   readonly plate: Plate | null; readonly ring: Ring; readonly bars: Bars | null;
@@ -427,21 +449,28 @@ export function outline(list: readonly Place[]): Corner[][] {
 }
 
 /** The shades of a focus, under the tokens in the order drawn: the dash, the stride and the way; or the reach, the ring and the splash. */
-function shadesOf(f: MapFocus): Shade[] {
+function shadesOf(f: MapFocus, foot?: Foot): Shade[] {
   const shade = (kind: ShadeKind, tone: Tone, list: readonly Place[]): Shade[] => list.length ? [{ kind, tone, loops: outline(list) }] : [];
   switch (f.kind) {
     case 'none': return [];
-    case 'move': return [...shade('dash', 'move', f.dash), ...shade('stride', 'move', f.stride), ...shade('way', 'move', f.path ? f.path.tiles : [])];
+    case 'move': {
+      if (!isLargeFoot(foot)) return [...shade('dash', 'move', f.dash), ...shade('stride', 'move', f.stride), ...shade('way', 'move', f.path ? f.path.tiles : [])];
+      const stride = footUnion(f.stride, foot);
+      const strideSet = new Set(stride.map(p => (p.y + 2) * 65536 + p.x + 2));
+      const dash = footUnion(f.dash, foot).filter(p => !strideSet.has((p.y + 2) * 65536 + p.x + 2));
+      const way = f.path ? footUnion(f.path.tiles, foot) : [];
+      return [...shade('dash', 'move', dash), ...shade('stride', 'move', stride), ...shade('way', 'move', way)];
+    }
     case 'aim': {
       const tone: Tone = f.ability.aim === 'ally' || f.ability.aim === 'self' ? 'helpful' : 'hostile';
       return [...shade('reach', tone, f.reach), ...shade('ring', tone, f.aim ? f.aim.ring : []), ...shade('splash', tone, f.aim ? f.aim.splash : [])];
     }
     case 'reach': {
       const tone: Tone = f.ability.aim === 'ally' || f.ability.aim === 'self' ? 'helpful' : 'hostile';
-      return [...shade('stride', 'move', f.stride), ...shade('ends', tone, f.ends), ...shade('way', 'move', f.path ? f.path.tiles : [])];
+      return [...shade('stride', 'move', footUnion(f.stride, foot)), ...shade('ends', tone, footUnion(f.ends, foot)), ...shade('way', 'move', f.path ? footUnion(f.path.tiles, foot) : [])];
     }
     case 'dodge':
-      return [...shade('ring', 'hostile', f.ring), ...shade('splash', 'hostile', f.hit), ...shade('stride', 'move', f.tiles), ...shade('way', 'move', f.path.length ? f.path : [f.picked])];
+      return [...shade('ring', 'hostile', f.ring), ...shade('splash', 'hostile', f.hit), ...shade('stride', 'move', footUnion(f.tiles, foot)), ...shade('way', 'move', footUnion(f.path.length ? f.path : [f.picked], foot))];
     default: return f satisfies never;
   }
 }
@@ -476,7 +505,7 @@ export type MapFog = { readonly dim: readonly (readonly Corner[])[]; readonly da
  */
 export function fightGround(f: Fight, R: Pick<Rules, 'fight'>, as: ViewAs): { zones: MapZoneIn[]; sight: MapSight | null } {
   const now = f.phase === 'setup' ? 0 : f.now, viewer = viewerOf(f, as);
-  const lit = viewer ? f.fog && seenBy(viewer.side, [{ place: viewer.place, side: viewer.side, up: isUp(viewer) }], f.grid, f.fog.sight) : partyView(f);
+  const lit = viewer ? f.fog && seenBy(viewer.side, [{ place: viewer.place, ...(viewer.foot ? { foot: viewer.foot } : {}), side: viewer.side, up: isUp(viewer) }], f.grid, f.fog.sight) : partyView(f);
   return {
     zones: f.zones.map(z => ({ id: z.id, name: z.name, tone: zoneTone(z.ops), tiles: zoneTiles(z, f.rows, f.grid, tick(now), R), anchor: anchorOf(z), left: z.until === null ? null : Math.max(0, roundsOf(z.until - now, R, 'up')), ops: z.ops, tier: z.tier })),
     sight: lit && { lit, known: null, gm: true },
@@ -607,27 +636,86 @@ const has = (list: readonly Place[], p: Place): boolean => list.some(q => same(q
 export type Plate = { readonly side: 'below' | 'above' | 'foot'; readonly text: string; readonly span: 1 | 3 };
 /** The strip a plate takes: the top of the tile row under its token, or the bottom of the row over it, columns `x0` to `x1`. */
 type Strip = { readonly row: number; readonly half: 'top' | 'bottom'; readonly x0: number; readonly x1: number };
-const stripOf = (p: Place, side: 'below' | 'above', span: Plate['span']): Strip => {
+const stripOf = (p: Place, side: 'below' | 'above', span: Plate['span'], foot: Foot = ONE): Strip => {
   const out = (span - 1) / 2;
-  return side === 'below' ? { row: p.y + 1, half: 'top', x0: p.x - out, x1: p.x + out } : { row: p.y - 1, half: 'bottom', x0: p.x - out, x1: p.x + out };
+  return side === 'below'
+    ? { row: p.y + foot.h, half: 'top', x0: p.x - out, x1: p.x + foot.w - 1 + out }
+    : { row: p.y - 1, half: 'bottom', x0: p.x - out, x1: p.x + foot.w - 1 + out };
 };
 /** Default map edge margin in world pixels (`0.5` tiles at `40 px` a tile, matching `EDGE * TILE` in `map.js`). */
 export const DEFAULT_MAP_TOP_MARGIN = 20;
 
 /**
- * Computes the top world-pixel margin above row 0 from row-0 figures' standing overhang plus turn chevron room
- * (or attack-frame overhang when taller) plus 2 px clear air (Fable ruling I & review MUST 2).
+ * Base z-index offset for token name plates, target marks, and turn chevrons inside `.mp-tokens`, keeping them
+ * above every token disc and standing figure (even on the max 30x30 grid where token depth reaches 1,800).
+ */
+export const TOKEN_LABEL_BASE = 2000;
+/** Z-index for a token lifted during GM drag inside `.mp-tokens`, above every token and label. */
+export const TOKEN_LIFT_Z = 10000;
+
+/**
+ * Paint depth key for a map token on a grid of width `gridW`: larger bottom row (`place.y + foot.h - 1`) paints
+ * in front; on the same bottom row, the current turn paints in front, then larger `x` breaks ties deterministically
+ * independent of DOM order. Absent `foot` is treated as 1x1.
+ */
+export function tokenDepth(
+  t: { readonly place: Place; readonly foot?: Foot; readonly current?: boolean },
+  gridW: number,
+): number {
+  const bottom = t.place.y + (t.foot ? t.foot.h : 1) - 1;
+  const stride = Math.max(1, gridW);
+  return bottom * (stride * 2) + (t.current ? stride : 0) + t.place.x + 1;
+}
+
+/**
+ * Computes the top world-pixel margin above row 0 from every figure's standing overhang plus turn chevron room
+ * (or attack-frame overhang when taller) plus 2 px clear air, offset by the token's row (`t.place.y * 40`), so a tall
+ * figure on row 0 or row 1 never clips the top frame.
  */
 export function topMarginOf(tokens: readonly Pick<MapToken, 'place' | 'figure'>[]): number {
   let margin = DEFAULT_MAP_TOP_MARGIN;
   for (const t of tokens) {
-    if (t.place.y !== 0 || !t.figure) continue;
+    if (!t.figure) continue;
     const sheet = figureSheetById(t.figure);
     if (!sheet) continue;
-    const need = Math.max(sheet.fullTopOverhang, sheet.topOverhang + FIGURE_CHEVRON_ABOVE_HEAD) + FIGURE_TOP_PAD;
+    const need = Math.max(sheet.fullTopOverhang, sheet.topOverhang + FIGURE_CHEVRON_ABOVE_HEAD) + FIGURE_TOP_PAD - t.place.y * 40;
     if (need > margin) margin = need;
   }
   return margin;
+}
+
+/**
+ * Resolves the tile a tap hits on `scene`: when a token DOM element `tokId` was touched, keeps the finger's actual
+ * covered tile if it lies inside that token's footprint (so a place-aimed ability lands on that tile), else falls back
+ * to the token's top-left anchor (so tapping an overhanging figure head still picks that token).
+ */
+export function tapTile(scene: Pick<MapScene, 'w' | 'h' | 'tokens'>, tokId: CombatantId | null, finger: Place | null): Place | null {
+  if (!tokId) return finger;
+  const tok = scene.tokens.find(t => t.id === tokId);
+  if (!tok) return finger;
+  return finger && covers(tok, finger) ? finger : tok.place;
+}
+
+/**
+ * Snaps a carried token's footprint center at `worldPt` (world pixels) to its top-left tile on `grid`, clamped so the
+ * full footprint stays inside the grid.
+ */
+export function dropPlace(foot: Foot | undefined, worldPt: { readonly x: number; readonly y: number }, grid: Pick<Grid, 'w' | 'h'>, tilePx = 40): Place {
+  const f = foot ?? ONE;
+  const x = Math.max(0, Math.min(Math.max(0, grid.w - f.w), Math.round(worldPt.x / tilePx - f.w / 2)));
+  const y = Math.max(0, Math.min(Math.max(0, grid.h - f.h), Math.round(worldPt.y / tilePx - f.h / 2)));
+  return place(x, y);
+}
+
+/**
+ * Whether a GM drag of `tokId` may drop at top-left `to` on `scene`: every covered tile is on the grid, walkable, and
+ * holds no other standing body (matching `fight.ts` `freeAt`).
+ */
+export function canDropAt(scene: Pick<MapScene, 'grid' | 'tokens'>, tokId: CombatantId, to: Place): boolean {
+  const tok = scene.tokens.find(t => t.id === tokId);
+  if (!tok) return false;
+  const blocked = filled(scene.tokens.filter(t => t.id !== tokId && (!t.down || t.kind === 'hunter')));
+  return fits(scene.grid, to, footOf(tok), blocked);
 }
 
 /**
@@ -635,12 +723,12 @@ export function topMarginOf(tokens: readonly Pick<MapToken, 'place' | 'figure'>[
  * else over it, else nowhere: the initials on its disc still say who. When `opts.figuresBelow` is true, figure tokens
  * prefer below their feet (including the bottom margin on the last row), fall back to above their head when a token sits
  * directly below, and fall back to a compact `foot` plate on their own ground ring when sandwiched above and below so a
- * figure never ends up with neither a name nor initials. Every name is first placed short, one tile wide, so the side
- * depends only on where the bodies stand; then the whole name, three tiles wide, is written on the bodies in `whole`
- * (the one aimed at), in that order, where its wider strip is free too.
+ * figure never ends up with neither a name nor initials. Every name is first placed short, across the token's footprint
+ * columns, so the side depends only on where the bodies stand; then the whole name, widening by one tile each side, is
+ * written on the bodies in `whole` (the one aimed at), in that order, where its wider strip is free too.
  */
 export function platesOf(
-  bodies: readonly Pick<MapBody, 'id' | 'place' | 'name' | 'pack' | 'figure'>[],
+  bodies: readonly Pick<MapBody, 'id' | 'place' | 'foot' | 'name' | 'pack' | 'figure'>[],
   grid: Grid,
   whole: readonly CombatantId[],
   opts: { readonly figuresBelow?: boolean } = {},
@@ -648,15 +736,19 @@ export function platesOf(
   const strips = new Map<CombatantId, Strip>();
   const free = (s: Strip, self: CombatantId, allowBottomEdge = false): boolean =>
     s.row >= 0 && (allowBottomEdge ? s.row <= grid.h : s.row < grid.h) && s.x0 >= 0 && s.x1 < grid.w
-    && !bodies.some(b => b.place.y === s.row && b.place.x >= s.x0 && b.place.x <= s.x1)
+    && !bodies.some(b => {
+      const f = footOf(b);
+      return s.row >= b.place.y && s.row < b.place.y + f.h && b.place.x <= s.x1 && b.place.x + f.w - 1 >= s.x0;
+    })
     && ![...strips].some(([who, o]) => who !== self && o.row === s.row && o.half === s.half && o.x0 <= s.x1 && s.x0 <= o.x1);
   const plates = new Map<CombatantId, Plate | null>();
   for (const b of bodies) {
+    const f = footOf(b);
     const isFig = Boolean(opts.figuresBelow && b.figure);
     const sides = ['below', 'above'] as const;
-    const side = sides.find(sd => free(stripOf(b.place, sd, 1), b.id, isFig && sd === 'below')) ?? null;
+    const side = sides.find(sd => free(stripOf(b.place, sd, 1, f), b.id, isFig && sd === 'below')) ?? null;
     if (side) {
-      strips.set(b.id, stripOf(b.place, side, 1));
+      strips.set(b.id, stripOf(b.place, side, 1, f));
       plates.set(b.id, { side, text: shortOf(b.name, b.pack), span: 1 });
     } else if (isFig) {
       plates.set(b.id, { side: 'foot', text: shortOf(b.name, b.pack), span: 1 });
@@ -667,8 +759,8 @@ export function platesOf(
   for (const who of whole) {
     const b = bodies.find(x => x.id === who), at = plates.get(who);
     const isFig = Boolean(opts.figuresBelow && b?.figure);
-    if (!b || !at || at.side === 'foot' || b.name === at.text || !free(stripOf(b.place, at.side, 3), who, isFig && at.side === 'below')) continue;
-    strips.set(who, stripOf(b.place, at.side, 3));
+    if (!b || !at || at.side === 'foot' || b.name === at.text || !free(stripOf(b.place, at.side, 3, footOf(b)), who, isFig && at.side === 'below')) continue;
+    strips.set(who, stripOf(b.place, at.side, 3, footOf(b)));
     plates.set(who, { side: at.side, text: b.name, span: 3 });
   }
   return plates;
@@ -749,12 +841,13 @@ const pathWords = (steps: number, dash: boolean, R: MapRules): string => dash
  */
 function area(user: MapBody, others: readonly Place[], grid: Grid): { walks: MoveReach[]; stride: Place[]; dash: Place[] } {
   if (user.stride <= 0 && user.dash <= 0) return { walks: [], stride: [], dash: [] };
-  const walks = user.stride > 0 ? reachable(user.place, user.stride, grid, others).filter(r => r.steps > 0) : [], stride = walks.map(r => r.place);
+  const foot = footOf(user);
+  const walks = user.stride > 0 ? reachable(user.place, user.stride, grid, others, foot).filter(r => r.steps > 0) : [], stride = walks.map(r => r.place);
   const walked = new Set(stride.map(p => p.y * grid.w + p.x)), dash: Place[] = [];
-  for (let y = Math.max(0, user.place.y - user.dash); y <= Math.min(grid.h - 1, user.place.y + user.dash); y++) {
-    for (let x = Math.max(0, user.place.x - user.dash); x <= Math.min(grid.w - 1, user.place.x + user.dash); x++) {
+  for (let y = Math.max(0, user.place.y - user.dash); y <= Math.min(grid.h - foot.h, user.place.y + user.dash); y++) {
+    for (let x = Math.max(0, user.place.x - user.dash); x <= Math.min(grid.w - foot.w, user.place.x + user.dash); x++) {
       const p = place(x, y);
-      if (dist(user.place, p) <= user.dash && !same(p, user.place) && !walked.has(y * grid.w + x) && straightPath(user.place, p, grid, others)) dash.push(p);
+      if (dist(user.place, p) <= user.dash && !same(p, user.place) && !walked.has(y * grid.w + x) && straightPath(user.place, p, grid, others, foot)) dash.push(p);
     }
   }
   return { walks, stride, dash };
@@ -777,8 +870,8 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
       const hiddenBlast = dg.hit.length === 0 && dg.ring.length === 0;
       const unlit = !!sight && !sight.gm && !sight.lit.has(picked.y * grid.w + picked.x);
       const avoid: Dodge | null = hiddenBlast || unlit ? null : pickedTile.avoid;
-      const others = shown.filter(b => b.id !== dg.who).map(b => b.place);
-      const path = !staying && dodger ? (walkPath(dodger.place, picked, grid, others) ?? [picked]) : [];
+      const others = filled(shown.filter(b => b.id !== dg.who));
+      const path = !staying && dodger ? (walkPath(dodger.place, picked, grid, others, footOf(dodger)) ?? [picked]) : [];
       return {
         kind: 'dodge', n: dg.n, who: dg.who, ability: dg.ability, mode: dg.mode,
         reach: dg.reach, left: dg.left, max: dg.max,
@@ -787,7 +880,7 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
       };
     })()
     : user && sel.kind !== 'dodge' ? focusOf(user, shown, grid, sel, R) : { kind: 'none' };
-  const walk = user && !dg ? area(user, shown.filter(b => b.id !== user.id).map(b => b.place), grid).walks : [];
+  const walk = user && !dg ? area(user, filled(shown.filter(b => b.id !== user.id)), grid).walks : [];
   const aimedAt = focus.kind === 'aim' && focus.aim ? focus.aim.target : null;
   const plates = platesOf(shown, grid, aimedAt ? [aimedAt] : [], { figuresBelow: true });
   const tokens: MapToken[] = shown.map(b => {
@@ -795,7 +888,7 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
     const figureColor = figure ? (b.figureColor ?? null) : null;
     const facing: FigureFacing = b.side === 'party' ? 1 : -1;
     return {
-      id: b.id, place: b.place, side: b.side, kind: b.kind, name: b.name, label: labelOf(b.name), icon: b.icon, letter: (b.icon || figure) && b.pack ? packLetter(b.name) : null,
+      id: b.id, place: b.place, ...(b.foot ? { foot: b.foot } : {}), side: b.side, kind: b.kind, name: b.name, label: labelOf(b.name), icon: b.icon, letter: (b.icon || figure) && b.pack ? packLetter(b.name) : null,
       figure, figureColor, facing,
       plate: plates.get(b.id) ?? null, ring: b.ring, bars: b.bars,
       current: b.id === input.currentId, down: b.down, word: b.word, statuses: b.statuses, mine: b.mine, extras: b.extras,
@@ -803,14 +896,14 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
       summon: b.summon && { owner: bodies.find(x => x.id === b.summon!.owner)?.name ?? '', left: b.summon.left },
     };
   });
-  // a token covers its tile, and its name the tile its plate's strip is on
+  // a token covers its footprint tiles, and its name the tiles its plate's strip is on
   const onStrip = (s: Strip, p: Place): boolean => p.y === s.row && p.x >= s.x0 && p.x <= s.x1;
-  const covered = (p: Place): boolean => tokens.some(t => same(t.place, p) || (!!t.plate && t.plate.side !== 'foot' && onStrip(stripOf(t.place, t.plate.side, t.plate.span), p)));
+  const isCovered = (p: Place): boolean => tokens.some(t => covers(t, p) || (!!t.plate && t.plate.side !== 'foot' && onStrip(stripOf(t.place, t.plate.side, t.plate.span, footOf(t)), p)));
   const zones: DrawnZone[] = (input.zones ?? []).filter(z => z.tiles.length).map(z => {
     // it grew where it lay when every tile it had is still its own and it has more: an aura that moved did not grow
     const was = input.before?.find(x => x.id === z.id), grew = was && z.tiles.length > was.tiles.length && was.tiles.every(p => has(z.tiles, p))
       ? z.tiles.filter(p => !has(was.tiles, p)) : [];
-    return { ...z, loops: outline(z.tiles), at: middleOf(z.tiles, covered), grew: outline(grew) };
+    return { ...z, loops: outline(z.tiles), at: middleOf(z.tiles, isCovered), grew: outline(grew) };
   });
   const tilesWhere = (pred: (i: number) => boolean): Place[] => {
     const out: Place[] = [];
@@ -824,25 +917,33 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
   const aimed = shown.filter(b => b.aim && !b.down), ends = (p: Place) => aimed.filter(b => same(b.aim!.to, p));
   const lines: MapLine[] = aimed.map(b => {
     const a = b.aim!, meet = ends(a.to);
-    return { from: b.id, at: b.place, to: a.to, kind: a.kind, revealed: a.revealed, loops: a.area ? outline(a.area) : [], words: a.words, nth: meet.indexOf(b), of: meet.length };
+    return { from: b.id, at: centerOf(b), to: a.to, kind: a.kind, revealed: a.revealed, loops: a.area ? outline(a.area) : [], words: a.words, nth: meet.indexOf(b), of: meet.length };
   });
-  const framePoints = focus.kind === 'dodge' ? [...(dodger ? [dodger.place] : []), focus.picked, ...focus.hit, ...focus.ring] : tokens.map(t => t.place);
+  const framePoints = focus.kind === 'dodge' ? [...(dodger ? covered(dodger) : []), ...covered({ place: focus.picked, ...(dodger?.foot ? { foot: dodger.foot } : {}) }), ...focus.hit, ...focus.ring] : filled(tokens);
   const frame = frameOf(grid, framePoints, [...terrain.map(t => t.place), ...zones.flatMap(z => z.tiles)]);
-  const dodgeAnchor = focus.kind === 'dodge' && dodger ? place(Math.round((dodger.place.x + focus.picked.x) / 2), Math.round((dodger.place.y + focus.picked.y) / 2)) : null;
-  const anchor = dodgeAnchor ?? (dodger ?? user ?? shown.find(b => b.mine) ?? shown.find(b => b.id === input.currentId) ?? null)?.place ?? null;
+  const dodgeAnchor = focus.kind === 'dodge' && dodger
+    ? (() => { const a = centerOf(dodger), b = centerOf({ place: focus.picked, ...(dodger.foot ? { foot: dodger.foot } : {}) }); return place(Math.round((a.x + b.x) / 2), Math.round((a.y + b.y) / 2)); })()
+    : null;
+  const anchorBody = dodger ?? user ?? shown.find(b => b.mine) ?? shown.find(b => b.id === input.currentId) ?? null;
+  const anchor = dodgeAnchor ?? (anchorBody ? centerOf(anchorBody) : null);
   const walls = outline(terrain.filter(t => t.terrain === 'wall').map(t => t.place));
   const eyes = input.eyes ? { name: input.eyes.name, down: bodies.find(b => b.id === input.eyes!.id)?.down ?? false } : null;
-  return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, focus, shades: focus.kind === 'none' && input.sent && input.sent.way.length ? [{ kind: 'way', tone: 'move', loops: outline(input.sent.way) }] : shadesOf(focus), lines, zones, fog, frame, anchor, eyes, grid, walk, topMargin: topMarginOf(tokens) };
+  const sentFoot = input.sent ? shown.find(b => b.id === input.sent!.by)?.foot : undefined;
+  const shades = focus.kind === 'none' && input.sent && input.sent.way.length
+    ? [{ kind: 'way' as const, tone: 'move' as const, loops: outline(footUnion(input.sent.way, sentFoot)) }]
+    : shadesOf(focus, focus.kind === 'dodge' ? dodger?.foot : user?.foot);
+  return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, focus, shades, lines, zones, fog, frame, anchor, eyes, grid, walk, topMargin: topMarginOf(tokens) };
 }
 
 function focusOf(user: MapBody, shown: readonly MapBody[], grid: Grid, sel: Exclude<Selection, { readonly kind: 'dodge' }>, R: MapRules): MapFocus {
   if (sel.kind === 'aim') return aimFocus(user, shown, grid, sel.ability, sel.at);
-  const others = shown.filter(b => b.id !== user.id).map(b => b.place);
+  const others = filled(shown.filter(b => b.id !== user.id));
   const { walks, stride, dash } = area(user, others, grid);
   if (sel.kind === 'reach') return reachFocus(user, shown, grid, sel, walks, others);
   if (sel.kind === 'none') return { kind: 'move', stride, dash, path: null };
+  const foot = footOf(user);
   const walked = walks.find(r => same(r.place, sel.to)), run = !walked && has(dash, sel.to);
-  const way = walked ? walkPath(user.place, sel.to, grid, others) : run ? straightPath(user.place, sel.to, grid, others) : null;
+  const way = walked ? walkPath(user.place, sel.to, grid, others, foot) : run ? straightPath(user.place, sel.to, grid, others, foot) : null;
   const steps = walked ? walked.steps : dist(user.place, sel.to);
   const path = way ? { to: sel.to, tiles: way, steps, dash: run, words: pathWords(steps, run, R) } : null;
   return { kind: 'move', stride, dash, path };
@@ -854,15 +955,21 @@ function focusOf(user: MapBody, shown: readonly MapBody[], grid: Grid, sel: Excl
  */
 function aimFocus(user: MapBody, shown: readonly MapBody[], grid: Grid, a: Aiming, at: Place | null): MapFocus {
   const reach: Place[] = [];
-  if (a.aim === 'self') reach.push(user.place);
+  if (a.aim === 'self') reach.push(...covered(user));
   else for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) { const p = place(x, y); if (inRange(a, user, p)) reach.push(p); }
   const targets = a.aim === 'place' ? [] : hittable(user, shown, grid, a);
   const selfCentered = a.aim === 'place' && a.range === 0;
   const where = a.aim === 'self' || selfCentered ? user.place : at;
   if (!where) return { kind: 'aim', ability: a, reach, targets, aim: null };
-  const target = a.aim === 'place' ? null : shown.find(b => same(b.place, where) && targets.includes(b.id))?.id ?? null;
-  const cover = a.aim === 'self' ? { hit: [user.place], ring: [] } : a.aim === 'ally' ? { hit: [where], ring: [] } : tilesOf(a.shape, user.place, where, grid);
-  const inside = whoIsIn(a, user, shown, where, grid);
+  const targetBody = a.aim === 'place' ? null : shown.find(b => covers(b, where) && targets.includes(b.id)) ?? null;
+  const target = targetBody?.id ?? null;
+  const aimAt = a.aim === 'self' ? user.place : a.aim === 'place' ? where : targetBody ? aimTile(user, targetBody, grid) : where;
+  const cover = a.aim === 'self'
+    ? { hit: covered(user), ring: [] }
+    : a.aim === 'ally'
+      ? { hit: targetBody ? covered(targetBody) : [where], ring: [] }
+      : tilesOf(a.shape, nearest(user, aimAt), aimAt, grid);
+  const inside = whoIsIn(a, user, shown, aimAt, grid);
   const ok = a.aim === 'self' || (a.aim === 'place' ? inRange(a, user, where) : target !== null);
   const send = a.aim === 'self' ? user.id : a.aim === 'place' ? (ok ? where : null) : target;
   return {
@@ -894,7 +1001,7 @@ function reachFocus(user: MapBody, shown: readonly MapBody[], grid: Grid, sel: E
   const at = body ? body.place : sel.to;
   if (!end || !body) return { kind: 'reach', ability: a, target: sel.target, at, stride, ends: ends.map(e => e.place), to: sel.to, path: null, aim: null, targets, words: '' };
   const there = { ...user, place: end.place }, moved = shown.map(b => (b.id === user.id ? there : b));
-  const f = aimFocus(there, moved, grid, a, body.place), way = walkPath(user.place, end.place, grid, others) ?? [end.place];
+  const f = aimFocus(there, moved, grid, a, aimTile(there, body, grid)), way = walkPath(user.place, end.place, grid, others, footOf(user)) ?? [end.place];
   const words = reachWords(end.steps, a.name, body.name);
   return {
     kind: 'reach', ability: a, target: sel.target, at, stride, ends: ends.map(e => e.place), to: end.place,
@@ -930,17 +1037,41 @@ export type Tap =
   | { readonly kind: 'zone'; readonly id: ZoneId }
   | { readonly kind: 'nothing' };
 export function tapOn(scene: MapScene, p: Place): Tap {
-  const token = scene.tokens.find(t => same(t.place, p)) ?? null, f = scene.focus;
-  const actorSide = scene.tokens.find(t => t.id === scene.actor)?.side;
+  const token = scene.tokens.find(t => covers(t, p)) ?? null, f = scene.focus;
+  const actorToken = scene.tokens.find(t => t.id === scene.actor) ?? null;
+  const actorSide = actorToken?.side;
   /** A tap on a body of the side `a` aims at that it cannot reach from here: the walk that brings it into reach, else refused. */
   const outOfReach = (a: Aiming): Tap | null => {
     if (!token || token.id === scene.actor || (a.aim === 'ally') !== (actorSide === token.side)) return null;
     const end = a.aim === 'foe' && scene.actor ? endsFor(scene.tokens, scene.actor, a, token.id, scene.walk, scene.grid)[0] : undefined;
     return end ? { kind: 'reachTo', target: token.id, to: end.place } : { kind: 'refuse', reason: 'range' };
   };
+  const coveringAnchor = (anchors: readonly Place[], foot: Foot, from: Place): Place | null => {
+    const hit = anchors.filter(a => covers({ place: a, foot }, p));
+    if (!hit.length) return null;
+    let best = hit[0]!, bestD = Infinity, bestMove = Infinity;
+    for (const a of hit) {
+      const c = centerOf({ place: a, foot });
+      const d = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
+      const m = (a.x - from.x) ** 2 + (a.y - from.y) ** 2;
+      if (d < bestD || (d === bestD && m < bestMove)) { best = a; bestD = d; bestMove = m; }
+    }
+    return best;
+  };
   switch (f.kind) {
     case 'none': case 'move': {
-      if (f.kind === 'move' && (has(f.stride, p) || has(f.dash, p))) return { kind: 'moveTo', to: p };
+      if (f.kind === 'move' && !token) {
+        if (has(f.stride, p)) return { kind: 'moveTo', to: p };
+        if (actorToken && isLargeFoot(actorToken.foot)) {
+          const picked = coveringAnchor(f.stride, actorToken.foot!, actorToken.place);
+          if (picked) return { kind: 'moveTo', to: picked };
+        }
+        if (has(f.dash, p)) return { kind: 'moveTo', to: p };
+        if (actorToken && isLargeFoot(actorToken.foot)) {
+          const picked = coveringAnchor(f.dash, actorToken.foot!, actorToken.place);
+          if (picked) return { kind: 'moveTo', to: picked };
+        }
+      }
       if (token) return { kind: 'card', id: token.id };
       if (f.kind === 'move' && f.path) return { kind: 'cancel' };
       const z = scene.zones.find(x => has(x.tiles, p));
@@ -1101,7 +1232,7 @@ function heldDrawn(c: Choice, scene: MapScene): Chose | null {
     if (scene.actor !== h.by || !me) return dropped(c, HELD_WORDS.turn(h.ability.name));
     if (!same(me.place, h.to)) return dropped(c, HELD_WORDS.walk(h.ability.name));
     if (!target || target.down) return dropped(c, HELD_WORDS.reach(h.ability.name, name));
-    return kept({ ...c, now: { kind: 'aim', ability: h.ability, at: target.place }, taps: [], held: { ...h, at: 'aimed' } });
+    return kept({ ...c, now: { kind: 'aim', ability: h.ability, at: aimTile(me, target, scene.grid) }, taps: [], held: { ...h, at: 'aimed' } });
   }
   const f = scene.focus, now = c.now;
   if (f.kind === 'aim' && f.aim && f.aim.ok && f.aim.send !== null && f.aim.target === h.target && now.kind === 'aim' && now.ability.id === h.ability.id && f.ability === now.ability) {

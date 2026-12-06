@@ -439,6 +439,27 @@ group('a monster\'s icon', () => {
   });
 });
 
+group('a monster\'s footprint (unit 8a-2)', () => {
+  test('parseMonster keeps whole footprints 1 to 4 larger than 1x1 and drops 1x1 or malformed values', () => {
+    expect(parseMonster({ name: 'Troll', foot: { w: 2, h: 2 } })!.foot).toEqual({ w: 2, h: 2 });
+    expect(parseMonster({ name: 'Dragon', foot: { w: 3, h: 3 } })!.foot).toEqual({ w: 3, h: 3 });
+    expect(parseMonster({ name: 'Worm', foot: { w: 4, h: 1 } })!.foot).toEqual({ w: 4, h: 1 });
+    for (const bad of [{ w: 1, h: 1 }, { w: 0, h: 2 }, { w: 2, h: 5 }, { w: 1.5, h: 2 }, { w: 2 }, null, '2x2', 3, { w: NaN, h: 2 }]) {
+      expect(parseMonster({ name: 'Goblin', foot: bad })!, String(JSON.stringify(bad))).not.toHaveProperty('foot');
+    }
+  });
+
+  test('the three large seeds carry their footprints and all other 31 seeds have none (unit 8a-3)', () => {
+    expect(seed('gate-troll').foot).toEqual({ w: 2, h: 2 });
+    expect(seed('giant').foot).toEqual({ w: 2, h: 2 });
+    expect(seed('kamish').foot).toEqual({ w: 3, h: 3 });
+    const largeIds = new Set(['seed:gate-troll', 'seed:giant', 'seed:kamish']);
+    const small = MONSTERS.filter(m => !largeIds.has(m.id));
+    expect(small).toHaveLength(31);
+    for (const m of small) expect(m.foot, m.id).toBeUndefined();
+  });
+});
+
 group('a mythic and its script (notes-11-keystones.md, design B.3 and B.6)', () => {
   const mythics = MONSTERS.filter(m => m.kind === 'mythic');
 

@@ -208,12 +208,15 @@ export function register(app) {
     const [shape, ...phases] = mythicCodexLines(mythicScriptOf(monsterScript(m)));
     return `<p class="bst-fight">${esc(shape)}</p><ol class="bst-phases">${phases.map(l => `<li>${esc(l)}</li>`).join('')}</ol>`;
   };
+  /** Size line for monsters larger than 1x1 ("Takes 2x2 tiles on the map."); empty for 1x1 or synthetic codex entries. */
+  const sizeText = m => (!m.synthetic && m.foot && (m.foot.w > 1 || m.foot.h > 1) ? `Takes ${m.foot.w}x${m.foot.h} tiles on the map.` : '');
   const card = (m, gm, canAdd) => {
     const n = counts.get(m.id) || 1, id = esc(m.id), rec = recFor(m), i = m.synthetic ? m.info : infoOf(m);
     const badge = !rec ? (gm ? '<span class="bst-tag">Not encountered</span>' : '') : `<span class="bst-tag cdx">Defeated ${rec.kills} time${rec.kills === 1 ? '' : 's'} · first seen ${esc(dateOf(rec.firstAt))}</span>`;
     const kind = m.kind || 'normal';
     // a card of the room's codex has no type or archetype to work a default from: it draws the picture its entry carries, or none (an entry from before the field)
     const pic = m.synthetic ? i.icon : monsterIcon(m);
+    const size = sizeText(m);
     const attacks = m.synthetic ? i.abilities.map(a => `<li>${esc(a)}</li>`) : attacksOf(m).map(a => `<li><b>${esc(a.name)}</b> · ${esc(abilityLines(a, m.rank).slice(0, 1).join(''))}</li>`);
     return `<article class="bst-card${kind === 'boss' ? ' boss' : ''}" data-mid="${id}" aria-label="${esc(m.name)} stat block">
       <div class="bst-h">${pic ? icon(pic, 'bst-ic') : ''}${ui.rankBadge(m.rank)}<span class="nm">${esc(m.name)}</span>${kind !== 'normal' ? `<span class="bst-tag ${kind}">${KIND_LABEL[kind]}</span>` : ''}${m.auto ? '<span class="bst-tag">Auto-added</span>' : m.custom ? '<span class="bst-tag">Custom</span>' : ''}${badge}</div>
@@ -223,6 +226,7 @@ export function register(app) {
       ${!m.synthetic && m.notes.length ? `<ul class="bst-notes">${m.notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${m.synthetic ? '' : `<div class="bst-meta"><span class="${m.extractable ? 'y' : 'n'}">${m.extractable ? 'Can extract shadow' : 'Cannot extract shadow'}</span></div>`}
       ${m.desc ? `<p class="bst-desc">${esc(m.desc)}</p>` : ''}
+      ${size ? `<p class="bst-desc">${esc(size)}</p>` : ''}
       ${scriptLines(m)}
       <div class="bst-acts">
         ${m.synthetic || !canAdd ? '' : `<span class="cnt">${ui.field('Count', `<input type="number" min="1" max="${MONSTER_BOUNDS.copies}" value="${n}" data-count="${id}" aria-label="Count of ${esc(m.name)} to add">`)}</span>
@@ -241,6 +245,7 @@ export function register(app) {
     const s = infoOf(m);
     return [
       `${m.rank}-rank ${KIND_LABEL[m.kind].toLowerCase()} ${ARCH_LABEL[m.archetype].toLowerCase()}${traitWords(m) ? ` (${traitWords(m).toLowerCase()})` : ''} · HP ${ui.fmt(s.hpMax)} · Armor ${s.armor} · Resist ${s.resist} · Speed ${s.speed} · XP ${ui.fmt(monsterXp(m, app.rules()))}`,
+      sizeText(m),
       ...attacksOf(m).map(a => `${a.name}: ${abilityLines(a, m.rank).join(', ')}`),
       m.statuses.length ? `Starts with: ${m.statuses.map(st => `${st.stacks ? `${st.stacks} ` : ''}${statusLabel(st.key)} (${st.rounds === null ? 'until removed' : `${st.rounds} round${st.rounds === 1 ? '' : 's'}`})`).join(', ')}` : '',
       m.loot.gold || m.loot.items.length ? `Drops: ${[m.loot.gold ? `${ui.fmt(m.loot.gold)} gold` : '', ...m.loot.items.map(g => app.api.inventory.grant(g)).map(i => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`)].filter(Boolean).join(', ')}` : '',

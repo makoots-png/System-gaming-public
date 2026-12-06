@@ -6,7 +6,8 @@
 // Module-level state (named in tests/lint.test.ts):
 //   strips: LRU Map of baked strip blob URLs keyed by `docId|color` (revokes evicted blob URLs)
 //   inflight: Map of in-flight strip bake promises keyed by `docId|color`
-//   failed: Set of failed `docId|color` keys remembered until the browser comes back online or cache clears
+//   failed: Map of failed `docId|color` (and notices) keys to `{ at, wait }` retry backoff, cleared on `online` or cache clear
+//   reportedKeys: Set of keys already reported in this session so each key logs once via `report.ts`
 //   noticesDone: shared promise fetching the six sprite notice files before any PNG (reset on failure)
 
 import {
@@ -33,6 +34,13 @@ export const SPRITE_NOTICE_PATHS = [
 /** Default LRU capacity of baked figure strips in memory (covers a full fight plus all picker swatches without evicting active map strips). */
 export const STRIP_CACHE_MAX = 128;
 
+/** Initial retry wait after a sprite or notices fetch fails while online (30 seconds). */
+export const SPRITE_RETRY_BASE_MS = 30_000;
+/** Maximum retry wait after repeated failures (5 minutes). */
+export const SPRITE_RETRY_MAX_MS = 300_000;
+
+const NOTICES_KEY = '__notices__';
+
 /** Baked strip sheet ready to paint as one CSS background image and step via `motion.frames`. */
 export type BakedStrip = {
   readonly id: SpritePngId;
@@ -45,13 +53,14 @@ export type BakedStrip = {
   readonly stripH: number;
 };
 
-/** Optional runtime hooks for unit tests (defaults use browser `fetch`, `DecompressionStream`, canvas, and blob URLs). */
+/** Optional runtime hooks for unit tests (defaults use browser `fetch`, `DecompressionStream`, canvas, blob URLs, and `Date.now`). */
 export type SpriteEnv = {
   readonly fetch?: (input: string) => Promise<Response>;
   readonly inflate?: PngInflate;
   readonly bake?: (sheet: FigureSheet, frames: readonly Uint8Array[]) => Promise<string>;
   readonly revoke?: (url: string) => void;
   readonly maxCache?: number;
+  readonly now?: () => number;
 };
 
 type StripEntry = {
@@ -59,9 +68,15 @@ type StripEntry = {
   readonly revoke: (url: string) => void;
 };
 
+type FailEntry = {
+  readonly at: number;
+  readonly wait: number;
+};
+
 const strips = new Map<string, StripEntry>();
 const inflight = new Map<string, Promise<BakedStrip | null>>();
-const failed = new Set<string>();
+const failed = new Map<string, FailEntry>();
+const reportedKeys = new Set<string>();
 let noticesDone: Promise<boolean> | null = null;
 
 if (typeof globalThis.addEventListener === 'function') {
@@ -71,9 +86,27 @@ if (typeof globalThis.addEventListener === 'function') {
 }
 
 const defaultFetch = (input: string): Promise<Response> => fetch(input);
+const defaultNow = (): number => Date.now();
 const defaultRevoke = (url: string): void => {
   if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
 };
+
+function isWaiting(key: string, now: number): boolean {
+  const entry = failed.get(key);
+  return entry !== undefined && now - entry.at < entry.wait;
+}
+
+function recordFailure(key: string, now: number): void {
+  const prev = failed.get(key);
+  const wait = prev ? Math.min(SPRITE_RETRY_MAX_MS, prev.wait * 2) : SPRITE_RETRY_BASE_MS;
+  failed.set(key, { at: now, wait });
+}
+
+function reportOnce(key: string, where: string, err: unknown): void {
+  if (reportedKeys.has(key)) return;
+  reportedKeys.add(key);
+  reported(where, err);
+}
 
 /** Inflates a zlib stream using the browser `DecompressionStream('deflate')` API. */
 export async function inflateZlib(input: Uint8Array): Promise<Uint8Array> {
@@ -123,9 +156,11 @@ export function stripKey(id: SpritePngId, color?: string | null): { readonly key
   return { key: `${id}|${colorKey}`, color: colorKey };
 }
 
-/** Fetches all six served notice files once before any sprite PNG is requested. */
-export function ensureNotices(env?: Pick<SpriteEnv, 'fetch'>): Promise<boolean> {
+/** Fetches all six served notice files once before any sprite PNG is requested, honoring the shared failure backoff. */
+export function ensureNotices(env?: Pick<SpriteEnv, 'fetch' | 'now'>): Promise<boolean> {
   if (noticesDone) return noticesDone;
+  const clock = env?.now ?? defaultNow;
+  if (isWaiting(NOTICES_KEY, clock())) return Promise.resolve(false);
   const fetcher = env?.fetch ?? defaultFetch;
   const task = Promise.all(
     SPRITE_NOTICE_PATHS.map(async path => {
@@ -134,9 +169,13 @@ export function ensureNotices(env?: Pick<SpriteEnv, 'fetch'>): Promise<boolean> 
       await res.arrayBuffer();
     }),
   ).then(
-    () => true,
+    () => {
+      failed.delete(NOTICES_KEY);
+      return true;
+    },
     err => {
-      reported('sprites:notices', err);
+      recordFailure(NOTICES_KEY, clock());
+      reportOnce(NOTICES_KEY, 'sprites:notices', err);
       if (noticesDone === task) noticesDone = null;
       return false;
     },
@@ -156,16 +195,21 @@ export function peekSpriteStrip(id: string | null | undefined, color?: string | 
   return hit.strip;
 }
 
-/** True when `(id, color)` previously failed to load in this session and awaits an `online` event before retrying. */
-export function isSpriteFailed(id: string | null | undefined, color?: string | null): boolean {
+/** True when `(id, color)` (or the required notices) failed and its retry wait has not yet passed; cleared on `online`. */
+export function isSpriteFailed(
+  id: string | null | undefined,
+  color?: string | null,
+  now: () => number = defaultNow,
+): boolean {
   if (!isSpritePngId(id)) return false;
-  return failed.has(stripKey(id, color).key);
+  const t = now();
+  return isWaiting(stripKey(id, color).key, t) || isWaiting(NOTICES_KEY, t);
 }
 
 /**
  * Loads, decodes, recolors, and bakes one figure document into a cached strip blob URL.
  * Fetches the six notice files before the first PNG and fetches only this document's PNGs.
- * On any failure, reports once through `report.ts`, remembers the failed key until back online, and resolves to null so the token keeps its disc.
+ * On any failure, reports once per key per session through `report.ts`, records an exponential retry wait (30 s up to 5 min, cleared on `online`), and resolves to null so the token keeps its disc.
  */
 export function loadSpriteStrip(
   id: string | null | undefined,
@@ -184,7 +228,9 @@ export function loadSpriteStrip(
     strips.set(key, cached);
     return Promise.resolve(cached.strip);
   }
-  if (!env && failed.has(key)) return Promise.resolve(null);
+  const clock = env?.now ?? defaultNow;
+  const now = clock();
+  if (isWaiting(key, now) || isWaiting(NOTICES_KEY, now)) return Promise.resolve(null);
   const existing = inflight.get(key);
   if (existing) return existing;
 
@@ -194,10 +240,7 @@ export function loadSpriteStrip(
   const run = async (): Promise<BakedStrip | null> => {
     try {
       const okNotices = await ensureNotices(env);
-      if (!okNotices) {
-        if (!env) failed.add(key);
-        return null;
-      }
+      if (!okNotices) return null;
       const decoded = await Promise.all(doc.files.map(file => decodeSpriteUrl(file, env)));
       const recolored: Uint8Array[] = [];
       for (let i = 0; i < decoded.length; i += 1) {
@@ -223,6 +266,7 @@ export function loadSpriteStrip(
         revoke(url);
         return null;
       }
+      failed.delete(key);
       strips.delete(key);
       strips.set(key, { strip, revoke });
       while (strips.size > maxCache) {
@@ -234,8 +278,8 @@ export function loadSpriteStrip(
       }
       return strip;
     } catch (err) {
-      if (!env) failed.add(key);
-      reported(`sprites:${id}`, err);
+      recordFailure(key, clock());
+      reportOnce(key, `sprites:${id}`, err);
       return null;
     } finally {
       if (inflight.get(key) === task) inflight.delete(key);
@@ -252,11 +296,12 @@ export function spriteCacheSize(): number {
   return strips.size;
 }
 
-/** Clears the in-memory strip cache (revoking all blob URLs), in-flight table, failed keys, and notice latch. */
+/** Clears the in-memory strip cache (revoking all blob URLs), in-flight table, failed waits, reported keys, and notice latch. */
 export function clearSpriteCache(): void {
   for (const entry of strips.values()) entry.revoke(entry.strip.url);
   strips.clear();
   inflight.clear();
   failed.clear();
+  reportedKeys.clear();
   noticesDone = null;
 }

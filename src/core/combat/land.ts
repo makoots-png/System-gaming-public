@@ -8,7 +8,7 @@
 import { tallyOf } from './row-tally.ts';
 import { average } from '../formula.ts';
 import type { Formula, KitScope, Scope } from '../formula.ts';
-import { dist } from './space.ts';
+import { between } from './space.ts';
 import { delayed, hastened, hasteStep, interval, notBefore, paceCost, stunned, tick } from './timeline.ts';
 import type { Tick } from './timeline.ts';
 import type { CombatantId, DamageType } from './ability-types.ts';
@@ -241,7 +241,7 @@ export function crossed(t: Body, key: StatusKey, before: ReturnType<typeof stack
 export function reached(rows: ReadonlyMap<CombatantId, Body>, bearer: Body, reach: Reach): Body[] {
   if (reach.kind === 'bearer') return [bearer];
   const sides = (b: Body): boolean => reach.on === 'all' || (reach.on === 'allies') === (b.side === bearer.side);
-  const near = [...rows.values()].filter(b => alive(b) && sides(b) && dist(b.place, bearer.place) <= reach.radius);
+  const near = [...rows.values()].filter(b => alive(b) && sides(b) && between(b, bearer) <= reach.radius);
   if (reach.kind === 'area') return near;
   // the one with the most HP (kits design 8.5.3), the bearer aside; a tie goes to the first in the fight's order
   const most = near.filter(b => b.id !== bearer.id && isUp(b)).sort((p, q) => rowHp(q) - rowHp(p))[0];
@@ -366,8 +366,8 @@ function echoed(rows: Map<CombatantId, Body>, op: Extract<LandOp, { op: 'echo' }
   const holder = rows.get(g.holder), s = holder?.statuses.find(x => x.key === g.key && x.zone === undefined);
   if (!holder || !s || (s.until !== null && s.until <= now)) return null;
   const radius = Math.min(op.radius, R.fight.fieldRadiusMax);
-  const near = [...rows.values()].filter(b => b.id !== holder.id && b.side === holder.side && isUp(b) && !b.statuses.some(x => x.key === g.key) && dist(b.place, holder.place) <= radius);
-  const t = near.reduce<Body | null>((best, b) => (best === null || dist(b.place, holder.place) < dist(best.place, holder.place) ? b : best), null);
+  const near = [...rows.values()].filter(b => b.id !== holder.id && b.side === holder.side && isUp(b) && !b.statuses.some(x => x.key === g.key) && between(b, holder) <= radius);
+  const t = near.reduce<Body | null>((best, b) => (best === null || between(b, holder) < between(best, holder) ? b : best), null);
   if (!t) return null;
   const by = s.source.id === null ? holder : rows.get(s.source.id) ?? holder, side = s.source.id === null ? null : rows.get(s.source.id)?.side ?? null;
   const p = putFor(t, { key: g.key, def: s.def }, s.until === null ? null : tick(s.until - now), by, s.source, side, cross, false, now, R);

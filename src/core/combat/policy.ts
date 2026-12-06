@@ -25,8 +25,8 @@ import { runningState } from './fight.ts';
 import type { Command, Fight, Running } from './fight-types.ts';
 import { counting, hides, warded } from './standing.ts';
 import { perceivedBy } from './sight.ts';
-import { dist, reachable } from './space.ts';
-import type { Place } from './space.ts';
+import { aimTile, between, covers, filled, reachable } from './space.ts';
+import type { Foot, Grid, Place, Stand } from './space.ts';
 import { againstFoes, coversBody, needs, placeOf, usable, whoIsIn } from './resolve.ts';
 import type { Aim, Needs, Rolls } from './resolve.ts';
 import type { Tick } from './timeline.ts';
@@ -56,7 +56,7 @@ const HURT = 0.5;
 
 const byId = (a: Body, b: Body): number => (a.id < b.id ? -1 : 1);
 const nearest = (me: Body, list: readonly Body[]): Body | undefined =>
-  [...list].sort((a, b) => dist(me.place, a.place) - dist(me.place, b.place) || rowHp(a) - rowHp(b) || byId(a, b))[0];
+  [...list].sort((a, b) => between(me, a) - between(me, b) || rowHp(a) - rowHp(b) || byId(a, b))[0];
 /** Whether the current row has used its free walk this turn (`Running.turnMoved`): a second walk is refused `alreadyMoved`. */
 const walked = (f: Running): boolean => (f.turnMoved ?? 0) > 0;
 /** The foes a row may choose: up, not warded from it, and perceived by its side (sight.ts `perceivedBy`, as rule 2 asks). */
@@ -77,13 +77,13 @@ const playable = (a: Ability): boolean =>
   !a.react && !a.move && (!a.zoneAct || a.zoneAct.act === 'erase') && !(a.prices ?? []).some(p => p.kind === 'zone')
   && !hides(a);
 
-const aimAt = (a: Ability, me: Body, t: Body): Aim => a.aim === 'place' ? t.place : a.aim === 'self' ? me.id : t.id;
+const aimAt = (a: Ability, me: Body, t: Body, grid: Grid): Aim => a.aim === 'place' ? aimTile(me, t, grid) : a.aim === 'self' ? me.id : t.id;
 const fits = (f: Running, me: Body, a: Ability, aim: Aim, R: Rules): boolean => usable(a, me, f.rows, aim, f.grid, f.now, R, f.fog);
 
 /** The bodies a use at `t` lands on, and whether it would catch one of the user's own side. */
 function caught(f: Running, me: Body, a: Ability, t: Body): { foes: number; allies: boolean } {
   const onMap = f.rows.filter(r => isUp(r) || r.kind === 'hunter');
-  const { hit, ring } = whoIsIn(a, me, onMap, t.place, f.grid);
+  const { hit, ring } = whoIsIn(a, me, onMap, aimTile(me, t, f.grid), f.grid);
   const all = [...hit, ...ring];
   return { foes: all.filter(b => b.side !== me.side && isUp(b)).length, allies: !a.foesOnly && all.some(b => b.side === me.side && b.id !== me.id) };
 }
@@ -122,7 +122,7 @@ const mends = (a: Ability): boolean => a.effect?.type === 'heal' || a.effect?.ty
 function strongest(f: Running, me: Body, uses: readonly Ability[], targets: readonly Body[], R: Rules): TurnChoice | null {
   let best: { choice: TurnChoice; worth: number } | null = null;
   for (const a of uses) for (const t of targets) {
-    const worth = damageOf(f, me, a, t, R), aim = aimAt(a, me, t);
+    const worth = damageOf(f, me, a, t, R), aim = aimAt(a, me, t, f.grid);
     if (worth > 0 && (!best || worth > best.worth) && fits(f, me, a, aim, R)) best = { choice: { type: 'act', ability: a, aim }, worth };
   }
   return best?.choice ?? null;
@@ -147,7 +147,7 @@ export function beatUses(me: Body, uses: readonly Ability[]): readonly Ability[]
 function monsterChoice(f: Running, me: Body, all: readonly Ability[], foes: readonly Body[], R: Rules): TurnChoice {
   const uses = beatUses(me, all), forced = forcedOf(me, foes);
   const i = me.intent, intended = i && uses.find(a => a.id === i.ability);
-  const intentAt = i ? placeOf(i.aim, f.rows) : null;
+  const intentAt = i ? placeOf(i.aim, f.rows, me, f.grid) : null;
   const intentOk = !!intended && !!i && (!forced || !againstFoes(intended) || (intentAt !== null && coversBody(intended, me, intentAt, forced, f.grid)));
   if (intentOk && fits(f, me, intended, i.aim, R)) return { type: 'act', ability: intended, aim: i.aim };
   if (forced) return strongest(f, me, uses, [forced], R) ?? step(f, me, forced);
@@ -166,12 +166,12 @@ function partyChoice(f: Running, me: Body, uses: readonly Ability[], foes: reado
     .sort((a, b) => rowHp(a) / a.sheet.hpMax - rowHp(b) / b.sheet.hpMax || byId(a, b));
   for (const b of hurt) for (const a of uses) {
     if (!mends(a) || (a.aim === 'self' && b.id !== me.id) || a.aim === 'foe' || a.aim === 'corpse') continue;
-    const aim = aimAt(a, me, b);
+    const aim = aimAt(a, me, b, f.grid);
     if (fits(f, me, a, aim, R)) return { type: 'act', ability: a, aim };
   }
   const timedCount = f.rows.filter(r => isTimedSummon(r) && r.owner === me.id && isUp(r)).length;
-  const call = timedCount < R.fight.kit.summons ? uses.find(a => a.summon && fits(f, me, a, aimAt(a, me, me), R)) : undefined;
-  if (call) return { type: 'act', ability: call, aim: aimAt(call, me, me) };
+  const call = timedCount < R.fight.kit.summons ? uses.find(a => a.summon && fits(f, me, a, aimAt(a, me, me, f.grid), R)) : undefined;
+  if (call) return { type: 'act', ability: call, aim: aimAt(call, me, me, f.grid) };
   const riser = uses.find(a => a.aim === 'corpse' && a.raise !== undefined);
   if (riser?.raise) {
     const risenCount = f.rows.filter(r => isRisen(r) && r.owner === me.id && isUp(r)).length;
@@ -179,14 +179,14 @@ function partyChoice(f: Running, me: Body, uses: readonly Ability[], foes: reado
       const corpses = f.rows
         .filter(r => canRiseFor(r, f.rows, riser.raise!) && fits(f, me, riser, r.id, R))
         .sort((a, b) => Number(b.origin.kind === 'monster' && b.origin.monsterKind === 'elite') - Number(a.origin.kind === 'monster' && a.origin.monsterKind === 'elite')
-          || dist(me.place, a.place) - dist(me.place, b.place) || byId(a, b));
+          || between(me, a) - between(me, b) || byId(a, b));
       if (corpses[0]) return { type: 'act', ability: riser, aim: corpses[0].id };
     }
   }
   const forced = forcedOf(me, foes);
   const target = forced || nearest(me, foes)!;
-  const curse = uses.find(a => a.aim !== 'self' && a.aim !== 'ally' && a.aim !== 'corpse' && !a.effect && lacks(target, a) && fits(f, me, a, aimAt(a, me, target), R));
-  if (curse) return { type: 'act', ability: curse, aim: aimAt(curse, me, target) };
+  const curse = uses.find(a => a.aim !== 'self' && a.aim !== 'ally' && a.aim !== 'corpse' && !a.effect && lacks(target, a) && fits(f, me, a, aimAt(a, me, target, f.grid), R));
+  if (curse) return { type: 'act', ability: curse, aim: aimAt(curse, me, target, f.grid) };
   const hit = strongest(f, me, uses, [target], R) ?? (forced ? null : strongest(f, me, uses, foes, R));
   if (hit) return hit;
   const buff = uses.find(a => a.aim === 'self' && !a.effect && !a.summon && lacks(me, a) && fits(f, me, a, me.id, R));
@@ -213,27 +213,28 @@ function changes(w: Facing, how: Answer): boolean {
   const outcome = answerOutcome(w.omen, how);
   return outcome === 'cancel' || (outcome === 'weaken' && w.omen.weak !== null && w.s.at === 'omen');
 }
-/** Whether the omen's move is an area that tile `p` stands in (its ring included). A single-target move and a field have none to leave. */
-function inArea(f: Running, w: Facing, side: Body['side'], p: Place): boolean {
+/** Whether the omen's move is an area that a stand at `p` (with optional `foot`) stands in (its ring included). A single-target move and a field have none to leave. */
+function inArea(f: Running, w: Facing, side: Body['side'], p: Place, foot?: Foot): boolean {
   if (w.land.move.kind !== 'blast' || w.land.move.reach === 'field') return false;
-  const at = placeOf(w.land.aim, f.rows);
+  const at = placeOf(w.land.aim, f.rows, w.m, f.grid);
   if (!at) return false;
-  const { hit, ring } = whoIsIn(w.land.ability, { side: w.m.side, place: w.m.place }, [{ side, place: p }], at, f.grid);
+  const { hit, ring } = whoIsIn(w.land.ability, { side: w.m.side, place: w.m.place, ...(w.m.foot ? { foot: w.m.foot } : {}) }, [{ side, place: p, ...(foot ? { foot } : {}) }], at, f.grid);
   return hit.length + ring.length > 0;
 }
-/** Whether tile `p` is the one the omen aims at (a blast at a hunter's tile; decision 43's step answer). */
-const aimTile = (w: Facing, p: Place): boolean => typeof w.s.aim !== 'string' && w.s.aim.x === p.x && w.s.aim.y === p.y;
+/** Whether stand `s` covers the tile the omen aims at (a blast at a hunter's tile; decision 43's step answer). */
+const onOmenTile = (w: Facing, s: Stand): boolean => typeof w.s.aim !== 'string' && covers(s, w.s.aim);
 /**
  * A step within a stride for `me`, onto no tile an omen aims at: when `off` (it stands on the tile an omen whose step
  * answer changes it aims at), the nearest such tile, out of every area on a tie, so a hunter in reach of the mythic
  * stays in reach; else the nearest tile out of every area. Nearer the mythic on a tie. Null when none is.
  */
 function stepOut(f: Running, me: Body, ws: readonly Facing[], off: boolean): TurnChoice | null {
-  const others = f.rows.filter(r => r.id !== me.id && (isUp(r) || r.kind === 'hunter')).map(r => r.place), m = ws[0]!.m;
-  const out = (p: Place): boolean => !ws.some(w => inArea(f, w, me.side, p));
-  const to = reachable(me.place, me.sheet.stride, f.grid, others)
-    .filter(r => r.steps > 0 && !ws.some(w => aimTile(w, r.place)) && (off || out(r.place)))
-    .sort((a, b) => a.steps - b.steps || Number(out(b.place)) - Number(out(a.place)) || dist(a.place, m.place) - dist(b.place, m.place))[0];
+  const others = filled(f.rows.filter(r => r.id !== me.id && (isUp(r) || r.kind === 'hunter'))), m = ws[0]!.m;
+  const stand = (p: Place): Stand => ({ place: p, ...(me.foot ? { foot: me.foot } : {}) });
+  const out = (p: Place): boolean => !ws.some(w => inArea(f, w, me.side, p, me.foot));
+  const to = reachable(me.place, me.sheet.stride, f.grid, others, me.foot)
+    .filter(r => r.steps > 0 && !ws.some(w => onOmenTile(w, stand(r.place))) && (off || out(r.place)))
+    .sort((a, b) => a.steps - b.steps || Number(out(b.place)) - Number(out(a.place)) || between(stand(a.place), m) - between(stand(b.place), m))[0];
   return to ? { type: 'move', to: to.place } : null;
 }
 /** A use of `me`'s that lands on `w`'s mythic a status it lacks holding an op the omen's interrupt names. */
@@ -241,7 +242,7 @@ function interrupt(f: Running, me: Body, uses: readonly Ability[], w: Facing, R:
   const by: readonly string[] = w.omen.interrupt.by;
   for (const a of uses) {
     const keys = a.ops.flatMap(o => (o.op === 'applyStatus' && o.def.ops.some(x => by.includes(x.op)) ? [o.key as string] : []));
-    const aim = aimAt(a, me, w.m);
+    const aim = aimAt(a, me, w.m, f.grid);
     if (keys.some(k => !w.m.statuses.some(s => s.key === k)) && fits(f, me, a, aim, R)) return { type: 'act', ability: a, aim };
   }
   return null;
@@ -257,7 +258,7 @@ const shieldsOf = (uses: readonly Ability[]): Ability[] => uses.filter(a => a.ai
 function shieldOn(f: Running, me: Body, shields: readonly Ability[], b: Body, R: Rules): TurnChoice | null {
   for (const a of shields) {
     if (a.aim === 'self' && b.id !== me.id) continue;
-    const aim = aimAt(a, me, b);
+    const aim = aimAt(a, me, b, f.grid);
     if (fits(f, me, a, aim, R)) return { type: 'act', ability: a, aim };
   }
   return null;
@@ -277,7 +278,7 @@ function shieldFrom(f: Running, me: Body, uses: readonly Ability[], w: Facing, R
   if (answer) return answer;
   const bare = (b: Body): boolean => !(b.shield && b.shield.until > f.now);
   const move = w.land.move, hits = (b: Body): boolean =>
-    move.kind !== 'blast' ? b.id === w.land.aim : move.reach === 'field' || inArea(f, w, b.side, b.place);
+    move.kind !== 'blast' ? b.id === w.land.aim : move.reach === 'field' || inArea(f, w, b.side, b.place, b.foot);
   const hit = alliesOf(f, me).filter(b => bare(b) && hits(b) && drops(w, b, R))
     .sort((a, b) => rowHp(a) / a.sheet.hpMax - rowHp(b) / b.sheet.hpMax || byId(a, b));
   for (const b of hit) { const c = shieldOn(f, me, shields, b, R); if (c) return c; }
@@ -300,8 +301,8 @@ export function answerChoice(f: Running, me: Body, R: Rules, kinds: readonly Ans
   if (!ws.length) return null;
   const uses = me.abilities.filter(playable), on = (k: Answer): boolean => kinds.includes(k);
   if (on('step') && !walked(f)) {
-    const off = ws.some(w => changes(w, 'step') && aimTile(w, me.place));
-    const out = off || ws.some(w => inArea(f, w, me.side, me.place) && drops(w, me, R)) ? stepOut(f, me, ws, off) : null;
+    const off = ws.some(w => changes(w, 'step') && onOmenTile(w, me));
+    const out = off || ws.some(w => inArea(f, w, me.side, me.place, me.foot) && drops(w, me, R)) ? stepOut(f, me, ws, off) : null;
     if (out) return out;
   }
   for (const w of ws) {
@@ -321,7 +322,7 @@ export function answerChoice(f: Running, me: Body, R: Rules, kinds: readonly Ans
 export function keptOut(f: Running, me: Body, R: Rules, choice: TurnChoice, kinds: readonly Answer[] = ANSWERS): TurnChoice {
   if (choice.type !== 'move' || !kinds.includes('step') || me.threat) return choice;
   const ws = facing(f, me, R);
-  return ws.some(w => inArea(f, w, me.side, choice.to) && !inArea(f, w, me.side, me.place)) ? PASS : choice;
+  return ws.some(w => inArea(f, w, me.side, choice.to, me.foot) && !inArea(f, w, me.side, me.place, me.foot)) ? PASS : choice;
 }
 
 /** A walk (a move that is not a dash) after the row has already walked this turn is a pass, which the reducer allows; every other choice stands. */
@@ -373,7 +374,7 @@ export function skilled(f: Running, me: Body, R: Rules, best: TurnChoice, random
   for (const a of uses) for (const t of foes) {
     const d = damageOf(f, me, a, t, R);
     if (d <= 0) continue;
-    const aim = aimAt(a, me, t);
+    const aim = aimAt(a, me, t, f.grid);
     if (fits(f, me, a, aim, R)) hits.push({ a, t, aim, d });
   }
   if (!hits.length) return best;

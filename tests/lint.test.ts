@@ -26,8 +26,12 @@ import {
   type VoiceRule,
 } from '../scripts/voice-rules.ts';
 import { PACK_KINDS } from '../src/core/pack.ts';
-import { domainOf, inDomain } from '../src/core/rules.ts';
+import { domainOf, inDomain, RULES } from '../src/core/rules.ts';
 import { BUILT_IN_CLASSES } from '../src/core/registry/jobs.ts';
+import { SEEDS, seedMonsters } from '../src/core/registry/monsters.ts';
+import { PNG_SEED_TABLE, PNG_SPRITE_BY_ID, PNG_TYPE_TABLE } from '../src/core/registry/sprites/png-manifest.ts';
+import { ONE } from '../src/core/combat/space.ts';
+import { monsterFigure } from '../src/core/combat/row-figure.ts';
 import { E2E_MAKER_IDS, MAKER_OPEN_EXEMPTIONS, ROUNDTRIP_REGISTRY, UNIT_MAKER_IDS } from './fixtures/maker-registry.ts';
 import type { MakerRegistryEntry } from './fixtures/maker-registry.ts';
 import { mythicClassesOf, mythicSimFileOf } from './fixtures/mythic-roster.ts';
@@ -251,7 +255,8 @@ test('every module of src/edge names the state it keeps for the page: each let a
     'store.ts subs': 'the store\'s subscribers', 'store.ts noticeOf': 'the notice step\'s session and fight hold, bound by sync.ts (`bindNotice`)', 'report.ts seen': 'each error already reported, by place and message, so each is logged once',
     'sprites.ts strips': 'LRU cache of baked figure strip blob URLs keyed by doc|color',
     'sprites.ts inflight': 'in-flight figure strip bake promises keyed by doc|color',
-    'sprites.ts failed': 'failed doc|color keys remembered until back online or cache clears',
+    'sprites.ts failed': 'failed doc|color (and notices) keys mapped to { at, wait } retry backoff, cleared on online or cache clear',
+    'sprites.ts reportedKeys': 'keys already reported in this session so each key logs once via report.ts',
     'sprites.ts noticesDone': 'shared promise fetching the six sprite notice files before the first PNG',
   };
   const container = /^(?:new\s+(?:Weak)?(?:Map|Set)\b)/;
@@ -646,7 +651,7 @@ test('the map view imports no rule module but the scene\'s: it draws src/core/co
   // the map's machines (`choose` in map-view.ts, gesture.ts), and when it frames from its life on the page
   // (map-mount.ts); `place` makes a tile from a tap.
   const allowed: Record<string, readonly string[]> = {
-    'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose', 'freshUses', 'freshUseCues', 'logWords'],
+    'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose', 'freshUses', 'freshUseCues', 'logWords', 'tokenDepth', 'TOKEN_LABEL_BASE', 'TOKEN_LIFT_Z', 'tapTile', 'dropPlace', 'canDropAt'],
     'src/core/combat/gesture.ts': ['IDLE', 'MAX_ZOOM', 'gesture', 'zoomAbout'],
     'src/core/combat/map-mount.ts': ['BLANK', 'mapMount'],
     'src/core/combat/space.ts': ['place'],
@@ -4468,4 +4473,80 @@ test('GM-only cue.ts and sent-cards.ts are never imported by wire code, player J
   }
   expect(badCue, 'only GM-only modules may import src/core/cue.ts; player views and wire code import only src/core/card.ts').toEqual([]);
   expect(badSent, 'only GM save/strip/cards-gm/sync may import src/core/sent-cards.ts').toEqual([]);
+});
+
+// Footprints (plan.md L): every body-to-body or body-to-tile distance goes through between() or reach() in space.ts,
+// never dist(a.place, b.place). Each remaining dist( call outside space.ts is counted here: map-view.ts (2, single-body
+// displacement), fight.ts (2, nearestFreeTile sorting against a tile anchor), fight-view.ts (1, omenOnYou tile check).
+const DIST_CALLS: Readonly<Record<string, number>> = {
+  'src/core/combat/map-view.ts': 2,
+  'src/core/combat/fight.ts': 2,
+  'src/core/combat/fight-view.ts': 1,
+};
+test('no new dist( calls outside space.ts: use between and reach for multi-tile footprints', async () => {
+  const call = /\bdist\s*\(/g;
+  expect(('dist(a.place, b.place)'.match(call) ?? []).length).toBe(1);
+  expect(('between(a, b) + reach(a, p)'.match(call) ?? []).length).toBe(0);
+  const counts: Record<string, number> = {};
+  for (const line of await sourceLines('src')) {
+    if (isComment(line.text) || line.file === 'src/core/combat/space.ts') continue;
+    const n = (line.text.match(call) ?? []).length;
+    if (n) counts[line.file] = (counts[line.file] ?? 0) + n;
+  }
+  const over = Object.entries(counts).filter(([file, n]) => n > (DIST_CALLS[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} dist( calls, ${DIST_CALLS[file] ?? 0} listed. Use between or reach from space.ts instead of dist.`);
+  expect(over).toEqual([]);
+});
+
+// Footprints (plan.md L): body lists become occupied tiles via filled(bodies) in space.ts, never .map(x => x.place).
+// map-view.ts holds 7 non-body tile maps (walks, ends, terrain, dodge tiles).
+const PLACE_MAP_CALLS: Readonly<Record<string, number>> = {
+  'src/core/combat/map-view.ts': 7,
+};
+test('no .map(x => x.place) in src/core/combat outside space.ts: use filled for bodies', async () => {
+  const pat = /\.map\s*\(\s*\(?([a-zA-Z_$][\w$]*)\)?\s*=>\s*\1\.place\b/g;
+  expect(('bodies.map(b => b.place)'.match(pat) ?? []).length).toBe(1);
+  expect(('filled(bodies)'.match(pat) ?? []).length).toBe(0);
+  const counts: Record<string, number> = {};
+  for (const line of await sourceLines('src/core/combat')) {
+    if (isComment(line.text) || line.file === 'src/core/combat/space.ts') continue;
+    const n = (line.text.match(pat) ?? []).length;
+    if (n) counts[line.file] = (counts[line.file] ?? 0) + n;
+  }
+  const over = Object.entries(counts).filter(([file, n]) => n > (PLACE_MAP_CALLS[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} .map(x => x.place) calls, ${PLACE_MAP_CALLS[file] ?? 0} listed. Use filled(bodies) from space.ts instead.`);
+  expect(over).toEqual([]);
+});
+
+test('sprite document footprints match monster seeds and keep type-table documents 1x1 (L10)', () => {
+  const monsters = seedMonsters(RULES);
+  expect(monsters.length).toBe(SEEDS.length);
+  for (let i = 0; i < SEEDS.length; i++) {
+    const slug = SEEDS[i]![0];
+    const m = monsters[i]!;
+    const expected = m.foot ?? ONE;
+    const entry = PNG_SEED_TABLE[slug];
+    expect(entry, `PNG_SEED_TABLE missing seed slug ${slug}`).toBeDefined();
+    if (entry && entry !== 'icon') {
+      const doc = PNG_SPRITE_BY_ID[entry];
+      expect(doc, `missing sprite doc ${entry} for seed ${slug}`).toBeDefined();
+      expect(doc!.footprint, `seed ${slug} doc ${entry} footprint must equal monster foot`).toEqual(expected);
+    }
+    if (m.foot) {
+      const fig = monsterFigure(m);
+      if (fig !== null) {
+        const doc = PNG_SPRITE_BY_ID[fig];
+        expect(doc, `missing resolved sprite doc ${fig} for large seed ${slug}`).toBeDefined();
+        expect(doc!.footprint, `large seed ${slug} must resolve to a doc of its footprint or icon`).toEqual(m.foot);
+      } else {
+        expect(entry, `large seed ${slug} without figure must map to icon`).toBe('icon');
+      }
+    }
+  }
+  for (const [type, entry] of Object.entries(PNG_TYPE_TABLE)) {
+    if (entry === 'icon') continue;
+    const doc = PNG_SPRITE_BY_ID[entry];
+    expect(doc, `missing sprite doc ${entry} for type ${type}`).toBeDefined();
+    expect(doc!.footprint, `type-table doc ${entry} for ${type} must be 1x1`).toEqual(ONE);
+  }
 });

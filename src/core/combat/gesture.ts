@@ -26,8 +26,8 @@ export type PointerId = number;
 export type Pt = { readonly x: number; readonly y: number };
 /** The pan and zoom: the world's offset in the frame in pixels, and its scale. */
 export type View = { readonly x: number; readonly y: number; readonly s: number };
-/** What a finger touched on the map: a token (and the tile it stood on), or a tile of open ground; null off the grid. */
-export type Target = { readonly tok: CombatantId | null; readonly tile: Place | null };
+/** What a finger touched on the map: a token (its tapped tile and top-left `origin`), or a tile of open ground; null off the grid. */
+export type Target = { readonly tok: CombatantId | null; readonly tile: Place | null; readonly origin?: Place | null };
 /** A control of the map (a hotbar slot, Move, Use, Grid...), by the name the view gives it. */
 export type ControlKey = string;
 /**
@@ -195,9 +195,9 @@ const TABLE: { readonly [S in GestureKind]: Row<S> } = {
     move: (g, e) => (!g.far && e.t - g.t0 < HOLD_MS && far(e.at, g.from)
       ? to({ kind: 'pan', id: g.id, from: g.from, at: e.at, view: g.view }, { kind: 'putBack', tok: g.tok }, { kind: 'view', view: panned(g.view, g.from, e.at) })
       : to({ ...g, at: e.at, far: g.far || far(e.at, g.from) }, { kind: 'carry', tok: g.tok, at: e.at })),
-    // a token held and let go without moving was a slow tap; carried and brought back to its tile, it is only put back
+    // a token held and let go without moving was a slow tap; carried and brought back to its origin tile, it is only put back
     up: (g, e) => to(IDLE, { kind: 'putBack', tok: g.tok }, ...(!g.far ? [{ kind: 'tap', target: g.target } as const]
-      : e.tile && !sameTile(e.tile, g.target.tile) ? [{ kind: 'drop', tok: g.tok, to: e.tile } as const] : [])),
+      : e.tile && !sameTile(e.tile, g.target.origin ?? g.target.tile) ? [{ kind: 'drop', tok: g.tok, to: e.tile } as const] : [])),
     cancel: g => to(IDLE, { kind: 'putBack', tok: g.tok }),
     hold: null,
   },

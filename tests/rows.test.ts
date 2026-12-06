@@ -368,6 +368,17 @@ describe('a monster', () => {
     const hit = simHit('C', RULES, 'caster', 'boss');
     expect(monsterRows(monster({ rank: 'C', archetype: 'caster', kind: 'boss' }), [id('m1')], R)[0]!.stagger).toEqual({ fill: 0, max: 4 * hit, hit });
   });
+
+  test('monsterRows copies foot onto each row when larger than 1x1, omits 1x1, and keeps Origin free of foot (unit 8a-2)', () => {
+    const [t1, t2] = monsterRows(monster({ name: 'Gate Troll', foot: { w: 2, h: 2 } }), [id('m1'), id('m2')], R);
+    expect(t1!.foot).toEqual({ w: 2, h: 2 });
+    expect(t2!.foot).toEqual({ w: 2, h: 2 });
+    expect(t1!.origin).not.toHaveProperty('foot');
+    const [small] = monsterRows(monster({ name: 'Goblin', foot: { w: 1, h: 1 } }), [id('g1')], R);
+    expect(small!).not.toHaveProperty('foot');
+    expect(hunterRow(hunter(), id('h1'), RULES)).not.toHaveProperty('foot');
+    expect(shadowRow(shadow(), 'h1', id('h1'), id('s1'), RULES)).not.toHaveProperty('foot');
+  });
 });
 
 describe('a mythic (notes-11-keystones.md, design B.3)', () => {

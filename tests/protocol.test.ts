@@ -1298,7 +1298,7 @@ describe('the fight doc', () => {
       ...extra,
     ];
     const worstMonster = (i: number, extra: readonly ReturnType<typeof ksEntry>[] = []) => ({
-      ...GOBLIN_ROW, id: id(i), name: 'n'.repeat(60), place: { x: 63, y: 63 }, at: 1234567, speed: 123.45, band: 'critical',
+      ...GOBLIN_ROW, id: id(i), name: 'n'.repeat(60), place: { x: 63, y: 63 }, foot: { w: 3, h: 3 }, at: 1234567, speed: 123.45, band: 'critical',
       statuses: baseStatuses(i, extra), shield: 99999, shieldLeft: 12.3, icon: LONGEST_ICON,
       figure: 'enemy-demon-knight' as const, figureColor: null,
       channel: { ability: 'a'.repeat(40), name: 'c'.repeat(60), charge: 99, max: 99, state: 'holding', factor: 99999.99 }, taunt: { by: 'm-31', left: 12.3 },
@@ -1393,6 +1393,38 @@ describe('the fight doc', () => {
       const ksDefs = (read.rows as Raw[]).flatMap(r => r.statuses.slice(6).map((s: Raw) => s.def));
       expect(ksDefs).toHaveLength(DOC_ROWS * 4);
       expect(ksDefs.every(Boolean)).toBe(true);
+    }
+  });
+
+  test('fight row footprint wire field fp round-trips when large, omits 1x1, and refuses malformed tuples', () => {
+    const doc = {
+      ...LIVE,
+      rows: [
+        { ...GOBLIN_ROW, id: 'm1', place: { x: 2, y: 2 } },
+        { ...GOBLIN_ROW, id: 'm2', place: { x: 5, y: 2 }, foot: { w: 2, h: 2 } },
+        { ...GOBLIN_ROW, id: 'm3', place: { x: 8, y: 2 }, foot: { w: 3, h: 3 } },
+      ],
+    };
+    const wire = copy(fightWire(doc as never)) as Raw;
+    expect((wire.rows[0] as Raw).fp).toBeUndefined();
+    expect((wire.rows[1] as Raw).fp).toEqual([2, 2]);
+    expect((wire.rows[2] as Raw).fp).toEqual([3, 3]);
+    const read = DOCS.fight(wire) as Raw;
+    expect((read.rows[0] as Raw).foot).toBeUndefined();
+    expect((read.rows[1] as Raw).foot).toEqual({ w: 2, h: 2 });
+    expect((read.rows[2] as Raw).foot).toEqual({ w: 3, h: 3 });
+
+    // Old docs without fp parse as 1x1 (foot absent); explicit [1, 1] also normalizes to absent.
+    const oneByOne = copy(wire) as Raw;
+    (oneByOne.rows[0] as Raw).fp = [1, 1];
+    expect(((DOCS.fight(oneByOne) as Raw).rows[0] as Raw).foot).toBeUndefined();
+
+    for (const bad of [[0, 2], [5, 2], [2, 0], [2, 5], [1.5, 2], [2], '2x2', null]) {
+      const broken = copy(wire) as Raw;
+      (broken.rows[1] as Raw).fp = bad;
+      expect(DOCS.fight(broken), `malformed fp ${JSON.stringify(bad)} drops the broken row or refuses`).not.toBe(null);
+      const rows = ((DOCS.fight(broken) as Raw).rows) as Raw[];
+      expect(rows.some(r => r.id === 'm2'), `malformed fp ${JSON.stringify(bad)} must refuse row m2`).toBe(false);
     }
   });
 

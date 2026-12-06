@@ -3,7 +3,7 @@
 // moves past SLOP (8 px); the GM's press on a token is lifted after HOLD_MS; a pinch keeps the spot of the world under the
 // fingers' first middle under their middle. The random walk at the end drives every kind of pointer sequence.
 import { describe, expect, test } from 'bun:test';
-import { IDLE, MAX_ZOOM, SLOP, fingers, gesture, zoomAbout } from '../src/core/combat/gesture.ts';
+import { HOLD_MS, IDLE, MAX_ZOOM, SLOP, fingers, gesture, zoomAbout } from '../src/core/combat/gesture.ts';
 import type { Gesture, GestureEvent, GestureFx, GestureMode, Press, Pt, Target, View } from '../src/core/combat/gesture.ts';
 import { combatantId } from '../src/core/combat/ability-types.ts';
 import { place } from '../src/core/combat/space.ts';
@@ -250,5 +250,23 @@ describe('any sequence of pointer events', () => {
         }
       }
     }
+  });
+
+  test('a 1-tile drag of a large token grabbed on a non-top-left tile compares against origin and drops cleanly', () => {
+    const view = { x: 0, y: 0, s: 1 };
+    const tok = combatantId('troll');
+    // 2x2 token has top-left origin (2, 2); user grabbed covered tile (3, 2) and shifted 1 tile right so dropPlace is (3, 2).
+    const r0 = gesture(IDLE, {
+      kind: 'down', id: 1, t: 0, at: { x: 140, y: 100 }, view,
+      press: { on: 'map', mode: 'arrange', target: { tok, tile: place(3, 2), origin: place(2, 2) } },
+    });
+    const r1 = gesture(r0.gesture, { kind: 'hold' });
+    const r2 = gesture(r1.gesture, { kind: 'move', id: 1, t: HOLD_MS + 20, at: { x: 180, y: 100 }, tile: place(4, 2) });
+    const r3 = gesture(r2.gesture, { kind: 'up', id: 1, t: HOLD_MS + 40, at: { x: 180, y: 100 }, tile: place(3, 2) });
+    expect(r3.fx).toContainEqual({ kind: 'drop', tok, to: place(3, 2) });
+
+    // Bringing it back to origin (2, 2) cancels the drop (putBack only).
+    const r4 = gesture(r2.gesture, { kind: 'up', id: 1, t: HOLD_MS + 40, at: { x: 140, y: 100 }, tile: place(2, 2) });
+    expect(r4.fx.some(f => f.kind === 'drop')).toBe(false);
   });
 });

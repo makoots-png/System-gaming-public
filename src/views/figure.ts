@@ -12,12 +12,16 @@ import {
   resolveFigureClip,
   type SpritePngId,
 } from '../core/registry/sprites/figure-sheet.ts';
-import type { SpriteClipName } from '../core/registry/sprites/types.ts';
+import { SPRITE_ATTACK_CLIPS, type SpriteClipName } from '../core/registry/sprites/types.ts';
 import { isSpriteFailed, loadSpriteStrip, peekSpriteStrip, stripKey, type BakedStrip } from '../edge/sprites.ts';
 import * as motion from './motion.ts';
 
 /** `.mp-disc` is `calc(100% - 6px)` centered inside `.mp-tok`, so its origin sits 3 px inside the tile top-left. */
 const DISC_INSET = 3;
+/** Fallback lunge geometry and timing for figures without an attack clip (e.g. Kamish): 12 px out and back over 160 ms, contact at 70 ms. */
+const LUNGE_PX = 12;
+const LUNGE_MS = 160;
+const LUNGE_CONTACT_MS = 70;
 
 type MountedFigure = {
   gen: number;
@@ -163,6 +167,7 @@ export function clearFigure(node: HTMLElement): void {
   node.style.removeProperty('--fig-top');
   const parts = partsOf(node);
   if (!parts) return;
+  motion.stop(parts.fig);
   motion.stop(parts.strip);
   parts.fig.classList.remove('has-down');
   parts.fig.style.cssText = '';
@@ -220,7 +225,7 @@ export function syncFigure(
     return;
   }
 
-  // Not baked yet: keep the disc shown while the async bake runs, and skip refetching keys that already failed until back online.
+  // Not baked yet: keep the disc shown while the async bake runs, and skip refetching keys inside their retry wait.
   node.classList.remove('fig');
   state.down = opts.down;
   if (isSpriteFailed(opts.figure, opts.color)) return;
@@ -287,14 +292,34 @@ export function playFigureClip(
 
 /**
  * Resolves and plays an attack or cast clip on `node` with a 50 ms visual hitstop on the contact frame.
- * Returns the capped contact delay in ms (at most `FIGURE_CONTACT_CAP_MS`), or 0 under reduced motion or when no clip runs.
+ * When a mounted figure has no attack clip (e.g. Kamish), plays a 12 px, 160 ms `motion.along` lunge on `.mp-fig`
+ * toward `toward` (falling back to `facing`) with a 70 ms contact delay.
+ * Returns the capped contact delay in ms (at most `FIGURE_CONTACT_CAP_MS`), or 0 under reduced motion or when nothing runs.
  */
-export function playFigureAction(node: HTMLElement, kind: SpriteClipName): number {
+export function playFigureAction(
+  node: HTMLElement,
+  kind: SpriteClipName,
+  toward?: { readonly dx: number; readonly dy: number } | null,
+): number {
   const state = mounted.get(node);
   const strip = state?.strip;
   if (!state || !strip || state.down || motion.reduced()) return 0;
   const resolved = resolveFigureClip(strip.sheet, kind);
-  if (!resolved || resolved.clip.cells.length < 2) return 0;
+  if (!resolved || resolved.clip.cells.length < 2) {
+    if (!SPRITE_ATTACK_CLIPS.includes(kind)) return 0;
+    const parts = partsOf(node);
+    if (!parts) return 0;
+    const dx = toward ? toward.dx : state.facing;
+    const dy = toward ? toward.dy : 0;
+    const len = Math.hypot(dx, dy);
+    const lx = Math.round((len > 0 ? dx / len : state.facing) * LUNGE_PX);
+    const ly = Math.round((len > 0 ? dy / len : 0) * LUNGE_PX);
+    const flip = state.facing === -1 ? 'scaleX(-1)' : '';
+    const base = flip || 'none';
+    const peak = `translate(${lx}px,${ly}px)${flip ? ` ${flip}` : ''}`;
+    void motion.along(parts.fig, [base, peak, base], { ms: LUNGE_MS });
+    return LUNGE_CONTACT_MS;
+  }
   const extraHoldAt =
     resolved.clip.contactIndex !== null ? { index: resolved.clip.contactIndex, ms: FIGURE_HITSTOP_MS } : undefined;
   void playFigureClip(node, resolved.name, extraHoldAt ? { extraHoldAt } : undefined);

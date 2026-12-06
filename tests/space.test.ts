@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { TERRAIN, defaultPlace, dist, dodge, dodgeOptions, feet, inShape, openGrid, pathCost, percent, place, reachable, sees, seenBy, shovePath, straightCost, straightPath, tiles, tilesOf, walkPath } from '../src/core/combat/space.ts';
-import type { Cover, Grid, Place, Shape, SpaceRules, Terrain } from '../src/core/combat/space.ts';
+import { ONE, TERRAIN, aimTile, between, covered, covers, defaultPlace, dist, dodge, dodgeOptions, feet, filled, fits, inShape, nearest, openGrid, pathCost, percent, place, reach, reachable, sees, seenBy, shovePath, straightCost, straightPath, tiles, tilesOf, walkPath } from '../src/core/combat/space.ts';
+import type { Cover, Foot, Grid, Place, Shape, SpaceRules, Stand, Terrain } from '../src/core/combat/space.ts';
 import { rng } from './models/fight-play.ts';
 
 // The numbers of design.md section 5, as the paper script's PAPER table has them.
@@ -523,5 +523,302 @@ describe('a push or a pull (shovePath, kits design 8.3, table 8.9.3)', () => {
     const m = at(['U....', '.T...', '.....', '.....']);
     expect(shovePath(m.U, m.T, 'away', 2, m.grid, [])).toEqual([place(2, 2), place(3, 3)]);
     expect(shovePath(m.U, m.U, 'away', 2, m.grid, [])).toEqual([]);
+  });
+});
+
+describe('multi-tile footprints (unit 8a-1)', () => {
+  const F2: Foot = { w: 2, h: 2 };
+  const F3: Foot = { w: 3, h: 3 };
+  const stand = (x: number, y: number, foot?: Foot): Stand => (foot ? { place: place(x, y), foot } : { place: place(x, y) });
+
+  test('covered lists tiles row by row from top-left, covers tests membership, and filled flattens mixed stands', () => {
+    expect(covered(stand(3, 4))).toEqual([place(3, 4)]);
+    expect(covered(stand(3, 4, ONE))).toEqual([place(3, 4)]);
+    expect(covered(stand(2, 3, F2))).toEqual([place(2, 3), place(3, 3), place(2, 4), place(3, 4)]);
+    expect(covered(stand(1, 1, F3))).toEqual([
+      place(1, 1), place(2, 1), place(3, 1),
+      place(1, 2), place(2, 2), place(3, 2),
+      place(1, 3), place(2, 3), place(3, 3),
+    ]);
+
+    const troll = stand(2, 3, F2);
+    for (const p of covered(troll)) expect(covers(troll, p)).toBe(true);
+    for (const p of [place(1, 3), place(4, 3), place(2, 2), place(2, 5)]) expect(covers(troll, p)).toBe(false);
+
+    expect(filled([stand(0, 0), troll])).toEqual([place(0, 0), place(2, 3), place(3, 3), place(2, 4), place(3, 4)]);
+  });
+
+  test('nearest clamps into the footprint and reach measures 5-10-5 from that nearest tile', () => {
+    const dragon = stand(3, 3, F3); // covers 3..5 x 3..5
+    expect(nearest(dragon, place(0, 0))).toEqual(place(3, 3));
+    expect(nearest(dragon, place(4, 0))).toEqual(place(4, 3));
+    expect(nearest(dragon, place(9, 4))).toEqual(place(5, 4));
+    expect(nearest(dragon, place(9, 9))).toEqual(place(5, 5));
+    expect(nearest(dragon, place(4, 4))).toEqual(place(4, 4));
+    expect(nearest(stand(2, 2), place(9, 9))).toEqual(place(2, 2));
+
+    expect(reach(dragon, place(6, 6))).toEqual(tiles(1));
+    expect(reach(dragon, place(7, 7))).toEqual(tiles(3)); // gap 2, 2 -> 5-10-5 = 3
+    expect(reach(dragon, place(4, 4))).toEqual(tiles(0));
+  });
+
+  test('between gives 1 from all 12 adjacent tiles around 2x2 and all 16 around 3x3, and 5-10-5 over the gap', () => {
+    const countAdjacent = (s: Stand, gridW: number, gridH: number): Place[] => {
+      const adj: Place[] = [];
+      for (let y = 0; y < gridH; y++) for (let x = 0; x < gridW; x++) {
+        if (between(s, stand(x, y)) === 1) adj.push(place(x, y));
+      }
+      return adj;
+    };
+    expect(countAdjacent(stand(3, 3, F2), 10, 10)).toHaveLength(12);
+    expect(countAdjacent(stand(3, 3, F3), 10, 10)).toHaveLength(16);
+
+    // 5-10-5 over the gap between two large bodies: 2x2 at (1, 1) [1..2] and 3x3 at (5, 5) [5..7] -> gap (3, 3) -> 4
+    expect(between(stand(1, 1, F2), stand(5, 5, F3))).toEqual(tiles(4));
+    // Overlapping footprints have distance 0
+    expect(between(stand(2, 2, F2), stand(3, 3, F2))).toEqual(tiles(0));
+
+    // Seeded property: between matches brute-force minimum dist over all covered pairs
+    const r = rng(42);
+    const feetChoices: Foot[] = [ONE, F2, F3, { w: 2, h: 3 }];
+    for (let i = 0; i < 100; i++) {
+      const a = stand(r.int(0, 10), r.int(0, 10), feetChoices[r.int(0, feetChoices.length - 1)]!);
+      const b = stand(r.int(0, 10), r.int(0, 10), feetChoices[r.int(0, feetChoices.length - 1)]!);
+      const brute = Math.min(...covered(a).flatMap(p => covered(b).map(q => dist(p, q))));
+      expect(between(a, b)).toEqual(tiles(brute));
+      expect(between(a, b)).toEqual(between(b, a));
+    }
+  });
+
+  test('aimTile picks the nearest covered tile the user sees, breaks ties by lowest y then x, and falls back to nearest when blocked', () => {
+    // Open floor tie break: user at (0, 1), 2x2 target at (3, 0) -> (3, 0) and (3, 1) tie at dist 3 -> lowest y wins: (3, 0)
+    const open = openGrid(8, 8);
+    expect(aimTile(stand(0, 1), stand(3, 0, F2), open)).toEqual(place(3, 0));
+    // Horizontal tie break: user at (3, 0), 3x3 target at (2, 2) -> (2, 2), (3, 2), (4, 2) tie at dist 2 -> lowest x wins: (2, 2)
+    expect(aimTile(stand(3, 0), stand(2, 2, F3), open)).toEqual(place(2, 2));
+
+    // Sight preference: wall blocks (3, 0) so visible (3, 1) wins over unseen (3, 0)
+    const partial = draw([
+      '..#.....',
+      'U.......',
+      '........',
+    ]);
+    expect(aimTile(stand(0, 1), stand(3, 0, F2), partial.grid)).toEqual(place(3, 1));
+
+    // Sight preference beats closer unseen tiles when a further covered tile is visible
+    const peek = draw([
+      'U##.....',
+      '........',
+      '........',
+      '........',
+    ]);
+    // Target 3x3 at (3, 0) covers (3..5, 0..2); walls at (1, 0) and (2, 0) block (3, 0) (dist 3) and (3, 1) (dist 3);
+    // (3, 2) (dist 4) is seen via (1, 1)-(2, 1) and wins over the closer unseen tiles.
+    expect(aimTile(stand(0, 0), stand(3, 0, F3), peek.grid)).toEqual(place(3, 2));
+
+    // Full wall blocks every tile -> falls back to nearest with lowest y then x
+    const walled = draw([
+      '..#.....',
+      'U.#.....',
+      '..#.....',
+    ]);
+    expect(aimTile(stand(0, 1), stand(3, 0, F2), walled.grid)).toEqual(place(3, 0));
+
+    // 1x1 target always returns its own place
+    expect(aimTile(stand(0, 1), stand(5, 1), walled.grid)).toEqual(place(5, 1));
+  });
+
+  test('fits checks grid bounds, walls, pits, and blocked tiles across the whole footprint', () => {
+    const { grid } = draw([
+      '....#',
+      '.....',
+      '.._..',
+      '.....',
+    ]);
+    expect(fits(grid, place(0, 0), F2, [])).toBe(true);
+    expect(fits(grid, place(3, 0), F2, [])).toBe(false); // wall at (4, 0)
+    expect(fits(grid, place(1, 1), F2, [])).toBe(false); // pit at (2, 2)
+    expect(fits(grid, place(4, 2), F2, [])).toBe(false); // off right edge
+    expect(fits(grid, place(0, 3), F2, [])).toBe(false); // off bottom edge
+    expect(fits(grid, place(-1, 0), F2, [])).toBe(false); // negative x
+    expect(fits(grid, place(0, 0), F2, [place(1, 1)])).toBe(false); // blocked corner
+    expect(fits(grid, place(0, 0), F2, [place(2, 0)])).toBe(true); // adjacent blocker is clear
+  });
+
+  test('walk and reachable enforce footprint width through gaps, walls, bodies, diagonal squeeze, and highest rough enter cost', () => {
+    // 1-tile doorway blocks 2x2; 2-tile doorway passes 2x2 and blocks 3x3; 3-tile doorway passes 3x3
+    const gap1 = draw([
+      '.....#.....',
+      '.....#.....',
+      '...........',
+      '.....#.....',
+      '.....#.....',
+    ]);
+    expect(pathCost(place(0, 1), place(7, 1), gap1.grid, [], F2)).toBeNull();
+
+    const gap2 = draw([
+      '.....#.....',
+      '...........',
+      '...........',
+      '.....#.....',
+      '.....#.....',
+    ]);
+    expect(pathCost(place(0, 1), place(7, 1), gap2.grid, [], F2)).toEqual(tiles(7));
+    expect(pathCost(place(0, 1), place(7, 1), gap2.grid, [], F3)).toBeNull();
+
+    const gap3 = draw([
+      '.....#.....',
+      '...........',
+      '...........',
+      '...........',
+      '.....#.....',
+    ]);
+    expect(pathCost(place(0, 1), place(7, 1), gap3.grid, [], F3)).toEqual(tiles(7));
+
+    // A single blocking tile in the path forces a 2x2 body around it
+    const bodyBlock = openGrid(6, 5);
+    const way = walkPath(place(0, 0), place(4, 0), bodyBlock, [place(2, 1)], F2)!;
+    expect(way).not.toBeNull();
+    expect(way.at(-1)).toEqual(place(4, 0));
+    for (const p of way) expect(covers({ place: p, foot: F2 }, place(2, 1))).toBe(false);
+
+    // Diagonal squeeze: 2x2 at (0, 0) trying diagonal to (1, 1) when walls sit at (2, 0) and (0, 2)
+    // Orthogonal steps (1, 0) hits (2, 0) and (0, 1) hits (0, 2) -> diagonal squeeze blocked!
+    const squeeze = draw([
+      '..#',
+      '...',
+      '#..',
+    ]);
+    expect(pathCost(place(0, 0), place(1, 1), squeeze.grid, [], F2)).toBeNull();
+    // Open one corner wall -> diagonal step succeeds in 1 step
+    const cornerOpen = draw([
+      '..#',
+      '...',
+      '...',
+    ]);
+    expect(pathCost(place(0, 0), place(1, 1), cornerOpen.grid, [], F2)).toEqual(tiles(1));
+
+    // Highest enter cost among covered tiles: 2x2 stepping onto a single rough tile pays 2 instead of 1
+    const rough = draw([
+      '....',
+      '..~.',
+      '....',
+    ]);
+    expect(pathCost(place(0, 0), place(1, 0), rough.grid, [], F2)).toEqual(tiles(2));
+    expect(pathCost(place(0, 0), place(2, 0), rough.grid, [], F2)).toEqual(tiles(4)); // both (1,0) and (2,0) cover (2,1)
+
+    // Off-grid target for walkPath returns null
+    expect(walkPath(place(0, 0), place(3, 0), rough.grid, [], F2)).toBeNull();
+  });
+
+  test('straightPath and straightCost check the whole footprint along the dash and pay highest covered enter cost', () => {
+    const clear = draw([
+      '......',
+      '......',
+      '......',
+    ]);
+    expect(straightPath(place(0, 0), place(4, 0), clear.grid, [], F2)).toEqual([place(1, 0), place(2, 0), place(3, 0), place(4, 0)]);
+    expect(straightCost(place(0, 0), place(4, 0), clear.grid, [], F2)).toEqual(tiles(4));
+    // Wall or body touching bottom row of 2x2 blocks the dash
+    expect(straightPath(place(0, 0), place(4, 0), clear.grid, [place(3, 1)], F2)).toBeNull();
+    // Destination extending off grid is rejected
+    expect(straightPath(place(0, 0), place(5, 0), clear.grid, [], F2)).toBeNull();
+
+    // Rough tile under bottom row of 2x2 adds +1 per step touching it
+    const roughDash = draw([
+      '......',
+      '..~...',
+      '......',
+    ]);
+    expect(straightCost(place(0, 0), place(3, 0), roughDash.grid, [], F2)).toEqual(tiles(5)); // 3 base + 2 steps covering (2,1)
+  });
+
+  test('inShape catches a large body once, prefers hit over ring, and stops non-piercing lines at the first body', () => {
+    const grid = openGrid(10, 10);
+    const dragon = { id: 'kamish', place: place(4, 4), foot: F3 }; // covers 4..6 x 4..6
+    const hunter = { id: 'h1', place: place(8, 5) };
+
+    // Radius covering multiple hit and ring tiles of dragon catches it once in hit, never in ring
+    const blast = inShape(radius(1, 2), place(0, 0), place(4, 4), grid, [dragon]);
+    expect(blast.hit.map(b => b.id)).toEqual(['kamish']);
+    expect(blast.ring).toEqual([]);
+
+    // Radius whose ring alone clips one corner of dragon catches it once in ring
+    const edgeRing = inShape(radius(1, 2), place(0, 0), place(2, 4), grid, [dragon]);
+    expect(edgeRing.hit).toEqual([]);
+    expect(edgeRing.ring.map(b => b.id)).toEqual(['kamish']);
+
+    // Non-piercing line stops at dragon even though dragon spans 3 tiles and hunter stands behind it
+    const shot = inShape(line(0, false), place(1, 5), place(9, 5), grid, [hunter, dragon]);
+    expect(shot.hit.map(b => b.id)).toEqual(['kamish']);
+
+    // Piercing line hits dragon once and continues to hunter behind it
+    const pierce = inShape(line(0, true), place(1, 5), place(9, 5), grid, [hunter, dragon]);
+    expect(pierce.hit.map(b => b.id)).toEqual(['kamish', 'h1']);
+  });
+
+  test('dodgeOptions and dodge score a large body by its worst covered tile and keep its whole footprint clear', () => {
+    const grid = openGrid(10, 10);
+    // Cover: hit on column 2..3, ring on column 4; 2x2 body starts at (2, 2) covering x=2..3
+    const hitTiles = [place(2, 2), place(3, 2), place(2, 3), place(3, 3)];
+    const ringTiles = [place(4, 2), place(4, 3)];
+    const cover: Cover = { hit: hitTiles, ring: ringTiles };
+
+    // With 1 step: moving right to (3, 2) still covers hit (3, 2) -> caught; moving left to (1, 2) still covers hit (2, 2) -> caught;
+    // moving up to (2, 1) still covers hit (2, 2) -> caught. Staying at (2, 2) is auto.
+    expect(dodge(place(2, 2), tiles(1), cover, grid, [], F2)).toEqual({ avoid: 'caught', to: place(2, 2) });
+
+    // With 2 steps: (1, 0) (1 diagonal + 1 north = 2 steps) puts all 4 tiles (1..2, 0..1) out and beats (2, 0) by lowest x!
+    expect(dodge(place(2, 2), tiles(2), cover, grid, [], F2)).toEqual({ avoid: 'out', to: place(1, 0) });
+
+    // With hit covering rows 0..3 cols 2..3 and ring col 4, moving right 2 steps to (4, 2) leaves x=4 in ring, x=5 out -> worst tile is 'ring'
+    const tallCover: Cover = {
+      hit: [0, 1, 2, 3, 4, 5].flatMap(y => [place(2, y), place(3, y)]),
+      ring: [0, 1, 2, 3, 4, 5].map(y => place(4, y)),
+    };
+    const leftWall = [0, 1, 2, 3, 4, 5].map(y => place(0, y));
+    const opts = dodgeOptions(place(2, 2), tiles(2), tallCover, grid, leftWall, F2);
+    expect(opts.tiles.find(t => same(t.place, place(4, 2)))?.avoid).toBe('ring');
+    // (4, 1) takes 2 steps (diagonal to (3, 1) + east to (4, 1)) and beats (4, 2) by lowest y
+    expect(opts.auto).toEqual({ place: place(4, 1), steps: tiles(2), avoid: 'ring' });
+    // With 3 steps, (5, 1) puts all 4 tiles (5..6, 1..2) completely out and beats (5, 2) by lowest y
+    expect(dodge(place(2, 2), tiles(3), tallCover, grid, leftWall, F2)).toEqual({ avoid: 'out', to: place(5, 1) });
+  });
+
+  test('defaultPlace aligns the front row on the line row, extends away from the other side, and returns null when full', () => {
+    const arena = openGrid(20, 14);
+    // 3x3 foe on 20x14 (lineBack 2, lineGap 8 -> front row 10): takes place(0, 10), covering rows 10..12
+    const kamishAt = defaultPlace('foe', [], arena, R, F3)!;
+    expect(kamishAt).toEqual(place(0, 10));
+    expect(covered({ place: kamishAt, foot: F3 }).map(p => p.y)).toEqual([10, 10, 10, 11, 11, 11, 12, 12, 12]);
+
+    // Second 3x3 foe beside it starts at x = 3, y = 10
+    expect(defaultPlace('foe', covered({ place: kamishAt, foot: F3 }), arena, R, F3)).toEqual(place(3, 10));
+
+    // When front row 10 has a blocker across x, 3x3 foe steps back to row 11 (covering rows 11..13)
+    const row10Full = Array.from({ length: 20 }, (_, x) => place(x, 10));
+    expect(defaultPlace('foe', row10Full, arena, R, F3)).toEqual(place(0, 11));
+
+    // When rows 10 and 11 are blocked, row 12 cannot hold a 3x3 (would reach y=14) -> null
+    const rows10And11Full = [...row10Full, ...Array.from({ length: 20 }, (_, x) => place(x, 11))];
+    expect(defaultPlace('foe', rows10And11Full, arena, R, F3)).toBeNull();
+
+    // Party 2x2 aligns bottom row on lineBack (row 2) and extends away to row 1 -> top-left (0, 1)
+    expect(defaultPlace('party', [], arena, R, F2)).toEqual(place(0, 1));
+    // Party 3x3 aligns bottom row on row 2 and extends away to row 0 -> top-left (0, 0)
+    expect(defaultPlace('party', [], arena, R, F3)).toEqual(place(0, 0));
+  });
+
+  test('seenBy lights from every covered tile of a large viewer', () => {
+    const { grid } = draw([
+      '....',
+      '..#.',
+      '....',
+    ]);
+    // 1x1 at (0, 1) cannot see (3, 1) behind wall at (2, 1); 2x2 at (0, 1) covers (1, 2) which sees past the wall to (3, 1)
+    const small = seenBy('foe', [{ place: place(0, 1), side: 'foe', up: true }], grid, 5);
+    const large = seenBy('foe', [{ place: place(0, 1), side: 'foe', up: true, foot: F2 }], grid, 5);
+    expect(small.has(1 * 4 + 3)).toBe(false);
+    expect(large.has(1 * 4 + 3)).toBe(true);
   });
 });

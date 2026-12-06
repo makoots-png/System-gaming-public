@@ -92,16 +92,15 @@ function fitsFootprint(id: SpritePngId, foot: SpriteFootprint): boolean {
 /**
  * A fight row's map figure and optional team color:
  * - Shadows, summons, and NPCs (`kind: 'hunter'` with monster origin): null in Cut 1.
- * - Monsters: `origin.figure` when set and its document footprint matches the row's footprint (keeps 2x2/3x3 on discs
- *   until footprints land).
+ * - Monsters: `origin.figure` when set and its document footprint matches the row's own `foot` (absent means 1x1).
  * - Hunters: `hunterFigure(hunter)` and valid `HUNTER_COLORS` color (or null for default rank/System color); null when
  *   the hunter's sheet is not on this phone or footprint does not match.
  */
 export function rowFigure(
-  b: Pick<Body, 'kind' | 'origin'>,
+  b: Pick<Body, 'kind' | 'origin' | 'foot'>,
   hunter: FigureHolder | null,
-  foot: SpriteFootprint = DEFAULT_FOOTPRINT,
 ): RowFigure | null {
+  const foot = b.foot ?? DEFAULT_FOOTPRINT;
   if (b.kind === 'shadow' || b.kind === 'summon') return null;
   if (b.origin.kind === 'monster') {
     if (b.kind !== 'monster') return null;

@@ -15,7 +15,7 @@ import type { Formula, FormulaBody, Scope } from '../formula.ts';
 import { monsterSheet, monsterStats, sheetOf } from '../hunter/derive.ts';
 import type { Archetype, SheetBasis, DeriveRules, MonsterKind, Sheet, StatusMod, Tweak } from '../hunter/derive.ts';
 import { tiles } from './space.ts';
-import type { Place, Side, Tiles } from './space.ts';
+import type { Foot, Place, Side, Tiles } from './space.ts';
 import { roundsOf, tick, withSpeed } from './timeline.ts';
 import type { Clock, Tick } from './timeline.ts';
 import type { Ability, AbilityId, CombatantId, DamageType, HunterId, Tag } from './ability-types.ts';
@@ -458,6 +458,8 @@ type BodyCommon = Clock & {
   readonly stats: Stats;
   readonly sheet: Sheet;
   readonly place: Place;
+  /** Width and height of this body's tile footprint on the map (absent means 1x1). */
+  readonly foot?: Foot;
   readonly mana: number;
   readonly fatigue: number;
   readonly shield: Shield | null;

@@ -13,9 +13,9 @@ import type { Stats } from '../src/core/stats.ts';
 import { kitGear } from '../src/core/hunter/derive.ts';
 import type { MonsterKind } from '../src/core/hunter/derive.ts';
 import { parseFormula } from '../src/core/formula.ts';
-import { dist, openGrid, place, tiles } from '../src/core/combat/space.ts';
+import { covered, dist, openGrid, place, tiles } from '../src/core/combat/space.ts';
 import type { Place, Side, Terrain } from '../src/core/combat/space.ts';
-import { MAX_ZONES, zoneId, zonesErased, zoneStep, zoneTiles } from '../src/core/combat/zones.ts';
+import { MAX_ZONES, standsIn, zoneId, zonesErased, zoneStep, zoneTiles } from '../src/core/combat/zones.ts';
 import { ZONE_WALK } from './models/zone-events.ts';
 import { summonStep } from '../src/core/combat/summons.ts';
 import { SUMMON_WALK } from './models/summon-events.ts';
@@ -54,7 +54,7 @@ import type { Command, CommandType, Ctx, Effect, Fight, ForcedFace, Fudge, Fudge
 import { needs } from '../src/core/combat/resolve.ts';
 import type { Rolls } from '../src/core/combat/resolve.ts';
 import { rowHp } from '../src/core/combat/row-hp.ts';
-import { omenMove, omenNeeds } from '../src/core/combat/fight-turn.ts';
+import { omenMove, omenNeeds, partyView } from '../src/core/combat/fight-turn.ts';
 import { monsterRows } from '../src/core/combat/rows.ts';
 import { seedMonsters } from '../src/core/registry/monsters.ts';
 import { lifeAt } from './fixtures/life.ts';
@@ -3736,5 +3736,318 @@ describe('post-fight fatigue recovery (fightRest)', () => {
     expect(parseFight({ ...raw, summary: { ...raw.summary, rested: { [id('A')]: 0 } } }, RULES)).toBeNull();
     expect(parseFight({ ...raw, summary: { ...raw.summary, rested: { [id('A')]: -5 } } }, RULES)).toBeNull();
     expect(parseFight({ ...raw, summary: { ...raw.summary, rested: 'bad' } }, RULES)).toBeNull();
+  });
+});
+
+describe('multi-tile footprints: row model, placing, moving (unit 8a-2)', () => {
+  const wallGrid = (w: number, h: number, walls: readonly [number, number][]) => {
+    const t: Terrain[] = Array.from({ length: w * h }, () => 'floor');
+    for (const [x, y] of walls) t[y * w + x] = 'wall';
+    return { w, h, tiles: t };
+  };
+
+  test('old saved fight without foot loads unchanged, large rows round-trip, and overlap or blocked covered tiles are refused', () => {
+    const legacyFight = play(add(row('A', 'party', { place: place(1, 1) }), row('M', 'foe', { place: place(5, 5) })), start(['A', 10], ['M', 5])).fight!;
+    const legacyRaw = JSON.parse(JSON.stringify(legacyFight));
+    expect(legacyRaw.rows[0]).not.toHaveProperty('foot');
+    expect(legacyRaw.rows[1]).not.toHaveProperty('foot');
+    expect(parseFight(legacyRaw, RULES)).toEqual(legacyFight);
+
+    // Round-trip with 2x2 and 3x3 rows
+    const bigFight = play(
+      add(
+        row('A', 'party', { place: place(1, 1) }),
+        row('Troll', 'foe', { place: place(4, 4), foot: { w: 2, h: 2 } }),
+        row('Dragon', 'foe', { place: place(8, 4), foot: { w: 3, h: 3 } }),
+      ),
+      start(['A', 15], ['Troll', 10], ['Dragon', 5]),
+    ).fight!;
+    const bigRaw = JSON.parse(JSON.stringify(bigFight));
+    expect(parseFight(bigRaw, RULES)).toEqual(bigFight);
+
+    // 1x1 foot normalizes to absent; malformed foot is refused
+    const withOne = JSON.parse(JSON.stringify(legacyFight));
+    withOne.rows[1].foot = { w: 1, h: 1 };
+    expect(parseFight(withOne, RULES)!.rows[1]).not.toHaveProperty('foot');
+    for (const bad of [{ w: 0, h: 2 }, { w: 5, h: 2 }, { w: 1.5, h: 2 }, '2x2', null, { w: 2 }]) {
+      const m = JSON.parse(JSON.stringify(bigFight));
+      m.rows[1].foot = bad;
+      expect(parseFight(m, RULES), String(JSON.stringify(bad))).toBeNull();
+    }
+
+    // Overlap refusal: 1x1 hunter on bottom-right covered tile (5, 5) of 2x2 Troll at (4, 4)
+    const overlapHunter = JSON.parse(JSON.stringify(bigFight));
+    overlapHunter.rows[0].place = { x: 5, y: 5 };
+    expect(parseFight(overlapHunter, RULES)).toBeNull();
+
+    // Overlap refusal: two large rows sharing a single corner tile (5, 5)
+    const overlapCorner = JSON.parse(JSON.stringify(bigFight));
+    overlapCorner.rows[2].place = { x: 5, y: 5 };
+    expect(parseFight(overlapCorner, RULES)).toBeNull();
+
+    // Wall on non-top-left covered tile (5, 5) of 2x2 Troll at (4, 4) is refused
+    const onWall = JSON.parse(JSON.stringify(bigFight));
+    onWall.grid = wallGrid(20, 14, [[5, 5]]);
+    expect(parseFight(onWall, RULES)).toBeNull();
+
+    // Off-grid overhang: 2x2 at (19, 4) on 20x14 grid is refused
+    const overhang = JSON.parse(JSON.stringify(bigFight));
+    overhang.rows[1].place = { x: 19, y: 4 };
+    expect(parseFight(overhang, RULES)).toBeNull();
+
+    // A dead monster is off the map, so a living hunter standing on its former covered tile still parses
+    const deadOverlap = JSON.parse(JSON.stringify(bigFight));
+    deadOverlap.rows[1].life = { at: 'dead' };
+    deadOverlap.rows[0].place = { x: 5, y: 5 };
+    expect(parseFight(deadOverlap, RULES)).not.toBeNull();
+  });
+
+  test('add places 2x2 and 3x3 rows using their whole footprint for defaults, starts, and noPlace', () => {
+    // Two 3x3 foes placed by default on 20x14: anchor y=10 (rows 10..12) and no shared covered tiles
+    const f = play(add(
+      row('A', 'party'),
+      row('D1', 'foe', { foot: { w: 3, h: 3 } }),
+      row('D2', 'foe', { foot: { w: 3, h: 3 } }),
+    )).fight!;
+    const d1 = body(f, 'D1'), d2 = body(f, 'D2');
+    expect(d1.place.y).toBe(10);
+    expect(d2.place.y).toBe(10);
+    const cov1 = new Set(covered(d1).map(p => `${p.x},${p.y}`));
+    for (const p of covered(d2)) expect(cov1.has(`${p.x},${p.y}`)).toBe(false);
+
+    // Map starts skip a start tile whose non-top-left tile is a wall, taking the next valid start
+    const g = wallGrid(10, 10, [[2, 2]]);
+    const r = play({
+      type: 'add', fightId: fightId('f-starts'), grid: g,
+      starts: { party: [place(0, 0)], foe: [place(1, 1), place(5, 5)] },
+      rows: [row('A', 'party'), row('T', 'foe', { foot: { w: 2, h: 2 } })],
+      openings: [],
+    }).fight!;
+    expect(body(r, 'T').place).toEqual(place(5, 5));
+
+    // Tight 4x4 grid with wall at (1, 1) leaves no valid 2x2 placement -> noPlace
+    const tight = wallGrid(4, 4, [[1, 1], [2, 2]]);
+    const bad = reduce(null, {
+      type: 'add', fightId: fightId('f-tight'), grid: tight,
+      rows: [row('T', 'foe', { foot: { w: 2, h: 2 } })],
+      openings: [],
+    }, ctx);
+    expect(bad.fight).toBeNull();
+    expect(bad.effects).toEqual([{ type: 'refused', reason: 'noPlace' }]);
+  });
+
+  test('move (walk and dash) checks the full footprint for edges, walls, gaps, and bodies', () => {
+    // Wall column at x=4 with 1-tile gap at y=2 (too narrow for 2x2) and 2-tile gap at y=5..6
+    const g = wallGrid(10, 8, [[4, 0], [4, 1], [4, 3], [4, 4], [4, 7]]);
+    const f0 = running(play(
+      {
+        type: 'add', fightId: fightId('f-move'), grid: g,
+        rows: [
+          row('T', 'foe', { place: place(1, 1), foot: { w: 2, h: 2 } }),
+          row('H', 'party', { place: place(7, 5) }),
+        ],
+        openings: [],
+      },
+      start(['T', 20], ['H', 1]),
+    ));
+    // Overhang right edge (x=9 for 2x2 on w=10) -> offGrid
+    refuses(f0, { type: 'move', by: id('T'), to: place(9, 1) }, 'offGrid');
+    // Destination (3, 1) has wall at (4, 1) on top-right covered tile -> taken
+    refuses(f0, { type: 'move', by: id('T'), to: place(3, 1) }, 'taken');
+    // 1-tile shift onto tiles it already covers (2, 1) succeeds (1 step)
+    const shifted = running(play(
+      {
+        type: 'add', fightId: fightId('f-shift'), grid: openGrid(10, 8),
+        rows: [row('T', 'foe', { place: place(1, 1), foot: { w: 2, h: 2 } }), row('H', 'party', { place: place(8, 6) })],
+        openings: [],
+      },
+      start(['T', 20], ['H', 1]),
+      { type: 'move', by: id('T'), to: place(2, 1) },
+    ));
+    expect(body(shifted, 'T').place).toEqual(place(2, 1));
+
+    // Dash blocked by a 1x1 body on the lower swept row of a 2x2
+    const dashSetup = running(play(
+      {
+        type: 'add', fightId: fightId('f-dash'), grid: openGrid(12, 8),
+        rows: [
+          row('T', 'foe', { place: place(1, 2), foot: { w: 2, h: 2 } }),
+          row('H', 'party', { place: place(4, 3) }),
+        ],
+        openings: [],
+      },
+      start(['T', 20], ['H', 1]),
+    ));
+    // T at (1,2) [rows 2..3] dashing east to (6,2) would sweep (4,3) where H stands -> blocked
+    refuses(dashSetup, { type: 'move', by: id('T'), to: place(6, 2), dash: true }, 'blocked');
+
+    // A 1x1 hunter cannot walk onto a non-top-left covered tile of a 2x2 monster
+    const hunterTurn = running(play(
+      {
+        type: 'add', fightId: fightId('f-hmove'), grid: openGrid(10, 8),
+        rows: [
+          row('H', 'party', { place: place(3, 3) }),
+          row('T', 'foe', { place: place(1, 2), foot: { w: 2, h: 2 } }),
+        ],
+        openings: [],
+      },
+      start(['H', 20], ['T', 1]),
+    ));
+    refuses(hunterTurn, { type: 'move', by: id('H'), to: place(2, 3) }, 'taken');
+  });
+
+  test('GM place, paint, resize (cutOff), and revive all enforce the whole footprint', () => {
+    const f = running(play(
+      {
+        type: 'add', fightId: fightId('f-gm'), grid: openGrid(10, 10),
+        rows: [
+          row('H', 'party', { place: place(0, 0) }),
+          row('T', 'foe', { place: place(5, 5), foot: { w: 2, h: 2 } }),
+          row('D', 'foe', { place: place(1, 6), foot: { w: 3, h: 3 } }),
+        ],
+        openings: [],
+      },
+      start(['H', 20], ['T', 10], ['D', 5]),
+    ));
+
+    // GM place: offGrid on overhang, taken on overlapping non-top-left tile, ok on 1-tile self-overlap shift
+    refuses(f, { type: 'place', id: id('T'), to: place(9, 5) }, 'offGrid');
+    refuses(f, { type: 'place', id: id('T'), to: place(3, 5) }, 'taken'); // (3, 6) overlaps D's top-right (3, 6)
+    refuses(f, { type: 'place', id: id('H'), to: place(6, 6) }, 'taken'); // bottom-right of T
+    const movedT = reduce(f, { type: 'place', id: id('T'), to: place(6, 5) }, ctx).fight!;
+    expect(body(movedT, 'T').place).toEqual(place(6, 5));
+
+    // Paint wall on non-top-left tile (6, 6) of T or (3, 8) of D -> taken; rough terrain allowed
+    refuses(f, { type: 'paint', tiles: [place(6, 6)], terrain: 'wall' }, 'taken');
+    refuses(f, { type: 'paint', tiles: [place(3, 8)], terrain: 'pit' }, 'taken');
+    const painted = reduce(f, { type: 'paint', tiles: [place(6, 6)], terrain: 'rough' }, ctx).fight!;
+    expect(painted.grid.tiles![6 * 10 + 6]).toBe('rough');
+
+    // Resize: D is at (1, 6) 3x3 covering x=1..3, y=6..8; T is at (5, 5) 2x2 covering x=5..6, y=5..6
+    refuses(f, { type: 'resize', w: 6, h: 10 }, 'cutOff'); // cuts T's right column x=6 even though T.place.x = 5 < 6
+    refuses(f, { type: 'resize', w: 10, h: 8 }, 'cutOff'); // cuts D's bottom row y=8 even though D.place.y = 6 < 8
+    const shrunk = reduce(f, { type: 'resize', w: 7, h: 9 }, ctx).fight!;
+    expect([shrunk.grid.w, shrunk.grid.h]).toEqual([7, 9]);
+
+    // Revive: kill T, stand H on T's bottom-right tile (6, 6) -> revive refused taken; move H away -> revive succeeds
+    const killed = reduce(f, { type: 'adjust', id: id('T'), hp: -9999 }, ctx).fight!;
+    const steppedIn = reduce(killed, { type: 'place', id: id('H'), to: place(6, 6) }, ctx).fight!;
+    refuses(steppedIn, { type: 'revive', id: id('T') }, 'taken');
+    const steppedOut = reduce(steppedIn, { type: 'place', id: id('H'), to: place(0, 0) }, ctx).fight!;
+    const revived = reduce(steppedOut, { type: 'revive', id: id('T') }, ctx).fight!;
+    expect(rowHp(body(revived, 'T'))).toBeGreaterThan(0);
+
+    // Wall painted on (6, 6) while T is dead blocks revive
+    const killed2 = reduce(revived, { type: 'adjust', id: id('T'), hp: -9999 }, ctx).fight!;
+    const walled = reduce(killed2, { type: 'paint', tiles: [place(6, 6)], terrain: 'wall' }, ctx).fight!;
+    refuses(walled, { type: 'revive', id: id('T') }, 'taken');
+  });
+
+  test('summon, dodge pick, and fog partyView respect multi-tile footprints', () => {
+    const call: Ability = {
+      ...ability('support', 'Call', null, { aim: 'self', shape: { kind: 'self' }, range: tiles(0) }),
+      summon: { name: 'Sprite', archetype: 'skirmisher', rounds: 2, statuses: [] },
+    };
+    // Surround a 2x2 summoner at (2, 2) on top/left with walls; summon picks nearest free tile by reach (outside 2..3, 2..3)
+    const f = running(play(
+      {
+        type: 'add', fightId: fightId('f-sum'), grid: openGrid(10, 10),
+        rows: [
+          row('H', 'party', { place: place(4, 2), abilities: [call, HIT] }),
+          row('T', 'foe', { place: place(2, 2), foot: { w: 2, h: 2 } }),
+        ],
+        openings: [],
+      },
+      start(['H', 20], ['T', 1]),
+      { type: 'act', by: id('H'), ability: call.id, aim: id('H'), rolls: rolls() },
+    ));
+    const sprite = f.rows.find(r => r.kind === 'summon')!;
+    expect(sprite).toBeDefined();
+    // Must not overlap any of T's 4 covered tiles (2,2), (3,2), (2,3), (3,3)
+    expect(covered(body(f, 'T')).some(p => p.x === sprite.place.x && p.y === sprite.place.y)).toBe(false);
+
+    // pickDodge: dodging onto a non-top-left covered tile of a 2x2 foe (outside ask.tiles) refuses `taken` rather than `tooFar`
+    const blast = ability('blast', 'Boom', '10', { range: tiles(10), shape: { kind: 'radius', radius: tiles(1), ring: null } });
+    const dodgeFight = running(play(
+      {
+        type: 'add', fightId: fightId('f-dodge'), grid: openGrid(10, 10),
+        rows: [
+          row('H', 'party', { place: place(5, 3) }),
+          row('T', 'foe', { place: place(0, 2), foot: { w: 2, h: 2 }, abilities: [blast, HIT] }),
+        ],
+        openings: [],
+      },
+      start(['T', 20], ['H', 1]),
+    ));
+    const asked = reduce(dodgeFight, { type: 'act', by: id('T'), ability: blast.id, aim: place(5, 3), rolls: rolls({ H: 10 }, { H: [5] }) }, ctx).fight as Running;
+    expect(asked.dodge).toBeDefined();
+    // (1, 3) is the bottom-right covered tile of T at (0, 2) 2x2 -> refused taken
+    refuses(asked, { type: 'dodge', id: id('H'), to: place(1, 3) }, 'taken');
+
+    // partyView lights tiles from every covered tile of a large party viewer
+    const fogFight = play({
+      type: 'add', fightId: fightId('f-fog'), grid: openGrid(12, 12),
+      fog: { sight: tiles(2), seen: '0'.repeat(12 * 12) },
+      rows: [row('BigAlly', 'party', { place: place(4, 4), foot: { w: 2, h: 2 } }), row('Foe', 'foe', { place: place(10, 10) })],
+      openings: [],
+    }).fight!;
+    const lit = partyView(fogFight)!;
+    // (7, 5) is dist 2 from (5, 5) [bottom-right of BigAlly] even though dist 3 from top-left (4, 4)
+    expect(lit.has(5 * 12 + 7)).toBe(true);
+  });
+
+  test('auras around a large body cover the union of areas around every covered tile, and standsIn matches any covered tile (unit 8a-3)', () => {
+    const g = openGrid(12, 12);
+    const aura = {
+      id: zoneId('z-big-aura'),
+      name: 'Frost Aura',
+      ground: { kind: 'around' as const, anchor: { kind: 'body' as const, id: id('Big'), status: null }, radius: tiles(1), grow: null },
+      owner: id('Big'),
+      spares: 'foe' as const,
+      tier: 0,
+      until: null,
+      endsWithOwner: true,
+      ops: [],
+    };
+    // 2x2 Big at (4, 4) covers (4,4),(5,4),(4,5),(5,5). Radius 1 union covers the 4x4 square (3..6, 3..6) = 16 tiles.
+    const bigRow = { id: id('Big'), place: place(4, 4), foot: { w: 2, h: 2 }, life: { at: 'up' as const, hp: 50 }, kind: 'monster' as const, side: 'foe' as const };
+    const area = zoneTiles(aura, [bigRow], g, tick(0), RULES);
+    expect(area).toHaveLength(16);
+    expect(area).toContainEqual(place(6, 6));
+    expect(area).toContainEqual(place(3, 3));
+    expect(area).not.toContainEqual(place(7, 5));
+
+    // A 2x2 body at (6, 6) [covering 6..7, 6..7] touches (6, 6) of the aura -> standsIn is true even though (7, 7) is outside.
+    // A 2x2 body at (2, 2) [covering 2..3, 2..3] touches (3, 3) -> standsIn is true even though its top-left (2, 2) is outside.
+    const touching = { id: id('H'), place: place(2, 2), foot: { w: 2, h: 2 }, life: { at: 'up' as const, hp: 50 }, kind: 'hunter' as const, side: 'party' as const };
+    const clear = { id: id('H2'), place: place(1, 1), foot: { w: 2, h: 2 }, life: { at: 'up' as const, hp: 50 }, kind: 'hunter' as const, side: 'party' as const };
+    const singleZone = { ...aura, ground: { kind: 'tiles' as const, tiles: [place(3, 3)] } };
+    expect(standsIn(singleZone, [place(3, 3)], touching)).toBe(true);
+    expect(standsIn(singleZone, [place(3, 3)], clear)).toBe(false);
+  });
+
+  test('a bodyguard reaction protects a 2x2 ally when standing adjacent to its far edge (unit 8a-3)', () => {
+    const guard = ability('support', 'Intercept', null, {
+      aim: 'self', shape: { kind: 'self' }, range: tiles(0), effect: null,
+      cost: { fatigue: 0, mana: 0, time: abilityOf('shot', { id: abilityId('q'), name: 'q' }, RULES).cost.time, cooldown: tick(0) },
+      react: { when: 'before', reach: tiles(1) },
+      ops: [{ op: 'guard', share: RULES.fight.kit.parry }],
+    });
+    // 2x2 ally Big at (4, 4) [covering 4..5, 4..5]; guard G stands at (6, 5), dist 1 from (5, 5) [dist 2 from top-left (4, 4)]
+    const f = running(play(
+      {
+        type: 'add', fightId: fightId('f-guard-big'), grid: openGrid(12, 12),
+        rows: [
+          row('Big', 'party', { place: place(4, 4), foot: { w: 2, h: 2 } }),
+          row('G', 'party', { place: place(6, 5), abilities: [HIT, guard] }),
+          row('M', 'foe', { place: place(3, 4), abilities: [HIT] }),
+        ],
+        openings: [],
+      },
+      start(['M', 20], ['Big', 10], ['G', 5]),
+      { type: 'arm', by: id('G'), ability: guard.id },
+      { type: 'act', by: id('M'), ability: HIT.id, aim: id('Big'), rolls: rolls({ Big: 10 }) },
+    ));
+    expect(body(f, 'G').armed?.spent).toBe(true);
   });
 });

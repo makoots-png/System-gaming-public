@@ -248,7 +248,7 @@ const necromancerPolicy: Policy = (f, me, _plan, R) => {
   // Prefer a minion outside harmful zones and farthest from the boss (never swapping directly onto a targeted omen tile).
   const exchange = find(NECRO_EXCHANGE_ID);
   if (exchange && me.sheet.stride > 0 && !hasShield && (bossOmenActive || d <= 2 || hpRatio < 0.8)) {
-    const omenAt = target.mythic && target.mythic.at !== 'calm' ? placeOf(target.mythic.aim, f.rows) : null;
+    const omenAt = target.mythic && target.mythic.at !== 'calm' ? placeOf(target.mythic.aim, f.rows, target, f.grid) : null;
     const minions = f.rows
       .filter(r => isMinionOf(r, me.id) && isUp(r) && r.sheet.stride > 0 && fits(exchange, r.id)
         && (!omenAt || dist(r.place, omenAt) > 0))

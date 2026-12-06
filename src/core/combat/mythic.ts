@@ -18,7 +18,7 @@ import type { Running } from './fight-types.ts';
 import type { AnswerOutcome, BarAt, Beat, MoveKey, MythicMove, MythicScript, MythicStanding, Omen, OmenAim, OmenKey } from './mythic-types.ts';
 import { isUp, rowHp } from './row-hp.ts';
 import { perceivedBy } from './sight.ts';
-import { dist, inShape, tiles } from './space.ts';
+import { aimTile, between, covers, inShape, nearest, tiles } from './space.ts';
 import type { Place } from './space.ts';
 import { warded } from './standing.ts';
 import { threatOf } from './threat.ts';
@@ -230,7 +230,7 @@ export function omenAim(aim: OmenAim, move: MythicMove, me: Body, f: Running): P
   const foes = f.rows.filter(r => r.side !== me.side && isUp(r) && !warded(r, me.side) && perceivedBy(me.side, r, f));
   const chosen = aim === 'self' || aim === 'all' ? undefined : picked(aim, move, me, foes, f);
   if (!chosen) return me.id;
-  return move.kind === 'blast' ? chosen.place : chosen.id;
+  return move.kind === 'blast' ? aimTile(me, chosen, f.grid) : chosen.id;
 }
 /** The first of `foes` with the highest `score`. */
 const best = (foes: readonly Body[], score: (b: Body) => number): Body | undefined =>
@@ -242,11 +242,14 @@ function picked(aim: Exclude<OmenAim, 'self' | 'all'>, move: MythicMove, me: Bod
       return foes.find(b => b.id === suggest) ?? foes[0];
     }
     case 'weakest': return best(foes, b => -rowHp(b) / b.sheet.hpMax);
-    case 'farthest': return best(foes, b => dist(me.place, b.place));
+    case 'farthest': return best(foes, b => between(me, b));
     case 'crowd': {
       if (move.kind !== 'blast' || move.reach === 'field') return foes[0];
       const area = { kind: 'radius', radius: tiles(move.reach), ring: null } as const;
-      return best(foes, b => inShape(area, me.place, b.place, f.grid, foes).hit.length);
+      return best(foes, b => {
+        const at = aimTile(me, b, f.grid);
+        return inShape(area, nearest(me, at), at, f.grid, foes).hit.length;
+      });
     }
     default: return aim satisfies never;
   }
@@ -258,8 +261,8 @@ export type MetAnswer = { readonly how: Answer; readonly outcome: Exclude<Answer
 export const answerOutcome = (omen: Omen, how: Answer): AnswerOutcome => (how === 'interrupt' ? omen.interrupt.outcome : omen[how]);
 /** What `answerMet` reads of the mythic's row before and after a change. */
 export type AnswerRow = Pick<Body, 'life' | 'statuses' | 'stagger' | 'side'> & { readonly sheet: { readonly hpMax: number } };
-/** What `answerMet` reads of every row before and after a change: where it stands and its shield. */
-export type AimRow = Pick<Body, 'id' | 'side' | 'place' | 'shield'>;
+/** What `answerMet` reads of every row before and after a change: where it stands, its footprint, and its shield. */
+export type AimRow = Pick<Body, 'id' | 'side' | 'place' | 'foot' | 'shield'>;
 /** A fight as `answerMet` reads it on one side of a change: the mythic's row and every row. */
 export type AnswerScene = { readonly row: AnswerRow; readonly rows: readonly AimRow[] };
 /**
@@ -274,8 +277,8 @@ export type OmenFound = { readonly hpAt: number; readonly barAt: BarAt | null; r
 export function barLanded(at: BarAt, now: BarAt): number {
   return now.fill - at.fill + (now.max > at.max ? at.max : 0);
 }
-/** Whether `r` stands, or lies fallen, on tile `p`. */
-const on = (r: AimRow, p: Place): boolean => r.place.x === p.x && r.place.y === p.y;
+/** Whether `r` stands, or lies fallen, covering tile `p`. */
+const on = (r: AimRow, p: Place): boolean => covers(r, p);
 /**
  * The hunter (any body of the mythic's foes) an omen aimed at `aim` is aimed at, among `rows`: the one it names, or the
  * one on the tile it aims at; none when it aims at the mythic itself or the tile is empty.

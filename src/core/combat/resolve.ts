@@ -11,8 +11,8 @@ import type { Dice, Env, Formula, KitScope, Scope } from '../formula.ts';
 import { formulaOf, tagsOf } from '../registry/ability-kinds.ts';
 import type { KindRules } from '../registry/ability-kinds.ts';
 import type { Rules } from '../rules.ts';
-import { dist, dodge, dodgeOptions, inShape, sees, shovePath, terrain, TERRAIN, tiles, tilesOf } from './space.ts';
-import type { Dodge, DodgeTile, Grid, Place, Side, Tiles } from './space.ts';
+import { aimTile, between, covered as coveredTiles, covers, dodge, dodgeOptions, filled, inShape, nearest, reach, sees, shovePath, terrain, TERRAIN, tiles, tilesOf } from './space.ts';
+import type { Dodge, DodgeTile, Grid, Place, Side, Stand, Tiles } from './space.ts';
 import { acted, cost, delayed, extraNow, extraStep, interval, notBefore, refunded, tick, walkCost } from './timeline.ts';
 import type { Cost, Tick } from './timeline.ts';
 import { isDamage } from './damage-type.ts';
@@ -104,7 +104,12 @@ export type ResolvedOrAsk = Resolved | DodgeAsked;
 export type ResolveRules = OpRules & Pick<Rules, 'dice'>;
 
 const samePlace = (a: Place, b: Place): boolean => a.x === b.x && a.y === b.y;
-export const placeOf = (aim: Aim, bodies: readonly Body[]): Place | null => typeof aim === 'string' ? bodies.find(b => b.id === aim)?.place ?? null : aim;
+const isLarge = (b: Stand): boolean => (b.foot?.w ?? 1) > 1 || (b.foot?.h ?? 1) > 1;
+export function placeOf(aim: Aim, bodies: readonly Body[], user: Stand, grid: Grid): Place | null {
+  if (typeof aim !== 'string') return aim;
+  const t = bodies.find(b => b.id === aim);
+  return t ? aimTile(user, t, grid) : null;
+}
 export const againstFoes = (a: Pick<Ability, 'aim'>): boolean => a.aim === 'foe' || a.aim === 'place';
 const rollsReaction = (a: Ability): boolean => againstFoes(a) && a.delivery.kind !== 'sure';
 /** The formula of an op that rolls dice for each target, at the user's tier. */
@@ -119,10 +124,10 @@ export const diceFor = (a: Ability, tier: number, R: KindRules): Dice[] => {
   return [...(f ? diceOf(f) : []), ...extraDice(a.ops, tier), ...(a.raise ? [ONE_D20_DIE] : [])];
 };
 
-/** Whether `a` aimed at `at` from `user` covers `src`'s tile (hit or ring). */
-export function coversBody(a: Pick<Ability, 'shape'>, user: Pick<Body, 'place'>, at: Place, src: Pick<Body, 'place'>, grid: Grid): boolean {
-  const cover = tilesOf(a.shape, user.place, at, grid);
-  return [...cover.hit, ...cover.ring].some(p => samePlace(p, src.place));
+/** Whether `a` aimed at `at` from `user` covers any tile of `src` (hit or ring). */
+export function coversBody(a: Pick<Ability, 'shape'>, user: Stand, at: Place, src: Stand, grid: Grid): boolean {
+  const cover = tilesOf(a.shape, nearest(user, at), at, grid);
+  return [...cover.hit, ...cover.ring].some(p => covers(src, p));
 }
 
 // Rule 2: a taunted user aims at its taunter, or at a place whose shape holds it, while the taunter is pickable and in range.
@@ -131,31 +136,31 @@ export function taunted(a: Ability, user: Body, at: Place, seen: Lookout, R: Res
   const t = taunter(user);
   if (!t) return false;
   const src = seen.rows.find(b => b.id === t.by);
-  if (!src || !pickable(src, user, seen) || dist(user.place, src.place) > rangeFor(a, user, R)) return false;
+  if (!src || !pickable(src, user, seen) || between(user, src) > rangeFor(a, user, R)) return false;
   return !coversBody(a, user, at, src, seen.grid);
 }
 
 // Rules 3 to 4 (cooldown, gates and uses, cost and kit prices) are `charged` in charge.ts, which a reaction asks as well.
 
 // Rule 5: within the ability's range, and the tiles a user's `sheet` ops add to a range of 2 or more (kits design 8.1).
-export const inRange =(a: Pick<Ability, 'aim' | 'range'>, user: { readonly place: Place }, at: Place, range: number = a.range): boolean =>
-  a.aim === 'self' || dist(user.place, at) <= range;
+export const inRange = (a: Pick<Ability, 'aim' | 'range'>, user: Stand, at: Place, range: number = a.range): boolean =>
+  a.aim === 'self' || reach(user, at) <= range;
 /** An ability's range for `user`: its own, and the tiles its `sheet` ops add to a range of 2 or more (standing.ts). */
 export const rangeFor = (a: Pick<Ability, 'range'>, user: Pick<Body, 'statuses'>, R: ResolveRules): number => rangeWith(a.range, user, R);
 
 // Rule 6: who stands in the shape at the moment of use, among `onMap` (the bodies that are alive). A self or ally ability takes its one target.
-export function whoIsIn<T extends { readonly side: Side; readonly place: Place }>(a: Pick<Ability, 'aim' | 'shape' | 'foesOnly'>, user: T, onMap: readonly T[], at: Place, grid: Grid): { hit: T[]; ring: T[] } {
+export function whoIsIn<T extends Stand & { readonly side: Side }>(a: Pick<Ability, 'aim' | 'shape' | 'foesOnly'>, user: T, onMap: readonly T[], at: Place, grid: Grid): { hit: T[]; ring: T[] } {
   if (a.aim === 'self') return { hit: [user], ring: [] };
-  if (a.aim === 'ally') return { hit: onMap.filter(b => samePlace(b.place, at)), ring: [] };
+  if (a.aim === 'ally') return { hit: onMap.filter(b => covers(b, at)), ring: [] };
   const candidates = onMap.filter(b => !(a.foesOnly && b.side === user.side));
-  return inShape(a.shape, user.place, at, grid, candidates);
+  return inShape(a.shape, nearest(user, at), at, grid, candidates);
 }
 
 // Rule 7: in rounds, or null when nothing travels.
 function landTime(a: Ability, user: Body, target: Body, R: ResolveRules): number | null {
   const d = a.delivery;
   if (d.kind !== 'travel') return null;
-  return d.windup / R.fight.round + (d.speed === 'instant' ? 0 : dist(user.place, target.place) / d.speed);
+  return d.windup / R.fight.round + (d.speed === 'instant' ? 0 : between(user, target) / d.speed);
 }
 
 // Rule 8: the target's side of the reaction roll against the user's Accuracy, capped either way.
@@ -177,11 +182,11 @@ function whereItEnds(
   const land = landTime(a, user, target, R) ?? 0;
   const share = clamp((d20 + edge(target.sheet.react, user.sheet.aim, R)) / 20, 0, 1);
   const rollCan = Math.floor(target.sheet.move * land * share);
-  const others = bodies.filter(b => b.id !== target.id && alive(b)).map(b => b.place);
+  const others = filled(bodies.filter(b => b.id !== target.id && alive(b)));
   const cover = tilesOf(a.shape, fromPlace, at, grid);
   if (target.kind === 'hunter') {
     const left = moveLeft(target), can = tiles(Math.min(rollCan, left));
-    const opts = dodgeOptions(target.place, can, cover, grid, others);
+    const opts = dodgeOptions(target.place, can, cover, grid, others, target.foot);
     if (picks && !target.npc) {
       if (Object.hasOwn(picks, target.id)) {
         const want = picks[target.id]!, chosen = opts.tiles.find(o => samePlace(o.place, want)) ?? opts.auto;
@@ -194,7 +199,7 @@ function whereItEnds(
     const chosen = opts.auto;
     return { avoid: chosen.avoid, to: chosen.steps > 0 ? chosen.place : null, steps: chosen.steps };
   }
-  const end = dodge(target.place, tiles(rollCan), cover, grid, others);
+  const end = dodge(target.place, tiles(rollCan), cover, grid, others, target.foot);
   return { avoid: end.avoid, to: end.avoid !== 'caught' && !samePlace(end.to, target.place) ? end.to : null, steps: tiles(0) };
 }
 
@@ -249,13 +254,13 @@ function multiplied(raw: number, a: Ability, user: Body, avoid: Avoid, isCrit: b
   return raw * (isCrit ? user.sheet.critSize : 1) * ring * (avoid === 'resisted' ? R.fight.resistedShare : 1);
 }
 
-// Rule 11b: a target standing in cover takes `coverShare` less from a damaging use that travels to it across the ground
+// Rule 11b: a target standing in cover (every covered tile is cover) takes `coverShare` less from a damaging use that travels to it across the ground
 // (a line or an area), and nothing less from a touch, which reaches round the cover (design 4.7).
-export const inCover = (a: Pick<Ability, 'delivery' | 'shape' | 'effect'>, at: Place, grid: Grid): boolean =>
+export const inCover = (a: Pick<Ability, 'delivery' | 'shape' | 'effect'>, at: Place | Stand, grid: Grid): boolean =>
   a.delivery.kind === 'travel' && (a.shape.kind === 'line' || a.shape.kind === 'radius') && isDamage(a.effect?.type)
-  && TERRAIN[terrain(grid, at.x, at.y)].cover;
+  && ('place' in at ? coveredTiles(at).every(p => TERRAIN[terrain(grid, p.x, p.y)].cover) : TERRAIN[terrain(grid, at.x, at.y)].cover);
 const covered = (raw: number, a: Ability, type: AbilityEffectType | null, target: Body, grid: Grid, R: ResolveRules): number =>
-  isDamage(type) && inCover(a, target.place, grid) ? raw * (1 - R.fight.coverShare) : raw;
+  isDamage(type) && inCover(a, target, grid) ? raw * (1 - R.fight.coverShare) : raw;
 
 // Rule 11c (kits design 8.1): a damaging use is multiplied by the user's dealt share and the target's taken share, a heal
 // by the user's heal and shield power (standing.ts `given`, outside the cap) and the target's healed share, a shield by
@@ -365,7 +370,7 @@ export function leftZone(a: Ability, user: Body, at: Place, grid: Grid, now: Tic
   if (spec.around !== null) ground = { kind: 'around', anchor: { kind: 'body', id: user.id, status: null }, radius: tiles(Math.min(spec.around, most)), grow };
   else if (a.shape.kind === 'radius') ground = { kind: 'around', anchor: { kind: 'place', at }, radius: a.shape.ring?.outer ?? a.shape.radius, grow };
   else {
-    const cover = tilesOf(a.shape, user.place, at, grid), list = [...cover.hit, ...cover.ring];
+    const cover = tilesOf(a.shape, nearest(user, at), at, grid), list = [...cover.hit, ...cover.ring];
     if (!list.length) return null;
     ground = { kind: 'tiles', tiles: list };
   }
@@ -420,13 +425,13 @@ const refundRolls = (user: Body, now: Tick): boolean => opsOf(user).some(({ op }
  * which lands what its begin paid; any other use pays as it lands (`ready`). A use the rules refuse asks for none.
  */
 export function needs(a: Ability, user: Body, bodies: readonly Body[], aim: Aim, grid: Grid, now: Tick, R: ResolveRules): Needs {
-  const ok = a.channel ? channelReady(user, bodies, aim) : ready(a, user, bodies, aim, grid, now, R);
+  const ok = a.channel ? channelReady(user, bodies, aim, grid) : ready(a, user, bodies, aim, grid, now, R);
   const f = ok === null || typeof ok === 'string' ? null : field(a, user, ok.paid, bodies, aim, ok.at, grid, now, R);
   return f === null || typeof f === 'string' ? { dice: {}, react: [], refund: false } : asked(a, f, now, R);
 }
 /** A channel's release as `needs` asks it: the tile it was aimed at, its user as it stands, which paid at the begin. */
-const channelReady = (user: Body, bodies: readonly Body[], aim: Aim): Ready | null => {
-  const at = placeOf(aim, bodies);
+const channelReady = (user: Body, bodies: readonly Body[], aim: Aim, grid: Grid): Ready | null => {
+  const at = placeOf(aim, bodies, user, grid);
   return at === null ? null : { at, paid: user, spent: 0 };
 };
 /** The dice a use asks of the field it lands on: each body in its shape there its dice and, read from where its user stands, its d20, second d20 and held dice. */
@@ -464,7 +469,7 @@ function field(a: Ability, user: Body, paid: Body, bodies: readonly Body[], aim:
   if (typeof blink === 'string') return blink;
   if (a.move?.kind === 'swap') {
     const swapTarget = a.aim === 'ally'
-      ? (typeof aim === 'string' ? catchable(bodies, user).find(b => b.id === aim) ?? null : catchable(bodies, user).find(b => b.id !== user.id && samePlace(b.place, at)) ?? null)
+      ? (typeof aim === 'string' ? catchable(bodies, user).find(b => b.id === aim) ?? null : catchable(bodies, user).find(b => b.id !== user.id && covers(b, at)) ?? null)
       : null;
     const bad = swapStands(user, swapTarget, grid);
     if (bad) return bad;
@@ -549,12 +554,13 @@ export function ready(a: Ability, user: Body, bodies: readonly Body[], aim: Aim,
     const corpse = bodies.find(b => b.id === aim);
     if (!corpse || !canRiseFor(corpse, bodies, a.raise) || !perceivedBy(user.side, corpse, seen)) return 'noTarget';
     if (extraTaken(a, user, now, R)) return 'extra';
-    const priced = charged(a, user, bodies, corpse.place, now, R);
+    const at = aimTile(user, corpse, grid);
+    const priced = charged(a, user, bodies, at, now, R);
     if (typeof priced === 'string') return priced;
-    if (!inRange(a, user, corpse.place, rangeFor(a, user, R))) return 'range';
-    return { at: corpse.place, paid: priced.user, spent: priced.spent };
+    if (!inRange(a, user, at, rangeFor(a, user, R))) return 'range';
+    return { at, paid: priced.user, spent: priced.spent };
   }
-  const at = placeOf(aim, bodies);
+  const at = placeOf(aim, bodies, user, grid);
   if (at === null) return 'noTarget';
   if (typeof aim === 'string') {
     const target = bodies.find(b => b.id === aim)!;
@@ -654,7 +660,7 @@ export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body
     const negated = answers.negate?.has(t.id) === true;
     const end = negated && t.kind === 'hunter'
       ? { avoid: 'out' as const, to: null, steps: tiles(0) }
-      : whereItEnds(a, u, from.place, t, [...rows.values()], at, grid, d20, R, negated ? undefined : picks);
+      : whereItEnds(a, u, nearest(from, at), t, [...rows.values()], at, grid, d20, R, negated ? undefined : picks);
     if ('ask' in end) return end;
     ends.set(t.id, end);
     if (end.to) rows.set(t.id, withMoved({ ...t, place: end.to }, end.steps));
@@ -735,10 +741,11 @@ export function landUse(a: Ability, user: Body, ok: Ready, bodies: readonly Body
   return { ok: true, outcomes, bodies: bodies.map(b => rows.get(b.id)!), bursts, shoved, reacted: f.reacted, drained: stole.healed, stored: stole.stored };
 }
 
-/** Rule 5b: the user on the tile a blink aims at, or why not: rooted, or a tile it does not see, may not stand on, or is taken. */
+/** Rule 5b: the user on the tile a blink aims at, or why not: rooted, large, or a tile it does not see, may not stand on, or is taken. */
 function blinked(user: Body, paid: Body, bodies: readonly Body[], at: Place, grid: Grid): Body | 'rooted' | 'blocked' {
   if (user.sheet.stride <= 0) return 'rooted';
-  const taken = bodies.some(b => b.id !== user.id && alive(b) && samePlace(b.place, at));
+  if (isLarge(user)) return 'blocked';
+  const taken = bodies.some(b => b.id !== user.id && alive(b) && covers(b, at));
   if (taken || !TERRAIN[terrain(grid, at.x, at.y)].walk || !sees(user.place, at, grid)) return 'blocked';
   return { ...paid, place: at };
 }
@@ -746,12 +753,12 @@ function blinked(user: Body, paid: Body, bodies: readonly Body[], at: Place, gri
 const rooted = (b: Body): boolean => b.sheet.stride <= 0;
 /**
  * Rule 5b: whether `user` (and `target`, when checked up front for an ally swap or at swap time) may stand and swap on
- * `grid`. A rooted user gives `'rooted'`; a rooted target or unwalkable tile gives `'blocked'`.
+ * `grid`. A rooted user gives `'rooted'`; a large body, rooted target, or unwalkable tile gives `'blocked'`.
  */
 function swapStands(user: Body, target: Body | null, grid: Grid): 'rooted' | 'blocked' | null {
   if (rooted(user)) return 'rooted';
-  if (!TERRAIN[terrain(grid, user.place.x, user.place.y)].walk) return 'blocked';
-  if (target && (rooted(target) || !TERRAIN[terrain(grid, target.place.x, target.place.y)].walk)) return 'blocked';
+  if (isLarge(user) || !TERRAIN[terrain(grid, user.place.x, user.place.y)].walk) return 'blocked';
+  if (target && (rooted(target) || isLarge(target) || !TERRAIN[terrain(grid, target.place.x, target.place.y)].walk)) return 'blocked';
   return null;
 }
 /**
@@ -775,14 +782,17 @@ const moveBreaks = (b: Body, R: ResolveRules): Body => (b.channel?.state === 'ho
  */
 function pushed(a: Ability, userId: CombatantId, at: Place, outcomes: readonly Outcome[], rows: Map<CombatantId, Body>, grid: Grid, R: ResolveRules): CombatantId[] {
   const moved: CombatantId[] = [];
+  const u = rows.get(userId)!;
   for (const op of a.ops) {
     if (op.op !== 'shove') continue;
-    const anchor = op.from === 'user' ? rows.get(userId)!.place : at;
+    const distOf = (b: Body): number => op.from === 'user' ? between(u, b) : reach(b, at);
     const caught = outcomes.filter(o => o.avoid === 'caught' && o.target !== userId).map(o => rows.get(o.target)!).filter(b => b && isUp(b))
-      .sort((p, q) => (op.dir === 'away' ? dist(anchor, q.place) - dist(anchor, p.place) : dist(anchor, p.place) - dist(anchor, q.place)) || p.place.y - q.place.y || p.place.x - q.place.x);
+      .sort((p, q) => (op.dir === 'away' ? distOf(q) - distOf(p) : distOf(p) - distOf(q)) || p.place.y - q.place.y || p.place.x - q.place.x);
     for (const c of caught) {
-      const t = rows.get(c.id)!, k = rooted(t) ? 0 : op.tiles;
-      const others = [...rows.values()].filter(b => b.id !== t.id && alive(b)).map(b => b.place);
+      const t = rows.get(c.id)!, k = rooted(t) || isLarge(t) ? 0 : op.tiles;
+      if (k <= 0) continue;
+      const anchor = op.from === 'user' ? nearest(u, t.place) : at;
+      const others = filled([...rows.values()].filter(b => b.id !== t.id && alive(b)));
       const path = shovePath(anchor, t.place, op.dir, k, grid, others);
       if (!path.length) continue;
       rows.set(t.id, moveBreaks({ ...t, place: path[path.length - 1]! }, R));

@@ -17,8 +17,8 @@ import type { Archetype, Bonus, GearPiece, MonsterKind, MonsterTrait, SheetNumbe
 import { bareRefusal, COUNT_NAMES, diceModsOf, FNS, FORMULA_PARTS } from '../formula.ts';
 import { withinSize } from '../size.ts';
 import type { BinaryOp, Formula } from '../formula.ts';
-import { TERRAIN, TERRAINS, percent, place, tiles } from './space.ts';
-import type { Grid, Place, Shape } from './space.ts';
+import { covered, fits, ONE, TERRAINS, percent, place, tiles } from './space.ts';
+import type { Foot, Grid, Place, Shape } from './space.ts';
 import { cost, tick } from './timeline.ts';
 import type { Tick } from './timeline.ts';
 import { DAMAGE_TYPES } from './damage-type.ts';
@@ -107,11 +107,13 @@ function gridOf(v: unknown): Grid | null {
   const t = all(v.tiles, w * h, x => oneOf(x, TERRAINS, null));
   return t && t.length === w * h ? { w, h, tiles: t } : null;
 }
-function placeOn(v: unknown, grid: Grid): Place | null {
+/** A row's tile footprint (`foot`): whole numbers 1 to 4, absent for 1x1; null when present and malformed. */
+function footOf(v: unknown): Foot | undefined | null {
+  if (v === undefined) return undefined;
   if (!isObj(v)) return null;
-  const x = whole(v.x, 0, grid.w - 1), y = whole(v.y, 0, grid.h - 1);
-  if (x === null || y === null || !TERRAIN[grid.tiles?.[y * grid.w + x] ?? 'floor'].walk) return null;
-  return place(x, y);
+  const w = whole(v.w, 1, 4), h = whole(v.h, 1, 4);
+  if (w === null || h === null) return null;
+  return w === 1 && h === 1 ? undefined : { w, h };
 }
 /** Any tile of the grid, a wall too. */
 function tileOn(v: unknown, grid: Grid): Place | null {
@@ -903,8 +905,8 @@ function rowOf(v: unknown, grid: Grid, R: Rules): Body | null {
   const id = idText(v.id), name = text(v.name, NAME_MAX), side = oneOf(v.side, SIDES, null), kind = oneOf(v.kind, BODY_KINDS, null);
   const origin = originOf(v.origin, R), tier = whole(v.tier, 0, 5), at = tickOf(v.at), tie = num(v.tie, -BIG, BIG);
   const statuses = all(v.statuses, MAX_STATUSES, x => statusOf(x, R)), abilities = all(v.abilities, MAX_ABILITIES, x => abilityOf(x, R));
-  const where = tileOn(v.place, grid);
-  if (!id || name === null || !side || !kind || !origin || tier === null || at === null || tie === null || !statuses || !abilities || !where) return null;
+  const where = tileOn(v.place, grid), foot = footOf(v.foot);
+  if (!id || name === null || !side || !kind || !origin || tier === null || at === null || tie === null || !statuses || !abilities || !where || foot === null) return null;
   const { stats, sheet } = modified(origin, statuses, R);
   const own = OWN[kind]({ v, grid, hpMax: sheet.hpMax });
   // a maximum worked out from today's rules may be lower than when the row was stored (a GM lowered a rule): the row
@@ -937,9 +939,9 @@ function rowOf(v: unknown, grid: Grid, R: Rules): Body | null {
   if (warded === null || extras === null || hastened === null || armed === null) return null;
   if (own === null || mana === null || fatigue === null || !readyAt || trips === null) return null;
   // a body on the map stands where a body may; a monster or shadow at 0 is gone from it, and a wall may since cover its tile
-  if ((own.life.at === 'up' || own.kind === 'hunter') && !placeOn(where, grid)) return null;
+  if ((own.life.at === 'up' || own.kind === 'hunter') && !fits(grid, where, foot ?? ONE, [])) return null;
   return {
-    id: combatantId(id), name, side, origin, tier, stats, sheet, place: where, mana, fatigue, shield, channel,
+    id: combatantId(id), name, side, origin, tier, stats, sheet, place: where, ...(foot ? { foot } : {}), mana, fatigue, shield, channel,
     statuses, readyAt, abilities, at, speed: sheet.speed, tie, ...(trips ? { trips } : {}), ...(tally ? { tally } : {}), ...(used === undefined ? {} : { used }),
     ...(warded === undefined ? {} : { warded }), ...(extras === undefined ? {} : { extras }), ...(hastened ? { hastened } : {}), ...(armed ? { armed } : {}),
     ...own,
@@ -1132,8 +1134,8 @@ export function parseFight(raw: unknown, R: Rules): Fight | null {
   const rows = all(raw.rows, MAX_ROWS, x => rowOf(x, grid, R));
   if (!rows || new Set(rows.map(r => r.id)).size !== rows.length) return null;
   if (rows.some(r => r.kind === 'shadow' && !rows.some(o => o.id === r.owner && o.kind === 'hunter'))) return null;
-  const tiles = rows.filter(r => isUp(r) || r.kind === 'hunter').map(r => `${r.place.x},${r.place.y}`);
-  if (new Set(tiles).size !== tiles.length) return null;
+  const occupied = rows.filter(r => isUp(r) || r.kind === 'hunter').flatMap(r => covered(r).map(p => `${p.x},${p.y}`));
+  if (new Set(occupied).size !== occupied.length) return null;
   const zones = all(raw.zones, MAX_ZONES, x => parseZone(x, grid, R)), fog = fogOn(raw.fog, grid);
   if (!zones || fog === undefined || new Set(zones.map(z => z.id)).size !== zones.length) return null;
   const had = hadOf(raw.had);

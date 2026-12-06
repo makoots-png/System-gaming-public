@@ -13,9 +13,9 @@ import { amountOp, perRound, statusKey, statusOn, withStatuses } from './effect-
 import type { AuraOn, Body, Due, LandOp, Op, OpRules, Status, StatusKey } from './effect-ops.ts';
 import type { Trigger } from './triggers.ts';
 import type { CombatantId } from './ability-types.ts';
-import { terrain, TERRAIN, tiles, tilesOf } from './space.ts';
+import { covered, covers, terrain, TERRAIN, tiles, tilesOf } from './space.ts';
 import { harmful } from './standing.ts';
-import type { Grid, Place, Side, Tiles } from './space.ts';
+import type { Foot, Grid, Place, Side, Tiles } from './space.ts';
 import type { Id } from '../ids.ts';
 
 /** A zone's id in its fight (or its map): at most 40 characters. */
@@ -96,8 +96,8 @@ export const MAX_ZONE_TILES = 1600;
 export const ZONE_NAME_MAX = 40;
 
 // ── where a zone lies ──
-/** What `zoneTiles` reads of a row: where it is, and whether it is on the map. */
-type Spot = Pick<Body, 'id' | 'place' | 'life' | 'kind'>;
+/** What `zoneTiles` reads of a row: where it is, its footprint, and whether it is on the map. */
+type Spot = Pick<Body, 'id' | 'place' | 'life' | 'kind'> & { readonly foot?: Foot };
 /** The tiles within `radius` of `centre` that `centre` sees: a blast's rule (space.ts `tilesOf`), so a wall stops a field. */
 export const areaTiles = (centre: Place, radius: number, grid: Grid): Place[] =>
   [...tilesOf({ kind: 'radius', radius: tiles(radius), ring: null }, centre, centre, grid).hit];
@@ -107,15 +107,31 @@ export function anchorPlace(g: Extract<Ground, { kind: 'around' }>, rows: readon
   const id = g.anchor.id, b = rows.find(r => r.id === id);
   return b && (isUp(b) || b.kind === 'hunter') ? b.place : null;
 }
+/** All anchor tiles of an `around` zone (every covered tile of its anchor body, or the single place). */
+function anchorTiles(g: Extract<Ground, { kind: 'around' }>, rows: readonly Spot[]): Place[] {
+  if (g.anchor.kind === 'place') return [g.anchor.at];
+  const id = g.anchor.id, b = rows.find(r => r.id === id);
+  return b && (isUp(b) || b.kind === 'hunter') ? covered(b) : [];
+}
 /**
- * A zone's tiles at `now`: its list, or the area of its radius at `now` around its anchor (none when its anchor body is
- * not on the map).
+ * A zone's tiles at `now`: its list, or the union of areas of its radius at `now` around its anchor tiles (none when
+ * its anchor body is not on the map).
  */
 export function zoneTiles(z: Zone, rows: readonly Spot[], grid: Grid, now: Tick, R: { readonly fight: { readonly round: number } }): Place[] {
   const g = z.ground;
   if (g.kind === 'tiles') return [...g.tiles];
-  const at = anchorPlace(g, rows);
-  return at ? areaTiles(at, radiusAt(g, now, R), grid) : [];
+  const centres = anchorTiles(g, rows);
+  if (!centres.length) return [];
+  const r = radiusAt(g, now, R);
+  if (centres.length === 1) return areaTiles(centres[0]!, r, grid);
+  const seen = new Set<number>(), out: Place[] = [];
+  for (const c of centres) {
+    for (const p of areaTiles(c, r, grid)) {
+      const k = p.y * grid.w + p.x;
+      if (!seen.has(k)) { seen.add(k); out.push(p); }
+    }
+  }
+  return out;
 }
 /** The body a zone moves with, or null for a zone that lies still. */
 export const anchorOf = (z: Zone): CombatantId | null => z.ground.kind === 'around' && z.ground.anchor.kind === 'body' ? z.ground.anchor.id : null;
@@ -129,11 +145,11 @@ export const entryKey = (hold: StatusKey): StatusKey => statusKey(`${hold}-in`);
  * Whether `b` stands in `z`, laid on `at` (`zoneTiles`): on one of its tiles, of a side it does not spare, owned by
  * `z.owner` when `z.minionsOnly` is set, and not the bearer of the status the aura comes from.
  */
-export const standsIn = (z: Zone, at: readonly Place[], b: Pick<Body, 'id' | 'place' | 'side' | 'kind'> & { readonly owner?: CombatantId | null }): boolean =>
+export const standsIn = (z: Zone, at: readonly Place[], b: Pick<Body, 'id' | 'place' | 'foot' | 'side' | 'kind'> & { readonly owner?: CombatantId | null }): boolean =>
   z.spares !== b.side
   && !(z.minionsOnly && (z.owner === null || !isMinionOf(b, z.owner)))
   && !(z.ground.kind === 'around' && z.ground.anchor.kind === 'body' && z.ground.anchor.status !== null && z.ground.anchor.id === b.id)
-  && at.some(p => p.x === b.place.x && p.y === b.place.y);
+  && at.some(p => covers(b, p));
 /** The hold a body takes as it enters `z` at `now`: the zone's ops as a status from its owner at its tier, open while inside. */
 const hold = (z: Zone, now: Tick): Status => ({
   key: holdKey(z.id, now), def: { label: z.name, desc: '', ops: z.ops, ...(z.triggers?.length ? { triggers: z.triggers } : {}) }, source: { id: z.owner, tier: z.tier },

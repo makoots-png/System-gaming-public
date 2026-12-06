@@ -884,4 +884,37 @@ describe('dodge prompt in the fight doc', () => {
       expect(tilesOfRuns(doc.dodge!.ring, 1600).length, `${b.name} ring untruncated`).toBe(expected.ring.length);
     }
   });
+
+  test('fightDoc carries foot on large monsters, omits it on 1x1, and docDodgeOptions blocks all covered tiles', () => {
+    const f0 = play(
+      {
+        type: 'add', fightId: fightId('f-foot-doc'), grid: openGrid(10, 8), openings: [],
+        rows: [
+          row('A', 'party', { place: place(2, 2) }),
+          row('T', 'foe', { place: place(3, 2), foot: { w: 2, h: 2 } }),
+          row('K', 'foe', { place: place(6, 2), foot: { w: 3, h: 3 } }),
+        ],
+      },
+      start(['A', 20], ['T', 10], ['K', 5]),
+    );
+    const doc = live(fightDoc(f0, RULES, docCtx()));
+    expect(rowIn(doc, 'A').foot).toBeUndefined();
+    expect(rowIn(doc, 'T').foot).toEqual({ w: 2, h: 2 });
+    expect(rowIn(doc, 'K').foot).toEqual({ w: 3, h: 3 });
+
+    const wireObj = JSON.parse(JSON.stringify(fightWire(doc))) as { rows: Record<string, unknown>[] };
+    expect(wireObj.rows.find(r => r.i === 'A')?.fp).toBeUndefined();
+    expect(wireObj.rows.find(r => r.i === 'T')?.fp).toEqual([2, 2]);
+    expect(wireObj.rows.find(r => r.i === 'K')?.fp).toEqual([3, 3]);
+
+    const parsed = live(DOCS.fight(wireObj as never) as FightDoc);
+    expect(rowIn(parsed, 'T').foot).toEqual({ w: 2, h: 2 });
+    expect(rowIn(parsed, 'K').foot).toEqual({ w: 3, h: 3 });
+
+    // docDodgeOptions for A at (2, 2) with reach 2 must exclude all 4 covered tiles of T at (3, 2)..(4, 3).
+    const opts = docDodgeOptions(parsed.grid, parsed.rows, id('A'), tiles(2), { hit: [place(2, 2)], ring: [] })!;
+    for (const p of [place(3, 2), place(4, 2), place(3, 3), place(4, 3)]) {
+      expect(opts.tiles.some(t => t.place.x === p.x && t.place.y === p.y), `covered tile (${p.x},${p.y}) blocked`).toBe(false);
+    }
+  });
 });

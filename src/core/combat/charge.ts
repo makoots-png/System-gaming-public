@@ -4,6 +4,7 @@
 // as it fires (fight-react.ts), so a reaction is refused and charged as a use is. It imports neither of them. A new
 // condition or price of a use is a function here, called in `charged`, with a test in tests/resolve.test.ts.
 
+import { covers } from './space.ts';
 import type { Place } from './space.ts';
 import { roundsOf, tick } from './timeline.ts';
 import type { Tick } from './timeline.ts';
@@ -68,7 +69,6 @@ export type ChargeContext = {
   readonly statusLabel?: (key: StatusKey) => string;
 };
 
-const samePlace = (a: Place, b: Place): boolean => a.x === b.x && a.y === b.y;
 const statusCount = (list: readonly ChargeStatus[], key: StatusKey): number => {
   const s = list.find(x => x.key === key && !x.owed);
   return s ? (s.stacks ?? 1) : 0;
@@ -95,7 +95,7 @@ export const stacksOn = (b: Body, key: StatusKey): number => { const s = live(b)
 // the status (1 for a plain one: a mode); and an ability limited to n uses a fight or a gate has one left on the user's
 // row (uses.ts, table 2.3).
 export function gated(a: Ability, user: Body, bodies: readonly Body[], at: Place): 'gated' | 'noUses' | null {
-  const target = bodies.find(b => alive(b) && samePlace(b.place, at));
+  const target = bodies.find(b => alive(b) && covers(b, at));
   const held = (g: Extract<AbilityGate, { kind: 'holds' }>): number => (g.on === 'self' ? stacksOn(user, g.key) : target ? stacksOn(target, g.key) : 0);
   if ((a.gates ?? []).some(g => g.kind === 'holds' && held(g) < g.atLeast)) return 'gated';
   if ((a.gates ?? []).some(g => g.kind === 'inside' && !insideZone(user, g.zone))) return 'gated';

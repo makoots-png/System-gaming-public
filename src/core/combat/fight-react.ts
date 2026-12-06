@@ -20,7 +20,7 @@ import type { Burst } from './land.ts';
 import { charged, cooled } from './charge.ts';
 import type { Answers, ResolveRules } from './resolve.ts';
 import { formulaOf } from '../registry/ability-kinds.ts';
-import { dist } from './space.ts';
+import { between } from './space.ts';
 import { counted } from './uses.ts';
 import { tallied } from './row-tally.ts';
 import { raised } from './triggers.ts';
@@ -109,7 +109,7 @@ export const mayFire = (rows: ReadonlyMap<CombatantId, Body>, r: Body, aim: Comb
 /** Whether `r`'s reaction answers a foe's use on `t` at `when`: its own row, or an ally within its reach. */
 export const protects = (r: Body, t: Body, when: ReactWhen): boolean => {
   const a = armedAbility(r);
-  return a !== null && a.react!.when === when && r.side === t.side && (r.id === t.id || (alive(t) && dist(r.place, t.place) <= a.react!.reach));
+  return a !== null && a.react!.when === when && r.side === t.side && (r.id === t.id || (alive(t) && between(r, t) <= a.react!.reach));
 };
 /** The reactors of a side that answer a use on `t` at `when` and may fire at `aim` (`t` itself, or the attacker for an `after` reaction), in the fight's order. */
 export const reactorsFor = (rows: ReadonlyMap<CombatantId, Body>, t: Body, when: ReactWhen, aim: CombatantId, now: Tick, R: ResolveRules): Body[] =>

@@ -22,7 +22,7 @@ import type { FightDocRow } from '../src/core/combat/fight-doc.ts';
 import { aims } from '../src/core/combat/fight-view.ts';
 import { mythicScriptOf } from '../src/core/registry/mythics.ts';
 import type { MythicScriptId, OmenKey } from '../src/core/combat/mythic-types.ts';
-import { EVERYTHING, HELD_WORDS, NO_CHOICE, PINS, REACH_WORDS, choose, docBodies, docDodge, docGround, eyesChoices, fightBodies, fightDodge, fightGround, frameOf, hotbar, labelOf, mapScene, outline, packLetter, shortOf, tapOn, reachLeft, viewAsOf } from '../src/core/combat/map-view.ts';
+import { EVERYTHING, HELD_WORDS, NO_CHOICE, PINS, REACH_WORDS, canDropAt, choose, docBodies, docDodge, docGround, dropPlace, eyesChoices, fightBodies, fightDodge, fightGround, frameOf, hotbar, labelOf, mapScene, outline, packLetter, platesOf, shortOf, tapOn, tapTile, topMarginOf, reachLeft, viewAsOf } from '../src/core/combat/map-view.ts';
 import { fightDoc, fightWire } from '../src/core/combat/fight-doc.ts';
 import type { FightDoc } from '../src/core/combat/fight-doc.ts';
 import { DOCS } from '../src/core/protocol.ts';
@@ -1101,5 +1101,132 @@ describe('dodge picker on the map', () => {
     const f0 = reduce(null, { type: 'add', fightId: fightId('f1'), rows: [row('h1', 'A', 'party', place(1, 1)), row('m1', 'G', 'foe', place(3, 1))], openings: [] }, { rules: RULES }).fight!;
     const f1 = reduce(f0, { type: 'start', openings: [{ id: id('h1'), d20: 10, tie: 1 }, { id: id('m1'), d20: 5, tie: 2 }] }, { rules: RULES }).fight!;
     expect(fightDodge(f1, RULES)).toBeNull();
+  });
+});
+
+describe('multi-tile footprints on the map (unit 8b)', () => {
+  const mkBody = (overrides: Partial<MapBody> & { id: CombatantId; place: Place }): MapBody => ({
+    side: 'foe', kind: 'monster', down: false, name: 'Gate Troll',
+    ring: { share: 1, band: 'healthy' }, statuses: false, mine: false,
+    stride: tiles(4), dash: tiles(8), bars: null,
+    extras: { shield: null, stagger: null, channel: null, taunted: false, reacted: false },
+    aim: null, summon: null, unseen: false, word: null, icon: null, figure: null, figureColor: null, pack: true,
+    ...overrides,
+  });
+
+  test('topMarginOf accounts for row-0 and row-1 tall 3x3 overhang', () => {
+    expect(topMarginOf([{ place: place(3, 0), figure: 'enemy-kamish' }])).toBe(60);
+    expect(topMarginOf([{ place: place(3, 1), figure: 'enemy-kamish' }])).toBe(20);
+    expect(topMarginOf([{ place: place(3, 2), figure: 'enemy-kamish' }])).toBe(20);
+    expect(topMarginOf([{ place: place(3, 1), figure: 'hunter-necromancer' }])).toBe(20);
+  });
+
+  test('tapTile keeps covered tile under finger and falls back to anchor for overhanging hits', () => {
+    const grid = openGrid(12, 10);
+    const troll = mkBody({ id: id('troll'), place: place(4, 3), foot: { w: 2, h: 2 } });
+    const kamish = mkBody({ id: id('kamish'), place: place(7, 3), foot: { w: 3, h: 3 }, name: 'Kamish' });
+    const scene = mapScene({ bodies: [troll, kamish], grid, currentId: null, actor: null }, { kind: 'none' }, RULES);
+    expect(tapTile(scene, id('troll'), place(5, 4))).toEqual(place(5, 4));
+    expect(tapTile(scene, id('kamish'), place(9, 5))).toEqual(place(9, 5));
+    // Overhanging head click outside footprint falls back to top-left anchor so the monster is still selected.
+    expect(tapTile(scene, id('kamish'), place(8, 2))).toEqual(place(7, 3));
+    expect(tapTile(scene, id('kamish'), null)).toEqual(place(7, 3));
+    expect(tapTile(scene, null, place(1, 1))).toEqual(place(1, 1));
+  });
+
+  test('dropPlace snaps by footprint center and clamps to grid edges', () => {
+    const grid = openGrid(10, 8);
+    // 1x1: tile (2, 3) spans [80..120) x [120..160)
+    expect(dropPlace(undefined, { x: 100, y: 140 }, grid)).toEqual(place(2, 3));
+    expect(dropPlace(undefined, { x: -50, y: 500 }, grid)).toEqual(place(0, 7));
+    // 2x2: at (2, 2), center is (3 * 40, 3 * 40) = (120, 120)
+    expect(dropPlace({ w: 2, h: 2 }, { x: 120, y: 120 }, grid)).toEqual(place(2, 2));
+    expect(dropPlace({ w: 2, h: 2 }, { x: 160, y: 120 }, grid)).toEqual(place(3, 2));
+    // Clamped inside [0, 8] x [0, 6]
+    expect(dropPlace({ w: 2, h: 2 }, { x: 10, y: 10 }, grid)).toEqual(place(0, 0));
+    expect(dropPlace({ w: 2, h: 2 }, { x: 500, y: 400 }, grid)).toEqual(place(8, 6));
+    // 3x3: at (2, 2), center is (3.5 * 40, 3.5 * 40) = (140, 140); clamped inside [0, 7] x [0, 5]
+    expect(dropPlace({ w: 3, h: 3 }, { x: 140, y: 140 }, grid)).toEqual(place(2, 2));
+    expect(dropPlace({ w: 3, h: 3 }, { x: 480, y: 400 }, grid)).toEqual(place(7, 5));
+  });
+
+  test('canDropAt checks terrain, other bodies, dead hunters, dead monsters, and allows shifting onto own tiles', () => {
+    const tilesArr = Array.from({ length: 10 * 8 }, () => 'floor' as Terrain);
+    tilesArr[3 * 10 + 6] = 'wall';
+    const grid: Grid = { w: 10, h: 8, tiles: tilesArr };
+    const troll = mkBody({ id: id('troll'), place: place(2, 2), foot: { w: 2, h: 2 } });
+    const hero = mkBody({ id: id('hero'), side: 'party', kind: 'hunter', place: place(0, 2), name: 'Kai', pack: false });
+    const deadHero = mkBody({ id: id('deadH'), side: 'party', kind: 'hunter', place: place(0, 5), down: true, name: 'Vex', pack: false });
+    const deadFoe = mkBody({ id: id('deadM'), side: 'foe', kind: 'monster', place: place(5, 5), down: true, name: 'Rat' });
+    const scene = mapScene({ bodies: [troll, hero, deadHero, deadFoe], grid, currentId: null, actor: null }, { kind: 'none' }, RULES);
+    // 1-tile shift right overlapping own old tiles (3,2)-(3,3) is valid
+    expect(canDropAt(scene, id('troll'), place(3, 2))).toBe(true);
+    // Overlapping wall at (6, 3) is invalid
+    expect(canDropAt(scene, id('troll'), place(5, 2))).toBe(false);
+    // Overlapping live hero at (0, 2) is invalid
+    expect(canDropAt(scene, id('troll'), place(0, 2))).toBe(false);
+    // Overlapping dead hunter at (0, 5) is invalid
+    expect(canDropAt(scene, id('troll'), place(0, 4))).toBe(false);
+    // Overlapping dead monster corpse (not onMap / not blocking) at (5, 5) is valid
+    expect(canDropAt(scene, id('troll'), place(4, 4))).toBe(true);
+  });
+
+  test('platesOf spans footprint columns and rejects strips overlapping any covered tile of a large body', () => {
+    const grid = openGrid(10, 8);
+    const troll = mkBody({ id: id('troll'), place: place(3, 2), foot: { w: 2, h: 2 }, name: 'Gate Troll' });
+    // Put a hunter directly below troll's right column at (4, 4): blocks troll's below strip (row 4, x 3..4)
+    const blocker = mkBody({ id: id('hero'), side: 'party', kind: 'hunter', place: place(4, 4), name: 'Kai', pack: false });
+    const p1 = platesOf([troll, blocker], grid, []);
+    expect(p1.get(id('troll'))?.side).toBe('above');
+    // Put a hunter directly above troll's right column at (4, 1): its below strip (row 2, x=4) hits troll's covered tile (4,2)
+    const above = mkBody({ id: id('above'), side: 'party', kind: 'hunter', place: place(4, 1), name: 'Lina', pack: false });
+    const p2 = platesOf([troll, above], grid, []);
+    expect(p2.get(id('above'))?.side).toBe('above');
+  });
+
+  test('tap on non-top-left tile selects large monster, melee targets via aimTile, place blast hits from far side, and frame includes footprint', () => {
+    const grid = openGrid(12, 10);
+    const hero = mkBody({ id: id('hero'), side: 'party', kind: 'hunter', place: place(8, 4), name: 'Kai', pack: false, mine: true, stride: tiles(4), dash: tiles(8) });
+    const troll = mkBody({ id: id('troll'), place: place(1, 2), foot: { w: 2, h: 2 }, name: 'Gate Troll' });
+    const kamish = mkBody({ id: id('kamish'), place: place(5, 3), foot: { w: 3, h: 3 }, name: 'Kamish' });
+    // Hero at (8,4) is adjacent to Kamish's right edge (7,4) even though Kamish's top-left is (5,3) (3 tiles away).
+    const sceneIdle = mapScene({ bodies: [hero, troll, kamish], grid, currentId: id('hero'), actor: id('hero') }, { kind: 'none' }, RULES);
+    // Frame includes Kamish's right/bottom covered tiles (7, 5)
+    expect(sceneIdle.frame.x1).toBeGreaterThanOrEqual(8);
+    expect(sceneIdle.frame.y1).toBeGreaterThanOrEqual(5);
+    // Tapping bottom-right covered tile of 2x2 troll (2,3) and 3x3 kamish (7,5) opens their card
+    expect(tapOn(sceneIdle, place(2, 3))).toEqual({ kind: 'card', id: id('troll') });
+    expect(tapOn(sceneIdle, place(7, 5))).toEqual({ kind: 'card', id: id('kamish') });
+
+    // Melee strike (range 1) aimed by tapping Kamish's far top-left (5, 3) still targets Kamish via aimTile (7, 4)
+    const melee = STRIKE;
+    const sceneMelee = mapScene({ bodies: [hero, troll, kamish], grid, currentId: id('hero'), actor: id('hero') }, { kind: 'aim', ability: melee, at: null }, RULES);
+    expect(sceneMelee.focus.kind === 'aim' && sceneMelee.focus.targets).toContain(id('kamish'));
+    expect(tapOn(sceneMelee, place(5, 3))).toEqual({ kind: 'aimAt', at: place(5, 3) });
+    const aimedMelee = mapScene({ bodies: [hero, troll, kamish], grid, currentId: id('hero'), actor: id('hero') }, { kind: 'aim', ability: melee, at: place(5, 3) }, RULES);
+    expect(aimedMelee.focus.kind === 'aim' && aimedMelee.focus.aim?.ok).toBe(true);
+    expect(aimedMelee.focus.kind === 'aim' && aimedMelee.focus.aim?.send).toBe(id('kamish'));
+    expect(aimedMelee.focus.kind === 'aim' && aimedMelee.focus.aim?.hit).toContain(id('kamish'));
+
+    // Place-aimed blast (range 2) from hero at (8,4) aimed at Kamish's near covered tile (7,4) is in range and hits Kamish
+    const blastAb = ability('blast', 'bl', { aim: 'place', range: tiles(2), shape: { kind: 'radius', radius: tiles(1), ring: null } });
+    const aimedPlace = mapScene({ bodies: [hero, troll, kamish], grid, currentId: id('hero'), actor: id('hero') }, { kind: 'aim', ability: blastAb, at: place(7, 4) }, RULES);
+    expect(aimedPlace.focus.kind === 'aim' && aimedPlace.focus.aim?.ok).toBe(true);
+    expect(aimedPlace.focus.kind === 'aim' && aimedPlace.focus.aim?.send).toEqual(place(7, 4));
+    expect(aimedPlace.focus.kind === 'aim' && aimedPlace.focus.aim?.hit).toContain(id('kamish'));
+  });
+
+  test('large actor move shades union its footprint, tapping own non-top-left tile opens card, tapping covered empty tile picks move anchor', () => {
+    const grid = openGrid(10, 8);
+    const troll = mkBody({ id: id('troll'), place: place(3, 3), foot: { w: 2, h: 2 }, stride: tiles(2), dash: tiles(4) });
+    const scene = mapScene({ bodies: [troll], grid, currentId: id('troll'), actor: id('troll') }, { kind: 'none' }, RULES);
+    // Own non-top-left tile (4, 3) opens card instead of triggering a 1-tile shift
+    expect(tapOn(scene, place(4, 3))).toEqual({ kind: 'card', id: id('troll') });
+    // Empty tile (6, 3) is inside the stride footprint of anchor (5, 3) and must prefer stride over dash anchor (6, 3)
+    expect(tapOn(scene, place(6, 3))).toEqual({ kind: 'moveTo', to: place(5, 3) });
+    // Empty tile (8, 3) is outside stride and not a direct anchor, covered by dash anchor (7, 3)
+    expect(tapOn(scene, place(8, 3))).toEqual({ kind: 'moveTo', to: place(7, 3) });
+    // Anchor on scene is footprint center (3.5, 3.5)
+    expect(scene.anchor).toEqual(place(3.5, 3.5));
   });
 });

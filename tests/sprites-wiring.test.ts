@@ -14,6 +14,8 @@ import { reduce } from '../src/core/combat/fight.ts';
 import {
   DEFAULT_MAP_TOP_MARGIN,
   EVERYTHING,
+  TOKEN_LABEL_BASE,
+  TOKEN_LIFT_Z,
   docBodies,
   fightBodies,
   freshUseCues,
@@ -22,6 +24,7 @@ import {
   platesOf,
   saidOfDoc,
   saidOfFight,
+  tokenDepth,
   topMarginOf,
 } from '../src/core/combat/map-view.ts';
 import { statusKey } from '../src/core/combat/effect-ops.ts';
@@ -63,8 +66,11 @@ import { HUNTER_COLORS, RULES } from '../src/core/rules.ts';
 import { newSave, parseSaveValue } from '../src/core/save.ts';
 import {
   SPRITE_NOTICE_PATHS,
+  SPRITE_RETRY_BASE_MS,
+  SPRITE_RETRY_MAX_MS,
   STRIP_CACHE_MAX,
   clearSpriteCache,
+  isSpriteFailed,
   loadSpriteStrip,
   peekSpriteStrip,
   spriteCacheSize,
@@ -183,10 +189,11 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure({ name: 'Crypt Reaver', type: 'Undead', icon: 'skull' })).toBeNull();
   });
 
-  test('rowFigure enforces footprint guard (2x2 and 3x3 stay discs on 1x1 rows) and returns null for shadows, summons, NPCs, and missing sheets', () => {
+  test('rowFigure resolves large figures from row.foot, refuses mismatched footprints, and returns null for shadows, summons, NPCs, and missing sheets', () => {
     const h = withFigure(withBadge(newHunter(RULES), 'sword', '#4dd8ff'), 'hunter-adept');
     const hRow = hunterRow(h, combatantId('c1'), RULES);
     const igrisRow = monsterRows(seedBySlug('igris'), [combatantId('c2')], RULES)[0]!;
+    const trollRow = monsterRows(seedBySlug('gate-troll'), [combatantId('c8')], RULES)[0]!;
     const giantRow = monsterRows(seedBySlug('giant'), [combatantId('c3')], RULES)[0]!;
     const kamishRow = monsterRows(seedBySlug('kamish'), [combatantId('c4')], RULES)[0]!;
     const goblinRow = monsterRows(seedBySlug('goblin'), [combatantId('c5')], RULES)[0]!;
@@ -198,13 +205,18 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(rowFigure(igrisRow, null)).toEqual({ figure: 'enemy-igris', color: null });
     expect(rowFigure(goblinRow, null)).toBeNull();
 
-    // Footprint guard: giant (2x2) and kamish (3x3) keep discs on 1x1 rows, resolve when footprint matches.
+    // Large seed rows carry their real footprint and resolve to their large figures directly from row.foot.
+    expect(trollRow.origin.kind === 'monster' && trollRow.origin.figure).toBe('enemy-giant');
     expect(giantRow.origin.kind === 'monster' && giantRow.origin.figure).toBe('enemy-giant');
     expect(kamishRow.origin.kind === 'monster' && kamishRow.origin.figure).toBe('enemy-kamish');
-    expect(rowFigure(giantRow, null)).toBeNull();
-    expect(rowFigure(kamishRow, null)).toBeNull();
-    expect(rowFigure(giantRow, null, { w: 2, h: 2 })).toEqual({ figure: 'enemy-giant', color: null });
-    expect(rowFigure(kamishRow, null, { w: 3, h: 3 })).toEqual({ figure: 'enemy-kamish', color: null });
+    expect(rowFigure(trollRow, null)).toEqual({ figure: 'enemy-giant', color: null });
+    expect(rowFigure(giantRow, null)).toEqual({ figure: 'enemy-giant', color: null });
+    expect(rowFigure(kamishRow, null)).toEqual({ figure: 'enemy-kamish', color: null });
+
+    // Footprint guard: a row whose footprint disagrees with the doc's footprint stays a disc (null).
+    expect(rowFigure({ kind: 'monster', origin: giantRow.origin }, null)).toBeNull();
+    expect(rowFigure({ kind: 'monster', origin: kamishRow.origin, foot: { w: 2, h: 2 } }, null)).toBeNull();
+    expect(rowFigure({ kind: 'monster', origin: igrisRow.origin, foot: { w: 2, h: 2 } }, null)).toBeNull();
 
     // Shadows, summons, and NPCs stay discs in Cut 1.
     expect(rowFigure(sRow, null)).toBeNull();
@@ -309,8 +321,8 @@ describe('Unit 4: fight-parse, fight-doc round-trip, and map-view scene/topMargi
     if (read.ended) return;
     expect(read.rows.find(r => r.id === 'c1')).toMatchObject({ figure: 'hunter-necromancer', figureColor: PICK_COLOR });
     expect(read.rows.find(r => r.id === 'c2')).toMatchObject({ figure: 'enemy-igris', figureColor: null });
-    // 2x2 giant stays null until footprints land
-    expect(read.rows.find(r => r.id === 'c3')).toMatchObject({ figure: null, figureColor: null });
+    // 2x2 giant carries both its footprint and its 2x2 figure across the fight doc wire
+    expect(read.rows.find(r => r.id === 'c3')).toMatchObject({ foot: { w: 2, h: 2 }, figure: 'enemy-giant', figureColor: null });
     expect(read.rows.find(r => r.id === 'c4')).toMatchObject({ figure: 'enemy-igris', figureColor: null });
 
     // Unknown figure/color on wire degrade cleanly to null without refusing the doc
@@ -334,6 +346,36 @@ describe('Unit 4: fight-parse, fight-doc round-trip, and map-view scene/topMargi
     // Non-palette color on hunter normalizes to null in rowFigure
     const offColor = withFigure(withBadge(newHunter(RULES), 'sword', '#123456'), 'hunter-necromancer');
     expect(rowFigure(hRow, offColor)).toEqual({ figure: 'hunter-necromancer', color: null });
+  });
+
+  test('tokenDepth orders by foot bottom row, then current turn, then x, and stays below label and lift bands (unit Z)', () => {
+    const w = 12;
+    // Lower row strictly beats upper row, even when the upper token is current at the far right edge.
+    const upperCurRight = tokenDepth({ place: place(w - 1, 2), current: true }, w);
+    const lowerLeft = tokenDepth({ place: place(0, 3), current: false }, w);
+    expect(lowerLeft).toBeGreaterThan(upperCurRight);
+
+    // Same row breaks ties deterministically by x (and current beats non-current on the same row).
+    expect(tokenDepth({ place: place(5, 2) }, w)).toBeGreaterThan(tokenDepth({ place: place(4, 2) }, w));
+    expect(tokenDepth({ place: place(1, 2), current: true }, w)).toBeGreaterThan(tokenDepth({ place: place(9, 2), current: false }, w));
+
+    // Multi-tile footprints use their bottom/foot row (place.y + foot.h - 1):
+    // a 3x3 at y=1 (bottom row 3) paints in front of a 1x1 standing behind its feet at y=2 (bottom row 2),
+    // and behind a 1x1 standing in front of its feet at y=4.
+    const dragon = tokenDepth({ place: place(4, 1), foot: { w: 3, h: 3 } }, w);
+    const troll = tokenDepth({ place: place(2, 1), foot: { w: 2, h: 2 } }, w);
+    const behind = tokenDepth({ place: place(3, 2) }, w);
+    const inFront = tokenDepth({ place: place(4, 4) }, w);
+    expect(dragon).toBeGreaterThan(behind);
+    expect(dragon).toBeGreaterThan(troll);
+    expect(inFront).toBeGreaterThan(dragon);
+    // Same bottom row (troll at y=1 2x2 has bottom row 2; behind at y=2 1x1 has bottom row 2): tie breaks by x (3 > 2).
+    expect(behind).toBeGreaterThan(troll);
+
+    // Worst-case 30x30 grid stays strictly under TOKEN_LABEL_BASE, and labels stay strictly under TOKEN_LIFT_Z.
+    const maxZ = tokenDepth({ place: place(29, 29), current: true }, 30);
+    expect(maxZ).toBeLessThan(TOKEN_LABEL_BASE);
+    expect(TOKEN_LABEL_BASE + maxZ).toBeLessThan(TOKEN_LIFT_Z);
   });
 
   test('topMarginOf includes chevron room, attack overhang, and top pad, and platesOf never leaves a figure without a label', () => {
@@ -470,6 +512,7 @@ describe('Unit 5a: sprite loader, notices-first, failure reporting, LRU cache, b
       expect(warns.filter(w => String(w[0]).includes('[sprites:notices]'))).toHaveLength(1);
 
       online = true;
+      globalThis.dispatchEvent(new Event('online'));
       const recovered = await loadSpriteStrip('enemy-flayed-ghost', null, env);
       expect(recovered?.url).toBe('blob:recovered');
     } finally {
@@ -836,5 +879,162 @@ describe('Unit 7: hunter figure labels and 1:1 thumbnail crop offsets', () => {
     expect(untouched(withFigure(fresh, 'hunter-adept'), RULES)).toBe(true);
     expect(untouched(withBadge(withFigure(fresh, 'hunter-necromancer'), 'sword', PICK_COLOR), RULES)).toBe(true);
     expect(STRIP_CACHE_MAX).toBeGreaterThanOrEqual(128);
+  });
+});
+
+describe('Unit 10: failed-load latch with stepped backoff, online clear, and single report', () => {
+  const diskResponse = (url: string): Response => {
+    const clean = url.replace(/^\/+/, '');
+    const bytes = new Uint8Array(readFileSync(join(PNG_REPO_ROOT, 'public', clean)));
+    return new Response(bytes, { status: 200 });
+  };
+
+  test('sprite failure backs off 30 s -> 60 s -> 120 s -> 240 s -> 300 s cap, reports once per key, and clears on online', async () => {
+    expect(SPRITE_RETRY_BASE_MS).toBe(30_000);
+    expect(SPRITE_RETRY_MAX_MS).toBe(300_000);
+    clearSpriteCache();
+
+    const warns: unknown[][] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => { warns.push(args); };
+
+    let nowMs = 1_000_000;
+    const clock = () => nowMs;
+    const statuses = [500, 503, 502, 504, 500, 503];
+    let failCount = 0;
+    let shouldFail = true;
+    let pngAttempts = 0;
+    const targetFile = PNG_SPRITE_BY_ID['enemy-nightgaunt']!.files[0]!;
+
+    const env: SpriteEnv = {
+      now: clock,
+      fetch: async (url: string) => {
+        if (url === targetFile) {
+          pngAttempts += 1;
+          if (shouldFail) {
+            const code = statuses[Math.min(failCount, statuses.length - 1)]!;
+            failCount += 1;
+            return new Response(`err ${code}`, { status: code });
+          }
+        }
+        return diskResponse(url);
+      },
+      bake: async () => 'blob:unit10-nightgaunt',
+      revoke: () => {},
+    };
+
+    try {
+      // Fail #1 at t0: wait 30 s.
+      expect(await loadSpriteStrip('enemy-nightgaunt', null, env)).toBeNull();
+      expect(pngAttempts).toBe(1);
+      expect(isSpriteFailed('enemy-nightgaunt', null, clock)).toBe(true);
+
+      // At +29 s: still failed, no refetch.
+      nowMs += 29_000;
+      expect(isSpriteFailed('enemy-nightgaunt', null, clock)).toBe(true);
+      expect(await loadSpriteStrip('enemy-nightgaunt', null, env)).toBeNull();
+      expect(pngAttempts).toBe(1);
+
+      // At +30 s: wait elapsed, retries -> Fail #2 -> wait 60 s.
+      nowMs += 1_000;
+      expect(isSpriteFailed('enemy-nightgaunt', null, clock)).toBe(false);
+      expect(await loadSpriteStrip('enemy-nightgaunt', null, env)).toBeNull();
+      expect(pngAttempts).toBe(2);
+      expect(isSpriteFailed('enemy-nightgaunt', null, clock)).toBe(true);
+
+      // Verify exponential doubling: 60 s, 120 s, 240 s, 300 s (cap), 300 s (stays capped).
+      const expectedWaits = [60_000, 120_000, 240_000, 300_000, 300_000];
+      for (const wait of expectedWaits) {
+        const beforeAttempts = pngAttempts;
+        nowMs += wait - 1_000;
+        expect(isSpriteFailed('enemy-nightgaunt', null, clock)).toBe(true);
+        expect(await loadSpriteStrip('enemy-nightgaunt', null, env)).toBeNull();
+        expect(pngAttempts).toBe(beforeAttempts);
+
+        nowMs += 1_000;
+        expect(isSpriteFailed('enemy-nightgaunt', null, clock)).toBe(false);
+        expect(await loadSpriteStrip('enemy-nightgaunt', null, env)).toBeNull();
+        expect(pngAttempts).toBe(beforeAttempts + 1);
+      }
+
+      // Report stayed once for this key across all failures and differing status codes.
+      expect(warns.filter(w => String(w[0]).includes('[sprites:enemy-nightgaunt]'))).toHaveLength(1);
+
+      // Right inside the 5-minute wait, `online` clears the latch immediately so the next draw retries and mounts.
+      nowMs += 1_000;
+      expect(isSpriteFailed('enemy-nightgaunt', null, clock)).toBe(true);
+      shouldFail = false;
+      globalThis.dispatchEvent(new Event('online'));
+      expect(isSpriteFailed('enemy-nightgaunt', null, clock)).toBe(false);
+      const recovered = await loadSpriteStrip('enemy-nightgaunt', null, env);
+      expect(recovered?.url).toBe('blob:unit10-nightgaunt');
+    } finally {
+      console.warn = origWarn;
+      clearSpriteCache();
+    }
+  });
+
+  test('notices failure follows the same 30 s doubling wait and blocks PNG fetches until expiry or online', async () => {
+    clearSpriteCache();
+    const warns: unknown[][] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => { warns.push(args); };
+
+    let nowMs = 5_000_000;
+    const clock = () => nowMs;
+    let failNotices = true;
+    let noticeAttempts = 0;
+    let pngAttempts = 0;
+
+    const env: SpriteEnv = {
+      now: clock,
+      fetch: async (url: string) => {
+        if (url === 'sprites/CREDITS.txt') {
+          noticeAttempts += 1;
+          if (failNotices) return new Response('unavailable', { status: 503 });
+        }
+        if (url.endsWith('.png')) pngAttempts += 1;
+        return diskResponse(url);
+      },
+      bake: async () => 'blob:unit10-notices-ok',
+      revoke: () => {},
+    };
+
+    try {
+      // Fail #1 at t0 -> waits 30 s, 0 PNGs fetched.
+      expect(await loadSpriteStrip('enemy-giant', null, env)).toBeNull();
+      expect(noticeAttempts).toBe(1);
+      expect(pngAttempts).toBe(0);
+      expect(isSpriteFailed('enemy-giant', null, clock)).toBe(true);
+      expect(isSpriteFailed('enemy-kamish', null, clock)).toBe(true);
+
+      // At +29 s: still waiting, zero extra notice fetches.
+      nowMs += 29_000;
+      expect(await loadSpriteStrip('enemy-giant', null, env)).toBeNull();
+      expect(noticeAttempts).toBe(1);
+
+      // At +30 s: retries notices -> Fail #2 -> waits 60 s.
+      nowMs += 1_000;
+      expect(await loadSpriteStrip('enemy-giant', null, env)).toBeNull();
+      expect(noticeAttempts).toBe(2);
+      expect(isSpriteFailed('enemy-giant', null, clock)).toBe(true);
+
+      // At +59 s after Fail #2: still waiting.
+      nowMs += 59_000;
+      expect(await loadSpriteStrip('enemy-giant', null, env)).toBeNull();
+      expect(noticeAttempts).toBe(2);
+
+      // At +60 s after Fail #2: notices recover and PNGs load cleanly.
+      failNotices = false;
+      nowMs += 1_000;
+      expect(isSpriteFailed('enemy-giant', null, clock)).toBe(false);
+      const loaded = await loadSpriteStrip('enemy-giant', null, env);
+      expect(loaded?.url).toBe('blob:unit10-notices-ok');
+      expect(noticeAttempts).toBe(3);
+      expect(pngAttempts).toBeGreaterThan(0);
+    } finally {
+      console.warn = origWarn;
+      clearSpriteCache();
+    }
   });
 });

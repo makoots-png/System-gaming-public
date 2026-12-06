@@ -9,7 +9,7 @@ import { baseStats } from '../src/core/stats.ts';
 import { kitGear } from '../src/core/hunter/derive.ts';
 import { parseFormula } from '../src/core/formula.ts';
 import { openGrid, place, tiles } from '../src/core/combat/space.ts';
-import type { Grid, Side } from '../src/core/combat/space.ts';
+import type { Grid, Side, Terrain } from '../src/core/combat/space.ts';
 import { tick } from '../src/core/combat/timeline.ts';
 import { abilityId, combatantId, hunterId } from '../src/core/combat/ability-types.ts';
 import type { Ability, AbilityKind, CombatantId } from '../src/core/combat/ability-types.ts';
@@ -20,7 +20,7 @@ import { reduce } from '../src/core/combat/fight.ts';
 import type { Command, Ctx, Fight, NewRow, Opening, Running } from '../src/core/combat/fight.ts';
 import type { Rolls } from '../src/core/combat/resolve.ts';
 import { aims, answersBy, cardOf, docSpots, mythicHand, mythicSeenOfDoc, mythicStrip, omenBanner, omenOnYou, order, readyIn, spotOf, statusGrant, stepAway, stepToward, stripLine, turnLine, waitChoices } from '../src/core/combat/fight-view.ts';
-import type { MythicSeen } from '../src/core/combat/fight-view.ts';
+import type { MythicSeen, Spot } from '../src/core/combat/fight-view.ts';
 import { ANSWERS, answerOutcome } from '../src/core/combat/mythic.ts';
 import type { MythicScriptId, Omen, OmenKey } from '../src/core/combat/mythic-types.ts';
 import { MYTHICS, bandOf, mythicScriptOf, omensOf } from '../src/core/registry/mythics.ts';
@@ -580,5 +580,73 @@ describe('the GM\'s hand on a mythic (unit MY7)', () => {
     expect(mythicStrip(seen({ beat: at }), tick(0), R).ahead).toBe(`Next omen: ${name}, on its next turn.`);
     if (at > 0) expect(mythicStrip(seen({ beat: 0 }), tick(0), R).ahead).toBe(`Next omen: ${name}, in ${at + 1} turns.`);
     expect(mythicStrip(seen({ omen: { key: beat.omen, faltering: false, aim: id('Mira') } }), tick(0), R).ahead).toBeNull();
+  });
+});
+
+describe('footprint spots and stepBy (unit 8a-2)', () => {
+  test('spotOf carries foot when present and omits it for 1x1 rows', () => {
+    const f = reduce(null, {
+      type: 'add', fightId: fightId('f-spot'),
+      rows: [row('H', 'party', { place: place(1, 1) }), row('T', 'foe', { place: place(4, 4), foot: { w: 2, h: 2 } })],
+      openings: [],
+    }, { rules: RULES }).fight!;
+    expect(spotOf(f.rows[0]!)).not.toHaveProperty('foot');
+    expect(spotOf(f.rows[1]!).foot).toEqual({ w: 2, h: 2 });
+  });
+
+  test('stepToward and stepAway walk a large mover around narrow gaps and score ends with between', () => {
+    // Wall column at x=3 with only a 1-tile opening at y=2 (2x2 cannot pass y=2; must go around via y=0..1? No, block y=0,1,3,4,5 so only y=6..7 is a 2-tile gap)
+    const tilesArr: Terrain[] = Array.from({ length: 10 * 8 }, () => 'floor');
+    for (const y of [0, 1, 3, 4, 5]) tilesArr[y * 10 + 3] = 'wall';
+    const grid = { w: 10, h: 8, tiles: tilesArr };
+    const troll: Spot = { id: id('T'), side: 'foe', kind: 'monster', place: place(1, 1), foot: { w: 2, h: 2 }, down: false };
+    const hunter: Spot = { id: id('H'), side: 'party', kind: 'hunter', place: place(6, 2), down: false };
+    // With stride 3, troll cannot fit through the 1-tile gap at (3, 2); moving down toward the gap doesn't reduce distance past (1, 1),
+    // wait: from (1, 1) [covering 1..2, 1..2] dist to (6, 2) is 4; moving to (1, 2) keeps dist 4; moving down to (1, 4) increases dist.
+    // Give a 2-tile gap at y=1..2 so troll at (1, 1) CAN cross x=3 to reach (4, 0) [covering 4..5, 0..1], dist 1 from (6, 2), beating (4, 1) on lowest y
+    const openGapTiles = [...tilesArr];
+    openGapTiles[1 * 10 + 3] = 'floor';
+    const gapGrid = { w: 10, h: 8, tiles: openGapTiles };
+    const step = stepToward([troll, hunter], id('T'), id('H'), tiles(3), gapGrid);
+    expect(step).toEqual({ place: place(4, 0), steps: tiles(3) });
+    // Narrow 1-tile gap refuses passing x=3, so troll stays put (returns null since no reachable tile beats dist 4)
+    expect(stepToward([troll, hunter], id('T'), id('H'), tiles(3), grid)).toBeNull();
+
+    // A 1x1 hunter stepping toward a 2x2 troll at (5, 5) [covering 5..6, 5..6] stops adjacent to its bottom-left or top-left edge, never on covered tiles
+    const open = openGrid(12, 12);
+    const h: Spot = { id: id('H'), side: 'party', kind: 'hunter', place: place(6, 9), down: false };
+    const big: Spot = { id: id('T'), side: 'foe', kind: 'monster', place: place(5, 5), foot: { w: 2, h: 2 }, down: false };
+    // From (6, 9) to 2x2 at (5..6, 5..6): nearest covered tile is (6, 6), dist 3. Stride 3 reaches (5, 7) (dist 1, 2 steps, lowest x tie-break)!
+    expect(stepToward([h, big], id('H'), id('T'), tiles(3), open)).toEqual({ place: place(5, 7), steps: tiles(2) });
+    // Stepping away from the 2x2 moves south to (6, 11) (dist 5 from (6, 6)), or diagonally to (9, 11) (dist 6 from (6, 6))
+    const away = stepAway([h, big], id('H'), id('T'), tiles(3), open);
+    expect(away).not.toBeNull();
+    expect(away!.place.y).toBeGreaterThanOrEqual(10);
+  });
+
+  test('aims returns at = aimTile, dist = between, and puts a 2x2 foe in reach from its far edge (unit 8a-3)', () => {
+    const open = openGrid(12, 12);
+    // 2x2 monster at (4, 4) covers (4,4), (5,4), (4,5), (5,5); hunter at (6, 5) has both (5, 4) and (5, 5) at dist 1 (lowest y wins: (5, 4))
+    const h: Spot = { id: id('H'), side: 'party', kind: 'hunter', place: place(6, 5), down: false };
+    const big: Spot = { id: id('T'), side: 'foe', kind: 'monster', place: place(4, 4), foot: { w: 2, h: 2 }, down: false };
+    const list = aims([h, big], id('H'), STRIKE, open);
+    expect(list).toHaveLength(1);
+    expect(list[0]!.target.id).toBe(id('T'));
+    expect(list[0]!.dist).toBe(tiles(1));
+    expect(list[0]!.at).toEqual(place(5, 4));
+    expect(list[0]!.inRange).toBe(true);
+    expect(list[0]!.inShape).toBe(true);
+
+    // From (6, 6), uniquely nearest covered tile is bottom-right (5, 5) at dist 1
+    const cornerList = aims([{ ...h, place: place(6, 6) }, big], id('H'), STRIKE, open);
+    expect(cornerList[0]!.dist).toBe(tiles(1));
+    expect(cornerList[0]!.at).toEqual(place(5, 5));
+    expect(cornerList[0]!.inRange).toBe(true);
+
+    // From (7, 6), nearest covered tile is (5, 5) at dist 2 -> out of melee range 1
+    const farList = aims([{ ...h, place: place(7, 6) }, big], id('H'), STRIKE, open);
+    expect(farList[0]!.dist).toBe(tiles(2));
+    expect(farList[0]!.at).toEqual(place(5, 5));
+    expect(farList[0]!.inRange).toBe(false);
   });
 });

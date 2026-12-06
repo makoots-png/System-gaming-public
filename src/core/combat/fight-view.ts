@@ -7,7 +7,7 @@
 
 import { rankIdx } from '../rules.ts';
 import type { Rank, Rules } from '../rules.ts';
-import { dist, place, reachable } from './space.ts';
+import { aimTile, between, covers, dist, filled, place, reachable } from './space.ts';
 import { bandOf, mythicScriptOf } from '../registry/mythics.ts';
 import { clockOut, enraged, heldAtGate } from './mythic.ts';
 import type { MythicState } from './mythic.ts';
@@ -16,7 +16,7 @@ import { classStatusDef } from '../registry/class-powers.ts';
 import type { Band, DocStanding, FightDoc, FightDocRow } from './fight-doc.ts';
 import { canAimAt, inRange, placeOf, swapWith, whoIsIn } from './resolve.ts';
 import type { Aim } from './resolve.ts';
-import type { Grid, Place, MoveReach, Side, Tiles } from './space.ts';
+import type { Foot, Grid, Place, MoveReach, Side, Tiles } from './space.ts';
 import { acted, ahead, paceCost, roundOf, roundsOf, tick } from './timeline.ts';
 import type { Tick } from './timeline.ts';
 import { printFormula } from '../formula.ts';
@@ -240,8 +240,8 @@ export function bodyCantAfford(
   voice: 'player' | 'gm' = 'gm',
 ): string | null {
   const now = timeOf(f);
-  const at = aim === null ? null : placeOf(aim, f.rows);
-  const target = at ? f.rows.find(b => alive(b) && b.place.x === at.x && b.place.y === at.y) ?? null : undefined;
+  const at = aim === null ? null : placeOf(aim, f.rows, row, f.grid);
+  const target = at ? f.rows.find(b => alive(b) && covers(b, at)) ?? null : undefined;
   const fail = affordCheck(
     a,
     {
@@ -320,13 +320,13 @@ export const statusGrant = (key: string, def: StatusDef, rounds: number | null, 
 
 /** A row as aims and steps read it: the GM's from `spotOf`, a player's from the room doc. */
 export type Spot = {
-  readonly id: CombatantId; readonly side: Side; readonly kind: CombatantKind; readonly place: Place; readonly down: boolean;
+  readonly id: CombatantId; readonly side: Side; readonly kind: CombatantKind; readonly place: Place; readonly foot?: Foot; readonly down: boolean;
   readonly owner?: CombatantId | null; readonly canRise?: boolean;
 };
 export const spotOf = (b: Body): Spot => {
   const owner = ownerOf(b);
   return {
-    id: b.id, side: b.side, kind: b.kind, place: b.place, down: !isUp(b),
+    id: b.id, side: b.side, kind: b.kind, place: b.place, ...(b.foot ? { foot: b.foot } : {}), down: !isUp(b),
     ...(owner !== null ? { owner } : {}),
     ...(canRiseCorpse(b) ? { canRise: true } : {}),
   };
@@ -353,8 +353,8 @@ export const WAIT_WORDS = {
   body: (reaction: string): string => `${reaction} fires right before that target's turn.`,
 } as const;
 
-/** What aiming the ability at one candidate gives: its 5-10-5 distance, and whether rules 5 and 6 of resolve.ts let it be hit. */
-export type AimAt<T extends Spot> = { readonly target: T; readonly dist: Tiles; readonly inRange: boolean; readonly inShape: boolean };
+/** What aiming the ability at one candidate gives: the aim tile to send, its 5-10-5 distance, and whether rules 5 and 6 of resolve.ts let it be hit. */
+export type AimAt<T extends Spot> = { readonly target: T; readonly at: Place; readonly dist: Tiles; readonly inRange: boolean; readonly inShape: boolean };
 /** What `aims` reads of an ability. */
 export type Aiming = Pick<Ability, 'aim' | 'range' | 'shape' | 'foesOnly' | 'move'>;
 
@@ -372,18 +372,24 @@ export function aims<T extends Spot>(spots: readonly T[], by: CombatantId, a: Ai
   if (!user) return [];
   if (a.aim === 'corpse') {
     return spots.filter(s => s.canRise === true)
-      .map(t => ({ target: t, dist: dist(user.place, t.place), inRange: inRange(a, user, t.place), inShape: true }))
+      .map(t => {
+        const at = aimTile(user, t, grid);
+        return { target: t, at, dist: between(user, t), inRange: inRange(a, user, at), inShape: true };
+      })
       .sort((x, y) => x.dist - y.dist);
   }
   const map = spots.filter(onMap);
   const candidates = (a.aim === 'self' ? [user] : map.filter(s => (a.aim === 'ally') === (s.side === user.side)))
     .filter(s => canAimAt(s) && swapWith(a, user, s));
-  const covers = (t: T): boolean => {
-    const { hit, ring } = whoIsIn(a, user, map, t.place, grid);
+  const hits = (t: T, at: Place): boolean => {
+    const { hit, ring } = whoIsIn(a, user, map, at, grid);
     return hit.includes(t) || ring.includes(t);
   };
   return candidates
-    .map(t => ({ target: t, dist: dist(user.place, t.place), inRange: inRange(a, user, t.place), inShape: covers(t) }))
+    .map(t => {
+      const at = aimTile(user, t, grid);
+      return { target: t, at, dist: between(user, t), inRange: inRange(a, user, at), inShape: hits(t, at) };
+    })
     .sort((x, y) => x.dist - y.dist);
 }
 
@@ -395,10 +401,14 @@ export function aims<T extends Spot>(spots: readonly T[], by: CombatantId, a: Ai
 function stepBy(spots: readonly Spot[], by: CombatantId, target: CombatantId, stride: Tiles, grid: Grid, better: (d: number, best: number) => boolean): MoveReach | null {
   const user = spots.find(s => s.id === by), goal = spots.find(s => s.id === target);
   if (!user || !goal || !onMap(user) || !onMap(goal)) return null;
-  const others = spots.filter(s => s.id !== by && onMap(s)).map(s => s.place);
-  const options = reachable(user.place, stride, grid, others);
-  let best = options[0]!;
-  for (const o of options) if (better(dist(o.place, goal.place), dist(best.place, goal.place))) best = o;
+  const others = filled(spots.filter(s => s.id !== by && onMap(s)));
+  const options = reachable(user.place, stride, grid, others, user.foot);
+  const score = (p: Place): number => between({ place: p, ...(user.foot ? { foot: user.foot } : {}) }, goal);
+  let best = options[0]!, bestScore = score(best.place);
+  for (const o of options) {
+    const d = score(o.place);
+    if (better(d, bestScore)) { best = o; bestScore = d; }
+  }
   return best.steps === 0 ? null : best;
 }
 

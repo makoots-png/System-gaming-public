@@ -9,8 +9,8 @@ import { tallied } from './row-tally.ts';
 import type { Rules } from '../rules.ts';
 import { diceOf } from '../formula.ts';
 import type { Dice } from '../formula.ts';
-import { defaultPlace, dist, dodgeOptions, GRID_SIDE, openGrid, pathCost, place, straightCost, TERRAIN, tiles } from './space.ts';
-import type { Place, Shape, Tiles } from './space.ts';
+import { covered, covers, defaultPlace, dist, dodgeOptions, filled, fits, GRID_SIDE, ONE, openGrid, pathCost, place, reach, straightCost, TERRAIN, tiles } from './space.ts';
+import type { Foot, Place, Shape, Tiles } from './space.ts';
 import { acted, cost, interval, opening, paceCost, tick, walkCost } from './timeline.ts';
 import type { Tick } from './timeline.ts';
 import { isUp, rowHp } from './row-hp.ts';
@@ -70,11 +70,12 @@ type Step<S extends FightState, T extends CommandType> = (f: In<S>, cmd: Extract
 type Row<S extends FightState> = { readonly [T in CommandType]: Step<S, T> | null };
 
 // ── who is where ──
-const freeAt = (f: Fight, p: Place, except: string | null): boolean =>
-  p.x >= 0 && p.y >= 0 && p.x < f.grid.w && p.y < f.grid.h && TERRAIN[f.grid.tiles?.[p.y * f.grid.w + p.x] ?? 'floor'].walk
-  && !f.rows.some(r => r.id !== except && alive(r) && r.place.x === p.x && p.y === r.place.y);
-const offGrid = (f: Fight, p: Place): boolean => p.x < 0 || p.y < 0 || p.x >= f.grid.w || p.y >= f.grid.h;
-const placeRefusal = (f: Fight, p: Place, id: string): Refusal | null => offGrid(f, p) ? 'offGrid' : freeAt(f, p, id) ? null : 'taken';
+const freeAt = (f: Fight, p: Place, except: string | null, foot: Foot = ONE): boolean =>
+  fits(f.grid, p, foot, filled(f.rows.filter(r => r.id !== except && alive(r))));
+const offGrid = (f: Fight, p: Place, foot: Foot = ONE): boolean =>
+  p.x < 0 || p.y < 0 || p.x + foot.w > f.grid.w || p.y + foot.h > f.grid.h;
+const placeRefusal = (f: Fight, p: Place, id: string, foot: Foot = ONE): Refusal | null =>
+  offGrid(f, p, foot) ? 'offGrid' : freeAt(f, p, id, foot) ? null : 'taken';
 /** An aim is a row of the fight or a tile of its grid (a wall too: a blast may be centred on one). */
 const aimRefusal = (f: Fight, aim: Aim): Refusal | null =>
   typeof aim === 'string' ? (rowOf(f, aim) ? null : 'noTarget') : offGrid(f, aim) ? 'offGrid' : null;
@@ -135,9 +136,9 @@ function add<F extends Setup | Running>(f: F, cmd: Extract<Command, { type: 'add
       const fielded = g.rows.filter(r => r.kind === 'shadow' && r.owner === owner.id).length;
       if (fielded >= shadowFieldCap(owner.sheet.shadows)) return refused(f, 'shadowCap');
     }
-    const asked = nr.place && freeAt(g, nr.place, null) ? nr.place : null;
-    const start = asked ? null : cmd.starts?.[nr.side].find(p => freeAt(g, p, null)) ?? null;
-    const place = asked ?? start ?? defaultPlace(nr.side, g.rows.filter(alive).map(r => r.place), g.grid, R.fight);
+    const asked = nr.place && freeAt(g, nr.place, null, nr.foot) ? nr.place : null;
+    const start = asked ? null : cmd.starts?.[nr.side].find(p => freeAt(g, p, null, nr.foot)) ?? null;
+    const place = asked ?? start ?? defaultPlace(nr.side, filled(g.rows.filter(alive)), g.grid, R.fight, nr.foot);
     if (!place) return refused(f, 'noPlace');
     const o = cmd.openings.find(x => x.id === nr.id);
     if (g.phase === 'running' && !o) return refused(f, 'needsRoll');
@@ -270,7 +271,7 @@ function actWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks: Dodg
   const u = { ...dropChannel(who), intent: null };
   const rows = f.rows.map(r => r.id === u.id ? u : r);
   // Rule 4's zone price (kits design 1.4.3): the user must hold a zone of each price's name
-  const at = placeOf(cmd.aim, rows)!, zonePrices = (a.prices ?? []).flatMap(p => (p.kind === 'zone' ? [p] : []));
+  const at = placeOf(cmd.aim, rows, u, f.grid)!, zonePrices = (a.prices ?? []).flatMap(p => (p.kind === 'zone' ? [p] : []));
   if (zonePrices.some(p => !pricedZones(f.zones, u.id, p, at, rows, f.grid, f.now, R).length)) return refused(f, 'zone');
   const taken = [...new Set(zonePrices.flatMap(p => pricedZones(f.zones, u.id, p, at, rows, f.grid, f.now, R)))];
   // the stealth machine (notes-7-stealth.md section 4): a hide that starts out of sight, while a foe that is up has its
@@ -390,7 +391,7 @@ function summoned(f: Running, a: Ability, by: CombatantId, ctx: Ctx): Running {
   if (g.rows.length >= MAX_ROWS) return g;
   const d = Math.max(g.grid.w, g.grid.h), spots: Place[] = [];
   for (let y = 0; y < g.grid.h; y++) for (let x = 0; x < g.grid.w; x++) if (Math.max(Math.abs(x - u.place.x), Math.abs(y - u.place.y)) <= d) spots.push(place(x, y));
-  const at = spots.filter(p => freeAt(g, p, null)).sort((p, q) => dist(p, u.place) - dist(q, u.place) || p.y - q.y || p.x - q.x)[0];
+  const at = spots.filter(p => freeAt(g, p, null)).sort((p, q) => reach(u, p) - reach(u, q) || p.y - q.y || p.x - q.x)[0];
   if (!at) return g;
   let n = 1;
   while (rowOf(g, `${u.id}~${g.now}-${n}`)) n++;
@@ -558,7 +559,7 @@ function releaseWith(f: Running, cmd: Extract<Command, { type: 'release' }>, pic
     const useCue = { by: u.id, kind: clipForAbility(a, R), to: null };
     return after(f, logged(withRow(f, done), useLog(useSentence({ user: u.name, ability: a.name, how: { charge: c.charge } }, [], true), [u.id], [], useCue), R), turn ? u.id : '', null, ctx, []);
   };
-  const at = placeOf(c.aim, f.rows);
+  const at = placeOf(c.aim, f.rows, u, f.grid);
   if (!at) return nothing();
   const r = landUse(a, u, { at, paid: u, spent: c.spent }, f.rows, c.aim, f.grid, cmd.rolls, f.now, R, f.fog, picks, walkedBy(f, u.id));
   if ('ask' in r) return askDodge(f, cmd, picks, r);
@@ -583,10 +584,10 @@ const move: Step<'running', 'move'> = (f, cmd, ctx) => {
   const dash = cmd.dash === true, walked = f.turnMoved ?? 0;
   if (!dash && walked > 0) return refused(f, 'alreadyMoved');
   if (who.place.x === cmd.to.x && who.place.y === cmd.to.y) return refused(f, 'noMove');
-  const bad = placeRefusal(f, cmd.to, who.id);
+  const bad = placeRefusal(f, cmd.to, who.id, who.foot);
   if (bad) return refused(f, bad);
-  const others = f.rows.filter(r => r.id !== who.id && alive(r)).map(r => r.place);
-  const steps = dash ? straightCost(who.place, cmd.to, f.grid, others) : pathCost(who.place, cmd.to, f.grid, others);
+  const others = filled(f.rows.filter(r => r.id !== who.id && alive(r)));
+  const steps = dash ? straightCost(who.place, cmd.to, f.grid, others, who.foot) : pathCost(who.place, cmd.to, f.grid, others, who.foot);
   if (steps === null) return refused(f, 'blocked');
   if (steps > (dash ? Math.floor(who.sheet.move) - walked : who.sheet.stride)) return refused(f, 'tooFar');
   const moved = { ...dropChannel(who), place: cmd.to };
@@ -642,7 +643,7 @@ function placeRow<F extends Setup | Running>(f: F, cmd: Extract<Command, { type:
   const u = rowOf(f, cmd.id);
   if (!u) return refused(f, 'unknown');
   if (u.place.x === cmd.to.x && u.place.y === cmd.to.y) return refused(f, 'noMove');
-  const bad = placeRefusal(f, cmd.to, u.id);
+  const bad = placeRefusal(f, cmd.to, u.id, u.foot);
   if (bad) return refused(f, bad);
   const g = withRow(f, { ...u, place: cmd.to });
   if (g.phase === 'running') return after(f as Running, g as Running, '', null, ctx, []);
@@ -656,7 +657,7 @@ function placeRow<F extends Setup | Running>(f: F, cmd: Extract<Command, { type:
 function gmChange<F extends Setup | Running>(f: F, row: Body, said: LogLine, ctx: Ctx): Result {
   const was = rowOf(f, row.id)!, g = withRow(f, row);
   // A monster or shadow brought back from 0 returns to the map on its own tile, which another body may hold by now.
-  if (!alive(was) && alive(row) && !freeAt(f, row.place, row.id)) return refused(f, 'taken');
+  if (!alive(was) && alive(row) && !freeAt(f, row.place, row.id, row.foot)) return refused(f, 'taken');
   if (g.phase === 'running') return after(f as Running, g as Running, '', said, ctx, []);
   return done(logged(g, said, ctx.rules), []);
 }
@@ -809,7 +810,7 @@ function landOmenWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks:
   }
   const self = m.move.self;
   const me = self ? withStatuses(stood, applyStatus(stood.statuses, statusOn(self.def, { key: self.key, source: { id: u.id, tier: u.tier }, until: null, since: f.now, settledAt: f.now })), f.now, R) : stood;
-  const at = placeOf(m.aim, f.rows)!;
+  const at = placeOf(m.aim, f.rows, u, f.grid)!;
   return landed(f, { a: m.ability, u, rows: f.rows, aim: m.aim, at, rolls: cmd.rolls, r: { ...r, bodies: r.bodies.map(b => b.id === u.id ? me : b) }, taken: [], head: { user: u.name, ability: m.ability.name, how: 'used' }, by: u.id }, ctx);
 }
 const landOmen: Step<'running', 'act'> = (f, cmd, ctx) => landOmenWith(f, cmd, {}, ctx);
@@ -829,7 +830,7 @@ export function dodgeAsk(f: Running, R: Rules): DodgeAsked | null {
   if (!wait) return null;
   const base = clearDodge(f), use = wait.use, picks = wait.to;
   if (use.type === 'release') {
-    const u = rowOf(base, use.by), c = u?.channel, a = c && u.abilities.find(x => x.id === c.ability), at = c && placeOf(c.aim, base.rows);
+    const u = rowOf(base, use.by), c = u?.channel, a = c && u.abilities.find(x => x.id === c.ability), at = u && c && placeOf(c.aim, base.rows, u, base.grid);
     if (!u || !isUp(u) || !c || !channelCan(c, 'release') || !released(c, use.by === base.currentId ? 'own' : 'other') || !a || !at) return null;
     const r = landUse(a, u, { at, paid: u, spent: c.spent }, base.rows, c.aim, base.grid, use.rolls, base.now, R, base.fog, picks);
     return 'ask' in r ? r : null;
@@ -869,10 +870,11 @@ const pickDodge: Step<'running', 'dodge'> = (f, cmd, ctx) => {
   } else if (ask.tiles.some(o => o.place.x === cmd.to!.x && o.place.y === cmd.to!.y)) {
     chosen = cmd.to;
   } else {
-    if (offGrid(f, cmd.to)) return refused(f, 'offGrid');
-    if (ask.bodies.some(b => b.id !== ask.who && alive(b) && b.place.x === cmd.to!.x && b.place.y === cmd.to!.y)) return refused(f, 'taken');
     const dodger = ask.bodies.find(b => b.id === ask.who);
-    const open = dodger ? dodgeOptions(dodger.place, ask.reach, { hit: ask.hit, ring: ask.ring }, openGrid(f.grid.w, f.grid.h), []) : null;
+    const foot = dodger?.foot;
+    if (offGrid(f, cmd.to, foot)) return refused(f, 'offGrid');
+    if (covered({ place: cmd.to, ...(foot ? { foot } : {}) }).some(p => ask.bodies.some(b => b.id !== ask.who && alive(b) && covers(b, p)))) return refused(f, 'taken');
+    const open = dodger ? dodgeOptions(dodger.place, ask.reach, { hit: ask.hit, ring: ask.ring }, openGrid(f.grid.w, f.grid.h), [], foot) : null;
     if (open && open.tiles.some(o => o.place.x === cmd.to!.x && o.place.y === cmd.to!.y)) return refused(f, 'blocked');
     return refused(f, 'tooFar');
   }
@@ -914,7 +916,7 @@ function groundChange<F extends Setup | Running>(f: F, g: F, said: LogLine, ctx:
 function paint<F extends Setup | Running>(f: F, cmd: Extract<Command, { type: 'paint' }>, ctx: Ctx): Result {
   if (cmd.tiles.length > f.grid.w * f.grid.h) return refused(f, 'tooMany');
   if (cmd.tiles.some(p => offGrid(f, p))) return refused(f, 'offGrid');
-  if (!TERRAIN[cmd.terrain].walk && cmd.tiles.some(p => f.rows.some(r => alive(r) && r.place.x === p.x && r.place.y === p.y))) return refused(f, 'taken');
+  if (!TERRAIN[cmd.terrain].walk && cmd.tiles.some(p => f.rows.some(r => alive(r) && covers(r, p)))) return refused(f, 'taken');
   const was = f.grid.tiles ?? Array.from({ length: f.grid.w * f.grid.h }, () => 'floor' as const);
   const tiles = [...was];
   for (const p of cmd.tiles) tiles[p.y * f.grid.w + p.x] = cmd.terrain;
@@ -954,11 +956,15 @@ function resize<F extends Setup | Running>(f: F, cmd: Extract<Command, { type: '
   if (w === old.w && h === old.h) return refused(f, 'noChange');
   const inside = (p: Place): boolean => p.x < w && p.y < h;
   const aims = f.rows.flatMap(r => [r.channel?.aim, r.intent?.aim]).filter((a): a is Place => !!a && typeof a !== 'string');
-  if (f.rows.some(r => alive(r) && !inside(r.place)) || aims.some(a => !inside(a))) return refused(f, 'cutOff');
+  if (f.rows.some(r => alive(r) && covered(r).some(p => !inside(p))) || aims.some(a => !inside(a))) return refused(f, 'cutOff');
   const at = (i: number): Place => place(i % w, Math.floor(i / w));
   const kept = old.tiles && Array.from({ length: w * h }, (_, i) => { const p = at(i); return inside(p) && p.x < old.w && p.y < old.h ? old.tiles![p.y * old.w + p.x]! : 'floor'; });
   const grid = { w, h, tiles: kept && kept.some(t => t !== 'floor') ? kept : null };
-  const rows = f.rows.map(r => inside(r.place) ? r : { ...r, place: place(Math.min(r.place.x, w - 1), Math.min(r.place.y, h - 1)) });
+  const rows = f.rows.map(r => {
+    const { w: fw, h: fh } = r.foot ?? ONE;
+    const x = Math.min(r.place.x, w - fw), y = Math.min(r.place.y, h - fh);
+    return x === r.place.x && y === r.place.y ? r : { ...r, place: place(x, y) };
+  });
   const zones = f.zones.flatMap((z): Zone[] => {
     const g = z.ground;
     if (g.kind === 'tiles') { const list = g.tiles.filter(inside); return list.length ? [{ ...z, ground: { kind: 'tiles', tiles: list } }] : []; }

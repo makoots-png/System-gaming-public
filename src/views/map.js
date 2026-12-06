@@ -8,7 +8,7 @@
 // its `destroy` when it takes the map's box off the page. Its own
 // arithmetic is tiles to pixels and back. Tokens are buttons in one transformed layer, the shaded tiles a layer under
 // them; both update in place (src/views/patch.ts) and every move is one of src/views/motion.ts.
-import { NO_CHOICE, choose, freshUseCues, freshUses, hotbar, logWords, mapScene } from '../core/combat/map-view.ts';
+import { NO_CHOICE, TOKEN_LABEL_BASE, TOKEN_LIFT_Z, canDropAt, choose, dropPlace, freshUseCues, freshUses, hotbar, logWords, mapScene, tapTile, tokenDepth } from '../core/combat/map-view.ts';
 import { IDLE, MAX_ZOOM, gesture, zoomAbout } from '../core/combat/gesture.ts';
 import { BLANK, mapMount } from '../core/combat/map-mount.ts';
 import { place } from '../core/combat/space.ts';
@@ -89,7 +89,7 @@ export function register(app) {
 .mp-fog .dim{fill:color-mix(in srgb,var(--mist) 62%,transparent)}
 .mp-fog.gm .dim{fill:color-mix(in srgb,var(--mist) 40%,transparent)}
 .mp-fog .dark{fill:var(--mist)}
-.mp-tok.hidden{opacity:.45}
+.mp-tok.hidden .mp-disc,.mp-tok.hidden .mp-name,.mp-tok.hidden .mp-mark,.mp-tok.hidden::before{opacity:.45}
 .mp-shades{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;filter:blur(1.4px)}
 .mp-sh{fill-rule:evenodd;stroke-linejoin:round;--sc:var(--cyan)}
 .mp-sh.hostile{--sc:var(--warm)}.mp-sh.helpful{--sc:var(--green)}
@@ -103,19 +103,30 @@ export function register(app) {
 .mp-ddots{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .mp-ddot{fill:var(--cyan);stroke:var(--ground);stroke-width:1.5px;opacity:.9}
 .mp-ddot.on{fill:var(--gold);stroke:var(--ground);stroke-width:2px;opacity:1}
-.mp-tok{position:absolute;left:0;top:0;width:${TILE}px;height:${TILE}px;min-height:0;min-width:0;padding:0;border:none;background:none;display:grid;place-items:center;color:var(--ice)}
+.mp-drop{position:absolute;left:0;top:0;box-sizing:border-box;border-radius:8px;pointer-events:none;background:color-mix(in srgb,var(--cyan) 18%,transparent);border:2px dashed var(--cyan);box-shadow:0 0 10px color-mix(in srgb,var(--cyan) 35%,transparent)}
+.mp-drop.bad{background:color-mix(in srgb,var(--red) 22%,transparent);border-color:var(--red);box-shadow:0 0 10px color-mix(in srgb,var(--red) 35%,transparent)}
+.mp-drop[hidden]{display:none}
+.mp-tok{position:absolute;left:0;top:0;width:calc(var(--fw,1)*${TILE}px);height:calc(var(--fh,1)*${TILE}px);min-height:0;min-width:0;padding:0;border:none;background:none;display:grid;place-items:center;color:var(--ice)}
 .mp-tokens{isolation:isolate}
-.mp-disc{position:relative;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--panel,#0a1a2e);font:700 12px/1 var(--font-mono);letter-spacing:.02em}
+.mp-disc{position:relative;z-index:var(--z,1);width:calc(100% - 6px);height:calc(100% - 6px);display:grid;place-items:center;border-radius:50%;background:var(--panel,#0a1a2e);font:700 12px/1 var(--font-mono);letter-spacing:.02em}
+.mp-tok.large .mp-dot{right:auto;top:auto;left:-2px;bottom:-2px}
+.mp-tok.large .mp-pips{left:50%;top:auto;bottom:-7px;width:auto;height:auto;display:flex;gap:3px;transform:translateX(-50%)}
+.mp-tok.large .mp-pips i{position:static;transform:none}
+.mp-tok.large.now .mp-disc,.mp-tok.large.tgt .mp-disc{transform:translateY(-3px) scale(1.03)}
+.mp-tok.large.lifted .mp-disc{transform:translateY(-4px)}
+.mp-tok.size-2 .mp-ic{--ic:32px}.mp-tok.size-2 .mp-lbl{font-size:18px}
+.mp-tok.size-3 .mp-ic{--ic:44px}.mp-tok.size-3 .mp-lbl{font-size:22px}
+.mp-tok.size-4 .mp-ic{--ic:56px}.mp-tok.size-4 .mp-lbl{font-size:26px}
 .mp-fig{position:absolute;overflow:hidden;pointer-events:none;display:none}
 .mp-strip{position:absolute;left:0;top:0;background-repeat:no-repeat;image-rendering:crisp-edges;image-rendering:pixelated;will-change:transform}
 .mp-tok.fig .mp-fig{display:block}
-.mp-tok.fig .mp-disc{width:calc(100% - 6px);height:calc(100% - 6px);background:color-mix(in srgb,var(--panel,#0a1a2e) 35%,transparent)}
+.mp-tok.fig .mp-disc{background:color-mix(in srgb,var(--panel,#0a1a2e) 35%,transparent)}
 .mp-tok.fig .mp-ic,.mp-tok.fig .mp-lbl{visibility:hidden}
 .mp-tok.fig.now .mp-disc{transform:none}
 .mp-tok.fig.now::before{top:var(--fig-top,-13px)}
 .mp-tok.fig.tgt .mp-disc{transform:none}
 .mp-tok.fig.lifted .mp-disc{transform:translateY(-4px)}
-.mp-tok.fig.down .mp-disc{opacity:1;transform:none}
+.mp-tok.fig.down .mp-disc{transform:none}
 .mp-tok.fig.down .mp-ring{opacity:.55}
 .mp-tok.fig.down .mp-fig:not(.has-down){opacity:.45;filter:saturate(.2) brightness(.7)}
 .mp-tok.fig.down .mp-fig:not(.has-down) .mp-strip{transform:translateY(4px)}
@@ -123,33 +134,33 @@ export function register(app) {
 .mp-tok.fig .mp-pips{left:50%;top:auto;bottom:-7px;width:auto;height:auto;display:flex;gap:3px;transform:translateX(-50%)}
 .mp-tok.fig .mp-pips i{position:static;transform:none}
 .mp-tok.foe .mp-disc{border-radius:7px;color:#ffd6da}
+.mp-tok.foe.large:not(.fig) .mp-disc{border-radius:12px;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--rc) 18%,var(--panel,#0a1a2e)),var(--panel,#0a1a2e) 76%)}
 .mp-ring{position:absolute;inset:-3px;border-radius:inherit;padding:3px;background:conic-gradient(var(--rc) calc(var(--f,1)*1turn),color-mix(in srgb,var(--rc) 18%,transparent) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .mp-tok.party{--rc:var(--cyan)}.mp-tok.foe{--rc:var(--red)}
-.mp-tok.now{z-index:1}
 .mp-tok.now .mp-disc{transform:translateY(-3px) scale(1.08);box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--rc),0 0 16px 5px color-mix(in srgb,var(--rc) 60%,transparent)}
-.mp-tok.now::before{content:"";position:absolute;left:50%;top:-13px;margin-left:-6px;border:6px solid transparent;border-top:8px solid var(--rc);pointer-events:none}
-.mp-name{position:absolute;left:50%;top:calc(100% - 3px);transform:translateX(-50%);box-sizing:border-box;max-width:${TILE}px;padding:0 3px;border-radius:4px;font:600 12px/15px var(--font-body);letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--ground) 84%,transparent);color:var(--ice);pointer-events:none}
+.mp-tok.now::before{content:"";position:absolute;left:50%;top:-13px;margin-left:-6px;border:6px solid transparent;border-top:8px solid var(--rc);pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + var(--z,1))}
+.mp-name{position:absolute;left:50%;top:calc(100% - 3px);transform:translateX(-50%);box-sizing:border-box;max-width:calc(var(--fw,1)*${TILE}px);padding:0 3px;border-radius:4px;font:600 12px/15px var(--font-body);letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--ground) 84%,transparent);color:var(--ice);pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + var(--z,1))}
 .mp-tok.foe .mp-name{color:#ffd6da}
 .mp-tok.mine .mp-name{color:var(--gold)}
-.mp-name.above{top:auto;bottom:calc(100% - 3px)}.mp-name.wide{max-width:${3 * TILE}px}
+.mp-name.above{top:auto;bottom:calc(100% - 3px)}.mp-name.wide{max-width:calc((var(--fw,1) + 2)*${TILE}px)}
 .mp-tok.fig .mp-name.above{bottom:auto;top:calc(var(--fig-top,-13px) - 2px)}
 .mp-tok.fig.now .mp-name.above{top:calc(var(--fig-top,-13px) - 17px)}
-.mp-name.foot{top:auto;bottom:0;font-size:11px;line-height:13px;z-index:1}
+.mp-name.foot{top:auto;bottom:0;font-size:11px;line-height:13px}
 .mp-tok.now .mp-name{background:var(--rc);color:var(--ground)}
 .mp-tok.marked .mp-name{display:none}
-.mp-tok.down .mp-disc{opacity:.45;transform:scaleY(.6)}
+.mp-tok.down:not(.fig) .mp-disc{opacity:.45;transform:scaleY(.6)}
 .mp-tok.mine .mp-lbl,.mp-tok.mine .mp-ic{color:var(--gold)}
 .mp-ic{--ic:var(--icon-token)}
 /* a pack's letter in the disc's lower corner, over the picture's corner (a silhouette's corners are its emptiest) */
 .mp-pk{position:absolute;right:-3px;bottom:-3px;min-width:14px;height:15px;padding:0 2px;border-radius:4px;font:700 12px/15px var(--font-body);text-align:center;background:var(--ground);box-shadow:0 0 0 1px var(--rc);pointer-events:none}
 .mp-world{--tc:var(--warm)}.mp-world[data-tone=helpful]{--tc:var(--green)}
 .mp-tok.tgt .mp-disc{transform:translateY(-3px) scale(1.06);box-shadow:0 0 0 2px var(--tc),0 4px 12px color-mix(in srgb,var(--tc) 45%,transparent)}
-.mp-tok.dim{opacity:.38}
+.mp-tok.dim .mp-disc,.mp-tok.dim .mp-name,.mp-tok.dim .mp-mark,.mp-tok.dim::before{opacity:.38}
 .mp-tok.hit .mp-disc{box-shadow:0 0 0 3px var(--tc),0 0 14px var(--tc)}
 .mp-tok.ring .mp-disc{box-shadow:0 0 0 2px color-mix(in srgb,var(--tc) 60%,transparent)}
-.mp-mark{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font:700 9px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;padding:2px 4px;border-radius:3px;background:var(--tc);color:var(--ground);white-space:nowrap;pointer-events:none}
+.mp-mark{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font:700 9px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;padding:2px 4px;border-radius:3px;background:var(--tc);color:var(--ground);white-space:nowrap;pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + var(--z,1))}
 .mp-mark.above{bottom:auto;top:-7px}.mp-mark.edge{background:color-mix(in srgb,var(--tc) 55%,var(--ground));color:var(--ice)}
-.mp-tok.lifted{z-index:200}.mp-tok.lifted .mp-disc{transform:scale(1.2);box-shadow:0 8px 18px rgba(0,0,0,.5)}
+.mp-tok.lifted{z-index:${TOKEN_LIFT_Z}}.mp-tok.lifted .mp-disc{transform:scale(1.2);box-shadow:0 8px 18px rgba(0,0,0,.5)}
 .mp-shield{position:absolute;inset:-7px;border-radius:inherit;padding:2px;background:conic-gradient(color-mix(in srgb,var(--ice) 75%,transparent) calc(var(--sh,1)*1turn),transparent 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
 .mp-stag{position:absolute;inset:4px;border-radius:inherit;padding:2px;background:conic-gradient(var(--gold) calc(var(--st,0)*1turn),color-mix(in srgb,var(--gold) 16%,transparent) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none;opacity:.9}
 .mp-tok.staggered .mp-disc{box-shadow:0 0 0 2px var(--gold),0 0 12px color-mix(in srgb,var(--gold) 60%,transparent)}
@@ -261,7 +272,7 @@ export function register(app) {
     el.innerHTML = `<div class="mp">
       ${src.order ? '<ol class="mp-order" aria-label="Turn order"></ol>' : ''}
       <div class="mp-stage"><div class="mp-frame" data-frame>
-        <div class="mp-world" data-world><div class="mp-ground"><div class="mp-floor"></div><div class="mp-layer" data-terrain></div><svg class="mp-walls" data-walls aria-hidden="true"></svg><svg class="mp-zones" data-zones aria-hidden="true"></svg><svg class="mp-fog" data-fog aria-hidden="true"></svg></div><div class="mp-layer" data-zlabels aria-hidden="true"></div><svg class="mp-shades" data-area aria-hidden="true"></svg><svg class="mp-ddots" data-ddots aria-hidden="true"></svg><svg class="mp-lines" data-lines aria-hidden="true"></svg><div class="mp-layer mp-tokens" data-tokens></div><div class="mp-says" data-says></div><div class="mp-layer" data-fx></div></div>
+        <div class="mp-world" data-world><div class="mp-ground"><div class="mp-floor"></div><div class="mp-layer" data-terrain></div><svg class="mp-walls" data-walls aria-hidden="true"></svg><svg class="mp-zones" data-zones aria-hidden="true"></svg><svg class="mp-fog" data-fog aria-hidden="true"></svg></div><div class="mp-layer" data-zlabels aria-hidden="true"></div><svg class="mp-shades" data-area aria-hidden="true"></svg><svg class="mp-ddots" data-ddots aria-hidden="true"></svg><svg class="mp-lines" data-lines aria-hidden="true"></svg><div class="mp-drop" data-drop hidden></div><div class="mp-layer mp-tokens" data-tokens></div><div class="mp-says" data-says></div><div class="mp-layer" data-fx></div></div>
         <div class="mp-news" data-news role="status" aria-live="polite" hidden></div>
         <p class="mp-sending" data-sending hidden></p>
         <p class="mp-seenas" data-seenas hidden></p>
@@ -278,7 +289,7 @@ export function register(app) {
     const $ = s => /** @type {HTMLElement} */ (el.querySelector(s));
     /** This map's list in app.api.detail: its open detail is its own. */
     const dtList = `map-${++mounts}`;
-    const frame = $('[data-frame]'), world = $('[data-world]'), tokensBox = $('[data-tokens]'), areaBox = /** @type {any} */ (el.querySelector('[data-area]')), fx = $('[data-fx]');
+    const frame = $('[data-frame]'), world = $('[data-world]'), dropBox = $('[data-drop]'), tokensBox = $('[data-tokens]'), areaBox = /** @type {any} */ (el.querySelector('[data-area]')), fx = $('[data-fx]');
     /** The pan and zoom: the world's offset in the frame in pixels, and its scale. */
     const view = { x: 0, y: 0, s: 1 };
     /** What the map has chosen (map-view.ts `choose`): its one writer is `act`. @type {import('../core/combat/map-view.ts').Choice} */
@@ -326,7 +337,7 @@ export function register(app) {
     function fit(fw = frame.clientWidth, fh = frame.clientHeight) {
       if (!scene || !fw || !fh) return;
       const b = scene.frame, topPx = Math.max(EDGE * TILE, scene.topMargin ?? EDGE * TILE);
-      const topExtra = b.y0 === 0 ? topPx - EDGE * TILE : 0;
+      const topExtra = b.y0 <= 1 ? topPx - EDGE * TILE : 0;
       const w = (b.x1 - b.x0 + 3) * TILE, h = (b.y1 - b.y0 + 3) * TILE + topExtra;
       view.s = Math.max(MIN_FIT, Math.min(MAX_ZOOM, fw / w, fh / h));
       let cx = (b.x0 + b.x1 + 1) / 2, cy = (b.y0 + b.y1 + 1) / 2;
@@ -380,7 +391,7 @@ export function register(app) {
       for (const fx of r.fx) {
         switch (fx.kind) {
           case 'forget':
-            clearTimeout(holdTimer); holdTimer = 0; g = IDLE; frame.classList.remove('panning');
+            clearTimeout(holdTimer); holdTimer = 0; g = IDLE; frame.classList.remove('panning'); hideDrop();
             choice = NO_CHOICE; brush = null; along = null; areaSig = ''; saidWas = null; unsay();
             was.clear(); zonesWas = []; edges.clear();
             D().move(dtList, { kind: 'close' }, drawDetail);
@@ -429,10 +440,10 @@ export function register(app) {
       }
       return choice !== was;
     }
-    /** A tap ended a gesture: on a token, the tile that body stands on now; else the tile under the finger as it touched. */
+    /** A tap ended a gesture: resolves the covered tile on a token (or its anchor if overhanging), else the tapped tile. */
     function tapAt(target) {
       if (!scene) return;
-      const p = (target.tok && (scene.tokens.find(t => t.id === target.tok) || { place: null }).place) || target.tile;
+      const p = tapTile(scene, target.tok, target.tile);
       if (p && act({ kind: 'tap', scene, at: p })) draw();
     }
     /**
@@ -461,10 +472,27 @@ export function register(app) {
     /** The GM's paint mode during a fight: the brush (a terrain, or a zone on the ground to spread), null when off. */
     let brush = null;
     const ptOf = ev => ({ x: ev.clientX - box.left, y: ev.clientY - box.top });
+    const worldPtOf = pt => ({ x: (pt.x - view.x) / view.s, y: (pt.y - view.y) / view.s });
+    const tokFoot = id => scene?.tokens.find(t => t.id === id)?.foot;
+    function showDrop(id, to) {
+      if (!scene) return;
+      const f = tokFoot(id), fw = f ? f.w : 1, fh = f ? f.h : 1;
+      dropBox.style.left = `${to.x * TILE}px`;
+      dropBox.style.top = `${to.y * TILE}px`;
+      dropBox.style.width = `${fw * TILE}px`;
+      dropBox.style.height = `${fh * TILE}px`;
+      dropBox.classList.toggle('bad', !canDropAt(scene, id, to));
+      dropBox.hidden = false;
+    }
+    const hideDrop = () => { dropBox.hidden = true; dropBox.classList.remove('bad'); };
     const tokenAt = ev => { const b = ev.target instanceof Element ? ev.target.closest('[data-tok]') : null; return b && tokensBox.contains(b) ? /** @type {HTMLElement} */ (b) : null; };
     const tokEl = id => /** @type {HTMLElement | null} */ (tokensBox.querySelector(`[data-tok="${CSS.escape(id)}"]`));
-    /** A token's button as a target: its body and the tile it stands on as drawn. */
-    const targetOf = tok => ({ tok: tok.dataset.tok, tile: place(Number(tok.dataset.x), Number(tok.dataset.y)) });
+    /** A token's button as a target: its body, its covered tile under the finger (or anchor), and its top-left origin. */
+    const targetOf = (tok, finger = null) => {
+      const origin = place(Number(tok.dataset.x), Number(tok.dataset.y));
+      const tile = scene ? tapTile(scene, tok.dataset.tok, finger) : origin;
+      return { tok: tok.dataset.tok, tile, origin };
+    };
     const CONTROLS = ['cancel', 'go', 'more', 'release', 'pass'];
     /**
      * The control an element is part of, by its name (gesture.ts `ControlKey`): Grid, Paint, a hotbar slot (`ab:` or
@@ -498,9 +526,30 @@ export function register(app) {
           case 'timer': clearTimeout(holdTimer); holdTimer = setTimeout(() => { holdTimer = 0; feed({ kind: 'hold' }); }, fx.ms); break;
           case 'untimer': clearTimeout(holdTimer); holdTimer = 0; break;
           case 'view': Object.assign(view, fx.view); apply(); break;
-          case 'lift': { const t = tokEl(fx.tok); if (t) { t.classList.add('lifted'); t.style.zIndex = '200'; } break; }
-          case 'carry': { const t = tokEl(fx.tok); if (t) t.style.transform = `translate(${(fx.at.x - view.x) / view.s - TILE / 2}px,${(fx.at.y - view.y) / view.s - TILE / 2}px)`; break; }
-          case 'putBack': { const t = tokEl(fx.tok); if (t) { t.classList.remove('lifted'); t.style.transform = t.dataset.at || ''; t.style.zIndex = t.dataset.z || ''; } break; }
+          case 'lift': {
+            const t = tokEl(fx.tok);
+            if (t) {
+              t.classList.add('lifted'); t.style.zIndex = String(TOKEN_LIFT_Z);
+              showDrop(fx.tok, place(Number(t.dataset.x), Number(t.dataset.y)));
+            }
+            break;
+          }
+          case 'carry': {
+            const t = tokEl(fx.tok);
+            if (t && scene) {
+              const f = tokFoot(fx.tok), fw = f ? f.w : 1, fh = f ? f.h : 1, wp = worldPtOf(fx.at);
+              t.style.left = `${wp.x - fw * TILE / 2}px`;
+              t.style.top = `${wp.y - fh * TILE / 2}px`;
+              showDrop(fx.tok, dropPlace(f, wp, scene.grid, TILE));
+            }
+            break;
+          }
+          case 'putBack': {
+            hideDrop();
+            const t = tokEl(fx.tok);
+            if (t) { t.classList.remove('lifted'); t.style.left = `${Number(t.dataset.x) * TILE}px`; t.style.top = `${Number(t.dataset.y) * TILE}px`; t.style.zIndex = ''; }
+            break;
+          }
           case 'tap': tapAt(fx.target); break;
           case 'press': run(fx.control); break;
           case 'detail': D().move(dtList, { kind: 'toggle', key: `ab:${fx.control.slice(fx.control.indexOf(':') + 1)}` }, drawDetail); break;
@@ -523,14 +572,15 @@ export function register(app) {
       const cb = control ? /** @type {any} */ (/** @type {Element} */ (ev.target).closest('button, [data-mapdt]')) : null, cr = cb ? cb.getBoundingClientRect() : null;
       const press = control
         ? { on: 'control', control, area: { x0: Math.min(cr.left - box.left, at.x), y0: Math.min(cr.top - box.top, at.y), x1: Math.max(cr.right - box.left, at.x), y1: Math.max(cr.bottom - box.top, at.y) }, off: !!cb.disabled, hold: control.startsWith('ab:') || control.startsWith('arm:') ? motion.ms('hold') : null }
-        : { on: 'map', mode: scene && scene.focus.kind === 'dodge' ? 'look' : brush ? 'paint' : src.place ? 'arrange' : 'look', target: tok ? targetOf(tok) : { tok: null, tile: tileOf(at) } };
+        : { on: 'map', mode: scene && scene.focus.kind === 'dodge' ? 'look' : brush ? 'paint' : src.place ? 'arrange' : 'look', target: tok ? targetOf(tok, tileOf(at)) : { tok: null, tile: tileOf(at) } };
       feed({ kind: 'down', id: ev.pointerId, t: ev.timeStamp, at, view: { ...view }, press: /** @type {any} */ (press) });
     });
     el.addEventListener('pointermove', ev => { if (g.kind !== 'idle') { const at = ptOf(ev); feed({ kind: 'move', id: ev.pointerId, t: ev.timeStamp, at, tile: tileOf(at) }); } });
     el.addEventListener('pointerup', ev => {
       if (g.kind === 'idle') return;
       const at = ptOf(ev);
-      feed({ kind: 'up', id: ev.pointerId, t: ev.timeStamp, at, tile: tileOf(at) });
+      const tile = g.kind === 'drag' && scene ? dropPlace(tokFoot(g.tok), worldPtOf(at), scene.grid, TILE) : tileOf(at);
+      feed({ kind: 'up', id: ev.pointerId, t: ev.timeStamp, at, tile });
     });
     // the browser took the finger (a scroll of the hotbar), or the map lost it (hidden or taken off the page)
     el.addEventListener('pointercancel', ev => feed({ kind: 'cancel', id: ev.pointerId, t: ev.timeStamp }));
@@ -630,6 +680,7 @@ export function register(app) {
       const aim = f.kind === 'aim' || f.kind === 'reach' ? f : null, inHit = aim && aim.aim && aim.aim.hit.includes(t.id), inRing = aim && aim.aim && aim.aim.ringed.includes(t.id);
       const area = aim && aim.ability.aim === 'place', can = aim && !area && (aim.targets.includes(t.id) || (f.kind === 'reach' && f.target === t.id)), dim = aim && !area && !can && t.id !== scene.actor;
       const mark = area && inHit ? 'Caught' : area && inRing ? 'Outer ring' : '', x = t.extras;
+      const fw = t.foot ? t.foot.w : 1, fh = t.foot ? t.foot.h : 1, large = fw > 1 || fh > 1, sz = Math.max(fw, fh);
       const hp = t.ring.band ? t.ring.band : t.bars ? `HP ${t.bars.hp[0]} of ${t.bars.hp[1]}` : '';
       return {
         id: t.id, x: t.place.x, y: t.place.y, lbl: t.label, hasIcon: !!t.icon, noIcon: !t.icon, href: t.icon ? iconHref(t.icon) : null, letter: t.letter ?? '', noLetter: !t.letter, name: t.plate ? t.plate.text : '', noName: !t.plate, nameCls: t.plate ? `mp-name ${t.plate.side}${t.plate.span === 3 ? ' wide' : ''}` : 'mp-name', noDot: !t.statuses, ring: `--f:${t.ring.share.toFixed(3)}`,
@@ -638,7 +689,7 @@ export function register(app) {
         shield: x.shield === null ? '' : `--sh:${x.shield.toFixed(3)}`, noShield: x.shield === null,
         stag: x.stagger ? `--st:${x.stagger.share.toFixed(3)}` : '', noStag: !x.stagger, noTaunt: !x.taunted,
         pips: x.channel ? `<span class="mp-pips${x.channel.state === 'broken' ? ' broken' : ''}" style="--n:${x.channel.max}">${Array.from({ length: x.channel.max }, (_, i) => `<i style="--i:${i}"${i < x.channel.charge ? ' class="on"' : ''}></i>`).join('')}</span>` : '',
-        cls: `mp-tok ${t.side}${figReady ? ' fig' : ''}${t.summon ? ' summon' : ''}${t.hidden ? ' hidden' : ''}${t.current ? ' now' : ''}${t.down ? ' down' : ''}${t.mine ? ' mine' : ''}${can ? ' tgt' : ''}${dim ? ' dim' : ''}${inHit ? ' hit' : inRing ? ' ring' : ''}${x.stagger && x.stagger.staggered ? ' staggered' : ''}${mark ? ' marked' : ''}`,
+        cls: `mp-tok ${t.side}${large ? ` large size-${sz}` : ''}${figReady ? ' fig' : ''}${t.summon ? ' summon' : ''}${t.hidden ? ' hidden' : ''}${t.current ? ' now' : ''}${t.down ? ' down' : ''}${t.mine ? ' mine' : ''}${can ? ' tgt' : ''}${dim ? ' dim' : ''}${inHit ? ' hit' : inRing ? ' ring' : ''}${x.stagger && x.stagger.staggered ? ' staggered' : ''}${mark ? ' marked' : ''}`,
         label: `${t.name}, ${hp}${t.hidden ? (t.side === 'foe' ? ', unseen by the party' : ', unseen by its foes') : ''}${t.word ? `, ${t.word}` : ''}${t.current ? ', their turn' : ''}${t.statuses ? ', has statuses' : ''}${x.shield !== null ? ', shielded' : ''}${x.stagger && x.stagger.staggered ? ', staggered' : ''}${x.channel ? `, channeling ${x.channel.charge} of ${x.channel.max}` : ''}${x.taunted ? ', taunted' : ''}${t.summon ? `, ${t.summon.owner ? `${t.summon.owner}'s ` : ''}summon${t.summon.left !== null ? `, ${t.summon.left} round${t.summon.left === 1 ? '' : 's'} left` : ''}` : ''}${x.reacted ? ', reacted' : ''}`,
       };
     }
@@ -652,27 +703,32 @@ export function register(app) {
       scene.tokens.forEach((t, i) => {
         const node = els[i], w = was.get(t.id), cue = cueBy.get(t.id) ?? null;
         bind(node, tokDesc(t, f, isFigureMounted(node, t.figure, t.figureColor)));
-        const z = String(t.place.y * 2 + (t.current ? 2 : 1));
-        if (node.dataset.z !== z) node.dataset.z = z;
-        if (!node.classList.contains('lifted') && node.style.zIndex !== z) node.style.zIndex = z;
+        const z = String(tokenDepth(t, scene.w));
+        if (node.dataset.z !== z) { node.dataset.z = z; node.style.setProperty('--z', z); }
+        const fw = t.foot ? t.foot.w : 1, fh = t.foot ? t.foot.h : 1, fsz = `${fw},${fh}`;
+        if (node.dataset.fp !== fsz) { node.dataset.fp = fsz; node.style.setProperty('--fw', String(fw)); node.style.setProperty('--fh', String(fh)); }
         let moved = null;
-        const at = pos(t.place.x, t.place.y);
+        const at = `${t.place.x},${t.place.y}`;
         if (!node.classList.contains('lifted') && node.dataset.at !== at) {
-          node.dataset.at = at; node.style.transform = at;
+          node.dataset.at = at;
+          node.style.left = `${t.place.x * TILE}px`;
+          node.style.top = `${t.place.y * TILE}px`;
           if (w && (w.x !== t.place.x || w.y !== t.place.y)) {
             const way = along && along.id === t.id && along.tiles.length && along.tiles[along.tiles.length - 1].x === t.place.x && along.tiles[along.tiles.length - 1].y === t.place.y ? along.tiles : [t.place];
-            moved = motion.along(node, [pos(w.x, w.y), ...way.map(p => pos(p.x, p.y))]);
+            moved = motion.along(node, [pos(w.x - t.place.x, w.y - t.place.y), ...way.map(p => pos(p.x - t.place.x, p.y - t.place.y))]);
           }
         }
-        const facing = cue && cue.to && cue.to.x !== t.place.x
-          ? (cue.to.x > t.place.x ? 1 : -1)
+        const midX = t.place.x + fw / 2, midY = t.place.y + fh / 2;
+        const facing = cue && cue.to && cue.to.x + 0.5 !== midX
+          ? (cue.to.x + 0.5 > midX ? 1 : -1)
           : w && w.x !== t.place.x
             ? (t.place.x > w.x ? 1 : -1)
             : (w && w.facing ? w.facing : t.facing);
         facings.push(facing);
         syncFigure(node, { tokenId: t.id, figure: t.figure, color: t.figureColor, facing, down: t.down });
         if (moved && !cue) playFigureMove(node, moved);
-        if (cue) contactMs = Math.max(contactMs, playFigureAction(node, cue.kind));
+        const dir = cue && cue.to ? { dx: cue.to.x + 0.5 - midX, dy: cue.to.y + 0.5 - midY } : null;
+        if (cue) contactMs = Math.max(contactMs, playFigureAction(node, cue.kind, dir));
       });
       // pass 2: cosmetic impact feedback (rising numbers, target hurt, stagger shake/burst, channel/reaction bursts) synced to attacker contact
       const atContact = (node, fn) => {
@@ -726,8 +782,8 @@ export function register(app) {
     }
     /** What a hit or a heal did, rising off the token. */
     function rising(t, n, kind = '', dy = 0) {
-      const wrap = document.createElement('div'), num = document.createElement('i');
-      wrap.className = 'mp-layer'; wrap.style.transform = `translate(${t.place.x * TILE}px,${t.place.y * TILE - 8 + dy}px)`;
+      const wrap = document.createElement('div'), num = document.createElement('i'), fw = t.foot ? t.foot.w : 1;
+      wrap.className = 'mp-layer'; wrap.style.transform = `translate(${(t.place.x + (fw - 1) / 2) * TILE}px,${t.place.y * TILE - 8 + dy}px)`;
       num.className = `mp-num${kind ? ` ${kind}` : n > 0 ? ' heal' : ''}`; num.textContent = n > 0 ? `+${n}` : String(n);
       wrap.appendChild(num); fx.appendChild(wrap);
       void motion.rise(num).then(() => wrap.remove());

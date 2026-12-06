@@ -14,8 +14,8 @@ import { parseSheetKey } from '../ids.ts';
 import type { DeviceId, FightId, SheetKey } from '../ids.ts';
 import { ahead, roundsOf, tick } from './timeline.ts';
 import type { Tick } from './timeline.ts';
-import { dodgeOptions, place, TERRAIN, terrainOfChar } from './space.ts';
-import type { Cover, Dodge, DodgeOptions, Grid, Place, Side, Tiles } from './space.ts';
+import { dodgeOptions, filled, place, TERRAIN, terrainOfChar } from './space.ts';
+import type { Cover, Dodge, DodgeOptions, Foot, Grid, Place, Side, Tiles } from './space.ts';
 import { anchorOf, zoneTiles, zoneTone } from './zones.ts';
 import type { ZoneId, ZoneTone } from './zones.ts';
 import type { AbilityId, CombatantId, HunterId } from './ability-types.ts';
@@ -140,6 +140,8 @@ type DocRowBase = {
   /** The sheet key of a hunter in the room (on the GM's phone or a player's), else null. */
   readonly key: SheetKey | null;
   readonly place: DocPlace;
+  /** Tile footprint on the map (absent means 1x1). Off the wire at 1x1 (`fp`). */
+  readonly foot?: Foot;
   readonly at: Tick;
   readonly speed: number;
   readonly band: Band;
@@ -368,7 +370,7 @@ export function gridOfDoc(g: DocGrid): Grid {
  */
 export function docDodgeOptions(
   grid: DocGrid,
-  rows: readonly { readonly id: CombatantId; readonly kind: CombatantKind; readonly place: DocPlace; readonly life: { readonly at: LifeState } }[],
+  rows: readonly { readonly id: CombatantId; readonly kind: CombatantKind; readonly place: DocPlace; readonly foot?: Foot; readonly life: { readonly at: LifeState } }[],
   who: CombatantId,
   reach: Tiles,
   cover: Cover,
@@ -376,10 +378,10 @@ export function docDodgeOptions(
   const dodger = rows.find(r => r.id === who);
   if (!dodger) return null;
   const g = gridOfDoc(grid);
-  const others = rows
+  const others = filled(rows
     .filter(r => r.id !== who && (isUp(r) || r.kind === 'hunter'))
-    .map(r => place(r.place.x, r.place.y));
-  return dodgeOptions(place(dodger.place.x, dodger.place.y), reach, cover, g, others);
+    .map(r => ({ place: place(r.place.x, r.place.y), ...(r.foot ? { foot: r.foot } : {}) })));
+  return dodgeOptions(place(dodger.place.x, dodger.place.y), reach, cover, g, others, dodger.foot);
 }
 /**
  * Builds `DocDodge` strictly from the doc's party-perceived rows and known terrain (`docDodgeOptions`), so hidden foes
@@ -507,7 +509,9 @@ function docRow(f: Fight, b: Body, now: Tick, R: Rules, o: DocContext, shownIds:
   const holder = o.hunterOf ? o.hunterOf(b) : null;
   const fig = rowFigure(b, holder);
   const base: DocRowBase = {
-    id: b.id, name: b.name, side: b.side, key: keyOf(b, o), place: { x: b.place.x, y: b.place.y }, at: b.at, speed: b.speed,
+    id: b.id, name: b.name, side: b.side, key: keyOf(b, o), place: { x: b.place.x, y: b.place.y },
+    ...(b.foot && (b.foot.w > 1 || b.foot.h > 1) ? { foot: b.foot } : {}),
+    at: b.at, speed: b.speed,
     band: band(rowHp(b), b.sheet.hpMax),
     // a zone's hold shows as a status here (it is why a body slows or burns), though its sheet never keeps it
     statuses: live.slice(0, DOC_STATUSES).map(s => ({
@@ -693,7 +697,7 @@ function statusWire(s: DocStatus, defs: Record<string, StatusDef>): Record<strin
   return { k: s.key, ...(known ? {} : cut !== null ? { h: cut } : { b: s.label }), ...unlessNull('l', s.left), ...(s.stacks !== undefined ? { n: s.stacks } : {}), ...(s.tier ? { t: s.tier } : {}) };
 }
 /**
- * A row on the wire. Its names: i id, n name, s side, k sheet key, p place, a at, v speed, b band, st statuses, sh shield,
+ * A row on the wire. Its names: i id, n name, s side, k sheet key, p place, fp footprint `[w, h]` (absent at 1x1), a at, v speed, b band, st statuses, sh shield,
  * sl shield's rounds, c channel, t taunt, ic the row's icon, d life (its state's index in `LIFE_STATES`, absent while up: 1 dead), q
  * kind; a monster's in intent, g stagger, u suggested target, my a mythic's standing (`standingWire`); a body's h HP, hm max HP, r stride, m move; a
  * summon's o owner, l rounds left.
@@ -701,7 +705,9 @@ function statusWire(s: DocStatus, defs: Record<string, StatusDef>): Record<strin
 function rowWire(r: FightDocRow, defs: Record<string, StatusDef>): Record<string, unknown> {
   const c = r.channel, t = r.taunt;
   const base = {
-    i: r.id, n: r.name, s: r.side, ...unlessNull('k', r.key), p: [r.place.x, r.place.y], a: r.at, v: r.speed, b: BANDS.indexOf(r.band),
+    i: r.id, n: r.name, s: r.side, ...unlessNull('k', r.key), p: [r.place.x, r.place.y],
+    ...(r.foot && (r.foot.w > 1 || r.foot.h > 1) ? { fp: [r.foot.w, r.foot.h] } : {}),
+    a: r.at, v: r.speed, b: BANDS.indexOf(r.band),
     ...(r.statuses.length ? { st: r.statuses.map(s => statusWire(s, defs)) } : {}), ...unlessNull('sh', r.shield), ...unlessNull('sl', r.shieldLeft),
     ...(c ? { c: { a: c.ability, n: c.name, c: c.charge, m: c.max, s: c.state, f: c.factor } } : {}),
     ...(t ? { t: { b: t.by, ...unlessNull('l', t.left) } } : {}), ...unlessNull('ic', r.icon), ...unlessNull('fg', r.figure ?? null), ...unlessNull('fc', r.figureColor ?? null), ...(r.life.at !== 'up' ? { d: LIFE_STATES.indexOf(r.life.at) } : {}), q: r.kind,

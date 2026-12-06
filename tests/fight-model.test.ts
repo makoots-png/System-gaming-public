@@ -5,7 +5,12 @@ import { fightId } from '../src/core/ids.ts';
 import { tallyOf } from '../src/core/combat/row-tally.ts';
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../src/core/rules.ts';
-import { TERRAIN } from '../src/core/combat/space.ts';
+import { covered, fits, ONE, place, TERRAIN, TERRAINS, tiles } from '../src/core/combat/space.ts';
+import type { Foot, Grid, Place, Terrain } from '../src/core/combat/space.ts';
+import { parseFormula } from '../src/core/formula.ts';
+import { abilityOf } from '../src/core/registry/ability-kinds.ts';
+import { NO_TWEAK } from '../src/core/hunter/derive.ts';
+import type { NewRow } from '../src/core/combat/fight.ts';
 import { modified, onSheet, perRound } from '../src/core/combat/effect-ops.ts';
 import { stacked } from '../src/core/combat/op-amount.ts';
 import type { Status } from '../src/core/combat/effect-ops.ts';
@@ -27,9 +32,8 @@ import { dodgeAsk, MAX_SPREAD, owed, reduce, runningState, shadowFieldCap } from
 import { omenMove, omenNeeds } from '../src/core/combat/fight-turn.ts';
 import { gateOf, scriptOf } from '../src/core/combat/mythic.ts';
 import type { Command, Effect, Fight } from '../src/core/combat/fight.ts';
-import { place } from '../src/core/combat/space.ts';
 import { abilityId, combatantId } from '../src/core/combat/ability-types.ts';
-import type { CombatantId } from '../src/core/combat/ability-types.ts';
+import type { Ability, CombatantId } from '../src/core/combat/ability-types.ts';
 import type { Rolls } from '../src/core/combat/resolve.ts';
 import { GRID, ROSTER, SEEDS, ctx, lengthOf, randomCommand, rng } from './models/fight-play.ts';
 
@@ -129,11 +133,12 @@ function check(before: Fight | null, cmd: Command, after: Fight | null, effects:
     if (rowHp(r) < 0 || rowHp(r) > s.hpMax) return `${r.id} has HP ${rowHp(r)} of ${s.hpMax}`;
     if (r.mana < 0 || r.mana > s.manaMax) return `${r.id} has mana ${r.mana} of ${s.manaMax}`;
     if (r.fatigue < 0 || r.fatigue > s.fatigueMax) return `${r.id} has fatigue ${r.fatigue} of ${s.fatigueMax}`;
-    const { x, y } = r.place;
-    if (x < 0 || y < 0 || x >= after.grid.w || y >= after.grid.h) return `${r.id} stands off the grid at ${x},${y}`;
-    // a monster or shadow at 0 is gone from the map, and a painted wall may cover where it fell
-    if (alive(r) && !TERRAIN[after.grid.tiles?.[y * after.grid.w + x] ?? 'floor'].walk) return `${r.id} stands on ${after.grid.tiles?.[y * after.grid.w + x]} at ${x},${y}`;
-    if (alive(r)) { if (tiles.has(`${x},${y}`)) return `two bodies stand on ${x},${y}`; tiles.add(`${x},${y}`); }
+    for (const p of covered(r)) {
+      if (p.x < 0 || p.y < 0 || p.x >= after.grid.w || p.y >= after.grid.h) return `${r.id} stands off the grid at ${p.x},${p.y}`;
+      // a monster or shadow at 0 is gone from the map, and a painted wall may cover where it fell
+      if (alive(r) && !TERRAIN[after.grid.tiles?.[p.y * after.grid.w + p.x] ?? 'floor'].walk) return `${r.id} stands on ${after.grid.tiles?.[p.y * after.grid.w + p.x]} at ${p.x},${p.y}`;
+      if (alive(r)) { if (tiles.has(`${p.x},${p.y}`)) return `two bodies stand on ${p.x},${p.y}`; tiles.add(`${p.x},${p.y}`); }
+    }
     const max = r.abilities.find(a => a.id === r.channel?.ability)?.channel?.max ?? RULES.fight.channelMax;
     if (r.channel && (r.channel.charge < 0 || r.channel.charge > max)) return `${r.id}'s channel has charge ${r.channel.charge} of ${max}`;
     if (r.kind !== 'hunter' && (r as { moved?: unknown }).moved !== undefined) return `non-hunter ${r.id} carries moved`;
@@ -760,4 +765,194 @@ describe('the reworked fight under random play', () => {
   // Inside the whole run with four workers (scripts/ci.ts), three runs on Nov 19: 103, 98 and 102 s. The budget is 300 s,
   // over twice the slowest.
   }, 300_000);
+});
+
+describe('footprint overlap fuzz (unit 8a-3)', () => {
+  const f = (text: string) => { const p = parseFormula(text, RULES); if (!p.ok) throw new Error(p.error); return p.formula; };
+  const SHOVE_HIT: Ability = {
+    ...abilityOf('strike', { id: abilityId('fuzz-shove'), name: 'Shove' }, RULES),
+    range: tiles(3), shape: { kind: 'touch', reach: tiles(3) },
+    effect: { type: 'physical', by: 'hand', formula: f('5') },
+    ops: [{ op: 'shove', dir: 'away', from: 'user', tiles: tiles(3) }],
+  };
+  const stdCost = abilityOf('strike', { id: abilityId('std'), name: 'std' }, RULES).cost.time;
+  const DODGE_BLAST: Ability = {
+    ...abilityOf('blast', { id: abilityId('fuzz-blast'), name: 'Blast' }, RULES),
+    range: tiles(12),
+    cost: { fatigue: 0, mana: 0, time: stdCost, cooldown: tick(0) },
+    shape: { kind: 'radius', radius: tiles(1), ring: { outer: tiles(2), share: 50 as never } },
+    delivery: { kind: 'travel', windup: tick(1000), speed: 'instant' },
+    effect: { type: 'arcane', by: 'hand', formula: f('10') },
+  };
+  const CALL_SUMMON: Ability = {
+    ...abilityOf('support', { id: abilityId('fuzz-summon'), name: 'Call' }, RULES),
+    aim: 'self', shape: { kind: 'self' }, range: tiles(0), effect: null,
+    cost: { fatigue: 0, mana: 0, time: stdCost, cooldown: tick(0) },
+    summon: { name: 'Wisp', archetype: 'skirmisher', rounds: 4, statuses: [] },
+  };
+  const ARISE: Ability = {
+    ...abilityOf('support', { id: abilityId('fuzz-rise'), name: 'Arise' }, RULES),
+    aim: 'corpse', shape: { kind: 'touch', reach: tiles(12) }, range: tiles(12), effect: null,
+    cost: { fatigue: 0, mana: 0, time: stdCost, cooldown: tick(0) },
+    raise: { bonus: 20, maxRisen: 3, elitePerFight: 1 },
+  };
+
+  const makeMonster = (id: string, name: string, rank: 'E' | 'C', foot?: Foot, at: Place | null = null): NewRow => {
+    const origin = { kind: 'monster' as const, name, rank, archetype: 'brute' as const, monsterKind: 'normal' as const, tweak: NO_TWEAK };
+    const { sheet } = modified(origin, [], RULES);
+    return {
+      id: combatantId(id), name, side: 'foe', kind: 'monster', life: { at: 'up', hp: sheet.hpMax }, origin, tier: rank === 'E' ? 0 : 2,
+      place: at, ...(foot ? { foot } : {}), mana: sheet.manaMax, fatigue: 0, shield: null, stagger: null, channel: null, threat: {},
+      statuses: [], readyAt: {}, abilities: [SHOVE_HIT, DODGE_BLAST], intent: null, holder: null, xp: 0, mythic: null,
+    };
+  };
+
+  function walledGrid(): Grid {
+    const w = 14, h = 10;
+    const obstacles = new Set(['5,3', '5,4', '5,5', '9,4', '9,5']);
+    const pits = new Set(['7,2', '7,7']);
+    return {
+      w, h,
+      tiles: Array.from({ length: w * h }, (_, i): Terrain => {
+        const k = `${i % w},${Math.floor(i / w)}`;
+        return obstacles.has(k) ? 'wall' : pits.has(k) ? 'pit' : 'floor';
+      }),
+    };
+  }
+
+  function checkFootprintInvariants(fight: Fight): string | null {
+    const seen = new Set<string>();
+    for (const r of fight.rows) {
+      const onMap = isUp(r) || r.kind === 'hunter';
+      if (onMap && !fits(fight.grid, r.place, r.foot ?? ONE, [])) {
+        return `${r.id} (${r.foot ? `${r.foot.w}x${r.foot.h}` : '1x1'}) at ${r.place.x},${r.place.y} fails fits on ${fight.grid.w}x${fight.grid.h}`;
+      }
+      for (const p of covered(r)) {
+        if (p.x < 0 || p.y < 0 || p.x >= fight.grid.w || p.y >= fight.grid.h) return `${r.id} off-grid at ${p.x},${p.y}`;
+        if (onMap) {
+          const k = `${p.x},${p.y}`;
+          if (seen.has(k)) return `overlap on ${k} (${r.id})`;
+          seen.add(k);
+        }
+      }
+    }
+    const roundTrip = parseFight(JSON.parse(json(fight)), RULES);
+    if (!roundTrip) return 'parseFight rejected fight state';
+    return null;
+  }
+
+  test('80 seeded runs over move, place, add, shove, dodge, summon, rise, revive, paint, and resize keep zero overlaps, valid fits, and clean parseFight round-trip', () => {
+    const baseHunters = ROSTER.filter(r => r.kind === 'hunter').slice(0, 2).map((h, i): NewRow => ({
+      ...h, id: combatantId(`h-${i + 1}`), place: place(1 + i * 2, 1),
+      abilities: [SHOVE_HIT, DODGE_BLAST, CALL_SUMMON, ARISE],
+    }));
+    const hitKinds = new Set<string>();
+    const failures: string[] = [];
+
+    for (let seed = 1; seed <= 80 && failures.length < 3; seed++) {
+      const g = rng(seed * 97 + 13);
+      const initRows: NewRow[] = [
+        ...baseHunters,
+        makeMonster('gob-0', 'Goblin', 'E', undefined, place(3, 5)),
+        makeMonster('troll-0', 'Troll', 'C', { w: 2, h: 2 }, place(6, 5)),
+        makeMonster('dragon-0', 'Dragon', 'C', { w: 3, h: 3 }, place(10, 5)),
+      ];
+      let res = reduce(null, { type: 'add', fightId: fightId(`fz-${seed}`), grid: walledGrid(), rows: initRows, openings: [] }, ctx);
+      let fight = res.fight!;
+      const err0 = checkFootprintInvariants(fight);
+      if (err0) { failures.push(`seed ${seed} add0: ${err0}`); continue; }
+      res = reduce(fight, {
+        type: 'start',
+        openings: fight.rows.map((r, i) => ({ id: r.id, d20: 20 - i, tie: i })),
+      }, ctx);
+      fight = res.fight!;
+      let addedCount = 0;
+
+      for (let step = 0; step < 90; step++) {
+        if (fight.phase !== 'running') break;
+        const run = fight;
+        let cmd: Command;
+        let tag: string;
+        const cur = run.rows.find(r => r.id === run.currentId)!;
+        const upHunters = run.rows.filter(r => r.kind === 'hunter' && isUp(r));
+        const downHunters = run.rows.filter(r => r.kind === 'hunter' && !isUp(r));
+        const deadMonsters = run.rows.filter(r => r.kind === 'monster' && !isUp(r) && !r.rose);
+        const upRows = run.rows.filter(isUp);
+
+        if (run.dodge) {
+          const ask = dodgeAsk(run, RULES)!;
+          const pick = g.chance(0.8) ? g.pick(ask.tiles).place : place(g.int(0, run.grid.w - 1), g.int(0, run.grid.h - 1));
+          cmd = { type: 'dodge', id: ask.who, to: pick };
+          tag = 'dodge';
+        } else {
+          const roll = g.int(0, 99);
+          if (roll < 16) {
+            const dx = g.int(-4, 4), dy = g.int(-4, 4);
+            cmd = { type: 'move', by: cur.id, to: place(cur.place.x + dx, cur.place.y + dy), ...(g.chance(0.35) ? { dash: true } : {}) };
+            tag = 'move';
+          } else if (roll < 28) {
+            const target = g.pick(run.rows);
+            cmd = { type: 'place', id: target.id, to: place(g.int(0, run.grid.w - 1), g.int(0, run.grid.h - 1)) };
+            tag = 'place';
+          } else if (roll < 36 && addedCount < 4) {
+            addedCount++;
+            const foot = g.chance(0.4) ? { w: 2, h: 2 } : g.chance(0.25) ? { w: 3, h: 3 } : undefined;
+            const at = g.chance(0.5) ? null : place(g.int(0, run.grid.w - 1), g.int(0, run.grid.h - 1));
+            cmd = { type: 'add', fightId: run.id, rows: [makeMonster(`add-${addedCount}`, `Add ${addedCount}`, 'E', foot, at)], openings: [{ id: combatantId(`add-${addedCount}`), d20: 10, tie: addedCount }] };
+            tag = 'add';
+          } else if (roll < 48) {
+            const target = g.pick(upRows);
+            cmd = { type: 'act', by: cur.id, ability: SHOVE_HIT.id, aim: target.id, rolls: { dice: {}, react: { [target.id]: 10 } as Rolls['react'] }, force: true };
+            tag = 'shove';
+          } else if (roll < 60 && upHunters.length > 0) {
+            const aim = g.pick(upHunters).place;
+            const react = Object.fromEntries(upRows.map(r => [r.id, 20])) as Rolls['react'];
+            const dice = Object.fromEntries(upRows.map(r => [r.id, []])) as Rolls['dice'];
+            cmd = { type: 'act', by: cur.id, ability: DODGE_BLAST.id, aim, rolls: { dice, react }, force: true };
+            tag = 'dodgeBlast';
+          } else if (roll < 68 && cur.kind === 'hunter') {
+            cmd = { type: 'act', by: cur.id, ability: CALL_SUMMON.id, aim: cur.id, rolls: { dice: {}, react: {} }, force: true };
+            tag = 'summon';
+          } else if (roll < 76 && cur.kind === 'hunter' && deadMonsters.length > 0) {
+            const corpse = g.pick(deadMonsters);
+            cmd = { type: 'act', by: cur.id, ability: ARISE.id, aim: corpse.id, rolls: { dice: { [corpse.id]: [20] } as Rolls['dice'], react: {} }, force: true };
+            tag = 'rise';
+          } else if (roll < 82) {
+            if (downHunters.length > 0) {
+              cmd = { type: 'revive', id: g.pick(downHunters).id };
+              tag = 'revive';
+            } else {
+              const target = g.pick(upRows);
+              cmd = { type: 'adjust', id: target.id, hp: -999 };
+              tag = 'fell';
+            }
+          } else if (roll < 91) {
+            cmd = { type: 'paint', tiles: [place(g.int(0, run.grid.w - 1), g.int(0, run.grid.h - 1))], terrain: g.pick(TERRAINS) };
+            tag = 'paint';
+          } else if (roll < 97) {
+            cmd = { type: 'resize', w: g.int(8, 16), h: g.int(7, 12) };
+            tag = 'resize';
+          } else {
+            cmd = { type: 'endTurn', by: cur.id };
+            tag = 'endTurn';
+          }
+        }
+
+        const out = reduce(fight, cmd, ctx);
+        const refused = out.effects.some(e => e.type === 'refused');
+        if (!refused) hitKinds.add(tag);
+        fight = out.fight!;
+        const err = checkFootprintInvariants(fight);
+        if (err) {
+          failures.push(`seed ${seed} step ${step} (${tag}): ${err}\ncmd=${json(cmd)}`);
+          break;
+        }
+      }
+    }
+
+    expect(failures).toEqual([]);
+    for (const kind of ['move', 'place', 'add', 'shove', 'dodge', 'summon', 'rise', 'revive', 'paint', 'resize']) {
+      expect(hitKinds.has(kind), `fuzz exercised ${kind}`).toBe(true);
+    }
+  });
 });

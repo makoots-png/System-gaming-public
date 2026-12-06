@@ -509,7 +509,7 @@ export function register(app) {
       if (b) b.disabled = false;
       const t = id ? list.find(x => x.target.id === id) : null;
       if (!t) { scheduleNpcAuto(); return; }
-      aim = a.aim === 'place' ? t.target.place : t.target.id;
+      aim = a.aim === 'place' ? t.at : t.target.id;
     }
     if (!useAt(row, a, aim)) scheduleNpcAuto();
   }
@@ -1510,7 +1510,7 @@ export function register(app) {
       const id = await ui.system({ tag: '! Fight', title: `${a.name} at…`, layout: 'list',
         actions: [...list.map((x, i) => ({ label: `${x.target.name} · ${x.dist} tile${x.dist === 1 ? '' : 's'}`, value: x.target.id, primary: i === 0 })), { label: 'Cancel', value: null, cancel: true }] });
       const t = id ? list.find(x => x.target.id === id) : null; if (!t) { scheduleNpcAuto(); return; }
-      aim = a.aim === 'place' ? t.target.place : t.target.id;
+      aim = a.aim === 'place' ? t.at : t.target.id;
     }
     if (refused(send({ type: 'setIntent', by: r.id, ability: a.id, aim }))) scheduleNpcAuto();
   }

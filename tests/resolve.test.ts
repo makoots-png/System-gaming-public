@@ -6,7 +6,7 @@ import { kitGear, NO_TWEAK, share } from '../src/core/hunter/derive.ts';
 import type { Archetype, Kit, MonsterKind, Sheet } from '../src/core/hunter/derive.ts';
 import { parseFormula } from '../src/core/formula.ts';
 import { openGrid, percent, place, tiles } from '../src/core/combat/space.ts';
-import type { Grid, Place, Side } from '../src/core/combat/space.ts';
+import type { Foot, Grid, Place, Side, Terrain } from '../src/core/combat/space.ts';
 import { tick } from '../src/core/combat/timeline.ts';
 import { abilityId, combatantId } from '../src/core/combat/ability-types.ts';
 import type { Ability, AbilityKind, Outcome } from '../src/core/combat/ability-types.ts';
@@ -20,7 +20,7 @@ import { rowHp } from '../src/core/combat/row-hp.ts';
 import { heldDieId } from '../src/core/combat/standing.ts';
 import { LEVELS } from '../src/core/combat/sight-levels.ts';
 import type { Level } from '../src/core/combat/sight-levels.ts';
-import { drainWords, landOps } from '../src/core/combat/land.ts';
+import { drainWords, landOps, reached } from '../src/core/combat/land.ts';
 import { mythicStart } from '../src/core/combat/mythic.ts';
 import { cooldownOf } from '../src/core/combat/charge.ts';
 import { atHp, lifeAt } from './fixtures/life.ts';
@@ -1158,5 +1158,131 @@ describe('swap + shove throw order (suplex pin, Wave 4 A2)', () => {
     expect(find(r.bodies, 'u').place).toEqual(place(5, 5));
     expect(find(r.bodies, 't').place).toEqual(place(6, 5));
     expect(r.shoved).toEqual([]);
+  });
+});
+
+describe('footprints in combat resolution (unit 8a-3)', () => {
+  const strike = ability('strike', {}, '10');
+  const ringBlast = ability('blast', {
+    range: tiles(12),
+    foesOnly: true,
+    delivery: { kind: 'travel', windup: tick(1000), speed: 'instant' },
+    shape: { kind: 'radius', radius: tiles(1), ring: { outer: tiles(2), share: percent(50) } },
+  }, '40');
+  const shove = ability('strike', { ops: [{ op: 'shove', dir: 'away', from: 'user', tiles: tiles(3) }] }, '5');
+  const blink = ability('support', { aim: 'place', shape: { kind: 'self' }, range: tiles(6), effect: null, move: { kind: 'blink' } });
+  const swap = ability('strike', { move: { kind: 'swap' } }, '5');
+  const allySwap = ability('support', { aim: 'ally', shape: { kind: 'touch', reach: tiles(6) }, range: tiles(6), effect: null, move: { kind: 'swap' } });
+  const withFoot = (b: Body, foot: Foot): Body => ({ ...b, foot });
+
+  function ringAround(origin: Place, foot: Foot): Place[] {
+    const out: Place[] = [];
+    for (let y = origin.y - 1; y <= origin.y + foot.h; y++) {
+      for (let x = origin.x - 1; x <= origin.x + foot.w; x++) {
+        const inside = x >= origin.x && x < origin.x + foot.w && y >= origin.y && y < origin.y + foot.h;
+        if (!inside) out.push(place(x, y));
+      }
+    }
+    return out;
+  }
+
+  test('reach 1 hits a 2x2 from every one of its 12 adjacent tiles and a 3x3 from every one of its 16, in both directions', () => {
+    for (const [foot, expectedCount] of [[{ w: 2, h: 2 }, 12], [{ w: 3, h: 3 }, 16]] as const) {
+      const origin = place(6, 5);
+      const adjacent = ringAround(origin, foot);
+      expect(adjacent).toHaveLength(expectedCount);
+      const big = withFoot(body('big', monsterOrigin('brute'), origin, 'foe'), foot);
+      for (const p of adjacent) {
+        const h = body('h', hunterOrigin('bruiser'), p, 'party');
+        expect(resolve(strike, h, [h, big], big.id, GRID, rolls({ big: [] }, { big: 10 }), NOW, RULES).ok, `${foot.w}x${foot.h} hit from ${p.x},${p.y}`).toBe(true);
+        expect(resolve(strike, big, [h, big], h.id, GRID, rolls({ h: [] }, { h: 10 }), NOW, RULES).ok, `${foot.w}x${foot.h} swings at ${p.x},${p.y}`).toBe(true);
+      }
+      // Two tiles away from the nearest edge is refused `range`
+      const far = body('h', hunterOrigin('bruiser'), place(origin.x + foot.w + 1, origin.y), 'party');
+      expect(resolve(strike, far, [far, big], big.id, GRID, rolls({ big: [] }, { big: 10 }), NOW, RULES)).toEqual({ ok: false, reason: 'range' });
+    }
+  });
+
+  test('an area blast catches a large body at most once, with a direct hit beating the outer ring', () => {
+    const u = body('u', hunterOrigin('cannon'), place(1, 5), 'party');
+    // 2x2 at (6, 5) covers (6,5), (7,5), (6,6), (7,6). Rooted (move 0) so roll 10 does not dodge or crit.
+    const big = withFoot(body('big', monsterOrigin('brute'), place(6, 5), 'foe', {}, { armor: 0, resist: 0, move: tiles(0) }), { w: 2, h: 2 });
+    // Center at (5, 5): (6, 5) is dist 1 (hit), (7, 5) is dist 2 (ring). Body must be hit ONCE as 'caught' (not twice, not ring).
+    const hitBeatsRing = run(ringBlast, u, [u, big], place(5, 5), rolls({ big: [] }, { big: 10 }));
+    expect(hitBeatsRing.outcomes).toHaveLength(1);
+    expect(hitBeatsRing.outcomes[0]!.avoid).toBe('caught');
+    expect(hitBeatsRing.outcomes[0]!.raw).toBe(40);
+
+    // Center at (4, 5): (6, 5) is dist 2 (ring), all other tiles are dist 3 (outside). Body is caught once as 'ring' (50% = 20).
+    const ringOnly = run(ringBlast, u, [u, big], place(4, 5), rolls({ big: [] }, { big: 10 }));
+    expect(ringOnly.outcomes).toHaveLength(1);
+    expect(ringOnly.outcomes[0]!.avoid).toBe('ring');
+    expect(ringOnly.outcomes[0]!.raw).toBe(20);
+  });
+
+  test('large bodies ignore shove, refuse blink and swap as blocked, and block a 1x1 shoved or blinking into their covered tiles', () => {
+    const u = body('u', hunterOrigin('bruiser'), place(4, 5), 'party');
+    const big = withFoot(body('big', monsterOrigin('brute'), place(5, 5), 'foe'), { w: 2, h: 2 });
+    const bigAlly = withFoot(body('ally', monsterOrigin('brute'), place(5, 5), 'party'), { w: 2, h: 2 });
+
+    // Shove against a 2x2 leaves it in place
+    const shovedBig = run(shove, u, [u, big], big.id, rolls({ big: [] }, { big: 10 }));
+    expect(find(shovedBig.bodies, 'big').place).toEqual(place(5, 5));
+    expect(shovedBig.shoved).toEqual([]);
+
+    // Blink by a large body is refused `blocked`; a 1x1 cannot blink onto a non-top-left covered tile of a 2x2
+    expect(resolve(blink, big, [u, big], place(10, 5), GRID, rolls({}), NOW, RULES)).toEqual({ ok: false, reason: 'blocked' });
+    expect(resolve(blink, u, [u, big], place(6, 6), GRID, rolls({}), NOW, RULES)).toEqual({ ok: false, reason: 'blocked' });
+
+    // Ally swap refuses `blocked` when either target or user is large; foe attack swap refuses `blocked` for a large user and lands without moving a large target
+    expect(resolve(allySwap, u, [u, bigAlly], bigAlly.id, GRID, rolls({ ally: [] }), NOW, RULES)).toEqual({ ok: false, reason: 'blocked' });
+    expect(resolve(swap, big, [u, big], u.id, GRID, rolls({ u: [] }, { u: 10 }), NOW, RULES)).toEqual({ ok: false, reason: 'blocked' });
+    const attackSwapOnBig = run(swap, u, [u, big], big.id, rolls({ big: [] }, { big: 10 }));
+    expect(find(attackSwapOnBig.bodies, 'u').place).toEqual(place(4, 5));
+    expect(find(attackSwapOnBig.bodies, 'big').place).toEqual(place(5, 5));
+    expect(attackSwapOnBig.shoved).toEqual([]);
+
+    // 1x1 shoved east from (4, 6) toward a 2x2 at (6, 5) [covering (6,6)] stops at (5, 6), before the non-top-left tile (6, 6)
+    const pusher = body('p', hunterOrigin('bruiser'), place(3, 6), 'party');
+    const target = body('t', monsterOrigin('skirmisher'), place(4, 6), 'foe');
+    const wallBig = withFoot(body('w', monsterOrigin('brute'), place(6, 5), 'foe'), { w: 2, h: 2 });
+    const shovedSmall = run(shove, pusher, [pusher, target, wallBig], target.id, rolls({ t: [] }, { t: 10 }));
+    expect(find(shovedSmall.bodies, 't').place).toEqual(place(5, 6));
+  });
+
+  test('a large body gets cover reduction only when every tile it covers is cover terrain', () => {
+    const u = body('u', hunterOrigin('cannon'), place(1, 5), 'party');
+    const big = withFoot(body('big', monsterOrigin('brute'), place(6, 5), 'foe', {}, { armor: 0, resist: 0, move: tiles(0) }), { w: 2, h: 2 });
+    const makeCoverGrid = (coverCoords: readonly [number, number][]): Grid => ({
+      w: 14, h: 12,
+      tiles: Array.from({ length: 14 * 12 }, (_, i): Terrain =>
+        coverCoords.some(([x, y]) => y * 14 + x === i) ? 'cover' : 'floor'),
+    });
+    const threeCover = makeCoverGrid([[6, 5], [7, 5], [6, 6]]);
+    const allFourCover = makeCoverGrid([[6, 5], [7, 5], [6, 6], [7, 6]]);
+    const rNone = ok(resolve(ringBlast, u, [u, big], place(6, 5), makeCoverGrid([]), rolls({ big: [] }, { big: 10 }), NOW, RULES));
+    const rThree = ok(resolve(ringBlast, u, [u, big], place(6, 5), threeCover, rolls({ big: [] }, { big: 10 }), NOW, RULES));
+    const rFour = ok(resolve(ringBlast, u, [u, big], place(6, 5), allFourCover, rolls({ big: [] }, { big: 10 }), NOW, RULES));
+    expect(rThree.outcomes[0]!.dealt).toBe(rNone.outcomes[0]!.dealt);
+    expect(rFour.outcomes[0]!.dealt).toBeLessThan(rNone.outcomes[0]!.dealt);
+  });
+
+  test('charge gated finds a large target when aimed at a non-top-left covered tile, and land.ts reached measures by between', () => {
+    const u = body('u', hunterOrigin('cannon'), place(1, 5), 'party');
+    const marked = statusOn({ label: 'Brand', desc: '', ops: [] }, { key: statusKey('brand'), source: { id: u.id, tier: 2 }, until: null, since: NOW, settledAt: NOW });
+    const big = withFoot(body('big', monsterOrigin('brute'), place(6, 5), 'foe', { statuses: [marked] }, { armor: 0, resist: 0 }), { w: 2, h: 2 });
+    const gatedBlast = ability('blast', {
+      range: tiles(12),
+      delivery: { kind: 'sure' },
+      gates: [{ kind: 'holds', key: statusKey('brand'), on: 'target', atLeast: 1 }],
+    }, '20');
+    // Aiming at (7, 6), the bottom-right covered tile of big at (6, 5), satisfies the 'target' holds gate
+    expect(resolve(gatedBlast, u, [u, big], place(7, 6), GRID, rolls({ big: [] }), NOW, RULES).ok).toBe(true);
+
+    // land.ts reached with area radius 1 around (7, 6) catches a 2x2 at (5, 4) [covering (6, 5) at dist 1, top-left (5, 4) is dist 3]
+    const center = body('c', hunterOrigin('bruiser'), place(7, 6), 'party');
+    const farCorner = withFoot(body('big', monsterOrigin('brute'), place(5, 4), 'foe', {}, { armor: 0, resist: 0 }), { w: 2, h: 2 });
+    const rows = new Map([[center.id, center], [farCorner.id, farCorner]]);
+    expect(reached(rows, center, { kind: 'area', radius: tiles(1), on: 'foes' }).map(b => b.id)).toEqual([farCorner.id]);
   });
 });

@@ -131,7 +131,7 @@ export function register(app) {
           const id = await ui.system({ tag: '! Fight', title: `Use ${a.name} on…`, layout: 'list',
             actions: [...list.map((x, i) => ({ label: `${x.target.name} · ${x.dist} tile${x.dist === 1 ? '' : 's'}`, value: x.target.id, primary: i === 0 })), { label: 'Cancel', value: null, cancel: true }] });
           const pick = id ? list.find(x => x.target.id === id) : null; if (!pick) return null;
-          aim = a.aim === 'place' ? { x: pick.target.place.x, y: pick.target.place.y } : pick.target.id;
+          aim = a.aim === 'place' ? { x: pick.at.x, y: pick.at.y } : pick.target.id;
         }
         // the window answers later, over a doc that may have moved on: the cast goes at the doc of this moment, on the turn then
         const at = turnOf(hid); if (!at) return null;

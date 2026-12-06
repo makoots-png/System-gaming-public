@@ -44,7 +44,7 @@ import { reactState, reactStep, restored, turnReaction, withReact } from './figh
 import { gateUsed } from './uses.ts';
 import { ARMED, endStep } from './delayed.ts';
 import type { Raised } from './triggers.ts';
-import { dist, place, sees, seenBy, TERRAIN } from './space.ts';
+import { between, covered, covers, filled, fits, nearest, ONE, place, reach, sees, seenBy } from './space.ts';
 import type { Place, Side } from './space.ts';
 import { line, LOG_CAP, LOG_LINE_MAX, MAX_PENDING, MAX_SPREAD, MAX_STATUSES, spreadKey } from './fight-types.ts';
 import type { Ctx, Effect, Ended, Fight, LogLine, Running, Spread, Summary } from './fight-types.ts';
@@ -53,7 +53,7 @@ type Fx = Effect[];
 
 /** The tiles the party sees now (space.ts `seenBy`), or null when the fight has no fog: the party then sees the whole map. */
 export function partyView(f: Pick<Fight, 'rows' | 'grid' | 'fog'>): Set<number> | null {
-  return f.fog ? seenBy('party', f.rows.map(r => ({ place: r.place, side: r.side, up: isUp(r) })), f.grid, f.fog.sight) : null;
+  return f.fog ? seenBy('party', f.rows.map(r => ({ place: r.place, side: r.side, up: isUp(r), ...(r.foot ? { foot: r.foot } : {}) })), f.grid, f.fog.sight) : null;
 }
 
 export const rowOf = (f: Fight, id: string): Body | undefined => f.rows.find(r => r.id === id);
@@ -254,15 +254,15 @@ function handleMinionDown(prev: readonly Body[], curr: Running, ctx: Ctx): Runni
   for (const id of fellIds) {
     const r = rowOf(next, id);
     if (!r || !isUp(r)) continue;
-    const clash = next.rows.some(o => o.id !== r.id && alive(o) && o.place.x === r.place.x && o.place.y === r.place.y);
+    const clash = next.rows.some(o => o.id !== r.id && alive(o) && covered(r).some(p => covers(o, p)));
     if (!clash) continue;
+    const others = filled(next.rows.filter(o => o.id !== r.id && alive(o)));
     const spots: Place[] = [];
     for (let y = 0; y < next.grid.h; y++) for (let x = 0; x < next.grid.w; x++) {
-      if (!TERRAIN[next.grid.tiles?.[y * next.grid.w + x] ?? 'floor'].walk) continue;
-      if (next.rows.some(o => o.id !== r.id && alive(o) && o.place.x === x && o.place.y === y)) continue;
-      spots.push(place(x, y));
+      const p = place(x, y);
+      if (fits(next.grid, p, r.foot ?? ONE, others)) spots.push(p);
     }
-    const free = spots.sort((p, q) => dist(p, r.place) - dist(q, r.place) || p.y - q.y || p.x - q.x)[0];
+    const free = spots.sort((p, q) => reach(r, p) - reach(r, q) || p.y - q.y || p.x - q.x)[0];
     if (free) next = withRow(next, { ...r, place: free });
   }
   return next;
@@ -598,9 +598,9 @@ function spreadsOf(f: Running, row: Body, R: Rules): Spread[] {
     if (op?.op !== 'spread' || !had) continue;
     const end = s.until === null ? f.now : Math.min(f.now, s.until), round = R.fight.round;
     if (Math.floor((end - s.since) / round) <= Math.floor((s.settledAt - s.since) / round)) continue;
-    const reach = Math.min(op.range, R.fight.spreadRangeMax);
+    const spreadRange = Math.min(op.range, R.fight.spreadRangeMax);
     const targets = f.rows.filter(b => b.id !== row.id && isUp(b) && !had.includes(b.id) && !b.statuses.some(x => x.key === s.key)
-      && dist(row.place, b.place) <= reach && sees(row.place, b.place, f.grid)).map(b => b.id);
+      && between(row, b) <= spreadRange && covered(b).some(q => reach(row, q) <= spreadRange && sees(nearest(row, q), q, f.grid))).map(b => b.id);
     if (targets.length) out.push({ key: spreadKey(s.key), status: s.key, def: s.def, source: s.source, length: s.until === null ? null : tick(s.until - s.since), aim: row.sheet.aim, targets });
   }
   return out;

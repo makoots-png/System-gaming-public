@@ -145,3 +145,46 @@ describe('a fight body\'s eyes and figure', () => {
     expect(rangeOf({ fog: null })).toEqual({ kind: 'whole' });
   });
 });
+
+describe('footprints in sight (unit 8a-3)', () => {
+  test('perceives sees a large body when any covered tile of the viewer sees any covered tile of the figure', () => {
+    // Wall blocks (0, 0) -> (4, 0), but a 2x2 figure at (4, 0) covers (4, 1) which has clear sight from (0, 0)
+    const { grid } = draw([
+      'A.#.B.',
+      '......',
+    ]);
+    const viewer = eyes({ place: place(0, 0), sight: 0 });
+    const small = figure({ place: place(4, 0) });
+    const big = figure({ place: place(4, 0), foot: { w: 2, h: 2 } });
+    expect(perceives(viewer, small, grid, within(10))).toBe(false);
+    expect(perceives(viewer, big, grid, within(10))).toBe(true);
+  });
+
+  test('perceives measures range across covered tiles for both a large viewer and a large figure', () => {
+    // Viewer at (0, 0), 3x3 figure at (6, 0) covers (6..8, 0..2). Range 5 misses (6, 0), range 6 sees (6, 0).
+    // Now put viewer at (9, 0) looking at 3x3 at (3, 0) covering (3..5, 0..2): nearest tile is (5, 0) at dist 4, while top-left (3, 0) is dist 6.
+    const viewer = eyes({ place: place(9, 0) });
+    const big = figure({ place: place(3, 0), foot: { w: 3, h: 3 } });
+    expect([perceives(viewer, big, OPEN, within(4)), perceives(viewer, big, OPEN, within(3))]).toEqual([true, false]);
+
+    // Large viewer (2x2 at (0, 0) covering (0..1, 0..1)) looking at 1x1 figure at (5, 0): dist from (1, 0) is 4, from (0, 0) is 5.
+    const bigEyes = eyes({ place: place(0, 0), foot: { w: 2, h: 2 } });
+    const small = figure({ place: place(5, 0) });
+    expect([perceives(bigEyes, small, OPEN, within(4)), perceives(bigEyes, small, OPEN, within(3))]).toEqual([true, false]);
+  });
+
+  test('eyesOf and figureOf carry foot when present and omit it for 1x1 bodies', () => {
+    const hunter: Origin = { kind: 'hunter', build: { stats: baseStats(RULES.fight), level: 1, gear: kitGear('light', RULES), perks: {} } };
+    const { stats, sheet } = modified(hunter, [], RULES);
+    const base: Body = {
+      id: combatantId('b'), side: 'foe', ...lifeAt('monster', sheet.hpMax), origin: hunter, tier: 0, stats, sheet,
+      place: place(2, 3), mana: sheet.manaMax, fatigue: 0, shield: null, stagger: null, channel: null, threat: {},
+      statuses: [], readyAt: {}, abilities: [], intent: null, holder: null, xp: 0, mythic: null, name: 'Big', at: tick(1000), speed: sheet.speed, tie: 0,
+    } as Body;
+    const large: Body = { ...base, foot: { w: 2, h: 2 } };
+    expect(eyesOf(base)).not.toHaveProperty('foot');
+    expect(figureOf(base)).not.toHaveProperty('foot');
+    expect(eyesOf(large).foot).toEqual({ w: 2, h: 2 });
+    expect(figureOf(large).foot).toEqual({ w: 2, h: 2 });
+  });
+});

@@ -5,8 +5,8 @@
 // perceives a body (`perceivedBy`) decides whom a use may pick, and `watched` where a hide may start. Pure. The
 // geometry is space.ts `inSight`, the levels standing.ts `LEVELS`; a body's sight level is its sheet's (derive.ts,
 // raised by its sight ops in standing.ts `withSheetOps`). Each case is in tests/sight.test.ts.
-import { inSight, tiles } from './space.ts';
-import type { Grid, Place, Side, Tiles } from './space.ts';
+import { covered, inSight, tiles } from './space.ts';
+import type { Foot, Grid, Place, Side, Tiles } from './space.ts';
 import { stealthLevel, stealthOf } from './standing.ts';
 import type { Level } from './sight-levels.ts';
 import { isUp } from './row-hp.ts';
@@ -15,9 +15,9 @@ import type { Fight } from './fight-types.ts';
 import type { Rules } from '../rules.ts';
 
 /** A body that looks: where it stands, its side, whether it is up (a body that is down perceives no foe), and its sight level. */
-export type Eyes = { readonly place: Place; readonly side: Side; readonly up: boolean; readonly sight: Level };
+export type Eyes = { readonly place: Place; readonly foot?: Foot; readonly side: Side; readonly up: boolean; readonly sight: Level };
 /** A body as eyes see it: where it stands, its side, and the level it hides at, or null when it is not hidden. */
-export type Figure = { readonly place: Place; readonly side: Side; readonly stealth: Level | null };
+export type Figure = { readonly place: Place; readonly foot?: Foot; readonly side: Side; readonly stealth: Level | null };
 /** How far eyes look: the whole map (a picked target, whose own reach and line decide), or `n` tiles on a clear line (the fog's sight). */
 export type SightRange = { readonly kind: 'whole' } | { readonly kind: 'tiles'; readonly n: Tiles };
 
@@ -29,18 +29,18 @@ export type SightRange = { readonly kind: 'whole' } | { readonly kind: 'tiles'; 
 export function perceives(e: Eyes, f: Figure, grid: Grid, range: SightRange): boolean {
   if (e.side === f.side) return true;
   if (!e.up) return false;
-  if (range.kind === 'tiles' && !inSight(e.place, f.place, grid, range.n)) return false;
+  if (range.kind === 'tiles' && !covered(e).some(ep => covered(f).some(fp => inSight(ep, fp, grid, range.n)))) return false;
   return f.stealth === null || e.sight > f.stealth;
 }
 
-/** A fight body's eyes: its place, its side, whether it is up, and its sheet's sight level (after its sight ops). */
-export const eyesOf = (b: Body): Eyes => ({ place: b.place, side: b.side, up: isUp(b), sight: b.sheet.sight });
+/** A fight body's eyes: its place, footprint, side, whether it is up, and its sheet's sight level (after its sight ops). */
+export const eyesOf = (b: Body): Eyes => ({ place: b.place, ...(b.foot ? { foot: b.foot } : {}), side: b.side, up: isUp(b), sight: b.sheet.sight });
 
 /**
- * A fight body as eyes see it: its place, its side, and its stealth: the level the stealth machine says it hides at
+ * A fight body as eyes see it: its place, footprint, side, and its stealth: the level the stealth machine says it hides at
  * (standing.ts `stealthOf`), or null when it is seen (notes-7-stealth.md section 2, a body's stealth).
  */
-export const figureOf = (b: Body): Figure => ({ place: b.place, side: b.side, stealth: stealthLevel(stealthOf(b)) });
+export const figureOf = (b: Body): Figure => ({ place: b.place, ...(b.foot ? { foot: b.foot } : {}), side: b.side, stealth: stealthLevel(stealthOf(b)) });
 
 /** How far a fight lets its bodies look: its fog's sight, or the whole map when it keeps no fog. */
 export const rangeOf = (f: Pick<Fight, 'fog'>): SightRange => (f.fog ? { kind: 'tiles', n: f.fog.sight } : { kind: 'whole' });

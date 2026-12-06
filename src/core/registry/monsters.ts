@@ -11,6 +11,7 @@ import type { StatKey } from '../stats.ts';
 import { ARCHETYPES, monsterSheet, NO_TWEAK } from '../hunter/derive.ts';
 import type { Archetype, DeriveRules, MonsterKind, MonsterTrait, Sheet, Tweak } from '../hunter/derive.ts';
 import type { Ability } from '../combat/ability-types.ts';
+import type { Foot } from '../combat/space.ts';
 import { seedId } from '../ids.ts';
 import type { MonsterId } from '../ids.ts';
 import { isStatusKey } from '../combat/effect-ops.ts';
@@ -55,6 +56,8 @@ export type Monster = {
   xp?: number;
   /** The picture a GM picked, any key of the registry; absent, the default (icon-defaults.ts `monsterIcon`: its type's, else its archetype's). */
   icon?: IconKey;
+  /** Tile footprint on the map (whole numbers 1 to 4; absent means 1x1). */
+  foot?: Foot;
   extractable: boolean; desc: string; statuses: StartStatus[]; loot: Loot;
   /**
    * The fight a mythic plays (registry/mythics.ts), on a mythic only; a mythic read or made without one plays `plain`
@@ -87,7 +90,7 @@ export const TRAIT_LABEL: { readonly [T in MonsterTrait]: string } = {
  * it (its type's unless it says; never a mythic), the statuses it starts a fight with, and whether random gate spawns
  * skip it (`scripted`). A mythic names its script.
  */
-export type SeedTweak = MonsterTweak & { xp?: number; extractable?: boolean; statuses?: readonly StartStatus[]; scripted?: true; script?: never };
+export type SeedTweak = MonsterTweak & { xp?: number; extractable?: boolean; statuses?: readonly StartStatus[]; foot?: Foot; scripted?: true; script?: never };
 /** A row of the bestiary of kind `K`, whose tweak is `T`. */
 type SeedRow<K extends MonsterKind, T extends object> = readonly [
   slug: string, name: string, rank: Rank, type: string, archetype: Archetype, kind: K, tweak: T,
@@ -187,7 +190,7 @@ export const SEEDS: readonly MonsterSeed[] = [
     [{ kind: 'curse', name: 'Dread Presence', applies: status('frightened') }, { kind: 'shield', name: 'Parry' }],
     ['Hellforged Blade: ignores resistance to fire'],
     'A knight in black plate who serves the demon lords.'],
-  ['gate-troll', 'Gate Troll', 'B', 'Giant', 'brute', 'normal', { hp: 1.2, stats: { ins: -8 }, statuses: regenerating },
+  ['gate-troll', 'Gate Troll', 'B', 'Giant', 'brute', 'normal', { hp: 1.2, stats: { ins: -8 }, statuses: regenerating, foot: { w: 2, h: 2 } },
     [{ kind: 'strike', name: 'Rend', heavy: true }, { kind: 'shot', name: 'Boulder Throw', feet: 60, type: 'physical' }],
     ['Regeneration: 10 HP per round unless hit by fire'],
     'Regenerating brutes found deep in B-rank dungeons.'],
@@ -199,7 +202,7 @@ export const SEEDS: readonly MonsterSeed[] = [
     [{ kind: 'strike', name: 'Crimson Slash', heavy: true }],
     ['Knight Order: allies gain +2 to hit while Igris stands', 'Unyielding Loyalty: reaction, survive lethal damage at 1 HP once', 'Extractable: makes a strong shadow'],
     'An undead knight in red armor who guards the Demon Castle.'],
-  ['giant', 'Giant', 'A', 'Giant', 'brute', 'normal', { hp: 1.3, stats: { ins: -16 } },
+  ['giant', 'Giant', 'A', 'Giant', 'brute', 'normal', { hp: 1.3, stats: { ins: -16 }, foot: { w: 2, h: 2 } },
     [{ kind: 'blast', name: 'Earthshaker', feet: 20, type: 'physical', applies: status('prone', 1) }, { kind: 'shot', name: 'Hurl Boulder', feet: 120 }],
     ['Towering: strikes against smaller targets have advantage'],
     'Colossal humanoids that guard A-rank vaults.'],
@@ -216,7 +219,7 @@ export const SEEDS: readonly MonsterSeed[] = [
     [{ kind: 'curse', name: 'Venom Mandibles', feet: 5, applies: status('paralyzed') }],
     ['Regeneration: 25 HP per round', 'Flight: flies up to 12 tiles per round', 'Ant King\'s Command: summons 1d6 Ant Soldiers', 'Extractable: legendary shadow'],
     'The king of the ant nest.'],
-  ['kamish', 'Kamish', 'S', 'Dragon', 'brute', 'boss', { hp: 1.5, stats: { ins: 8 }, xp: 1.5 },
+  ['kamish', 'Kamish', 'S', 'Dragon', 'brute', 'boss', { hp: 1.5, stats: { ins: 8 }, xp: 1.5, foot: { w: 3, h: 3 } },
     [{ kind: 'blast', name: 'Dragon Breath', feet: 90 }, { kind: 'curse', name: 'Frightful Presence', applies: status('frightened') },
       { kind: 'blast', name: 'Wing Gust', feet: 40, type: 'physical', applies: status('prone', 1) }],
     ['Flight: flies up to 24 tiles per round', 'Scale Armor: resistance to non-arcane damage'],
@@ -286,6 +289,7 @@ export function seedMonsters(R: Rules): Monster[] {
     tweak: { ...(t.hp === undefined ? {} : { hp: t.hp }), ...(t.stats === undefined ? {} : { stats: { ...t.stats } }), ...(t.traits === undefined ? {} : { traits: [...t.traits] }) },
     abilities: specs.map(s => monsterAbility(s, R)), notes: notes.slice(), xp: xpOf(R, rank, kind, t.traits, t.xp), extractable: extractableOf(kind, type, t.extractable ?? null), desc,
     statuses: (t.statuses ?? []).map(s => ({ ...s })), loot: { gold: 0, items: [] },
+    ...(t.foot && (t.foot.w > 1 || t.foot.h > 1) ? { foot: { w: t.foot.w, h: t.foot.h } } : {}),
     ...(t.scripted ? { scripted: true as const } : {}),
     ...(kind === 'mythic' ? { script: t.script ?? PLAIN } : {}),
   }));
@@ -327,7 +331,7 @@ function tweakOf(v: unknown): MonsterTweak {
  * is read by the fight's ability reader with the shipped rules' limits, one it refuses dropped (at most 11). Notes are the non-blank lines of text, at most 20 of 500. A starting status is a status key (not a hunter's
  * state chip, each key once) with whole rounds 1 to 999 or null and a count of 1 to `kit.stackCap` (kept when above 1),
  * at most 8. Loot is gold and items read by `parseItemGrant`
- * (at most 20). `icon` is kept only when it is a key of the icon registry (an unknown one is dropped, the default shows). `auto` (added on its first defeat), `placeholder` (made by a gate's spawn) and `scripted` (excluded from random gate spawns) are kept only when true.
+ * (at most 20). `icon` is kept only when it is a key of the icon registry (an unknown one is dropped, the default shows). `foot` is kept when both `w` and `h` are whole numbers 1 to 4 and larger than 1x1 (dropped when 1x1 or malformed). `auto` (added on its first defeat), `placeholder` (made by a gate's spawn) and `scripted` (excluded from random gate spawns) are kept only when true.
  * Every other key is dropped.
  */
 export function parseMonster(v: unknown): MonsterTemplate | null {
@@ -346,11 +350,20 @@ export function parseMonster(v: unknown): MonsterTemplate | null {
     loot: { gold: whole(loot.gold, 0, B.gold, 0), items: (Array.isArray(loot.items) ? loot.items : []).flatMap(i => parseItemGrant(i) ?? []).slice(0, B.lootItems) },
   };
   if (isIconKey(v.icon)) out.icon = v.icon;
+  const foot = footOf(v.foot);
+  if (foot) out.foot = foot;
   if (kind === 'mythic') out.script = isMythicScriptId(v.script) ? v.script : PLAIN;
   if (v.auto === true) out.auto = true;
   if (v.placeholder === true) out.placeholder = true;
   if (v.scripted === true) out.scripted = true;
   return out;
+}
+function footOf(v: unknown): Foot | undefined {
+  if (!isObj(v)) return undefined;
+  const w = v.w, h = v.h;
+  if (typeof w !== 'number' || typeof h !== 'number' || !Number.isInteger(w) || !Number.isInteger(h)) return undefined;
+  if (w < 1 || w > 4 || h < 1 || h > 4 || (w === 1 && h === 1)) return undefined;
+  return { w, h };
 }
 function startStatuses(v: unknown): StartStatus[] {
   const out: StartStatus[] = [];

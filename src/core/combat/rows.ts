@@ -33,7 +33,7 @@ import type { Weapon } from '../registry/abilities.ts';
 import { formulaOf } from '../registry/ability-kinds.ts';
 import type { KindRules } from '../registry/ability-kinds.ts';
 import { openGrid, place } from './space.ts';
-import type { Place, Side } from './space.ts';
+import type { Foot, Place, Side } from './space.ts';
 import { tick } from './timeline.ts';
 import type { Tick } from './timeline.ts';
 import { combatantId, hunterId } from './ability-types.ts';
@@ -93,6 +93,8 @@ export type RowMonster = {
   readonly type?: string;
   /** The picture a GM picked for it (`Monster.icon`); absent: its default (icon-defaults.ts `monsterIcon`). */
   readonly icon?: IconKey;
+  /** Tile footprint on the map (`Monster.foot`); absent means 1x1. */
+  readonly foot?: Foot;
   /** Its seed's tweak (derive.ts `Tweak`), an absent part as `NO_TWEAK` has it; only a solo run's fight sets `dealt`. */
   readonly tweak: { readonly hp?: number; readonly dealt?: number; readonly stats?: Partial<Readonly<Record<StatKey, number>>>; readonly traits?: readonly MonsterTrait[] };
   readonly abilities: readonly Ability[];
@@ -344,6 +346,7 @@ export function monsterRows(m: RowMonster, ids: readonly CombatantId[], R: RowRu
   const bar = staggerOf({ rank: m.rank, archetype: m.archetype, kind: m.kind, tweak }, R);
   const tier = rankIdx(m.rank), stagger = bar && first ? { ...bar, max: bar.max * first.bar } : bar;
   const abilities = distinct([ARCHETYPE_ATTACKS[m.archetype](R), ...m.abilities], R);
+  const foot = m.foot && (m.foot.w > 1 || m.foot.h > 1) ? m.foot : undefined;
   return ids.map((id, i) => {
     const suffix = ids.length === 1 ? '' : ` ${letter(i)}`;
     const own = m.statuses.flatMap(s => {
@@ -354,7 +357,7 @@ export function monsterRows(m: RowMonster, ids: readonly CombatantId[], R: RowRu
     const statuses = [...own, ...worn].slice(0, MAX_STATUSES);
     const { sheet } = modified(origin, statuses, R);
     return {
-      id, name: m.name.slice(0, NAME_MAX - suffix.length) + suffix, side: 'foe', kind: 'monster', origin, tier, place: null,
+      id, name: m.name.slice(0, NAME_MAX - suffix.length) + suffix, side: 'foe', kind: 'monster', origin, tier, place: null, ...(foot ? { foot } : {}),
       life: { at: 'up', hp: sheet.hpMax }, mana: sheet.manaMax, fatigue: 0, shield: null, stagger, channel: null, threat: {}, statuses, readyAt: {}, abilities,
       intent: null, holder: null, xp: monsterXp(m, R), mythic: mythicStart(script, now),
     };

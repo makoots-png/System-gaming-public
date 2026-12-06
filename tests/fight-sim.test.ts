@@ -97,6 +97,7 @@ import { DEFAULT_OFFER_POOL } from '../src/core/hunter/class-offer.ts';
 import { jobFocus } from '../src/core/registry/jobs.ts';
 import type { UniqueClassName } from '../src/core/registry/jobs.ts';
 import { isRefused } from '../src/core/save-step.ts';
+import { sensible } from '../src/core/combat/policy.ts';
 import type { Policy } from './models/fight-sim.ts';
 import { HEMO_VESSELS_12, bladefiendPolicy, buildCRankHemomancerRow, hemomancerPolicy, rifthunterPolicy } from './fixtures/mythic-hunters.ts';
 import { ACT1_AT, act1BareParty, act1SampleParty, act1WaveFoes, advanceHunter, missionPolicy } from './fixtures/act1.ts';
@@ -1081,4 +1082,26 @@ describe('Act 1 Level 3 Mythic and Epic E-rank checks (0 tree nodes)', () => {
     expect(packRes.winRate).toBeGreaterThanOrEqual(0.95);
     expect(bossD5Res.winRate).toBeGreaterThanOrEqual(0.9);
   }, workBudget(3 * ACT1_RUNS, 3 * ACT1_RUNS * 250));
+});
+
+describe('multi-tile footprint fight simulation (unit 8a-3)', () => {
+  simTest('party vs a 2x2 brute and vs the same sheet at 1x1 completes cleanly without stalling', () => {
+    const runs = 100;
+    const playSensible: Policy = (f, me, _plan, R) => sensible(f, me, R);
+    const asSensible = (s: SimRow): SimRow => ({ ...s, policy: playSensible });
+    const base = asSensible(monster('C', 'brute', 'boss', 'brute-1x1'));
+    const big: SimRow = { ...base, row: { ...base.row, id: combatantId('brute-2x2'), foot: { w: 2, h: 2 } } };
+    const trio = () => party(MIXED, 'C').map(asSensible);
+    const one = runAct1Setup('foot-mixed-c-1x1', () => [...trio(), base], runs);
+    const two = runAct1Setup('foot-mixed-c-2x2', () => [...trio(), big], runs);
+    console.log(`  [Footprint C mixed vs 1x1 brute] win=${(one.winRate * 100).toFixed(1)}%, deaths=${(one.deathRate * 100).toFixed(1)}%, rounds=${one.meanRounds.toFixed(1)}, capped=${one.capped}`);
+    console.log(`  [Footprint C mixed vs 2x2 brute] win=${(two.winRate * 100).toFixed(1)}%, deaths=${(two.deathRate * 100).toFixed(1)}%, rounds=${two.meanRounds.toFixed(1)}, capped=${two.capped}`);
+    expect(one.capped).toBe(0);
+    expect(two.capped).toBe(0);
+    expect(one.winRate).toBeGreaterThanOrEqual(0.85);
+    expect(two.winRate).toBeGreaterThanOrEqual(0.85);
+    expect(two.meanRounds).toBeGreaterThanOrEqual(1);
+    expect(two.meanRounds).toBeLessThanOrEqual(20);
+  // Measured (unit 8a-3): 200 fights, 5,123 steps, 33 maxFightSteps (budget = measured * 1.5).
+  }, { maxFights: 300, maxSteps: 7_685, maxFightSteps: 50 });
 });
