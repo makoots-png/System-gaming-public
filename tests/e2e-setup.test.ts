@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 /** Files whose setups place a hunter for a phone that then waits another way, each with its reason. */
 const OTHER_WAIT: Record<string, string> = {
   'battle-map.e2e.ts': 'its fight helper waits for the hunter\'s token at its set place on both phones (placeOf)',
+  'battle-map-actions.e2e.ts': 'its fight helper waits for the hunter\'s token at its set place on both phones (placeOf)',
   'look.e2e.ts': 'its fights are on the GM\'s phone alone: no player\'s phone reads a doc',
 };
 

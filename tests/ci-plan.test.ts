@@ -39,7 +39,7 @@ describe('which passes a push needs', () => {
     }
   });
   test('a unit test, a model, a generator script, the guide or the CI\'s own scripts run no browser test', () => {
-    for (const f of ['tests/solo.test.ts', 'tests/models/room-world.ts', 'scripts/charts/solo.ts', 'scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'docs/guide/combat.md', 'docs/audit/2026-11-19-neon-audit.md', '.githooks/pre-push', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', '.claude/settings.json', '.claude/agents/writer.md', '.github/workflows/ci.yml', 'scripts/ci-public.sh', 'scripts/publish-clean.ts', '.private/scrub-terms.tsv']) {
+    for (const f of ['tests/solo.test.ts', 'tests/unit-timings.json', 'tests/models/room-world.ts', 'scripts/charts/solo.ts', 'scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'docs/guide/combat.md', 'docs/audit/2026-11-19-neon-audit.md', '.githooks/pre-push', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', '.claude/settings.json', '.claude/agents/writer.md', '.github/workflows/ci.yml', 'scripts/ci-public.sh', 'scripts/publish-clean.ts', '.private/scrub-terms.tsv']) {
       const p = planOf([f, 'docs/agent-handoff/handoff.md']);
       expect([f, p.unit, p.browser, p.lag]).toEqual([f, true, 'none', false]);
     }
@@ -50,7 +50,7 @@ describe('which passes a push needs', () => {
     expect(planOf(['tests/e2e/feel.e2e.ts', 'tests/e2e/maps.e2e.ts'])).toMatchObject({ browser: ['tests/e2e/maps.e2e.ts'], lag: true });
   });
   test('anything a browser test can see runs everything', () => {
-    for (const f of ['src/app.js', 'src/core/rules.ts', 'src/views/map.js', 'src/sw.js', 'public/app.css', 'server.ts', 'scripts/build.ts', 'tests/e2e/helpers.ts', 'tests/fixtures/saves/main.json', 'playwright.config.ts', 'package.json', 'bun.lock', 'tsconfig.json', 'types/bun.d.ts', 'a-file-nobody-listed.txt']) {
+    for (const f of ['src/app.js', 'src/core/rules.ts', 'src/views/map.js', 'src/sw.js', 'public/app.css', 'server.ts', 'scripts/build.ts', 'scripts/e2e-shard.ts', 'tests/e2e-timings.json', 'tests/e2e/helpers.ts', 'tests/fixtures/saves/main.json', 'playwright.config.ts', 'package.json', 'bun.lock', 'tsconfig.json', 'types/bun.d.ts', 'a-file-nobody-listed.txt']) {
       expect([f, planOf([f, 'tests/e2e/maps.e2e.ts', 'docs/agent-handoff/handoff.md'])]).toEqual([f, FULL]);
     }
   });
@@ -127,33 +127,38 @@ describe('which public run stands for a tree, from GitHub\'s answers', () => {
   const GREEN_JOBS = { total_count: 8, jobs: [job('unit', 'success'), job('browser (1)', 'success'), job('unit-postgres', 'success'), job('browser (5)', 'success'), job('browser (6)', 'success'), job('browser (3)', 'success'), job('browser (4)', 'success'), job('browser (2)', 'success')] };
   const WORKFLOW = '.github/workflows/ci.yml';
   const expected = jobsOfWorkflow(readFileSync(WORKFLOW, 'utf8'))!;
+  const historicalExpected = ['unit', 'unit-postgres', 'browser (1)', 'browser (2)', 'browser (3)', 'browser (4)', 'browser (5)', 'browser (6)'];
 
-  test('the workflow file names the unit job, the Postgres job and the six browser parts', () => {
-    expect(expected).toEqual(['unit', 'unit-postgres', 'browser (1)', 'browser (2)', 'browser (3)', 'browser (4)', 'browser (5)', 'browser (6)']);
+  test('the workflow file names the two unit parts, the Postgres job and the twelve browser parts', () => {
+    expect(expected).toEqual([
+      'unit (1)', 'unit (2)', 'unit-postgres',
+      'browser (1)', 'browser (2)', 'browser (3)', 'browser (4)', 'browser (5)', 'browser (6)',
+      'browser (7)', 'browser (8)', 'browser (9)', 'browser (10)', 'browser (11)', 'browser (12)',
+    ]);
   });
   test('the run whose browser (6) failed is not trusted, and the reason names that job', () => {
     const run = runOfTree(runsFrom(REAL_RUNS), 'dc581e1abcc39180cd70992da688f2972959a4b3', WORKFLOW)!;
     expect(run.id).toBe(44760395495);
-    expect(judgeRun(run, jobsFrom(RED_JOBS), expected)).toEqual({ trusted: false, why: 'Public run 44760395495 did not pass: browser (6) failure.' });
+    expect(judgeRun(run, jobsFrom(RED_JOBS), historicalExpected)).toEqual({ trusted: false, why: 'Public run 44760395495 did not pass: browser (6) failure.' });
   });
   test('the run green in every job is trusted', () => {
     const run = runOfTree(runsFrom(REAL_RUNS), '27582aee3285200c761215137cb570fbf49ae704', WORKFLOW)!;
-    expect(judgeRun(run, jobsFrom(GREEN_JOBS), expected)).toEqual({ trusted: true, run: 44757307967 });
+    expect(judgeRun(run, jobsFrom(GREEN_JOBS), historicalExpected)).toEqual({ trusted: true, run: 44757307967 });
   });
   test('a tree with no run has none to trust', () => {
     expect(runOfTree(runsFrom(REAL_RUNS), '0123456789abcdef0123456789abcdef01234567', WORKFLOW)).toBeNull();
   });
   test('an unfinished or cancelled run is not trusted, even when its finished jobs are green', () => {
     const run = runsFrom(REAL_RUNS)[1]!;
-    expect(judgeRun({ ...run, status: 'in_progress', conclusion: null }, jobsFrom(GREEN_JOBS), expected).trusted).toBe(false);
-    expect(judgeRun({ ...run, conclusion: 'cancelled' }, jobsFrom(GREEN_JOBS), expected).trusted).toBe(false);
+    expect(judgeRun({ ...run, status: 'in_progress', conclusion: null }, jobsFrom(GREEN_JOBS), historicalExpected).trusted).toBe(false);
+    expect(judgeRun({ ...run, conclusion: 'cancelled' }, jobsFrom(GREEN_JOBS), historicalExpected).trusted).toBe(false);
     const running = { jobs: [...GREEN_JOBS.jobs.slice(1), { name: 'unit', status: 'in_progress', conclusion: null }] };
-    expect(judgeRun(run, jobsFrom(running), expected)).toEqual({ trusted: false, why: 'Public run 44757307967 did not pass: unit in_progress.' });
+    expect(judgeRun(run, jobsFrom(running), historicalExpected)).toEqual({ trusted: false, why: 'Public run 44757307967 did not pass: unit in_progress.' });
   });
   test('a run missing a job the workflow defines is not trusted, though all it ran passed', () => {
     const run = runsFrom(REAL_RUNS)[1]!;
     const short = { jobs: GREEN_JOBS.jobs.filter(j => j.name !== 'unit-postgres') };
-    expect(judgeRun(run, jobsFrom(short), expected)).toEqual({ trusted: false, why: 'Public run 44757307967 lacks jobs the workflow defines: unit-postgres.' });
+    expect(judgeRun(run, jobsFrom(short), historicalExpected)).toEqual({ trusted: false, why: 'Public run 44757307967 lacks jobs the workflow defines: unit-postgres.' });
   });
   test('the newest run of a tree decides: a red rerun after a green one is not trusted', () => {
     const tree27 = '27582aee3285200c761215137cb570fbf49ae704';
@@ -215,18 +220,18 @@ describe('which public run stands for a tree, from GitHub\'s answers', () => {
   });
   test('decide waits on any status other than completed, treats cancelled as none, and judges completed runs', () => {
     const base = runsFrom(REAL_RUNS)[1]!;
-    expect(decide(null, null, expected)).toEqual({ kind: 'none' });
-    expect(decide({ ...base, conclusion: 'cancelled' }, null, expected)).toEqual({ kind: 'none' });
+    expect(decide(null, null, historicalExpected)).toEqual({ kind: 'none' });
+    expect(decide({ ...base, conclusion: 'cancelled' }, null, historicalExpected)).toEqual({ kind: 'none' });
     for (const status of ['queued', 'in_progress', 'waiting', 'requested', 'pending', 'brand_new_status']) {
-      expect(decide({ ...base, status, conclusion: null }, null, expected)).toEqual({ kind: 'wait', run: { ...base, status, conclusion: null } });
+      expect(decide({ ...base, status, conclusion: null }, null, historicalExpected)).toEqual({ kind: 'wait', run: { ...base, status, conclusion: null } });
     }
-    expect(decide(base, jobsFrom(GREEN_JOBS), expected)).toEqual({
+    expect(decide(base, jobsFrom(GREEN_JOBS), historicalExpected)).toEqual({
       kind: 'green',
       run: base,
       matchedTree: '27582aee3285200c761215137cb570fbf49ae704',
     });
     const redRun = runsFrom(REAL_RUNS)[0]!;
-    expect(decide(redRun, jobsFrom(RED_JOBS), expected)).toEqual({
+    expect(decide(redRun, jobsFrom(RED_JOBS), historicalExpected)).toEqual({
       kind: 'red',
       run: redRun,
       matchedTree: 'dc581e1abcc39180cd70992da688f2972959a4b3',

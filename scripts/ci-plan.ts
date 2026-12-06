@@ -31,7 +31,7 @@ export const shotsOnly = (files: readonly string[]): boolean => files.length > 0
  */
 const isUnitOnly = (f: string): boolean =>
   /^tests\/[^/]+\.test\.ts$/.test(f) || f.startsWith('tests/models/') || f.startsWith('scripts/charts/')
-  || ['scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'README.md'].includes(f)
+  || ['tests/unit-timings.json', 'scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'README.md'].includes(f)
   || f.startsWith('.githooks/')
   // the guide's area files: read by coding agents and by the lint that checks AGENTS.md names them, never served or read by a browser test
   || f.startsWith('docs/guide/')

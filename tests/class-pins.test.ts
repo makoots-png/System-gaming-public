@@ -43,17 +43,18 @@ const ROOT = import.meta.dir + '/..';
 const AT = '2026-11-25T12:00:00.000Z';
 
 describe('M1 and B1 balance row pins (settled.md, t137u)', () => {
-  test('tests/fight-sim.test.ts keeps the M1 party-vs-mythic rows and B1 scripted-mythic rows with their 5 to 10% bounds', async () => {
-    const src = await Bun.file(`${ROOT}/tests/fight-sim.test.ts`).text();
+  test('tests/fight-sim*.test.ts keeps the M1 party-vs-mythic rows and B1 scripted-mythic rows with their 5 to 10% bounds', async () => {
+    const coreSrc = await Bun.file(`${ROOT}/tests/fight-sim.test.ts`).text();
+    const mythicsSrc = await Bun.file(`${ROOT}/tests/fight-sim-mythics.test.ts`).text();
 
     // Pin M1: mixed party of 3 at S wins 5 to 10% against each monster archetype mythic.
-    expect(src).toContain('name: `three hunters at S win 5 to 10% of fights against a same-rank ${a} mythic`');
-    expect(src).toContain('measure: () => wins(`mixed v ${a} mythic S`, vsMythic(a), RUNS.mythic), low: 0.05, high: 0.1');
+    expect(coreSrc).toContain('name: `three hunters at S win 5 to 10% of fights against a same-rank ${a} mythic`');
+    expect(coreSrc).toContain('measure: () => wins(`mixed v ${a} mythic S`, vsMythic(a), RUNS.mythic), low: 0.05, high: 0.1');
     expect(Object.keys(RULES.fight.archetypes).sort()).toEqual(['brute', 'caster', 'skirmisher']);
 
     // Pin B1: mixed party of 3 at S wins 5 to 10% against each scripted mythic boss in MYTHIC_IDS.
-    expect(src).toContain('name: `B1 three hunters at S win 5 to 10% of fights against ${nameOf(id)}`');
-    expect(src).toContain('measure: () => wins(B1_KEY(id), vsScript(id), RUNS.mythic), low: 0.05, high: 0.1');
+    expect(mythicsSrc).toContain('name: `B1 three hunters at S win 5 to 10% of fights against ${nameOf(id)}`');
+    expect(mythicsSrc).toContain('measure: () => wins(B1_KEY(id), vsScript(id), RUNS.mythic), low: 0.05, high: 0.1');
     expect([...MYTHIC_IDS]).toEqual(['plain', 'angel-of-the-last-trumpet', 'zaratan-the-island-that-wakes', 'the-fourth-rider']);
   });
 });
