@@ -78,7 +78,7 @@ test('a player\'s hunter killed in the GM\'s fight is offered the System raise o
 
   await test.step('the third death: no raise is offered, the sheet says so, and the GM\'s card shows it', async () => {
     await dies(player);
-    await statusTab(player, 'live');
+    await expect(player.locator('#view-status [data-status-tab="live"]')).toHaveAttribute('aria-selected', 'true');
     await expect(player.locator('#view-status [data-raise-line]')).toHaveText(raiseLine({ reviveLeft: 'none', rank: 'E', level: 1 }, RULES, false));
     await expect(player.locator('#view-status [data-raise]')).toBeHidden();
     await expect(raiseWindow(player)).toHaveCount(0);
@@ -296,4 +296,75 @@ test('dying at a rank boundary previews and bills System revive debt at the rank
   await expect.poll(() => hunter(player)).toMatchObject({ life: { at: 'up', hp: 1 }, rank: 'C', level: 33, reviveLeft: 'none', debt: cDebt });
   await statusTab(player, 'gear');
   await expect(player.locator('[data-debt]')).toHaveText(debtLine(cDebt)!);
+});
+
+test('dying switches Status to Live on the alive-to-dead edge only, without trapping a dead player or switching on hunter change or reload', async ({ device }) => {
+  const player = (await device('death-tab')).page;
+  await onboardPlayer(player, HUNTER);
+  await dismissAll(player);
+  await player.evaluate(() => hunterApp.store.update((d: any) => {
+    d.rulesOverrides.solo = { personal: false };
+    const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+    h.reviveLeft = 'none';
+  }, 'test-setup'));
+
+  const liveBtn = player.locator('#view-status [data-status-tab="live"]');
+  const gearBtn = player.locator('#view-status [data-status-tab="gear"]');
+  const buildBtn = player.locator('#view-status [data-status-tab="build"]');
+  const death = player.locator('#view-status [data-death]');
+
+  await test.step('dying while on Gear switches Status to Live and shows the death state', async () => {
+    await statusTab(player, 'gear');
+    await dies(player);
+    await expect(liveBtn).toHaveAttribute('aria-selected', 'true');
+    await expect(death).toBeVisible();
+    await expect(death.locator('[data-life]')).toHaveText('Dead');
+    await expect(death.locator('[data-raise-line]')).toHaveText(raiseLine({ reviveLeft: 'none', rank: 'E', level: 1 }, RULES, false));
+  });
+
+  await test.step('a dead player who taps Gear stays on Gear, including across further store updates and after reload', async () => {
+    await statusTab(player, 'gear');
+    await player.evaluate(() => hunterApp.store.update(() => { hunterApp.store.active().gold += 5; }, 'test-noop'));
+    await expect(gearBtn).toHaveAttribute('aria-selected', 'true');
+    await expect(death).toHaveCount(0);
+
+    await player.reload();
+    await dismissAll(player);
+    await statusTab(player, 'gear');
+    await player.evaluate(() => hunterApp.store.update(() => { hunterApp.store.active().gold += 5; }, 'test-noop'));
+    await expect(gearBtn).toHaveAttribute('aria-selected', 'true');
+  });
+
+  await test.step('switching to an already-dead hunter does not switch Status to Live, while dying on Build does', async () => {
+    await statusTab(player, 'build');
+    const secondId = await player.evaluate(() => {
+      let created = '';
+      hunterApp.store.update((d: any) => {
+        const cur = hunterApp.store.active();
+        const copy = structuredClone(cur);
+        copy.id = hunterApp.store.id('h');
+        copy.name = 'Mina Alive';
+        copy.life = { at: 'up', hp: 10 };
+        copy.reviveLeft = 'none';
+        d.hunters.push(copy);
+        d.settings.activeHunterId = copy.id;
+        created = copy.id;
+      }, 'test-add-hunter');
+      return created;
+    });
+    expect(secondId).toBeTruthy();
+    await expect(buildBtn).toHaveAttribute('aria-selected', 'true');
+
+    // Switch from alive Mina back to already-dead Kai: must stay on Build.
+    await player.locator('#view-status [data-hunter]', { hasText: HUNTER }).locator('[data-pset]').tap();
+    await expect(buildBtn).toHaveAttribute('aria-selected', 'true');
+
+    // Switch back to alive Mina on Build and kill her: must switch to Live and show death state.
+    await player.locator('#view-status [data-hunter]', { hasText: 'Mina Alive' }).locator('[data-pset]').tap();
+    await expect(buildBtn).toHaveAttribute('aria-selected', 'true');
+    await dies(player);
+    await expect(liveBtn).toHaveAttribute('aria-selected', 'true');
+    await expect(death).toBeVisible();
+    await expect(death.locator('[data-life]')).toHaveText('Dead');
+  });
 });

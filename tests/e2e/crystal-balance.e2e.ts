@@ -114,6 +114,7 @@ test('player earns mana crystal from a clear, sells at Bureau when debt-free and
       h.life = { at: 'dead' };
     }, 'test-dead'));
     const before = await activeHunter(player);
+    await statusTab(player, 'gear');
     await player.locator('#view-status [data-sell-crystal]').tap();
     await expect(exchangeWin(player)).toHaveCount(0);
     await expect(player.locator('#toasts')).toContainText(CRYSTAL_WORDS.refusals.dead);

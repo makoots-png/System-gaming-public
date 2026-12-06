@@ -464,6 +464,16 @@ export function register(app) {
   app.on('change', offerOnce);
   app.on('sync:docs', offerOnce);
   app.on('ready', offerOnce);
+  const activeLife = () => { const h = store.active(); return h ? { hid: h.id, at: h.life.at } : null; };
+  /** @type {{ hid: string; at: import('../core/hunter/vitals.ts').LifeState } | null} */
+  let lastLife = activeLife(); // the active hunter's id and life last seen, so only an alive-to-dead edge switches Status to Live
+  const deathToLive = () => {
+    const now = activeLife();
+    const died = !!lastLife && !!now && lastLife.hid === now.hid && lastLife.at !== 'dead' && now.at === 'dead';
+    lastLife = now;
+    if (died) app.setTab('status', 'live');
+  };
+  app.on('change', deathToLive);
   // the GM's phone: a player's report of the System's raise or point respec goes in the session log once per event id, with a toast
   app.on('sync:event', ({ event: ev }) => {
     if (!app.isGM()) return;

@@ -186,6 +186,7 @@ test('a System revive ignores the borrow cap, stacks on shop debt, blocks furthe
   expect(await activeHunter(player)).toMatchObject({ life: { at: 'up', hp: 1 }, reviveLeft: 'none', debt: owes });
 
   // Now owing 635 (over the 150 E-rank cap), borrowing another Health Potion (E) is refused.
+  await statusTab(player, 'gear');
   await expect(player.locator('#view-status [data-shop-credit]')).toHaveText(
     shopCreditLine({ life: { at: 'up' }, gold: 0, debt: owes, rank: 'E' }, RULES)!,
   );
