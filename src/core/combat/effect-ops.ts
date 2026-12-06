@@ -6,6 +6,7 @@
 import type { RowTally } from './row-tally.ts';
 import type { Rank } from '../rules.ts';
 import type { IconKey } from '../registry/icons.ts';
+import type { PngEnemyDocId } from '../registry/sprites/png-manifest.ts';
 import type { NpcSkill } from '../registry/npcs.ts';
 import { STAT_KEYS, STAT_LABELS } from '../stats.ts';
 import type { StatKey, Stats } from '../stats.ts';
@@ -397,7 +398,7 @@ export const TYPE_MAX = 40;
 export type Origin =
   | { readonly kind: 'hunter'; readonly build: SheetBasis }
   /** `name`: the monster's own name, the kind a pack's rows share (a row's `name` adds its letter, "Goblin B"). */
-  | { readonly kind: 'monster'; readonly name: string; readonly rank: Rank; readonly archetype: Archetype; readonly monsterKind: MonsterKind; readonly tweak: Tweak; /** The monster's type ("Beast"), for a kill's fact; absent on a shadow, a summon or a monster without one. */ readonly type?: string; /** The picture a GM picked for the monster (`Monster.icon`); absent, the default from `type` and `archetype` (icon-defaults.ts `monsterIcon`). */ readonly icon?: IconKey };
+  | { readonly kind: 'monster'; readonly name: string; readonly rank: Rank; readonly archetype: Archetype; readonly monsterKind: MonsterKind; readonly tweak: Tweak; /** The monster's type ("Beast"), for a kill's fact; absent on a shadow, a summon or a monster without one. */ readonly type?: string; /** The picture a GM picked for the monster (`Monster.icon`); absent, the default from `type` and `archetype` (icon-defaults.ts `monsterIcon`). */ readonly icon?: IconKey; /** The PNG map figure resolved when the monster row was created (row-figure.ts `monsterFigure`); absent on old fights and non-figured rows. */ readonly figure?: PngEnemyDocId };
 
 /** A summon is a body called to its owner's side for a few rounds (kits design 1.9, summons.ts). */
 export type CombatantKind = 'hunter' | 'monster' | 'shadow' | 'summon';

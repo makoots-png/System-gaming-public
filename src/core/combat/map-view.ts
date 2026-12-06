@@ -17,7 +17,7 @@ import { inRange, whoIsIn } from './resolve.ts';
 import type { Ability, CombatantId } from './ability-types.ts';
 import type { Body, Op } from './effect-ops.ts';
 import { band, docDodgeOptions, DOC_LOG, gridOfDoc, tilesOfRuns, UNSEEN } from './fight-doc.ts';
-import type { Band, FightDoc, FightDocRow } from './fight-doc.ts';
+import type { Band, DocUseCue, FightDoc, FightDocRow } from './fight-doc.ts';
 import { lineRound, partyView } from './fight-turn.ts';
 import { eyesOf, figureOf, perceivedBy, perceives, rangeOf } from './sight.ts';
 import { isUp } from './row-hp.ts';
@@ -27,10 +27,12 @@ import type { ZoneId, ZoneTone } from './zones.ts';
 import { aims, cardOf, mythicSeenOf, mythicSeenOfDoc, omenMoveOf, onMap, readyIn, spotOf } from './fight-view.ts';
 import type { MythicSeen } from './fight-view.ts';
 import type { Aiming, Spot } from './fight-view.ts';
-import type { Fight } from './fight-types.ts';
+import type { Fight, UseCue } from './fight-types.ts';
 import { dodgeAsk } from './fight.ts';
 import { rowIcon } from './row-icon.ts';
 import type { HunterOf } from './row-icon.ts';
+import { rowFigure } from './row-figure.ts';
+import { FIGURE_CHEVRON_ABOVE_HEAD, FIGURE_TOP_PAD, figureSheetById, type SpritePngId } from '../registry/sprites/figure-sheet.ts';
 import type { IconKey } from '../registry/icons.ts';
 import { abilityIcon } from '../registry/icon-defaults.ts';
 import type { IconItem } from '../registry/icon-defaults.ts';
@@ -69,6 +71,10 @@ export type MapBody = Spot & {
   readonly word: string | null;
   /** Its picture (row-icon.ts `rowIcon`; on a player's phone the doc's, which is the GM's answer), or null: its initials show. */
   readonly icon: IconKey | null;
+  /** Its PNG map figure id (row-figure.ts `rowFigure`; on a player's phone the doc's), or null for a disc token. */
+  readonly figure?: SpritePngId | null;
+  /** The hunter's team-color hex for its PNG map figure, or null for the default palette. */
+  readonly figureColor?: string | null;
   /** Whether this body may belong to a lettered group (monsters and NPCs): shortens by last word with its letter and shows a pack letter on its disc. */
   readonly pack: boolean;
 };
@@ -176,6 +182,8 @@ export function fightBodies(f: Fight, R: Rules, mine: (b: Body) => boolean, as: 
     const k = cardOf(f, b, R), i = k.intent, to = i ? at(i.target) : k.threat?.suggest ? at(k.threat.suggest) : null;
     const a = i && b.abilities.find(x => x.id === (i.channel ? i.channel.ability : b.intent?.ability));
     const area = i && to && a && a.shape.kind === 'radius' ? (({ hit, ring }) => [...hit, ...ring])(tilesOf(a.shape, atPlace, to, f.grid)) : null;
+    const holder = hunterOf ? hunterOf(b) : null;
+    const fig = rowFigure(b, holder);
     return {
       id: sp.id, side: sp.side, kind: sp.kind, place: atPlace, down: sp.down, name: b.name, ring: ringOf(b.side === 'party', k.hp, k.hpMax), statuses: k.statuses.length > 0, mine: mine(b),
       ...reachLeft(b.sheet.stride, b.sheet.move, f.phase === 'running' && f.currentId === b.id, walked),
@@ -188,7 +196,8 @@ export function fightBodies(f: Fight, R: Rules, mine: (b: Body) => boolean, as: 
       },
       aim: omenLine(mythicSeenOf(b), atPlace, at, f.grid) ?? (to ? { kind: i ? 'intent' : 'suggest', to, area, revealed: i ? i.revealed : false, words: i && i.revealed ? { name: i.name, what: i.lines[0] ?? null } : null } : null),
       summon: b.kind === 'summon' ? { owner: b.owner, left: k.summon } : null,
-      unseen: unseen(b), word: lifeWord(b), icon: rowIcon(b, hunterOf ? hunterOf(b) : null),
+      unseen: unseen(b), word: lifeWord(b), icon: rowIcon(b, holder),
+      figure: fig?.figure ?? null, figureColor: fig?.color ?? null,
       pack: b.kind === 'monster' || (b.kind === 'hunter' && b.origin.kind === 'monster'),
     };
   });
@@ -251,7 +260,7 @@ export function docBodies(
       channel: r.channel && { charge: r.channel.charge, max: r.channel.max, state: r.channel.state }, taunted: r.taunt !== null,
       reacted: spent.includes(r.id),
     };
-    const base = { id: r.id, side: r.side, kind: r.kind, place: from, down: !isUp(r), word: lifeWord(r), name: r.name, statuses: r.statuses.length > 0, mine: mine(r), extras, summon: r.kind === 'summon' ? { owner: r.owner, left: r.left } : null, unseen: false, icon: r.icon, pack: r.kind === 'monster' || (r.kind === 'hunter' && r.key === null) };
+    const base = { id: r.id, side: r.side, kind: r.kind, place: from, down: !isUp(r), word: lifeWord(r), name: r.name, statuses: r.statuses.length > 0, mine: mine(r), extras, summon: r.kind === 'summon' ? { owner: r.owner, left: r.left } : null, unseen: false, icon: r.icon, figure: r.figure ?? null, figureColor: r.figureColor ?? null, pack: r.kind === 'monster' || (r.kind === 'hunter' && r.key === null) };
     if (r.kind === 'monster') {
       const i = r.intent, to = i ? at(i.target) : r.suggest ? at(r.suggest) : null, v = i?.reveal ?? null;
       const shape: Shape | null = v && v.radius !== null ? { kind: 'radius', radius: tiles(v.radius), ring: v.outer === null ? null : { outer: tiles(v.outer), share: percent(50) } } : null;
@@ -282,14 +291,19 @@ export type Selection =
 
 // ── the scene ──
 
+/** Stateless horizontal facing of a map figure: `1` right (party default), `-1` left (foe default). */
+export type FigureFacing = 1 | -1;
+
 /**
  * A token: a body on the map. On its disc, its picture (`icon`) with a pack's letter in the corner (`letter`, "B" of
- * "Rat B"), or with no picture its name's first letters (`label`); `plate` where its name is written (`platesOf`);
+ * "Rat B"), or with no picture its name's first letters (`label`); `figure` and `figureColor` when a PNG figure draws
+ * on its footprint; `facing` its stateless default side facing; `plate` where its name is written (`platesOf`);
  * `bars` what the viewer may see of its numbers.
  */
 export type MapToken = {
   readonly id: CombatantId; readonly place: Place; readonly side: MapBody['side']; readonly kind: MapBody['kind'];
   readonly name: string; readonly label: string; readonly icon: IconKey | null; readonly letter: string | null;
+  readonly figure: SpritePngId | null; readonly figureColor: string | null; readonly facing: FigureFacing;
   readonly plate: Plate | null; readonly ring: Ring; readonly bars: Bars | null;
   readonly current: boolean; readonly down: boolean; readonly statuses: boolean; readonly mine: boolean;
   /** `MapBody.word`: what its label says of its life while it is not up. */
@@ -481,15 +495,30 @@ export function docGround(e: Extract<FightDoc, { ended: false }>): { grid: Grid;
 
 // ── what the fight said: its log, and the uses the map says over it as they come ──
 
-/** The newest lines of a fight's log as this phone may read them, newest first, and which of them tell a use (by place). */
-export type SaidLog = { readonly log: readonly string[]; readonly uses: readonly number[] };
+/** One use line's action cue paired with its index in `SaidLog.log`. */
+export type SaidCue = DocUseCue;
+/** The newest lines of a fight's log as this phone may read them, newest first, which tell a use, and any action cues. */
+export type SaidLog = { readonly log: readonly string[]; readonly uses: readonly number[]; readonly cues?: readonly SaidCue[] };
 /** The GM's phone: the newest `DOC_LOG` lines of the fight's log in the GM's words. */
 export const saidOfFight = (f: Pick<Fight, 'log'>): SaidLog => {
   const top = f.log.slice(0, DOC_LOG);
-  return { log: top.map(l => l.text), uses: top.flatMap((l, i) => (l.use ? [i] : [])) };
+  const cues: SaidCue[] = [];
+  for (let i = 0; i < top.length; i++) {
+    const u = top[i]!.use;
+    if (u && u !== true) cues.push({ i, by: u.by, kind: u.kind, to: u.to ? { x: u.to.x, y: u.to.y } : null });
+  }
+  return { log: top.map(l => l.text), uses: top.flatMap((l, i) => (l.use ? [i] : [])), ...(cues.length ? { cues } : {}) };
 };
-/** A player's phone: the room doc's log, in the party's words, and its uses. */
-export const saidOfDoc = (e: Pick<Extract<FightDoc, { ended: false }>, 'log' | 'uses'>): SaidLog => ({ log: e.log, uses: e.uses ?? [] });
+/** A player's phone: the room doc's log, in the party's words, and its uses and action cues. */
+export const saidOfDoc = (e: Pick<Extract<FightDoc, { ended: false }>, 'log' | 'uses' | 'cues'>): SaidLog =>
+  ({ log: e.log, uses: e.uses ?? [], ...(e.cues?.length ? { cues: e.cues } : {}) });
+function freshCount(before: SaidLog | null, now: SaidLog): number {
+  if (!before) return 0;
+  const n = now.log.length;
+  let k = 0;
+  while (k < n && !now.log.slice(k).every((l, i) => l === before.log[i])) k++;
+  return k;
+}
 /**
  * The uses told since `before` (the log as this phone last read it), oldest first, each without its round: the lines
  * on top of `now` that `before` does not hold, as the log grows at its top and loses its bottom. With nothing read before
@@ -497,11 +526,17 @@ export const saidOfDoc = (e: Pick<Extract<FightDoc, { ended: false }>, 'log' | '
  * emptied, or a doc put again without it, sync.ts `shorter`) every line is new.
  */
 export function freshUses(before: SaidLog | null, now: SaidLog): string[] {
-  if (!before) return [];
-  const n = now.log.length;
-  let k = 0;
-  while (k < n && !now.log.slice(k).every((l, i) => l === before.log[i])) k++;
-  return now.uses.filter(i => i < k).sort((a, b) => b - a).map(i => lineRound(now.log[i]!).words);
+  const k = freshCount(before, now);
+  return k === 0 ? [] : now.uses.filter(i => i < k).sort((a, b) => b - a).map(i => lineRound(now.log[i]!).words);
+}
+/** Action cues from uses added since `before`, oldest first; empty on the first read so reloads play nothing stale. */
+export function freshUseCues(before: SaidLog | null, now: SaidLog): UseCue[] {
+  const k = freshCount(before, now);
+  if (k === 0 || !now.cues?.length) return [];
+  return now.cues
+    .filter(c => c.i < k)
+    .sort((a, b) => b.i - a.i)
+    .map(c => ({ by: c.by, kind: c.kind, to: c.to ? place(c.to.x, c.to.y) : null }));
 }
 /** A line of the log as the map's Log shows it: its round in words ("Round 2: ...") where the log has one. */
 export function logWords(text: string): string {
@@ -539,6 +574,8 @@ export type MapScene = {
    * then left to right); none when this viewer plays no row, the walk is taken this turn, or the actor is rooted.
    */
   readonly walk: readonly MoveReach[];
+  /** Top world-pixel margin above row 0 (`DEFAULT_MAP_TOP_MARGIN` = 20, or larger when a row-0 figure overhangs it). */
+  readonly topMargin: number;
 };
 /** A box of tiles, both ends inside. */
 export type Box = { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
@@ -567,33 +604,70 @@ const has = (list: readonly Place[], p: Place): boolean => list.some(q => same(q
  * A token's name on the map: on a strip of the tile under it (`below`) or over it (`above`), `span` tiles wide centred on
  * the token, so it never covers another token or another name. `text` is `shortOf`, or the whole name three tiles wide.
  */
-export type Plate = { readonly side: 'below' | 'above'; readonly text: string; readonly span: 1 | 3 };
+export type Plate = { readonly side: 'below' | 'above' | 'foot'; readonly text: string; readonly span: 1 | 3 };
 /** The strip a plate takes: the top of the tile row under its token, or the bottom of the row over it, columns `x0` to `x1`. */
 type Strip = { readonly row: number; readonly half: 'top' | 'bottom'; readonly x0: number; readonly x1: number };
-const stripOf = (p: Place, side: Plate['side'], span: Plate['span']): Strip => {
+const stripOf = (p: Place, side: 'below' | 'above', span: Plate['span']): Strip => {
   const out = (span - 1) / 2;
   return side === 'below' ? { row: p.y + 1, half: 'top', x0: p.x - out, x1: p.x + out } : { row: p.y - 1, half: 'bottom', x0: p.x - out, x1: p.x + out };
 };
+/** Default map edge margin in world pixels (`0.5` tiles at `40 px` a tile, matching `EDGE * TILE` in `map.js`). */
+export const DEFAULT_MAP_TOP_MARGIN = 20;
+
+/**
+ * Computes the top world-pixel margin above row 0 from row-0 figures' standing overhang plus turn chevron room
+ * (or attack-frame overhang when taller) plus 2 px clear air (Fable ruling I & review MUST 2).
+ */
+export function topMarginOf(tokens: readonly Pick<MapToken, 'place' | 'figure'>[]): number {
+  let margin = DEFAULT_MAP_TOP_MARGIN;
+  for (const t of tokens) {
+    if (t.place.y !== 0 || !t.figure) continue;
+    const sheet = figureSheetById(t.figure);
+    if (!sheet) continue;
+    const need = Math.max(sheet.fullTopOverhang, sheet.topOverhang + FIGURE_CHEVRON_ABOVE_HEAD) + FIGURE_TOP_PAD;
+    if (need > margin) margin = need;
+  }
+  return margin;
+}
+
 /**
  * Where each token's name is written. Under the token when that strip is on the map and holds no token and no other name,
- * else over it, else nowhere: the initials on its disc still say who. Every name is first placed short, one tile wide, so
- * the side depends only on where the bodies stand; then the whole name, three tiles wide, is written on the bodies in
- * `whole` (the one aimed at), in that order, where its wider strip is free too.
+ * else over it, else nowhere: the initials on its disc still say who. When `opts.figuresBelow` is true, figure tokens
+ * prefer below their feet (including the bottom margin on the last row), fall back to above their head when a token sits
+ * directly below, and fall back to a compact `foot` plate on their own ground ring when sandwiched above and below so a
+ * figure never ends up with neither a name nor initials. Every name is first placed short, one tile wide, so the side
+ * depends only on where the bodies stand; then the whole name, three tiles wide, is written on the bodies in `whole`
+ * (the one aimed at), in that order, where its wider strip is free too.
  */
-export function platesOf(bodies: readonly Pick<MapBody, 'id' | 'place' | 'name' | 'pack'>[], grid: Grid, whole: readonly CombatantId[]): Map<CombatantId, Plate | null> {
+export function platesOf(
+  bodies: readonly Pick<MapBody, 'id' | 'place' | 'name' | 'pack' | 'figure'>[],
+  grid: Grid,
+  whole: readonly CombatantId[],
+  opts: { readonly figuresBelow?: boolean } = {},
+): Map<CombatantId, Plate | null> {
   const strips = new Map<CombatantId, Strip>();
-  const free = (s: Strip, self: CombatantId): boolean => s.row >= 0 && s.row < grid.h && s.x0 >= 0 && s.x1 < grid.w
+  const free = (s: Strip, self: CombatantId, allowBottomEdge = false): boolean =>
+    s.row >= 0 && (allowBottomEdge ? s.row <= grid.h : s.row < grid.h) && s.x0 >= 0 && s.x1 < grid.w
     && !bodies.some(b => b.place.y === s.row && b.place.x >= s.x0 && b.place.x <= s.x1)
     && ![...strips].some(([who, o]) => who !== self && o.row === s.row && o.half === s.half && o.x0 <= s.x1 && s.x0 <= o.x1);
   const plates = new Map<CombatantId, Plate | null>();
   for (const b of bodies) {
-    const side = (['below', 'above'] as const).find(sd => free(stripOf(b.place, sd, 1), b.id)) ?? null;
-    if (side) strips.set(b.id, stripOf(b.place, side, 1));
-    plates.set(b.id, side && { side, text: shortOf(b.name, b.pack), span: 1 });
+    const isFig = Boolean(opts.figuresBelow && b.figure);
+    const sides = ['below', 'above'] as const;
+    const side = sides.find(sd => free(stripOf(b.place, sd, 1), b.id, isFig && sd === 'below')) ?? null;
+    if (side) {
+      strips.set(b.id, stripOf(b.place, side, 1));
+      plates.set(b.id, { side, text: shortOf(b.name, b.pack), span: 1 });
+    } else if (isFig) {
+      plates.set(b.id, { side: 'foot', text: shortOf(b.name, b.pack), span: 1 });
+    } else {
+      plates.set(b.id, null);
+    }
   }
   for (const who of whole) {
     const b = bodies.find(x => x.id === who), at = plates.get(who);
-    if (!b || !at || b.name === at.text || !free(stripOf(b.place, at.side, 3), who)) continue;
+    const isFig = Boolean(opts.figuresBelow && b?.figure);
+    if (!b || !at || at.side === 'foot' || b.name === at.text || !free(stripOf(b.place, at.side, 3), who, isFig && at.side === 'below')) continue;
     strips.set(who, stripOf(b.place, at.side, 3));
     plates.set(who, { side: at.side, text: b.name, span: 3 });
   }
@@ -715,17 +789,23 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
     : user && sel.kind !== 'dodge' ? focusOf(user, shown, grid, sel, R) : { kind: 'none' };
   const walk = user && !dg ? area(user, shown.filter(b => b.id !== user.id).map(b => b.place), grid).walks : [];
   const aimedAt = focus.kind === 'aim' && focus.aim ? focus.aim.target : null;
-  const plates = platesOf(shown, grid, aimedAt ? [aimedAt] : []);
-  const tokens: MapToken[] = shown.map(b => ({
-    id: b.id, place: b.place, side: b.side, kind: b.kind, name: b.name, label: labelOf(b.name), icon: b.icon, letter: b.icon && b.pack ? packLetter(b.name) : null,
-    plate: plates.get(b.id) ?? null, ring: b.ring, bars: b.bars,
-    current: b.id === input.currentId, down: b.down, word: b.word, statuses: b.statuses, mine: b.mine, extras: b.extras,
-    hidden: b.unseen,
-    summon: b.summon && { owner: bodies.find(x => x.id === b.summon!.owner)?.name ?? '', left: b.summon.left },
-  }));
+  const plates = platesOf(shown, grid, aimedAt ? [aimedAt] : [], { figuresBelow: true });
+  const tokens: MapToken[] = shown.map(b => {
+    const figure = b.figure ?? null;
+    const figureColor = figure ? (b.figureColor ?? null) : null;
+    const facing: FigureFacing = b.side === 'party' ? 1 : -1;
+    return {
+      id: b.id, place: b.place, side: b.side, kind: b.kind, name: b.name, label: labelOf(b.name), icon: b.icon, letter: (b.icon || figure) && b.pack ? packLetter(b.name) : null,
+      figure, figureColor, facing,
+      plate: plates.get(b.id) ?? null, ring: b.ring, bars: b.bars,
+      current: b.id === input.currentId, down: b.down, word: b.word, statuses: b.statuses, mine: b.mine, extras: b.extras,
+      hidden: b.unseen,
+      summon: b.summon && { owner: bodies.find(x => x.id === b.summon!.owner)?.name ?? '', left: b.summon.left },
+    };
+  });
   // a token covers its tile, and its name the tile its plate's strip is on
   const onStrip = (s: Strip, p: Place): boolean => p.y === s.row && p.x >= s.x0 && p.x <= s.x1;
-  const covered = (p: Place): boolean => tokens.some(t => same(t.place, p) || (!!t.plate && onStrip(stripOf(t.place, t.plate.side, t.plate.span), p)));
+  const covered = (p: Place): boolean => tokens.some(t => same(t.place, p) || (!!t.plate && t.plate.side !== 'foot' && onStrip(stripOf(t.place, t.plate.side, t.plate.span), p)));
   const zones: DrawnZone[] = (input.zones ?? []).filter(z => z.tiles.length).map(z => {
     // it grew where it lay when every tile it had is still its own and it has more: an aura that moved did not grow
     const was = input.before?.find(x => x.id === z.id), grew = was && z.tiles.length > was.tiles.length && was.tiles.every(p => has(z.tiles, p))
@@ -752,7 +832,7 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
   const anchor = dodgeAnchor ?? (dodger ?? user ?? shown.find(b => b.mine) ?? shown.find(b => b.id === input.currentId) ?? null)?.place ?? null;
   const walls = outline(terrain.filter(t => t.terrain === 'wall').map(t => t.place));
   const eyes = input.eyes ? { name: input.eyes.name, down: bodies.find(b => b.id === input.eyes!.id)?.down ?? false } : null;
-  return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, focus, shades: focus.kind === 'none' && input.sent && input.sent.way.length ? [{ kind: 'way', tone: 'move', loops: outline(input.sent.way) }] : shadesOf(focus), lines, zones, fog, frame, anchor, eyes, grid, walk };
+  return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, focus, shades: focus.kind === 'none' && input.sent && input.sent.way.length ? [{ kind: 'way', tone: 'move', loops: outline(input.sent.way) }] : shadesOf(focus), lines, zones, fog, frame, anchor, eyes, grid, walk, topMargin: topMarginOf(tokens) };
 }
 
 function focusOf(user: MapBody, shown: readonly MapBody[], grid: Grid, sel: Exclude<Selection, { readonly kind: 'dodge' }>, R: MapRules): MapFocus {

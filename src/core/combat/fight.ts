@@ -40,6 +40,7 @@ import { summonRow } from './rows.ts';
 import { crowded } from './summons.ts';
 import { canRiseFor, riseBonus, riseDc, risenRow, risePassed, riseState, riseStep } from './rise.ts';
 import { FORCED_FACES, line, useLog, MAX_ROWS, MAX_STATUSES, pendingKey, shadowFieldCap } from './fight-types.ts';
+import { clipForAbility } from '../registry/sprites/figure-sheet.ts';
 import { NPC_SKILLS } from '../registry/npcs.ts';
 import { partyHeadcount, partyScaleFactor, scaleTweak } from './party-scale.ts';
 import { forcesRead, fudgeStep, NO_FUDGE } from './fudge.ts';
@@ -334,7 +335,8 @@ function landed(f: Running, use: Landed, ctx: Ctx): Result {
   const placed = left ? placeZone(rest, left, R) : { zones: rest, evicted: [] };
   const useLine = `${useSentence(use.head, told, a.aim !== 'self' && a.aim !== 'corpse')}${said.map(x => ` ${x}.`).join('')}${left ? ` ${left.name} covers the ground.` : ''}${placed.evicted.length ? ` ${placed.evicted.map(z => z.name).join(', ')} ends.` : ''}`;
   const about = [u.id, ...reacted.about, ...r.outcomes.map(o => o.target), ...r.bursts.flatMap(b => [b.bearer, ...b.landed.map(l => l.target)])];
-  const used0 = risen(summoned(zoneEnds(logged({ ...f, rows: r.bodies, zones: placed.zones }, useLog(useLine, about, [...(left ? [left.id] : []), ...placed.evicted.map(z => z.id)]), R), landingOf(taken, f.now, R), rows, ctx), a, u.id, ctx), a, u.id, aim, use.rolls, ctx);
+  const useCue = { by: u.id, kind: clipForAbility(a, R), to: a.aim === 'self' ? null : at };
+  const used0 = risen(summoned(zoneEnds(logged({ ...f, rows: r.bodies, zones: placed.zones }, useLog(useLine, about, [...(left ? [left.id] : []), ...placed.evicted.map(z => z.id)], useCue), R), landingOf(taken, f.now, R), rows, ctx), a, u.id, ctx), a, u.id, aim, use.rolls, ctx);
   // a zone act (kits design 8.5.4): erase removes foe fields without triggering their end or moving anyone; shift/grow onto a body pays it no entry (8.5.5)
   let used = used0, zoneMoved = false;
   if (a.zoneAct?.act === 'erase') {
@@ -553,7 +555,8 @@ function releaseWith(f: Running, cmd: Extract<Command, { type: 'release' }>, pic
   const turn = off.costs === 'turn';
   const nothing = (): Result => {
     const done = { ...(turn ? acted(u, f.now, actionTime(a, walkedBy(f, u.id), R), R.fight) : u), channel: off.channel };
-    return after(f, logged(withRow(f, done), useLog(useSentence({ user: u.name, ability: a.name, how: { charge: c.charge } }, [], true), [u.id]), R), turn ? u.id : '', null, ctx, []);
+    const useCue = { by: u.id, kind: clipForAbility(a, R), to: null };
+    return after(f, logged(withRow(f, done), useLog(useSentence({ user: u.name, ability: a.name, how: { charge: c.charge } }, [], true), [u.id], [], useCue), R), turn ? u.id : '', null, ctx, []);
   };
   const at = placeOf(c.aim, f.rows);
   if (!at) return nothing();

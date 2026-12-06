@@ -6,6 +6,8 @@ import { counted, firstCount, installOf } from './core/upgrade.ts';
 
 const CACHE = 'hunter-system-' + __BUILD__;
 const SHELL = __SHELL__;
+const isSpritePng = pathname => /(?:^|\/)sprites\/.+\.png$/.test(pathname);
+const isSpriteAsset = pathname => /(?:^|\/)sprites\/.+/.test(pathname);
 
 // While it installs it tells every page of the app how many of the files it has cached and how many failed, so an
 // update shows a true percentage (src/edge/upgrade.ts follows it, src/views/room-pill.ts says it). The count is
@@ -30,7 +32,24 @@ self.addEventListener('install', e => {
   })());
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('hunter-system-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const ks = await caches.keys();
+    const oldNames = ks.filter(k => k.startsWith('hunter-system-') && k !== CACHE);
+    if (oldNames.length) {
+      const next = await caches.open(CACHE);
+      for (const k of oldNames) {
+        const old = await caches.open(k);
+        for (const req of await old.keys()) {
+          if (!isSpriteAsset(new URL(req.url).pathname)) continue;
+          if (await next.match(req)) continue;
+          const res = await old.match(req);
+          if (res && res.ok) await next.put(req, res);
+        }
+        await caches.delete(k);
+      }
+    }
+    await self.clients.claim();
+  })());
 });
 
 const offlineApi = () => new Response(JSON.stringify({ ok: false, offline: true }), { status: 200, headers: { 'Content-Type': 'application/json', 'X-Hunter-Offline': '1' } });
@@ -40,6 +59,20 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/')) { e.respondWith(fetch(req).catch(offlineApi)); return; } // no network: the app reads the offline answer as no answer (sync.ts)
   if (req.method !== 'GET') return;
+  if (isSpritePng(url.pathname)) {
+    e.respondWith((async () => {
+      const hit = await caches.match(req);
+      if (hit) return hit;
+      try {
+        const res = await fetch(req);
+        if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(err => console.warn('[sw] the offline copy was not kept:', req.url, err)); }
+        return res;
+      } catch { // no network and not cached yet: caller keeps the disc
+        return new Response('Offline', { status: 503, statusText: 'Offline', headers: { 'Content-Type': 'text/plain' } });
+      }
+    })());
+    return;
+  }
   e.respondWith((async () => {
     try {
       const res = await fetch(req);

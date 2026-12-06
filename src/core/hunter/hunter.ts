@@ -25,6 +25,7 @@ import { STAT_KEYS, baseStats, statsBy } from '../stats.ts';
 import type { Stats } from '../stats.ts';
 import { HUNTER_COLORS, BONUS_KEYS, RANKS, RULES as BASE_RULES } from '../rules.ts';
 import { isIconKey } from '../registry/icons.ts';
+import { isHunterFigureId } from '../registry/sprites/figure-sheet.ts';
 import type { Perk, Rank, Rules } from '../rules.ts';
 import { REWARD_BOUNDS, newRewards, parseBand, parseRewards } from '../rewards.ts';
 import type { Rewards } from '../rewards.ts';
@@ -144,7 +145,7 @@ export type Hunter = Progress & Vitals & {
   hpAdj: number; manaAdj: number; conditions: Condition[];
   titleId: TitleId | null; titles: Title[]; quests: Quest[]; skills: Skill[]; items: HeldItem[]; equipped: Record<Slot, ItemId | null>;
   shadows: Shadow[]; daily: Daily; penalty: Penalty | null; jobChain: JobChain | null; notes: string; updatedAt: string;
-  emblem: string; color: string; loadouts: Loadout[]; boons: Boon[];
+  emblem: string; color: string; figure: string; loadouts: Loadout[]; boons: Boon[];
   /** The rests taken since a gate last ended for it: src/core/hunter/rests.ts. Only grant.ts `sheetEdit` changes it. */
   restsTaken: number;
   /** What is left of its revive ladder (src/core/hunter/revive-standing.ts): `free`, `debt` or `none`. Only a System raise moves it. */
@@ -182,7 +183,7 @@ export const newHunter = (R: Rules = BASE_RULES): Hunter => {
     gold: 0, crystal: 0, guild: null, stats, hpAdj: 0, manaAdj: 0, conditions: [], titleId: null, titles: [],
     quests: [], skills: [], items: [], equipped: newEquipped(), shadows: [],
     daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: null }, penalty: null, jobChain: null, notes: '', updatedAt: '',
-    emblem: '', color: '', loadouts: [], boons: [], restsTaken: 0, reviveLeft: 'free', debt: 0, solo: newSolo(), chronicle: newChronicle(),
+    emblem: '', color: '', figure: '', loadouts: [], boons: [], restsTaken: 0, reviveLeft: 'free', debt: 0, solo: newSolo(), chronicle: newChronicle(),
   };
   return Object.assign(h, newVitals(hunterSheet(h, R).sheet));
 };
@@ -310,9 +311,10 @@ export function fixHunter(saveRun: RepairRun, h: Hunter): void {
   d.streak = Math.max(0, d.streak);
   h.solo = parseSolo(h.solo);
   h.chronicle = parseChronicle(h.chronicle);
-  // Looks: an unknown emblem or color means "automatic". A lowered loadoutCap keeps saved sets. A loadout's slots are references: `fixRefs` reads them.
+  // Looks: an unknown emblem, color or figure means "automatic". A lowered loadoutCap keeps saved sets. A loadout's slots are references: `fixRefs` reads them.
   if (!isIconKey(h.emblem)) h.emblem = '';
   if (!HUNTER_COLORS.includes(h.color)) h.color = '';
+  if (!isHunterFigureId(h.figure)) h.figure = '';
   h.loadouts = list(run, h.loadouts, 'lo', newLoadout, l => { l.name = l.name.replace(/\s+/g, ' ').trim().slice(0, 24) || 'Set'; }).slice(0, LIMITS.loadouts);
   // The sheet reads the gear and the title by the ids as stored, which name the objects `fixRefs` points them at.
   fixVitals(h, R);

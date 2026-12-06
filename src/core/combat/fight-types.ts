@@ -20,6 +20,11 @@ import type { NpcSkill } from '../registry/npcs.ts';
 /** The fight's own states. No fight is `null`. */
 export const PHASES = ['setup', 'running', 'ended'] as const;
 export type Phase = (typeof PHASES)[number];
+/** Action clip kinds carried on a use log entry so map figures play the right attack or cast animation. */
+export const USE_CUE_KINDS = ['slash', 'thrust', 'cleave', 'shot', 'cast'] as const;
+export type UseCueKind = (typeof USE_CUE_KINDS)[number];
+/** Who acted, which action clip fits the ability, and the aimed tile (or null for self or fizzled uses). */
+export type UseCue = { readonly by: CombatantId; readonly kind: UseCueKind; readonly to: Place | null };
 /**
  * A line of the fight's log and the rows and zones it is about (`rows`, `zones`), named by the step that logs it: the party's doc keeps a
  * line only when none of them is hidden from the party (fight-doc.ts), whatever the words say. When `text` holds GM-only
@@ -27,14 +32,15 @@ export type Phase = (typeof PHASES)[number];
  */
 export type LogLine = {
   readonly text: string; readonly rows: readonly CombatantId[]; readonly zones: readonly ZoneId[]; readonly table?: string;
-  /** The line tells what one use did (use-line.ts `useSentence`): the battle map says it over the map as it comes. */
-  readonly use?: true;
+  /** The line tells what one use did (use-line.ts `useSentence`): true for legacy saved fights, or a `UseCue` for map action playback. */
+  readonly use?: true | UseCue;
 };
 /** A log line about these rows and zones, with optional player-safe `table` words. */
 export const line = (text: string, rows: readonly CombatantId[] = [], zones: readonly ZoneId[] = [], table?: string): LogLine =>
   (table === undefined ? { text, rows, zones } : { text, rows, zones, table });
-/** The log line of a use (use-line.ts `useSentence`), about these rows and zones. */
-export const useLog = (text: string, rows: readonly CombatantId[] = [], zones: readonly ZoneId[] = []): LogLine => ({ ...line(text, rows, zones), use: true });
+/** The log line of a use (use-line.ts `useSentence`), about these rows and zones, with optional map action cue. */
+export const useLog = (text: string, rows: readonly CombatantId[] = [], zones: readonly ZoneId[] = [], cue?: UseCue): LogLine =>
+  ({ ...line(text, rows, zones), use: cue ?? true });
 /**
  * What every fight has: its rows (one `Body` each, in the order they joined), its map, the zones on it (zones.ts), its
  * fog (null: the party sees the whole map), its log (newest first) and `banked`, the XP of foes the GM removed while

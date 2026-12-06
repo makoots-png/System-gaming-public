@@ -15,7 +15,7 @@ export type Move = Promise<void>;
 /** `hold`: not a move's time, the press that reads a hotbar ability (map.js) instead of picking it. */
 type Speed = 'fast' | 'base' | 'slow' | 'breath' | 'hold';
 type Ease = 'arrive' | 'leave' | 'pop' | 'sway';
-type Frame = { transform?: string; opacity?: number | string; offset?: number };
+type Frame = { transform?: string; opacity?: number | string; offset?: number; easing?: string };
 
 const SPEED_TOKEN: Record<Speed, string> = { fast: '--t-fast', base: '--t-base', slow: '--t-slow', breath: '--t-breath', hold: '--t-hold' };
 const EASE_TOKEN: Record<Ease, string> = { arrive: '--ease-arrive', leave: '--ease-leave', pop: '--ease-pop', sway: '--ease-sway' };
@@ -67,12 +67,24 @@ const now = (el: Element): Frame | null => {
   return { transform: cs.transform, opacity: cs.opacity };
 };
 
-function play(el: Element, frames: Frame[], speed: Speed, ease: Ease, o: { fill?: FillMode; delay?: number; scale?: number; from?: Frame | null; iterations?: number } = {}): Move {
+function play(
+  el: Element,
+  frames: Frame[],
+  speed: Speed,
+  ease: Ease,
+  o: { fill?: FillMode; delay?: number; scale?: number; from?: Frame | null; iterations?: number; ms?: number; easing?: string } = {},
+): Move {
   if (reduced() || typeof el.animate !== 'function' || !seen(el)) return DONE;
   const at = o.from !== undefined ? o.from : now(el);
   if (at) frames = [{ ...frames[0], ...at }, ...frames.slice(1)];
   running.get(el)?.cancel();
-  const a = el.animate(frames as Keyframe[], { duration: ms(speed) * (o.scale ?? 1), easing: token().ease[ease], fill: o.fill ?? 'none', delay: o.delay ?? 0, iterations: o.iterations ?? 1 });
+  const a = el.animate(frames as Keyframe[], {
+    duration: o.ms !== undefined ? o.ms : ms(speed) * (o.scale ?? 1),
+    easing: o.easing !== undefined ? o.easing : token().ease[ease],
+    fill: o.fill ?? 'none',
+    delay: o.delay ?? 0,
+    iterations: o.iterations ?? 1,
+  });
   running.set(el, a);
   return settle(a).then(() => { if (running.get(el) === a) running.delete(el); });
 }
@@ -89,6 +101,12 @@ export function breathe(el: Element): Move {
 
 /** Stop whatever move an element is in, leaving it in its own (final) style. */
 export function stop(el: Element): void { running.get(el)?.cancel(); running.delete(el); }
+
+/** Resolves after `delayMs` ms (at once under reduced motion or when `delayMs <= 0`), for timing map cosmetics to a sprite's contact frame. */
+export function wait(delayMs: number): Move {
+  if (reduced() || delayMs <= 0) return DONE;
+  return new Promise(resolve => { setTimeout(resolve, delayMs); });
+}
 
 // ── arriving, going, answering ──
 const FROM = { below: 'translateY(10px) scale(.98)', toast: 'translateY(14px)', fade: 'none' } as const;
@@ -320,6 +338,52 @@ export const rise = (el: Element): Move => play(el, [
 ], 'slow', 'leave', { scale: 1.25, fill: 'forwards', from: null });
 /** A blast's ring opens from its centre to its size and fades where it landed. */
 export const spread = (el: Element): Move => play(el, [{ transform: 'scale(.15)', opacity: .9 }, { transform: 'scale(1)', opacity: 0 }], 'slow', 'arrive', { fill: 'forwards', from: null });
+
+/** One step-end keyframe on a horizontal figure strip (`translateX` only, never `background-position`). */
+export type FrameStep = { readonly transform: string; readonly offset: number; readonly easing?: string };
+
+/** Builds cumulative step-end keyframes for stepping a horizontal sprite strip across `cells` with `holds` (ms). */
+export function frameKeyframes(
+  cells: readonly number[],
+  holds: readonly number[],
+  cellW: number,
+): { readonly frames: FrameStep[]; readonly totalMs: number } {
+  const totalMs = holds.reduce((sum, d) => sum + Math.max(0, d), 0);
+  if (cells.length < 2 || totalMs <= 0) return { frames: [], totalMs };
+  const out: FrameStep[] = [];
+  cells.reduce((elapsed, cell, i) => {
+    out.push({ transform: `translateX(${-cell * cellW}px)`, offset: elapsed / totalMs, easing: 'step-end' });
+    return elapsed + Math.max(0, holds[i] ?? 0);
+  }, 0);
+  out.push({ transform: `translateX(${-cells[cells.length - 1]! * cellW}px)`, offset: 1 });
+  return { frames: out, totalMs };
+}
+
+/**
+ * Steps a figure strip (`strip`) through `cells` with cumulative `holds` (ms) using WAAPI `step-end` on `transform`.
+ * One-entry clips and reduced motion stop any running strip animation and return at once so the strip rests on its
+ * inline style. Pass negative `delay` for per-token idle phase; pass `hold: true` to hold the final cell (e.g. `down`).
+ */
+export function frames(
+  strip: Element,
+  cells: readonly number[],
+  holds: readonly number[],
+  o: { readonly cellW: number; readonly loop?: boolean; readonly delay?: number; readonly hold?: boolean },
+): Move {
+  const { frames: kf, totalMs } = frameKeyframes(cells, holds, o.cellW);
+  if (kf.length < 2 || totalMs <= 0 || reduced()) {
+    stop(strip);
+    return DONE;
+  }
+  return play(strip, kf, 'base', 'arrive', {
+    ms: totalMs,
+    easing: 'linear',
+    iterations: o.loop ? Infinity : 1,
+    delay: o.delay ?? 0,
+    fill: o.hold ? 'forwards' : 'none',
+    from: null,
+  });
+}
 
 // ── numbers ──
 /** Leaves fast and settles: where a counted number is at time t (0 to 1) of its count. */

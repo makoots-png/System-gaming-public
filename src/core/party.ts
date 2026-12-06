@@ -59,9 +59,9 @@ function same(a: unknown, b: unknown): boolean {
   const ka = Object.keys(a), kb = Object.keys(b) as (keyof typeof b)[];
   return ka.length === kb.length && ka.every(k => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
-/** What play changes on a hunter: everything but who it is (id, name, emblem, color, the seed mark), when it last changed, and the daily quest every new hunter gets with its own id and day. */
+/** What play changes on a hunter: everything but who it is (id, name, emblem, color, figure, the seed mark), when it last changed, and the daily quest every new hunter gets with its own id and day. */
 function played(h: Hunter): unknown {
-  const { id: _id, name: _name, emblem: _emblem, color: _color, seed: _seed, updatedAt: _at, quests, daily, ...rest } = h;
+  const { id: _id, name: _name, emblem: _emblem, color: _color, figure: _figure, seed: _seed, updatedAt: _at, quests, daily, ...rest } = h;
   return { ...rest, quests: quests.filter(q => q.kind !== 'daily'), streak: daily.streak, lastCompleteKey: daily.lastCompleteKey };
 }
 /**

@@ -35,7 +35,7 @@ import { parseCapDisplayStrict } from './hunter/progress.ts';
 import type { CapDisplay } from './hunter/progress.ts';
 import { BUNDLE_NAME, newRewards, parseRewards, parseWords } from './rewards.ts';
 import type { SystemWords } from './rewards.ts';
-import { RANKS, RULES, SOLO_BOUNDS, domainOf } from './rules.ts';
+import { HUNTER_COLORS, RANKS, RULES, SOLO_BOUNDS, domainOf } from './rules.ts';
 import type { Rules } from './rules.ts';
 import { parseFact } from './hunter/facts.ts';
 import type { Fact } from './hunter/facts.ts';
@@ -48,6 +48,8 @@ import type { Hunter, Objective, Quest, QuestKind, QuestStatus, Rank, Rewards } 
 import { CLASS_RARITIES, isChainJob, isClassName, isUniqueClass } from './registry/jobs.ts';
 import { isIconKey } from './registry/icons.ts';
 import type { IconKey } from './registry/icons.ts';
+import { isSpritePngId } from './registry/sprites/figure-sheet.ts';
+import type { SpritePngId } from './registry/sprites/figure-sheet.ts';
 import type { ChainJobName, ClassName, ClassRarity, UniqueClassName } from './registry/jobs.ts';
 import { parseDamageTypes } from './combat/damage-type.ts';
 import type { DamageTypeMap } from './combat/damage-type.ts';
@@ -57,13 +59,13 @@ import type { AbilityId, CombatantId } from './combat/ability-types.ts';
 import { STATUS_KEY_RE, statusKey } from './combat/effect-ops.ts';
 import type { SheetStatus, StatusDef, StatusKey } from './combat/effect-ops.ts';
 import { parseSheetStatus, parseStatusDef } from './combat/fight-parse.ts';
-import { FORCED_FACES, LOG_LINE_MAX, MAX_STATUSES, NAME_MAX } from './combat/fight-types.ts';
+import { FORCED_FACES, LOG_LINE_MAX, MAX_STATUSES, NAME_MAX, USE_CUE_KINDS } from './combat/fight-types.ts';
 import type { Fight, ForcedFace } from './combat/fight-types.ts';
 import { tick } from './combat/timeline.ts';
 import { FOE_LIFE_STATES } from './combat/row-life.ts';
 import type { Tick } from './combat/timeline.ts';
 import { BANDS, DOC_AHEAD, DOC_DEFS_MAX, DOC_DODGE_RUNS, DOC_INTENT_LINES, DOC_LOG, DOC_MYTHICS, DOC_READY, DOC_ROWS, DOC_STATUSES, DOC_TILES_MAX, DOC_ZONE_RUNS, INTENT_LINE_MAX, TABLE_REFUSALS, UNSEEN, fightWire, shippedStatusDef, unpackBits } from './combat/fight-doc.ts';
-import type { Band, DocBurst, DocChannel, DocDodge, DocGrid, DocIntent, DocStanding, DocPlace, DocTaunt, DocRefusal, DocStatus, DocZone, FightDoc, FightDocRow } from './combat/fight-doc.ts';
+import type { Band, DocBurst, DocChannel, DocDodge, DocGrid, DocIntent, DocStanding, DocPlace, DocTaunt, DocRefusal, DocStatus, DocUseCue, DocZone, FightDoc, FightDocRow } from './combat/fight-doc.ts';
 import { TERRAIN, TERRAINS } from './combat/space.ts';
 import type { Side } from './combat/space.ts';
 import { MYTHIC_STATES } from './combat/mythic.ts';
@@ -1140,8 +1142,15 @@ export type { Band, DocDodge, DocRefusal, FightDoc, FightDocRow, TableRefusal } 
  * 30 keystone-holding enemy rows fit under `DOC_MAX` at 51,490 (built-in) and 59,187 (full defs table). Variable
  * Grievous Wounds uses a compact `h` cut field (`"h":100`, 7 characters) instead of inline `b` (up to 51 characters)
  * when a row's cut differs from `defs[k]`, so the full-defs-table worst case is unchanged.
+ * Map figures and action cues (sprite wiring units 4 and 6): each row carries its resolved figure id (`fg`, up to 33
+ * characters for `"hunter-necromancer-female"`, 26 for `"enemy-demon-knight"`) and each hunter may carry its team color
+ * (`fc`, 15 characters for `"#4dd8ff"`), adding 868 characters across `DOC_ROWS` (4 hunters + 26 monsters); up to
+ * `DOC_LOG` (5) action cues (`cues`, 186 bytes, 194 with key and comma) bring the worst case to 48,366 (built-in) and
+ * 56,063 (full defs table). Raising `DOC_MAX` to 64,000 sets the eight-ninths cap at 56,888 (825 to spare), keeps 30
+ * keystone-holding enemy rows with figures and cues under `DOC_MAX` at 52,483 / 60,180, and leaves ~1.5 KB under
+ * `server.ts` `MAX_BODY` (65,536 bytes) for the `{ data }` JSON envelope and non-ASCII UTF-8 slack.
  */
-export const DOC_MAX = 62000;
+export const DOC_MAX = 64000;
 /**
  * The longest sheet push the room takes, as the server measures it (the push's `data`, `{ hunter }`, as JSON). A
  * player's phone counts it before it sends, so a sheet past it reads as too big, not as "not sent" (implicit audit 3,
@@ -1397,6 +1406,10 @@ function docStanding(v: unknown): DocStanding | null {
 }
 /** A key of the icon registry, or null: a key this build lacks is no error, the row's default shows (icons design 3). */
 const iconOrNull = (v: unknown): IconKey | null => (isIconKey(v) ? v : null);
+/** A PNG figure id this build knows, or null: an unknown id is no error, the token draws its disc. */
+const figureOrNull = (v: unknown): SpritePngId | null => (isSpritePngId(v) ? v : null);
+/** A hunter team color from `HUNTER_COLORS`, or null for the default palette. */
+const figureColorOrNull = (v: unknown): string | null => (typeof v === 'string' && HUNTER_COLORS.includes(v) ? v : null);
 /**
  * One row of the fight doc, by the wire's names (fight-doc.ts `rowWire`). Players never get a monster's HP; a hunter's or
  * shadow's is never past its maximum.
@@ -1409,6 +1422,7 @@ function fightRow(v: unknown, defs: Record<string, StatusDef>): FightDocRow {
     band: bandAt(own(o, 'b')), statuses: opt(own(o, 'st'), x => listOf(x, DOC_STATUSES, s => docStatus(s, defs)), []),
     shield: opt(own(o, 'sh'), num(0, MAX_TOTAL), null), shieldLeft: opt(own(o, 'sl'), num(0, MAX_TOTAL), null), channel: opt(own(o, 'c'), docChannel, null),
     taunt: opt(own(o, 't'), docTaunt, null), icon: opt(own(o, 'ic'), iconOrNull, null),
+    figure: opt(own(o, 'fg'), figureOrNull, null), figureColor: opt(own(o, 'fc'), figureColorOrNull, null),
   };
   const docStagger = () => {
     const st = own(o, 'g');
@@ -1484,7 +1498,7 @@ function fightDocOf(o: Rec): FightDoc {
     ended: false, active: bool(own(o, 'active')), by: deviceId(own(o, 'by')), id: docId, at, now: time0(own(o, 'now')),
     currentId: nullOr(rowId)(own(o, 'currentId')), ahead: listOf(own(o, 'ahead'), DOC_AHEAD, rowId), grid,
     zones: opt(own(o, 'zones'), v => listOf(v, MAX_ZONES, docZone), []),
-    rows: withinMythics(listOf(own(o, 'rows'), DOC_ROWS, v => fightRow(v, defs))), log, ...docUses(own(o, 'uses'), log.length),
+    rows: withinMythics(listOf(own(o, 'rows'), DOC_ROWS, v => fightRow(v, defs))), log, ...docUses(own(o, 'uses'), log.length), ...docCues(own(o, 'cues'), log.length, grid),
     refused: attempt(() => opt(own(o, 'refused'), nullOr(docRefusal), null)),
     ready: docReady(own(o, 'ready')), ...docLeft(own(o, 'left')), ...docIds('armed', own(o, 'armed')), ...docIds('spent', own(o, 'spent')), ...docReacts(own(o, 'reacts')),
     ...docBurst(own(o, 'burst')), ...docDodge(own(o, 'dodge'), grid), ...docTurnMoved(own(o, 'turnMoved')),
@@ -1498,6 +1512,35 @@ function docUses(v: unknown, lines: number): { uses?: number[] } {
   const at = opt(v, x => listOf(x, DOC_LOG, int(0, DOC_LOG - 1)), [] as number[]);
   const uses = [...new Set(at.filter(i => i < lines))];
   return uses.length ? { uses } : {};
+}
+/** Action cues for log use lines on the wire (fight-doc.ts `cueWire`): malformed entries or indices past `lines` are dropped cleanly. */
+function docCues(v: unknown, lines: number, grid: DocGrid): { cues?: DocUseCue[] } {
+  if (!Array.isArray(v)) return {};
+  const out: DocUseCue[] = [];
+  const seen = new Set<number>();
+  for (const x of v.slice(0, DOC_LOG)) {
+    if (!isObj(x)) continue;
+    const c = attempt((): DocUseCue => {
+      const rawI = own(x, 'i');
+      if (typeof rawI !== 'number' || !Number.isInteger(rawI) || rawI < 0 || rawI >= lines || seen.has(rawI)) return refuse();
+      const by = rowId(own(x, 'b'));
+      const rawK = own(x, 'k');
+      if (typeof rawK !== 'number' || !Number.isInteger(rawK) || rawK < 0 || rawK >= USE_CUE_KINDS.length) return refuse();
+      const rawTo = own(x, 't');
+      let to: DocPlace | null = null;
+      if (rawTo !== undefined) {
+        if (!Array.isArray(rawTo) || rawTo.length !== 2) return refuse();
+        const [rx, ry] = rawTo;
+        if (typeof rx !== 'number' || !Number.isInteger(rx) || rx < 0 || rx >= grid.w) return refuse();
+        if (typeof ry !== 'number' || !Number.isInteger(ry) || ry < 0 || ry >= grid.h) return refuse();
+        to = { x: rx, y: ry };
+      }
+      seen.add(rawI);
+      return { i: rawI, by, kind: USE_CUE_KINDS[rawK]!, to };
+    });
+    if (c) out.push(c);
+  }
+  return out.length ? { cues: out } : {};
 }
 /** The tiles the current row has walked this turn, clamped to 0 to `MAX_TILE + 1`; absent or 0, nothing; a value that is not a number refuses the doc. */
 function docTurnMoved(v: unknown): { turnMoved?: number } {

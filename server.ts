@@ -17,6 +17,7 @@ import type { Owner, OwnerEvent, TokenHash } from './src/core/sync/owner.ts';
 
 const NO_CACHE = /\.(html|js|css)$/;
 const PRIMER_ART = /^\/intro\/primer\//;
+const SPRITE_PNG = /^\/sprites\/.+\.png$/;
 const BASE_HEADERS = { 'Server-Timing': 'hunter-api', 'X-Content-Type-Options': 'nosniff' };
 
 /** A value made on first use and kept: the build, and this process's database. */
@@ -31,7 +32,7 @@ async function staticFile(path: string): Promise<Response | null> {
   if (!file) return null;
   const headers: Record<string, string> = { ...BASE_HEADERS, 'Content-Type': file.type };
   if (NO_CACHE.test(path)) headers['Cache-Control'] = 'no-cache';
-  else if (PRIMER_ART.test(path)) headers['Cache-Control'] = 'public, max-age=3600';
+  else if (PRIMER_ART.test(path) || SPRITE_PNG.test(path)) headers['Cache-Control'] = 'public, max-age=3600';
   return new Response(file.body, { headers });
 }
 
@@ -46,7 +47,8 @@ const codeOf = (e: unknown): string => {
 // ── the store ──
 /** Who the `_kicked` doc is from: the server writes it, no phone. */
 const SERVER_DEVICE = 'server' as DeviceId;
-const MAX_BODY = 64 * 1024, CATALOG_BODY_MAX = CATALOG_MAX + 1024, MEM_ROOMS = 2000, MEM_CATALOGS = 2000, PRESENCE_MAX = 200;
+export const MAX_BODY = 64 * 1024;
+const CATALOG_BODY_MAX = CATALOG_MAX + 1024, MEM_ROOMS = 2000, MEM_CATALOGS = 2000, PRESENCE_MAX = 200;
 const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;
 /** Constant-time compare of two hex hashes. */
 function sameHash(got: string, want: string): boolean {

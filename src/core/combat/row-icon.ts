@@ -6,9 +6,10 @@ import { isIconKey } from '../registry/icons.ts';
 import type { IconKey } from '../registry/icons.ts';
 import { monsterIcon } from '../registry/icon-defaults.ts';
 import type { Body } from './effect-ops.ts';
+import type { FigureHolder } from './row-figure.ts';
 
-/** A hunter's sheet as far as its picture goes: its emblem, '' when it picked none. */
-export type EmblemHolder = { readonly emblem: string };
+/** A hunter's sheet as far as its picture and map figure go: its emblem, plus optional figure/color/class fields. */
+export type EmblemHolder = { readonly emblem: string } & FigureHolder;
 /**
  * The hunter sheet behind a row on this phone (this phone's own, or a player's as the room holds it), or null when it
  * has none: a monster, a shadow, a summon, or a player's sheet that left the room.

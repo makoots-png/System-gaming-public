@@ -5,6 +5,7 @@ import { newBus } from './edge/bus.ts';
 import { apiTable } from './edge/api-table.ts';
 import { reported } from './edge/report.ts';
 import { RULES, rules } from './edge/rules.ts';
+import * as sprites from './edge/sprites.ts';
 import { chooseMode, roleOf, seatOf } from './core/role.ts';
 import { atSettings } from './core/save-step.ts';
 import { createHunter } from './core/save.ts';
@@ -73,7 +74,7 @@ const role = () => roleOf(store.get().settings, linkRoom()); // 'gm' | 'player':
 
 /** @type {import('./views/app.ts').App} */
 export const app = {
-  store, rules, ui, RULES,
+  store, rules, ui, RULES, sprites,
   api: apis.api,
   ...newBus((name, e) => reported('handler:' + name, e)), // on(name, fn) and emit(name, payload), typed by src/core/events.ts
   registerView(v) { views.set(v.id, { ...VIEW_DEFAULTS, ...v }); chromeDirty(); },

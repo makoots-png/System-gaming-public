@@ -19,11 +19,22 @@ const ROOT = import.meta.dir + '/..';
 const TYPES: Record<string, string> = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8',
   map: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', ico: 'image/x-icon',
-  webmanifest: 'application/manifest+json',
+  webmanifest: 'application/manifest+json', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8',
 };
 
-function typeOf(path: string): string {
-  const type = TYPES[path.split('.').pop() ?? ''];
+/** Extensionless upstream notice basenames served as UTF-8 plain text only under `/sprites/`. */
+export const SPRITE_EXTENSIONLESS_NOTICES: ReadonlySet<string> = new Set(['LICENSE', 'copyright']);
+
+/** Content-Type for a served path; throws on unknown extensions or disallowed extensionless paths. */
+export function typeOf(path: string): string {
+  if (path.startsWith('/sprites/')) {
+    const base = path.slice(path.lastIndexOf('/') + 1);
+    if (SPRITE_EXTENSIONLESS_NOTICES.has(base)) return 'text/plain; charset=utf-8';
+  }
+  const lastDot = path.lastIndexOf('.');
+  const lastSlash = path.lastIndexOf('/');
+  const ext = lastDot > lastSlash ? path.slice(lastDot + 1) : '';
+  const type = TYPES[ext];
   if (!type) throw new Error(`build: no content type for ${path}. Add its extension to TYPES in scripts/build.ts.`);
   return type;
 }

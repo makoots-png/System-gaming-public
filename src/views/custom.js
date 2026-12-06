@@ -1,17 +1,28 @@
 // custom.js: player customization. Device prefs (own localStorage key, never in a save/sheet/event; written by
-// store.setPrefs), hunter identity (emblem + color on the sheet, hunter/identity.ts), equipment loadouts
+// store.setPrefs), hunter identity (figure + emblem + color on the sheet, hunter/identity.ts), equipment loadouts
 // (hunter/loadouts.ts), and GM room-rule switches (hunter/build.ts). This file draws and taps.
 import { iconDef, iconsOf, isIconKey } from '../core/registry/icons.ts';
 import { SLOTS, SLOT_LABELS } from '../core/registry/items.ts';
 import { HUNTER_COLORS, ACCENTS, TEXT_SCALES, RANKS } from '../edge/rules.ts';
+import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
+import * as motion from './motion.ts';
 import * as ui from './ui.js';
 import { oneOf } from '../core/one-of.ts';
 import { atHunter, atSettings } from '../core/save-step.ts';
 import { withSound } from '../core/settings.ts';
-import { withBadge } from '../core/hunter/identity.ts';
+import { withBadge, withFigure } from '../core/hunter/identity.ts';
+import { hunterFigure } from '../core/combat/row-figure.ts';
+import {
+  FIGURE_SHEETS,
+  FIGURE_THUMB_SIZE,
+  HUNTER_FIGURE_LABELS,
+  figureThumbOffset,
+  isHunterFigureId,
+} from '../core/registry/sprites/figure-sheet.ts';
+import { PNG_HUNTER_WARDROBE } from '../core/registry/sprites/png-manifest.ts';
 import { LOADOUT_WORDS, fits, loadoutCap, overwriteLoadout, removeLoadout, renameLoadout, saveLoadout, swapLoadout } from '../core/hunter/loadouts.ts';
 import { keystoneSwitched, roomRulesOf } from '../core/hunter/build.ts';
-import { KEYSTONE_SWITCH_WORDS } from '../core/rules-text.ts';
+import { KEYSTONE_SWITCH_WORDS, SPRITE_CREDIT, spriteCreditLine } from '../core/rules-text.ts';
 
 const { esc } = ui;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
@@ -27,9 +38,27 @@ const STYLE = `
 .hb-sm{width:22px;height:22px;margin-right:6px}.hb-sm svg{width:14px;height:14px}.hb-lg{width:64px;height:64px}.hb-lg svg{width:40px;height:40px}
 .cz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px;margin:6px 0 12px}
 .cz-grid button{min-height:48px;min-width:44px;padding:0;display:flex;align-items:center;justify-content:center}
-.cz-grid button[aria-pressed=true]{border-color:var(--cyan);background:rgba(77,216,255,.18)}
+.cz-grid button[aria-pressed=true],.cz-auto[aria-pressed=true],.cz-fig-btn[aria-pressed=true]{border-color:var(--cyan);background:rgba(77,216,255,.18)}
+.cz-pick{text-align:left}
+.sys-window:has(.cz-pick){overflow-x:hidden}
+.sys-window:has(.cz-pick)::before{top:0;left:0}
+.sys-window:has(.cz-pick)::after{top:0;right:0}
+.sys-window:has(.cz-pick) .cb::before{bottom:0;left:0}
+.sys-window:has(.cz-pick) .cb::after{bottom:0;right:0}
 .cz-sw{display:block;width:26px;height:26px;border-radius:50%;background:var(--sw);border:1px solid rgba(255,255,255,.3)}.cz-sw[data-accent]{background:rgb(var(--acc-rgb))}
-.cz-prev{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.cz-prev{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--line);background:rgba(4,9,18,.65)}
+.cz-fig-prev{position:relative;flex:none;width:72px;height:72px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(77,216,255,.28);background:radial-gradient(circle at 50% 72%,rgba(77,216,255,.16),rgba(4,7,15,.72) 68%)}
+.cz-fig-strip,.cz-tstrip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
+.cz-prev-side{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.cz-prev-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cz-prev-name{font-size:14px;color:var(--ice);letter-spacing:.04em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cz-auto{width:100%;min-height:44px;margin:6px 0 8px;padding:6px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
+.cz-auto small{color:var(--muted);font-weight:400}
+.cz-fig-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.cz-fig-btn{min-height:52px;min-width:44px;padding:4px 0;display:flex;align-items:center;justify-content:center}
+.cz-thumb{position:relative;display:block;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden}
+.cz-credit{margin:10px 0 4px;font-size:12px;color:var(--cyan-dim);line-height:1.45;overflow-wrap:anywhere}
+.cz-credit a{color:inherit;text-decoration:underline}
 .cz-sec{margin:0 0 18px}.cz-sec h3{margin:0 0 6px;font-size:14px;letter-spacing:.12em;color:var(--cyan-dim)}
 .cz-note{font-size:13px;color:var(--muted);margin:4px 0}
 .cz-check{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px}.cz-check input{width:22px;height:22px;flex:none}
@@ -65,34 +94,121 @@ export function register(app) {
     const inner = e ? `<path d="${iconDef(e).path}"/>` : `<text x="12" y="17" text-anchor="middle">${esc(ch.toUpperCase())}</text>`;
     return `<span class="hb${size ? ' hb-' + size : ''}" style="--hc:${colorOf(h)}" aria-hidden="true"><svg viewBox="0 0 24 24">${inner}</svg></span>`;
   };
-  const pick = { e: '', c: '', hid: null }; // the open identity picker
-  const pickerHtml = () => `<div class="cz-pick">
-      <div class="cz-prev" data-czprev>${badge({ ...store.hunter(pick.hid), emblem: pick.e, color: pick.c }, 'lg')}<span class="cz-note">Shown to your party and the GM.</span></div>
-      <div class="lbl">Emblem</div>
-      <div class="cz-grid" role="group" aria-label="Emblem">
-        <button type="button" data-pe="" aria-pressed="${!pick.e}" aria-label="Initial">${badge({ ...store.hunter(pick.hid), emblem: '', color: pick.c }, 'sm')}</button>
-        ${iconsOf('emblem').map(k => `<button type="button" data-pe="${k}" aria-pressed="${pick.e === k}" aria-label="${esc(iconDef(k).label)}">${badge({ emblem: k, color: pick.c, rank: (store.hunter(pick.hid) || {}).rank }, 'sm')}</button>`).join('')}
+  const pick = { e: '', c: '', f: '', hid: null, gen: 0 }; // the open identity picker
+  const creditLink = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.text)}</a>`;
+  const spriteCreditHtml = () =>
+    spriteCreditLine()
+      .replace(SPRITE_CREDIT.gpl.text, creditLink(SPRITE_CREDIT.gpl))
+      .replace(SPRITE_CREDIT.cc.text, creditLink(SPRITE_CREDIT.cc))
+      .replace(SPRITE_CREDIT.credits.text, creditLink(SPRITE_CREDIT.credits));
+  const autoFigureOf = h => hunterFigure({ ...(isObj(h) ? h : {}), figure: '' });
+  const resolvedPickFigure = h => (isHunterFigureId(pick.f) ? pick.f : autoFigureOf(h));
+  const paintPreview = (box, strip) => {
+    const el = box.querySelector('[data-cz-prev-fig]');
+    if (!el) return;
+    el.style.width = `${strip.stripW}px`;
+    el.style.height = `${strip.stripH}px`;
+    el.style.backgroundImage = `url("${strip.url}")`;
+    el.style.backgroundSize = `${strip.stripW}px ${strip.stripH}px`;
+    el.style.transform = 'translateX(0px)';
+    box.dataset.figId = strip.id;
+    box.dataset.figColor = strip.color;
+    const idle = strip.sheet.clips.idle;
+    if (idle && idle.cells.length >= 2 && !motion.reduced()) {
+      void motion.frames(el, idle.cells, idle.holds, { cellW: strip.cellW, loop: true });
+    } else {
+      motion.stop(el);
+    }
+  };
+  const paintThumb = (el, strip) => {
+    el.style.width = `${strip.stripW}px`;
+    el.style.height = `${strip.stripH}px`;
+    el.style.backgroundImage = `url("${strip.url}")`;
+    el.style.backgroundSize = `${strip.stripW}px ${strip.stripH}px`;
+    el.dataset.figColor = strip.color;
+    el.dataset.figReady = '1';
+  };
+  const hydratePicker = root => {
+    if (!root) return;
+    pick.gen += 1;
+    const gen = pick.gen;
+    const h = store.hunter(pick.hid);
+    const color = pick.c || null;
+    const prevBox = root.querySelector('[data-cz-prev-box]');
+    if (prevBox) {
+      const figId = resolvedPickFigure(h);
+      const hit = peekSpriteStrip(figId, color);
+      if (hit) paintPreview(prevBox, hit);
+      else void loadSpriteStrip(figId, color).then(strip => { if (strip && pick.gen === gen && prevBox.isConnected) paintPreview(prevBox, strip); });
+    }
+    for (const el of root.querySelectorAll('[data-cz-thumb]')) {
+      const id = el.dataset.czThumb;
+      if (!isHunterFigureId(id)) continue;
+      const hit = peekSpriteStrip(id, color);
+      if (hit) paintThumb(el, hit);
+      else void loadSpriteStrip(id, color).then(strip => { if (strip && pick.gen === gen && el.isConnected) paintThumb(el, strip); });
+    }
+  };
+  const pickerHtml = () => {
+    const h = store.hunter(pick.hid);
+    const rank = h ? h.rank : 'E';
+    const autoFig = autoFigureOf(h);
+    const resolvedFig = resolvedPickFigure(h);
+    const prevLabel = pick.f ? HUNTER_FIGURE_LABELS[resolvedFig] : `Auto (${HUNTER_FIGURE_LABELS[resolvedFig]})`;
+    return `<div class="cz-pick">
+      <div class="cz-prev" data-czprev>
+        <span class="cz-fig-prev" data-cz-prev-box aria-hidden="true"><span class="cz-fig-strip" data-cz-prev-fig></span></span>
+        <div class="cz-prev-side">
+          ${badge({ ...(h || {}), emblem: pick.e, color: pick.c })}
+          <div class="cz-prev-meta"><strong class="cz-prev-name" data-cz-prev-name>${esc(prevLabel)}</strong><span class="cz-note">Shown to your party and the GM.</span></div>
+        </div>
+      </div>
+      <div class="lbl">Figure</div>
+      <button type="button" class="cz-auto" data-pf="" aria-pressed="${!pick.f}"><span>Auto (class)</span><small>${esc(HUNTER_FIGURE_LABELS[autoFig])}</small></button>
+      <div class="cz-fig-grid" role="group" aria-label="Figure">
+        ${PNG_HUNTER_WARDROBE.map(id => {
+          const off = figureThumbOffset(FIGURE_SHEETS[id], FIGURE_THUMB_SIZE);
+          const lbl = HUNTER_FIGURE_LABELS[id];
+          return `<button type="button" class="cz-fig-btn" data-pf="${id}" aria-pressed="${pick.f === id}" aria-label="${esc(lbl)}" title="${esc(lbl)}"><span class="cz-thumb"><span class="cz-tstrip" data-cz-thumb="${id}" style="left:${off.left}px;top:${off.top}px"></span></span></button>`;
+        }).join('')}
       </div>
       <div class="lbl">Color</div>
       <div class="cz-grid" role="group" aria-label="Color">
-        <button type="button" data-pc="" aria-pressed="${!pick.c}" aria-label="Rank color"><span class="cz-sw" style="--sw:${RANK_C[(store.hunter(pick.hid) || {}).rank] || RANK_C.E}"></span></button>
+        <button type="button" data-pc="" aria-pressed="${!pick.c}" aria-label="Rank color"><span class="cz-sw" style="--sw:${RANK_C[rank] || RANK_C.E}"></span></button>
         ${HUNTER_COLORS.map(c => `<button type="button" data-pc="${c}" aria-pressed="${pick.c === c}" aria-label="Color ${COLOR_NAMES[c] || c}"><span class="cz-sw" style="--sw:${c}"></span></button>`).join('')}
-      </div></div>`;
+      </div>
+      <div class="lbl">Emblem</div>
+      <div class="cz-grid" role="group" aria-label="Emblem">
+        <button type="button" data-pe="" aria-pressed="${!pick.e}" aria-label="Initial">${badge({ ...(h || {}), emblem: '', color: pick.c }, 'sm')}</button>
+        ${iconsOf('emblem').map(k => `<button type="button" data-pe="${k}" aria-pressed="${pick.e === k}" aria-label="${esc(iconDef(k).label)}">${badge({ emblem: k, color: pick.c, rank }, 'sm')}</button>`).join('')}
+      </div>
+      <p class="cz-credit" data-cz-credit>${spriteCreditHtml()}</p></div>`;
+  };
   document.addEventListener('click', e => {
-    const b = e.target.closest('.cz-pick [data-pe],.cz-pick [data-pc]'); if (!b) return;
-    if ('pe' in b.dataset) pick.e = b.dataset.pe; else pick.c = b.dataset.pc;
-    const root = b.closest('.cz-pick'); root.outerHTML = pickerHtml();
-    const again = document.querySelector(`.cz-pick [data-p${'pe' in b.dataset ? 'e' : 'c'}="${CSS.escape(b.dataset.pe ?? b.dataset.pc)}"]`); if (again) again.focus();
+    const b = e.target.closest('.cz-pick [data-pf],.cz-pick [data-pe],.cz-pick [data-pc]'); if (!b) return;
+    const kind = 'pf' in b.dataset ? 'f' : 'pe' in b.dataset ? 'e' : 'c';
+    const val = kind === 'f' ? b.dataset.pf : kind === 'e' ? b.dataset.pe : b.dataset.pc;
+    pick[kind] = val;
+    const root = b.closest('.cz-pick'), host = root && root.parentElement;
+    if (!root || !host) return;
+    root.outerHTML = pickerHtml();
+    const fresh = host.querySelector('.cz-pick');
+    hydratePicker(fresh);
+    const again = fresh && fresh.querySelector(`[data-p${kind}="${CSS.escape(val)}"]`); if (again) again.focus();
   });
   A().identity = {
     badge,
     async edit(hid) {
       const h = store.hunter(hid); if (!h) return false;
-      Object.assign(pick, { e: h.emblem, c: h.color, hid });
-      const v = await ui.system({ tag: '! Hunter', title: 'Emblem and color', kind: 'info', html: pickerHtml(),
-        actions: [{ label: 'Cancel', value: false, cancel: true }, { label: 'Save', value: true, primary: true }] });
+      Object.assign(pick, { e: h.emblem, c: h.color, f: isHunterFigureId(h.figure) ? h.figure : '', hid });
+      const v = await ui.system({
+        tag: '! Hunter', title: 'Appearance', kind: 'info', size: 'form', html: pickerHtml(),
+        drawn: win => hydratePicker(win.querySelector('.cz-pick')),
+        actions: [{ label: 'Cancel', value: false, cancel: true }, { label: 'Save', value: true, primary: true }],
+      });
+      pick.gen += 1;
       if (v !== true || !store.hunter(hid)) return false;
-      return ui.wrote('! Hunter', store.apply('identity', atHunter(hid, x => withBadge(x, pick.e, pick.c))));
+      return ui.wrote('! Hunter', store.apply('identity', atHunter(hid, x => withFigure(withBadge(x, pick.e, pick.c), pick.f))));
     },
   };
 

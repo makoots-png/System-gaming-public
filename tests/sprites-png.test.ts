@@ -5,26 +5,40 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildApp } from '../scripts/build.ts';
 import { isProtectedSpritePath, parseScrubRules, scrubTree } from '../scripts/publish-clean.ts';
 import { encodePng } from '../scripts/sprite-gen.ts';
 import {
   DCSS_COMMIT,
+  DCSS_UNKNOWN_LICENSE_PATH,
   PNG_REPO_ROOT,
   PUBLIC_SPRITES_DIR,
+  SERVED_SPRITE_NOTICE_PATHS,
   SPRITE_CREDITS_PATH,
+  UNPARSEABLE_CFG_CLIPS,
   UPSTREAM_DOC_COPIES,
+  WESNOTH_ALLOWED_MACROS,
+  WESNOTH_ANIMATION_MACROS_PATH,
   WESNOTH_COMMIT,
+  WESNOTH_UPSTREAM_DIR,
   decodePngRgba,
+  deriveWesnothClipFromCfg,
+  expandWmlMacros,
+  loadDcssUnknownSet,
   measurePngFrame,
   ossRefsDir,
+  parseWmlMacroDefs,
+  parseWmlTree,
   readPngMetadata,
   sha256Hex,
+  shouldDropShadowForMeasure,
   validatePngDoc,
+  zlibInflate,
 } from '../scripts/sprite-png.ts';
+import { decodePngRgba as decodePngCore } from '../src/core/registry/sprites/png-decode.ts';
 import { CLASS_NAMES } from '../src/core/registry/jobs.ts';
 import { MONSTER_TYPES, type MonsterType } from '../src/core/registry/monster-types.ts';
 import { SEEDS } from '../src/core/registry/monsters.ts';
-import { isDcssUnknownLicense } from '../src/core/registry/sprites/dcss-unknown.ts';
 import {
   PNG_CLASS_DEFAULTS,
   PNG_ENEMY_DOCS,
@@ -37,23 +51,31 @@ import {
 } from '../src/core/registry/sprites/png-manifest.ts';
 import {
   PNG_ALLOWED_LICENSES,
+  PNG_NOTICES,
   PNG_PROVENANCE,
   formatPngCredits,
 } from '../src/core/registry/sprites/png-provenance.ts';
 import {
+  DEFAULT_SPRITE_LOOK,
   SPRITE_ENEMY_RAMPS,
   WESNOTH_TEAM_COLORS,
   accentRampOf,
+  buildTeamColorLookup,
   isWesnothShadowPixel,
   parseHex,
   recolorPngRgba,
 } from '../src/core/registry/sprites/palettes.ts';
 import {
   SPRITE_ATTACK_CLIPS,
+  SPRITE_CLIP_NAMES,
   SPRITE_PNG_MAX_CLIP_ENTRIES,
+  deriveClipContact,
+  frameHexPoint,
+  frameStillOffset,
   pngDocBox,
   resolvePngClip,
   type SpritePngDoc,
+  type SpriteTeamOverride,
 } from '../src/core/registry/sprites/types.ts';
 import { HUNTER_COLORS } from '../src/core/rules.ts';
 
@@ -62,15 +84,39 @@ function baseName(p: string): string {
   return clean.slice(clean.lastIndexOf('/') + 1);
 }
 
-function walkPngs(dir: string): string[] {
+function walkAllFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
     const abs = join(dir, entry);
     const st = statSync(abs);
-    if (st.isDirectory()) out.push(...walkPngs(abs));
-    else if (entry.endsWith('.png')) out.push(abs);
+    if (st.isDirectory()) out.push(...walkAllFiles(abs));
+    else out.push(abs);
   }
   return out.sort();
+}
+
+const UTF8_STRICT = new TextDecoder('utf-8', { fatal: true });
+
+function checkSpriteCreditsGate(opts: {
+  readonly srcImportsManifest: boolean;
+  readonly builtFiles: ReadonlyMap<string, { readonly type: string; readonly body: Uint8Array }>;
+  readonly rulesrefSource: string;
+  readonly rulesTextSource: string;
+}): void {
+  if (!opts.srcImportsManifest) return;
+  for (const rel of SERVED_SPRITE_NOTICE_PATHS) {
+    const served = opts.builtFiles.get(`/${rel}`);
+    if (!served) throw new Error(`sprite credits gate: build does not serve /${rel}`);
+    if (served.type !== 'text/plain; charset=utf-8') {
+      throw new Error(`sprite credits gate: /${rel} served as ${served.type}, expected text/plain; charset=utf-8`);
+    }
+    UTF8_STRICT.decode(served.body);
+  }
+  const linksCredits =
+    opts.rulesrefSource.includes('SPRITE_CREDIT') && opts.rulesTextSource.includes('sprites/CREDITS.txt');
+  if (!linksCredits) {
+    throw new Error('sprite credits gate: src/views/rulesref.js does not link sprites/CREDITS.txt');
+  }
 }
 
 function loadPublicPng(publicPath: string): Uint8Array {
@@ -108,37 +154,72 @@ function injectChunkBeforeIend(pngBytes: Uint8Array, extraChunk: Uint8Array): Ui
 }
 
 describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
-  test('every PNG under public/sprites/ has an exact SHA-256 provenance row and no orphan PNG exists', () => {
-    const diskPngs = walkPngs(PUBLIC_SPRITES_DIR);
-    expect(diskPngs.length).toBe(140);
-    expect(PNG_PROVENANCE.length).toBe(diskPngs.length);
+  test('every file under public/sprites/ is a provenanced PNG or one of the six served notices, with exact SHA-256 and no orphans (L11)', async () => {
+    const allDiskFiles = walkAllFiles(PUBLIC_SPRITES_DIR);
+    expect(PNG_PROVENANCE.length).toBe(140);
+    expect(PNG_NOTICES.length).toBe(SERVED_SPRITE_NOTICE_PATHS.length);
+    expect(PNG_NOTICES.length).toBe(6);
+    expect(allDiskFiles.length).toBe(PNG_PROVENANCE.length + PNG_NOTICES.length);
 
     const provByPath = new Map(PNG_PROVENANCE.map(row => [row.publicPath, row]));
+    const noticeByPath = new Map(PNG_NOTICES.map(row => [row.publicPath, row]));
     const referencedFiles = new Set<string>();
     for (const doc of PNG_SPRITE_DOCS) {
       for (const f of doc.files) referencedFiles.add(f);
     }
 
     const publicPrefix = `${join(PNG_REPO_ROOT, 'public').replace(/\\/g, '/')}/`;
-    for (const abs of diskPngs) {
+    let seenPngs = 0;
+    let seenNotices = 0;
+    for (const abs of allDiskFiles) {
       const normalized = abs.replace(/\\/g, '/');
       const publicPath = normalized.startsWith(publicPrefix) ? normalized.slice(publicPrefix.length) : normalized;
-      const row = provByPath.get(publicPath);
-      expect(row, `unrecorded PNG under public/sprites: ${publicPath}`).toBeDefined();
-      expect(referencedFiles.has(publicPath), `orphan PNG not referenced by any doc: ${publicPath}`).toBe(true);
       const bytes = new Uint8Array(readFileSync(abs));
-      expect(sha256Hex(bytes), `SHA-256 drift on ${publicPath}`).toBe(row!.sha256);
-      expect(PNG_ALLOWED_LICENSES as readonly string[]).toContain(row!.license);
+      const pngRow = provByPath.get(publicPath);
+      const noticeRow = noticeByPath.get(publicPath);
+      expect(pngRow !== undefined || noticeRow !== undefined, `orphan file under public/sprites: ${publicPath}`).toBe(true);
+      if (pngRow) {
+        seenPngs += 1;
+        expect(referencedFiles.has(publicPath), `orphan PNG not referenced by any doc: ${publicPath}`).toBe(true);
+        expect(sha256Hex(bytes), `SHA-256 drift on ${publicPath}`).toBe(pngRow.sha256);
+        expect(PNG_ALLOWED_LICENSES as readonly string[]).toContain(pngRow.license);
+      } else if (noticeRow) {
+        seenNotices += 1;
+        expect(sha256Hex(bytes), `SHA-256 drift on notice ${publicPath}`).toBe(noticeRow.sha256);
+        expect(() => UTF8_STRICT.decode(bytes), `invalid UTF-8 in notice ${publicPath}`).not.toThrow();
+        expect(bytes.byteLength).toBeGreaterThan(0);
+      }
     }
+    expect(seenPngs).toBe(140);
+    expect(seenNotices).toBe(6);
 
     for (const doc of PNG_SPRITE_DOCS) {
       for (const f of doc.files) {
         expect(provByPath.has(f), `${doc.id} references file without provenance row: ${f}`).toBe(true);
       }
     }
+
+    // One copy only: none of the six moved notices remain under docs/sprites/.
+    const movedFromDocs = [
+      'docs/sprites/CREDITS.txt',
+      'docs/sprites/licenses/GPL-2.0.txt',
+      'docs/sprites/licenses/CC-BY-SA-4.0.txt',
+      'docs/sprites/upstream/wesnoth-7284df50/copyright',
+      'docs/sprites/upstream/dcss-6c740408/LICENSE',
+      'docs/sprites/upstream/crawl-tiles-a6ea1655/ARTISTS.md',
+    ];
+    for (const oldRel of movedFromDocs) {
+      expect(await Bun.file(join(PNG_REPO_ROOT, oldRel)).exists(), `duplicate copy left at ${oldRel}`).toBe(false);
+    }
   });
 
-  test('every Wesnoth PNG embedded eXIf/tEXt matches provenance verbatim and every DCSS PNG clears unknown-licence exclusion', () => {
+  test('every Wesnoth PNG embedded eXIf/tEXt matches provenance verbatim and every DCSS PNG clears unknown-license exclusion parsed from upstream list (L11)', async () => {
+    // L11: dcss-unknown.ts is deleted from src/core; the committed upstream list is parsed directly.
+    expect(await Bun.file(join(PNG_REPO_ROOT, 'src/core/registry/sprites/dcss-unknown.ts')).exists()).toBe(false);
+    const unknownSet = loadDcssUnknownSet(DCSS_UNKNOWN_LICENSE_PATH);
+    const isUnknown = (p: string) => unknownSet.has(baseName(p));
+    expect(unknownSet.size).toBeGreaterThan(1000);
+
     let wesnothCount = 0;
     let dcssCount = 0;
 
@@ -156,7 +237,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
         expect(meta.embeddedDate).toBe(row.embeddedDate);
       } else {
         dcssCount += 1;
-        expect(isDcssUnknownLicense(row.upstreamPath), `${row.upstreamPath} on unknown-licence list`).toBe(false);
+        expect(isUnknown(row.upstreamPath), `${row.upstreamPath} on unknown-license list`).toBe(false);
         expect(row.license).toBe('GPL-2.0-or-later');
         expect(row.artist).toBe('not recorded per tile');
       }
@@ -168,11 +249,11 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     // Spot-check UTF-8 preservation on Marcus Rosén and Rule 7 exclusions on known DCSS tiles.
     const shockStill = PNG_PROVENANCE.find(r => r.upstreamPath.endsWith('shocktrooper.png'));
     expect(shockStill?.artist).toBe('Marcus Rosén(sleepwalker);(doofus-01)');
-    expect(isDcssUnknownLicense('mummy.png')).toBe(true);
-    expect(isDcssUnknownLicense('crawl-ref/source/rltiles/mon/demons/shadow_demon.png')).toBe(true);
-    expect(isDcssUnknownLicense('orc_warlord.png')).toBe(true);
-    expect(isDcssUnknownLicense('flayed_ghost.png')).toBe(false);
-    expect(isDcssUnknownLicense('shadow_formicid.png')).toBe(false);
+    expect(isUnknown('mummy.png')).toBe(true);
+    expect(isUnknown('crawl-ref/source/rltiles/mon/demons/shadow_demon.png')).toBe(true);
+    expect(isUnknown('orc_warlord.png')).toBe(true);
+    expect(isUnknown('flayed_ghost.png')).toBe(false);
+    expect(isUnknown('shadow_formicid.png')).toBe(false);
   });
 
   test('metadata reader refuses duplicate tEXt keywords, conflicting eXIf/tEXt, and invalid UTF-8', async () => {
@@ -201,16 +282,57 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     expect(() => readPngMetadata(conflictPng)).toThrow(/Conflicting Artist/);
   });
 
-  test('docs/sprites/CREDITS.txt matches formatPngCredits(PNG_PROVENANCE) byte-for-byte with verbatim credits', () => {
+  test('public/sprites/CREDITS.txt matches formatPngCredits(PNG_PROVENANCE) byte-for-byte with license header and mirrored draw note', () => {
     const diskCredits = readFileSync(SPRITE_CREDITS_PATH, 'utf8');
     const expected = formatPngCredits(PNG_PROVENANCE);
     expect(diskCredits).toBe(expected);
     expect(diskCredits).not.toContain('TODO(copy)');
+    expect(diskCredits).toContain('licenses/GPL-2.0.txt');
+    expect(diskCredits).toContain('licenses/CC-BY-SA-4.0.txt');
+    expect(diskCredits).toContain('wesnoth-7284df50/copyright');
+    expect(diskCredits).toContain('dcss-6c740408/LICENSE');
+    expect(diskCredits).toContain('crawl-tiles-a6ea1655/ARTISTS.md');
     for (const row of PNG_PROVENANCE) {
       expect(diskCredits).toContain(row.artist);
       expect(diskCredits).toContain(row.license);
       expect(diskCredits).toContain(`${row.repo}/blob/${row.commit}/${row.upstreamPath}`);
+      expect(row.drawEffects).toContain('and may be mirrored');
     }
+  });
+
+  test('credits gate (Fable r29): src/ cannot import png-manifest unless build serves all six notices and rulesref links CREDITS.txt', async () => {
+    const { files } = await buildApp();
+    const rulesrefSource = readFileSync(join(PNG_REPO_ROOT, 'src/views/rulesref.js'), 'utf8');
+    const rulesTextSource = readFileSync(join(PNG_REPO_ROOT, 'src/core/rules-text.ts'), 'utf8');
+
+    const srcFiles = walkAllFiles(join(PNG_REPO_ROOT, 'src')).filter(p => /\.(?:ts|js)$/.test(p));
+    const srcImportsManifest = srcFiles.some(
+      p => !p.replace(/\\/g, '/').includes('/src/core/registry/sprites/') && readFileSync(p, 'utf8').includes('png-manifest'),
+    );
+
+    // Live repo check (runs both unconditionally on the served notices and when src imports png-manifest).
+    expect(() =>
+      checkSpriteCreditsGate({ srcImportsManifest: true, builtFiles: files, rulesrefSource, rulesTextSource }),
+    ).not.toThrow();
+    expect(() =>
+      checkSpriteCreditsGate({ srcImportsManifest, builtFiles: files, rulesrefSource, rulesTextSource }),
+    ).not.toThrow();
+
+    // Gate refusal checks: missing notice file or missing rulesref link must throw when src imports manifest.
+    const missingOne = new Map(files);
+    missingOne.delete('/sprites/CREDITS.txt');
+    expect(() =>
+      checkSpriteCreditsGate({ srcImportsManifest: true, builtFiles: missingOne, rulesrefSource, rulesTextSource }),
+    ).toThrow(/build does not serve \/sprites\/CREDITS\.txt/);
+
+    expect(() =>
+      checkSpriteCreditsGate({
+        srcImportsManifest: true,
+        builtFiles: files,
+        rulesrefSource: 'const creditHtml = () => iconCreditLine();',
+        rulesTextSource,
+      }),
+    ).toThrow(/does not link sprites\/CREDITS\.txt/);
   });
 
   test('all 15 documents pass Reading B box, Rule 27 contact, clip caps, and feel defaults (scale 1, soft alpha)', async () => {
@@ -278,12 +400,104 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     };
     await expect(validatePngDoc(badGiant, loadPublicPng)).rejects.toThrow(/PNG header 104x82 does not match recorded 82x82/);
 
-    // MUST FIX 2: dcss-unknown.ts names crawl/tiles at a6ea1655db5c044829d9eea19a232fa6fcac87b0, and Reading B is ruled.
-    const dcssHeader = readFileSync(join(PNG_REPO_ROOT, 'src/core/registry/sprites/dcss-unknown.ts'), 'utf8').split('\n')[0]!;
-    expect(dcssHeader).toContain('crawl/tiles');
-    expect(dcssHeader).toContain('a6ea1655db5c044829d9eea19a232fa6fcac87b0');
-    expect(dcssHeader).not.toContain('6c740408');
+    // Reading B is ruled on kamish, and DCSS unknown-license list lives in docs/sprites/upstream/ (L11).
     expect(PNG_SPRITE_BY_ID['enemy-kamish']?.notes ?? '').not.toContain('not a ruling');
+
+    // L12: validator re-derives every frame offset from still center minus frame center; troll's -11 is derived and tampered offsets fail.
+    expect(frameStillOffset(frameHexPoint(82, 82), frameHexPoint(104, 82))).toEqual({ offsetX: -11, offsetY: 0 });
+    const badOffsetGiant: SpritePngDoc = {
+      ...giant,
+      fileMeta: giant.fileMeta.map((m, idx) => (idx === atk2Idx ? { ...m, offsetX: 0 } : m)),
+    };
+    await expect(validatePngDoc(badOffsetGiant, loadPublicPng)).rejects.toThrow(
+      /recorded offset \(0, 0\) does not match derived \(-11, 0\)/,
+    );
+    const badOffsetYGiant: SpritePngDoc = {
+      ...giant,
+      fileMeta: giant.fileMeta.map((m, idx) => (idx === atk2Idx ? { ...m, offsetY: 1 } : m)),
+    };
+    await expect(validatePngDoc(badOffsetYGiant, loadPublicPng)).rejects.toThrow(
+      /recorded offset \(-11, 1\) does not match derived \(-11, 0\)/,
+    );
+  });
+
+  test('L5 and L8: Wesnoth shadow measuring keys on source (keep measures identical feet) and team overrides refuse unknown keys', async () => {
+    const assassin = PNG_SPRITE_BY_ID['hunter-assassin']!;
+    expect(shouldDropShadowForMeasure('wesnoth-7284df50')).toBe(true);
+    expect(shouldDropShadowForMeasure('dcss-6c740408')).toBe(false);
+
+    // L5: setting wesnothShadow: 'keep' on a Wesnoth doc still drops shadows when measuring, producing identical feet/box/Rule 27.
+    const dropRes = await validatePngDoc(assassin, loadPublicPng);
+    const keepDoc: SpritePngDoc = {
+      ...assassin,
+      draw: { ...assassin.draw, wesnothShadow: 'keep' },
+    };
+    const keepRes = await validatePngDoc(keepDoc, loadPublicPng);
+    expect(keepRes).toEqual(dropRes);
+
+    // L8: valid key from the 19 WESNOTH_TEAM_COLORS validates; mistyped/unknown key is refused by validator and lookup builder.
+    const validOverrideDoc: SpritePngDoc = {
+      ...assassin,
+      accent: { kind: 'team', overrides: { '#ec008c': 3 } },
+    };
+    await expect(validatePngDoc(validOverrideDoc, loadPublicPng)).resolves.toEqual(dropRes);
+
+    const badOverride = { '#ec008d': 4 } as unknown as SpriteTeamOverride;
+    const badOverrideDoc: SpritePngDoc = {
+      ...assassin,
+      accent: { kind: 'team', overrides: badOverride },
+    };
+    await expect(validatePngDoc(badOverrideDoc, loadPublicPng)).rejects.toThrow(
+      /invalid team-color override key '#ec008d'/,
+    );
+    expect(() => buildTeamColorLookup(accentRampOf('#4dd8ff'), { '#ff00ff': 2 } as unknown as SpriteTeamOverride)).toThrow(
+      /invalid team-color override key '#ff00ff'/,
+    );
+  });
+
+  test('L9 (unit part): core PNG decoder + recolorPngRgba match checker decode byte-for-byte across all 140 files', async () => {
+    const seen = new Set<string>();
+    const edgeInflate = async (zlibBytes: Uint8Array): Promise<Uint8Array> => {
+      const ds = new DecompressionStream('deflate');
+      const writer = ds.writable.getWriter();
+      await writer.write(new Uint8Array(zlibBytes));
+      await writer.close();
+      return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+    };
+
+    for (const doc of PNG_SPRITE_DOCS) {
+      for (const relPath of doc.files) {
+        const bytes = loadPublicPng(relPath);
+        const checkerDecoded = await decodePngRgba(bytes);
+        const coreDecomp = await decodePngCore(bytes, zlibInflate);
+        const edgeDecoded = await decodePngCore(bytes, edgeInflate);
+
+        expect(coreDecomp.width).toBe(checkerDecoded.width);
+        expect(coreDecomp.height).toBe(checkerDecoded.height);
+        expect(edgeDecoded.width).toBe(checkerDecoded.width);
+        expect(edgeDecoded.height).toBe(checkerDecoded.height);
+
+        const checkerRgbaHash = sha256Hex(checkerDecoded.rgba);
+        expect(sha256Hex(coreDecomp.rgba), `${relPath} core decode hash`).toBe(checkerRgbaHash);
+        expect(sha256Hex(edgeDecoded.rgba), `${relPath} edge inflate decode hash`).toBe(checkerRgbaHash);
+
+        const checkerRecolored = recolorPngRgba(
+          checkerDecoded.rgba,
+          doc.draw,
+          doc.accent,
+          DEFAULT_SPRITE_LOOK.accentHex,
+        );
+        const edgeRecolored = recolorPngRgba(
+          edgeDecoded.rgba,
+          doc.draw,
+          doc.accent,
+          DEFAULT_SPRITE_LOOK.accentHex,
+        );
+        expect(sha256Hex(edgeRecolored), `${doc.id} ${relPath} recolored hash`).toBe(sha256Hex(checkerRecolored));
+        seen.add(relPath);
+      }
+    }
+    expect(seen.size).toBe(140);
   });
 
   test('validatePngDoc refuses out-of-box frames, undersized dragon footprint, Rule 27 violations, and >32-entry clips', async () => {
@@ -435,6 +649,130 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     expect(resolvePngClip(shock.clips, 'down')).toEqual({ frames: [0], durations: [1000] });
   });
 
+  test('L6 macro expansion: expands only DEFENSE_ANIM, DEFENSE_ANIM_RANGE, and DEFENSE_ANIM_FILTERED from animation-utils.cfg', () => {
+    const macroSource = readFileSync(WESNOTH_ANIMATION_MACROS_PATH, 'utf8');
+    const macros = parseWmlMacroDefs(macroSource, WESNOTH_ALLOWED_MACROS);
+    expect([...macros.keys()].sort()).toEqual(['DEFENSE_ANIM', 'DEFENSE_ANIM_FILTERED', 'DEFENSE_ANIM_RANGE']);
+
+    // 1. DEFENSE_ANIM
+    const defExpanded = expandWmlMacros(
+      '[unit_type]\n{DEFENSE_ANIM "units/a-def2.png" "units/a-def1.png" {SOUND_LIST:HUMAN_HIT} }\n[/unit_type]',
+      macros,
+    );
+    const defNode = parseWmlTree(defExpanded).children[0]!.children.find(c => c.tag === 'defend')!;
+    expect(defNode.attrs.start_time).toBe('-126');
+    expect(defNode.children.find(c => c.tag === 'frame')?.attrs.image).toBe('units/a-def1.png:1,units/a-def2.png:250,units/a-def1.png:1');
+
+    // 2. DEFENSE_ANIM_RANGE
+    const rangeExpanded = expandWmlMacros(
+      '[unit_type]\n{DEFENSE_ANIM_RANGE "units/b-def.png" "units/b.png" {SOUND_LIST:HUMAN_HIT} melee}\n[/unit_type]',
+      macros,
+    );
+    const rangeNode = parseWmlTree(rangeExpanded).children[0]!.children.find(c => c.tag === 'defend')!;
+    expect(rangeNode.attrs.start_time).toBe('-126');
+    expect(rangeNode.children.find(c => c.tag === 'filter_attack')?.attrs.range).toBe('melee');
+    expect(rangeNode.children.find(c => c.tag === 'frame')?.attrs.image).toBe('units/b.png:1,units/b-def.png:250,units/b.png:1');
+
+    // 3. DEFENSE_ANIM_FILTERED
+    const filtExpanded = expandWmlMacros(
+      '[unit_type]\n{DEFENSE_ANIM_FILTERED "units/d-def2.png" "units/d-def1.png" {SOUND_LIST:SKELETON_BIG_HIT} directional_x,y=2,-22}\n[/unit_type]',
+      macros,
+    );
+    const filtNode = parseWmlTree(filtExpanded).children[0]!.children.find(c => c.tag === 'defend')!;
+    expect(filtNode.attrs.start_time).toBe('-126');
+    expect(filtNode.attrs['directional_x,y']).toBe('2,-22');
+    expect(filtNode.children.find(c => c.tag === 'frame')?.attrs.image).toBe('units/d-def1.png:1,units/d-def2.png:250,units/d-def1.png:1');
+
+    // Unlisted macros (such as LEADING_ANIM) stay unexpanded.
+    const unlisted = expandWmlMacros('{LEADING_ANIM "units/x.png" "units/y.png" -1,-2}', macros);
+    expect(unlisted).toContain('{LEADING_ANIM');
+  });
+
+  test('L6 and L7: every Wesnoth clip re-derives files, durations, and startTime from committed cfgs, and every contact is time-0 derived or marked contactPick', async () => {
+    expect(UNPARSEABLE_CFG_CLIPS).toEqual([]);
+    const macrosSource = readFileSync(WESNOTH_ANIMATION_MACROS_PATH, 'utf8');
+    const wesnothPrefix = 'sprites/wesnoth-7284df50/data/core/images/units/';
+    let wesnothClipCount = 0;
+    let derivedContactCount = 0;
+    const markedPicks: string[] = [];
+
+    for (const doc of PNG_SPRITE_DOCS) {
+      if (doc.source !== 'wesnoth-7284df50') continue;
+      for (const clipName of SPRITE_CLIP_NAMES) {
+        const clip = doc.clips[clipName];
+        if (!clip) continue;
+        wesnothClipCount += 1;
+        expect(clip.cfg, `${doc.id}.${clipName} missing cfg`).toBeDefined();
+        expect(clip.startTime, `${doc.id}.${clipName} missing startTime`).toBeDefined();
+        const cfgAbs = join(WESNOTH_UPSTREAM_DIR, clip.cfg!.file);
+        expect(await Bun.file(cfgAbs).exists(), `missing committed cfg ${clip.cfg!.file}`).toBe(true);
+
+        const derived = deriveWesnothClipFromCfg(clip.cfg!, { macrosSource });
+        const recordedFiles = clip.frames.map(idx => {
+          const p = doc.files[idx]!;
+          expect(p.startsWith(wesnothPrefix)).toBe(true);
+          return p.slice(wesnothPrefix.length);
+        });
+        expect(recordedFiles, `${doc.id}.${clipName} files`).toEqual([...derived.files]);
+        expect([...clip.durations], `${doc.id}.${clipName} durations`).toEqual([...derived.durations]);
+        expect(clip.startTime, `${doc.id}.${clipName} startTime`).toBe(derived.startTime);
+
+        if (SPRITE_ATTACK_CLIPS.includes(clipName)) {
+          if (clip.contactPick) {
+            expect(clip.contact).toBeDefined();
+            expect(clip.contactPick.index).toBe(clip.contact!);
+            expect(clip.contactPick.note.trim().length).toBeGreaterThan(0);
+            markedPicks.push(`${doc.id}.${clipName}`);
+          } else {
+            expect(deriveClipContact(clip.startTime!, clip.durations), `${doc.id}.${clipName} derived contact`).toBe(
+              clip.contact!,
+            );
+            derivedContactCount += 1;
+          }
+        }
+      }
+    }
+
+    expect(wesnothClipCount).toBe(49);
+    expect(derivedContactCount).toBe(16);
+    expect(markedPicks.sort()).toEqual([
+      'enemy-igris.shot',
+      'hunter-adept.cast',
+      'hunter-assassin-female.shot',
+      'hunter-assassin.shot',
+      'hunter-huntsman.shot',
+    ]);
+    // L7 specific check: enemy-igris cleave moved from 3 to 4 (derived from start_time=-300, entry 4 is [-25, +75)).
+    expect(PNG_SPRITE_BY_ID['enemy-igris']!.clips.cleave!.contact).toBe(4);
+    expect(PNG_SPRITE_BY_ID['enemy-igris']!.clips.cleave!.contactPick).toBeUndefined();
+
+    // Validator refusals for L6/L7 violations.
+    const igris = PNG_SPRITE_BY_ID['enemy-igris']!;
+    const badContact: SpritePngDoc = {
+      ...igris,
+      clips: { ...igris.clips, cleave: { ...igris.clips.cleave!, contact: 3 } },
+    };
+    await expect(validatePngDoc(badContact, loadPublicPng)).rejects.toThrow(/contact 3 !== derived time-0 entry 4/);
+
+    const badPickMismatch: SpritePngDoc = {
+      ...igris,
+      clips: {
+        ...igris.clips,
+        shot: { ...igris.clips.shot!, contactPick: { index: 2, note: 'mismatch' } },
+      },
+    };
+    await expect(validatePngDoc(badPickMismatch, loadPublicPng)).rejects.toThrow(/contactPick\.index 2 !== contact 1/);
+
+    const missingCfg: SpritePngDoc = {
+      ...igris,
+      clips: {
+        ...igris.clips,
+        idle: { frames: igris.clips.idle!.frames, durations: igris.clips.idle!.durations },
+      },
+    };
+    await expect(validatePngDoc(missingCfg, loadPublicPng)).rejects.toThrow(/missing cfg/);
+  });
+
   test('draw-time recolour and Rule 11 shadow drop preserve soft alpha and never mutate PNG bytes on disk', async () => {
     expect(WESNOTH_TEAM_COLORS.length).toBe(19);
 
@@ -553,13 +891,15 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       if (row.source === 'wesnoth-7284df50') {
         expect(row.commit).toBe(WESNOTH_COMMIT);
         if (row.docs.includes('enemy-kamish')) {
-          expect(row.drawEffects).toBe('file unchanged, drawn with ground shadow removed');
+          expect(row.drawEffects).toBe('file unchanged, drawn with ground shadow removed, and may be mirrored');
         } else {
-          expect(row.drawEffects).toBe('file unchanged, drawn with team colors replaced and ground shadow removed');
+          expect(row.drawEffects).toBe(
+            'file unchanged, drawn with team colors replaced and ground shadow removed, and may be mirrored',
+          );
         }
       } else {
         expect(row.commit).toBe(DCSS_COMMIT);
-        expect(row.drawEffects).toBe('file unchanged');
+        expect(row.drawEffects).toBe('file unchanged, and may be mirrored');
       }
       expect(row.drawEffects).not.toContain('Rule 11');
     }
@@ -573,8 +913,10 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
 
   test('publish-clean refuses to rewrite private-term matches under public/sprites/ or docs/sprites/ (L3)', async () => {
     expect(isProtectedSpritePath('public/sprites/wesnoth-7284df50/a.png')).toBe(true);
-    expect(isProtectedSpritePath('docs/sprites/CREDITS.txt')).toBe(true);
-    expect(isProtectedSpritePath('docs/sprites/licenses/GPL-2.0.txt')).toBe(true);
+    expect(isProtectedSpritePath('public/sprites/CREDITS.txt')).toBe(true);
+    expect(isProtectedSpritePath('public/sprites/licenses/GPL-2.0.txt')).toBe(true);
+    expect(isProtectedSpritePath('public/sprites/wesnoth-7284df50/copyright')).toBe(true);
+    expect(isProtectedSpritePath('docs/sprites/upstream/wesnoth-7284df50/data/core/team-colors.cfg')).toBe(true);
     expect(isProtectedSpritePath('README.md')).toBe(false);
 
     const rules = parseScrubRules('zzsecret\tredacted\n');

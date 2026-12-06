@@ -249,6 +249,10 @@ test('every module of src/edge names the state it keeps for the page: each let a
     'sync.ts publishing': 'each room doc\'s publish machine\'s state (src/core/sync/publish.ts)', 'sync.ts peeked': 'the Room view\'s code checks, reused for 30 s',
     'upgrade.ts watchers': 'what is told of the update machine\'s state (the pill and the takeover window)',
     'store.ts subs': 'the store\'s subscribers', 'store.ts noticeOf': 'the notice step\'s session and fight hold, bound by sync.ts (`bindNotice`)', 'report.ts seen': 'each error already reported, by place and message, so each is logged once',
+    'sprites.ts strips': 'LRU cache of baked figure strip blob URLs keyed by doc|color',
+    'sprites.ts inflight': 'in-flight figure strip bake promises keyed by doc|color',
+    'sprites.ts failed': 'failed doc|color keys remembered until back online or cache clears',
+    'sprites.ts noticesDone': 'shared promise fetching the six sprite notice files before the first PNG',
   };
   const container = /^(?:new\s+(?:Weak)?(?:Map|Set)\b)/;
   const old = "const subs = new Set<(change: Change) => void>();\nlet state: Save = loaded.save;\nexport function register(app) {\n  let link = 1;\n  function f() { let local = 0; }\n}";
@@ -642,7 +646,7 @@ test('the map view imports no rule module but the scene\'s: it draws src/core/co
   // the map's machines (`choose` in map-view.ts, gesture.ts), and when it frames from its life on the page
   // (map-mount.ts); `place` makes a tile from a tap.
   const allowed: Record<string, readonly string[]> = {
-    'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose', 'freshUses', 'logWords'],
+    'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose', 'freshUses', 'freshUseCues', 'logWords'],
     'src/core/combat/gesture.ts': ['IDLE', 'MAX_ZOOM', 'gesture', 'zoomAbout'],
     'src/core/combat/map-mount.ts': ['BLANK', 'mapMount'],
     'src/core/combat/space.ts': ['place'],
@@ -1079,7 +1083,7 @@ test('a view draws without changing anything: its render, update, draw and paint
 
 test('a view or the edge cuts nothing by a size of its own: a size is a named bound of core', async () => {
   // Implicit audit row 76: bestiary.js cut the players' codex doc at a literal 15,500 characters while the room takes
-  // DOC_MAX (62,000), so players saw a quarter of the entries the room could carry. A length checked against a number
+  // DOC_MAX (64,000), so players saw a quarter of the entries the room could carry. A length checked against a number
   // written in place is a second copy of a bound core owns (protocol.ts DOC_MAX, a parser's cap), and drifts from it.
   const cuts = /\.length\s*[<>]=?\s*\d{4,}\b|\b\d{4,}\s*[<>]=?\s*[\w.()]*\.length\b/;
   const old: Line = { file: 'src/views/bestiary.js', line: 0, text: '    while (JSON.stringify(doc).length > 15500 && arr.length > 1) {' };
@@ -1791,6 +1795,7 @@ test('every Map, Set, list or object a view keeps for the page is named here wit
     'dice.js shown': 'the faces of the latest 20 rolls with their fates, by roll id (the log keeps the faces): ' + what.drawn,
     'gates.js asking': 'the gate news windows asked for and not answered yet, by room, kind and gate (told when answered): ' + what.shown,
     'feats.js asking': 'the feat windows asked for and not answered yet, by hunter and key (told when answered): ' + what.shown,
+    'figure.ts mounted': 'mounted figure strip state per token element (loaded key, clip, facing, down, generation): ' + what.drawn,
     'quests.js telling': 'the windows of quests the System completed, asked for and not answered yet, by hunter and quest (told when answered): ' + what.shown,
     'gm.js sel': 'the hunters ticked in the Award form: ' + what.shown,
     'motion.ts running': 'the animation running on each element: ' + what.handle,
@@ -4365,4 +4370,15 @@ test('width media breakpoints stay on 720, 721/1099, 1100 and 1500 (existing non
   expect(extra, 'use one of the standard width breakpoints (720, 721/1099, 1100, 1500); do not add new 900 or ad-hoc width rules').toEqual([]);
   const stale = Object.entries(FROZEN).filter(([k, n]) => (counts.get(k) ?? 0) !== n).map(([k, n]) => `${k} (expected ${n}, found ${counts.get(k) ?? 0})`);
   expect(stale, 'update the frozen legacy width count when a non-standard breakpoint is removed').toEqual([]);
+});
+
+test('no getImageData call in src/: sprite pixels come from the pure PNG decoder, never canvas readback (L9)', async () => {
+  // Reading pixels back from a canvas with getImageData premultiplies RGB by alpha and can shift soft pixels by 1,
+  // breaking exact Wesnoth team-color and Rule 11 shadow matching. Decode PNG bytes with src/core/registry/sprites/png-decode.ts
+  // and write recolored RGBA with putImageData instead.
+  const reads = /\bgetImageData\s*\(/;
+  expect(reads.test('const img = ctx.getImageData(0, 0, w, h);'), 'the rule sees getImageData').toBe(true);
+  expect(reads.test('ctx.putImageData(img, 0, 0);'), 'putImageData is allowed').toBe(false);
+  const hits = (await sourceLines('src')).filter(line => !isComment(line.text) && reads.test(line.text));
+  expect(report(hits), 'never read sprite pixels back from a canvas with getImageData; decode PNG bytes with src/core/registry/sprites/png-decode.ts and write with putImageData').toEqual([]);
 });

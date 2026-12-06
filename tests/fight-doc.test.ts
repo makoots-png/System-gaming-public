@@ -412,13 +412,15 @@ describe('the kits on the table (kits design 1.11)', () => {
     const g = play(add(row('A', 'party'), row('M', 'foe')), start(['A', 20], ['M', 10])) as Running;
     const hit: Command = { type: 'act', by: id('A'), ability: HIT.id, aim: id('M'), rolls: drawNeeds(needs(HIT, g.rows.find(r => r.id === 'A')!, g.rows, id('M'), g.grid, g.now, RULES), seededSource(1).random) };
     const f = reduce(g, hit, ctx).fight!;
-    const used = f.log.filter(l => l.use === true).map(l => l.text);
+    const used = f.log.filter(l => Boolean(l.use)).map(l => l.text);
     expect(used).toHaveLength(1);
     expect(used[0]).toMatch(/^R1: A used Hit and hit M for \d+( \(critical hit\))?\.$/);
     const gm = saidOfFight(f), doc = live(fightDoc(f, RULES, docCtx())), read = live(DOCS.fight(JSON.parse(JSON.stringify(fightWire(doc)))) as FightDoc);
     expect(gm.uses.map(i => gm.log[i])).toEqual(used);
     expect(saidOfDoc(read).uses.map(i => read.log[i])).toEqual(used);
-    expect(live(DOCS.fight(JSON.parse(JSON.stringify({ ...fightWire(doc), log: [] }))) as FightDoc).uses, 'a doc put again without its log marks no line').toBeUndefined();
+    const noLog = live(DOCS.fight(JSON.parse(JSON.stringify({ ...fightWire(doc), log: [] }))) as FightDoc);
+    expect(noLog.uses, 'a doc put again without its log marks no line').toBeUndefined();
+    expect(noLog.cues, 'a doc put again without its log keeps no cue').toBeUndefined();
   });
 });
 

@@ -16,6 +16,7 @@ import { BONUS_KEYS } from '../src/core/rules.ts';
 import type { EventType, SheetKey } from '../src/core/protocol.ts';
 import { grantRefusalIdOf } from '../src/core/ids.ts';
 import { SHOP_MAX, newHunter } from '../src/core/save.ts';
+import { MAX_BODY } from '../server.ts';
 import { RULES, domainOf, rulesOf } from '../src/core/rules.ts';
 import { MYTHIC_IDS, mythicScriptOf, omensOf } from '../src/core/registry/mythics.ts';
 import { roomRulesOf, withRoomRules } from '../src/core/hunter/build.ts';
@@ -1087,11 +1088,11 @@ describe('the fight doc', () => {
   const st = (key: string, label = key) => ({ key, label, left: 2.5, tier: 0 });
   const KAI_ROW = {
     id: 'c1', name: 'Kai', side: 'party', key: KEY, place: { x: 2, y: 3 }, at: 1500, speed: 100, band: 'wounded', statuses: [st('burning', 'Burning')],
-    shield: 12, shieldLeft: 1.5, channel: null, taunt: null, icon: null, life: { at: 'up' }, kind: 'hunter', hp: 20, hpMax: 30, stride: 3, move: 6,
+    shield: 12, shieldLeft: 1.5, channel: null, taunt: null, icon: null, figure: null, figureColor: null, life: { at: 'up' }, kind: 'hunter', hp: 20, hpMax: 30, stride: 3, move: 6,
   };
   const GOBLIN_ROW = {
     id: 'c2', name: 'Goblin', side: 'foe', key: null, place: { x: 2, y: 11 }, at: 1800, speed: 110, band: 'bloodied', statuses: [], shield: null, shieldLeft: null,
-    channel: { ability: 'hex-bolt', name: 'Hex Bolt', charge: 2, max: 5, state: 'holding', factor: 2.1 }, taunt: { by: 'c1', left: 1.2 }, icon: null, life: { at: 'up' },
+    channel: { ability: 'hex-bolt', name: 'Hex Bolt', charge: 2, max: 5, state: 'holding', factor: 2.1 }, taunt: { by: 'c1', left: 1.2 }, icon: null, figure: null, figureColor: null, life: { at: 'up' },
     kind: 'monster', intent: { name: 'Shortbow', target: 'c1', reveal: null }, stagger: { fill: 3, max: 40, staggered: null }, suggest: 'c1',
   };
   /** A running fight as fightDoc (src/core/combat/fight-doc.ts) makes it; `parse` puts it on the wire (`fightWire`) and reads it back. */
@@ -1299,6 +1300,7 @@ describe('the fight doc', () => {
     const worstMonster = (i: number, extra: readonly ReturnType<typeof ksEntry>[] = []) => ({
       ...GOBLIN_ROW, id: id(i), name: 'n'.repeat(60), place: { x: 63, y: 63 }, at: 1234567, speed: 123.45, band: 'critical',
       statuses: baseStatuses(i, extra), shield: 99999, shieldLeft: 12.3, icon: LONGEST_ICON,
+      figure: 'enemy-demon-knight' as const, figureColor: null,
       channel: { ability: 'a'.repeat(40), name: 'c'.repeat(60), charge: 99, max: 99, state: 'holding', factor: 99999.99 }, taunt: { by: 'm-31', left: 12.3 },
       intent: { name: 'i'.repeat(60), target: { x: 63, y: 63 }, reveal: { lines: many(4, () => 'l'.repeat(80)), radius: 63, outer: 63 } },
       stagger: { fill: 12345, max: 99999, staggered: 1.5 }, suggest: 'm-31',
@@ -1306,6 +1308,7 @@ describe('the fight doc', () => {
     const worstHunter = (i: number, extra: readonly ReturnType<typeof ksEntry>[]) => ({
       id: id(i), name: 'n'.repeat(60), side: 'party', key: `d-${'a'.repeat(30)}:h${i}`, place: { x: 63, y: 63 }, at: 1234567, speed: 123.45, band: 'critical',
       statuses: baseStatuses(i, extra), shield: 99999, shieldLeft: 12.3, icon: LONGEST_ICON,
+      figure: 'hunter-necromancer-female' as const, figureColor: '#4dd8ff',
       channel: { ability: 'a'.repeat(40), name: 'c'.repeat(60), charge: 99, max: 99, state: 'holding', factor: 99999.99 }, taunt: { by: 'm-31', left: 12.3 },
       kind: 'hunter', life: { at: 'up' }, hp: 99999, hpMax: 99999, stride: 64, move: 64,
     });
@@ -1325,6 +1328,7 @@ describe('the fight doc', () => {
       grid: { w: 40, h: 40, tiles: '#'.repeat(DOC_TILES_MAX), lit: '1'.repeat(DOC_TILES_MAX) },
       zones: many(MAX_ZONES, i => ({ id: `z${String(i).padStart(39, '0')}`, name: 'z'.repeat(40), tiles: '1599+1,'.repeat(40).slice(0, DOC_ZONE_RUNS - 1) + '1', tone: 'hinder', left: 12345.6, anchor: id(i) })),
       rows, log: many(DOC_LOG, () => 'y'.repeat(LOG_LINE_MAX)), uses: many(DOC_LOG, i => i),
+      cues: many(DOC_LOG, i => ({ i, by: id(i), kind: 'cleave' as const, to: { x: 39, y: 39 } })),
       refused: { id: 'm-00', at: 1234567, reason: 'unknownAbility', n: 999999999, text: 'x'.repeat(120) },
       turnMoved: 64,
       ready: Object.fromEntries(many(12, i => [`${'r'.repeat(38)}${String(i).padStart(2, '0')}`, 1234567])),
@@ -1361,19 +1365,24 @@ describe('the fight doc', () => {
       } else expect(read).toEqual(doc as never);
       expect(JSON.stringify(wire.defs ?? {}).length).toBeLessThanOrEqual(DOC_DEFS_MAX);
       expect(JSON.stringify(wire).length).toBeLessThanOrEqual(DOC_MAX * 8 / 9);
+      const putBodyBytes = new TextEncoder().encode(JSON.stringify({ data: wire })).length;
+      expect(putBodyBytes, 'worst-case fight doc inside PUT { data } envelope fits well under server MAX_BODY').toBeLessThan(MAX_BODY);
     }
+    // An ASCII doc right at DOC_MAX inside the server's PUT { data } envelope fits under MAX_BODY with >1 KB slack.
+    const maxAsciiEnvelopeBytes = new TextEncoder().encode(JSON.stringify({ data: 'x'.repeat(DOC_MAX - 2) })).length;
+    expect(maxAsciiEnvelopeBytes).toBeLessThanOrEqual(MAX_BODY - 1024);
     const mine = (read: Raw) => read.rows.filter((r: Raw) => r.standing).length;
     expect(mine(DOCS.fight(copy(fightWire(worstDoc(false) as never))) as Raw), 'the worst doc holds its mythics in an omen and they come back').toBe(DOC_MYTHICS);
     expect(LONGEST_ICON.length, 'the longest key the registry holds fits ICON_KEY_MAX').toBeLessThanOrEqual(ICON_KEY_MAX);
     const monsterRow = worstDoc(false).rows[0]!, hunterRow = worstDoc(false).rows[DOC_MYTHICS + 4]!;
     const wireRow = (r: Raw) => JSON.stringify((fightWire({ ...worstDoc(false), rows: [r] } as never) as Raw).rows[0]).length;
     expect(wireRow(hunterRow), 'a worst-case awakened hunter row with 5 keystones is no longer than the worst-case monster row').toBeLessThanOrEqual(wireRow(monsterRow));
-    const summon = { ...hunterRow, kind: 'summon', key: null, life: { at: 'dead' }, owner: 'm-31', left: 12345.6, statuses: monsterRow.statuses };
+    const summon = { ...hunterRow, kind: 'summon', key: null, figure: null, figureColor: null, life: { at: 'dead' }, owner: 'm-31', left: 12345.6, statuses: monsterRow.statuses };
     expect(wireRow(summon), 'a worst-case summon row is no longer than the worst-case monster row').toBeLessThanOrEqual(wireRow(monsterRow));
   });
 
-  // Measured bytes for 30 worst-case monster rows all carrying 4 longest-key keystones (120 chips): 51,490 with built-in defs and 59,187 with a full defs table.
-  test(`30 keystone-holding enemy rows fit under DOC_MAX (${DOC_MAX}) at 51,490 / 59,187 bytes with every keystone def reconstructed`, () => {
+  // Measured bytes for 30 worst-case monster rows all carrying 4 longest-key keystones (120 chips) plus map figure ids fit under DOC_MAX.
+  test(`30 keystone-holding enemy rows fit under DOC_MAX (${DOC_MAX}) with every keystone def reconstructed`, () => {
     for (const table of [false, true]) {
       const doc = worstDoc(table, true), wire = copy(fightWire(doc as never)) as Raw;
       const bytes = JSON.stringify(wire).length;
@@ -1691,7 +1700,7 @@ describe('the other room docs', () => {
     const built = soloDoc({ gates, monsters: [], library: { npcs: sampleNpcs } }, RULES, DOC_MAX), wire = JSON.stringify(built.doc);
     console.log(`the worst-case solo doc of built-in monsters + full NPCs: ${wire.length} characters (${((wire.length / DOC_MAX) * 100).toFixed(1)}% of DOC_MAX; gates ${JSON.stringify(built.doc.gates).length}, monsters ${JSON.stringify(built.doc.monsters).length}, statuses ${JSON.stringify(built.doc.statuses).length}, ${Object.keys(built.doc.monsters).length} bodies; largest ${Math.max(...Object.values(built.doc.monsters).map(m => JSON.stringify(m).length))})`);
     expect(built.left).toEqual([]);
-    // Measured: 40 gates + 34 built-in monsters (the five Ledger seeds included) + 2 full 4-ability NPC bodies + statuses = 49,059 chars (79.1% of DOC_MAX), leaving 12,941 chars under DOC_MAX.
+    // Measured: 40 gates + 34 built-in monsters (the five Ledger seeds included) + 2 full 4-ability NPC bodies + statuses = 49,059 chars (76.7% of DOC_MAX), leaving 14,941 chars under DOC_MAX.
     expect(wire.length, 'the built-in monsters + full NPC bodies fit under 85% of DOC_MAX').toBeLessThanOrEqual(DOC_MAX * 0.85);
     // Non-boss lines omit per-line hp/dealt and share gate-level hp/dealt; NPC lines carry skill and full bodies.
     const g1 = built.doc.gates[0]!;

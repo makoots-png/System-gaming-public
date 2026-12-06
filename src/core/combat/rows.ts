@@ -50,6 +50,7 @@ import { resolve } from './resolve.ts';
 import { usesGates } from './uses.ts';
 import { mythicStart } from './mythic.ts';
 import { extractBonusOf } from './extraction.ts';
+import { monsterFigure } from './row-figure.ts';
 import { MAX_ABILITIES, MAX_STATUSES, NAME_MAX } from './fight-types.ts';
 import type { NewRow } from './fight-types.ts';
 
@@ -82,6 +83,8 @@ export type RowHunter = Omit<SheetHunter, 'skills' | 'items' | 'conditions' | 't
 };
 /** The fields of a schema 4 monster a row reads. A start status's def is looked up by its key. */
 export type RowMonster = {
+  /** Optional monster id (`seed:<slug>` for built-in seeds), used for seed figure lookup (`row-figure.ts`). */
+  readonly id?: string | null;
   readonly name: string;
   readonly rank: Rank;
   readonly archetype: Archetype;
@@ -336,7 +339,8 @@ export function monsterRows(m: RowMonster, ids: readonly CombatantId[], R: RowRu
   const now = JOINS;
   const script = R.fight.mythic.scripts ? monsterScript(m) : null, first = script === null ? null : mythicScriptOf(script).phases[0];
   const seeded = tweakOfMonster(m.tweak), tweak = script === null ? seeded : { ...seeded, hp: seeded.hp * mythicScriptOf(script).hp };
-  const origin: Origin = { kind: 'monster', name: cut(m.name), rank: m.rank, archetype: m.archetype, monsterKind: m.kind, tweak, ...(m.type ? { type: m.type.slice(0, TYPE_MAX) } : {}), ...(m.icon ? { icon: m.icon } : {}) };
+  const figure = monsterFigure(m);
+  const origin: Origin = { kind: 'monster', name: cut(m.name), rank: m.rank, archetype: m.archetype, monsterKind: m.kind, tweak, ...(m.type ? { type: m.type.slice(0, TYPE_MAX) } : {}), ...(m.icon ? { icon: m.icon } : {}), ...(figure ? { figure } : {}) };
   const bar = staggerOf({ rank: m.rank, archetype: m.archetype, kind: m.kind, tweak }, R);
   const tier = rankIdx(m.rank), stagger = bar && first ? { ...bar, max: bar.max * first.bar } : bar;
   const abilities = distinct([ARCHETYPE_ATTACKS[m.archetype](R), ...m.abilities], R);

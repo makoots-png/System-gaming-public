@@ -4,7 +4,7 @@ import { RANKS, RULES, rules } from '../edge/rules.ts';
 import { xpToNext as xpToNextOf } from '../core/rules.ts';
 import { SLOTS, SLOT_LABELS, WEAR_LIMIT } from '../core/registry/items.ts';
 import { STAT_KEYS, STAT_LABELS, STAT_SHORT } from '../core/stats.ts';
-import { ICON_CREDIT, KEYSTONE_WORDS, borrowLine, checkExample, crystalLines, crystalRows, deathLine, defenceLines, gateBreakLine, gatePayLines, guildLines, guildStandingRows, guildSummaryRows, restLines, iconCreditLine, keystoneLines, mythicLines, naturalLines, penetrationLine, pointsLine, saleLine, saleRows, dailyPointsLine, shadowLines, soloLines, statBonusLine, stealthLines } from '../core/rules-text.ts';
+import { ICON_CREDIT, KEYSTONE_WORDS, SPRITE_CREDIT, borrowLine, checkExample, crystalLines, crystalRows, deathLine, defenceLines, gateBreakLine, gatePayLines, guildLines, guildStandingRows, guildSummaryRows, restLines, iconCreditLine, keystoneLines, mythicLines, naturalLines, penetrationLine, pointsLine, saleLine, saleRows, dailyPointsLine, shadowLines, soloLines, spriteCreditLine, statBonusLine, stealthLines } from '../core/rules-text.ts';
 import { GUILD_TABLE_PERKS, guildDisplayName, guildSheetLine } from '../core/hunter/guild.ts';
 import { describeStatus } from '../core/combat/effect-ops.ts';
 
@@ -261,7 +261,8 @@ export function register(app) {
   }
 
   const link = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.text)}</a>`;
-  const creditHtml = () => iconCreditLine().replace(ICON_CREDIT.site.text, link(ICON_CREDIT.site)).replace(ICON_CREDIT.licence.text, link(ICON_CREDIT.licence));
+  const creditHtml = () =>
+    `${iconCreditLine().replace(ICON_CREDIT.site.text, link(ICON_CREDIT.site)).replace(ICON_CREDIT.licence.text, link(ICON_CREDIT.licence))} ${spriteCreditLine().replace(SPRITE_CREDIT.gpl.text, link(SPRITE_CREDIT.gpl)).replace(SPRITE_CREDIT.cc.text, link(SPRITE_CREDIT.cc)).replace(SPRITE_CREDIT.credits.text, link(SPRITE_CREDIT.credits))}`;
   const render = () => sections().map(s => `<section class="win rr-sec" id="rr-${s.id}" data-sec="${esc(s.title)}"><span class="cb"></span><h2>${esc(s.title)}</h2>${s.body.join('')}</section>`).join('');
 
   function applyFilter(root) {

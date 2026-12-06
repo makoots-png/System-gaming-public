@@ -8,13 +8,14 @@
 // its `destroy` when it takes the map's box off the page. Its own
 // arithmetic is tiles to pixels and back. Tokens are buttons in one transformed layer, the shaded tiles a layer under
 // them; both update in place (src/views/patch.ts) and every move is one of src/views/motion.ts.
-import { NO_CHOICE, choose, freshUses, hotbar, logWords, mapScene } from '../core/combat/map-view.ts';
+import { NO_CHOICE, choose, freshUseCues, freshUses, hotbar, logWords, mapScene } from '../core/combat/map-view.ts';
 import { IDLE, MAX_ZOOM, gesture, zoomAbout } from '../core/combat/gesture.ts';
 import { BLANK, mapMount } from '../core/combat/map-mount.ts';
 import { place } from '../core/combat/space.ts';
 import * as motion from './motion.ts';
 import { bind, keyed } from './patch.ts';
 import { icon, iconHref, sprite } from './icons.ts';
+import { isFigureMounted, playFigureAction, playFigureHurt, playFigureMove, syncFigure } from './figure.ts';
 
 /** Pixels in a tile at zoom 1: a thumb's width at the zoom a fight opens at. */
 const TILE = 40;
@@ -103,7 +104,24 @@ export function register(app) {
 .mp-ddot{fill:var(--cyan);stroke:var(--ground);stroke-width:1.5px;opacity:.9}
 .mp-ddot.on{fill:var(--gold);stroke:var(--ground);stroke-width:2px;opacity:1}
 .mp-tok{position:absolute;left:0;top:0;width:${TILE}px;height:${TILE}px;min-height:0;min-width:0;padding:0;border:none;background:none;display:grid;place-items:center;color:var(--ice)}
+.mp-tokens{isolation:isolate}
 .mp-disc{position:relative;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--panel,#0a1a2e);font:700 12px/1 var(--font-mono);letter-spacing:.02em}
+.mp-fig{position:absolute;overflow:hidden;pointer-events:none;display:none}
+.mp-strip{position:absolute;left:0;top:0;background-repeat:no-repeat;image-rendering:crisp-edges;image-rendering:pixelated;will-change:transform}
+.mp-tok.fig .mp-fig{display:block}
+.mp-tok.fig .mp-disc{width:calc(100% - 6px);height:calc(100% - 6px);background:color-mix(in srgb,var(--panel,#0a1a2e) 35%,transparent)}
+.mp-tok.fig .mp-ic,.mp-tok.fig .mp-lbl{visibility:hidden}
+.mp-tok.fig.now .mp-disc{transform:none}
+.mp-tok.fig.now::before{top:var(--fig-top,-13px)}
+.mp-tok.fig.tgt .mp-disc{transform:none}
+.mp-tok.fig.lifted .mp-disc{transform:translateY(-4px)}
+.mp-tok.fig.down .mp-disc{opacity:1;transform:none}
+.mp-tok.fig.down .mp-ring{opacity:.55}
+.mp-tok.fig.down .mp-fig:not(.has-down){opacity:.45;filter:saturate(.2) brightness(.7)}
+.mp-tok.fig.down .mp-fig:not(.has-down) .mp-strip{transform:translateY(4px)}
+.mp-tok.fig .mp-dot{right:auto;top:auto;left:-2px;bottom:-2px}
+.mp-tok.fig .mp-pips{left:50%;top:auto;bottom:-7px;width:auto;height:auto;display:flex;gap:3px;transform:translateX(-50%)}
+.mp-tok.fig .mp-pips i{position:static;transform:none}
 .mp-tok.foe .mp-disc{border-radius:7px;color:#ffd6da}
 .mp-ring{position:absolute;inset:-3px;border-radius:inherit;padding:3px;background:conic-gradient(var(--rc) calc(var(--f,1)*1turn),color-mix(in srgb,var(--rc) 18%,transparent) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .mp-tok.party{--rc:var(--cyan)}.mp-tok.foe{--rc:var(--red)}
@@ -114,6 +132,9 @@ export function register(app) {
 .mp-tok.foe .mp-name{color:#ffd6da}
 .mp-tok.mine .mp-name{color:var(--gold)}
 .mp-name.above{top:auto;bottom:calc(100% - 3px)}.mp-name.wide{max-width:${3 * TILE}px}
+.mp-tok.fig .mp-name.above{bottom:auto;top:calc(var(--fig-top,-13px) - 2px)}
+.mp-tok.fig.now .mp-name.above{top:calc(var(--fig-top,-13px) - 17px)}
+.mp-name.foot{top:auto;bottom:0;font-size:11px;line-height:13px;z-index:1}
 .mp-tok.now .mp-name{background:var(--rc);color:var(--ground)}
 .mp-tok.marked .mp-name{display:none}
 .mp-tok.down .mp-disc{opacity:.45;transform:scaleY(.6)}
@@ -128,7 +149,7 @@ export function register(app) {
 .mp-tok.ring .mp-disc{box-shadow:0 0 0 2px color-mix(in srgb,var(--tc) 60%,transparent)}
 .mp-mark{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font:700 9px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;padding:2px 4px;border-radius:3px;background:var(--tc);color:var(--ground);white-space:nowrap;pointer-events:none}
 .mp-mark.above{bottom:auto;top:-7px}.mp-mark.edge{background:color-mix(in srgb,var(--tc) 55%,var(--ground));color:var(--ice)}
-.mp-tok.lifted{z-index:2}.mp-tok.lifted .mp-disc{transform:scale(1.2);box-shadow:0 8px 18px rgba(0,0,0,.5)}
+.mp-tok.lifted{z-index:200}.mp-tok.lifted .mp-disc{transform:scale(1.2);box-shadow:0 8px 18px rgba(0,0,0,.5)}
 .mp-shield{position:absolute;inset:-7px;border-radius:inherit;padding:2px;background:conic-gradient(color-mix(in srgb,var(--ice) 75%,transparent) calc(var(--sh,1)*1turn),transparent 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
 .mp-stag{position:absolute;inset:4px;border-radius:inherit;padding:2px;background:conic-gradient(var(--gold) calc(var(--st,0)*1turn),color-mix(in srgb,var(--gold) 16%,transparent) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none;opacity:.9}
 .mp-tok.staggered .mp-disc{box-shadow:0 0 0 2px var(--gold),0 0 12px color-mix(in srgb,var(--gold) 60%,transparent)}
@@ -240,7 +261,7 @@ export function register(app) {
     el.innerHTML = `<div class="mp">
       ${src.order ? '<ol class="mp-order" aria-label="Turn order"></ol>' : ''}
       <div class="mp-stage"><div class="mp-frame" data-frame>
-        <div class="mp-world" data-world><div class="mp-ground"><div class="mp-floor"></div><div class="mp-layer" data-terrain></div><svg class="mp-walls" data-walls aria-hidden="true"></svg><svg class="mp-zones" data-zones aria-hidden="true"></svg><svg class="mp-fog" data-fog aria-hidden="true"></svg></div><div class="mp-layer" data-zlabels aria-hidden="true"></div><svg class="mp-shades" data-area aria-hidden="true"></svg><svg class="mp-ddots" data-ddots aria-hidden="true"></svg><svg class="mp-lines" data-lines aria-hidden="true"></svg><div class="mp-layer" data-tokens></div><div class="mp-says" data-says></div><div class="mp-layer" data-fx></div></div>
+        <div class="mp-world" data-world><div class="mp-ground"><div class="mp-floor"></div><div class="mp-layer" data-terrain></div><svg class="mp-walls" data-walls aria-hidden="true"></svg><svg class="mp-zones" data-zones aria-hidden="true"></svg><svg class="mp-fog" data-fog aria-hidden="true"></svg></div><div class="mp-layer" data-zlabels aria-hidden="true"></div><svg class="mp-shades" data-area aria-hidden="true"></svg><svg class="mp-ddots" data-ddots aria-hidden="true"></svg><svg class="mp-lines" data-lines aria-hidden="true"></svg><div class="mp-layer mp-tokens" data-tokens></div><div class="mp-says" data-says></div><div class="mp-layer" data-fx></div></div>
         <div class="mp-news" data-news role="status" aria-live="polite" hidden></div>
         <p class="mp-sending" data-sending hidden></p>
         <p class="mp-seenas" data-seenas hidden></p>
@@ -304,18 +325,21 @@ export function register(app) {
      */
     function fit(fw = frame.clientWidth, fh = frame.clientHeight) {
       if (!scene || !fw || !fh) return;
-      const b = scene.frame, w = (b.x1 - b.x0 + 3) * TILE, h = (b.y1 - b.y0 + 3) * TILE;
+      const b = scene.frame, topPx = Math.max(EDGE * TILE, scene.topMargin ?? EDGE * TILE);
+      const topExtra = b.y0 === 0 ? topPx - EDGE * TILE : 0;
+      const w = (b.x1 - b.x0 + 3) * TILE, h = (b.y1 - b.y0 + 3) * TILE + topExtra;
       view.s = Math.max(MIN_FIT, Math.min(MAX_ZOOM, fw / w, fh / h));
       let cx = (b.x0 + b.x1 + 1) / 2, cy = (b.y0 + b.y1 + 1) / 2;
       const a = scene.anchor, hw = Math.max(0, fw / view.s / TILE / 2 - 1), hh = Math.max(0, fh / view.s / TILE / 2 - 1);
-      if (a) { cx = Math.min(Math.max(cx, a.x + 0.5 - hw), a.x + 0.5 + hw); cy = Math.min(Math.max(cy, a.y + 0.5 - hh), a.y + 0.5 + hh); }
+      const hhTop = Math.max(0, fh / view.s / TILE / 2 - (topPx / TILE + 0.5));
+      if (a) { cx = Math.min(Math.max(cx, a.x + 0.5 - hw), a.x + 0.5 + hw); cy = Math.min(Math.max(cy, a.y + 0.5 - hh), a.y + 0.5 + hhTop); }
       view.x = fw / 2 - cx * TILE * view.s;
       view.y = fh / 2 - cy * TILE * view.s;
-      // the grid fills the frame where it is big enough to, but for a strip at its edge where a name or a turn's mark on
-      // an edge token still shows
-      const W = scene.w * TILE * view.s, H = scene.h * TILE * view.s, m = EDGE * TILE * view.s;
+      // the grid fills the frame where it is big enough to, but for a strip at its edge where a name, a row-0 figure's
+      // standing overhang, or a turn's mark on an edge token still shows
+      const W = scene.w * TILE * view.s, H = scene.h * TILE * view.s, m = EDGE * TILE * view.s, mTop = topPx * view.s;
       view.x = W + 2 * m > fw ? Math.min(m, Math.max(fw - W - m, view.x)) : (fw - W) / 2;
-      view.y = H + 2 * m > fh ? Math.min(m, Math.max(fh - H - m, view.y)) : (fh - H) / 2;
+      view.y = H + mTop + m > fh ? Math.min(mTop, Math.max(fh - H - m, view.y)) : Math.max(mTop, (fh - H) / 2);
       seen = { fw, fh };
       apply();
     }
@@ -474,9 +498,9 @@ export function register(app) {
           case 'timer': clearTimeout(holdTimer); holdTimer = setTimeout(() => { holdTimer = 0; feed({ kind: 'hold' }); }, fx.ms); break;
           case 'untimer': clearTimeout(holdTimer); holdTimer = 0; break;
           case 'view': Object.assign(view, fx.view); apply(); break;
-          case 'lift': { const t = tokEl(fx.tok); if (t) t.classList.add('lifted'); break; }
+          case 'lift': { const t = tokEl(fx.tok); if (t) { t.classList.add('lifted'); t.style.zIndex = '200'; } break; }
           case 'carry': { const t = tokEl(fx.tok); if (t) t.style.transform = `translate(${(fx.at.x - view.x) / view.s - TILE / 2}px,${(fx.at.y - view.y) / view.s - TILE / 2}px)`; break; }
-          case 'putBack': { const t = tokEl(fx.tok); if (t) { t.classList.remove('lifted'); t.style.transform = t.dataset.at || ''; } break; }
+          case 'putBack': { const t = tokEl(fx.tok); if (t) { t.classList.remove('lifted'); t.style.transform = t.dataset.at || ''; t.style.zIndex = t.dataset.z || ''; } break; }
           case 'tap': tapAt(fx.target); break;
           case 'press': run(fx.control); break;
           case 'detail': D().move(dtList, { kind: 'toggle', key: `ab:${fx.control.slice(fx.control.indexOf(':') + 1)}` }, drawDetail); break;
@@ -601,8 +625,8 @@ export function register(app) {
     }
 
     // ── drawing ──
-    const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y"><span class="mp-disc"><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
-    function tokDesc(t, f) {
+    const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y"><span class="mp-disc"><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-fig" aria-hidden="true"><span class="mp-strip"></span></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
+    function tokDesc(t, f, figReady) {
       const aim = f.kind === 'aim' || f.kind === 'reach' ? f : null, inHit = aim && aim.aim && aim.aim.hit.includes(t.id), inRing = aim && aim.aim && aim.aim.ringed.includes(t.id);
       const area = aim && aim.ability.aim === 'place', can = aim && !area && (aim.targets.includes(t.id) || (f.kind === 'reach' && f.target === t.id)), dim = aim && !area && !can && t.id !== scene.actor;
       const mark = area && inHit ? 'Caught' : area && inRing ? 'Outer ring' : '', x = t.extras;
@@ -614,38 +638,88 @@ export function register(app) {
         shield: x.shield === null ? '' : `--sh:${x.shield.toFixed(3)}`, noShield: x.shield === null,
         stag: x.stagger ? `--st:${x.stagger.share.toFixed(3)}` : '', noStag: !x.stagger, noTaunt: !x.taunted,
         pips: x.channel ? `<span class="mp-pips${x.channel.state === 'broken' ? ' broken' : ''}" style="--n:${x.channel.max}">${Array.from({ length: x.channel.max }, (_, i) => `<i style="--i:${i}"${i < x.channel.charge ? ' class="on"' : ''}></i>`).join('')}</span>` : '',
-        cls: `mp-tok ${t.side}${t.summon ? ' summon' : ''}${t.hidden ? ' hidden' : ''}${t.current ? ' now' : ''}${t.down ? ' down' : ''}${t.mine ? ' mine' : ''}${can ? ' tgt' : ''}${dim ? ' dim' : ''}${inHit ? ' hit' : inRing ? ' ring' : ''}${x.stagger && x.stagger.staggered ? ' staggered' : ''}${mark ? ' marked' : ''}`,
+        cls: `mp-tok ${t.side}${figReady ? ' fig' : ''}${t.summon ? ' summon' : ''}${t.hidden ? ' hidden' : ''}${t.current ? ' now' : ''}${t.down ? ' down' : ''}${t.mine ? ' mine' : ''}${can ? ' tgt' : ''}${dim ? ' dim' : ''}${inHit ? ' hit' : inRing ? ' ring' : ''}${x.stagger && x.stagger.staggered ? ' staggered' : ''}${mark ? ' marked' : ''}`,
         label: `${t.name}, ${hp}${t.hidden ? (t.side === 'foe' ? ', unseen by the party' : ', unseen by its foes') : ''}${t.word ? `, ${t.word}` : ''}${t.current ? ', their turn' : ''}${t.statuses ? ', has statuses' : ''}${x.shield !== null ? ', shielded' : ''}${x.stagger && x.stagger.staggered ? ', staggered' : ''}${x.channel ? `, channeling ${x.channel.charge} of ${x.channel.max}` : ''}${x.taunted ? ', taunted' : ''}${t.summon ? `, ${t.summon.owner ? `${t.summon.owner}'s ` : ''}summon${t.summon.left !== null ? `, ${t.summon.left} round${t.summon.left === 1 ? '' : 's'} left` : ''}` : ''}${x.reacted ? ', reacted' : ''}`,
       };
     }
-    function drawTokens(f) {
+    function drawTokens(f, cues) {
       const els = keyed(tokensBox, scene.tokens.map(t => t.id), tokTemplate);
+      const cueBy = new Map();
+      for (const c of cues) cueBy.set(c.by, c);
+      const facings = [];
+      let contactMs = 0;
+      // pass 1: position, facing (toward aimed target on action, else movement, else persisted), figure mount, move and attack clips
       scene.tokens.forEach((t, i) => {
-        const node = els[i], w = was.get(t.id);
-        bind(node, tokDesc(t, f));
+        const node = els[i], w = was.get(t.id), cue = cueBy.get(t.id) ?? null;
+        bind(node, tokDesc(t, f, isFigureMounted(node, t.figure, t.figureColor)));
+        const z = String(t.place.y * 2 + (t.current ? 2 : 1));
+        if (node.dataset.z !== z) node.dataset.z = z;
+        if (!node.classList.contains('lifted') && node.style.zIndex !== z) node.style.zIndex = z;
+        let moved = null;
         const at = pos(t.place.x, t.place.y);
         if (!node.classList.contains('lifted') && node.dataset.at !== at) {
           node.dataset.at = at; node.style.transform = at;
           if (w && (w.x !== t.place.x || w.y !== t.place.y)) {
             const way = along && along.id === t.id && along.tiles.length && along.tiles[along.tiles.length - 1].x === t.place.x && along.tiles[along.tiles.length - 1].y === t.place.y ? along.tiles : [t.place];
-            void motion.along(node, [pos(w.x, w.y), ...way.map(p => pos(p.x, p.y))]);
+            moved = motion.along(node, [pos(w.x, w.y), ...way.map(p => pos(p.x, p.y))]);
           }
         }
+        const facing = cue && cue.to && cue.to.x !== t.place.x
+          ? (cue.to.x > t.place.x ? 1 : -1)
+          : w && w.x !== t.place.x
+            ? (t.place.x > w.x ? 1 : -1)
+            : (w && w.facing ? w.facing : t.facing);
+        facings.push(facing);
+        syncFigure(node, { tokenId: t.id, figure: t.figure, color: t.figureColor, facing, down: t.down });
+        if (moved && !cue) playFigureMove(node, moved);
+        if (cue) contactMs = Math.max(contactMs, playFigureAction(node, cue.kind));
+      });
+      // pass 2: cosmetic impact feedback (rising numbers, target hurt, stagger shake/burst, channel/reaction bursts) synced to attacker contact
+      const atContact = (node, fn) => {
+        if (contactMs > 0) void motion.wait(contactMs).then(() => { if (node.isConnected) fn(); });
+        else fn();
+      };
+      scene.tokens.forEach((t, i) => {
+        const node = els[i], w = was.get(t.id), facing = facings[i];
         const hp = t.bars ? t.bars.hp[0] : null, x = t.extras, sh = x.shield, ch = x.channel;
         const shieldHp = t.bars && sh !== null ? Math.round(sh * t.bars.hp[1]) : null;
         // the shield takes a hit first: what it absorbed rises pale above what reached HP
-        if (w && w.shieldHp !== null && shieldHp !== w.shieldHp && (shieldHp ?? 0) < w.shieldHp) rising(t, (shieldHp ?? 0) - w.shieldHp, 'shield', -16);
-        if (w && hp !== null && w.hp !== null && hp !== w.hp) rising(t, hp - w.hp);
-        else if (w && t.ring.band && w.band && t.ring.band !== w.band) void motion.flash(node, 'red');
+        if (w && w.shieldHp !== null && shieldHp !== w.shieldHp && (shieldHp ?? 0) < w.shieldHp) {
+          const absorbed = (shieldHp ?? 0) - w.shieldHp;
+          atContact(node, () => rising(t, absorbed, 'shield', -16));
+        }
+        const hpDelta = w && hp !== null && w.hp !== null && hp !== w.hp ? hp - w.hp : 0;
+        const bandHit = !!(w && !hpDelta && t.ring.band && w.band && t.ring.band !== w.band);
+        const stagBroke = !!(w && x.stagger && x.stagger.staggered && !w.staggered);
+        if (hpDelta !== 0) {
+          atContact(node, () => {
+            rising(t, hpDelta);
+            if (hpDelta < 0 && !t.down) playFigureHurt(node);
+          });
+        } else if (bandHit) {
+          atContact(node, () => {
+            void motion.flash(node, 'red');
+            if (!t.down) playFigureHurt(node);
+          });
+        }
         // a stagger breaks: the disc shakes once and a burst plays (the button's own transform is its place); a channel grows:
         // its pips pulse; it breaks or goes off: they burst
-        if (w && x.stagger && x.stagger.staggered && !w.staggered) { void motion.shake(node.querySelector('.mp-disc')); void motion.burst('stagger', node); }
-        if (w && ch && w.charge !== null && ch.charge > w.charge && ch.state === 'holding') { const pips = node.querySelector('.mp-pips'); if (pips) void motion.pop(pips); }
-        if (w && ch && ch.state === 'broken' && w.chState === 'holding') void motion.burst('channel', node);
-        else if (w && !ch && w.chState) void motion.burst('channel', node);
+        if (stagBroke) {
+          atContact(node, () => {
+            void motion.shake(node.querySelector('.mp-disc'));
+            void motion.burst('stagger', node);
+            if (!t.down && hpDelta >= 0 && !bandHit) playFigureHurt(node);
+          });
+        }
+        if (w && ch && w.charge !== null && ch.charge > w.charge && ch.state === 'holding') {
+          const pips = node.querySelector('.mp-pips');
+          if (pips) void motion.pop(pips);
+        }
+        if (w && ch && ch.state === 'broken' && w.chState === 'holding') atContact(node, () => { void motion.burst('channel', node); });
+        else if (w && !ch && w.chState) atContact(node, () => { void motion.burst('channel', node); });
         // an armed reaction fires: the disc pops and a tight ring of sparks plays (an earned moment, kits design 8.4)
-        if (w && x.reacted && !w.reacted) { void motion.pop(node.querySelector('.mp-disc')); void motion.burst('stagger', node); }
-        was.set(t.id, { x: t.place.x, y: t.place.y, hp, band: t.ring.band, shieldHp, staggered: !!(x.stagger && x.stagger.staggered), charge: ch ? ch.charge : null, chState: ch ? ch.state : null, reacted: x.reacted });
+        if (w && x.reacted && !w.reacted) atContact(node, () => { void motion.pop(node.querySelector('.mp-disc')); void motion.burst('stagger', node); });
+        was.set(t.id, { x: t.place.x, y: t.place.y, facing, hp, band: t.ring.band, shieldHp, staggered: !!(x.stagger && x.stagger.staggered), charge: ch ? ch.charge : null, chState: ch ? ch.state : null, reacted: x.reacted });
       });
       for (const id of [...was.keys()]) if (!scene.tokens.some(t => t.id === id)) was.delete(id);
       along = null;
@@ -908,6 +982,7 @@ export function register(app) {
       const turned = input.actor !== choice.actor, enteredDodge = !!input.dodge && (choice.now.kind !== 'dodge' || choice.now.n !== input.dodge.n), k = src.kit(), waiting = src.waiting();
       act({ kind: 'seen', actor: input.actor, kit: k ? k.list : null, waiting, dodge: input.dodge ? { n: input.dodge.n, auto: input.dodge.auto } : null });
       const said = src.said();
+      const cues = freshUseCues(saidWas, said);
       for (const line of freshUses(saidWas, said)) say(line, 'info');
       saidWas = said;
       scene = mapScene({ ...input, before: zonesWas, sent: waiting ? choice.sent : null }, choice.now, app.rules());
@@ -921,7 +996,7 @@ export function register(app) {
       const tone = f.kind === 'aim' || f.kind === 'reach' ? (scene.shades.find(x => x.tone !== 'move') || { tone: '' }).tone : '';
       if (world.dataset.tone !== tone) world.dataset.tone = tone;
       const gt = $('[data-grid]'); gt.setAttribute('aria-pressed', String(store.prefs().mapGrid));
-      drawTerrain(); drawZones(); drawFog(); drawArea(f); drawLines(); drawTokens(f); drawOrder(); drawNow();
+      drawTerrain(); drawZones(); drawFog(); drawArea(f); drawLines(); drawTokens(f, cues); drawOrder(); drawNow();
       const confirmOpened = drawConfirm(f);
       drawHotbar(); drawPaint(); drawSending(waiting); drawSeenAs(); drawLog();
       const dt = D().openIn(dtList);

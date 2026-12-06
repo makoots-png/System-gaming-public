@@ -272,11 +272,28 @@ export const SPRITE_PNG_BOX_MARGIN = { side: 28, above: 52, below: 8 } as const;
 /** Tile footprint (width x height in 40 px map tiles) of a PNG-backed sprite document. */
 export type SpriteFootprint = { readonly w: number; readonly h: number };
 
+/** Upstream Wesnoth cfg provenance for a PNG-backed clip (L6). */
+export type SpritePngClipCfg = {
+  /** Path relative to `docs/sprites/upstream/wesnoth-7284df50/`. */
+  readonly file: string;
+  /** Exact WML block selector inside `file` (for example `attack_anim[name=dagger]#1` or `female/idle_anim#0`). */
+  readonly block: string;
+};
+
+/** Explicit feel override when contact does not take the cfg time-0 entry (L7). */
+export type SpritePngContactPick = {
+  readonly index: number;
+  readonly note: string;
+};
+
 /** One PNG-backed animation clip: frame indexes into `files` paired with per-entry durations in milliseconds. */
 export type SpritePngClip = {
   readonly frames: readonly number[];
   readonly durations: readonly number[];
   readonly contact?: number;
+  readonly startTime?: number;
+  readonly cfg?: SpritePngClipCfg;
+  readonly contactPick?: SpritePngContactPick;
 };
 
 /** Clips of a PNG-backed document keyed by the closed body clip names. */
@@ -298,11 +315,37 @@ export type SpritePngDrawOptions = {
   readonly wesnothShadow: SpriteWesnothShadowMode;
 };
 
-/** One RGB colour triple (0..255 per channel). */
+/** One RGB color triple (0..255 per channel). */
 export type SpriteRgb = readonly [number, number, number];
 
-/** Per-document shade overrides keyed by lowercase `#rrggbb` from the shared 19-colour Wesnoth team table. */
-export type SpriteTeamOverride = Readonly<Record<string, SpriteShade>>;
+/** Exact 19 team-color hexes from Wesnoth `data/core/team-colors.cfg` (`magenta=`) at commit `7284df50`. */
+export const WESNOTH_TEAM_COLORS = [
+  '#f49ac1',
+  '#3f0016',
+  '#55002a',
+  '#690039',
+  '#7b0045',
+  '#8c0051',
+  '#9e005d',
+  '#b10069',
+  '#c30074',
+  '#d6007f',
+  '#ec008c',
+  '#ee3d96',
+  '#ef5ba1',
+  '#f172ac',
+  '#f287b6',
+  '#f6adcd',
+  '#f8c1d9',
+  '#fad5e5',
+  '#fde9f1',
+] as const;
+
+/** One of the 19 Wesnoth upstream `magenta=` team-color keys (L8). */
+export type WesnothTeamColor = (typeof WESNOTH_TEAM_COLORS)[number];
+
+/** Per-document shade overrides keyed by the closed 19-color Wesnoth team table (L8). */
+export type SpriteTeamOverride = Readonly<Partial<Record<WesnothTeamColor, SpriteShade>>>;
 
 /** Shared 6-stop enemy recolour ramp names for Wesnoth enemies remapped out of upstream pink. */
 export type SpriteEnemyRampId = 'blood-crimson' | 'charred-ash';
@@ -401,6 +444,17 @@ export function boundsInsideBox(bounds: SpriteBounds, box: SpriteBounds): boolea
 export function rule27Limit(footprint: SpriteFootprint): { readonly left: number; readonly right: number } {
   const left = Math.floor((footprint.w * SPRITE_TILE) / 2);
   return { left, right: left - 1 };
+}
+
+/** Derives the entry index holding time 0 (`start <= 0 < end`) from a clip's cfg `startTime` and `durations` (L7). */
+export function deriveClipContact(startTime: number, durations: readonly number[]): number | null {
+  let t = startTime;
+  for (let i = 0; i < durations.length; i += 1) {
+    const d = durations[i]!;
+    if (t <= 0 && 0 < t + d) return i;
+    t += d;
+  }
+  return null;
 }
 
 /** Resolves a requested PNG clip: exact clip, else another attack clip only when an attack clip was requested, else frame 0 of idle. */

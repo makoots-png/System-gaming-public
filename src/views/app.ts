@@ -9,6 +9,7 @@ import type { PanelPlans } from '../core/panel.ts';
 import type { Rules } from '../core/rules.ts';
 import type { Seat } from '../core/role.ts';
 import type { RULES } from '../edge/rules.ts';
+import type * as Sprites from '../edge/sprites.ts';
 import type { Bus } from '../edge/bus.ts';
 import type { store } from '../edge/store.ts';
 import type * as Ui from './ui.js';
@@ -41,6 +42,7 @@ export type App = Bus & {
   store: typeof store;
   rules(): Rules;
   RULES: typeof RULES;
+  sprites: typeof Sprites;
   ui: typeof Ui;
   /** What each module registered (`MODULES` in app.js). A read of a name no module registered throws (src/edge/api-table.ts). */
   api: AppApi;

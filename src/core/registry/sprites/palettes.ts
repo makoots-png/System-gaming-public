@@ -1,15 +1,19 @@
 // palettes.ts: swappable hunter color ramps and summon/shadow tint resolution.
 // Pure core module: turns a sprite palette + customization look into concrete hex colors.
-import type {
-  SpriteEnemyRampId,
-  SpritePalette,
-  SpritePngAccent,
-  SpritePngDrawOptions,
-  SpriteRamp,
-  SpriteRgb,
-  SpriteShade,
-  SpriteTeamOverride,
+import {
+  WESNOTH_TEAM_COLORS,
+  type SpriteEnemyRampId,
+  type SpritePalette,
+  type SpritePngAccent,
+  type SpritePngDrawOptions,
+  type SpriteRamp,
+  type SpriteRgb,
+  type SpriteShade,
+  type SpriteTeamOverride,
+  type WesnothTeamColor,
 } from './types.ts';
+
+export { WESNOTH_TEAM_COLORS, type WesnothTeamColor };
 
 /** Built-in skin tone preset keys. */
 export const SPRITE_SKIN_KEYS = ['fair', 'warm', 'tan', 'deep'] as const;
@@ -164,31 +168,23 @@ export function isWesnothShadowPixel(r: number, g: number, b: number, a: number)
   return (r === 23 && g === 0 && b === 53) || (r === 22 && g === 0 && b === 52);
 }
 
-/** Exact 19 team-colour hexes from Wesnoth `data/core/team-colors.cfg` (`magenta=`) at commit `7284df50`. */
-export const WESNOTH_TEAM_COLORS = [
-  '#f49ac1',
-  '#3f0016',
-  '#55002a',
-  '#690039',
-  '#7b0045',
-  '#8c0051',
-  '#9e005d',
-  '#b10069',
-  '#c30074',
-  '#d6007f',
-  '#ec008c',
-  '#ee3d96',
-  '#ef5ba1',
-  '#f172ac',
-  '#f287b6',
-  '#f6adcd',
-  '#f8c1d9',
-  '#fad5e5',
-  '#fde9f1',
-] as const;
+const WESNOTH_TEAM_COLOR_SET: ReadonlySet<string> = new Set(WESNOTH_TEAM_COLORS);
 
-/** Default mapping from each of Wesnoth's 19 upstream `magenta=` colours to a 6-stop shade step (0..5). */
-export const WESNOTH_TEAM_SHADE_MAP: Readonly<Record<(typeof WESNOTH_TEAM_COLORS)[number], SpriteShade>> = {
+/** Validates that every key in a `SpriteTeamOverride` is one of the 19 Wesnoth team colors and every shade is 0..5 (L8). */
+export function assertValidTeamOverrides(overrides: SpriteTeamOverride | undefined, label: string): void {
+  if (!overrides) return;
+  for (const [key, shade] of Object.entries(overrides)) {
+    if (!WESNOTH_TEAM_COLOR_SET.has(key)) {
+      throw new Error(`${label}: invalid team-color override key '${key}' (not in the 19 WESNOTH_TEAM_COLORS)`);
+    }
+    if (shade !== undefined && (!Number.isInteger(shade) || shade < 0 || shade > 5)) {
+      throw new Error(`${label}: invalid team-color shade '${String(shade)}' for '${key}'`);
+    }
+  }
+}
+
+/** Default mapping from each of Wesnoth's 19 upstream `magenta=` colors to a 6-stop shade step (0..5). */
+export const WESNOTH_TEAM_SHADE_MAP: Readonly<Record<WesnothTeamColor, SpriteShade>> = {
   '#3f0016': 0,
   '#55002a': 1,
   '#690039': 1,
@@ -225,6 +221,7 @@ export function buildTeamColorLookup(
   ramp: SpriteRamp,
   overrides?: SpriteTeamOverride,
 ): ReadonlyMap<number, SpriteRgb> {
+  assertValidTeamOverrides(overrides, 'buildTeamColorLookup');
   const rampRgb: readonly SpriteRgb[] = ramp.map(hex => {
     const c = parseHex(hex);
     return [c.r, c.g, c.b] as const;

@@ -62,7 +62,11 @@ declare const Bun: {
   }): Promise<{ readonly success: boolean; readonly logs: unknown[]; readonly outputs: BunBuildArtifact[] }>;
   spawn(cmd: string[], options: { env?: Record<string, string | undefined>; stdout: 'pipe'; stderr: 'pipe' }): BunPipedProcess;
   spawn(cmd: string[], options?: { env?: Record<string, string | undefined>; stdout?: 'inherit' | 'pipe'; stderr?: 'inherit' | 'pipe' }): { readonly exited: Promise<number> };
+  readonly main: string;
 };
+
+declare const __dirname: string;
+declare const __filename: string;
 
 interface ImportMeta {
   readonly dir: string;

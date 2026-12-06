@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { KEYSTONE_WORDS, keystoneCodexEntries, keystoneConfirmLine, keystoneLines, keystoneNextLine, keystoneShareAria, keystoneShareText, mythicLines, mythicCodexLines, armorCutPct, borrowLine, checkExample, dailyPointsLine, deathLine, defenceLines, gateBreakLine, gatePayLines, iconCreditLine, ICON_CREDIT, naturalLines, penetrationLine, pointsLine, saleLine, saleRows, shadowLines, soloLines, statBonusLine, stealthLines } from '../src/core/rules-text.ts';
+import { KEYSTONE_WORDS, SPRITE_CREDIT, keystoneCodexEntries, keystoneConfirmLine, keystoneLines, keystoneNextLine, keystoneShareAria, keystoneShareText, mythicLines, mythicCodexLines, armorCutPct, borrowLine, checkExample, dailyPointsLine, deathLine, defenceLines, gateBreakLine, gatePayLines, iconCreditLine, ICON_CREDIT, naturalLines, penetrationLine, pointsLine, saleLine, saleRows, shadowLines, soloLines, spriteCreditLine, statBonusLine, stealthLines } from '../src/core/rules-text.ts';
 import { rollGate } from '../src/core/gates/spawn.ts';
 import { SHEET_LABELS } from '../src/core/hunter/derive.ts';
 import { extractAttemptsMax } from '../src/core/combat/extraction.ts';
@@ -411,6 +411,13 @@ describe('the icons\' credit', () => {
     const credit = await Bun.file(`${import.meta.dir}/../src/core/registry/icons-credit.md`).text();
     const named = new Set([...credit.matchAll(/^\| \S+ \| (\S+) \|/gm)].map(m => m[1]).filter(a => a !== 'Author' && a !== 'drawn'));
     expect([...named].sort()).toEqual([...ICON_CREDIT.authors].sort());
+  });
+
+  test('link map sprite credits and both license texts with relative URLs under sprites/', () => {
+    expect(SPRITE_CREDIT.credits.url).toBe('sprites/CREDITS.txt');
+    expect(SPRITE_CREDIT.gpl.url).toBe('sprites/licenses/GPL-2.0.txt');
+    expect(SPRITE_CREDIT.cc.url).toBe('sprites/licenses/CC-BY-SA-4.0.txt');
+    expect(spriteCreditLine()).toBe('Map figures come from upstream art under GPL-2.0 and CC BY-SA 4.0. See sprite credits.');
   });
 });
 

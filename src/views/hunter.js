@@ -541,7 +541,7 @@ export function register(app) {
     mount(el) {
       el.innerHTML = `
         <div class="id-read" data-idread>
-          <button type="button" class="emb-btn" data-emblem aria-label="Emblem and color"><span data-emb></span><span>Emblem</span></button>
+          <button type="button" class="emb-btn" data-emblem aria-label="Hunter appearance"><span data-emb></span><span>Appearance</span></button>
           <div class="id-who"><div class="id-name" data-idname>Hunter</div><div class="id-sub" data-idsub></div><div class="id-guild" data-guild-line></div></div>
           <button type="button" data-idedit aria-expanded="false">Edit</button>
         </div>

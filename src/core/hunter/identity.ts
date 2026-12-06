@@ -10,8 +10,11 @@ import { setJob } from './classes.ts';
 /** How long a hunter's name may be. */
 const NAME_MAX = 60;
 
-/** The hunter with the emblem and colour picked ('' for each: the initial and the rank's colour). */
+/** The hunter with the emblem and color picked ('' for each: the initial and the rank's color). */
 export const withBadge = (h: Hunter, emblem: string, color: string): Hunter => ({ ...h, emblem, color });
+
+/** The hunter with the map figure picked ('' for the class default). */
+export const withFigure = (h: Hunter, figure: string): Hunter => ({ ...h, figure });
 
 /**
  * The never-touched canon seed hunter as a neutral one: the name given (or "Hunter"), no titles, items or skills,

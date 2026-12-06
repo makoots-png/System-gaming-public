@@ -415,6 +415,20 @@ export const iconCreditLine = (): string =>
   `Icons made by ${ICON_CREDIT.authors.join(' and ')}, from ${ICON_CREDIT.site.text}, under ${ICON_CREDIT.licence.text}.`;
 
 /**
+ * Where the map sprite credits and license texts live relative to the app root (Fable r29): served beside the art
+ * under `sprites/` so both `bun start` and a static `dist/` build resolve them.
+ */
+export const SPRITE_CREDIT = {
+  credits: { text: 'sprite credits', url: 'sprites/CREDITS.txt' },
+  gpl: { text: 'GPL-2.0', url: 'sprites/licenses/GPL-2.0.txt' },
+  cc: { text: 'CC BY-SA 4.0', url: 'sprites/licenses/CC-BY-SA-4.0.txt' },
+} as const;
+
+/** The sentence at the Rules page's foot that links the map figures' credits and license texts, as plain words. */
+export const spriteCreditLine = (): string =>
+  `Map figures come from upstream art under ${SPRITE_CREDIT.gpl.text} and ${SPRITE_CREDIT.cc.text}. See ${SPRITE_CREDIT.credits.text}.`;
+
+/**
  * How a mythic fights, as the Rules page states it (notes-11-keystones.md B.5, unit MY7): phases that each hold part of its
  * HP, the omen it announces a turn ahead, the three answers that are not a hit (a stun or root, a shield on the hunter it
  * names, a step off the tile it marks) and what an answer buys, and the enraged phase past its clock. Each number is a rule.

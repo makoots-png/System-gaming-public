@@ -9,6 +9,7 @@ import { RANKS } from '../rules.ts';
 import type { Rules } from '../rules.ts';
 import { oneOf } from '../one-of.ts';
 import { isIconKey } from '../registry/icons.ts';
+import { isEnemyFigureId } from '../registry/sprites/figure-sheet.ts';
 import type { NpcSkill } from '../registry/npcs.ts';
 import { STAT_KEYS } from '../stats.ts';
 import { SHEET_LABELS } from '../hunter/derive.ts';
@@ -41,8 +42,8 @@ import type {
 import type { FoeLife } from './row-life.ts';
 import { ALONE_EVENTS, BEARER_EVENTS, PARTY_EVENTS } from './triggers.ts';
 import type { Limit, Need, Trigger, Trip } from './triggers.ts';
-import { ABILITY_DESC_MAX, FORCED_FACES, LOG_CAP, LOG_LINE_MAX, MAX_ABILITIES, MAX_PENDING, MAX_ROWS, MAX_SPREAD, MAX_STATUSES, NAME_MAX, PHASES, STATUS_DESC_MAX } from './fight-types.ts';
-import type { DodgeWait, DueTurn, Fight, Fog, ForcedFace, Fudge, HeldUse, LogLine, Summary } from './fight-types.ts';
+import { ABILITY_DESC_MAX, FORCED_FACES, LOG_CAP, LOG_LINE_MAX, MAX_ABILITIES, MAX_PENDING, MAX_ROWS, MAX_SPREAD, MAX_STATUSES, NAME_MAX, PHASES, STATUS_DESC_MAX, USE_CUE_KINDS } from './fight-types.ts';
+import type { DodgeWait, DueTurn, Fight, Fog, ForcedFace, Fudge, HeldUse, LogLine, Summary, UseCue } from './fight-types.ts';
 import { clampGrievousOps, isGrievousKey } from './grievous.ts';
 import type { Extraction } from './extraction.ts';
 import { isMythicScriptId, mythicScriptOf } from '../registry/mythics.ts';
@@ -736,7 +737,7 @@ function originOf(v: unknown, R: Rules): Origin | null {
     const rank = oneOf(v.rank, RANKS, null), archetype = oneOf(v.archetype, ARCHETYPE_LIST, null), monsterKind = oneOf(v.monsterKind, MONSTER_KINDS(R), null);
     const tweak = tweakOf(v.tweak, R), name = text(v.name, NAME_MAX);
     const type = typeof v.type === 'string' && v.type ? v.type.slice(0, TYPE_MAX) : null;
-    return name !== null && rank && archetype && monsterKind && tweak ? { kind: 'monster', name, rank, archetype, monsterKind, tweak, ...(type ? { type } : {}), ...(isIconKey(v.icon) ? { icon: v.icon } : {}) } : null;
+    return name !== null && rank && archetype && monsterKind && tweak ? { kind: 'monster', name, rank, archetype, monsterKind, tweak, ...(type ? { type } : {}), ...(isIconKey(v.icon) ? { icon: v.icon } : {}), ...(isEnemyFigureId(v.figure) ? { figure: v.figure } : {}) } : null;
   }
   if (v.kind !== 'hunter' || !isObj(v.build) || !isObj(v.build.stats) || !isObj(v.build.perks)) return null;
   const b = v.build, statsIn = b.stats as Rec, perksIn = b.perks as Rec;
@@ -1098,16 +1099,25 @@ function dodgeOf(v: unknown, grid: Grid, rows: readonly Body[]): DodgeWait | nul
   return { n, use, to };
 }
 
+function useCueOf(v: unknown, grid: Grid): true | UseCue | undefined {
+  if (v === true) return true;
+  if (!isObj(v)) return undefined;
+  const by = idText(v.by), kind = oneOf(v.kind, USE_CUE_KINDS, null);
+  const to = v.to === null ? null : tileOn(v.to, grid);
+  return by && kind && (v.to === null || to !== null) ? { by: combatantId(by), kind, to } : true;
+}
+
 /**
  * A log line: its words, optional player-safe `table` words, the ids of the rows (at most `MAX_ROWS`) and zones
- * (`MAX_ZONES`) it is about, and whether it tells a use (`use`, absent when not).
+ * (`MAX_ZONES`) it is about, and whether it tells a use (`use`: legacy true or structured `UseCue`, absent when not).
  */
-function logLineOf(v: unknown): LogLine | null {
+function logLineOf(v: unknown, grid: Grid): LogLine | null {
   if (!isObj(v)) return null;
   const words = text(v.text, LOG_LINE_MAX), rows = all(v.rows, MAX_ROWS, idText), zones = all(v.zones, MAX_ZONES, idText);
   const table = v.table === undefined ? undefined : text(v.table, LOG_LINE_MAX);
   if (words === null || !rows || !zones || table === null) return null;
-  return { text: words, rows: rows.map(combatantId), zones: zones.map(zoneId), ...(table === undefined ? {} : { table }), ...(v.use === true ? { use: true } : {}) };
+  const use = useCueOf(v.use, grid);
+  return { text: words, rows: rows.map(combatantId), zones: zones.map(zoneId), ...(table === undefined ? {} : { table }), ...(use === undefined ? {} : { use }) };
 }
 
 /**
@@ -1117,7 +1127,7 @@ function logLineOf(v: unknown): LogLine | null {
 export function parseFight(raw: unknown, R: Rules): Fight | null {
   if (!isObj(raw)) return null;
   const id = idText(raw.id), phase = oneOf(raw.phase, PHASES, null), grid = gridOf(raw.grid);
-  const log = all(raw.log, LOG_CAP, logLineOf), banked = whole(raw.banked, 0, Number.MAX_SAFE_INTEGER);
+  const log = grid ? all(raw.log, LOG_CAP, x => logLineOf(x, grid)) : null, banked = whole(raw.banked, 0, Number.MAX_SAFE_INTEGER);
   if (!id || !phase || !grid || !log || banked === null) return null;
   const rows = all(raw.rows, MAX_ROWS, x => rowOf(x, grid, R));
   if (!rows || new Set(rows.map(r => r.id)).size !== rows.length) return null;

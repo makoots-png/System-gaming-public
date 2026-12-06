@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, setupGoblinDenGM, go, dismissAll, answerWindow, chooseList, fightRow, PHONE } from './helpers.ts';
-import { iconCreditLine, saleRows } from '../../src/core/rules-text.ts';
+import { iconCreditLine, saleRows, spriteCreditLine } from '../../src/core/rules-text.ts';
 import { lootMoreLine } from '../../src/core/gates/pay.ts';
 import { RULES } from '../../src/core/rules.ts';
 
@@ -34,13 +34,21 @@ test('on a 390 px phone the Rules page ends with the icons\' credit, whole, link
   await go(p, 'rules');
   const credit = p.locator('[data-rr-credit]');
   await credit.scrollIntoViewIfNeeded();
-  await expect(credit).toHaveText(iconCreditLine());
+  await expect(credit).toHaveText(`${iconCreditLine()} ${spriteCreditLine()}`);
   const box = await credit.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth }));
   expect(box.scroll).toBeLessThanOrEqual(box.client);
   const links = credit.locator('a');
-  await expect(links).toHaveText(['game-icons.net', 'CC BY 3.0']);
+  await expect(links).toHaveText(['game-icons.net', 'CC BY 3.0', 'GPL-2.0', 'CC BY-SA 4.0', 'sprite credits']);
   await expect(links.nth(0)).toHaveAttribute('href', 'https://game-icons.net');
   await expect(links.nth(1)).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/3.0/');
+  await expect(links.nth(2)).toHaveAttribute('href', 'sprites/licenses/GPL-2.0.txt');
+  await expect(links.nth(3)).toHaveAttribute('href', 'sprites/licenses/CC-BY-SA-4.0.txt');
+  await expect(links.nth(4)).toHaveAttribute('href', 'sprites/CREDITS.txt');
+  for (const rel of ['sprites/licenses/GPL-2.0.txt', 'sprites/licenses/CC-BY-SA-4.0.txt', 'sprites/CREDITS.txt']) {
+    const res = await p.request.get(new URL(rel, p.url()).toString());
+    expect(res.status(), rel).toBe(200);
+    expect(res.headers()['content-type']).toContain('text/plain');
+  }
   for (const a of await links.all()) {
     await expect(a).toHaveAttribute('target', '_blank');
     await expect(a).toHaveAttribute('rel', 'noopener noreferrer');
