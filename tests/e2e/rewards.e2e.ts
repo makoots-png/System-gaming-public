@@ -3,7 +3,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { titleLine } from '../../src/core/registry/item-budget.ts';
 import { REPLACES_WORDS, WORN_WORDS } from '../../src/core/rewards.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, answerWindow, startGoblinDenFight, chooseList, fightRow, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, activeHunter, answerWindow, startGoblinDenFight, chooseList, fightRow, type Page } from './helpers.ts';
 
 /** A GM and a player in one room, the player's card on the GM's party board. Answers both pages and the player's sheet key. */
 async function room(device: (label: string) => Promise<{ page: Page }>): Promise<{ gm: Page; player: Page; key: string }> {
@@ -67,8 +67,7 @@ test('the GM saves the Award form\'s reward as a bundle, and picking the bundle 
   const gm = (await device('gm')).page;
   await setupGoblinDenGM(gm);
   await go(gm, 'gm');
-  const toggle = gm.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(gm, 'award');
   const ed = gm.locator('#gm-rw');
 
   await test.step('the GM fills XP, adds the built-in title Wolf Slayer and saves the reward as the bundle "Wolf pack"', async () => {
@@ -178,8 +177,7 @@ test('the GM awards the title Square in place of Owed to the Deep: the hunter ke
   });
   const hpMax = (await activeHunter(gm)).derived.hpMax;
   await go(gm, 'gm');
-  const toggle = gm.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(gm, 'award');
   const ed = gm.locator('#gm-rw'), row = ed.locator('[data-kind="title"]');
 
   await test.step('the title row has In place of, and the preview names both titles', async () => {
@@ -218,8 +216,7 @@ test('the GM awards the title Steady Hand worn in fights as Hasted: once it is t
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.rulesOverrides.feats = { on: false }; d.rulesOverrides.solo = { personal: false }; }, 'test-setup'));
   const name = (await activeHunter(gm)).name as string;
   await go(gm, 'gm');
-  const toggle = gm.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(gm, 'award');
   const ed = gm.locator('#gm-rw'), row = ed.locator('[data-kind="title"]');
 
   await test.step('the title row has Worn in fights, and the preview names the status', async () => {
@@ -264,8 +261,7 @@ test('the GM awards a title of band C usable in fights as Second Wind: its card 
   await gm.evaluate(a => hunterApp.store.update((d: any) => { d.library.skills.push({ id: 's-second-wind', name: 'Second Wind', type: 'active', level: 1, label: null, desc: '', ability: a }); }, 'test-setup'), wind);
   const name = (await activeHunter(gm)).name as string;
   await go(gm, 'gm');
-  const toggle = gm.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(gm, 'award');
   const ed = gm.locator('#gm-rw'), row = ed.locator('[data-kind="title"]');
 
   await test.step('the title row has Band chips and Usable in fights, and a spend line against the band\'s budget', async () => {
@@ -312,14 +308,14 @@ test('the GM folds an Award form holding a fight\'s 75 gold and later sends Brak
   await setupGoblinDenGM(gm);
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.loot = { at: 'waiting', drops: [{ fight: 'f-hoard', gold: 75, items: [] }] }; }, 'test-setup'));
   await gm.reload();
-  const tie = gm.locator('#gm-award-tie'), toggle = gm.locator('[data-tog="award"]');
+  const tie = gm.locator('#gm-award-tie');
   const brakk = () => gm.evaluate(() => { const h = hunterApp.store.get().hunters.find((x: any) => x.name === 'Brakk Ironhide'); return { gold: h.gold as number, level: h.level as number, xp: h.xp as number }; });
   const goldWaiting = () => gm.evaluate(() => { const l = hunterApp.store.get().loot; return l.at === 'waiting' ? l.drops.map((d: any) => d.gold) : []; });
 
   await test.step('Award loot opens the form with the 75 gold, and the line naming the loot fits a 390 px phone', async () => {
     await answerWindow(gm, 'Loot dropped', 'Award loot');
     await expect(gm.locator('#gm-gold')).toHaveValue('75');
-    await expect(tie).toHaveText('Fight loot: 75 gold. Tap Send award to give it, or collapse the Award section to save it for later.');
+    await expect(tie).toHaveText('Fight loot: 75 gold. Tap Send award to give it, or close Award to save it for later.');
     await tie.scrollIntoViewIfNeeded();
     const box = await tie.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth, right: el.getBoundingClientRect().right, page: document.documentElement.clientWidth }));
     expect(box.scroll).toBeLessThanOrEqual(box.client);
@@ -327,9 +323,9 @@ test('the GM folds an Award form holding a fight\'s 75 gold and later sends Brak
     await gm.screenshot({ path: '/tmp/pw-sm-u5-award-tie-390.png' });
   });
 
-  await test.step('folding Award empties the form and unties it; the 75 gold still waits', async () => {
-    await toggle.tap();
-    await toggle.tap();
+  await test.step('closing Award empties the form and unties it; the 75 gold still waits', async () => {
+    await gm.locator('#gm-sheet [data-gm-sh-close]').tap();
+    await gmAction(gm, 'award');
     await expect(tie).toBeHidden();
     await expect(gm.locator('#gm-gold')).not.toHaveValue('75');
     expect(await goldWaiting()).toEqual([75]);

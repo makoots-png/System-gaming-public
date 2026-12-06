@@ -8,7 +8,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { OUTBOX_MAX, OUTBOX_WORDS } from '../../src/core/sync/outbox.ts';
 import { TABLE_REFUSAL_WORDS } from '../../src/core/combat/refusal-words.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, answerWindow, fightRow, openFeed, chooseList, openApp, type DeviceOptions, setupDoc, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, inspectHunter, answerWindow, fightRow, openFeed, chooseList, openApp, type DeviceOptions, setupDoc, adhoc } from './helpers.ts';
 import type { ItemGrant } from '../../src/core/registry/item-book.ts';
 
 const HUNTER = 'Kai Test', MONSTER = 'Cave Rat';
@@ -120,8 +120,8 @@ test('a GM\'s −5 on a fighting player\'s card on the party board takes 5 from 
   const { gm, player } = await room(device);
   await fight(gm, player, { x: 2, y: 10 });
   const kai = await fightRow(gm, HUNTER);
-  await go(gm, 'gm');
-  await gm.locator('#gm-board .gm-card.remote', { hasText: HUNTER }).locator('[data-hp="-5"]').tap();
+  const sheet = await inspectHunter(gm, HUNTER);
+  await sheet.locator('[data-hp="-5"]').tap();
   await expect.poll(async () => (await fightRow(gm, HUNTER)).hp).toBe(kai.hp - 5);
   await go(gm, 'combat');
   await combat(gm).locator('[data-next]').tap();
@@ -182,10 +182,9 @@ test('a player\'s hunter who died in the GM\'s fight and whom the GM revives fro
   const death = player.locator('#view-status [data-death]');
   await expect(death.locator('[data-life]')).toHaveText('Dead');
 
-  await test.step('the GM taps Revive on the player\'s card on the party board', async () => {
-    await go(gm, 'gm');
-    const card = gm.locator('#gm-board .gm-card.remote', { hasText: HUNTER });
-    await card.locator('[data-grevive]').tap();
+  await test.step('the GM taps Revive on the player\'s Inspector', async () => {
+    const sheet = await inspectHunter(gm, HUNTER);
+    await sheet.locator('[data-grevive]').tap();
     await expect.poll(async () => (await fightRow(gm, HUNTER)).hp).toBe(1);
   });
 

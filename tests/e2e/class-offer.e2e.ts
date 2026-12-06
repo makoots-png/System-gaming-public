@@ -5,13 +5,12 @@ import { DEFAULT_OFFER_POOL, EPIC_OFFER_POOL, MYTHIC_OFFER_POOL, OFFER_WORDS, cl
 import { CLASS_UI_WORDS } from '../../src/core/hunter/class-view.ts';
 import { uniqueJobRefusalText } from '../../src/core/hunter/grant.ts';
 import { STARTER_GATE } from '../../src/core/starter.ts';
-import { test, expect, openApp, tapIfShown, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, SMALL_PHONE } from './helpers.ts';
+import { test, expect, openApp, tapIfShown, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, inspectHunter, chooseList, SMALL_PHONE } from './helpers.ts';
 
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
 
 async function openGmSection(gm: Page, id: string): Promise<void> {
-  const tog = gm.locator(`[data-tog="${id}"]`);
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(gm, id);
 }
 
 async function onboardBlankGM(page: Page): Promise<void> {
@@ -535,9 +534,8 @@ test('capDisplay chip stays hidden on blank saves, updates via GM picker and ran
   await test.step('GM Party board picker sends capSet to remote player and Lift cap and offer classes lifts the whole table', async () => {
     await go(gm, 'gm');
     await openGmSection(gm, 'party');
-    const remoteCard = gm.locator('#gm-board .gm-card.remote', { hasText: 'Mira' });
-    await expect(remoteCard).toBeVisible();
-    await remoteCard.locator('[data-gmcap]').selectOption('E');
+    const sheet = await inspectHunter(gm, 'Mira');
+    await sheet.locator('[data-gmcap]').selectOption('E');
 
     await expect(p1.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 9', { timeout: 20_000 });
 

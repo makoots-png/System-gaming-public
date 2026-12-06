@@ -39,8 +39,6 @@ test('Mira sends the GM a word and the GM answers; Brakk\'s phone never holds ei
     await expect(gm.locator('#toasts .toast', { hasText: 'Mira sent you a word.' })).toBeVisible({ timeout: 20_000 });
     await go(gm, 'gm');
     await expect(gm.locator('#gm-hsum-words')).toHaveText('1 new');
-    const toggle = gm.locator('[data-tog="words"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
     const line = gm.locator('#gm-words .wd-line', { hasText: WORD });
     await expect(line.locator('.wd-who').first()).toHaveText(/^Mira, \d\d:\d\d$/);
     expect(await gm.evaluate(() => hunterApp.store.get().log.filter((l: any) => l.kind === 'word').map((l: any) => l.text))).toEqual([`Mira: ${WORD}`]);

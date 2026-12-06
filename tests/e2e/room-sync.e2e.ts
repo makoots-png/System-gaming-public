@@ -1,4 +1,4 @@
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, gmAction, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
 
 /** The day of room `code`'s world doc, as the server holds it. */
 const worldDay = async (page: Page, code: string): Promise<number | null> =>
@@ -43,8 +43,7 @@ test('a GM and a player in one room see each other\'s changes', async ({ device 
 
   await test.step('a GM award of XP and gold arrives on the player once', async () => {
     const before = await activeHunter(player);
-    const toggle = gm.locator('[data-tog="award"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    await gmAction(gm, 'award');
     await gm.locator('#gm-targets label', { hasText: 'Kai Test' }).locator('input').check();
     await gm.fill('#gm-xp', '30');
     await gm.fill('#gm-gold', '12');
@@ -57,7 +56,8 @@ test('a GM and a player in one room see each other\'s changes', async ({ device 
 
   await test.step('GM damage from the party board lowers the player\'s HP', async () => {
     const before = await activeHunter(player);
-    await kaiCard.locator('[data-hp="-5"]').tap();
+    const sheet = await inspectHunter(gm, 'Kai Test');
+    await sheet.locator('[data-hp="-5"]').tap();
     await expect.poll(async () => (await activeHunter(player)).hp).toBe(before.hp - 5);
   });
 
@@ -67,7 +67,7 @@ test('a GM and a player in one room see each other\'s changes', async ({ device 
     await player.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-top a').length > 0);
     await expect.poll(() => player.evaluate(() => hunterApp.api.sync.conn())).toBe('live');
     // the GM's damage is the room's newest message: once it lands, every earlier one has been read again
-    await kaiCard.locator('[data-hp="-5"]').tap();
+    await gm.locator('#gm-sheet [data-hp="-5"]').tap();
     await expect.poll(async () => (await activeHunter(player)).hp).toBe(before.hp - 5);
     await dismissAll(player, 4);
     const after = await activeHunter(player);
@@ -94,8 +94,7 @@ test('a player who left the room and came back gets the award the GM sent meanwh
   });
 
   await test.step('the GM awards Kai 30 XP and 12 gold, and the room takes it', async () => {
-    const toggle = gm.locator('[data-tog="award"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    await gmAction(gm, 'award');
     await gm.locator('#gm-targets label', { hasText: 'Kai Test' }).locator('input').check();
     await gm.fill('#gm-xp', '30');
     await gm.fill('#gm-gold', '12');
@@ -127,7 +126,8 @@ test('a player who left the room and came back gets the award the GM sent meanwh
     await expect.poll(() => player.evaluate(() => hunterApp.api.sync.conn())).toBe('live');
     // the GM's damage lands after the rejoin's page: once it shows, every earlier message has been read
     const hpBefore = (await activeHunter(player)).hp;
-    await gm.locator('#gm-board .gm-card.remote', { hasText: 'Kai Test' }).locator('[data-hp="-5"]').tap();
+    const sheet = await inspectHunter(gm, 'Kai Test');
+    await sheet.locator('[data-hp="-5"]').tap();
     await expect.poll(async () => (await activeHunter(player)).hp).toBe(hpBefore - 5);
     const after = await activeHunter(player);
     expect({ xp: after.xp, gold: after.gold }).toEqual({ xp: before.xp + 30, gold: before.gold + 12 });
@@ -144,8 +144,7 @@ test('a GM who leaves a room while it is slow to take the world doc has it put i
   await gm.route(`**/api/rooms/${roomA}/sheets/_world`, route => (route.request().method() === 'PUT' ? slow.handle(route) : route.continue()));
 
   await test.step('the GM advances the day, and room A is slow to take the world doc of day 2', async () => {
-    await go(gm, 'gm');
-    await gm.locator('[data-tog="gate"]').tap();
+    await gmAction(gm, 'gate');
     await gm.locator('#gm-d1').tap();
     await expect(gm.locator('#gm-day')).toHaveText('Day 2');
     await expect.poll(() => slow.out).toBe(1);
@@ -202,8 +201,7 @@ test('an award on its way when the GM leaves the room waits for that room, says 
   const box = (): Promise<{ room: string; at: string }[]> => gm.evaluate(() => hunterApp.store.get().settings.sync.outbox.map((e: any) => ({ room: e.room, at: e.at })));
 
   await test.step('the GM awards Kai 30 XP, and the room is slow to take it', async () => {
-    const toggle = gm.locator('[data-tog="award"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    await gmAction(gm, 'award');
     await gm.locator('#gm-targets label', { hasText: 'Kai Test' }).locator('input').check();
     await gm.fill('#gm-xp', '30');
     await gm.locator('#gm-award-go').tap();

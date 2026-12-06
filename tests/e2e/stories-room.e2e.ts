@@ -2,7 +2,7 @@
 // another phone, which shows the chapter's window once with its reward and its quest from the GM; the player's end of
 // that quest moves nothing; a player who joins late is caught up, ticked alone.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, createRoom, go, answerWindow, dismissAll } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, go, gmSection, answerWindow, dismissAll } from './helpers.ts';
 import { newRewards } from '../../src/core/rewards.ts';
 
 /** Taps through the UI and counts them: what the GM's thumb does. Typing is not a tap. */
@@ -51,9 +51,7 @@ async function room(device: Dev, names: string[], forTable = false): Promise<{ g
   }, 'test-setup'), [DEBT, forTable] as const);
   const players: Page[] = [];
   for (const n of names) players.push(await join(device, gm, code, n));
-  await go(gm, 'gm');
-  const tog = gm.locator('[data-tog="stories"]');
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(gm, 'stories');
   await expect(section(gm).locator('[data-st-turnon]')).toBeVisible();
   return { gm, code, players };
 }

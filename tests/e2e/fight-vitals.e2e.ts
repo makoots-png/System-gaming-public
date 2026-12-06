@@ -2,7 +2,7 @@
 // fight's `vitals`. These are the writers that wrote the sheet beside a running fight: a reward's status, a level-up's
 // refill and Revive. Each now reaches the row, so the next `vitals` keeps what the GM gave.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, go, startGoblinDenFight, dismissAll, fightRow, chooseList } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, gmAction, startGoblinDenFight, dismissAll, fightRow, chooseList } from './helpers.ts';
 
 const combat = (page: Page) => page.locator('#view-combat');
 const activeName = (page: Page) => page.evaluate(() => hunterApp.store.active().name as string);
@@ -19,9 +19,7 @@ async function gmFight(page: Page) {
 
 /** The GM's Award form, opened; `fill` adds the reward's parts; the reward goes to hunter `name` on this phone. */
 async function award(page: Page, name: string, fill: () => Promise<void>) {
-  await go(page, 'gm');
-  const toggle = page.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(page, 'award');
   await fill();
   await page.locator('#gm-targets label', { hasText: name }).locator('input').check();
   await page.locator('#gm-award-go').tap();

@@ -1,12 +1,9 @@
 // Browser tests for GM-editable damage types: Rules editor controls, makers (weapon, consumable, ability), and room sync.
 import { mkdir } from 'node:fs/promises';
-import { test, expect, onboardGM, onboardPlayer, createRoom, go } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, go, gmSection } from './helpers.ts';
 
 async function openGmRules(page: import('@playwright/test').Page) {
-  await go(page, 'gm');
-  const tog = page.locator('.gm-sec[data-sec="rules"] [data-tog="rules"]');
-  await tog.scrollIntoViewIfNeeded();
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(page, 'rules');
 }
 
 test('GM edits Poisoned and Arc Bolt damage types in Rules editor, and creates a true-damage weapon and true-damage skill', async ({ device }) => {

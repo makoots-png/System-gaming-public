@@ -1,7 +1,7 @@
 // A feat the System notices on its own (src/core/hunter/feats.ts, noticed.ts) and its window (src/views/feats.js):
 // earned in the write of the fact, told once, and told again after a reload until the player answers it.
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, dismissAll, go, statusTab, activeHunter, answerWindow } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, dismissAll, go, statusTab, gmSection, activeHunter, answerWindow } from './helpers.ts';
 import { FEATS_SWITCH_WORDS } from '../../src/core/hunter/chronicle-view.ts';
 import { BUILT_IN_FEATS } from '../../src/core/registry/feats.ts';
 
@@ -80,8 +80,7 @@ test('the GM turns feats off in the GM view: a hunter who then finishes a sevent
   await dismissAll(gm);
 
   await test.step('two taps in the GM view turn every feat off, and the session log says so', async () => {
-    await go(gm, 'gm');
-    await gm.locator('[data-tog="rules"]').tap();
+    await gmSection(gm, 'rules');
     const off = gm.locator('[data-feats="off"]');
     await expect(gm.locator('.gm-switch', { has: gm.locator('[data-feats]') })).toContainText(FEATS_SWITCH_WORDS.label);
     await expect(gm.locator('[data-feats="on"]')).toHaveAttribute('aria-pressed', 'true');

@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import { test, expect, openApp, onboardGM, onboardPlayer, createRoom, dismissAll, go, gateByName, chooseList, ROOM_CODE, type Page } from './helpers.ts';
+import { test, expect, openApp, onboardGM, onboardPlayer, createRoom, dismissAll, go, gmAction, gateByName, chooseList, ROOM_CODE, type Page } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { DIFFICULTY_WORDS, difficultyFactor } from '../../src/core/gates/difficulty.ts';
 import type { DifficultyLevel, GateDifficulty } from '../../src/core/gates/difficulty.ts';
@@ -192,18 +192,15 @@ test('GM spawns a gate at custom difficulty, overrides and clears boss difficult
   expect(fightBoss!.tweak.traits).toEqual(['armored']);
 
   // 5. GM screen spawn shortcut at difficulty 3
-  await go(gm, 'gm');
-  const gateSec = gm.locator('.gm-sec[data-sec="gate"]');
-  const gateTog = gateSec.locator('[data-tog="gate"]');
-  if ((await gateTog.getAttribute('aria-expanded')) !== 'true') await gateTog.tap();
+  const gateSheet = await gmAction(gm, 'gate');
+  const gatePane = gateSheet.locator('[data-gm-sh-pane="gate"]');
   const gmSlider = gm.locator('#gm-g-diff');
-  const gmOut = gateSec.locator('[data-diff-out="gate"]');
+  const gmOut = gatePane.locator('[data-diff-out="gate"]');
   await expect(gmSlider).toHaveValue(String(defLevel));
   await setRange(gmSlider, 3);
   await expect(gmOut).toHaveText(DIFFICULTY_WORDS.gateReadout(3, RULES));
   await gm.locator('#gm-g-name').fill('Shortcut Vault');
-  await gateSec.scrollIntoViewIfNeeded();
-  await assert390Fit(gateSec.locator('.gm-body'), 'GM screen Gates and world day section');
+  await assert390Fit(gatePane, 'GM screen Gates and world day sheet');
   await snap(gm, 'gm-spawn-shortcut.png');
 
   await gm.locator('#gm-g-go').tap();

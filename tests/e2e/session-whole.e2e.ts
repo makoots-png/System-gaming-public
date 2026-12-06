@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { STASH_WORDS } from '../../src/core/trade/stash.ts';
 import { restRefusalWords } from '../../src/core/hunter/rests.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, save, startGoblinDenFight, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, inspectHunter, chooseList, save, startGoblinDenFight, adhoc } from './helpers.ts';
 
 const KAI = 'Kai Test', MIRA = 'Mira Test', FALLEN = 'Brakk Ironhide', POTION = 'Healing Potion';
 
@@ -186,6 +186,8 @@ test('a whole session: a death and a raising in a fight, a rest, a fudged roll, 
     const key = await kai.evaluate(() => hunterApp.api.sync.myKey(hunterApp.store.active().id) as string);
     const bonus = await kai.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).checks.bonus.str as number);
     await go(gm, 'gm');
+    const fold = gm.locator('#gm-wfold');
+    if (!(await fold.evaluate(el => (el as HTMLDetailsElement).open))) await fold.locator('> summary').tap();
     const box = gm.locator('#gm-weight');
     for (const shown of ['+1', '+2']) {
       await box.locator('[data-weigh-scope="hunters"][aria-label^="Raise"]').tap();
@@ -196,13 +198,16 @@ test('a whole session: a death and a raising in a fight, a rest, a fudged roll, 
     const heavy = await strCheck(kai, 5), face = weighed(5, 2);
     expect(heavy).toEqual({ sum: `${face} + ${bonus} = ${face + bonus}`, total: String(face + bonus), faces: String(face) });
 
-    const forceBtn = gm.locator(`[data-weigh-force="${key}"][data-face="20"]`);
+    const sheet = await inspectHunter(gm, KAI);
+    const insFold = sheet.locator('[data-ins-fudge]');
+    if (!(await insFold.evaluate(el => (el as HTMLDetailsElement).open))) await insFold.locator('> summary').tap();
+    const forceBtn = sheet.locator(`[data-weigh-force="${key}"][data-face="20"]`);
     await forceBtn.tap();
-    await expect(gm.locator('#gm-board .gm-card.remote', { hasText: KAI }).locator('[data-weightline]')).toContainText('Next d20 forced to 20');
+    await expect(sheet.locator('[data-weightline]')).toContainText('Next d20 forced to 20');
     await expect.poll(() => kai.evaluate(() => { const w = hunterApp.store.get().settings.sync.weights; return w ? w.hunters[hunterApp.store.active().id]?.force ?? null : null; })).toBe(20);
     const forced = await strCheck(kai, 5);
     expect(forced).toEqual({ sum: `20 + ${bonus} = ${20 + bonus}`, total: String(20 + bonus), faces: '20' });
-    await expect(gm.locator('#gm-board .gm-card.remote', { hasText: KAI }).locator('[data-weightline]')).not.toContainText('Next d20 forced');
+    await expect(sheet.locator('[data-weightline]')).not.toContainText('Next d20 forced');
   });
 
   await test.step('stage 5, a trade: Mira offers Kai a potion and Kai accepts it', async () => {

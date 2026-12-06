@@ -17,6 +17,8 @@ import {
   dismissAll,
   expect,
   go,
+  gmSection,
+  inspectHunter,
   onboardGM,
   onboardPlayer,
   statusTab,
@@ -27,8 +29,7 @@ const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show'
 const storyWin = (page: Page) => page.locator('.st-ov [role=dialog]');
 
 async function openGmSection(gm: Page, id: string): Promise<void> {
-  const tog = gm.locator(`[data-tog="${id}"]`);
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(gm, id);
 }
 
 /** Answers `count` queued System windows titled `title` (one per local hunter on a GM phone). */
@@ -124,9 +125,8 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
     expect(snap.runs).toBe(0);
 
     // GM sets Kira Sol's display cap to E (Cap: 9) on the Party board before Chapter 1.
-    await go(gm, 'gm');
-    await openGmSection(gm, 'party');
-    await gm.locator('#gm-board .gm-card.remote', { hasText: 'Kira Sol' }).locator('[data-gmcap]').selectOption('E');
+    const sheet = await inspectHunter(gm, 'Kira Sol');
+    await sheet.locator('[data-gmcap]').selectOption('E');
     await go(p1, 'status');
     await expect(p1.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 9', { timeout: 20_000 });
   });

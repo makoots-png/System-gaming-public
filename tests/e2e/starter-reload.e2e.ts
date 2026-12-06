@@ -10,6 +10,8 @@ import {
   dismissAll,
   expect,
   go,
+  gmTab,
+  gmSection,
   onboardPlayer,
   openApp,
   tapIfShown,
@@ -36,8 +38,7 @@ async function onboardBlankGM(page: Page): Promise<void> {
 }
 
 async function openGmSection(page: Page, id: string): Promise<void> {
-  const tog = page.locator(`[data-tog="${id}"]`);
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(page, id);
 }
 
 async function answerEachLocal(page: Page, title: string, count: number): Promise<void> {
@@ -148,7 +149,7 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
     await lobbyToast.locator('.t-x').tap();
     await expect(lobbyToast).toHaveCount(0);
 
-    await go(gm, 'gm');
+    await gmTab(gm, 'live');
     await expect(gm.locator('#gm-room [data-gmstarter]')).toBeVisible();
     await openGmSection(gm, 'stories');
     const storiesBtn = gm.locator('#gm-stories [data-st-starter]');

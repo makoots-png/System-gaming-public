@@ -24,7 +24,7 @@
 // where its two busiest runs went by function. The 100 us profiler's own cost lands in the tasks, so bounds do not hold under it.
 import { Worker } from 'node:worker_threads';
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, go, startGoblinDenFight, createRoom, dismissAll, PHONE, chooseList, type Device, type DeviceOptions } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, go, gmTab, startGoblinDenFight, createRoom, dismissAll, PHONE, chooseList, type Device, type DeviceOptions } from './helpers.ts';
 import { framesOf, profilerSamplesOf, round1, verdictOf, type CanarySample, type FeelWindow, type PipelineTask, type ProfileTicks, type TaskSpan, type TimedSpan } from './feel-stall.ts';
 
 // No Playwright trace: it takes a snapshot of the page at each action, a task of the harness's own inside the window this
@@ -525,7 +525,7 @@ test('on a slow phone a maker opens from the GM\'s Make row, its first frame at 
       await page.addInitScript(recorder);
       await setupGoblinDenGM(page);
       await chooseList(page);
-      await go(page, 'gm');
+      await gmTab(page, 'prep');
       const make = page.locator('#gm-make [data-make="item"]');
       await make.scrollIntoViewIfNeeded();
       await motion(page);

@@ -4,7 +4,7 @@ import { CRYSTAL_WORDS, clearCrystalFor } from '../../src/core/hunter/crystal.ts
 import { GUILD_TABLE_PERKS, GUILD_WORDS, guildSheetLine } from '../../src/core/hunter/guild.ts';
 import { RULES, rulesOf } from '../../src/core/rules.ts';
 import { guildLines } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, inspectHunter, activeHunter, gateByName } from './helpers.ts';
 
 const HUNTER = 'Jin Guild';
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
@@ -23,7 +23,8 @@ test('GM refuses Ninth Hour Rookie, assigns Ironwake Core, player uses Helix 90%
   await expect(remoteCard).toHaveCount(1);
 
   await test.step('GM editor refuses Ninth Hour Rookie in plain words, then assigns Ironwake (Core) and both phones update', async () => {
-    await remoteCard.locator('[data-hguild]').tap();
+    const sheet = await inspectHunter(gm, HUNTER);
+    await sheet.locator('[data-hguild]').tap();
     const dlg = modalWin(gm, GUILD_WORDS.modalTitle(HUNTER));
     await expect(dlg).toBeVisible();
 
@@ -122,8 +123,8 @@ test('GM refuses Ninth Hour Rookie, assigns Ironwake Core, player uses Helix 90%
   });
 
   await test.step('GM sets custom per-hunter gold cut override (10%) and player sheet reflects it', async () => {
-    await go(gm, 'gm');
-    await remoteCard.locator('[data-hguild]').tap();
+    const sheet = await inspectHunter(gm, HUNTER);
+    await sheet.locator('[data-hguild]').tap();
     const dlg = modalWin(gm, GUILD_WORDS.modalTitle(HUNTER));
     await dlg.locator('[data-gd-gold]').fill('10');
     await expect(dlg.locator('[data-gd-preview]')).toHaveText(GUILD_WORDS.previewSigned({ archetype: 'ironwake', standing: 'core', goldCut: 0.1 }, 'E', RULES));

@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, gmSection, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -613,10 +613,8 @@ test('ability points and the HP refill cannot be farmed by gaining levels, spend
     };
   };
   const award = async (xp: number) => {
-    await go(page, 'gm');
-    const toggle = page.locator('[data-tog="award"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
-    const hid = (await activeHunter(page)).id, box = page.locator(`input[data-sel="${hid}"]`);
+    await gmAction(page, 'award');
+    const hid = (await activeHunter(page)).id, box = page.locator(`#gm-targets input[data-sel="${hid}"]`);
     if (!(await box.isChecked())) await box.tap();
     await page.locator('#gm-xp').fill(String(xp));
     await page.locator('#gm-award-go').tap();
@@ -896,9 +894,7 @@ test('Start session counts on from the campaign\'s last session after its log ha
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   await page.evaluate(() => hunterApp.store.update((d: any) => { d.world.session = 41; d.world.day = 7; d.log = []; d.gates = []; }, 'test-setup'));
-  await go(page, 'gm');
-  const toggle = page.locator('#view-gm [data-tog="cheat"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmSection(page, 'cheat');
   await page.locator('#gm-s-go').tap();
   await expect(page.locator('#gm-s-msg')).toHaveText('Session 42 began on day 8. A backup was saved.');
   const after = await page.evaluate(() => { const s = hunterApp.store.get(); return { world: s.world, log: s.log.map((l: any) => [l.title, l.text]) }; });
@@ -961,16 +957,14 @@ test('a GM makes a quest the System counts: two rests complete it with its windo
   });
 });
 
-test('from the GM view with Issue quest open, "Defeat 10 Beasts in one session, or lose 50 gold" takes 10 taps besides the typing', async ({ device }) => {
+test('from the GM view with Issue quest open, "Defeat 10 Beasts in one session, or lose 50 gold" takes 9 taps besides the typing', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   await page.evaluate(() => hunterApp.store.update((d: any) => { d.rulesOverrides.feats = { on: false }; d.rulesOverrides.solo = { personal: false }; }, 'test-setup'));
   const name = (await activeHunter(page)).name as string;
   await go(page, 'gm');
-  const quest = page.locator('[data-tog="quest"]'), award = page.locator('[data-tog="award"]');
-  await expect(quest, 'Issue quest starts closed').toHaveAttribute('aria-expanded', 'false');
-  await expect(award, 'the Award section, where the hunters are picked, starts closed').toHaveAttribute('aria-expanded', 'false');
-  await quest.tap();
+  await expect(page.locator('#gm-sheet'), 'Issue quest sheet starts closed').toBeHidden();
+  await gmAction(page, 'quest');
   const form = page.locator('#gm-qf'), count = form.locator('[data-ocount]');
   let taps = 0;
   const tap = async (l: import('@playwright/test').Locator) => { taps += 1; await l.tap(); };
@@ -986,8 +980,7 @@ test('from the GM view with Issue quest open, "Defeat 10 Beasts in one session, 
   await count.locator('[data-test] [data-tv]').fill('Beast');
   await pick(count.locator('[data-cw]'), 'session');
   await form.locator('#gmq-fail-gold').fill('-50');
-  await tap(award);
-  await tap(page.locator('#gm-targets label', { hasText: name }));
+  await tap(page.locator('#gm-q-targets label', { hasText: name }));
   await tap(page.locator('#gm-q-go'));
   await expect(page.locator('#gm-q-msg')).toHaveText('Issued to 1 hunter.');
 
@@ -995,7 +988,7 @@ test('from the GM view with Issue quest open, "Defeat 10 Beasts in one session, 
   expect(q.objectives).toEqual([{ label: 'Defeat Beasts', target: 10, progress: 0,
     count: { rule: { on: 'kill', where: [{ field: 'type', op: '=', value: 'Beast' }], measure: { of: 'facts' }, within: 'session' }, mark: '' } }]);
   expect(q.onFail).toMatchObject({ gold: -50 });
-  expect(taps, 'Counted by 2, Add a condition 1, its field 2, Within 2, the Award section 1, the hunter 1, Issue quest 1').toBe(10);
+  expect(taps, 'Counted by 2, Add a condition 1, its field 2, Within 2, the hunter 1, Issue quest 1').toBe(9);
 });
 
 /** The GM's phone alone, its feats and personal gates off, so no window of theirs stands in front of the ones a test waits for. */

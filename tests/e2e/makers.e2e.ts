@@ -3,7 +3,7 @@
 // (combat.js); they need W5's merge to run.
 import { fightId } from '../../src/core/ids.ts';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, answerWindow, startGoblinDenFight, openApp, chooseList, libraryItem, addLibraryItem } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmAction, answerWindow, startGoblinDenFight, openApp, chooseList, libraryItem, addLibraryItem } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { itemSpend, spendLine } from '../../src/core/registry/item-budget.ts';
 import type { ItemTemplate } from '../../src/core/registry/items.ts';
@@ -42,6 +42,7 @@ const workshop = (page: Page, kind: string) => page.locator(`#view-workshop [dat
 async function makeFromHome(page: Page, t: { tap(l: Locator): Promise<void> }, kind: string) {
   await openApp(page);
   await expect(page.locator('#view-gm')).toBeVisible();
+  await gmTab(page, 'prep');
   await t.tap(page.locator(`#gm-make [data-make="${kind}"]`));
 }
 
@@ -188,7 +189,7 @@ test('in a fight, Poisoned goes on a monster one tap after the Status window ope
 test('on a 390 by 844 phone, each button of the GM view\'s Make row opens its maker in one tap', async ({ device }) => {
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   const makers: [string, string, Locator][] = [
     ['status', 'New status', statusMaker(page)], ['item', 'New item', itemMaker(page)], ['skill', 'New skill', skillMaker(page)],
     ['monster', 'New monster', monsterMaker(page)], ['bundle', 'New bundle', page.locator('.rwm-overlay [role=dialog]')],
@@ -310,7 +311,7 @@ test('in the item maker a consumable shows no slot, no gear numbers and no bonus
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = itemMaker(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="item"]').tap();
   const worn = [d.getByLabel('Slot'), d.locator('[data-gear="weight"]'), d.locator('[data-bonus="str"]')];
   await d.locator('[data-chips="type"] [data-chip="consumable"]').tap();
@@ -335,7 +336,7 @@ test('on a 390 px phone the item maker\'s grade row, Legendary− to Legendary+,
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
   const d = itemMaker(page), grades = d.locator('[data-chips="grade"]');
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="item"]').tap();
   await d.locator('#lf-rar').selectOption('legendary');
   await grades.locator('[data-chip="1"]').tap();
@@ -357,7 +358,7 @@ test('a GM grades an epic item Epic+: the price by the rule is gradeStep times t
   const d = itemMaker(page), grades = d.locator('[data-chips="grade"]'), value = d.locator('#lf-value');
   /** The base price of the B rank, which prices an epic item. */
   const baseB = RULES.priceBase.B;
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="item"]').tap();
 
   await test.step('an epic item starts at the middle, priced at the rank base price', async () => {
@@ -394,7 +395,7 @@ test('the item maker says what a rare weapon spends against its grade, names the
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = itemMaker(page), spend = d.locator('[data-spend]'), grades = d.locator('[data-chips="grade"]');
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="item"]').tap();
   await d.locator('[data-chips="type"] [data-chip="weapon"]').tap();
   await d.locator('#lf-rar').selectOption('rare');
@@ -452,7 +453,7 @@ test('on a 390 px phone the item maker\'s spend line, past the tier\'s top with 
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
   const d = itemMaker(page), spend = d.locator('[data-spend]');
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="item"]').tap();
   await d.locator('[data-chips="type"] [data-chip="weapon"]').tap();
   await d.locator('#lf-rar').selectOption('legendary');
@@ -561,7 +562,7 @@ test('on a 390 px phone the enemy maker\'s starting status row keeps its × on t
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
   const d = monsterMaker(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="monster"]').tap();
   await d.locator('[data-add="status"]').selectOption('hasted');
   const row = d.locator('[data-statuses] li', { hasText: 'Hasted' });
@@ -577,7 +578,7 @@ test('on a 390 px phone a GM ticks Slow and Armored in the enemy maker: the body
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
   const d = monsterMaker(page), traits = d.locator('[data-chips="traits"]');
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="monster"]').tap();
   await d.locator('#enm-name').fill('Iron Sloth');
   await d.locator('[data-chips="rank"] [data-chip="C"]').tap();
@@ -720,7 +721,7 @@ test('in the skill maker a support reaches an ally or only the user, and another
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = skillMaker(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   await d.locator('#skm-name').fill('Ward');
   const affects = d.locator('[data-chips="aim"]');
@@ -741,7 +742,7 @@ test('in the skill maker a support reaches an ally or only the user, and another
 test('in the skill maker the form holds still after the GM types a formula, so a name chip tapped a moment later puts its name in', async ({ device }) => {
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   const d = skillMaker(page), field = d.locator('[data-formula]'), names = d.locator('[data-group="names"]');
   await d.locator('[data-chips="kind"] [data-chip="curse"]').tap();
@@ -761,7 +762,7 @@ test('in the skill maker the form holds still after the GM types a formula, so a
 test('a press beside an edited maker or Escape asks before it drops the GM\'s work; Escape on that question closes only the question; an untouched maker just closes', async ({ device }) => {
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   const d = statusMaker(page), ask = page.getByRole('alertdialog', { name: 'Discard changes?' });
   await page.locator('#gm-make [data-make="status"]').tap();
   await expect(d).toBeVisible();
@@ -792,7 +793,7 @@ test('a press beside an edited maker or Escape asks before it drops the GM\'s wo
 test('when the phone\'s keyboard opens under a maker, the field the GM is typing in stays in view above it', async ({ device }) => {
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   const d = skillMaker(page), cost = d.locator('[data-group="cost"]'), cooldown = d.locator('#skm-cd');
   await cost.locator('> summary').tap();
@@ -975,8 +976,7 @@ test('on a 390 px phone the reward editor with a row of each kind scrolls only u
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   await go(page, 'gm');
-  const toggle = page.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(page, 'award');
   const ed = page.locator('#gm-rw');
   for (const k of ['item', 'title', 'skill', 'status', 'boon', 'job']) await ed.locator(`[data-add="${k}"]`).tap();
   await ed.locator('[data-kind="item"] [data-f="pick"]').selectOption({ label: 'Health Potion (E) (common)' });
@@ -1035,7 +1035,7 @@ test('a GM ticks "scales with Power" and "aimed at Resist" and saves the recomme
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = skillMaker(page), field = d.locator('[data-formula]');
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   await d.locator('#skm-name').fill('Mind Spike');
 
@@ -1078,7 +1078,7 @@ test('a formula the GM typed stays when the ability\'s kind changes, marked edit
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = skillMaker(page), field = d.locator('[data-formula]');
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   await d.locator('#skm-name').fill('Twin Fang');
   await d.locator('[data-chips="kind"] [data-chip="strike"]').tap();
@@ -1098,7 +1098,7 @@ test('a formula field holds whatever the maker writes in it: the GM types on at 
 
   await test.step('the rule builds a formula of more than 200 characters, and the GM types on at its end', async () => {
     const d = skillMaker(page), field = d.locator('[data-formula]');
-    await go(page, 'gm');
+    await gmTab(page, 'prep');
     await page.locator('#gm-make [data-make="skill"]').tap();
     await d.locator('#skm-name').fill('Long Cut');
     await d.locator('[data-group="ticks"] > summary').tap();
@@ -1168,7 +1168,7 @@ test('a GM makes a blast with a ring and a 1 round wind-up; in a fight a fast ta
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = skillMaker(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   await d.locator('#skm-name').fill('Frost Nova');
   await d.locator('[data-chips="kind"] [data-chip="blast"]').tap();
@@ -1205,7 +1205,7 @@ test('a GM makes a channeled ability that grows exponentially; in a fight its ch
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = skillMaker(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   await d.locator('#skm-name').fill('Meteor');
   await d.locator('[data-chips="kind"] [data-chip="blast"]').tap();
@@ -1447,7 +1447,7 @@ test('a GM makes a fire blast that leaves burning ground for 2 rounds; in a figh
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = skillMaker(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   await d.locator('#skm-name').fill('Fire Rain');
   await d.locator('[data-chips="kind"] [data-chip="blast"]').tap();
@@ -1489,7 +1489,7 @@ test('in the skill maker "Add what lands when it ends" goes the moment an effect
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = skillMaker(page), err = d.locator('[data-zend-err]');
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="skill"]').tap();
   await d.locator('#skm-name').fill('Ember Field');
   await d.locator('[data-chips="kind"] [data-chip="blast"]').tap();
@@ -2166,7 +2166,7 @@ test('on a 390 px phone the item maker\'s "Its wearer can use" group, the Grows 
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await setupGoblinDenGM(page);
   const d = itemMaker(page), row = d.locator('[data-active-fx] [data-row="0"]');
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="item"]').tap();
   await d.locator('[data-chips="type"] [data-chip="armor"]').tap();
   await d.locator('[data-group="active"] summary').tap();

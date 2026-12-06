@@ -122,6 +122,6 @@ test('loot put off with Later survives the next fight: the Loot dropped window o
   await test.step('Award loot opens the Award form with the 40 gold, and its line names the loot it holds', async () => {
     await answerWindow(page, 'Loot dropped', 'Award loot');
     await expect(page.locator('#gm-gold')).toHaveValue('40');
-    await expect(page.locator('#gm-award-tie')).toHaveText('Fight loot: 40 gold. Tap Send award to give it, or collapse the Award section to save it for later.');
+    await expect(page.locator('#gm-award-tie')).toHaveText('Fight loot: 40 gold. Tap Send award to give it, or close Award to save it for later.');
   });
 });

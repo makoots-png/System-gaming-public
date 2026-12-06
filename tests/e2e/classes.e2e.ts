@@ -6,7 +6,7 @@ import { CLASS_UI_WORDS, forkRefusalWords, jobRefusalWords, nodeRefusalWords, sw
 import { UNIQUE_CLASS_NAMES } from '../../src/core/registry/jobs.ts';
 import { CLASS_SIGNATURES } from '../../src/core/registry/class-powers.ts';
 import { CLASS_TREES } from '../../src/core/registry/class-trees.ts';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, PHONE, SMALL_PHONE } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, gmAction, chooseList, PHONE, SMALL_PHONE } from './helpers.ts';
 
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
 
@@ -245,8 +245,7 @@ test('two-tab room uniqueness: GM grants, strips spoofed unique, enforces in-fig
   await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Mira Unique' })).toHaveCount(1);
   await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Kael Unique' })).toHaveCount(1);
 
-  const clsTog = gm.locator('[data-tog="classes"]');
-  if ((await clsTog.getAttribute('aria-expanded')) !== 'true') await clsTog.tap();
+  await gmSection(gm, 'classes');
   const regBox = gm.locator('#gm-classes');
 
   await test.step('GM grants Hemomancer to Mira Unique; DOCS.holders syncs it to Mira and blocks Kael from taking it', async () => {
@@ -456,9 +455,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
     await fold.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth), `status overflow at ${vp.width}px`).toBe(true);
 
-    await go(page, 'gm');
-    const tog = page.locator('[data-tog="classes"]');
-    if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+    await gmSection(page, 'classes');
     await page.locator('#gm-classes').scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth), `gm overflow at ${vp.width}px`).toBe(true);
   });
@@ -479,8 +476,7 @@ test('a grant onto a class the player keeps from another campaign is reported, a
 
   await go(gm, 'gm');
   await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Mira Parked' })).toHaveCount(1);
-  const clsTog = gm.locator('[data-tog="classes"]');
-  if ((await clsTog.getAttribute('aria-expanded')) !== 'true') await clsTog.tap();
+  await gmSection(gm, 'classes');
   const hemoRow = gm.locator('#gm-classes [data-cg-row="Hemomancer"]');
   await hemoRow.locator('[data-cg-grant="Hemomancer"]').tap();
   const dlg = modalWin(gm, CLASS_UI_WORDS.gmGrantTitle('Hemomancer'));
@@ -576,9 +572,7 @@ test('Wave 3 unique classes (Starforger, Nullweaver, Chronokeeper, Voidstalker):
   await onboardGM(page);
   await dismissAll(page);
 
-  await go(page, 'gm');
-  const clsTog = page.locator('[data-tog="classes"]');
-  if ((await clsTog.getAttribute('aria-expanded')) !== 'true') await clsTog.tap();
+  await gmSection(page, 'classes');
   const regBox = page.locator('#gm-classes');
 
   const wave3Uniques = [
@@ -701,9 +695,7 @@ test('Wave 4 unique classes (Soulforger, Dreadnought, Godfist): GM registry show
   await onboardGM(page);
   await dismissAll(page);
 
-  await go(page, 'gm');
-  const clsTog = page.locator('[data-tog="classes"]');
-  if ((await clsTog.getAttribute('aria-expanded')) !== 'true') await clsTog.tap();
+  await gmSection(page, 'classes');
   const regBox = page.locator('#gm-classes');
 
   const wave4Uniques = [
@@ -828,9 +820,7 @@ test('Wave 5 Mythic classes (Dawnbringer, Usurper): GM registry shows all 18 uni
   await onboardGM(page);
   await dismissAll(page);
 
-  await go(page, 'gm');
-  const clsTog = page.locator('[data-tog="classes"]');
-  if ((await clsTog.getAttribute('aria-expanded')) !== 'true') await clsTog.tap();
+  await gmSection(page, 'classes');
   const regBox = page.locator('#gm-classes');
 
   const wave5Mythics = [
@@ -898,8 +888,7 @@ test('GM alone grants Berserker at level 1 via Award Job, shows GM typing hint, 
 
   await test.step('GM awards Berserker to a level 1 local hunter via Award Job; Classes panel shows Berserker, Rare, Awakened, locker row, and tree', async () => {
     await go(page, 'gm');
-    const toggle = page.locator('[data-tog="award"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    await gmAction(page, 'award');
     const ed = page.locator('#gm-rw');
     await ed.locator('[data-add="job"]').tap();
     await ed.locator('[data-kind="job"] [data-rw-job]').fill('Berserker');
@@ -945,8 +934,7 @@ test('GM alone grants Berserker at level 1 via Award Job, shows GM typing hint, 
 
   await test.step('same Rare class Berserker can be granted to a second hunter with no uniqueness block', async () => {
     await go(page, 'gm');
-    const toggle = page.locator('[data-tog="award"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    await gmAction(page, 'award');
     const ed = page.locator('#gm-rw');
     await ed.locator('[data-add="job"]').tap();
     await ed.locator('[data-kind="job"] [data-rw-job]').fill('Berserker');
@@ -984,8 +972,7 @@ test('two-phone room: GM awards Pyromancer to a level 1 player, player sees REWA
   const remoteCard = gm.locator('#gm-board .gm-card.remote', { hasText: 'Mira Rare' });
   await expect(remoteCard).toHaveCount(1);
 
-  const toggle = gm.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(gm, 'award');
   const ed = gm.locator('#gm-rw');
   await ed.locator('[data-add="job"]').tap();
   await ed.locator('[data-kind="job"] [data-rw-job]').fill('Pyromancer');

@@ -364,6 +364,62 @@ export async function statusTab(page: Page, tab: StatusTab): Promise<void> {
   await expect(btn).toHaveAttribute('aria-selected', 'true');
 }
 
+export type GmTab = 'live' | 'prep';
+export type GmActionKind = 'award' | 'bcast' | 'quest' | 'gate';
+const GM_PREP_SECS = new Set(['cheat', 'stories', 'classes', 'tables', 'rules']);
+const GM_ACTION_SECS = new Set<string>(['award', 'bcast', 'quest', 'gate']);
+
+/** Open GM Table (if not already visible) and switch to the named sub-tab (`live` or `prep`). */
+export async function gmTab(page: Page, tab: GmTab): Promise<void> {
+  if (!(await page.locator('#view-gm').isVisible())) await go(page, 'gm');
+  const openSheet = page.locator('#gm-sheet');
+  if (await openSheet.isVisible()) await openSheet.locator('[data-gm-sh-close]').click();
+  const btn = page.locator(`#view-gm [data-gm-tab="${tab}"]`);
+  if ((await btn.getAttribute('aria-selected')) !== 'true') await btn.click();
+  await expect(btn).toHaveAttribute('aria-selected', 'true');
+}
+
+/** Open GM Table Live tab and open one of the self-contained action sheets (`award`, `bcast`, `quest`, `gate`). */
+export async function gmAction(page: Page, kind: GmActionKind): Promise<Locator> {
+  if (!(await page.locator('#view-gm').isVisible())) await go(page, 'gm');
+  const sheet = page.locator(`#gm-sheet[data-gm-sheet="${kind}"]`);
+  if (!(await sheet.isVisible())) {
+    await gmTab(page, 'live');
+    await page.locator(`#gm-actions [data-gm-act="${kind}"]`).click();
+  }
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** Open GM Table, switch to the tab owning `sec`, and expand that section (or open its action sheet). */
+export async function gmSection(page: Page, sec: string): Promise<Locator> {
+  if (GM_ACTION_SECS.has(sec)) return gmAction(page, sec as GmActionKind);
+  await gmTab(page, GM_PREP_SECS.has(sec) ? 'prep' : 'live');
+  const tog = page.locator(`#view-gm [data-tog="${sec}"]`);
+  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();
+  const body = page.locator(`#gm-b-${sec}`);
+  await expect(body).toBeVisible();
+  return page.locator(`#view-gm .gm-sec[data-sec="${sec}"]`);
+}
+
+/** Open GM Table Live tab, tap the matching Party card (`name` or first card), and wait for Hunter Inspector. */
+export async function inspectHunter(page: Page, match?: string | { remote?: boolean; hid?: string }): Promise<Locator> {
+  await gmTab(page, 'live');
+  const tog = page.locator('#view-gm [data-tog="party"]');
+  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();
+  let card: Locator;
+  if (typeof match === 'string') card = page.locator('#gm-board .gm-card', { hasText: match }).first();
+  else if (match?.hid) card = page.locator(`#gm-board .gm-card[data-hid="${match.hid}"]`);
+  else if (match?.remote === true) card = page.locator('#gm-board .gm-card.remote').first();
+  else if (match?.remote === false) card = page.locator('#gm-board .gm-card:not(.remote)').first();
+  else card = page.locator('#gm-board .gm-card').first();
+  await expect(card).toBeVisible();
+  await card.locator('[data-inspect]').click();
+  const sheet = page.locator('#gm-sheet[data-gm-sheet="inspect"]');
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
 export async function openMore(page: Page): Promise<void> {
   const desk = page.locator('#desk-more-btn');
   const btn = (await desk.isVisible()) ? desk : page.locator('#more-btn');
@@ -391,7 +447,7 @@ export async function settingsTab(page: Page, tab: SettingsTab): Promise<void> {
  * opened, the row there once the GM's phone has heard of the reward.
  */
 export async function waitingRow(gm: Page, name: string): Promise<Locator> {
-  await go(gm, 'gm');
+  await gmTab(gm, 'live');
   const row = gm.locator('#gm-pw [data-pw]', { hasText: name }).first();
   await expect(row).toHaveCount(1, { timeout: 30_000 });
   const tog = gm.locator('[data-tog="waiting"]');
@@ -453,7 +509,7 @@ export const addLibraryItem = (page: Page, def: Record<string, unknown>): Promis
 
 /** The GM creates a room from the GM tab and gets its code. */
 export async function createRoom(gm: Page): Promise<string> {
-  await go(gm, 'gm');
+  await gmTab(gm, 'live');
   await gm.locator('#gm-room [data-gmcreate]').tap();
   const shown = gm.locator('[data-gmroomcode]');
   await expect(shown).toHaveText(ROOM_CODE);

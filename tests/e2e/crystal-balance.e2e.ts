@@ -4,7 +4,7 @@ import { CRYSTAL_WORDS, clearCrystalEach } from '../../src/core/hunter/crystal.t
 import { PRESET_WORDS } from '../../src/core/gates/preset.ts';
 import { RULES, rulesOf } from '../../src/core/rules.ts';
 import { crystalLines } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, activeHunter, gateByName } from './helpers.ts';
 
 const HUNTER = 'Kira Crystal';
 const exchangeWin = (page: Page) => page.locator('.sys-overlay.show', { hasText: CRYSTAL_WORDS.modalTitle });
@@ -157,8 +157,7 @@ test('GM can adjust, edit, award, and pre-set mana crystal per hunter', async ({
 
   // 3. GM Award form Mana crystal field
   await go(gm, 'gm');
-  const toggle = gm.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(gm, 'award');
   const activeName = (await activeHunter(gm)).name;
   await gm.locator('#gm-targets label', { hasText: activeName }).locator('input').check();
   await gm.locator('#gm-rw [data-n="crystal"]').fill('25');

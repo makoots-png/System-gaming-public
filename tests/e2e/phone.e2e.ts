@@ -6,7 +6,7 @@
 // when it has the focus.
 import { mkdir } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openApp, ANDROID_UA, LANDSCAPE, ROOM_CODE, setupDoc, fightRow } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmSection, inspectHunter, openApp, ANDROID_UA, LANDSCAPE, ROOM_CODE, setupDoc, fightRow } from './helpers.ts';
 
 const SHOTS = process.env.FS5_SHOTS ?? '';
 async function shot(page: Page, name: string): Promise<void> {
@@ -778,16 +778,16 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
     });
 
     await test.step('GM out of a fight (every view + expanded GM cheat/party/award/log sections)', async () => {
-      await go(gm, 'gm');
-      for (const sec of ['cheat', 'party', 'award', 'log']) {
-        const tog = gm.locator(`#view-gm [data-tog="${sec}"]`);
-        if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
-      }
+      await gmSection(gm, 'cheat');
+      for (const sec of ['party', 'award', 'log']) await gmSection(gm, sec);
       if (SHOTS && size.width === 360) {
         await gm.locator('#gm-board .gm-card.remote').first().scrollIntoViewIfNeeded();
         await shot(gm, 'gm-x-360');
       }
       found.push(...await sweep(gm, 'busy gm', { checkBottom: true }));
+      await gmTab(gm, 'prep');
+      found.push(...await check(gm, 'busy gm prep', { checkBottom: true }));
+      await gmTab(gm, 'live');
       if (SHOTS && size.width === 360) {
         await statusTab(gm, 'build');
         await gm.locator('#view-status [data-panel="titles"]').scrollIntoViewIfNeeded();
@@ -876,15 +876,18 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
       await player.keyboard.press('Escape');
       await expect(player.locator('#more-sheet')).toBeHidden();
 
-      // GM Guild edit modal (long hunter name, custom guild name, custom cuts)
-      await go(gm, 'gm');
-      const guildBtn = gm.locator('#gm-board .gm-card [data-hguild]').first();
+      // GM Hunter Inspector + Guild edit modal (long hunter name, custom guild name, custom cuts)
+      const insSheet = await inspectHunter(gm);
+      found.push(...await check(gm, 'busy gm hunter inspector', { checkBottom: true }));
+      const guildBtn = insSheet.locator('[data-hguild]');
       await guildBtn.scrollIntoViewIfNeeded();
       await guildBtn.tap();
       await expect(gm.locator('.sys-overlay.show')).toBeVisible();
       found.push(...await check(gm, 'busy gm guild modal', { checkBottom: true }));
       await gm.keyboard.press('Escape');
       await expect(gm.locator('.sys-overlay.show')).toHaveCount(0);
+      await gm.keyboard.press('Escape');
+      await expect(insSheet).toBeHidden();
     });
 
     await test.step('in a busy 10-combatant fight (Map HUD, confirm bar, sheets, sticky table feed, List mode)', async () => {

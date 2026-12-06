@@ -192,8 +192,8 @@ export function register(app) {
 .ldg-gm-meta{font-size:12px;color:var(--cyan-dim);margin:0}
 .ldg-undo{font-size:12px;opacity:.85}
 .ldg-strip{display:flex;flex-direction:column;gap:10px}
-.ldg-rail{list-style:none;margin:0;padding:2px 0;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:thin}
-.ldg-pill{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid var(--line);background:rgba(10,20,34,.75);color:var(--muted);font-family:var(--font-mono);font-size:12px;line-height:1.2;white-space:nowrap}
+.ldg-rail{position:relative;list-style:none;margin:0;padding:2px 0;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:thin}
+.ldg-pill{position:relative;flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid var(--line);background:rgba(10,20,34,.75);color:var(--muted);font-family:var(--font-mono);font-size:12px;line-height:1.2;white-space:nowrap}
 .ldg-pill.is-done{border-color:rgba(77,216,255,.35);color:var(--cyan-dim);background:rgba(10,30,48,.55)}
 .ldg-pill.is-now{border-color:var(--cyan);background:var(--cyan);color:#04121f;font-weight:700}
 .ldg-pill.is-now[data-ldg-stage="warn"]{border-color:#f5c451;background:#f5c451;color:#1b1200}

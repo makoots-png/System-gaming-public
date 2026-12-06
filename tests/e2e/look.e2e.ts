@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc } from './helpers.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WAYS_BACK } from '../../src/core/hunter/vitals.ts';
 import type { Locator } from '@playwright/test';
@@ -34,8 +34,7 @@ test('on a 390 px phone, with an item, a title and a boon in the Award form, Sen
   const gm = (await device('gm', { viewport: PHONE })).page;
   await setupGoblinDenGM(gm);
   await go(gm, 'gm');
-  const toggle = gm.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(gm, 'award');
   const ed = gm.locator('#gm-rw');
   const send = gm.locator('#gm-award-go');
 
@@ -709,9 +708,8 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
   test(`on a ${viewport.width} px phone the GM's shelf of awards keeps Cancel and its moment chips on screen while the list scrolls, each row says when and what it gives, and nothing scrolls sideways`, async ({ device }) => {
     const gm = (await device('gm', { viewport })).page;
     await setupGoblinDenGM(gm);
-    await go(gm, 'gm');
-    const card = gm.locator('#gm-board .gm-card', { hasText: 'Brakk Ironhide' });
-    await card.locator('[data-ggive]').tap();
+    const sheet = await inspectHunter(gm, 'Brakk Ironhide');
+    await sheet.locator('[data-ggive]').tap();
     const shelf = gm.locator('.sys-overlay.show.gs-ov'), list = shelf.locator('[data-gs-list]');
     const cancel = shelf.locator('[data-gs-cancel]');
     await expect(shelf).toContainText('GIVE TO BRAKK IRONHIDE');
@@ -832,9 +830,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
       d.rulesOverrides = { ...d.rulesOverrides, feats: { on: false } };
       for (let i = 0; i < 5; i++) d.hunters.push({ ...JSON.parse(JSON.stringify(d.hunters[0])), id: `h${800 + i}`, name: `Spare hunter number ${i + 1}` });
     }, 'test-setup'), EXAMPLE_STORIES[1]!.story);
-    await go(page, 'gm');
-    const tog = page.locator('[data-tog="stories"]');
-    if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+    await gmSection(page, 'stories');
     const sec = page.locator('#gm-stories'), w = page.locator('.st-ov [role=dialog]');
     /** Controls under 44 px tall, anything wider than its box that scrolls sideways, and the page's sideways overflow. */
     const audit = (root: string) => page.evaluate(sel => {
@@ -913,10 +909,8 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
     });
 
     await test.step('the GM\'s board button and the window it opens, which starts at its title', async () => {
-      await go(gm, 'gm');
-      const tog = gm.locator('[data-tog="party"]');
-      if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
-      const line = gm.locator('#gm-board .gm-card [data-gchron]').first();
+      const sheet = await inspectHunter(gm);
+      const line = sheet.locator('[data-gchron]');
       await expect(line).toHaveText('Chronicle: 4 feats, newest payback');
       const box = (await line.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);

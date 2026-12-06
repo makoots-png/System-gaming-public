@@ -129,6 +129,7 @@ describe('the windows', () => {
     expect(WINDOW_SHEETS).toContain('iconPick');
     expect(WINDOW_SHEETS).toContain('more');
     expect(WINDOW_SHEETS).toContain('journal');
+    expect(WINDOW_SHEETS).toContain('gmSheet');
     const up = run(NO_WINDOWS, ...open).windows;
     expect(up.shown).toHaveLength(WINDOW_SHEETS.length);
     const went = windowStep(up, { kind: 'went' });

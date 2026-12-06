@@ -2,7 +2,7 @@
 // economy design section 5): a dead hunter's way back that the screen names, used from the bag; one of each rank, which
 // raises a hunter of its rank or lower, at a cost in levels; sold in the shop at its rank's price and never bought back;
 // given by the GM in any reward; the shop closed to the dead. Driven through the UI; the store sets up and reads.
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, type Page } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, inspectHunter, activeHunter, type Page } from './helpers.ts';
 import { raisedLine } from '../../src/core/hunter/grant.ts';
 import { SHOP_CLOSED } from '../../src/core/hunter/inventory.ts';
 import { USE_WORDS } from '../../src/core/hunter/use.ts';
@@ -97,7 +97,8 @@ test('a GM who revives their own dead level-31 hunter from the board reads the l
   await holding(page, { at: 'dead' }, 0);
   await go(page, 'gm');
   const name = (await activeHunter(page)).name;
-  await page.locator('#gm-board .gm-card:not(.remote)', { hasText: name }).locator('[data-grevive]').tap();
+  const sheet = await inspectHunter(page, name);
+  await sheet.locator('[data-grevive]').tap();
   await expect(page.locator('#gm-board-msg')).toHaveText(`${name} is back up. ${raisedLine(31, 29)}.`);
   expect((await activeHunter(page)).level).toBe(29);
 });
@@ -114,7 +115,8 @@ test('a GM\'s Revive of a player\'s dead level-31 hunter tells the player the le
   await go(gm, 'gm');
   const card = gm.locator('#gm-board .gm-card.remote', { hasText: 'Kai' });
   await expect(card).toContainText('Dead');
-  await card.locator('[data-grevive]').tap();
+  const sheet = await inspectHunter(gm, 'Kai');
+  await sheet.locator('[data-grevive]').tap();
   await expect(player.locator('#toasts .toast').last()).toContainText(`The GM brought you back. ${raisedLine(31, 29)}.`);
   expect((await activeHunter(player)).level).toBe(29);
 });
@@ -164,8 +166,7 @@ test('a GM gives a player a title with a Resurrection Crystal in one award, and 
   await dismissAll(player, 4);
   await go(gm, 'gm');
   await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Kai' })).toHaveCount(1);
-  const toggle = gm.locator('[data-tog="award"]');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmAction(gm, 'award');
   const ed = gm.locator('#gm-rw');
   await ed.locator('[data-add="title"]').tap();
   await ed.locator('[data-kind="title"] [data-f="name"]').fill('Twice Born');

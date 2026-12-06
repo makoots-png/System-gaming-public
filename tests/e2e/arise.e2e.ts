@@ -2,7 +2,7 @@
 // Arise mid-fight UI (stacked corpses by id, failed check leaves corpse/extraction intact,
 // risen card/corpse status in List view, and hotbar corpse picker in Map view).
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, go, answerWindow, chooseList } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, gmSection, answerWindow, chooseList } from './helpers.ts';
 import { RUN_REFUSAL_WORDS } from '../../src/core/story/run.ts';
 import { uniqueJobRefusalText } from '../../src/core/hunter/grant.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -49,9 +49,7 @@ test('The Empty Throne: duplicate from Workshop, block multi-hunter and taken cl
   });
 
   await test.step('start The Empty Throne for Mira Vale and verify chapter 1 window & quest', async () => {
-    await go(page, 'gm');
-    const tog = page.locator('[data-tog="stories"]');
-    if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+    await gmSection(page, 'stories');
     await stories(page).locator('[data-st-turnon]').tap();
     const win = storyWin(page);
     await win.locator('[data-st-story]', { hasText: 'The Empty Throne' }).tap();

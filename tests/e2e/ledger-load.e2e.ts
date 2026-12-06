@@ -12,6 +12,7 @@ import {
   expect,
   fightRow,
   go,
+  gmSection,
   onboardPlayer,
   openApp,
   tapIfShown,
@@ -42,10 +43,7 @@ async function onboardBlankGM(page: Page): Promise<void> {
 }
 
 async function openGmSection(page: Page, id: string): Promise<void> {
-  await go(page, 'gm');
-  const tog = page.locator(`[data-tog="${id}"]`);
-  await expect(tog).toBeVisible({ timeout: 15_000 });
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(page, id);
 }
 
 const lowestDice = (page: Page) => page.evaluate(() =>

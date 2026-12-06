@@ -1,7 +1,7 @@
 // A secret quest on screen (src/core/hunter/quest-secret.ts, the box on the GM view's Issue quest, the chip on the
 // player's quest card): the GM gives one hunter a quest that the room seals, with its progress, to that hunter's phone
 // and the GM's. Another player's phone never holds it, in its save or in any answer the room gave it, even when it ends.
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, answerWindow } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, gmAction, answerWindow } from './helpers.ts';
 import { SECRET_WORDS } from '../../src/core/hunter/quest-secret.ts';
 
 const TITLE = 'Unmask the traitor', CLUE = 'Clues found';
@@ -20,22 +20,20 @@ test('the GM gives Mira a secret quest: Mira sees it marked Secret, Brakk\'s pho
   }
 
   await test.step('the GM writes the quest, ticks Secret and picks Mira and Brakk: Issue quest says a secret quest goes to one hunter, and sends nothing', async () => {
-    await go(gm, 'gm');
-    await gm.locator('[data-tog="quest"]').tap();
+    await gmAction(gm, 'quest');
     const form = gm.locator('#gm-qf');
     await form.locator('[name=title]').fill(TITLE);
     await form.locator('[name=olabel]').fill(CLUE);
     await form.locator('[name=otarget]').fill('2');
     await gm.getByLabel(SECRET_WORDS.box).check();
-    await gm.locator('[data-tog="award"]').tap();
-    for (const name of ['Mira (player phone)', 'Brakk (player phone)']) await gm.locator('#gm-targets label', { hasText: name }).tap();
+    for (const name of ['Mira (player phone)', 'Brakk (player phone)']) await gm.locator('#gm-q-targets label', { hasText: name }).tap();
     await gm.locator('#gm-q-go').tap();
     await expect(gm.locator('#gm-q-msg')).toHaveText(SECRET_WORDS.oneHunter);
     expect(await gm.evaluate(() => (hunterApp.store.get().settings.sync.outbox ?? []).filter((l: any) => l.letter.event?.type === 'quest').length)).toBe(0);
   });
 
   await test.step('with Brakk unpicked, Issue quest sends it to Mira alone', async () => {
-    await gm.locator('#gm-targets label', { hasText: 'Brakk (player phone)' }).tap();
+    await gm.locator('#gm-q-targets label', { hasText: 'Brakk (player phone)' }).tap();
     await gm.locator('#gm-q-go').tap();
     await expect(gm.locator('#gm-q-msg')).toHaveText(/^(Sent to 1 player in the room\.|Saved\. 1 player in the room will get it once the room server confirms it\.)$/);
   });

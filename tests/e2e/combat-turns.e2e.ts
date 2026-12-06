@@ -272,7 +272,7 @@ test('the loot of a monster defeated in a fight opens in the Award form when the
 
   await test.step('the Award form holds the 75 gold and the two potions', async () => {
     await expect(page.locator('#gm-gold')).toHaveValue('75');
-    await expect(page.locator('#view-gm .rw-nm', { hasText: 'Health Potion' })).toBeVisible();
+    await expect(page.locator('#gm-sheet #gm-rw .rw-nm', { hasText: 'Health Potion' })).toBeVisible();
   });
 });
 

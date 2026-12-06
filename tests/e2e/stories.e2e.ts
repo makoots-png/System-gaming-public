@@ -1,7 +1,7 @@
 // A GM alone with hunters on one phone runs a story (notes-1-stories.md sections 5 and 9, unit 3): turned on from the GM
 // view's Stories section, a chapter opened at a time, ended under Undo, and the taps of section 5.2 counted.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, onboardGM, setupGoblinDenGM, go, answerWindow } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, go, gmSection, answerWindow } from './helpers.ts';
 import { copyExampleStory } from './copy-story.ts';
 import { EMPTY_SEAT_NAME } from '../../src/core/empty-seat.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
@@ -44,9 +44,7 @@ async function setup(page: Page, forTable = false): Promise<void> {
     d.rulesOverrides = { ...d.rulesOverrides, feats: { on: false } };
     for (const h of d.hunters) h.bonusPoints += 5;
   }, 'test-setup'), [EXAMPLE_STORIES[0]!.story, forTable] as const);
-  await go(page, 'gm');
-  const tog = page.locator('[data-tog="stories"]');
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(page, 'stories');
   await expect(section(page).locator('[data-st-turnon]')).toBeVisible();
 }
 
@@ -235,9 +233,7 @@ test('copying The Empty Seat from Workshop lets a GM step all 4 sample hunters c
   const page = (await device('gm-empty-seat')).page;
   await onboardGM(page);
   await copyExampleStory(page, EMPTY_SEAT_NAME);
-  await go(page, 'gm');
-  const tog = page.locator('[data-tog="stories"]');
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(page, 'stories');
 
   await expect(section(page)).toContainText('No story is running.');
   await expect(section(page).locator('[data-st-turnon]')).not.toHaveClass(/\bprimary\b/);

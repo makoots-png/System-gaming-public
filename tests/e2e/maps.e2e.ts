@@ -3,7 +3,7 @@
 // a walk goes round, a fire that burns who stands in it, a foe behind a wall the player's phone does not hold, a wall
 // the GM paints mid-fight, and a map shared to another phone. Two phones where a player is in it.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, answerWindow, fightRow, gateByName, setupDoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, gmTab, answerWindow, fightRow, gateByName, setupDoc } from './helpers.ts';
 
 const HUNTER = 'Kai Map', MONSTER = 'Cave Rat';
 const combat = (page: Page) => page.locator('#view-combat');
@@ -323,7 +323,7 @@ test('a GM makes an aura skill; the player\'s hunter casts it, walks, and the al
   const { gm, player } = await room(device);
   const skm = gm.locator('.skm-overlay [role=dialog]');
   await test.step('the GM makes Healing Light: a support that leaves a field around its user, healing 5 as it reaches someone', async () => {
-    await go(gm, 'gm');
+    await gmTab(gm, 'prep');
     await gm.locator('#gm-make [data-make="skill"]').tap();
     await skm.locator('#skm-name').fill('Healing Light');
     await skm.locator('[data-chips="kind"] [data-chip="support"]').tap();

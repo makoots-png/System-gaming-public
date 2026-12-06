@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, chooseList, gmRoomHeaders, roomHeaders, type Page } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, gmAction, inspectHunter, activeHunter, chooseList, gmRoomHeaders, roomHeaders, type Page } from './helpers.ts';
 
 const roomView = '#view-room';
 const removedWindow = (page: Page) => page.locator('.sys-overlay.show', { hasText: 'Removed from room' });
@@ -181,7 +181,8 @@ test('a GM who left the room reopens it with the saved key or a typed key, and a
     await go(gm, 'gm');
     await expect(kaiCard(gm)).toHaveCount(1);
     const before = await activeHunter(player);
-    await kaiCard(gm).locator('[data-hp="-5"]').tap();
+    const sheet = await inspectHunter(gm, 'Kai Test');
+    await sheet.locator('[data-hp="-5"]').tap();
     await expect.poll(async () => (await activeHunter(player)).hp).toBe(before.hp - 5);
   });
 });
@@ -408,7 +409,8 @@ test('changes made while a phone is offline arrive after it reconnects, in both 
   });
 
   await test.step('the GM hurts the player meanwhile', async () => {
-    await kaiCard(gm).locator('[data-hp="-5"]').tap();
+    const sheet = await inspectHunter(gm, 'Kai Test');
+    await sheet.locator('[data-hp="-5"]').tap();
   });
 
   await test.step('back online, the GM sees the offline change and the player gets the GM damage', async () => {
@@ -437,8 +439,7 @@ test('an award the GM sent once is paid once, even when the player reloads and w
   await test.step('the GM awards 25 gold to the player, and the player receives it', async () => {
     const before = await gold();
     await go(gm, 'gm');
-    const toggle = gm.locator('[data-tog="award"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    await gmAction(gm, 'award');
     await gm.locator('#gm-targets label', { hasText: 'Kai Test' }).locator('input').check();
     await gm.fill('#gm-gold', '25');
     await gm.locator('#gm-award-go').tap();
@@ -491,7 +492,8 @@ test('a sheet the server refuses as too large shows as too big while the room st
 
   await test.step('the GM board keeps the old HP, and a GM change still reaches the player', async () => {
     await expect(kaiCard(gm)).toContainText(`${start.hp} / ${start.derived.hpMax}`);
-    await kaiCard(gm).locator('[data-hp="-1"]').tap();
+    const sheet = await inspectHunter(gm, 'Kai Test');
+    await sheet.locator('[data-hp="-1"]').tap();
     await expect.poll(async () => (await activeHunter(player)).hp).toBe(start.hp - 6);
   });
 });
@@ -563,8 +565,7 @@ test('two world days advanced while the room is slow to take the first: the GM\'
   const polled = () => gm.waitForRequest(r => r.method() === 'GET' && r.url().includes(`/api/rooms/${code}?after=`));
 
   await test.step('the GM advances the day, and the room is slow to take the world doc of day 2', async () => {
-    await go(gm, 'gm');
-    await gm.locator('[data-tog="gate"]').tap();
+    await gmAction(gm, 'gate');
     await gm.locator('#gm-d1').tap();
     await expect(gm.locator('#gm-day')).toHaveText('Day 2');
     await expect.poll(() => out).toBe(1);
@@ -632,14 +633,15 @@ test('a player\'s dead hunter is revived by the GM from the GM\'s phone and stan
   await test.step('the GM sees the hunter Dead on the board and taps Revive', async () => {
     await go(gm, 'gm');
     await expect(kaiCard(gm)).toContainText('Dead');
-    await kaiCard(gm).locator('[data-grevive]').tap();
+    const sheet = await inspectHunter(gm, 'Kai Test');
+    await sheet.locator('[data-grevive]').tap();
     await expect(gm.locator('#gm-board-msg')).toHaveText('Sent Revive to Kai Test.');
   });
 
   await test.step('the player\'s hunter stands at 1 HP, and the GM board shows it alive', async () => {
     await expect(hp).toHaveText('1');
     await expect(panel).toBeHidden();
-    await expect(kaiCard(gm).locator('[data-grevive]')).toHaveCount(0);
+    await expect(gm.locator('#gm-sheet [data-grevive]')).toHaveCount(0);
     await expect(kaiCard(gm)).not.toContainText('Dead');
   });
 });
@@ -679,8 +681,7 @@ test('a player who plays as another hunter is told an award the GM sent just bef
 
   await test.step('while the player\'s phone has not read the room, the GM awards Kai 25 gold and the room takes it', async () => {
     await player.context().setOffline(true);
-    const toggle = gm.locator('[data-tog="award"]');
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+    await gmAction(gm, 'award');
     await gm.locator('#gm-targets label', { hasText: 'Kai Test' }).locator('input').check();
     await gm.fill('#gm-gold', '25');
     await gm.locator('#gm-award-go').tap();

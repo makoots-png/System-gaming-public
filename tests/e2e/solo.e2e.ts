@@ -9,7 +9,7 @@ import { WAYS_BACK } from '../../src/core/hunter/vitals.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { seedMonsters } from '../../src/core/registry/monsters.ts';
 import { STOP_WAITING, WAIT_WORDS } from '../../src/core/sync/asked.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, save, approveWaiting, waitingRow, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, inspectHunter, save, approveWaiting, waitingRow, type Page } from './helpers.ts';
 
 /** The hunter on `page` made strong enough to clear any E or D gate alone: every stat at 60, its HP full. */
 const strong = (page: Page) => page.evaluate(() => hunterApp.store.update((d: any) => {
@@ -244,7 +244,8 @@ test('a hunter who dies alone shows dead on the GM\'s board, and the GM\'s Reviv
   await go(gm.page, 'gm');
   const card = gm.page.locator('#gm-board .gm-card.remote', { hasText: 'Kai' });
   await expect(card).toContainText('Dead', { timeout: 30_000 });
-  await card.locator('[data-grevive]').tap();
+  const sheet = await inspectHunter(gm.page, 'Kai');
+  await sheet.locator('[data-grevive]').tap();
   await expect.poll(async () => hunterOf(await save(kai!.page)).life, { timeout: 30_000 }).toEqual({ at: 'up', hp: 1 });
   await expect.poll(async () => (await save(gm.page)).log.some((l: any) => l.title === 'Solo run' && l.text.includes(`Kai ${OUTCOME_WORDS.lost.did} "Goblin Den"`) && l.text.endsWith('and died.'))).toBe(true);
 });

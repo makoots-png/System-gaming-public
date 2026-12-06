@@ -5,7 +5,7 @@
 // r = (f - 0.5) / 20 draws f. A weighted face is the drawn one moved by the weight and kept on the die; a forced face is
 // every d20 of the roll.
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, save } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, inspectHunter, save } from './helpers.ts';
 
 const HUNTER = 'Kai Test';
 type Mode = '' | 'adv' | 'dis';
@@ -46,6 +46,8 @@ const held = (player: Page): Promise<unknown> => player.evaluate(() => {
 
 /** Taps the GM's Party board "Hunters" stepper until it reads `n`. */
 async function setHunters(gm: Page, n: number): Promise<void> {
+  const fold = gm.locator('#gm-wfold');
+  if (!(await fold.evaluate(el => (el as HTMLDetailsElement).open))) await fold.locator('> summary').tap();
   const box = gm.locator('#gm-weight');
   const shown = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
   for (let at = 0; at < 40; at++) {
@@ -56,10 +58,14 @@ async function setHunters(gm: Page, n: number): Promise<void> {
   }
 }
 
-/** Taps the GM's Next roll choice on the player's card: 20, 1, or off. */
+/** Taps the GM's Next roll choice inside the player's Hunter Inspector: 20, 1, or off. */
 async function force(gm: Page, key: string, face: 20 | 1 | null): Promise<void> {
-  await gm.locator(`[data-weigh-force="${key}"][data-face="${face ?? ''}"]`).tap();
-  await expect(gm.locator(`[data-weigh-force="${key}"][data-face="${face ?? ''}"]`)).toHaveAttribute('aria-pressed', 'true');
+  const sheet = gm.locator('#gm-sheet[data-gm-sheet="inspect"]');
+  if (!(await sheet.isVisible())) await inspectHunter(gm, HUNTER);
+  const fold = sheet.locator('[data-ins-fudge]');
+  if (!(await fold.evaluate(el => (el as HTMLDetailsElement).open))) await fold.locator('> summary').tap();
+  await sheet.locator(`[data-weigh-force="${key}"][data-face="${face ?? ''}"]`).tap();
+  await expect(sheet.locator(`[data-weigh-force="${key}"][data-face="${face ?? ''}"]`)).toHaveAttribute('aria-pressed', 'true');
 }
 
 /**
@@ -135,9 +141,9 @@ test('a disadvantage check weighted up, down and forced shows both dice weighted
 
 test('a forced 20 shows on both dice of an advantage roll and is gone on the next roll, on both phones', async ({ device }) => {
   const { gm, player, key, bonus } = await table(device);
-  const card = gm.locator('#gm-board .gm-card.remote', { hasText: HUNTER });
+  const sheet = gm.locator('#gm-sheet[data-gm-sheet="inspect"]');
   await force(gm, key, 20);
-  await expect(card.locator('[data-weightline]')).toHaveText('Next d20 forced to 20');
+  await expect(sheet.locator('[data-weightline]')).toHaveText('Next d20 forced to 20');
   await expect.poll(() => held(player)).toEqual({ total: 0, force: 20 });
   await test.step('the advantage roll reads 20 on both dice', async () => {
     await expectRoll(player, 'adv', [3, 8], [20, 20], bonus);
@@ -145,8 +151,8 @@ test('a forced 20 shows on both dice of an advantage roll and is gone on the nex
   });
   await test.step('the force is gone on the player\'s phone, and the GM\'s card no longer says Next roll', async () => {
     expect(await held(player)).toEqual({ total: 0, force: null });
-    await expect(card.locator('[data-weightline]')).toHaveCount(0);
-    await expect(gm.locator(`[data-weigh-force="${key}"][data-face=""]`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheet.locator('[data-weightline]')).toHaveCount(0);
+    await expect(sheet.locator(`[data-weigh-force="${key}"][data-face=""]`)).toHaveAttribute('aria-pressed', 'true');
   });
   await test.step('the next roll falls as drawn', async () => {
     await expectRoll(player, 'adv', [3, 8], [3, 8], bonus, true);

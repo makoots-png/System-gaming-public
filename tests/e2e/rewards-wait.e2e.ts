@@ -1,7 +1,7 @@
 // Rewards the app pays by itself wait for the GM (World rule 8; the owner, Nov 22, rule d; src/core/hunter/pending.ts):
 // a player's counted quest completes on the player's phone, its reward waits in the GM's "Waiting for you" list, and the
 // GM edits and approves it, or refuses it. The player gets the approved reward once, across reloads of both phones.
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, answerWindow, waitingRow, gmRoomHeaders, type Page } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, gmAction, gmSection, activeHunter, answerWindow, waitingRow, gmRoomHeaders, type Page } from './helpers.ts';
 import { PENDING_WORDS } from '../../src/core/hunter/pending.ts';
 import { approvalIdOf, parseEventId } from '../../src/core/ids.ts';
 
@@ -21,15 +21,14 @@ async function countedQuest(device: (label: string) => Promise<{ page: Page }>):
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.rulesOverrides.feats = { on: false }; }, 'test-setup'));
   await go(gm, 'gm');
   await expect(gm.locator('#gm-board .gm-card.remote', { hasText: HUNTER })).toHaveCount(1, { timeout: 30_000 });
-  await gm.locator('[data-tog="quest"]').tap();
+  await gmAction(gm, 'quest');
   const form = gm.locator('#gm-qf');
   await form.locator('[name=title]').fill(QUEST);
   await form.locator('[name=olabel]').fill('Rests');
   await form.locator('[data-ocb]').selectOption('system');
   await form.locator('[data-ocount] [data-ck]').selectOption('rest');
   await form.locator('#gmq-gold').fill(String(RULE_GOLD));
-  await gm.locator('[data-tog="award"]').tap();
-  await gm.locator('#gm-targets label', { hasText: HUNTER }).tap();
+  await gm.locator('#gm-q-targets label', { hasText: HUNTER }).tap();
   await gm.locator('#gm-q-go').tap();
   await answerWindow(player, QUEST);
   await dismissAll(player, 4);
@@ -117,9 +116,7 @@ test('Approve all pays multiple pending player rewards in one tap and does not d
   // Issue a second counted rest quest so one rest completes both and creates 2 pending rewards
   const QUEST_TWO = 'Second breath';
   const GOLD_TWO = 35;
-  await go(gm, 'gm');
-  const qTog = gm.locator('[data-tog="quest"]');
-  if ((await qTog.getAttribute('aria-expanded')) !== 'true') await qTog.tap();
+  await gmAction(gm, 'quest');
   const form = gm.locator('#gm-qf');
   await form.locator('[name=title]').fill(QUEST_TWO);
   await form.locator('[name=olabel]').fill('Rests');
@@ -137,9 +134,7 @@ test('Approve all pays multiple pending player rewards in one tap and does not d
   await answerWindow(player, 'QUEST COMPLETE');
   expect(await gold(player)).toBe(before);
 
-  await go(gm, 'gm');
-  const wTog = gm.locator('[data-tog="waiting"]');
-  if ((await wTog.getAttribute('aria-expanded')) !== 'true') await wTog.tap();
+  await gmSection(gm, 'waiting');
   await expect(gm.locator('#gm-pw [data-pw]')).toHaveCount(2, { timeout: 30_000 });
   const approveAll = gm.locator('#gm-pw-all');
   await expect(approveAll).toBeVisible();
@@ -175,9 +170,7 @@ test('single-row Approve on one GM phone racing Approve all on a second GM phone
 
   const QUEST_TWO = 'Second breath';
   const GOLD_TWO = 35;
-  await go(gm, 'gm');
-  const qTog = gm.locator('[data-tog="quest"]');
-  if ((await qTog.getAttribute('aria-expanded')) !== 'true') await qTog.tap();
+  await gmAction(gm, 'quest');
   const form = gm.locator('#gm-qf');
   await form.locator('[name=title]').fill(QUEST_TWO);
   await form.locator('[name=olabel]').fill('Rests');

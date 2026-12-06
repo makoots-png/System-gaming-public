@@ -1,15 +1,12 @@
 // Browser tests for item sync PR 4: live catalog publish/link/read across multiple rooms, built-in status and item
 // overrides, deleted custom items, mid-fight staging until End fight, foreign GM items, custom shop sync, and 409 conflicts.
 import {
-  test, expect, onboardGM, onboardPlayer, createRoom, go, activeHunter, addLibraryItem, answerWindow, roomHeaders, tapIfShown,
+  test, expect, onboardGM, onboardPlayer, createRoom, go, gmSection, activeHunter, addLibraryItem, answerWindow, roomHeaders, tapIfShown,
 } from './helpers.ts';
 import type { Page } from '@playwright/test';
 
 async function openGmRules(page: Page) {
-  await go(page, 'gm');
-  const tog = page.locator('.gm-sec[data-sec="rules"] [data-tog="rules"]');
-  await tog.scrollIntoViewIfNeeded();
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(page, 'rules');
 }
 
 async function giveRefItem(player: Page, defId: string, def?: Record<string, unknown>) {

@@ -3,7 +3,7 @@
 // the Workshop. Driven through the UI; the store sets up and reads.
 import type { Locator, Page } from '@playwright/test';
 import { SHELF_WORDS } from '../../src/core/registry/bundles.ts';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, answerWindow, openApp, openFeed, chooseList, addLibraryItem, adhoc } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, inspectHunter, activeHunter, answerWindow, openApp, openFeed, chooseList, addLibraryItem, adhoc } from './helpers.ts';
 
 const HUNTER = 'Mira Test';
 const BOON = { name: 'One free reroll', text: 'Reroll one die, once this session.' };
@@ -17,8 +17,7 @@ function tapCounter() {
 }
 const useLines = (gm: Page) => gm.evaluate(() => hunterApp.store.get().log.filter((l: any) => l.kind === 'use').map((l: any) => `${l.title} | ${l.text}`));
 const unfold = async (gm: Page, sec: string) => {
-  const toggle = gm.locator(`[data-tog="${sec}"]`);
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
+  await gmSection(gm, sec);
 };
 
 test('a GM builds a reward with an item to be told of, a new title, a status and a boon, saves it as "Wolf hunt", awards it to a player, hears of each use once, and sends it again from the Workshop in 5 taps', async ({ device }) => {
@@ -237,9 +236,10 @@ test('in a room the GM gives an award for roleplay from a player\'s card in thre
     await expect(gm.locator('#gm-board .gm-card.remote', { hasText: HUNTER })).toHaveCount(1);
   });
 
-  await test.step('Give… on the player\'s card, then Held the Mask, the first award of the first moment: it opens in the Award form\'s fields (ruling 20), and its Give holds it under Undo: three taps', async () => {
+  await test.step('Give… in the player\'s Inspector, then Held the Mask, the first award of the first moment: it opens in the Award form\'s fields (ruling 20), and its Give holds it under Undo: three taps', async () => {
+    const sheet = await inspectHunter(gm, HUNTER);
     const taps = tapCounter();
-    await taps.tap(gm.locator('#gm-board .gm-card.remote', { hasText: HUNTER }).locator('[data-ggive]'));
+    await taps.tap(sheet.locator('[data-ggive]'));
     await expect(shelf).toContainText(`GIVE TO ${HUNTER.toUpperCase()}`);
     const row = shelf.locator('[data-give="seed-held-the-mask"]');
     await expect(row).toContainText('Stayed in character during a hard scene');
@@ -267,7 +267,7 @@ test('in a room the GM gives an award for roleplay from a player\'s card in thre
   });
 
   await test.step('on its own hunter the GM taps the chip "Told a good lie": the shelf shows that moment\'s awards alone; Straight Face, then Undo, and nothing is given', async () => {
-    const own = gm.locator('#gm-board .gm-card:not(.remote)').first();
+    const own = await inspectHunter(gm, { remote: false });
     await own.locator('[data-ggive]').tap();
     await expect(shelf).toBeVisible();
     await shelf.locator('[data-gs-chip="lie"]').tap();
@@ -281,7 +281,7 @@ test('in a room the GM gives an award for roleplay from a player\'s card in thre
   });
 
   await test.step('Give… again: the last given at the top is Held the Mask alone, since the undone one was never given; Straight Face now lands, once', async () => {
-    const own = gm.locator('#gm-board .gm-card:not(.remote)').first();
+    const own = await inspectHunter(gm, { remote: false });
     await own.locator('[data-ggive]').tap();
     const recent = shelf.locator('[data-group="recent"]');
     await expect(recent.locator('.gs-h')).toHaveText(SHELF_WORDS.recent);
@@ -303,7 +303,8 @@ test('a held Give\'s Undo stays its whole two seconds while other notices come: 
   await onboardGM(gm);
   await go(gm, 'gm');
   await test.step('Give… on the GM\'s own hunter, then Straight Face: a toast holds it with Undo', async () => {
-    await gm.locator('#gm-board .gm-card:not(.remote)').first().locator('[data-ggive]').tap();
+    const own = await inspectHunter(gm, { remote: false });
+    await own.locator('[data-ggive]').tap();
     await shelf.locator('[data-give="seed-straight-face"]').first().tap();
     await expect(held.getByRole('button', { name: 'Undo' })).toBeVisible();
   });
@@ -344,7 +345,7 @@ test('a GM alone takes 50 gold and more points than the hunter holds: the previe
 
   await test.step('Send award: the window says what the hunter lost, and the sheet shows 0 gold and 0 points', async () => {
     const hid = await gm.evaluate(() => hunterApp.store.active().id);
-    const box = gm.locator(`input[data-sel="${hid}"]`);
+    const box = gm.locator(`#gm-targets input[data-sel="${hid}"]`);
     if (!(await box.isChecked())) await box.tap();
     await gm.locator('#gm-award-go').tap();
     const win = gm.locator('.sys-overlay.show', { hasText: 'Loses 20 gold' });

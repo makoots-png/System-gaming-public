@@ -1,7 +1,7 @@
 // Parametrized browser round-trip suite: open a worst-case saved value in every maker and editor, save it unchanged,
 // and assert nothing was lost or altered. Grouped into three sessions (Workshop makers, Non-Workshop GM editors,
 // Player-role editors) to keep browser boot cost low while verifying every E2E entry in ROUNDTRIP_REGISTRY.
-import { test, expect, onboardGM, onboardPlayer, go, statusTab } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, go, statusTab, gmSection, inspectHunter } from './helpers.ts';
 import { giveTitle } from '../../src/core/hunter/record.ts';
 import { newHunter } from '../../src/core/hunter/hunter.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -401,22 +401,20 @@ test('Non-Workshop GM editors: quest, gate, clear preset, title, guild, rules ov
   });
 
   await test.step('guild editor (0.01% override rates and custom name)', async () => {
-    await go(page, 'gm');
-    const partyToggle = page.locator('#view-gm [data-tog="party"]');
-    if ((await partyToggle.getAttribute('aria-expanded')) !== 'true') await partyToggle.tap();
-    await page.locator(`#gm-board .gm-card[data-hid="${hunterId}"] [data-hguild]`).tap();
+    const sheet = await inspectHunter(page, { hid: hunterId });
+    await sheet.locator('[data-hguild]').tap();
     const dlg = page.locator('.sys-overlay.show .sys-window');
     await expect(dlg).toBeVisible();
     await dlg.locator('.sys-actions button.primary').tap();
     await expect(dlg).toHaveCount(0);
+    await sheet.locator('[data-gm-sh-close]').tap();
     const after = await page.evaluate(() => hunterApp.store.get().hunters[0].guild);
     expect(after).toEqual(WORST_GUILD);
   });
 
   await test.step('GM rules overrides JSON editor (preserves rule overrides and gmTables)', async () => {
     const before = await page.evaluate(() => hunterApp.store.get().rulesOverrides);
-    const rulesToggle = page.locator('#view-gm [data-tog="rules"]');
-    if ((await rulesToggle.getAttribute('aria-expanded')) !== 'true') await rulesToggle.tap();
+    await gmSection(page, 'rules');
     await page.locator('#gm-r-save').tap();
     const after = await page.evaluate(() => hunterApp.store.get().rulesOverrides);
     expect(after).toEqual(before);
@@ -424,8 +422,7 @@ test('Non-Workshop GM editors: quest, gate, clear preset, title, guild, rules ov
 
   await test.step('GM roll tables editor (unranked urgent and ranked B encounter tables)', async () => {
     const before = await page.evaluate(() => hunterApp.store.get().rulesOverrides);
-    const tablesToggle = page.locator('#view-gm [data-tog="tables"]');
-    if ((await tablesToggle.getAttribute('aria-expanded')) !== 'true') await tablesToggle.tap();
+    await gmSection(page, 'tables');
     await page.locator('#gm-t-sel').selectOption('urgent');
     await page.locator('#gm-t-save').tap();
     await page.locator('#gm-t-sel').selectOption('encounter');

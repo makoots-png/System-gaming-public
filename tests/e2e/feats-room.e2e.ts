@@ -1,7 +1,7 @@
 // Feats in a room (feature 1's notes sections 2.3 and 3.2): the GM's own feats reach the players' phones in the room's
 // feats doc, and what the GM's phone saw of a player's hunter (a gate's Clear it was paid in) reaches its phone as the
 // room's `noted`, where the player's phone counts it and opens the feat's window once.
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, answerWindow, approveWaiting } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, inspectHunter, activeHunter, answerWindow, approveWaiting } from './helpers.ts';
 import { PENDING_WORDS } from '../../src/core/hunter/pending.ts';
 import { CHRONICLE_WORDS } from '../../src/core/hunter/chronicle-view.ts';
 
@@ -83,10 +83,8 @@ test('the GM\'s own feat reaches a player\'s phone, and the gate the GM clears f
 
   await test.step('the GM\'s board names the player\'s feat, and one tap opens the player\'s Chronicle, read-only', async () => {
     await dismissAll(gm, 4);
-    await go(gm, 'gm');
-    const tog = gm.locator('[data-tog="party"]');
-    if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
-    const line = gm.locator('#gm-board .gm-card.remote', { hasText: 'Mira Test' }).locator('[data-gchron]');
+    const sheet = await inspectHunter(gm, 'Mira Test');
+    const line = sheet.locator('[data-gchron]');
     await expect(line).toHaveText('Chronicle: 1 feat, First Clear', { timeout: 30_000 });
     await line.tap();
     const win = gm.locator('.sys-overlay.show', { has: gm.locator('.chr-win') });

@@ -1,6 +1,8 @@
 // gm.js (U11): the GM screen. Party board, awards, System broadcast, quest/gate shortcuts, roll tables,
 // rules editor, session log and world day. Everything is called through app.api.X at call time (stub or real).
 import { RANKS, dueAt as dueIn, parseOverrides, refusalWords } from '../edge/rules.ts';
+import { STAT_KEYS, STAT_SHORT } from '../core/stats.ts';
+import { SLOTS, SLOT_LABELS } from '../core/registry/items.ts';
 import { can, vitalChipsOf } from '../core/hunter/vitals.ts';
 import { chipDef, ofLife } from '../core/hunter/chips.ts';
 import { RAISE_CHIPS, debtChip, debtStep, paysDebt } from '../core/hunter/revive-standing.ts';
@@ -47,7 +49,7 @@ import * as motion from './motion.ts';
 import { compareTimes } from '../core/day.ts';
 import { postNews } from '../core/sync/connection.ts';
 import { running } from '../core/story/run.ts';
-import { WORD_WORDS } from '../core/sync/word.ts';
+import { WORD_WORDS, gmWords } from '../core/sync/word.ts';
 import { raisedLine } from '../core/hunter/grant.ts';
 import { NPC_NAME_SEEDS } from '../core/registry/npcs.ts';
 import { STARTER_WORDS, starterGate } from '../core/starter.ts';
@@ -55,8 +57,14 @@ import { LEDGER_WORDS } from '../core/ledger-copy.ts';
 import { ledgerOpenAtMount } from '../core/ledger.ts';
 import { loadStarterCampaign } from './starter.js';
 
-/** The Make row at the top of the GM view: a kind the Workshop makes and its button. */
+/** The Make row on the GM Prep tab: a kind the Workshop makes and its button. */
 const MAKE = [['status', 'Status'], ['item', 'Item'], ['skill', 'Skill'], ['monster', 'Monster'], ['bundle', 'Bundle']];
+const GM_TABS = [{ id: 'live', label: 'Live' }, { id: 'prep', label: 'Prep' }];
+const GM_TAB_IDS = ['live', 'prep'];
+const PREP_SECS = ['cheat', 'stories', 'classes', 'tables', 'rules'];
+const ACTION_SHEETS = ['award', 'bcast', 'quest', 'gate'];
+const ACTION_TITLES = { award: 'Award', bcast: 'System broadcast', quest: 'Issue quest', gate: 'Gates and world day' };
+const PREP_JUMPS = [['bestiary', 'Bestiary'], ['shadows', 'Shadows'], ['keystones', 'Keystones']];
 
 // ── seed roll tables (GM-editable; edits persist in rulesOverrides.gmTables, gate names in rulesOverrides.gateNames) ──
 const SEED = {
@@ -123,11 +131,13 @@ export function register(app) {
   const { esc } = ui;
   const A = () => app.api; // never cache function refs: stubs are replaced by owners
   const S = () => store.get();
-  /** The ids of the hunters picked in Award (`targetList`'s `id`): read back through the list, never taken apart. */
-  const sel = new Set();
+  /** The ids of the hunters picked in each action sheet (`targetList`'s `id`): independent Sets so Award, Broadcast, and Quest never couple. */
+  const pickers = { award: new Set(), bcast: new Set(), quest: new Set() };
   let root = null;       // view body, set on mount
+  /** @type {null | { kind: 'inspect'; hid: string; remote: boolean; tab: 'gear' | 'skills'; fudgeOpen: boolean; trigger: HTMLElement | null } | { kind: 'award' | 'bcast' | 'quest' | 'gate'; trigger: HTMLElement | null }} */
+  let activeSheet = null;
   /** @type {Partial<Record<import('../core/api.ts').GmSectionId, boolean>>} */
-  const open = matchMedia('(max-width:720px)').matches ? { party: true } : matchMedia('(min-width:1100px)').matches ? { party: true, award: true } : { cheat: true, party: true, award: true }; // phones start collapsed except Party; desktop (D04) starts with the cheat-sheet folded so Party + Award lead
+  const open = matchMedia('(max-width:720px)').matches ? { party: true } : matchMedia('(min-width:1100px)').matches ? { party: true } : { cheat: true, party: true };
 
   const ov = () => (isObj(S().rulesOverrides) ? S().rulesOverrides : {});
   const ovPublic = () => { const o = { ...ov() }; delete o.gmTables; return o; };
@@ -157,10 +167,38 @@ export function register(app) {
   const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
   /** HP, mana and fatigue with their maxima, as the hunter's own sheet shows them (`hunter.sheet`). */
   const vitalsOf = h => { const d = A().hunter.sheet(h); return { hp: d.hp, hpMax: d.sheet.hpMax, mana: d.mana, manaMax: d.sheet.manaMax, fatigueMax: d.sheet.fatigueMax }; };
-  const $ = sl => root.querySelector(sl);
-  const say = (id, text, bad = false) => { const e = $(id); if (e) { e.textContent = text; e.classList.toggle('bad', !!bad); } };
+  const $ = sl => (root && root.querySelector(sl)) || document.getElementById('gm-sheet')?.querySelector(sl) || null;
+  const say = (id, text, bad = false) => {
+    const e = $(id) || document.querySelector(id);
+    if (e) { e.textContent = text; e.classList.toggle('bad', !!bad); }
+    if (id === '#gm-board-msg') {
+      const ins = document.getElementById('gm-inspect-msg');
+      if (ins) { ins.textContent = text; ins.classList.toggle('bad', !!bad); }
+    }
+  };
+  const clock = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
   ui.css('gm', `
+.gm-tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:nowrap;gap:6px;padding:4px 0 6px;margin:0 0 8px;background:var(--surf-0);border-bottom:1px solid var(--border-1)}
+.gm-tabs>button{flex:1 1 0;min-height:var(--ctl-h);min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
+.gm-room-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
+.gm-room-strip .gm-room{margin:0;flex:1 1 200px;min-width:0}
+.gm-live-day{font-family:var(--font-mono);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 9px;border:1px solid var(--border-2);border-radius:4px;background:var(--surf-2);color:var(--ice);white-space:nowrap;flex:0 0 auto}
+.gm-actions{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.gm-actions>button{flex:1 1 auto;min-height:var(--ctl-h);padding:6px 10px;white-space:nowrap}
+.gm-sh-pane{display:flex;flex-direction:column;gap:8px;min-width:0}
+.gm-sh-pane[hidden]{display:none}
+.gm-sheet input[type=text],.gm-sheet input[type=number],.gm-sheet select,.gm-sheet textarea{width:100%;box-sizing:border-box}
+.gm-sheet textarea{font-family:var(--font-mono);font-size:13px;resize:vertical;min-height:90px}
+.gm-sheet .ui-sheet-foot{margin:12px 0 calc(-12px - var(--sab));padding:10px 0 calc(10px + var(--sab))}
+.gm-sheet .ui-sheet-foot .gm-msg{flex:1 1 0;min-width:0;margin:0;align-self:center;text-align:left}
+.gm-sheet .ui-sheet-foot button{min-height:var(--ctl-h);flex:0 0 auto}
+.gm-story-pill{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;padding:6px 12px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-1);font-size:13px;color:var(--ice)}
+.gm-story-pill[hidden]{display:none}
+.gm-story-pill button{min-height:var(--ctl-h)}
+.gm-prep-top{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
+.gm-prep-jumps{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.gm-prep-jumps button{min-height:var(--ctl-h);padding:4px 10px;font-size:13px}
 .gm-sec>.gm-body{margin-top:4px}
 .gm-sec h2{padding:0}
 .gm-hsum{font-size:13px;color:var(--cyan-dim);letter-spacing:.04em;text-transform:none;font-family:var(--font-body,inherit);font-weight:400;overflow-wrap:anywhere;min-width:0}
@@ -176,12 +214,58 @@ export function register(app) {
 .gm-chk{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);cursor:pointer;overflow-wrap:anywhere}
 .gm-chk input{width:20px;height:20px;flex:0 0 auto;margin:0}
 .gm-targets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:10px}
-.gm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
-.gm-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:10px 12px;min-width:0}
+.gm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.gm-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:0;min-width:0;overflow:hidden}
 .gm-card.remote{border-style:dashed}
-.gm-card h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}
-.gm-card .tagline{font-size:12px;color:var(--muted);letter-spacing:.06em}
-.gm-chron{width:100%;min-height:var(--ctl-h);margin:8px 0 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.gm-card-btn{display:flex;flex-direction:column;gap:6px;width:100%;min-height:44px;padding:10px 12px;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}
+.gm-card-btn:hover{background:rgba(77,216,255,.05);box-shadow:none}
+.gm-card-top{display:flex;align-items:center;gap:8px;min-width:0}
+.gm-card-who{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.gm-card-name{font-size:15px;font-weight:700;color:var(--ice);overflow-wrap:anywhere;line-height:1.2}
+.gm-card-sub{font-size:12px;color:var(--muted);letter-spacing:.03em;overflow-wrap:anywhere;line-height:1.2}
+.gm-card-end{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.gm-card-chev{font-size:12px;color:var(--cyan-dim);white-space:nowrap}
+.gm-pres-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted)}
+.gm-pres-dot[data-pres=online]{background:var(--green)}
+.gm-pres-dot[data-pres=away]{background:var(--gold)}
+.gm-turn-pill{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:4px;background:rgba(77,216,255,.16);border:1px solid var(--cyan);color:var(--cyan);white-space:nowrap}
+.gm-card-bars{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.gm-cbar{flex:1 1 100px;min-width:0}
+.gm-cbar .bar-head{margin-bottom:2px}
+.gm-cbar .bar-nums{font-size:12px;font-variant-numeric:tabular-nums}
+.gm-ft-pill{font-size:12px;font-family:var(--font-mono);font-variant-numeric:tabular-nums;padding:1px 6px;border:1px solid var(--border-1);border-radius:4px;color:var(--purple);white-space:nowrap}
+.gm-fudge-chip{border-color:var(--gold);color:var(--gold)}
+.gm-wfold{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-1);padding:4px 10px;margin:0 0 10px}
+.gm-wfold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--cyan-dim);letter-spacing:.04em}
+.gm-wfold[open]>summary{margin-bottom:6px}
+.gm-wfold-sum{color:var(--gold);font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums}
+.gm-sheet.ui-sheet{display:flex;flex-direction:column;gap:8px}
+.gm-sheet.ui-sheet[hidden]{display:none}
+.gm-sh-title{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.gm-sh-title h2{margin:0;font-size:16px;font-weight:700;color:var(--ice);text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+.gm-sh-sub{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.gm-sh-body{display:flex;flex-direction:column;gap:12px;min-width:0}
+.gm-ins-fight{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-1);font-size:12px;color:var(--ice)}
+.gm-ins-ctrl{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-1);min-width:0}
+.gm-ins-ctrl input[type=text],.gm-ins-ctrl select{width:100%;box-sizing:border-box}
+.gm-ifudge{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:4px 10px;margin-top:4px}
+.gm-ifudge>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--cyan-dim)}
+.gm-ifudge[open]>summary{margin-bottom:6px}
+.gm-ins-snap{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-1);min-width:0}
+.gm-ins-snap-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.gm-ins-tabs{display:flex;gap:6px;width:100%}
+.gm-ins-tabs>button{flex:1 1 0;min-height:var(--ctl-h);padding:4px 8px}
+.gm-ins-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.gm-ins-stat{display:flex;flex-direction:column;align-items:center;padding:6px 4px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);font-variant-numeric:tabular-nums;min-width:0}
+.gm-ins-stat .st-k{font-size:12px;letter-spacing:.1em;color:var(--cyan-dim)}
+.gm-ins-stat .st-v{font-family:var(--font-display);font-weight:700;font-size:16px;color:var(--ice)}
+.gm-ins-stat .st-m{font-family:var(--font-mono);font-size:12px;color:var(--cyan)}
+.gm-ins-kv{display:flex;flex-wrap:wrap;gap:6px}
+.gm-ins-pill{font-size:12px;font-family:var(--font-mono);font-variant-numeric:tabular-nums;padding:3px 8px;border:1px solid var(--border-1);border-radius:4px;background:var(--surf-2);color:var(--ice)}
+.gm-ins-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.gm-ins-list li{padding:5px 8px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);font-size:13px;overflow-wrap:anywhere}
+.gm-ins-note{margin:0;padding:8px 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);font-size:13px;color:var(--ice);white-space:pre-wrap;overflow-wrap:anywhere}
+.gm-chron{width:100%;min-height:var(--ctl-h);margin:6px 0 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .gm-switch{margin:0 0 14px}.gm-switch .seg{margin:6px 0}.gm-switch .seg button{min-height:var(--ctl-h);min-width:72px}
 .gm-dt{margin:0 0 14px;display:flex;flex-direction:column;gap:8px}
 .gm-dt-list{display:flex;flex-direction:column;gap:8px}
@@ -204,7 +288,7 @@ export function register(app) {
 .gm-cap{margin-top:8px}
 .gm-hp-lbl{flex:1 1 100%;margin-bottom:-2px}
 .gm-hp button{flex:1 1 44px;min-height:40px}
-.gm-hp [data-grevive]{flex:1 0 auto;padding-inline:14px} /* the life's one action keeps its whole word on a 390 px phone */
+.gm-hp [data-grevive],.gm-hp [data-hguild],.gm-hp [data-ggive],.gm-hp [data-rstatus]{flex:1 0 auto;padding-inline:12px} /* labeled actions keep their whole words on a 360 px phone */
 .gm-chip.rm{display:inline-flex;align-items:center;gap:4px;padding-right:0}
 .gm-x{min-width:40px;min-height:40px;padding:0;background:none;border:0;box-shadow:none;color:inherit;font-size:14px}
 .gm-seg{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.gm-seg .gm-chk{flex:1 1 140px}
@@ -236,11 +320,30 @@ export function register(app) {
 .gm-make-h{display:flex;align-items:center;justify-content:space-between}.gm-make-h button{min-height:var(--ctl-h)}
 .gm-make-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .gm-make-row button{min-height:var(--ctl-h);padding:6px 4px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (min-width:1100px){.gm-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:12px 0 18px;padding:8px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}.gm-bar .gm-make{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0}.gm-make-h{justify-content:flex-start;gap:8px}.gm-make-h button{min-height:var(--ctl-h)}.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}.gm-make-row button{min-height:var(--ctl-h);padding:4px 12px;font-size:inherit}.gm-bar .gm-uses{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0;min-width:0}.gm-bar .gm-uses-go{min-height:var(--ctl-h);padding:4px 12px;font-size:inherit;gap:8px}.gm-bar .gm-uses .gm-row{gap:6px 10px}.gm-bar .gm-uses .gm-row button{min-height:var(--ctl-h)}.gm-bar #gm-notify-state{margin:0;min-height:0}}
-.gm-uses{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}.gm-uses .gm-row{margin:0}.gm-uses .gm-row button{min-height:var(--ctl-h)}
-.gm-uses-go{align-self:flex-start;min-height:48px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px}
-@media (max-width:899px){.gm-uses-go{align-self:stretch}}
-.gm-uses-n{min-width:26px;padding:1px 8px;border-radius:13px;background:var(--gold);color:#000;font-weight:700;font-variant-numeric:tabular-nums}
+@media (min-width:1100px){.gm-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.gm-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);padding:0 14px}.gm-prep-top{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 18px}.gm-prep-top .gm-make{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0}.gm-make-h{justify-content:flex-start;gap:8px}.gm-make-h button{min-height:var(--ctl-h)}.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}.gm-make-row button{min-height:var(--ctl-h);padding:4px 12px;font-size:inherit}.gm-wq[data-wq-empty="1"]{display:flex}.gm-notify-bar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px}.gm-notify-bar #gm-notify-state{margin:0;min-height:0}}
+.gm-bar{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;min-width:0}
+.gm-wq{display:flex;flex-direction:column;gap:10px;padding:10px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1);min-width:0}
+.gm-wq[data-wq-empty="1"]{display:none}
+@media (min-width:1100px){.gm-wq[data-wq-empty="1"]{display:flex}}
+.gm-wq-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gm-wq-title{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ice)}
+.gm-wq-n{min-width:24px;padding:1px 8px;border-radius:12px;background:var(--gold);color:#000;font-family:var(--font-mono);font-size:12px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.gm-wq-n[hidden]{display:none}
+.gm-wq-empty{margin:0}
+.gm-wq-block{display:flex;flex-direction:column;gap:6px;min-width:0}
+.gm-wq-block[hidden]{display:none}
+.gm-wq-sub{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.gm-wq-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.gm-wq-item{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid var(--border-1);border-left:3px solid var(--gold);border-radius:var(--radius-2);background:var(--surf-2);overflow-wrap:anywhere;min-width:0}
+.gm-wq-meta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.gm-wq-kind{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
+.gm-wq-txt{margin:0;font-size:13px;color:var(--ice)}
+.gm-wq-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.gm-wq-acts button{min-height:var(--ctl-h)}
+.gm-notify-bar{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
+.gm-notify-bar button{align-self:flex-start;min-height:var(--ctl-h)}
+.gm-uses-go{min-height:var(--ctl-h);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:4px 10px;font-size:13px}
+.gm-uses-n{min-width:22px;padding:1px 7px;border-radius:12px;background:var(--gold);color:#000;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}
 .gm-day{font-family:var(--font-display);font-weight:700;font-size:28px;color:var(--ice);font-variant-numeric:tabular-nums}
 .gm-room{margin:0 0 12px}.gm-room:empty{display:none}
 .gm-wtable{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 12px}
@@ -257,11 +360,12 @@ export function register(app) {
 .gm-rm-n{flex:1 1 auto;min-width:0;font-size:13px;color:var(--cyan-dim)}
 .gm-rm-acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.gm-rm-acts button{min-height:var(--ctl-h)}
 .gm-rm-none{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.gm-rm-none p,.gm-rm-hint{margin:0;color:var(--cyan-dim);overflow-wrap:anywhere;flex:1 1 180px}.gm-rm-hint{margin-top:6px;font-size:13px}
-@media (min-width:1100px){.gm-sec.gm-wide-top{margin-bottom:18px}.gm-wide-top .gm-cards{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.gm-cols{display:grid;gap:18px;align-items:start}.gm-cols.gm-c2{grid-template-columns:repeat(2,minmax(0,1fr))}.gm-col{display:flex;flex-direction:column;gap:18px;min-width:0}.gm-col>.gm-sec{margin:0}.gm-col .gm-cards{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}}
+@media (min-width:1100px){.gm-sheet.ui-sheet{width:min(680px,calc(100vw - 48px));max-height:min(86dvh,780px)}.gm-sheet .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-actions{flex-wrap:nowrap}.gm-actions>button{flex:0 1 auto;padding:6px 14px}.gm-sec.gm-wide-top{margin-bottom:18px}.gm-wide-top .gm-cards{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.gm-cols{display:grid;gap:18px;align-items:start}.gm-cols.gm-live-cols{grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr)}.gm-cols.gm-c2{grid-template-columns:repeat(2,minmax(0,1fr))}.gm-col{display:flex;flex-direction:column;gap:18px;min-width:0}.gm-col>.gm-sec{margin:0}.gm-col .gm-cards{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
 @media (min-width:1100px){.gm-sec.gm-wide{margin-top:18px}.gm-wide .gm-targets{grid-template-columns:repeat(auto-fill,minmax(180px,220px));max-width:1040px}.gm-wide .rw{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:10px 18px;align-items:end;max-width:1040px}.gm-wide .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-wide .rw > :not(.rw-bundle):not(.rw-nums){grid-column:1/-1}.gm-wide .rw-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;align-items:start}.gm-wide .rw-rows:empty{display:none}.gm-wide .rw-preview{max-width:680px}}
 @media (min-width:1500px){.gm-cols.gm-c3{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (pointer:coarse),(max-width:720px){.gm-tog,.gm-hp button,.gm-x{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea{font-size:16px}}
-@media(max-width:720px){.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{grid-template-columns:1fr}}`);
+@media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-tog,.gm-hp button,.gm-x{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
+@media (min-width:721px) and (max-width:1099px) and (max-height:500px){.gm-tabs{position:static}}
+@media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{grid-template-columns:1fr}}`);
 
   // ── section shell ──
   const section = (id, title, body, openDefault = false, hsum = false) => {
@@ -275,53 +379,450 @@ export function register(app) {
   // ── party board ──
   // a condition carries its def (a SheetStatus): its label is the one the hunter's own sheet shows
   const condLabel = c => String(c.def.label).slice(0, 40);
-  const cardHtml = (h, remote, key) => {
+  const barHtml = (cls, label, v, m, compact = false) => `<div class="${compact ? 'gm-cbar' : 'bar-row'}"><div class="bar-head"><span class="lbl">${label}</span><span class="bar-nums">${esc(ui.fmt(v))} / ${esc(ui.fmt(m))}</span></div><div class="bar bar-${cls}" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${esc(m)}" aria-valuenow="${esc(v)}">${motion.fillMarkup(m > 0 ? v / m : 0)}</div></div>`;
+  const fightDocRowOf = wkey => {
+    const doc = A().sync.doc('fight');
+    return doc && doc.active ? { doc, row: doc.rows.find(r => r.key === wkey) || null } : { doc: null, row: null };
+  };
+  const cardHtml = (h, remote, key, roster) => {
     const v = vitalsOf(h), ft = clamp(num(h.fatigue), 0, v.fatigueMax), wkey = remote ? key : sheetKeyOf(S().settings.deviceId, h.id);
     const rank = RANKS.includes(h.rank) ? h.rank : 'E';
     // the vitals' chips; the penalty's chip is `pen` below, with its days. While this phone's fight holds the hunter its row
-    // holds the life (row-life.ts), so the chips and the life's button read the row's, as the combat card does
+    // holds the life (row-life.ts), so the chips read the row's, as the combat card does
     const row = heldRow(remote ? { key } : { hid: h.id }), life = row ? row.life : h.life;
+    const { doc: fightDoc, row: docRow } = fightDocRowOf(wkey);
+    const fight = S().fight;
+    const activeTurn = (!!(fightDoc && docRow && fightDoc.currentId === docRow.id))
+      || (!!(fight && fight.phase === 'running' && row && fight.currentId === row.id));
+    const pres = remote ? (roster.find(r => r.key === key)?.state || 'unknown') : '';
+    const presDot = pres === 'online' || pres === 'away'
+      ? `<i class="gm-pres-dot" data-pres="${esc(pres)}" title="${pres === 'online' ? 'Online' : 'Away'}" aria-label="${pres === 'online' ? 'Online' : 'Away'}"></i>` : '';
     const drawn = life ? vitalChipsOf({ life, collapsed: h.collapsed }).map(k => `<span class="gm-chip pen"${ofLife(k) ? ` data-life-at="${life.at}"` : ''}>${esc(chipDef(k).label)}</span>`).join('') : '';
-    // a dead hunter's revive ladder: whether the System can still raise it (the GM applies the hour, world rule 3)
     const ladder = life && life.at === 'dead' && RAISE_CHIPS[h.reviveLeft] ? `<span class="gm-chip" data-raise-chip>${esc(RAISE_CHIPS[h.reviveLeft])}</span>` : '';
     const debtTag = debtChip(h.debt), debt = debtTag ? `<span class="gm-chip pen" data-debt-chip>${esc(debtTag)}</span>` : '';
     const guildTag = guildChip(h.guild), guild = guildTag ? `<span class="gm-chip" data-guild-chip>${esc(guildTag)}</span>` : '';
     const capTag = capDisplayChip(h.capDisplay, app.rules()), capChip = capTag ? `<span class="gm-chip" data-cap-chip>${esc(capTag)}</span>` : '';
-    const capOpts = CAP_DISPLAY_CHOICES.map(v => {
-      const raw = v === null ? '' : v;
-      return `<option value="${esc(raw)}"${(h.capDisplay ?? '') === raw ? ' selected' : ''}>${esc(capDisplayOptionLabel(v, app.rules()))}</option>`;
+    const dailies = (h.quests || []).filter(q => q && q.kind === 'daily'), dailyDone = dailies.filter(q => q.status === 'done').length;
+    const dailyChip = dailies.length ? `<span class="gm-chip${dailyDone === dailies.length ? ' ok' : ''}">Daily ${dailyDone}/${dailies.length}</span>` : '';
+    const pen = h.penalty ? `<span class="gm-chip pen">Penalty${h.penalty.days ? ` (${esc(int(h.penalty.days))} day${int(h.penalty.days) === 1 ? '' : 's'})` : ''}</span>` : '';
+    const w = weightOf(S().tableWeight, wkey);
+    const fudgeParts = [w.total !== 0 ? `Fudge ${signed(w.total)}` : '', w.force !== null ? `Next d20: ${w.force}` : ''].filter(Boolean);
+    const fudgeChip = fudgeParts.length ? `<span class="gm-chip gm-fudge-chip" data-fudge-chip>${esc(fudgeParts.join(' · '))}</span>` : '';
+    const conds = (Array.isArray(h.conditions) ? h.conditions : []).filter(c => c && typeof c.key === 'string');
+    const condHtml = conds.slice(0, 3).map(c => `<span class="gm-chip">${esc(condLabel(c))}${c.rounds ? ` (${esc(int(c.rounds))})` : ''}</span>`).join('')
+      + (conds.length > 3 ? `<span class="gm-chip">+${conds.length - 3}</span>` : '');
+    const chips = `${drawn}${ladder}${debt}${guild}${capChip}${dailyChip}${pen}${fudgeChip}${condHtml}`;
+    const hid = esc(remote ? key : h.id);
+    return `<article class="gm-card${remote ? ' remote' : ''}" data-hid="${hid}">
+      <button type="button" class="gm-card-btn" data-inspect="${hid}" data-inspect-remote="${remote ? '1' : '0'}" aria-label="Inspect ${esc(h.name)}">
+        <div class="gm-card-top">
+          ${ui.rankBadge(rank)}${A().identity.badge(h, 'sm')}
+          <span class="gm-card-who"><span class="gm-card-name">${esc(h.name)}</span><span class="gm-card-sub">Lv ${esc(int(h.level) || 1)}${h.job ? ` · ${esc(h.job)}` : ''}${remote ? ' · player phone' : ''}</span></span>
+          <span class="gm-card-end">${presDot}${activeTurn ? '<span class="gm-turn-pill">Active turn</span>' : ''}<span class="gm-card-chev" aria-hidden="true">Inspect ›</span></span>
+        </div>
+        <div class="gm-card-bars">${barHtml('hp', 'HP', v.hp, v.hpMax, true)}${barHtml('mana', 'Mana', v.mana, v.manaMax, true)}${ft > 0 ? `<span class="gm-ft-pill">FT ${esc(ui.fmt(ft))}/${esc(ui.fmt(v.fatigueMax))}</span>` : ''}</div>
+        ${chips ? `<div class="gm-chips">${chips}</div>` : ''}
+      </button>
+    </article>`;
+  };
+  // ── Hunter Inspector & GM sheet host (ui.sheet('gmSheet', ...)) ──
+  function ensureSheet() {
+    const existing = document.getElementById('gm-sheet');
+    if (existing) return existing;
+    const rankOpts = RANKS.map(r => opt(r, `${r}-rank`)).join('');
+    const backdrop = ui.h('<div class="ui-sheet-backdrop" id="gm-sheet-backdrop" hidden></div>');
+    const sheet = ui.h(`<div class="ui-sheet gm-sheet" id="gm-sheet" role="dialog" aria-label="GM panel" hidden>
+      <header class="ui-sheet-head"><div class="gm-sh-title" data-gm-sh-title></div><button type="button" class="quiet" data-gm-sh-close aria-label="Close panel">&times;</button></header>
+      <div class="gm-sh-pane" data-gm-sh-pane="inspect" hidden><div class="gm-sh-body" data-gm-sh-body></div></div>
+      <div class="gm-sh-pane" data-gm-sh-pane="award" hidden>
+        <div class="lbl">Hunters <span id="gm-sel-sum-a" class="gm-sum"></span></div>
+        <div class="gm-targets"><label class="gm-chk"><input type="checkbox" id="gm-all" data-sel-all="award"><span><strong>All hunters</strong></span></label></div>
+        <div class="gm-targets" id="gm-targets"></div>
+        <p class="gm-tie" id="gm-award-tie" hidden></p>
+        <div class="gm-rw" id="gm-rw"></div>
+        <div class="ui-sheet-foot"><div class="gm-msg" id="gm-award-msg" role="status"></div><button type="button" class="primary" id="gm-award-go">Send award</button></div>
+      </div>
+      <div class="gm-sh-pane" data-gm-sh-pane="bcast" hidden>
+        <div class="lbl" id="gm-b-to-l">Send to</div>
+        <div class="gm-seg" role="radiogroup" aria-labelledby="gm-b-to-l"><label class="gm-chk"><input type="radio" name="gm-b-to" id="gm-b-to-all" value="all" checked><span>Everyone</span></label><label class="gm-chk"><input type="radio" name="gm-b-to" id="gm-b-to-sel" value="sel"><span>Selected hunters <span id="gm-sel-sum-b" class="gm-sum"></span></span></label></div>
+        <div id="gm-b-pick-wrap" hidden>
+          <div class="gm-targets"><label class="gm-chk"><input type="checkbox" id="gm-b-all" data-sel-all="bcast"><span><strong>All hunters</strong></span></label></div>
+          <div class="gm-targets" id="gm-b-targets"></div>
+        </div>
+        <div class="gm-grid">${sel_('gm-b-preset', 'Preset', '<option value="">Custom</option>' + PRESETS.map((p, i) => opt(i, p[0])).join(''))}</div>
+        <div class="gm-grid">${txt_('gm-b-tag', 'Banner tag', 'value="! Notification" maxlength="40"')}${sel_('gm-b-kind', 'Style', SYS_KINDS.map(k => opt(k, SYS_KIND_LABEL[k] || k)).join(''))}
+          <div class="wide">${txt_('gm-b-title', 'Title', 'maxlength="80"')}</div>
+          <div class="wide">${ui.field('Message', '<textarea id="gm-b-body" rows="3" maxlength="500"></textarea>')}</div></div>
+        <div class="lbl">Preview</div>
+        <div class="gm-prev k-info" id="gm-prev" aria-hidden="true"><div class="n-tag"></div><h3 class="n-big"></h3><p class="n-body"></p></div>
+        <div class="ui-sheet-foot"><div class="gm-msg" id="gm-b-msg" role="status"></div><button type="button" class="primary" id="gm-b-go">Send broadcast</button></div>
+      </div>
+      <div class="gm-sh-pane" data-gm-sh-pane="quest" hidden>
+        <div class="lbl">Hunters <span id="gm-sel-sum-q" class="gm-sum"></span></div>
+        <div class="gm-targets"><label class="gm-chk"><input type="checkbox" id="gm-q-all" data-sel-all="quest"><span><strong>All hunters</strong></span></label></div>
+        <div class="gm-targets" id="gm-q-targets"></div>
+        <div id="gm-qf"></div>
+        <label class="gm-chk"><input type="checkbox" id="gm-q-secret"><span>${esc(SECRET_WORDS.box)}</span></label>
+        <div class="ui-sheet-foot"><div class="gm-msg" id="gm-q-msg" role="status"></div><button type="button" class="primary" id="gm-q-go">Issue quest</button></div>
+      </div>
+      <div class="gm-sh-pane" data-gm-sh-pane="gate" hidden>
+        <div class="gm-grid">${sel_('gm-g-rank', 'Rank', `<option value="">Random</option>${rankOpts}`)}${sel_('gm-g-type', 'Type', '<option value="">Random</option>' + SPAWN_TYPES.map(k => opt(k, k[0].toUpperCase() + k.slice(1))).join(''))}
+          <div class="wide">${txt_('gm-g-name', 'Name (optional)', 'maxlength="60"')}</div>
+          <div class="wide">${difficultySliderHtml({ idPrefix: 'gm-g', inputId: 'gm-g-diff', name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: app.rules().fight.difficulty.default, R: app.rules() })}</div></div>
+        <div class="lbl">World day</div>
+        <div class="gm-row"><span class="gm-day" id="gm-day" aria-live="polite">Day 1</span><button type="button" id="gm-d1">Advance 1 day</button><button type="button" id="gm-dn">Advance days…</button></div>
+        <div class="ui-sheet-foot"><div class="gm-msg" id="gm-g-msg" role="status"></div><button type="button" class="primary" id="gm-g-go">Spawn gate</button></div>
+      </div>
+    </div>`);
+    sheet.inert = true;
+    document.body.append(backdrop, sheet);
+    wireDifficultyLive(sheet, () => app.rules());
+    backdrop.addEventListener('pointerdown', () => closeSheet());
+    sheet.addEventListener('click', e => {
+      const b = /** @type {Element | null} */ (e.target)?.closest?.('button');
+      if (!b) return;
+      if ('gmShClose' in b.dataset) { closeSheet(); return; }
+      if (b.dataset.insTab && activeSheet && activeSheet.kind === 'inspect') {
+        activeSheet = { ...activeSheet, tab: oneOf(b.dataset.insTab, ['gear', 'skills'], 'gear') };
+        renderSheet();
+        return;
+      }
+      if (handleCardClick(b)) return;
+      const act = {
+        'gm-award-go': doAward, 'gm-b-go': doBroadcast, 'gm-q-go': doIssue, 'gm-g-go': doSpawn,
+        'gm-d1': () => advance(1),
+        'gm-dn': async () => { const n = await ui.promptNum({ title: 'Advance world day', label: 'Days', value: 1, min: 1, max: 365 }); if (n) advance(n); },
+      }[b.id];
+      if (act) act();
+    });
+    sheet.addEventListener('change', e => {
+      const t = e.target;
+      if (handleCardChange(t)) return;
+      if (t instanceof HTMLInputElement && t.dataset.selAll) {
+        const k = oneOf(t.dataset.selAll, ['award', 'bcast', 'quest'], 'award');
+        pickers[k].clear();
+        if (t.checked) for (const i of targetList()) pickers[k].add(i.id);
+        renderTargets();
+        return;
+      }
+      if (t instanceof HTMLInputElement && t.dataset.sel && t.dataset.selFor) {
+        const k = oneOf(t.dataset.selFor, ['award', 'bcast', 'quest'], 'award');
+        t.checked ? pickers[k].add(t.dataset.sel) : pickers[k].delete(t.dataset.sel);
+        renderTargets();
+        return;
+      }
+      if (t instanceof HTMLInputElement && t.name === 'gm-b-to') { renderTargets(); return; }
+      if (t instanceof HTMLSelectElement && t.matches('#gm-rw [data-rw-bundle]') && t.value) { draft({ type: 'bundle' }); return; }
+      if (t instanceof HTMLSelectElement && t.id === 'gm-b-preset') {
+        const p = PRESETS[t.value]; if (p) { $('#gm-b-tag').value = p[1]; $('#gm-b-kind').value = p[2]; $('#gm-b-title').value = p[3]; $('#gm-b-body').value = p[4]; renderPreview(); }
+      }
+    });
+    sheet.addEventListener('input', e => {
+      const id = e.target instanceof Element ? e.target.id : '';
+      if (id.startsWith('gm-b-')) renderPreview();
+    });
+    sheet.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.matches('[data-gmamt]')) {
+        e.preventDefault();
+        if (A().hunter.amountFromKey(e, e.target.value)) void typedHp(e.target.closest('[data-hid]'), e.shiftKey, true);
+      }
+    });
+    sheet.addEventListener('toggle', e => {
+      if (e.target instanceof HTMLDetailsElement && 'insFudge' in e.target.dataset && activeSheet && activeSheet.kind === 'inspect') {
+        activeSheet = { ...activeSheet, fudgeOpen: e.target.open };
+      }
+    }, true);
+    return sheet;
+  }
+  function showSheetPane(sheet, kind) {
+    for (const p of sheet.querySelectorAll('[data-gm-sh-pane]')) p.hidden = p.dataset.gmShPane !== kind;
+    sheet.setAttribute('data-gm-sheet', kind);
+  }
+  function closeSheet(fromUi = false) {
+    const sheet = document.getElementById('gm-sheet');
+    const backdrop = document.getElementById('gm-sheet-backdrop');
+    if (!activeSheet && (!sheet || sheet.hidden)) return;
+    const prev = activeSheet;
+    const wasInside = !!(sheet && sheet.contains(document.activeElement));
+    activeSheet = null;
+    if (prev?.kind === 'award') draft({ type: 'fold' });
+    if (sheet) {
+      sheet.inert = true;
+      sheet.removeAttribute('data-gm-sheet');
+      if (!sheet.hidden) void motion.hide(sheet);
+    }
+    if (backdrop) backdrop.hidden = true;
+    if (!fromUi) ui.sheet('gmSheet', false, () => {});
+    if (wasInside && prev?.trigger && prev.trigger.isConnected) prev.trigger.focus({ preventScroll: true });
+  }
+  function openAction(kind, trigger = null) {
+    const sheet = ensureSheet();
+    const backdrop = document.getElementById('gm-sheet-backdrop');
+    const wasOpen = activeSheet !== null;
+    if (activeSheet && activeSheet.kind === 'award' && kind !== 'award') draft({ type: 'fold' });
+    activeSheet = { kind, trigger };
+    if (!wasOpen) ui.went();
+    ui.sheet('gmSheet', true, () => closeSheet(true));
+    showSheetPane(sheet, kind);
+    const title = ACTION_TITLES[kind] || 'GM';
+    const titleEl = sheet.querySelector('[data-gm-sh-title]');
+    const titleHtml = `<h2>${esc(title)}</h2>`;
+    if (titleEl && titleEl.dataset.sig !== titleHtml) { titleEl.dataset.sig = titleHtml; titleEl.innerHTML = titleHtml; }
+    sheet.setAttribute('aria-label', title);
+    renderTargets();
+    if (kind === 'award') { showTie(); if (editor) editor.refresh(); }
+    if (kind === 'bcast') renderPreview();
+    sheet.inert = false;
+    if (backdrop) backdrop.hidden = false;
+    if (sheet.hidden) {
+      sheet.hidden = false;
+      void motion.enter(sheet);
+    }
+    sheet.scrollTop = 0;
+    const closeBtn = sheet.querySelector('[data-gm-sh-close]');
+    if (closeBtn instanceof HTMLElement) closeBtn.focus({ preventScroll: true });
+  }
+  function openInspect(hid, remote, trigger = null) {
+    const sheet = ensureSheet();
+    const backdrop = document.getElementById('gm-sheet-backdrop');
+    const wasOpen = activeSheet !== null;
+    if (activeSheet && activeSheet.kind === 'award') draft({ type: 'fold' });
+    const prevTab = activeSheet && activeSheet.kind === 'inspect' && activeSheet.hid === hid ? activeSheet.tab : 'gear';
+    const prevFudge = activeSheet && activeSheet.kind === 'inspect' && activeSheet.hid === hid ? activeSheet.fudgeOpen : false;
+    activeSheet = { kind: 'inspect', hid, remote, tab: prevTab, fudgeOpen: prevFudge, trigger };
+    if (!wasOpen) ui.went();
+    ui.sheet('gmSheet', true, () => closeSheet(true));
+    showSheetPane(sheet, 'inspect');
+    renderSheet();
+    if (!activeSheet) return;
+    sheet.inert = false;
+    if (backdrop) backdrop.hidden = false;
+    if (sheet.hidden) {
+      sheet.hidden = false;
+      void motion.enter(sheet);
+    }
+    if (!wasOpen) {
+      const closeBtn = sheet.querySelector('[data-gm-sh-close]');
+      if (closeBtn instanceof HTMLElement) closeBtn.focus({ preventScroll: true });
+    }
+  }
+  function inspectSnapshotHtml(h, d, tab) {
+    if (tab === 'gear') {
+      const stats = STAT_KEYS.map(k => `<div class="gm-ins-stat"><span class="st-k">${esc(STAT_SHORT[k])}</span><span class="st-v">${esc(d.stats[k])}</span><span class="st-m">${esc(signed(d.checks.bonus[k]))}</span></div>`).join('');
+      const derived = [
+        `Armor ${d.sheet.armor}`, `Resist ${d.sheet.resist}`, `Speed ${d.sheet.speed}`, `Move ${d.sheet.move}`,
+        `Aim ${signed(d.sheet.aim)}`, `Phys ${d.sheet.phys}`, `Arcane ${d.sheet.mag}`,
+      ].map(s => `<span class="gm-ins-pill">${esc(s)}</span>`).join('');
+      const econ = [
+        `Gold ${ui.fmt(h.gold || 0)}`, `Crystals ${ui.fmt(h.crystal || 0)}`,
+        ...(h.debt > 0 ? [`Debt ${ui.fmt(h.debt)}`] : []),
+      ].map(s => `<span class="gm-ins-pill">${esc(s)}</span>`).join('');
+      const bag = A().inventory.bag(h), worn = A().inventory.worn(h);
+      const eqRows = SLOTS.flatMap(slot => {
+        const id = worn[slot];
+        if (!id) return [];
+        const item = bag.find(i => i.id === id);
+        return item ? [`<li><strong>${esc(SLOT_LABELS[slot])}:</strong> ${esc(item.name)}</li>`] : [];
+      });
+      const wornIds = new Set(Object.values(worn).filter(Boolean));
+      const bagRows = bag.map(i => `<li>${esc(i.name)}${i.qty > 1 ? ` ×${esc(i.qty)}` : ''} <span class="gm-sh-sub">${esc(i.rar)} · ${esc(i.type)}${wornIds.has(i.id) ? ' · equipped' : ''}</span></li>`);
+      return `<div class="gm-ins-stats">${stats}</div>
+        <div class="gm-ins-kv">${derived}</div>
+        <div class="gm-ins-kv">${econ}</div>
+        <div><span class="lbl">Equipped</span>${eqRows.length ? `<ul class="gm-ins-list">${eqRows.join('')}</ul>` : '<p class="empty">Nothing equipped.</p>'}</div>
+        <div><span class="lbl">Bag</span>${bagRows.length ? `<ul class="gm-ins-list">${bagRows.join('')}</ul>` : '<p class="empty">Bag is empty.</p>'}</div>`;
+    }
+    const activeTitle = h.titleId ? (h.titles || []).find(t => t.id === h.titleId) : null;
+    const classEntries = Object.entries(h.classes || {});
+    const classHtml = classEntries.length
+      ? `<ul class="gm-ins-list">${classEntries.map(([name, c]) => `<li><strong>${esc(name)}</strong> <span class="gm-sh-sub">${esc((c.nodes || []).length)} node${(c.nodes || []).length === 1 ? '' : 's'}</span></li>`).join('')}</ul>`
+      : (h.job ? `<p class="empty">${esc(h.job)}</p>` : '<p class="empty">No class set.</p>');
+    const skillsHtml = (h.skills || []).length
+      ? `<ul class="gm-ins-list">${h.skills.map(k => `<li><strong>${esc(k.name)}</strong> <span class="gm-sh-sub">${esc(k.type)}${k.level ? ` · Lv ${esc(k.level)}` : ''}</span></li>`).join('')}</ul>`
+      : '<p class="empty">No skills.</p>';
+    const activeQuests = (h.quests || []).filter(q => q && q.status === 'active');
+    const questsHtml = activeQuests.length
+      ? `<ul class="gm-ins-list">${activeQuests.map(q => {
+        const objs = (q.objectives || []).map(o => `${o.label}: ${o.progress}/${o.target}`).join(' · ');
+        return `<li><strong>${esc(q.title)}</strong>${q.secret ? ' <span class="gm-chip">Secret</span>' : ''}${objs ? `<div class="gm-sh-sub">${esc(objs)}</div>` : ''}</li>`;
+      }).join('')}</ul>`
+      : '<p class="empty">No active quests.</p>';
+    const boonsHtml = (h.boons || []).length
+      ? `<div><span class="lbl">Boons</span><ul class="gm-ins-list">${h.boons.map(b => `<li><strong>${esc(b.name)}</strong>${b.text ? ` <span class="gm-sh-sub">${esc(b.text)}</span>` : ''}</li>`).join('')}</ul></div>` : '';
+    const shadowsHtml = (h.shadows || []).length
+      ? `<div><span class="lbl">Shadows</span><ul class="gm-ins-list">${h.shadows.map(s => `<li><strong>${esc(s.name)}</strong> <span class="gm-sh-sub">${esc(s.grade)} · HP ${esc(s.hp)}${s.summoned ? ' · Summoned' : ''}</span></li>`).join('')}</ul></div>` : '';
+    const notesHtml = h.notes && h.notes.trim() ? `<div><span class="lbl">Notes</span><p class="gm-ins-note">${esc(h.notes)}</p></div>` : '';
+    return `${activeTitle ? `<div><span class="lbl">Title</span><p class="gm-ins-note">${esc(activeTitle.name)}</p></div>` : ''}
+      <div><span class="lbl">Class</span>${classHtml}</div>
+      <div><span class="lbl">Skills</span>${skillsHtml}</div>
+      <div><span class="lbl">Active quests</span>${questsHtml}</div>
+      ${boonsHtml}${shadowsHtml}${notesHtml}`;
+  }
+  function renderSheet() {
+    if (!activeSheet || activeSheet.kind !== 'inspect') return;
+    const sheet = document.getElementById('gm-sheet');
+    if (!sheet) return;
+    const { hid, remote, tab, fudgeOpen } = activeSheet;
+    const rs = remote ? remotes().find(r => r.key === hid) || null : null;
+    const h = remote ? rs?.data || null : store.hunter(hid);
+    if (!h) { closeSheet(); return; }
+    const d = A().hunter.sheet(h);
+    const v = { hp: d.hp, hpMax: d.sheet.hpMax, mana: d.mana, manaMax: d.sheet.manaMax, fatigueMax: d.sheet.fatigueMax };
+    const ft = clamp(num(h.fatigue), 0, v.fatigueMax);
+    const wkey = remote ? rs.key : sheetKeyOf(S().settings.deviceId, h.id);
+    const rank = RANKS.includes(h.rank) ? h.rank : 'E';
+    const row = heldRow(remote ? { key: hid } : { hid: h.id }), life = row ? row.life : h.life;
+    const { doc: fightDoc, row: docRow } = fightDocRowOf(wkey);
+    const roster = A().sync.roster();
+    const pres = remote ? (roster.find(r => r.key === hid)?.state || 'unknown') : 'local';
+    const syncedAt = remote && rs?.at ? clock(rs.at) : '';
+    const presText = remote
+      ? `${pres === 'online' ? 'Online' : pres === 'away' ? 'Away' : 'Player phone'}${syncedAt ? ` · Synced ${syncedAt}` : ''}`
+      : 'This phone';
+    const titleEl = sheet.querySelector('[data-gm-sh-title]');
+    const titleHtml = `${ui.rankBadge(rank)}${A().identity.badge(h, 'sm')}<div><h2>${esc(h.name)}</h2><div class="gm-sh-sub">Lv ${esc(int(h.level) || 1)}${h.job ? ` · ${esc(h.job)}` : ''} · ${esc(presText)}</div></div>`;
+    if (titleEl && titleEl.dataset.sig !== titleHtml) { titleEl.dataset.sig = titleHtml; titleEl.innerHTML = titleHtml; }
+    sheet.setAttribute('aria-label', `Inspect ${h.name}`);
+
+    const fightBits = [];
+    if (row || docRow) {
+      const fight = S().fight;
+      const activeTurn = (!!(fightDoc && docRow && fightDoc.currentId === docRow.id))
+        || (!!(fight && fight.phase === 'running' && row && fight.currentId === row.id));
+      if (activeTurn) fightBits.push('<span class="gm-turn-pill">Active turn</span>');
+      const pl = docRow?.place || row?.place;
+      if (pl) fightBits.push(`<span class="gm-ins-pill">Tile (${esc(pl.x)}, ${esc(pl.y)})</span>`);
+      const sh = docRow?.shield ?? (row?.shield ? row.shield.amount : null);
+      if (sh) fightBits.push(`<span class="gm-ins-pill">Shield ${esc(sh)}</span>`);
+      if (docRow?.channel) fightBits.push(`<span class="gm-ins-pill">Channel: ${esc(docRow.channel.name)} (${esc(docRow.channel.charge)}/${esc(docRow.channel.max)})</span>`);
+      if (docRow?.taunt) fightBits.push('<span class="gm-ins-pill">Taunted</span>');
+      if (row && 'reacted' in row && row.reacted) fightBits.push('<span class="gm-ins-pill">Reacted</span>');
+    }
+    const fightHtml = fightBits.length ? `<div class="gm-ins-fight" data-ins-fight>${fightBits.join('')}</div>` : '';
+
+    const drawn = life ? vitalChipsOf({ life, collapsed: h.collapsed }).map(k => `<span class="gm-chip pen"${ofLife(k) ? ` data-life-at="${life.at}"` : ''}>${esc(chipDef(k).label)}</span>`).join('') : '';
+    const ladder = life && life.at === 'dead' && RAISE_CHIPS[h.reviveLeft] ? `<span class="gm-chip" data-raise-chip>${esc(RAISE_CHIPS[h.reviveLeft])}</span>` : '';
+    const debtTag = debtChip(h.debt), debt = debtTag ? `<span class="gm-chip pen" data-debt-chip>${esc(debtTag)}</span>` : '';
+    const guildTag = guildChip(h.guild), guild = guildTag ? `<span class="gm-chip" data-guild-chip>${esc(guildTag)}</span>` : '';
+    const capTag = capDisplayChip(h.capDisplay, app.rules()), capChip = capTag ? `<span class="gm-chip" data-cap-chip>${esc(capTag)}</span>` : '';
+    const capOpts = CAP_DISPLAY_CHOICES.map(val => {
+      const raw = val === null ? '' : val;
+      return `<option value="${esc(raw)}"${(h.capDisplay ?? '') === raw ? ' selected' : ''}>${esc(capDisplayOptionLabel(val, app.rules()))}</option>`;
     }).join('');
     const revive = life && can(life, 'revive') ? `<button type="button" class="primary" data-grevive aria-label="Revive ${esc(h.name)}">Revive</button>` : '';
     const cond = drawn + (Array.isArray(h.conditions) ? h.conditions : []).filter(c => c && typeof c.key === 'string')
       .map(c => remote
         ? `<span class="gm-chip rm">${esc(condLabel(c))}${c.rounds ? ` · ${esc(int(c.rounds))} round${int(c.rounds) === 1 ? '' : 's'}` : ''}<button type="button" class="gm-x" data-rmstatus="${esc(c.key)}" aria-label="Remove ${esc(condLabel(c))} from ${esc(h.name)}">✕</button></span>`
         : `<span class="gm-chip">${esc(condLabel(c))}${c.rounds ? ` (${esc(int(c.rounds))})` : ''}</span>`).join('');
-    const quests = (Array.isArray(h.quests) ? h.quests : []).filter(q => q && q.kind === 'daily');
-    const done = quests.filter(q => q.status === 'done').length;
-    const active = (Array.isArray(h.quests) ? h.quests : []).filter(q => q && q.status === 'active').length;
-    const activeChip = remote ? `<span class="gm-chip">${active} active quest${active === 1 ? '' : 's'}</span>` : '';
-    const dailyChip = quests.length ? `<span class="gm-chip ${done === quests.length ? 'ok' : ''}">Daily ${done}/${quests.length}</span>` : '<span class="gm-chip">No daily quests</span>';
-    const streak = h.daily && num(h.daily.streak) ? `<span class="gm-chip">Daily streak ${esc(int(h.daily.streak))}</span>` : '';
+    const dailies = (h.quests || []).filter(q => q && q.kind === 'daily'), dailyDone = dailies.filter(q => q.status === 'done').length;
+    const dailyChip = dailies.length ? `<span class="gm-chip${dailyDone === dailies.length ? ' ok' : ''}">Daily ${dailyDone}/${dailies.length}</span>` : '';
     const pen = h.penalty ? `<span class="gm-chip pen">Penalty${h.penalty.days ? ` (${esc(int(h.penalty.days))} day${int(h.penalty.days) === 1 ? '' : 's'})` : ''}</span>` : '';
-    const bar = (cls, label, v, m) => `<div class="bar-row"><div class="bar-head"><span class="lbl">${label}</span><span class="bar-nums">${esc(ui.fmt(v))} / ${esc(ui.fmt(m))}</span></div><div class="bar bar-${cls}" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${esc(m)}" aria-valuenow="${esc(v)}">${motion.fillMarkup(m > 0 ? v / m : 0)}</div></div>`;
-    const hid = esc(remote ? key : h.id);
-    return `<article class="gm-card${remote ? ' remote' : ''}" data-hid="${hid}">
-      <h3>${ui.rankBadge(rank)}${A().identity.badge(h, 'sm')}<span>${esc(h.name)}</span></h3>
-      <div class="tagline">Lv ${esc(int(h.level) || 1)}${h.job ? ' · ' + esc(h.job) : ''}${remote ? ' · player phone' : ''}</div>
-      ${bar('hp', 'HP', v.hp, v.hpMax)}${bar('mana', 'Mana', v.mana, v.manaMax)}${bar('ft', 'Fatigue', ft, v.fatigueMax)}
-      <div class="gm-chips">${capChip}${ladder}${debt}${guild}${pen}${activeChip}${dailyChip}${streak}${cond}</div>${weightCard(h.name, wkey)}
-      <div class="gm-cap">${ui.field(CAP_DISPLAY_WORDS.label, `<select data-gmcap aria-label="${esc(CAP_DISPLAY_WORDS.label)} for ${esc(h.name)}">${capOpts}</select>`)}</div>
-      ${h.chronicle ? `<button type="button" class="gm-chron" data-gchron aria-label="${esc(CHRONICLE_WORDS.title)} of ${esc(h.name)}">${esc(boardLine(h.chronicle))}</button>` : ''}
-      <div class="gm-hp" role="group" aria-label="Quick HP for ${esc(h.name)}">
-        <span class="lbl gm-hp-lbl">Quick HP</span>
-        <button type="button" data-hp="-5" aria-label="Damage 5 to ${esc(h.name)}" title="Damage 5 to ${esc(h.name)}">−5</button><button type="button" data-hp="-1" aria-label="Damage 1 to ${esc(h.name)}" title="Damage 1 to ${esc(h.name)}">−1</button>
-        <button type="button" data-hp="1" aria-label="Heal 1 to ${esc(h.name)}" title="Heal 1 to ${esc(h.name)}">+1</button><button type="button" data-hp="5" aria-label="Heal 5 to ${esc(h.name)}" title="Heal 5 to ${esc(h.name)}">+5</button>
-        ${revive}${remote ? `<button type="button" data-rstatus aria-label="Add status to ${esc(h.name)}" title="Add status to ${esc(h.name)}">+ Status</button>` : ''}<button type="button" data-hguild aria-label="Guild for ${esc(h.name)}">${esc(GUILD_WORDS.button)}</button><button type="button" data-ggive aria-label="Give a bundle to ${esc(h.name)}">Give award…</button></div>
-      <div class="hp-amt" role="group" aria-label="Type an HP amount for ${esc(h.name)}">
-        <label class="field"><span class="lbl">HP amount</span><input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 (or +5 to heal)" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." data-gmamt aria-label="HP amount for ${esc(h.name)}"></label>
-        <button type="button" class="danger" data-gmdmg aria-label="Damage ${esc(h.name)}">Damage</button><button type="button" data-gmheal aria-label="Heal ${esc(h.name)}">Heal</button></div>
-    </article>`;
-  };
+    const w = weightOf(S().tableWeight, wkey);
+    const fudgeParts = [w.total !== 0 ? `Fudge ${signed(w.total)}` : '', w.force !== null ? `Next d20: ${w.force}` : ''].filter(Boolean);
+    const fudgeExpanded = fudgeOpen || fudgeParts.length > 0;
+    const prevMsgEl = document.getElementById('gm-inspect-msg');
+    const prevMsg = prevMsgEl ? prevMsgEl.textContent : '';
+    const prevBad = prevMsgEl ? prevMsgEl.classList.contains('bad') : false;
+
+    const bodyHtml = `${fightHtml}
+      <div class="gm-ins-ctrl${remote ? ' remote' : ''}" data-hid="${esc(hid)}">
+        ${barHtml('hp', 'HP', v.hp, v.hpMax)}${barHtml('mana', 'Mana', v.mana, v.manaMax)}${barHtml('ft', 'Fatigue', ft, v.fatigueMax)}
+        <div class="gm-chips">${capChip}${ladder}${debt}${guild}${dailyChip}${pen}${cond}</div>
+        <div class="gm-hp" role="group" aria-label="Quick HP for ${esc(h.name)}">
+          <span class="lbl gm-hp-lbl">Quick HP</span>
+          <button type="button" data-hp="-5" aria-label="Damage 5 to ${esc(h.name)}" title="Damage 5 to ${esc(h.name)}">−5</button><button type="button" data-hp="-1" aria-label="Damage 1 to ${esc(h.name)}" title="Damage 1 to ${esc(h.name)}">−1</button>
+          <button type="button" data-hp="1" aria-label="Heal 1 to ${esc(h.name)}" title="Heal 1 to ${esc(h.name)}">+1</button><button type="button" data-hp="5" aria-label="Heal 5 to ${esc(h.name)}" title="Heal 5 to ${esc(h.name)}">+5</button>
+          ${revive}${remote ? `<button type="button" data-rstatus aria-label="Add status to ${esc(h.name)}" title="Add status to ${esc(h.name)}">+ Status</button>` : ''}<button type="button" data-hguild aria-label="Guild for ${esc(h.name)}">${esc(GUILD_WORDS.button)}</button><button type="button" data-ggive aria-label="Give a bundle to ${esc(h.name)}">Give award…</button>
+        </div>
+        <div class="hp-amt" role="group" aria-label="Type an HP amount for ${esc(h.name)}">
+          <label class="field"><span class="lbl">HP amount</span><input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 (or +5 to heal)" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." data-gmamt aria-label="HP amount for ${esc(h.name)}"></label>
+          <button type="button" class="danger" data-gmdmg aria-label="Damage ${esc(h.name)}">Damage</button><button type="button" data-gmheal aria-label="Heal ${esc(h.name)}">Heal</button>
+        </div>
+        <div class="gm-cap">${ui.field(CAP_DISPLAY_WORDS.label, `<select data-gmcap aria-label="${esc(CAP_DISPLAY_WORDS.label)} for ${esc(h.name)}">${capOpts}</select>`)}</div>
+        ${h.chronicle ? `<button type="button" class="gm-chron" data-gchron aria-label="${esc(CHRONICLE_WORDS.title)} of ${esc(h.name)}">${esc(boardLine(h.chronicle))}</button>` : ''}
+        <details class="gm-ifudge" data-ins-fudge${fudgeExpanded ? ' open' : ''}><summary><span>Roll fudge</span><span class="gm-wfold-sum">${esc(fudgeParts.join(' · '))}</span></summary>${weightCard(h.name, wkey)}</details>
+        <div class="gm-msg${prevBad ? ' bad' : ''}" id="gm-inspect-msg" role="status">${esc(prevMsg)}</div>
+      </div>
+      <section class="gm-ins-snap" aria-label="Hunter sheet snapshot">
+        <div class="gm-ins-snap-head"><span class="lbl">Sheet snapshot</span><span class="gm-sh-sub">Read-only · ${esc(remote ? (syncedAt ? `Synced ${syncedAt}` : 'Synced') : 'This phone')}</span></div>
+        <div class="seg gm-ins-tabs" role="tablist" aria-label="Sheet snapshot">
+          <button type="button" role="tab" data-ins-tab="gear" aria-selected="${tab === 'gear'}">Stats &amp; Gear</button>
+          <button type="button" role="tab" data-ins-tab="skills" aria-selected="${tab === 'skills'}">Skills &amp; Quests</button>
+        </div>
+        ${inspectSnapshotHtml(h, d, tab)}
+      </section>`;
+    const bodyEl = sheet.querySelector('[data-gm-sh-body]');
+    if (bodyEl && bodyEl.dataset.sig !== bodyHtml) {
+      const ae = document.activeElement;
+      const keep = ae instanceof HTMLInputElement && ae.matches('[data-gmamt]') && bodyEl.contains(ae) ? { v: ae.value, at: ae.selectionStart } : null;
+      bodyEl.dataset.sig = bodyHtml;
+      bodyEl.innerHTML = bodyHtml;
+      if (keep) { const inp = bodyEl.querySelector('[data-gmamt]'); if (inp instanceof HTMLInputElement) { inp.value = keep.v; inp.focus(); inp.setSelectionRange(keep.at, keep.at); } }
+    }
+  }
+  async function typedHp(card, heal, keepFocus) {
+    if (!card) return;
+    const inp = card.querySelector('[data-gmamt]'), a = A().hunter.parseAmount(inp.value), hid = card.dataset.hid;
+    if (!a) return say('#gm-board-msg', A().hunter.amountMsg(inp.value), true);
+    const n = heal || a.heal ? a.n : -a.n; inp.value = '';
+    if (card.classList.contains('remote')) sendHp(hid, n);
+    else if (ui.wrote('GM', n < 0 ? A().hunter.damage(hid, -n) : A().hunter.heal(hid, n))) say('#gm-board-msg', `${n < 0 ? 'Damaged' : 'Healed'} ${(S().hunters.find(x => x.id === hid) || {}).name || 'hunter'} by ${a.n}.`);
+    if (keepFocus) {
+      const host = document.getElementById('gm-sheet')?.contains(card) ? document.getElementById('gm-sheet') : $('#gm-board');
+      const i2 = host?.querySelector(`[data-hid="${CSS.escape(hid)}"] [data-gmamt]`);
+      if (i2 instanceof HTMLInputElement) i2.focus();
+    }
+  }
+  function handleCardClick(t) {
+    if (t.hasAttribute('data-gmdmg') || t.hasAttribute('data-gmheal')) { void typedHp(t.closest('[data-hid]'), t.hasAttribute('data-gmheal'), false); return true; }
+    if (t.dataset.weighScope) {
+      const n = Number(t.dataset.weighTo), k = parseSheetKey(t.dataset.weighKey);
+      if (Number.isInteger(n) && t.dataset.weighScope === 'hunters') weighTap({ kind: 'hunters', n });
+      else if (Number.isInteger(n) && k) weighTap({ kind: 'own', key: k, n });
+      return true;
+    }
+    if (t.dataset.weighForce !== undefined) {
+      const k = parseSheetKey(t.dataset.weighForce), face = oneOf(t.dataset.face, ['20', '1', ''], '');
+      if (k) weighTap({ kind: 'force', key: k, face: face === '' ? null : /** @type {20 | 1} */ (Number(face)) });
+      return true;
+    }
+    if (t.dataset.rmstatus !== undefined) { const key = t.closest('[data-hid]').dataset.hid, sk = t.dataset.rmstatus;
+      const r = remotes().find(x => x.key === key), c = r && (r.data.conditions || []).find(x => x && x.key === sk);
+      sendStatus(key, { remove: sk }, n => `Removed ${c ? condLabel(c) : sk} from ${n}`); return true; }
+    if (t.dataset.rstatus !== undefined) { void addRemoteStatus(t.closest('[data-hid]').dataset.hid); return true; }
+    if (t.dataset.hguild !== undefined) { const c = t.closest('[data-hid]'), r = c.classList.contains('remote') && remotes().find(x => x.key === c.dataset.hid); const h = r ? null : store.hunter(c.dataset.hid); if (r) void A().guild.edit({ kind: 'remote', remote: r.key }, r.data); else if (h) void A().guild.edit({ kind: 'local', hunterId: h.id }, null); return true; }
+    if (t.dataset.ggive !== undefined) { void giveFrom(t.closest('[data-hid]').dataset.hid); return true; }
+    if (t.dataset.gchron !== undefined) { A().chronicle.open(t.closest('[data-hid]').dataset.hid); return true; }
+    if (t.dataset.grevive !== undefined) {
+      const c = t.closest('[data-hid]');
+      if (c && c.classList.contains('remote')) { sendRevive(c.dataset.hid); return true; }
+      const hid = c.dataset.hid, was = (S().hunters.find(x => x.id === hid) || {}).level;
+      if (ui.wrote('GM', A().hunter.revive(hid))) { const now = S().hunters.find(x => x.id === hid); say('#gm-board-msg', now ? `${now.name} is back up. ${raisedLine(was, now.level)}.` : 'Revived hunter.'); }
+      return true;
+    }
+    if (t.dataset.hp) {
+      const c = t.closest('[data-hid]');
+      if (c && c.classList.contains('remote')) { sendHp(c.dataset.hid, int(t.dataset.hp)); return true; }
+      const hid = c.dataset.hid, n = int(t.dataset.hp);
+      ui.wrote('GM', n < 0 ? A().hunter.damage(hid, -n) : A().hunter.heal(hid, n));
+      return true;
+    }
+    return false;
+  }
+  function handleCardChange(t) {
+    if (!(t instanceof HTMLSelectElement) || !('gmcap' in t.dataset)) return false;
+    const card = t.closest('[data-hid]');
+    if (!card) return true;
+    const hid = card.dataset.hid, cap = parseCapDisplay(t.value), chip = capDisplayChip(cap, app.rules());
+    if (card.classList.contains('remote')) { const key = parseSheetKey(hid); if (key) sendCap(key, cap); return true; }
+    const name = nameOf(hid);
+    if (gmWrite('gm-cap', atHunter(hid, x => setCapDisplay(x, cap)), [], [line('system', 'Cap display updated', `${name}: ${chip ?? CAP_DISPLAY_WORDS.hiddenOption}.`, hid)])) {
+      say('#gm-board-msg', CAP_DISPLAY_WORDS.updated(name, chip));
+    } else {
+      renderBoard();
+    }
+    return true;
+  }
   // ── the table weight (core/table-weight.ts): the GM's hidden weight on the hunters' dice outside a fight ──
   /** The sheet keys of the hunters at the table: this phone's, made from its device, then the players' in the room. */
   const tableKeys = () => S().hunters.map(h => sheetKeyOf(S().settings.deviceId, h.id)).concat(remotes().map(r => r.key));
@@ -403,42 +904,50 @@ export function register(app) {
     renderRoom();
     paintWeightDot();
     const wt = $('#gm-weight'), wsig = weightTable();
-    if (wt.dataset.sig !== wsig) { wt.dataset.sig = wsig; wt.innerHTML = wsig; }
-    const s = S(), rs = remotes();
-    const cards = s.hunters.map(h => cardHtml(h, false)).concat(rs.map(r => cardHtml(r.data, true, r.key)));
+    if (wt && wt.dataset.sig !== wsig) { wt.dataset.sig = wsig; wt.innerHTML = wsig; }
+    const wsum = $('#gm-wfold-sum');
+    if (wsum) wsum.textContent = S().tableWeight.hunters ? `Fudge ${signed(S().tableWeight.hunters)}` : '';
+    const s = S(), rs = remotes(), roster = A().sync.roster();
+    const cards = s.hunters.map(h => cardHtml(h, false, '', roster)).concat(rs.map(r => cardHtml(r.data, true, r.key, roster)));
     const html = cards.join('') || '<p class="empty">No hunters yet.</p>';
     const b = $('#gm-board');
-    if (b.dataset.sig !== html) {
-      const ae = document.activeElement, keep = ae && ae.matches && ae.matches('[data-gmamt]') && b.contains(ae) ? { hid: ae.closest('[data-hid]').dataset.hid, v: ae.value, at: ae.selectionStart } : null;
-      b.dataset.sig = html; b.innerHTML = html;
-      if (keep) { const i = [...b.querySelectorAll('[data-hid]')].find(c => c.dataset.hid === keep.hid); const inp = i && i.querySelector('[data-gmamt]'); if (inp) { inp.value = keep.v; inp.focus(); inp.setSelectionRange(keep.at, keep.at); } }
-    }
+    if (b && b.dataset.sig !== html) { b.dataset.sig = html; b.innerHTML = html; }
+    renderSheet();
   }
   /**
    * The hunters the GM may pick: this phone's, then the players' sheets. Each is a hunter reference (src/core/ids.ts
    * `HunterRef`) and the id its checkbox carries: a hunter id or a sheet key, which never look alike (a sheet key holds a ':').
    */
   const targetList = () => pickables(S().hunters, remotes());
-  function renderTargets() {
-    const items = targetList();
-    for (const k of [...sel]) if (!items.some(i => i.id === k)) sel.delete(k);
-    const box = $('#gm-targets'), sig = items.map(i => i.id + i.name).join('|');
+  function renderTargetPicker(kind, boxId, allId, sumId, items) {
+    const set = pickers[kind];
+    for (const k of [...set]) if (!items.some(i => i.id === k)) set.delete(k);
+    const box = $(boxId);
+    if (!box) return;
+    const sig = items.map(i => i.id + i.name).join('|');
     if (box.dataset.sig !== sig) {
       box.dataset.sig = sig;
-      box.innerHTML = items.map(i => `<label class="gm-chk"><input type="checkbox" data-sel="${esc(i.id)}"><span>${esc(i.name)}${i.ref.kind === 'remote' ? ' (player phone)' : ''}</span></label>`).join('');
+      box.innerHTML = items.map(i => `<label class="gm-chk"><input type="checkbox" data-sel-for="${kind}" data-sel="${esc(i.id)}"><span>${esc(i.name)}${i.ref.kind === 'remote' ? ' (player phone)' : ''}</span></label>`).join('');
     }
-    box.querySelectorAll('input[data-sel]').forEach(c => { c.checked = sel.has(c.dataset.sel); });
-    const all = $('#gm-all'); all.checked = items.length > 0 && sel.size === items.length;
-    const n = sel.size;
-    for (const id of ['#gm-sel-sum-a', '#gm-sel-sum-q']) { const e = $(id); if (e) e.textContent = n ? `${n} selected` : 'No hunters selected'; }
-    { const e = $('#gm-sel-sum-b'); if (e) e.textContent = n ? `(${n})` : '(none)'; }
-    const names = items.filter(i => sel.has(i.id)).map(i => i.name), to = !n ? 'To: nobody selected' : `To: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`;
-    for (const id of ['award', 'quest', 'bcast']) { const e = $('#gm-hsum-' + id); if (e) e.textContent = id === 'bcast' && ($('#gm-b-to-all') || {}).checked ? 'To: everyone' : to; }
+    box.querySelectorAll('input[data-sel]').forEach(c => { c.checked = set.has(c.dataset.sel); });
+    const all = $(allId);
+    if (all) all.checked = items.length > 0 && set.size === items.length;
+    const sum = $(sumId);
+    if (sum) sum.textContent = kind === 'bcast' ? (set.size ? `(${set.size})` : '(none)') : (set.size ? `${set.size} selected` : 'No hunters selected');
+  }
+  function renderTargets() {
+    const items = targetList();
+    renderTargetPicker('award', '#gm-targets', '#gm-all', '#gm-sel-sum-a', items);
+    renderTargetPicker('bcast', '#gm-b-targets', '#gm-b-all', '#gm-sel-sum-b', items);
+    renderTargetPicker('quest', '#gm-q-targets', '#gm-q-all', '#gm-sel-sum-q', items);
+    const bWrap = $('#gm-b-pick-wrap'), bSel = $('#gm-b-to-sel');
+    if (bWrap && bSel) bWrap.hidden = !bSel.checked;
     return items;
   }
-  /** The picked hunters: this phone's by hunter id, the players' by sheet key. */
-  const picked = () => {
-    const refs = targetList().filter(i => sel.has(i.id)).map(i => i.ref);
+  /** The picked hunters for action sheet `kind`: this phone's by hunter id, the players' by sheet key. */
+  const pickedFor = kind => {
+    const set = pickers[kind];
+    const refs = targetList().filter(i => set.has(i.id)).map(i => i.ref);
     return { local: refs.flatMap(r => (r.kind === 'local' ? [r.hunterId] : [])), remote: refs.flatMap(r => (r.kind === 'remote' ? [r.remote] : [])) };
   };
   const nameOf = id => (store.hunter(id) || {}).name || id;
@@ -539,23 +1048,59 @@ export function register(app) {
   const waitingOf = (form = awardDraft) => { const id = sendApproves(form); return id ? pendingOf(S()).find(p => p.id === id && p.at === 'waiting') || null : null; };
   /** The line over the reward that says what the form is tied to (a fight's loot, a waiting reward), and the send's words. */
   function showTie() {
-    const p = root && root.querySelector('#gm-award-tie'), d = tiedDrop(), w = waitingOf(), g = sendGives(awardDraft); if (!p) return;
+    const p = $('#gm-award-tie'), d = tiedDrop(), w = waitingOf(), g = sendGives(awardDraft); if (!p) return;
     p.hidden = !d && !w && !g;
-    p.textContent = d ? `Fight loot: ${dropLine(d, ui.fmt, app.rules())}. Tap Send award to give it, or collapse the Award section to save it for later.` : w ? PENDING_WORDS.tie(w.name, w.from, w.what)
+    p.textContent = d ? `Fight loot: ${dropLine(d, ui.fmt, app.rules())}. Tap Send award to give it, or close Award to save it for later.` : w ? PENDING_WORDS.tie(w.name, w.from, w.what)
       : g ? SHELF_WORDS.tie(g.given.name, whoName(g.to)) : '';
-    const go = root.querySelector('#gm-award-go'); if (go) go.textContent = w ? PENDING_WORDS.approve : g ? SHELF_WORDS.send : 'Send award';
+    const go = $('#gm-award-go'); if (go) go.textContent = w ? PENDING_WORDS.approve : g ? SHELF_WORDS.send : 'Send award';
   }
   // Award loot… opens the drop the Loot dropped window offered, the oldest waiting (combat.js `offerDrop`)
   app.api.award = { open(rewards, bundleId, drop) {
     const d = drop ? lootOffered(S().loot) : null;
     draft({ type: 'open', rewards, bundle: bundleId || null, tie: d ? { kind: 'drop', fight: d.fight } : null }); app.go('gm');
   } };
+  const syncTabs = () => {
+    if (!root) return;
+    const cur = app.tab('gm') || 'live';
+    for (const b of root.querySelectorAll('[data-gm-tab]')) {
+      const on = b.dataset.gmTab === cur;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+    for (const p of root.querySelectorAll('[data-gm-pane]')) p.hidden = p.dataset.gmPane !== cur;
+  };
+  const activateTab = (tabId, focusBtn) => {
+    app.setTab('gm', tabId);
+    syncTabs();
+    if (root && root.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+    if (focusBtn) root?.querySelector(`[data-gm-tab="${tabId}"]`)?.focus({ preventScroll: true });
+  };
   app.api.gm = {
     /** @param {import('../core/api.ts').GmSectionId} id */
     openSection(id) {
+      if (ACTION_SHEETS.includes(id)) {
+        app.setTab('gm', 'live');
+        app.go('gm');
+        if (!root) return;
+        syncTabs();
+        openAction(oneOf(id, ['award', 'bcast', 'quest', 'gate'], 'award'));
+        return;
+      }
+      if (id === 'words') {
+        app.setTab('gm', 'live');
+        app.go('gm');
+        if (!root) return;
+        syncTabs();
+        A().words.seen();
+        const wq = $('#gm-waiting-queue');
+        if (wq instanceof HTMLElement) wq.scrollIntoView({ block: 'start' });
+        return;
+      }
       open[id] = true;
+      app.setTab('gm', PREP_SECS.includes(id) ? 'prep' : 'live');
       app.go('gm');
       if (!root) return;
+      syncTabs();
       applyOpen();
       const sec = root.querySelector(`.gm-sec[data-sec="${id}"]`);
       if (sec instanceof HTMLElement) sec.scrollIntoView({ block: 'start' });
@@ -563,10 +1108,10 @@ export function register(app) {
   };
   function openDraft() {
     if (!draft({ type: 'drawn' })) return;
-    open.award = true; applyOpen();
+    app.setTab('gm', 'live');
+    syncTabs();
+    openAction('award');
     say('#gm-award-msg', waitingOf() ? '' : 'Select who gets it, then tap Send award.');
-    // after the view is shown (routing scrolls a newly shown view to its top)
-    requestAnimationFrame(() => { const sec = root.querySelector('.gm-sec[data-sec="award"]'); if (sec) sec.scrollIntoView({ block: 'start' }); });
   }
   function doAward() {
     const g = sendGives(awardDraft);
@@ -576,7 +1121,7 @@ export function register(app) {
       holdGive(g.to, editor.value(), g.given, '#gm-award-msg', () => { if (awardDraft === tied) draft({ type: 'sent' }); });
       return;
     }
-    const w = waitingOf(), { local, remote } = w ? recipient(w) : picked();
+    const w = waitingOf(), { local, remote } = w ? recipient(w) : pickedFor('award');
     if (!local.length && !remote.length) return say('#gm-award-msg', 'Select at least one hunter.', true);
     if (editor.blocked()) return say('#gm-award-msg', UNFINISHED_ROWS, true);
     const rw = editor.value();
@@ -684,7 +1229,7 @@ export function register(app) {
     // ruling 20 (SMX-gates-5.2): in a room every reward is editable before a player sees it, so the pick opens the Award
     // form with the award filled in and only its Give is held; alone it is held as picked (hunter/pending.ts `ROUTE`)
     if (!rewardWaits(app.seat())) return holdGive(id, b.rewards, given, '#gm-board-msg');
-    sel.clear(); sel.add(id);
+    pickers.award.clear(); pickers.award.add(id);
     draft({ type: 'open', rewards: b.rewards, bundle: null, tie: { kind: 'shelf', given, to: id } }); openDraft(); renderTargets();
   }
   /** The name of hunter `id`: this phone's by hunter id, a player's by sheet key. */
@@ -790,7 +1335,7 @@ export function register(app) {
     const to = recipient(w);
     if (how === 'approve') { sendAward(to.local, to.remote, w.rewards, null, '#gm-pw-msg', { at: 'tied', tie: { kind: 'pending', id: w.id } }); return; }
     if (how === 'edit') {
-      sel.clear(); sel.add(to.local[0] || w.to);
+      pickers.award.clear(); pickers.award.add(to.local[0] || w.to);
       draft({ type: 'open', rewards: w.rewards, bundle: null, tie: { kind: 'pending', id: w.id } }); openDraft(); renderTargets(); return;
     }
     const log = { at: new Date().toISOString(), cap: app.rules().logCap };
@@ -811,8 +1356,8 @@ export function register(app) {
   function doBroadcast() {
     const b = bcast();
     if (!b.title) return say('#gm-b-msg', 'Enter a title.', true);
-    const only = $('#gm-b-to-sel').checked, { local, remote } = picked();
-    if (only && !remote.length && !local.length) return say('#gm-b-msg', 'Select hunters in Award first, or choose Everyone.', true);
+    const only = $('#gm-b-to-sel').checked, { local, remote } = pickedFor('bcast');
+    if (only && !remote.length && !local.length) return say('#gm-b-msg', 'Select at least one hunter, or choose Everyone.', true);
     // the log line and the post are one write: the line never says Broadcast for a post that was not made, nor the
     // reverse; the window here shows only what was written
     const said = [line('system', `Broadcast: ${b.title}`, b.body)], shown = () => ui.system({ tag: b.tag, title: b.title, body: b.body || undefined, kind: b.kind });
@@ -831,8 +1376,8 @@ export function register(app) {
   function doIssue() {
     const why = questForm.check();
     if (why) return say('#gm-q-msg', why, true);
-    const { local, remote } = picked(), secret = $('#gm-q-secret').checked;
-    if (!local.length && !remote.length) return say('#gm-q-msg', 'Select at least one hunter in the Award section.', true);
+    const { local, remote } = pickedFor('quest'), secret = $('#gm-q-secret').checked;
+    if (!local.length && !remote.length) return say('#gm-q-msg', 'Select at least one hunter.', true);
     if (!questReaches({ secret }, local.length + remote.length)) return say('#gm-q-msg', SECRET_WORDS.oneHunter, true);
     const v = questForm.value();
     // the offer the room carries and the draft a hunter here is issued are the same quest (quests.ts `questOffer`)
@@ -907,7 +1452,7 @@ export function register(app) {
       if (!fill) return;
       const was = questForm.value();
       questForm.set({ kind: 'urgent', title: fill.title, desc: fill.desc, rewards: { ...was.rewards, xp: fill.xp || 0 }, dueHours: was.dueHours ?? 24 });
-      open.quest = true; applyOpen(); say('#gm-q-msg', 'Filled from the roll table. Select hunters in the Award section, then tap Issue quest.'); $('#gm-qf [name=title]').scrollIntoView({ block: 'center' });
+      app.setTab('gm', 'live'); syncTabs(); openAction('quest'); say('#gm-q-msg', 'Filled from the roll table. Select hunters above, then tap Issue quest.'); $('#gm-qf [name=title]')?.focus();
     };
     addLog('system', `Roll: ${t.label}`, text);
   }
@@ -1054,18 +1599,62 @@ export function register(app) {
   const renderNotify = () => { const st = notifyState(), e = $('#gm-notify-state'); if (e) e.textContent = NOTIFY_WORDS[st]; const b = $('#gm-notify'); if (b) b.hidden = st === 'unsupported'; };
   async function askNotify() { await askToNotify(); renderNotify(); }
 
-  // ── reward uses: the log's `use` lines since this phone last opened them (device prefs `usesSeen`); a count, never a list of its own ──
-  const unseenUses = () => { const seen = store.prefs().usesSeen; return S().log.filter(l => l.kind === 'use' && compareTimes(l.at, seen) > 0).length; };
-  function renderUses() {
-    const n = unseenUses(), e = $('#gm-uses-n'), b = $('#gm-uses-go');
-    e.textContent = String(n); e.hidden = !n;
-    b.setAttribute('aria-label', n ? `Reported uses, ${n} new` : 'Reported uses');
+  // ── Waiting queue: reported uses (oldest first) and unanswered player words (open trades stay out) ──
+  const unseenUseRows = () => {
+    const seen = store.prefs().usesSeen;
+    return S().log.filter(l => l.kind === 'use' && compareTimes(l.at, seen) > 0).reverse();
+  };
+  function markUseSeen(at) {
+    if (!at) return;
+    if (compareTimes(at, store.prefs().usesSeen) > 0) store.setPrefs({ usesSeen: at });
+    renderWaitingQueue();
   }
-  /** One tap from the top: the Session log, unfolded and filtered to reward uses; they count as seen. */
+  function renderWaitingQueue() {
+    const uses = unseenUseRows();
+    const code = room();
+    const words = code ? gmWords(S(), code) : [];
+    const openWords = words.filter(w => w.state.is !== 'answered');
+    const total = uses.length + openWords.length;
+
+    const wqN = $('#gm-wq-n');
+    if (wqN) { wqN.textContent = String(total); wqN.hidden = !total; }
+
+    const e = $('#gm-uses-n'), b = $('#gm-uses-go');
+    if (e) { e.textContent = String(uses.length); e.hidden = !uses.length; }
+    if (b) b.setAttribute('aria-label', uses.length ? `Reported uses, ${uses.length} new` : 'Reported uses');
+
+    const usesBox = $('#gm-wq-uses');
+    if (usesBox) usesBox.hidden = uses.length === 0;
+    const ul = $('#gm-wq-use-list');
+    if (ul) {
+      const html = uses.map(l => `<li class="gm-wq-item" data-wq-use="${esc(l.at)}">
+        <div class="gm-wq-meta"><span class="gm-wq-kind">Use</span><span>${esc(clock(l.at))}</span></div>
+        <strong>${esc(l.title)}</strong>${l.text ? `<p class="gm-wq-txt">${esc(l.text)}</p>` : ''}
+        <div class="gm-wq-acts"><button type="button" class="quiet" data-use-seen="${esc(l.at)}">Mark seen</button></div>
+      </li>`).join('');
+      if (ul.dataset.sig !== html) { ul.dataset.sig = html; ul.innerHTML = html; }
+    }
+
+    const wordsBox = $('#gm-wq-words');
+    const wordsEl = $('#gm-words');
+    const wordsSum = $('#gm-hsum-words');
+    if (wordsEl && wordsSum) wordsSum.textContent = A().words.paint(wordsEl);
+    if (wordsBox) {
+      wordsBox.hidden = words.length === 0;
+      wordsBox.dataset.wqNew = A().words.unseen() ? '1' : '0';
+    }
+
+    const empty = $('#gm-wq-empty');
+    if (empty) empty.hidden = total > 0 || words.length > 0;
+    const panel = $('#gm-waiting-queue');
+    if (panel) panel.dataset.wqEmpty = total === 0 && words.length === 0 ? '1' : '0';
+  }
+  /** One tap from Waiting: the Session log, unfolded and filtered to reward uses; they count as seen. */
   function openUses() {
-    open.log = true; applyOpen();
+    app.setTab('gm', 'live');
+    open.log = true; syncTabs(); applyOpen();
     $('#gm-l-kind').value = 'use'; renderLog();
-    store.setPrefs({ usesSeen: new Date().toISOString() }); renderUses();
+    store.setPrefs({ usesSeen: new Date().toISOString() }); renderWaitingQueue();
     const sec = root.querySelector('.gm-sec[data-sec="log"]'); if (sec) sec.scrollIntoView({ block: 'start' });
   }
 
@@ -1110,76 +1699,136 @@ export function register(app) {
     if (box && sum) sum.textContent = A().cards.paint(box);
   }
 
+  function arrange(el) {
+    // Live and Prep panes each arrange independently for phone (<1100) vs desktop (>=1100) and wide (>=1500).
+    // During a Ledger run (or while Tidewall Cannery Gate is uncleared), Mission 1 leads Live above the fold.
+    const LIVE_ORDER = ['party', 'ledger', 'waiting', 'cards', 'log', 'trade'];
+    const PREP_ORDER = ['cheat', 'stories', 'classes', 'tables', 'rules'];
+    const PREP_PLAN2 = [
+      ['stories', 'classes', 'cheat'],
+      ['tables', 'rules'],
+    ];
+    const PREP_PLAN3 = [
+      ['stories', 'classes'],
+      ['tables', 'cheat'],
+      ['rules'],
+    ];
+    const L = app.layout || { desktop: () => false, wide: () => false };
+    const desk = L.desktop(), wide = L.wide();
+    const ledgerLeads = ledgerOpenAtMount(S().ledger, starterGate(S()));
+    const sig = `${desk ? (wide ? '3' : '2') : '0'}:${ledgerLeads ? 'L' : 'P'}`;
+    if (sig === el.dataset.planSig) return;
+    el.dataset.planSig = sig;
+    const ae = document.activeElement;
+    const livePane = el.querySelector('[data-gm-pane="live"]');
+    const prepPane = el.querySelector('[data-gm-pane="prep"]');
+    if (livePane) {
+      const pill = livePane.querySelector('#gm-story-pill');
+      const roomStrip = livePane.querySelector('#gm-room-strip');
+      const actions = livePane.querySelector('#gm-actions');
+      const bar = livePane.querySelector('#gm-bar');
+      const secs = Object.fromEntries(LIVE_ORDER.map(id => [id, livePane.querySelector(`.gm-sec[data-sec="${id}"]`)]).filter(([, v]) => v));
+      livePane.querySelector('.gm-cols')?.remove();
+      if (!desk) {
+        if (pill) livePane.appendChild(pill);
+        if (ledgerLeads && secs.ledger) livePane.appendChild(secs.ledger);
+        if (roomStrip) livePane.appendChild(roomStrip);
+        if (bar) livePane.appendChild(bar);
+        if (actions) livePane.appendChild(actions);
+        for (const id of LIVE_ORDER) if (!(ledgerLeads && id === 'ledger') && secs[id]) livePane.appendChild(secs[id]);
+      } else {
+        if (pill) livePane.appendChild(pill);
+        const wrap = document.createElement('div'); wrap.className = 'gm-cols gm-live-cols';
+        const left = document.createElement('div'); left.className = 'gm-col';
+        if (ledgerLeads && secs.ledger) left.appendChild(secs.ledger);
+        if (roomStrip) left.appendChild(roomStrip);
+        if (actions) left.appendChild(actions);
+        for (const id of ['party', 'ledger']) if (!(ledgerLeads && id === 'ledger') && secs[id]) left.appendChild(secs[id]);
+        const right = document.createElement('div'); right.className = 'gm-col';
+        if (bar) right.appendChild(bar);
+        for (const id of ['waiting', 'cards', 'log', 'trade']) if (secs[id]) right.appendChild(secs[id]);
+        wrap.append(left, right);
+        livePane.appendChild(wrap);
+      }
+    }
+    if (prepPane) {
+      const top = prepPane.querySelector('#gm-prep-top');
+      const secs = Object.fromEntries(PREP_ORDER.map(id => [id, prepPane.querySelector(`.gm-sec[data-sec="${id}"]`)]).filter(([, v]) => v));
+      prepPane.querySelector('.gm-cols')?.remove();
+      if (top) prepPane.appendChild(top);
+      if (!desk) {
+        for (const id of PREP_ORDER) if (secs[id]) prepPane.appendChild(secs[id]);
+      } else {
+        const plan = wide ? PREP_PLAN3 : PREP_PLAN2;
+        const wrap = document.createElement('div'); wrap.className = 'gm-cols gm-c' + plan.length;
+        for (const col of plan) { const c = document.createElement('div'); c.className = 'gm-col'; for (const id of col) if (secs[id]) c.appendChild(secs[id]); wrap.appendChild(c); }
+        prepPane.appendChild(wrap);
+      }
+    }
+    if (ae && el.contains(ae) && document.activeElement !== ae) ae.focus({ preventScroll: true });
+  }
+
   // ── view ──
   app.registerView({
-    id: 'gm', label: 'GM', icon: '♛', order: 90, gmOnly: true,
+    id: 'gm', label: 'GM', icon: '♛', order: 90, gmOnly: true, tabs: GM_TABS,
     mount(el) {
       root = el;
       // the Stories section opens with the page while a story runs; after that it keeps the GM's choice, as each section does
       if (!('stories' in open) && running(S().storyRuns).length) open.stories = true;
-      // Words from players opens with the page while a word is new; after that it keeps the GM's choice
-      if (!('words' in open) && A().words.unseen()) open.words = true;
       // Waiting for you opens with the page while a reward waits
       if (!('waiting' in open) && waitingHere().length) open.waiting = true;
       // The Ledger Session 1 strip opens with the page while a run is active or Tidewall Cannery Gate is still to be cleared
       if (!('ledger' in open) && ledgerOpenAtMount(S().ledger, starterGate(S()))) open.ledger = true;
       const rankOpts = RANKS.map(r => opt(r, `${r}-rank`)).join('');
-      el.innerHTML = section('ledger', LEDGER_WORDS.gmSectionTitle, '<div id="gm-ledger"></div>', false, true)
-        + `<div class="gm-bar" id="gm-bar"><nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
+      const tabsHtml = `<nav class="gm-tabs seg" role="tablist" aria-label="GM sections">${GM_TABS.map(t =>
+        `<button type="button" role="tab" data-gm-tab="${t.id}" aria-selected="${t.id === 'live'}" tabindex="${t.id === 'live' ? 0 : -1}">${esc(t.label)}</button>`).join('')}</nav>`;
+      const liveHtml = `<div class="gm-pane" data-gm-pane="live">`
+        + `<div class="gm-story-pill" id="gm-story-pill" hidden><span>Story running</span><button type="button" class="quiet" data-gm-open-stories>Open</button></div>`
+        + `<div class="gm-room-strip" id="gm-room-strip"><div class="gm-room" id="gm-room"></div><span class="gm-live-day" id="gm-live-day">Day 1</span></div>`
+        + `<div class="gm-actions" id="gm-actions" role="toolbar" aria-label="GM quick actions">`
+        + `<button type="button" class="primary" data-gm-act="award">Award</button>`
+        + `<button type="button" data-gm-act="bcast">Broadcast</button>`
+        + `<button type="button" data-gm-act="quest">Quest</button>`
+        + `<button type="button" data-gm-act="gate">Gate</button>`
+        + `<button type="button" id="gm-send-card">Send a card</button>`
+        + `</div>`
+        + `<div class="gm-bar" id="gm-bar">`
+        + `<section class="gm-wq" id="gm-waiting-queue" aria-label="Waiting" data-wq-empty="1">`
+        + `<div class="gm-wq-head"><span class="gm-wq-title">Waiting <span class="gm-wq-n" id="gm-wq-n" hidden></span></span></div>`
+        + `<p class="empty gm-wq-empty" id="gm-wq-empty">Nothing waiting.</p>`
+        + `<div class="gm-wq-block" id="gm-wq-uses" hidden><div class="gm-wq-sub"><span class="lbl">Reported uses</span><button type="button" class="gm-uses-go" id="gm-uses-go">View in log <span class="gm-uses-n" id="gm-uses-n" hidden></span></button></div><ol class="gm-wq-list" id="gm-wq-use-list"></ol></div>`
+        + `<div class="gm-wq-block" id="gm-wq-words" hidden><div class="gm-wq-sub"><span class="lbl">${esc(WORD_WORDS.gm.title)}</span><span class="gm-hsum" id="gm-hsum-words"></span></div><div id="gm-words"></div></div>`
+        + `</section>`
+        + `<div class="gm-notify-bar"><button type="button" id="gm-notify">Turn on player notifications</button><span class="gm-msg" id="gm-notify-state" role="status"></span></div>`
+        + `</div>`
+        + [
+          section('party', 'Party board', `<details class="gm-wfold" id="gm-wfold"><summary><span>Fudge on all hunters' rolls</span><span class="gm-wfold-sum" id="gm-wfold-sum"></span></summary><div class="gm-wtable" id="gm-weight" role="group" aria-label="Fudge on all hunters' rolls"></div></details><div class="gm-cards" id="gm-board" aria-live="polite"></div><div class="gm-msg" id="gm-board-msg" role="status"></div>`),
+          section('ledger', LEDGER_WORDS.gmSectionTitle, '<div id="gm-ledger"></div>', false, true),
+          section('waiting', PENDING_WORDS.title, `<div class="gm-row gm-pw-bar" id="gm-pw-bar" hidden><button type="button" class="primary" id="gm-pw-all">${esc(PENDING_WORDS.approveAll)}</button></div><div class="gm-msg" id="gm-pw-msg" role="status"></div><ol class="gm-pw" id="gm-pw"></ol>`, false, true),
+          section('cards', 'Cards', '<div id="gm-cards-list"></div>', false, true),
+          section('log', 'Session log', `
+          <div class="gm-grid">${sel_('gm-l-kind', 'Event type', '<option value="">All types</option>' + LOG_KINDS.map(k => opt(k, LOG_KIND_LABEL[k] || k[0].toUpperCase() + k.slice(1))).join(''))}${txt_('gm-l-q', 'Search', 'maxlength="60"')}</div>
+          <div class="lbl" id="gm-l-count"></div><ul class="gm-log" id="gm-l-list" tabindex="0" aria-label="Session log entries"></ul>`),
+          section('trade', 'Trades and stash', '<div id="gm-trade"></div>', false, true),
+        ].join('') + `</div>`;
+      const prepHtml = `<div class="gm-pane" data-gm-pane="prep" hidden>`
+        + `<div class="gm-prep-top" id="gm-prep-top"><nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
           <div class="gm-make-row">${MAKE.map(([k, l]) => `<button type="button" data-make="${k}" aria-label="Make ${l.toLowerCase()}">${l}</button>`).join('')}</div></nav>
-        <div class="gm-uses" id="gm-uses">
-          <div class="gm-row"><button type="button" class="primary" id="gm-send-card">Send a card</button><button type="button" class="gm-uses-go" id="gm-uses-go">Reported uses <span class="gm-uses-n" id="gm-uses-n" hidden></span></button></div>
-          <div class="gm-row"><button type="button" id="gm-notify">Turn on player notifications</button><span class="gm-msg" id="gm-notify-state" role="status"></span></div></div></div>` + [
-        section('cards', 'Cards', '<div id="gm-cards-list"></div>', false, true),
-        section('cheat', 'GM cheat sheet', `
+          <div class="gm-prep-jumps" id="gm-prep-jumps" role="navigation" aria-label="Prep screens">${PREP_JUMPS.map(([id, label]) => `<button type="button" class="quiet" data-prep-go="${id}">${esc(label)}</button>`).join('')}</div></div>`
+        + [
+          section('cheat', 'GM cheat sheet', `
           <div class="gm-row"><button type="button" class="primary" id="gm-s-go">Start session</button></div>
           <div class="gm-msg" id="gm-s-msg" role="status"></div><div id="gm-cheat"></div>`),
-        section('party', 'Party board', `<div class="gm-room" id="gm-room"></div><div class="gm-wtable" id="gm-weight" role="group" aria-label="Fudge on all hunters' rolls"></div><div class="gm-cards" id="gm-board" aria-live="polite"></div><div class="gm-msg" id="gm-board-msg" role="status"></div>`),
-        section('waiting', PENDING_WORDS.title, `<div class="gm-row gm-pw-bar" id="gm-pw-bar" hidden><button type="button" class="primary" id="gm-pw-all">${esc(PENDING_WORDS.approveAll)}</button></div><div class="gm-msg" id="gm-pw-msg" role="status"></div><ol class="gm-pw" id="gm-pw"></ol>`, false, true),
-        section('words', WORD_WORDS.gm.title, '<div id="gm-words"></div>', false, true),
-        section('trade', 'Trades and stash', '<div id="gm-trade"></div>', false, true),
-        section('stories', 'Stories', '<div id="gm-stories"></div>', false, true),
-        section('classes', 'Unique classes', '<div id="gm-classes"></div>', false, true),
-        section('award', 'Award', `
-          <div class="lbl">Hunters <span id="gm-sel-sum-a" class="gm-sum"></span></div>
-          <div class="gm-targets"><label class="gm-chk"><input type="checkbox" id="gm-all"><span><strong>All hunters</strong></span></label></div>
-          <div class="gm-targets" id="gm-targets"></div>
-          <p class="gm-tie" id="gm-award-tie" hidden></p>
-          <div class="gm-rw" id="gm-rw"></div>
-          <div class="dlg-actions"><div class="gm-msg" id="gm-award-msg" role="status"></div><button type="button" class="primary" id="gm-award-go">Send award</button></div>`, false, true),
-        section('bcast', 'System broadcast', `
-          <div class="gm-grid">${sel_('gm-b-preset', 'Preset', '<option value="">Custom</option>' + PRESETS.map((p, i) => opt(i, p[0])).join(''))}</div>
-          <div class="lbl" id="gm-b-to-l">Send to</div>
-          <div class="gm-seg" role="radiogroup" aria-labelledby="gm-b-to-l"><label class="gm-chk"><input type="radio" name="gm-b-to" id="gm-b-to-all" value="all" checked><span>Everyone</span></label><label class="gm-chk"><input type="radio" name="gm-b-to" id="gm-b-to-sel" value="sel"><span>Selected hunters <span id="gm-sel-sum-b" class="gm-sum"></span></span></label></div>
-          <div class="gm-grid">${txt_('gm-b-tag', 'Banner tag', 'value="! Notification" maxlength="40"')}${sel_('gm-b-kind', 'Style', SYS_KINDS.map(k => opt(k, SYS_KIND_LABEL[k] || k)).join(''))}
-            <div class="wide">${txt_('gm-b-title', 'Title', 'maxlength="80"')}</div>
-            <div class="wide">${ui.field('Message', '<textarea id="gm-b-body" rows="3" maxlength="500"></textarea>')}</div></div>
-          <div class="lbl">Preview</div>
-          <div class="gm-prev k-info" id="gm-prev" aria-hidden="true"><div class="n-tag"></div><h3 class="n-big"></h3><p class="n-body"></p></div>
-          <div class="gm-row"><button type="button" class="primary" id="gm-b-go">Send broadcast</button></div>
-          <div class="gm-msg" id="gm-b-msg" role="status"></div>`, false, true),
-        section('quest', 'Issue quest', `
-          <p class="empty">Sends to the hunters selected in the Award section: <span id="gm-sel-sum-q"></span></p>
-          <div id="gm-qf"></div>
-          <label class="gm-chk"><input type="checkbox" id="gm-q-secret"><span>${esc(SECRET_WORDS.box)}</span></label>
-          <div class="gm-row"><button type="button" class="primary" id="gm-q-go">Issue quest</button></div>
-          <div class="gm-msg" id="gm-q-msg" role="status"></div>`, false, true),
-        section('gate', 'Gates and world day', `
-          <div class="gm-grid">${sel_('gm-g-rank', 'Rank', `<option value="">Random</option>${rankOpts}`)}${sel_('gm-g-type', 'Type', '<option value="">Random</option>' + SPAWN_TYPES.map(k => opt(k, k[0].toUpperCase() + k.slice(1))).join(''))}
-            <div class="wide">${txt_('gm-g-name', 'Name (optional)', 'maxlength="60"')}</div>
-            <div class="wide">${difficultySliderHtml({ idPrefix: 'gm-g', inputId: 'gm-g-diff', name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: app.rules().fight.difficulty.default, R: app.rules() })}</div></div>
-          <div class="gm-row"><button type="button" class="primary" id="gm-g-go">Spawn gate</button></div>
-          <div class="gm-msg" id="gm-g-msg" role="status"></div>
-          <div class="lbl">World day</div>
-          <div class="gm-row"><span class="gm-day" id="gm-day" aria-live="polite">Day 1</span><button type="button" id="gm-d1">Advance 1 day</button><button type="button" id="gm-dn">Advance days…</button></div>`),
-        section('tables', 'Roll tables', `
+          section('stories', 'Stories', '<div id="gm-stories"></div>', false, true),
+          section('classes', 'Unique classes', '<div id="gm-classes"></div>', false, true),
+          section('tables', 'Roll tables', `
           <div class="gm-grid">${sel_('gm-t-sel', 'Table', TABLES.map(t => opt(t.id, t.label)).join(''))}<div id="gm-t-rank-f">${sel_('gm-t-rank', 'Rank', rankOpts)}</div></div>
           <div class="gm-row"><button type="button" class="primary" id="gm-t-go">Roll</button><button type="button" id="gm-t-use" hidden>Use in Issue quest</button></div>
           <div class="gm-result" id="gm-t-out" role="status">Choose a table, then tap Roll.</div>
           <div id="gm-t-edit">${ui.field('Table entries (one per line)', '<textarea id="gm-t-list" rows="6" spellcheck="false"></textarea>')}
             <div class="gm-row"><button type="button" id="gm-t-save">Save list</button><button type="button" id="gm-t-reset">Reset to defaults</button></div>
             <div class="gm-msg" id="gm-t-msg" role="status"></div></div>`),
-        section('rules', 'Rules editor', `
+          section('rules', 'Rules editor', `
           <div class="gm-switch"><span class="lbl" id="gm-feats-l">${esc(FEATS_SWITCH_WORDS.label)}</span>
             <div class="seg" role="group" aria-labelledby="gm-feats-l"><button type="button" data-feats="on">${esc(FEATS_SWITCH_WORDS.on)}</button><button type="button" data-feats="off">${esc(FEATS_SWITCH_WORDS.off)}</button></div>
             <p class="empty">${esc(FEATS_SWITCH_WORDS.hint)}</p></div>
@@ -1203,56 +1852,12 @@ export function register(app) {
           ${ui.field('Rules overrides (JSON)', '<textarea id="gm-r-text" rows="9" spellcheck="false" autocomplete="off"></textarea>')}
           <div class="gm-msg" id="gm-r-msg" role="status"></div>
           <div class="gm-row"><button type="button" id="gm-r-val">Validate</button><button type="button" class="primary" id="gm-r-save">Save</button><button type="button" class="danger" id="gm-r-reset">Reset</button></div>`),
-        section('log', 'Session log', `
-          <div class="gm-grid">${sel_('gm-l-kind', 'Event type', '<option value="">All types</option>' + LOG_KINDS.map(k => opt(k, LOG_KIND_LABEL[k] || k[0].toUpperCase() + k.slice(1))).join(''))}${txt_('gm-l-q', 'Search', 'maxlength="60"')}</div>
-          <div class="lbl" id="gm-l-count"></div><ul class="gm-log" id="gm-l-list" tabindex="0" aria-label="Session log entries"></ul>`),
-      ].join('');
-      wireDifficultyLive(el, () => app.rules());
-
-      // D04: desktop columns. Top blocks (Session 1 strip and the toolbar) stay full width above on every screen;
-      // on desktop (>=1100), Party board also sits full width above the columns, remaining sections split into
-      // 2 cols (>=1100) / 3 cols (>=1500), and Award sits full width below. Phone/tablet keep ORDER untouched.
-      const TOP_BLOCKS = ['.gm-sec[data-sec="ledger"]', '#gm-bar'];
-      const DESK_TOP = ['party'];
-      const ORDER = ['cards', 'cheat', 'party', 'waiting', 'words', 'trade', 'stories', 'classes', 'award', 'bcast', 'quest', 'gate', 'tables', 'rules', 'log'];
-      // A20: the Award form is a full-width row under the columns, its reward rows two to a line
-      const PLAN2 = [
-        ['cards', 'waiting', 'words', 'trade', 'stories', 'classes', 'quest'],
-        ['bcast', 'gate', 'tables', 'cheat', 'rules', 'log'],
-      ];
-      const PLAN3 = [
-        ['cards', 'waiting', 'words', 'trade', 'stories'],
-        ['classes', 'quest', 'bcast', 'gate'],
-        ['tables', 'cheat', 'rules', 'log'],
-      ];
-      let planSig = '';
-      const arrange = () => {
-        const L = app.layout || { desktop: () => false, wide: () => false };
-        const plan = L.desktop() ? (L.wide() ? PLAN3 : PLAN2) : null, sig = plan ? String(plan.length) : '0';
-        if (sig === planSig) return; planSig = sig;
-        const tops = TOP_BLOCKS.map(sl => el.querySelector(sl)).filter(Boolean);
-        const secs = Object.fromEntries(ORDER.map(id => [id, el.querySelector(`.gm-sec[data-sec="${id}"]`)]).filter(([, v]) => v));
-        const ae = document.activeElement;
-        el.querySelector('.gm-cols')?.remove();
-        if (secs.award) secs.award.classList.toggle('gm-wide', !!plan);
-        for (const id of DESK_TOP) if (secs[id]) secs[id].classList.toggle('gm-wide-top', !!plan);
-        if (!plan) {
-          for (const id of ORDER) if (secs[id]) el.appendChild(secs[id]);
-          for (const node of [...tops].reverse()) el.prepend(node);
-        } else {
-          const wrap = document.createElement('div'); wrap.className = 'gm-cols gm-c' + plan.length;
-          for (const col of plan) { const c = document.createElement('div'); c.className = 'gm-col'; for (const id of col) if (secs[id]) c.appendChild(secs[id]); wrap.appendChild(c); }
-          for (const id of ORDER) if (id !== 'award' && !DESK_TOP.includes(id) && secs[id] && !secs[id].parentElement.classList.contains('gm-col')) wrap.lastElementChild.appendChild(secs[id]);
-          el.prepend(wrap);
-          if (secs.award) wrap.after(secs.award);
-          for (const id of [...DESK_TOP].reverse()) if (secs[id]) el.prepend(secs[id]);
-          for (const node of [...tops].reverse()) el.prepend(node);
-        }
-        if (ae && el.contains(ae) && document.activeElement !== ae) ae.focus({ preventScroll: true });
-      };
-      arrange();
+        ].join('') + `</div>`;
+      el.innerHTML = tabsHtml + liveHtml + prepHtml;
+      ensureSheet();
+      arrange(el);
       app.on('layout', () => {
-        arrange();
+        arrange(el);
         if (root && root.isConnected && !root.closest('[hidden]')) paintLedger();
       });
 
@@ -1262,21 +1867,31 @@ export function register(app) {
       $('#gm-r-text').value = rulesJson();
       renderPreview();
 
-      // numeric HP entry on party cards: Damage / Heal buttons, Enter = damage, a leading '+' heals; remote cards send an `hp` event
-      async function typedHp(card, heal, keepFocus) {
-        const inp = card.querySelector('[data-gmamt]'), a = A().hunter.parseAmount(inp.value), hid = card.dataset.hid;
-        if (!a) return say('#gm-board-msg', A().hunter.amountMsg(inp.value), true);
-        const n = heal || a.heal ? a.n : -a.n; inp.value = '';
-        if (card.classList.contains('remote')) sendHp(hid, n);
-        else if (ui.wrote('GM', n < 0 ? A().hunter.damage(hid, -n) : A().hunter.heal(hid, n))) say('#gm-board-msg', `${n < 0 ? 'Damaged' : 'Healed'} ${(S().hunters.find(x => x.id === hid) || {}).name || 'hunter'} by ${a.n}.`);
-        if (keepFocus) { const c2 = [...$('#gm-board').querySelectorAll('[data-hid]')].find(c => c.dataset.hid === hid), i2 = c2 && c2.querySelector('[data-gmamt]'); if (i2) i2.focus(); }
-      }
       el.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-gmamt]')) { e.preventDefault(); if (A().hunter.amountFromKey(e, e.target.value)) typedHp(e.target.closest('[data-hid]'), e.shiftKey, true); }
+        const tabBtn = e.target.closest && e.target.closest('[data-gm-tab]');
+        if (tabBtn) {
+          const i = GM_TAB_IDS.indexOf(tabBtn.dataset.gmTab);
+          if (i >= 0) {
+            const next = e.key === 'ArrowRight' ? GM_TAB_IDS[(i + 1) % GM_TAB_IDS.length]
+              : e.key === 'ArrowLeft' ? GM_TAB_IDS[(i + GM_TAB_IDS.length - 1) % GM_TAB_IDS.length]
+                : e.key === 'Home' ? GM_TAB_IDS[0]
+                  : e.key === 'End' ? GM_TAB_IDS[GM_TAB_IDS.length - 1]
+                    : null;
+            if (next) { e.preventDefault(); activateTab(next, true); return; }
+          }
+        }
+        if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-gmamt]')) { e.preventDefault(); if (A().hunter.amountFromKey(e, e.target.value)) void typedHp(e.target.closest('[data-hid]'), e.shiftKey, true); }
         if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-gw-input]')) { e.preventDefault(); const inp = e.target; setGrievousCut(inp.value, inp.dataset.gwLabel || 'Grievous Wounds'); }
       });
       el.addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
+        if (t.dataset.gmTab) { activateTab(oneOf(t.dataset.gmTab, GM_TAB_IDS, 'live'), false); return; }
+        if (t.dataset.gmAct) { openAction(oneOf(t.dataset.gmAct, ['award', 'bcast', 'quest', 'gate'], 'award'), t); return; }
+        if (t.dataset.inspect) { openInspect(t.dataset.inspect, t.dataset.inspectRemote === '1', t); return; }
+        if (t.hasAttribute('data-gm-open-stories')) { app.api.gm.openSection('stories'); return; }
+        if (t.dataset.prepGo === 'bestiary') { app.go('bestiary'); return; }
+        if (t.dataset.prepGo === 'shadows') { app.go('shadows'); return; }
+        if (t.dataset.prepGo === 'keystones') { app.go('keystones'); return; }
         if (t.id === 'gm-send-card') { void A().cards.compose(); return; }
         if (t.hasAttribute('data-gminvite')) { app.go('room'); return; }
         if (t.hasAttribute('data-gmstarter')) { void loadStarterCampaign(app); return; }
@@ -1296,89 +1911,46 @@ export function register(app) {
             } finally { t.disabled = false; t.removeAttribute('aria-busy'); renderRoom(); paintLedger(); }
           })(); return;
         }
-        if (t.hasAttribute('data-gmdmg') || t.hasAttribute('data-gmheal')) { typedHp(t.closest('[data-hid]'), t.hasAttribute('data-gmheal'), false); return; }
+        if (t.dataset.useSeen) { markUseSeen(t.dataset.useSeen); return; }
         if (t.dataset.make) { make(t.dataset.make); return; }
-        if (t.dataset.weighScope) {
-          const n = Number(t.dataset.weighTo), k = parseSheetKey(t.dataset.weighKey);
-          if (Number.isInteger(n) && t.dataset.weighScope === 'hunters') weighTap({ kind: 'hunters', n });
-          else if (Number.isInteger(n) && k) weighTap({ kind: 'own', key: k, n });
-          return;
-        }
-        if (t.dataset.weighForce !== undefined) {
-          const k = parseSheetKey(t.dataset.weighForce), face = oneOf(t.dataset.face, ['20', '1', ''], '');
-          if (k) weighTap({ kind: 'force', key: k, face: face === '' ? null : /** @type {20 | 1} */ (Number(face)) });
-          return;
-        }
         if (t.dataset.tog) {
           open[t.dataset.tog] = !(open[t.dataset.tog] ?? false); applyOpen();
-          if (t.dataset.tog === 'words') A().words.seen();
-          // folding Award puts the loot it holds off, as Later: the form is emptied and the loot waits
-          if (t.dataset.tog === 'award' && !open.award) draft({ type: 'fold' });
           return;
         }
-        if (t.dataset.rmstatus !== undefined) { const key = t.closest('[data-hid]').dataset.hid, sk = t.dataset.rmstatus;
-          const r = remotes().find(x => x.key === key), c = r && (r.data.conditions || []).find(x => x && x.key === sk);
-          sendStatus(key, { remove: sk }, n => `Removed ${c ? condLabel(c) : sk} from ${n}`); return; }
-        if (t.dataset.rstatus !== undefined) { addRemoteStatus(t.closest('[data-hid]').dataset.hid); return; }
-        if (t.dataset.hguild !== undefined) { const c = t.closest('[data-hid]'), r = c.classList.contains('remote') && remotes().find(x => x.key === c.dataset.hid); const h = r ? null : store.hunter(c.dataset.hid); if (r) void A().guild.edit({ kind: 'remote', remote: r.key }, r.data); else if (h) void A().guild.edit({ kind: 'local', hunterId: h.id }, null); return; }
         const pw = t.closest('[data-pw]');
         if (pw) { answerWaiting(pw.dataset.pw, t.hasAttribute('data-pw-approve') ? 'approve' : t.hasAttribute('data-pw-edit') ? 'edit' : 'refuse'); return; }
-        if (t.dataset.ggive !== undefined) { void giveFrom(t.closest('[data-hid]').dataset.hid); return; }
-        if (t.dataset.gchron !== undefined) { A().chronicle.open(t.closest('[data-hid]').dataset.hid); return; }
         if (t.dataset.feats) { switchFeats(t.dataset.feats === 'on'); return; }
         if (t.dataset.dtKind) { setDamageType(t.dataset.dtKind, t.dataset.dtKey, t.dataset.dtVal, t.dataset.dtLabel || t.dataset.dtKey, t.dataset.dtShipped); return; }
         if (t.hasAttribute('data-gw-apply')) { const inp = t.closest('[data-gw-row]')?.querySelector('[data-gw-input]'); setGrievousCut(inp ? inp.value : '', t.dataset.gwLabel || 'Grievous Wounds'); return; }
         if (t.hasAttribute('data-gw-reset')) { setGrievousCut(DEFAULT_GRIEVOUS_PCT, t.dataset.gwLabel || 'Grievous Wounds'); return; }
-        if (t.dataset.grevive !== undefined && t.closest('.gm-card.remote')) { sendRevive(t.closest('[data-hid]').dataset.hid); return; }
-        if (t.dataset.grevive !== undefined) { const hid = t.closest('[data-hid]').dataset.hid, was = (S().hunters.find(x => x.id === hid) || {}).level; if (ui.wrote('GM', A().hunter.revive(hid))) { const now = S().hunters.find(x => x.id === hid); say('#gm-board-msg', now ? `${now.name} is back up. ${raisedLine(was, now.level)}.` : 'Revived hunter.'); } return; }
-        if (t.dataset.hp && t.closest('.gm-card.remote')) { sendHp(t.closest('[data-hid]').dataset.hid, int(t.dataset.hp)); return; }
-        if (t.dataset.hp) { const hid = t.closest('[data-hid]').dataset.hid, n = int(t.dataset.hp); ui.wrote('GM', n < 0 ? A().hunter.damage(hid, -n) : A().hunter.heal(hid, n)); return; }
-        const act = { 'gm-notify': askNotify, 'gm-uses-go': openUses, 'gm-pw-all': approveAllWaiting, 'gm-award-go': doAward, 'gm-b-go': doBroadcast, 'gm-q-go': doIssue, 'gm-g-go': doSpawn, 'gm-s-go': startSession, 'gm-t-go': doRoll,
-          'gm-d1': () => advance(1), 'gm-r-val': liveRules, 'gm-r-save': saveRules, 'gm-r-reset': resetRules,
-          'gm-dn': async () => { const n = await ui.promptNum({ title: 'Advance world day', label: 'Days', value: 1, min: 1, max: 365 }); if (n) advance(n); },
+        if (handleCardClick(t)) return;
+        const act = { 'gm-notify': askNotify, 'gm-uses-go': openUses, 'gm-pw-all': approveAllWaiting, 'gm-s-go': startSession, 'gm-t-go': doRoll,
+          'gm-r-val': liveRules, 'gm-r-save': saveRules, 'gm-r-reset': resetRules,
           'gm-t-save': () => { const l = lines($('#gm-t-list').value); if (!l.length) return say('#gm-t-msg', 'A table needs at least one line. Tap Reset to defaults to restore the original list.', true); if (!saveList(tbl(), l)) return; $('#gm-t-list').dataset.dirty = ''; say('#gm-t-msg', `Saved ${l.length} entries.`); },
           'gm-t-reset': () => { if (!resetList(tbl())) return; syncTableUi(true); say('#gm-t-msg', 'Reset to the default list.'); } }[t.id];
         if (act) act();
       });
       el.addEventListener('change', e => {
         const t = e.target;
-        if (t.id === 'gm-all') { sel.clear(); if (t.checked) renderTargetsAll(); renderTargets(); return; }
-        if (t instanceof HTMLSelectElement && 'gmcap' in t.dataset) {
-          const card = t.closest('[data-hid]');
-          if (!card) return;
-          const hid = card.dataset.hid, cap = parseCapDisplay(t.value), chip = capDisplayChip(cap, app.rules());
-          if (card.classList.contains('remote')) { const key = parseSheetKey(hid); if (key) sendCap(key, cap); return; }
-          const name = nameOf(hid);
-          if (gmWrite('gm-cap', atHunter(hid, x => setCapDisplay(x, cap)), [], [line('system', 'Cap display updated', `${name}: ${chip ?? CAP_DISPLAY_WORDS.hiddenOption}.`, hid)])) {
-            say('#gm-board-msg', CAP_DISPLAY_WORDS.updated(name, chip));
-          } else {
-            renderBoard();
-          }
-          return;
-        }
-        // a bundle picked in the Award form replaces what it held: a drop it held is no longer what it sends
-        if (t.matches('#gm-rw [data-rw-bundle]') && t.value) { draft({ type: 'bundle' }); return; }
-        if (t.dataset && t.dataset.sel) { t.checked ? sel.add(t.dataset.sel) : sel.delete(t.dataset.sel); renderTargets(); return; }
-        if (t.name === 'gm-b-to') renderTargets();
-        if (t.id === 'gm-b-preset') {
-          const p = PRESETS[t.value]; if (p) { $('#gm-b-tag').value = p[1]; $('#gm-b-kind').value = p[2]; $('#gm-b-title').value = p[3]; $('#gm-b-body').value = p[4]; renderPreview(); }
-        }
+        if (handleCardChange(t)) return;
         if (t.id === 'gm-t-sel' || t.id === 'gm-t-rank') { syncTableUi(true); $('#gm-t-use').hidden = true; }
         if (t.id === 'gm-l-kind') renderLog();
       });
       el.addEventListener('input', e => {
         const id = e.target.id;
-        if (id.startsWith('gm-b-')) renderPreview();
         if (id === 'gm-l-q') renderLog();
         if (id === 'gm-r-text') { e.target.dataset.dirty = '1'; liveRules(); }
         if (id === 'gm-dt-q') renderDamageTypes();
         if (id === 'gm-t-list') e.target.dataset.dirty = '1';
       });
-      const renderTargetsAll = () => { for (const i of targetList()) sel.add(i.id); };
       this.update(el);
     },
     update(el) {
       root = el;
+      arrange(el);
+      syncTabs();
+      const storyPill = $('#gm-story-pill'); if (storyPill) storyPill.hidden = running(S().storyRuns).length === 0;
+      const ksJump = root.querySelector('[data-prep-go="keystones"]'); if (ksJump) ksJump.hidden = !app.rules().fight.keystone.on;
       if (awardDraft.at === 'opening') openDraft();
       // the drop the form holds was set aside or given elsewhere, or its waiting reward was answered: the form lets it go
       if (awardDraft.at === 'tied' && !tiedDrop() && !waitingOf()) draft({ type: 'gone' });
@@ -1386,15 +1958,16 @@ export function register(app) {
       const csig = JSON.stringify([ov(), S().library.statuses]), cs = $('#gm-cheat'); if (cs.dataset.sig !== csig) { cs.dataset.sig = csig; cs.innerHTML = cheatSheet(); }
       renderBoard(); renderTargets(); renderWaiting();
       if (!('waiting' in open) && waitingHere().length) { open.waiting = true; applyOpen(); }
-      $('#gm-hsum-words').textContent = A().words.paint($('#gm-words'));
       $('#gm-hsum-trade').textContent = A().trade.paint($('#gm-trade'));
       $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories'));
       $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes'));
       paintCards();
       paintLedger();
       editor.refresh();
-      $('#gm-day').textContent = `Day ${S().world.day}`;
-      syncTableUi(); renderLog(); renderNotify(); renderUses(); renderDamageTypes(); renderGrievousCuts();
+      const dayText = `Day ${S().world.day}`;
+      const dayEl = $('#gm-day'); if (dayEl) dayEl.textContent = dayText;
+      const liveDayEl = $('#gm-live-day'); if (liveDayEl) liveDayEl.textContent = dayText;
+      syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue(); renderDamageTypes(); renderGrievousCuts();
       root.querySelectorAll('[data-feats]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.feats === 'on') === app.rules().feats.on)));
       const ta = $('#gm-r-text');
       if (document.activeElement !== ta && !ta.dataset.dirty && ta.value !== rulesJson()) { ta.value = rulesJson(); liveRules(); }
@@ -1402,8 +1975,8 @@ export function register(app) {
     },
   });
 
-  setInterval(() => { if (root && root.isConnected && !root.closest('[hidden]') && document.visibilityState === 'visible') renderRoom(); }, 5000); // presence ages
-  app.on('sync:status', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderRoom(); paintCards(); paintLedger(); } });
+  setInterval(() => { if (root && root.isConnected && !root.closest('[hidden]') && document.visibilityState === 'visible') { renderRoom(); renderSheet(); } }, 5000); // presence ages
+  app.on('sync:status', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderRoom(); paintCards(); paintLedger(); renderSheet(); } });
   app.on('sync:sheets', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderBoard(); renderTargets(); $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories')); $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes')); paintCards(); paintLedger(); } });
   app.on('sync:sheets', weighJoined);
   // a player's reward asked of the GM (hunter/pending.ts): kept waiting once by its id, with its log line

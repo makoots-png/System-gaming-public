@@ -1,11 +1,8 @@
 // Browser tests for variable Grievous Wounds: Skill maker 90% cap and round-trip, legacy 95% clamp, non-Grievous shareCap guard, GM Rules editor row, and room sync.
-import { test, expect, onboardGM, onboardPlayer, createRoom, go } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, go, gmTab, gmSection } from './helpers.ts';
 
 async function openGmRules(page: import('@playwright/test').Page) {
-  await go(page, 'gm');
-  const tog = page.locator('.gm-sec[data-sec="rules"] [data-tog="rules"]');
-  await tog.scrollIntoViewIfNeeded();
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
+  await gmSection(page, 'rules');
 }
 
 test('GM sets Grievous Wounds up to 90% in the Skill maker (refusing 91%), sees legacy 95% clamped to 90%, and non-Grievous stays on shareCap', async ({ device }) => {
@@ -13,7 +10,7 @@ test('GM sets Grievous Wounds up to 90% in the Skill maker (refusing 91%), sees 
   await onboardGM(page);
 
   await test.step('create an active skill applying Grievous Wounds at 90% (default 50% share cap) and refuse 91%', async () => {
-    await go(page, 'gm');
+    await gmTab(page, 'prep');
     await page.locator('#gm-make [data-make="skill"]').tap();
     const dlg = page.locator('.skm-overlay [role=dialog]');
     await expect(dlg).toBeVisible();
@@ -69,7 +66,7 @@ test('GM sets Grievous Wounds up to 90% in the Skill maker (refusing 91%), sees 
   });
 
   await test.step('a cut pinned at today\'s rule default (40%) reopens showing 40 and stays pinned instead of switching to follow', async () => {
-    await go(page, 'gm');
+    await gmTab(page, 'prep');
     await page.locator('#gm-make [data-make="skill"]').tap();
     const dlg = page.locator('.skm-overlay [role=dialog]');
     await expect(dlg).toBeVisible();

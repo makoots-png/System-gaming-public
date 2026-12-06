@@ -130,10 +130,10 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await onboardPlayer(p1, 'Aria', code);
   await onboardPlayer(p2, 'Bram', code);
 
-  // Strip is first on the GM tab, mounts open while Tidewall is still to be cleared, and current pill is visible without scrolling.
+  // Strip leads Live on the GM tab, mounts open while Tidewall is still to be cleared, and current pill is visible without scrolling.
   await go(gm, 'gm');
   await gm.evaluate(() => scrollTo(0, 0)); // createRoom tapped the Room section lower on the page; the check is about the strip at the top
-  const firstChildSec = await gm.locator('#view-gm .view-main > *').first().getAttribute('data-sec');
+  const firstChildSec = await gm.locator('#view-gm [data-gm-pane="live"] > :not([hidden])').first().getAttribute('data-sec');
   expect(firstChildSec).toBe('ledger');
   await expect(gm.locator('[data-tog="ledger"]')).toHaveAttribute('aria-expanded', 'true');
   await expect(gm.locator('#gm-ledger [data-ldg-step="primer"]')).toHaveAttribute('aria-current', 'step');

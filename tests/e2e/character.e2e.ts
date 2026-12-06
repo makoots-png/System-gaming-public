@@ -5,7 +5,7 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
@@ -21,9 +21,7 @@ async function confirmDanger(p: Page): Promise<void> {
 }
 
 async function openSection(p: Page, id: string): Promise<void> {
-  const t = p.locator(`[data-tog="${id}"]`);
-  if ((await t.getAttribute('aria-expanded')) !== 'true') await t.tap();
-  await expect(t).toHaveAttribute('aria-expanded', 'true');
+  await gmSection(p, id);
 }
 
 async function addToCombat(p: Page, key: string): Promise<void> {
@@ -69,7 +67,7 @@ async function awardXp(p: Page, xp: number): Promise<void> {
   await go(p, 'gm');
   await openSection(p, 'award');
   const hid = await p.evaluate(() => hunterApp.store.active().id);
-  const box = p.locator(`input[data-sel="${hid}"]`);
+  const box = p.locator(`#gm-targets input[data-sel="${hid}"]`);
   if (!(await box.isChecked())) await box.tap();
   await p.locator('#gm-xp').fill(String(xp));
   await p.locator('#gm-award-go').tap();
@@ -448,8 +446,9 @@ test('A hunter at 0 HP is dead, a heal and a rest do not raise them, and the GM 
     await go(p, 'gm');
     const card = p.locator('#gm-board .gm-card:not(.remote)', { hasText: name });
     await expect(card).toContainText('Dead');
-    await card.locator('[data-grevive]').tap();
-    await expect(card.locator('[data-grevive]')).toHaveCount(0);
+    const sheet = await inspectHunter(p, name);
+    await sheet.locator('[data-grevive]').tap();
+    await expect(sheet.locator('[data-grevive]')).toHaveCount(0);
     await go(p, 'status');
     await expect(panel).toBeHidden();
     await expect(p.locator('#view-status [data-bar="hp"] [data-cur]')).toHaveText('1');

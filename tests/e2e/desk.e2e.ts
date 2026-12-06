@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, go, statusTab, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, go, statusTab, gmTab, gmAction, inspectHunter, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
 
 const DESK_SIZES = [LAPTOP, DESKTOP, WIDE] as const;
 
@@ -106,8 +106,8 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
   await chooseList(gm);
 
   await test.step('Give shelf uses the wide tier and wraps its moment chips without clipping', async () => {
-    await go(gm, 'gm');
-    await gm.locator('#gm-board .gm-card').first().locator('[data-ggive]').click();
+    const sheet = await inspectHunter(gm);
+    await sheet.locator('[data-ggive]').click();
     const shelf = gm.locator('.gs-ov .gs-win');
     await expect(shelf).toBeVisible();
     await expect(shelf).toHaveClass(/dlg-wide/);
@@ -347,86 +347,82 @@ test('at 1280 and 1920 Status splits into Live, Gear, and Build with per-tab 2 a
   });
 });
 
-test('at 1280 and 1920 GM board uses one toolbar row, full-width Party board on top, balanced columns, capped Award inputs, and a height-capped Mission 1; phone keeps its stack order', async ({ device }) => {
+test('at 1280 and 1920 GM board splits Live and Prep into desktop columns with capped Award inputs and height-capped Mission 1; phone stacks each tab cleanly', async ({ device }) => {
   const gm = (await device('gm', { viewport: LAPTOP, mouse: true })).page;
   await setupGoblinDenGM(gm);
   await go(gm, 'gm');
 
-  await test.step('at 1280 Make, Reported uses, and Notifications share one toolbar row, Party sits full width above 2 balanced columns, Award inputs are capped, and Mission 1 is height-capped', async () => {
+  await test.step('at 1280 Live uses 2 columns with Party and Ledger on left, right rail beside them, capped Award inputs in sheet, and height-capped Mission 1', async () => {
     const ldgTog = gm.locator('[data-tog="ledger"]');
     if ((await ldgTog.getAttribute('aria-expanded')) !== 'true') await ldgTog.click();
 
     const metrics = await gm.evaluate(() => {
+      const livePane = document.querySelector('#view-gm [data-gm-pane="live"]') as HTMLElement;
       const bar = document.getElementById('gm-bar')!;
-      const makeBtn = document.querySelector('#gm-make [data-make="status"]')!.getBoundingClientRect();
-      const usesBtn = document.getElementById('gm-uses-go')!.getBoundingClientRect();
-      const party = document.querySelector('#view-gm .gm-sec[data-sec="party"]') as HTMLElement;
-      const cols = document.querySelector('#view-gm .gm-cols') as HTMLElement;
-      const colCounts = [...cols.querySelectorAll(':scope > .gm-col')].map(c => c.querySelectorAll(':scope > .gm-sec').length);
-      const award = document.querySelector('#view-gm .gm-sec[data-sec="award"]') as HTMLElement;
-      const rw = award.querySelector('.rw') as HTMLElement;
-      const numWidths = [...award.querySelectorAll('.rw-nums input')].map(i => (i as HTMLElement).getBoundingClientRect().width);
+      const cols = livePane.querySelector('.gm-cols') as HTMLElement;
+      const colLists = [...cols.querySelectorAll(':scope > .gm-col')].map(c => [...c.querySelectorAll(':scope > .gm-sec')].map(s => (s as HTMLElement).dataset.sec));
       const stripBody = document.querySelector('#gm-ledger .ldg-strip-body') as HTMLElement;
       return {
         barOverflow: bar.scrollWidth > bar.clientWidth + 1,
-        sameRow: Math.abs(makeBtn.top - usesBtn.top) < 12,
-        partyWideTop: party.classList.contains('gm-wide-top'),
-        partyAboveCols: party.getBoundingClientRect().bottom <= cols.getBoundingClientRect().top + 2,
-        partyFullWidth: Math.abs(party.getBoundingClientRect().width - cols.getBoundingClientRect().width) <= 2,
         colsClass: cols.className,
-        colCounts,
-        awardWide: award.classList.contains('gm-wide'),
-        rwWidth: rw.getBoundingClientRect().width,
-        maxNumWidth: Math.max(...numWidths),
+        colLists,
         stripMaxH: getComputedStyle(stripBody).maxHeight,
         stripH: stripBody.getBoundingClientRect().height,
       };
     });
     expect(metrics.barOverflow).toBe(false);
-    expect(metrics.sameRow).toBe(true);
-    expect(metrics.partyWideTop).toBe(true);
-    expect(metrics.partyAboveCols).toBe(true);
-    expect(metrics.partyFullWidth).toBe(true);
-    expect(metrics.colsClass).toContain('gm-c2');
-    expect(metrics.colCounts).toEqual([7, 6]);
-    expect(metrics.awardWide).toBe(true);
-    expect(metrics.rwWidth).toBeLessThanOrEqual(1060);
-    expect(metrics.maxNumWidth).toBeLessThanOrEqual(160);
+    expect(metrics.colsClass).toContain('gm-live-cols');
+    expect(metrics.colLists[0]).toEqual(['party', 'ledger']);
+    expect(metrics.colLists[1]?.length).toBeGreaterThan(0);
     expect(metrics.stripMaxH).toBe('280px');
     expect(metrics.stripH).toBeLessThanOrEqual(290);
+
+    await gmAction(gm, 'award');
+    const awardMetrics = await gm.evaluate(() => {
+      const rw = document.querySelector('#gm-sheet #gm-rw .rw') as HTMLElement;
+      const numWidths = [...document.querySelectorAll('#gm-sheet #gm-rw .rw-nums input')].map(i => (i as HTMLElement).getBoundingClientRect().width);
+      return { rwWidth: rw.getBoundingClientRect().width, maxNumWidth: Math.max(...numWidths) };
+    });
+    expect(awardMetrics.rwWidth).toBeLessThanOrEqual(1060);
+    expect(awardMetrics.maxNumWidth).toBeLessThanOrEqual(160);
   });
 
-  await test.step('at 1920 GM switches to 3 balanced columns and keeps Award inputs capped', async () => {
+  await test.step('at 1280 and 1920 Prep shows Make row above 2 then 3 columns, and Mission 1 stays height-capped', async () => {
+    await gmTab(gm, 'prep');
+    await expect(gm.locator('#view-gm [data-gm-pane="prep"] .gm-cols')).toHaveClass(/gm-c2/);
     await gm.setViewportSize(WIDE);
-    await expect(gm.locator('#view-gm .gm-cols')).toHaveClass(/gm-c3/);
+    await expect(gm.locator('#view-gm [data-gm-pane="prep"] .gm-cols')).toHaveClass(/gm-c3/);
+    await gmTab(gm, 'live');
+    await gmAction(gm, 'award');
     const metrics = await gm.evaluate(() => {
-      const cols = document.querySelector('#view-gm .gm-cols') as HTMLElement;
-      const colCounts = [...cols.querySelectorAll(':scope > .gm-col')].map(c => c.querySelectorAll(':scope > .gm-sec').length);
-      const rw = document.querySelector('#view-gm .gm-sec[data-sec="award"] .rw') as HTMLElement;
-      const numWidths = [...document.querySelectorAll('#view-gm .gm-sec[data-sec="award"] .rw-nums input')].map(i => (i as HTMLElement).getBoundingClientRect().width);
+      const rw = document.querySelector('#gm-sheet #gm-rw .rw') as HTMLElement;
+      const numWidths = [...document.querySelectorAll('#gm-sheet #gm-rw .rw-nums input')].map(i => (i as HTMLElement).getBoundingClientRect().width);
       const stripBody = document.querySelector('#gm-ledger .ldg-strip-body') as HTMLElement;
       return {
-        colCounts,
         rwWidth: rw.getBoundingClientRect().width,
         maxNumWidth: Math.max(...numWidths),
         stripMaxH: getComputedStyle(stripBody).maxHeight,
       };
     });
-    expect(metrics.colCounts).toEqual([5, 4, 4]);
     expect(metrics.rwWidth).toBeLessThanOrEqual(1060);
     expect(metrics.maxNumWidth).toBeLessThanOrEqual(160);
     expect(metrics.stripMaxH).toBe('320px');
   });
 
-  await test.step('below 1100 GM restores the phone stack with cheat before party', async () => {
+  await test.step('below 1100 GM restores single-column stacks on both Live and Prep', async () => {
     await gm.setViewportSize({ width: 390, height: 844 });
+    await gmTab(gm, 'live');
     await expect(gm.locator('#view-gm .gm-cols')).toHaveCount(0);
-    await expect(gm.locator('#view-gm .gm-sec[data-sec="party"]')).not.toHaveClass(/gm-wide-top/);
-    const order = await gm.evaluate(() =>
-      [...document.querySelectorAll('#view-gm > .view-main > .gm-sec')].map(s => (s as HTMLElement).dataset.sec),
+    const liveOrder = await gm.evaluate(() =>
+      [...document.querySelectorAll('#view-gm [data-gm-pane="live"] > .gm-sec')].map(s => (s as HTMLElement).dataset.sec),
     );
-    expect(order[0]).toBe('ledger');
-    expect(order.indexOf('cheat')).toBeLessThan(order.indexOf('party'));
+    expect(liveOrder[0]).toBe('party');
+    expect(liveOrder[1]).toBe('ledger');
+    await gmTab(gm, 'prep');
+    const prepOrder = await gm.evaluate(() =>
+      [...document.querySelectorAll('#view-gm [data-gm-pane="prep"] > .gm-sec')].map(s => (s as HTMLElement).dataset.sec),
+    );
+    expect(prepOrder[0]).toBe('cheat');
   });
 });
 
@@ -665,8 +661,8 @@ test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboard
   });
 
   await test.step('Chronicle widens via CSS at 1100+ and Escape closes Chronicle, Detail, Status maker and Share modal', async () => {
-    await go(gm, 'gm');
-    await gm.locator('#gm-board .gm-card [data-gchron]').first().click();
+    const sheet = await inspectHunter(gm);
+    await sheet.locator('[data-gchron]').click();
     const chrWin = gm.locator('.sys-overlay.show .sys-window', { has: gm.locator('.chr-win') });
     await expect(chrWin).toBeVisible();
     const chrW = await chrWin.evaluate(el => el.getBoundingClientRect().width);

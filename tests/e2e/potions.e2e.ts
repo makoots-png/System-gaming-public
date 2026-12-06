@@ -9,7 +9,7 @@ import { SHOP_ITEMS } from '../../src/core/registry/items.ts';
 import { RANK_CAP_TEXT } from '../../src/core/effects.ts';
 import { USE_WORDS } from '../../src/core/hunter/use.ts';
 import { REFUSAL_WORDS } from '../../src/core/combat/refusal-words.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, dismissAll, go, statusTab, activeHunter, chooseList, startGoblinDenFight } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, dismissAll, go, statusTab, gmTab, activeHunter, chooseList, startGoblinDenFight } from './helpers.ts';
 
 const SHOT_DIR = process.env.POTION_SHOTS || '';
 async function snap(page: Page, name: string): Promise<void> {
@@ -123,7 +123,7 @@ test('a rank B hunter is refused a rank E potion outside a fight and inside a fi
 test('in the item maker a GM can toggle rank cap on a consumable and sees 1.0x default price for full-heal consumables', async ({ device }) => {
   const { page } = await device('gm-maker');
   await setupGoblinDenGM(page);
-  await go(page, 'gm');
+  await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="item"]').tap();
   const d = page.locator('.lf-overlay [role=dialog]');
   await d.locator('#lf-name').fill('Royal Elixir');
