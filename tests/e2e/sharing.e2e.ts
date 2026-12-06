@@ -54,7 +54,7 @@ async function freshGM(device: (label: string) => Promise<{ page: Page }>, label
 /** Data, Share custom content, `what`, Show a code: answers the code the window shows. */
 async function codeFor(page: Page, what: string | RegExp): Promise<string> {
   await go(page, 'data');
-  await page.locator('#view-data [data-share]').tap();
+  await page.locator('#view-settings [data-share]').tap();
   await answerWindow(page, 'Share custom content', typeof what === 'string' ? what : undefined);
   await answerWindow(page, 'Share as', 'Show a code');
   return readCodeWindow(page);
@@ -69,8 +69,8 @@ async function readCodeWindow(page: Page): Promise<string> {
 /** Data, the code in "Paste a code", Read code: answers the preview window. */
 async function paste(page: Page, code: string) {
   await go(page, 'data');
-  await page.locator('#view-data [data-paste]').fill(code);
-  await page.locator('#view-data [data-read-code]').tap();
+  await page.locator('#view-settings [data-paste]').fill(code);
+  await page.locator('#view-settings [data-read-code]').tap();
 }
 async function previewLines(page: Page): Promise<string[]> {
   const w = win(page, 'Import custom content');
@@ -84,7 +84,7 @@ test('a GM copies the code for everything; on a second phone it shows what it ho
   await test.step('the GM copies the code for everything', async () => {
     await gm.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await go(gm, 'data');
-    await gm.locator('#view-data [data-share]').tap();
+    await gm.locator('#view-settings [data-share]').tap();
     await answerWindow(gm, 'Share custom content', 'Everything (5)');
     await answerWindow(gm, 'Share as', 'Show a code');
     const w = win(gm, 'Share code');
@@ -103,7 +103,7 @@ test('a GM copies the code for everything; on a second phone it shows what it ho
     await paste(other, code);
     expect(await previewLines(other)).toEqual(['Statuses: 1', 'Items: 1', 'Skills: 1', 'Monsters: 1', 'Bundles: 1']);
     await answerWindow(other, 'Import custom content', 'Add');
-    await expect(other.locator('#view-data [data-paste]')).toHaveValue('');
+    await expect(other.locator('#view-settings [data-paste]')).toHaveValue('');
     expect(await other.evaluate(() => hunterApp.store.backups()[0].reason)).toBe('pre-import');
   });
 
@@ -155,7 +155,7 @@ test('a code with one damaged character is refused with a message, and nothing c
   await answerWindow(gm, 'Code not read');
   expect(JSON.stringify((await save(gm)).library)).toBe(before);
   expect(await gm.evaluate(() => hunterApp.store.backups().length)).toBe(backups);
-  await expect(gm.locator('#view-data [data-paste]')).toHaveValue(bad);
+  await expect(gm.locator('#view-settings [data-paste]')).toHaveValue(bad);
 });
 
 test('one item shared from the Workshop arrives alone with the status it applies', async ({ device }) => {
@@ -188,7 +188,7 @@ test('a library file saved from the Workshop imports through the Data view\'s fi
   const other = await freshGM(device);
   const before = await content(other);
   await go(other, 'data');
-  await other.locator('#view-data [data-import]').setInputFiles(path);
+  await other.locator('#view-settings [data-import]').setInputFiles(path);
   expect(await previewLines(other)).toEqual(['Statuses: 1', 'Items: 1', 'Skills: 1', 'Monsters: 1', 'Bundles: 1']);
   await answerWindow(other, 'Import custom content', 'Add');
   expect(added(before, await content(other))).toEqual(ALL_FIVE);
@@ -198,13 +198,13 @@ test('adding the hunters of a campaign file also offers its custom content, and 
   const gm = await gmWithContent(device);
   await go(gm, 'data');
   const download = gm.waitForEvent('download');
-  await gm.locator('#view-data [data-export]').tap();
+  await gm.locator('#view-settings [data-export]').tap();
   const path = (await (await download).path()) ?? '';
 
   const other = await freshGM(device);
   const hunters = (await save(other)).hunters.length, before = await content(other);
   await go(other, 'data');
-  await other.locator('#view-data [data-import]').setInputFiles(path);
+  await other.locator('#view-settings [data-import]').setInputFiles(path);
   await expect(win(other, 'Import preview')).toContainText('Custom content: 1 status, 1 item, 1 skill, 1 monster and 1 bundle');
   await answerWindow(other, 'Import preview', 'Add hunters to party');
   const offer = win(other, 'Bring its custom content too?');
@@ -223,7 +223,7 @@ test('a GM with a feat of their own and a story shares everything: the list name
 
   const code = await test.step('Share custom content lists Feats (1) and Stories (1); Everything makes a code', async () => {
     await go(gm, 'data');
-    await gm.locator('#view-data [data-share]').tap();
+    await gm.locator('#view-settings [data-share]').tap();
     const list = win(gm, 'Share custom content');
     for (const label of ['Feats (1)', 'Stories (1)']) await expect(list.locator('.sys-actions button', { hasText: label })).toHaveCount(1);
     await answerWindow(gm, 'Share custom content');
@@ -245,7 +245,7 @@ test('Data screen custom content help and empty share toast both name NPCs', asy
   const gm = await freshGM(device, 'gm-empty-share');
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.monsters = []; d.gates = []; }, 'test-setup'));
   await go(gm, 'data');
-  await expect(gm.locator('#view-data [data-io-share]')).toContainText('Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, and stories');
-  await gm.locator('#view-data [data-share]').tap();
+  await expect(gm.locator('#view-settings [data-io-share]')).toContainText('Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, and stories');
+  await gm.locator('#view-settings [data-share]').tap();
   await expect(gm.locator('#toasts')).toContainText('Nothing to share yet. Create custom content (a status, item, skill, monster, NPC, bundle, map, feat, or story) in the Workshop first.');
 });

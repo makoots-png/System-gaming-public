@@ -5,7 +5,7 @@
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
 import { NOT_SAVED, TAKEOVER_WORDS } from '../../src/core/store-life.ts';
-import { test, expect, openApp, onboardPlayer, dismissAll, go, save, noonDate, type Page } from './helpers.ts';
+import { test, expect, openApp, onboardPlayer, dismissAll, go, statusTab, save, noonDate, type Page } from './helpers.ts';
 
 const V4 = 'hunter-system-v5';
 const seedEnv = () => ({ now: noonDate(), newDeviceId: () => parseDeviceId('d-e2e-readonly')!, newDeviceToken: () => 'test-device-token-0123456789abcd' });
@@ -73,7 +73,7 @@ test('a player who deletes their last hunter and cancels the new one\'s name kee
   const { page } = await device('player');
   await onboardPlayer(page, 'Mira Test');
   await dismissAll(page, 4);
-  await go(page, 'status');
+  await statusTab(page, 'build');
   const row = page.locator('#view-status [data-panel="party"] li', { hasText: 'Mira Test' });
   await row.locator('[data-pdel]').tap();
   const win = page.locator('.sys-overlay.show');

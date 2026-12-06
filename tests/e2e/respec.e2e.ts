@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { RESPEC_WORDS, confirmCostLine, respecCost, respecRefusalWords, respecSaid } from '../../src/core/hunter/respec.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { newTally } from '../../src/core/hunter/chronicle.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, chooseList, PHONE, SMALL_PHONE } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, PHONE, SMALL_PHONE } from './helpers.ts';
 
 const SHOTS = process.env.RESPEC_SHOTS ?? '';
 const shot = async (page: Page, name: string) => {
@@ -35,21 +35,40 @@ test('a solo player takes points back free before their first fight, then pays c
   const apEl = attrs.locator('[data-ap]');
 
   await test.step('spend 12 creation points and confirm, then take 2 back for free before first fight', async () => {
+    const qstats = page.locator('#view-status [data-panel="status-window"] [data-qstats]');
+    await expect(qstats.locator('[data-qroll]')).toHaveCount(8);
+    await expect(page.locator('#view-status [data-panel="status-window"] [data-spend-pts]')).toHaveText('12 points to spend');
+    await statusTab(page, 'build');
+    await expect(attrs.locator('[data-ap-preview]')).toBeHidden();
     await expect(takeAllBtn).toBeHidden();
     for (let i = 0; i < 8; i++) await strPlus.tap();
     for (let i = 0; i < 4; i++) await vitPlus.tap();
+    await expect(attrs.locator('.stat[data-k="str"]')).toHaveClass(/\bstaged\b/);
+    await expect(attrs.locator('.stat[data-k="str"] [data-delta]')).toHaveText('10 → 18 (+8)');
+    await expect(attrs.locator('.stat[data-k="vit"] [data-delta]')).toHaveText('10 → 14 (+4)');
+    await expect(attrs.locator('[data-ap-preview]')).toBeVisible();
+    await expect(attrs.locator('[data-ap-preview] [data-pv-k="hpMax"]')).toContainText('Max HP');
+    await expect(attrs.locator('[data-ap-preview] [data-pv-chk="str"]')).toContainText('STR check');
     await confirmBtn.tap();
     await expect(apEl).toHaveText('0');
+    await expect(attrs.locator('[data-ap-preview]')).toBeHidden();
+    await expect(attrs.locator('.stat[data-k="str"] [data-delta]')).toBeHidden();
+    await statusTab(page, 'live');
+    await expect(page.locator('#view-status [data-panel="status-window"] [data-spend-pts]')).toBeHidden();
+    await statusTab(page, 'build');
     await expect(takeAllBtn).toBeVisible();
 
     await strMinus.tap();
     await strMinus.tap();
+    await expect(attrs.locator('.stat[data-k="str"] [data-delta]')).toHaveText('18 → 16 (-2)');
+    await expect(attrs.locator('.stat[data-k="str"] [data-delta]')).toHaveClass(/\bdown\b/);
     await expect(apEl, 'taken-back points stay unavailable until Confirm').toHaveText('0');
     await expect(costEl).toHaveText(confirmCostLine({ count: 2, cost: 0, freeWhy: 'before-first-fight' }, 0));
     await confirmBtn.tap();
     await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
     await expect(apEl).toHaveText('2');
     await expect(costEl).toBeHidden();
+    await expect(attrs.locator('[data-ap-preview]')).toBeHidden();
 
     // Put the 2 points back and confirm so all 12 are spent again.
     await strPlus.tap();
@@ -136,7 +155,7 @@ test('in a room, respec follows GM respecPrices, refuses during a fight, sends o
   });
 
   await test.step('player spends 4 points, has fought, and is blocked while held in the GM fight', async () => {
-    await go(player, 'status');
+    await statusTab(player, 'build');
     const attrs = player.locator('#view-status [data-panel="attributes"]');
     for (let i = 0; i < 4; i++) await attrs.locator('.stat[data-k="str"] button[data-dir="1"]').tap();
     await attrs.locator('[data-confirm]').tap();
@@ -184,7 +203,7 @@ test('in a room, respec follows GM respecPrices, refuses during a fight, sends o
   });
 
   await test.step('GM takes all back on local Brakk for free, logged locally with no room event', async () => {
-    await go(gm, 'status');
+    await statusTab(gm, 'build');
     const attrs = gm.locator('#view-status [data-panel="attributes"]');
     await attrs.locator('[data-take-all]').tap();
     await expect(attrs.locator('[data-confirm-cost]')).toHaveText(confirmCostLine({ count: 12, cost: 0, freeWhy: 'gm' }, 0));
@@ -215,10 +234,12 @@ for (const vp of [SMALL_PHONE, PHONE]) {
         h.gold = 80;
       }, 'test-setup');
     });
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const attrs = page.locator('#view-status [data-panel="attributes"]');
     const plan = respecCost({ rank: 'E', chronicle: foughtTally }, 3, 'player', RULES);
     await expect(attrs.locator('[data-confirm-cost]')).toHaveText(confirmCostLine(plan, 80));
+    await expect(attrs.locator('.stat[data-k="str"] [data-delta]')).toHaveText('18 → 15 (-3)');
+    await expect(attrs.locator('[data-ap-preview]')).toBeVisible();
     await expect(attrs.locator('[data-confirm]')).toBeVisible();
     await expect(attrs.locator('[data-take-all]')).toBeVisible();
     const overflow = await page.evaluate(() => document.scrollingElement!.scrollWidth > window.innerWidth);

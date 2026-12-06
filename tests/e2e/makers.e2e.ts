@@ -3,7 +3,7 @@
 // (combat.js); they need W5's merge to run.
 import { fightId } from '../../src/core/ids.ts';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, answerWindow, startGoblinDenFight, openApp, chooseList, libraryItem, addLibraryItem } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, answerWindow, startGoblinDenFight, openApp, chooseList, libraryItem, addLibraryItem } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { itemSpend, spendLine } from '../../src/core/registry/item-budget.ts';
 import type { ItemTemplate } from '../../src/core/registry/items.ts';
@@ -299,7 +299,7 @@ test('a GM makes epic gauntlets from the heavy kit with +2 STR; a hunter who wea
   const sheet = () => page.evaluate(() => { const x = hunterApp.api.hunter.sheet(hunterApp.store.active()); return { armor: x.sheet.armor as number, str: x.stats.str as number }; });
   await page.evaluate(defId => hunterApp.api.inventory.addItem(hunterApp.store.active().id, { kind: 'ref', defId, qty: 1 }), helm.defId);
   const before = await sheet();
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   const equip = page.locator('[data-panel="inventory"] [aria-label="Equip Rime Helm"]');
   await equip.evaluate((el: any) => el.scrollIntoView({ block: 'center' }));
   await equip.tap();
@@ -505,7 +505,7 @@ async function room(device: (label: string) => Promise<{ page: Page }>): Promise
 test('a GM makes a skill from the Skills panel and gives it to a player in the room: the player sees the reward window and the skill in their Skills panel', async ({ device }) => {
   const { gm, player } = await room(device);
   const d = skillMaker(gm);
-  await go(gm, 'status');
+  await statusTab(gm, 'gear');
   await gm.locator('#view-status [data-panel="skills"] [data-new]').tap();
   await d.locator('#skm-name').fill('Ember Step');
   await d.locator('[data-chips="kind"] [data-chip="shot"]').tap();
@@ -515,7 +515,7 @@ test('a GM makes a skill from the Skills panel and gives it to a player in the r
 
   await expect(player.locator('.sys-overlay.show', { hasText: 'Skill acquired: Ember Step' })).toBeVisible({ timeout: 15_000 });
   await dismissAll(player, 4);
-  await go(player, 'status');
+  await statusTab(player, 'gear');
   // the shot kind: quick, at a foe, range 12 (RULES.fight.abilityKinds.shot)
   await expect(player.locator('[data-panel="skills"] [data-skill]', { hasText: 'Ember Step' })).toContainText('Shot (ranged), quick · On a foe, 12 tiles');
 });
@@ -683,7 +683,7 @@ test('a GM makes Frost Lance in at most 9 taps from the home screen: a shot that
   const t = tapCounter(), d = skillMaker(page);
 
   await test.step('the GM makes it from the Skills panel: the shot kind, its formula read only, Slowed for 2 rounds', async () => {
-    await t.tap(page.locator('#view-status [data-jump="skills"]'));
+    await t.tap(page.locator('#view-status [data-status-tab="gear"]'));
     await t.tap(page.locator('#view-status [data-panel="skills"] [data-new]'));
     await t.tap(d.locator('#skm-name'));
     await d.locator('#skm-name').fill('Frost Lance');
@@ -812,7 +812,7 @@ test('a GM gives a library skill to a player in the room from the Workshop, and 
 
   await expect(player.locator('.sys-overlay.show', { hasText: 'Skill acquired: Frost Lance' })).toBeVisible({ timeout: 15_000 });
   await dismissAll(player, 4);
-  await go(player, 'status');
+  await statusTab(player, 'gear');
   await expect(player.locator('[data-panel="skills"] [data-skill]', { hasText: 'Frost Lance' })).toContainText('Applies Slowed (2 rounds)');
 });
 

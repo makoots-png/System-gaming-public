@@ -27,22 +27,24 @@ const CSS = `
 .rr-credit{margin:14px 0 4px;font-size:12px;color:var(--cyan-dim);text-align:center;overflow-wrap:anywhere}
 .rr-credit a{color:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
 .rr-toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.rr-toc a{font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);border:1px solid var(--line);padding:4px 8px;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}
+.rr-toc a{font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);border:1px solid var(--border-1);border-radius:var(--radius-2);padding:4px 8px;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}
 @media (hover:hover){.rr-toc a:hover{color:var(--cyan);border-color:var(--cyan)}}
 .rr-sec h2{scroll-margin-top:12px}
 .rr-sec h3{margin:14px 0 6px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan-dim)}
 .rr-sec ul{margin:0 0 10px;padding-left:20px}
 .rr-sec li{margin:3px 0}
 .rr-sec p{margin:0 0 8px}
-.rr-ex{border-left:3px solid var(--cyan);background:rgba(10,26,46,.6);padding:8px 12px;margin:8px 0;font-size:14px}
+.rr-ex{border-left:3px solid var(--cyan);border-radius:0 var(--radius-2) var(--radius-2) 0;background:var(--surf-2);padding:8px 12px;margin:8px 0;font-size:14px}
 .rr-tw{overflow-x:auto;margin:6px 0 10px;max-width:100%}
 .rr-tw table{border-collapse:collapse;font-size:13px;min-width:100%}
-.rr-tw th,.rr-tw td{border:1px solid var(--line);padding:5px 8px;text-align:left;white-space:nowrap}
-.rr-tw th{color:var(--cyan-dim);font-weight:600;letter-spacing:.08em;font-size:12px;text-transform:uppercase;background:rgba(10,26,46,.8)}
-.rr-tw td.n{font-family:var(--font-mono)}
+.rr-tw th,.rr-tw td{border:1px solid var(--border-1);padding:5px 8px;text-align:left;white-space:nowrap}
+.rr-tw th{color:var(--cyan-dim);font-weight:600;letter-spacing:.08em;font-size:12px;text-transform:uppercase;background:var(--surf-2)}
+.rr-tw td.n{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 .rr-tw td.w{white-space:normal;min-width:120px}
 .cs{font-size:13px}.cs-fx{color:var(--cyan-dim)}.cs h3{margin:10px 0 4px}.cs-t{border-collapse:collapse;width:100%}.cs-t caption{text-align:left;color:var(--cyan-dim);font-size:12px;letter-spacing:.08em;padding-bottom:4px}.cs-t th,.cs-t td{border:1px solid var(--line);padding:3px 6px;text-align:center}.cs-t thead th{font-size:12px;color:var(--cyan-dim)}.cs-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:2px 12px}.cs-l li{overflow-wrap:anywhere}.cs p{margin:0}
 .rr-none{color:var(--muted);font-style:italic}
+.dr-pane[data-drawer-pane="rules"] [data-rr-body]{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.dr-pane[data-drawer-pane="rules"] .win{padding:12px}
 @media (pointer:coarse),(max-width:720px){.rr-toc a{min-height:44px}}
 @media (min-width:1100px){
   #view-rules > .view-main{max-width:min(calc(260px + 18px + 74ch),100%);margin-inline:auto;display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px 18px;align-items:start}
@@ -253,7 +255,7 @@ export function register(app) {
           '<b>Monster stats on the fly:</b> tap Generate in the Bestiary to build a monster from a rank, archetype, and kind. The monster maker previews its HP, armor, resist, and speed.',
           `<b>Awarding XP:</b> use the monster XP column for each defeated monster. In a fight outside a gate, each hunter gets the full amount. In a fight inside a gate, hunters split the gate's XP (see Gates). A hunter levels up at ${esc(R.xpPerLevel)} × level.`,
           `<b>Random gate:</b> rank odds ${RANKS.map(r => `${esc(r)} ${pct(R.gateSpawn.rank, r)}%`).join(', ')}. Type odds: ${Object.keys(R.gateSpawn.type).map(k => `${esc(k)} ${pct(R.gateSpawn.type, k)}%`).join(', ')}.`,
-          'Roll from the Dice tab or the d20 button. Every roll is logged with who rolled it.',
+          'Roll from the Dice tab or the Dice button. Every roll is logged with who rolled it.',
           'Tap the PLAYER button at the top to switch to GM mode for XP grants, free stat edits, and gate and fight tools. In a room, the GM is the person who created it.',
           'The GM can change any number on this page in the GM screen\'s Rules editor, and updates appear here right away.']),
       ] },
@@ -263,7 +265,7 @@ export function register(app) {
   const link = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.text)}</a>`;
   const creditHtml = () =>
     `${iconCreditLine().replace(ICON_CREDIT.site.text, link(ICON_CREDIT.site)).replace(ICON_CREDIT.licence.text, link(ICON_CREDIT.licence))} ${spriteCreditLine().replace(SPRITE_CREDIT.gpl.text, link(SPRITE_CREDIT.gpl)).replace(SPRITE_CREDIT.cc.text, link(SPRITE_CREDIT.cc)).replace(SPRITE_CREDIT.credits.text, link(SPRITE_CREDIT.credits))}`;
-  const render = () => sections().map(s => `<section class="win rr-sec" id="rr-${s.id}" data-sec="${esc(s.title)}"><span class="cb"></span><h2>${esc(s.title)}</h2>${s.body.join('')}</section>`).join('');
+  const render = (prefix = 'rr-') => sections().map(s => `<section class="win rr-sec" id="${prefix}${s.id}" data-sec="${esc(s.title)}"><span class="cb"></span><h2>${esc(s.title)}</h2>${s.body.join('')}</section>`).join('');
 
   function applyFilter(root) {
     const q = root.querySelector('[data-rr-q]').value.trim().toLowerCase();
@@ -281,32 +283,43 @@ export function register(app) {
     root.querySelector('[data-rr-count]').textContent = q ? `${shown} section${shown === 1 ? '' : 's'} match` : '';
   }
 
+  function mountRules(el, compact) {
+    el.innerHTML = `<section class="win"><span class="cb"></span><h2>Rules</h2>
+      <div class="rr-search">${ui.field('Search the rules', '<input type="text" data-rr-q maxlength="60" placeholder="e.g. fatigue, DC, shadow" autocomplete="off">')}<span class="empty" data-rr-count aria-live="polite"></span></div>
+      <nav class="rr-toc" aria-label="Rules sections" data-rr-toc></nav></section>
+      <div data-rr-body></div>
+      <section class="win" data-rr-none hidden><span class="cb"></span><p class="rr-none">No rules match that search.</p></section>
+      ${compact ? '' : `<p class="rr-credit" data-rr-credit>${creditHtml()}</p>`}`;
+    el.querySelector('[data-rr-q]').addEventListener('input', () => applyFilter(el));
+    el.querySelector('[data-rr-toc]').addEventListener('click', e => {
+      const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+      const t = el.querySelector(a.getAttribute('data-to')); if (t) t.scrollIntoView({ block: 'start' });
+    });
+    el.querySelector('[data-rr-body]').addEventListener('click', e => {
+      if (e.target.closest('[data-rr-ks]')) app.go('keystones');
+    });
+  }
+
+  function updateRules(el, compact) {
+    const h = store.active();
+    const sig = JSON.stringify(rules()) + '|' + store.get().settings.dailyResetHour + '|' + app.isGM() + '|' + (h ? `${h.rank}:${JSON.stringify(h.guild)}` : '');
+    const body = el.querySelector('[data-rr-body]');
+    if (body.dataset.sig === sig) return; body.dataset.sig = sig;
+    const prefix = compact ? 'rrd-' : 'rr-';
+    body.innerHTML = render(prefix);
+    el.querySelector('[data-rr-toc]').innerHTML = sections().map(s => `<a href="#/rules" data-to="#${prefix}${esc(s.id)}">${esc(s.title)}</a>`).join('');
+    applyFilter(el);
+  }
+
+  app.drawer.register('rules', {
+    mount: el => mountRules(el, true),
+    update: el => updateRules(el, true),
+    focus: el => { el.querySelector('[data-rr-q]')?.focus({ preventScroll: true }); },
+  });
+
   app.registerView({
     id: 'rules', label: 'Rules', icon: '§', order: 80,
-    mount(el) {
-      el.innerHTML = `<section class="win"><span class="cb"></span><h2>Rules</h2>
-        <div class="rr-search">${ui.field('Search the rules', '<input type="text" data-rr-q maxlength="60" placeholder="e.g. fatigue, DC, shadow" autocomplete="off">')}<span class="empty" data-rr-count aria-live="polite"></span></div>
-        <nav class="rr-toc" aria-label="Rules sections" data-rr-toc></nav></section>
-        <div data-rr-body></div>
-        <section class="win" data-rr-none hidden><span class="cb"></span><p class="rr-none">No rules match that search.</p></section>
-        <p class="rr-credit" data-rr-credit>${creditHtml()}</p>`;
-      el.querySelector('[data-rr-q]').addEventListener('input', () => applyFilter(el));
-      el.querySelector('[data-rr-toc]').addEventListener('click', e => {
-        const a = e.target.closest('a'); if (!a) return; e.preventDefault();
-        const t = el.querySelector(a.getAttribute('data-to')); if (t) t.scrollIntoView({ block: 'start' });
-      });
-      el.querySelector('[data-rr-body]').addEventListener('click', e => {
-        if (e.target.closest('[data-rr-ks]')) app.go('keystones');
-      });
-    },
-    update(el) {
-      const h = store.active();
-      const sig = JSON.stringify(rules()) + '|' + store.get().settings.dailyResetHour + '|' + app.isGM() + '|' + (h ? `${h.rank}:${JSON.stringify(h.guild)}` : '');
-      const body = el.querySelector('[data-rr-body]');
-      if (body.dataset.sig === sig) return; body.dataset.sig = sig;
-      body.innerHTML = render();
-      el.querySelector('[data-rr-toc]').innerHTML = sections().map(s => `<a href="#/rules" data-to="#rr-${esc(s.id)}">${esc(s.title)}</a>`).join('');
-      applyFilter(el);
-    },
+    mount: el => mountRules(el, false),
+    update: el => updateRules(el, false),
   });
 }

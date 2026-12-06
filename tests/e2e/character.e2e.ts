@@ -5,7 +5,7 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
@@ -78,13 +78,15 @@ async function awardXp(p: Page, xp: number): Promise<void> {
 }
 
 async function sheetNumbers(p: Page) {
-  await go(p, 'status');
+  await statusTab(p, 'live');
   const text = (s: string) => p.locator(s).first().innerText();
   const bar = async (k: string) => {
     const [cur, max] = (await text(`#view-status [data-bar="${k}"] .bar-nums`)).replace(/[,\s]/g, '').split('/').map(Number);
     return { cur: cur!, max: max! };
   };
-  return { lv: +(await text('#view-status [data-lv]')), ap: +(await text('#view-status [data-ap]')), hp: await bar('hp'), mana: await bar('mana') };
+  const lv = +(await text('#view-status [data-lv]')), hp = await bar('hp'), mana = await bar('mana');
+  await statusTab(p, 'build');
+  return { lv, ap: +(await text('#view-status [data-ap]')), hp, mana };
 }
 
 test('At 0 HP the hunter is dead: the chip says the same word as the death panel, has no remove button, and a heal does not raise it', async ({ device }) => {
@@ -352,7 +354,7 @@ test('the Rules editor names the bounds of a number out of its domain and why th
 test('The skill maker starts the formula at the kind\'s recommendation, unmarked: a Shot is the quick share of 1d8 + phys, and the card says how it is used', async ({ device }) => {
   const p = (await device('skill-kind')).page;
   await setupGoblinDenGM(p);
-  await go(p, 'status');
+  await statusTab(p, 'gear');
   const maker = p.locator('.skm-overlay [role=dialog]');
   await p.locator('#view-status [data-panel="skills"] [data-new]').tap();
   await maker.locator('#skm-name').fill('Twin Fang');
@@ -501,7 +503,7 @@ test('A collapsed hunter stays Exhausted when fatigue drops by hand; a rest take
 
 /** Opens the named condition's chip on the sheet and answers what its detail says. */
 async function chipCard(p: Page, key: string): Promise<string> {
-  await go(p, 'status');
+  await statusTab(p, 'live');
   const info = p.locator(`#view-status [data-chips] [data-chip="${key}"] [data-dt-key]`);
   if ((await info.getAttribute('aria-expanded')) !== 'true') await info.tap();
   const detail = p.locator('#view-status [data-chips] .dt');
@@ -523,7 +525,7 @@ test('An item of a higher rarity applies a stronger status than a common one', a
 
   // Burning by rank is 1d6, 2d6, 3d8, 4d10, 5d12, 7d12 (statuses.ts); common is the first tier, epic the fourth
   await test.step('the common flask\'s detail says its Burning deals 1d6, the epic one\'s 4d10', async () => {
-    await go(p, 'status');
+    await statusTab(p, 'gear');
     await card('Ember Flask').locator('.i-name').tap();
     await expect(card('Ember Flask').locator('.dt')).toContainText('Applies Burning (3 rounds): 1d6 arcane damage a round');
     await card('Inferno Flask').locator('.i-name').tap();
@@ -532,11 +534,13 @@ test('An item of a higher rarity applies a stronger status than a common one', a
   });
 
   await test.step('using the common flask burns the hunter for 1d6 a round', async () => {
+    await statusTab(p, 'gear');
     await card('Ember Flask').locator('[data-use]').tap();
     expect(await chipCard(p, 'burning')).toContain('1d6 arcane damage a round');
   });
 
   await test.step('using the epic flask on top makes it 4d10, still one Burning chip', async () => {
+    await statusTab(p, 'gear');
     await card('Inferno Flask').locator('[data-use]').tap();
     expect(await chipCard(p, 'burning')).toContain('4d10 arcane damage a round');
     await expect(p.locator('#view-status [data-chips] [data-chip="burning"]')).toHaveCount(1);
@@ -564,6 +568,7 @@ test('Worn and used items do what their effects say: a rare potion heals its rar
   expect(start.hp).toBe(start.hpMax - 15);
 
   await test.step('the rare draught heals 3, the third of its six numbers', async () => {
+    await statusTab(p, 'gear');
     await card('Rank Draught').locator('[data-use]').tap();
     await expect.poll(async () => (await now()).hp).toBe(start.hp + 3);
   });
@@ -787,17 +792,20 @@ test('each control on the sheet and the one that undoes it leave the hunter as i
       await p.evaluate(g => hunterApp.api.inventory.addItem(hunterApp.store.active().id, g), adhoc({ name: 'Test Ring', rar: 'rare', type: 'accessory', slot: 'ring1', bonus: { str: 1 } }));
       const before = await hunter(p);
 
+      await statusTab(p, 'gear');
       await p.locator('#view-status [aria-label="Equip Test Ring"]').tap();
       await expect(p.locator('#view-status [aria-label="Unequip Test Ring"]').first()).toBeVisible();
       await p.locator('#view-status [data-unequip-item][aria-label="Unequip Test Ring"]').tap();
       await expect.poll(() => hunter(p), 'equip, then unequip').toEqual(before);
 
+      await statusTab(p, 'live');
       await p.locator('#view-status [data-cond-sel]').selectOption({ label: 'Hasted' });
       await p.locator('#view-status [data-cond-add]').tap();
       await p.locator('#view-status [aria-label="Remove status Hasted"]').tap();
       await expect.poll(() => hunter(p), 'a status put on, then taken off').toEqual(before);
 
       if (who === 'gm') {
+        await statusTab(p, 'build');
         const grant = p.locator('#view-status [data-grant-title]').first(), name = (await grant.getAttribute('aria-label'))!.replace(/^Grant title /, '');
         await grant.tap();
         await p.locator(`#view-status [aria-label="Delete title ${name}"]`).tap();
@@ -823,6 +831,7 @@ test('removing a worn amulet that raised max HP brings HP down to the new maximu
   }, adhoc({ name: 'Vital Amulet', rar: 'rare', type: 'accessory', slot: 'neck', bonus: { hpMax: 20 } }));
   const hp = () => p.evaluate(() => { const h = hunterApp.store.active(); return { stored: h.life.hp, max: hunterApp.api.hunter.sheet(h).sheet.hpMax }; });
   const worn = await hp();
+  await statusTab(p, 'gear');
   await p.locator(`#view-status [data-del="${id}"]`).tap();
   await answerWindow(p, 'Remove item?', 'Remove');
   await expect.poll(hp).toEqual({ stored: worn.max - 20, max: worn.max - 20 });

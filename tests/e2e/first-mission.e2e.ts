@@ -19,6 +19,7 @@ import {
   go,
   onboardGM,
   onboardPlayer,
+  statusTab,
   test,
 } from './helpers.ts';
 
@@ -292,6 +293,7 @@ test('solo GM run of The Empty Seat spends Tessa Corbin\'s 12 points, clears bot
     const tessaId = await gm.evaluate(name => hunterApp.store.get().hunters.find((h: any) => h.name === name).id as string, STARTER_UNSPENT_HUNTER);
     await gm.locator('#hunter-sel').selectOption(tessaId);
     await expect(gm.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 9');
+    await statusTab(gm, 'build');
     await expect(gm.locator('#view-status [data-ap]')).toHaveText('12');
 
     // Spend 8 Power and 4 Control via Status tab + buttons and confirm.
@@ -299,6 +301,7 @@ test('solo GM run of The Empty Seat spends Tessa Corbin\'s 12 points, clears bot
     for (let i = 0; i < 4; i++) await gm.locator('#view-status button[data-st="ctl"][data-dir="1"]').tap();
     await gm.locator('#view-status [data-confirm]').tap();
     await expect(gm.locator('#view-status [data-ap]')).toHaveText('0');
+    await statusTab(gm, 'live');
   });
 
   await test.step('running Wave 1 then Wave 2 on Tidewall Cannery Gate lets all 4 sample hunters claim 3 Mythics + 1 Epic and reach Cap: none', async () => {

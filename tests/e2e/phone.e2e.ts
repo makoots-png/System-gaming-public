@@ -6,7 +6,7 @@
 // when it has the focus.
 import { mkdir } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openApp, ANDROID_UA, LANDSCAPE, ROOM_CODE, setupDoc, fightRow } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openApp, ANDROID_UA, LANDSCAPE, ROOM_CODE, setupDoc, fightRow } from './helpers.ts';
 
 const SHOTS = process.env.FS5_SHOTS ?? '';
 async function shot(page: Page, name: string): Promise<void> {
@@ -275,13 +275,13 @@ async function check(page: Page, view: string, opts: CheckOpts = {}): Promise<Fi
     };
     const floatHost = (el: Element | null): Element | null => {
       if (!el) return null;
-      return el.closest('#nav-bottom, .coin-card, .toast, #dice-sheet, .sys-window, .tb-sheet, [data-cardbox].sheet, .cmb-tools.open, [data-panel="table-feed"], .jump-chips, .dlg-actions, .mk-actions, .mp-tools, [data-confirm], [data-hot]');
+      return el.closest('#nav-bottom, .coin-card, .toast, #dice-sheet, #more-sheet, #journal-sheet, .sys-window, .tb-sheet, [data-cardbox].sheet, .cmb-tools.open, [data-panel="table-feed"], .status-tabs, .settings-tabs, .dlg-actions, .mk-actions, .mp-tools, [data-confirm], [data-hot]');
     };
 
     // Active modal or non-modal bottom drawer scope: elements behind an open modal or bottom drawer are intentionally obscured.
     const modals = [...document.querySelectorAll('.overlay.show .sys-window, .ob-overlay .sys-window, .mk-ic-panel')].filter(shown);
     const activeModal = modals.length ? modals[modals.length - 1]! : null;
-    const drawers = [...document.querySelectorAll('#dice-sheet:not([hidden]), .tb-sheet:not([hidden]), [data-cardbox].sheet, .cmb-tools.open')].filter(shown);
+    const drawers = [...document.querySelectorAll('#dice-sheet:not([hidden]), #more-sheet:not([hidden]), #journal-sheet:not([hidden]), .tb-sheet:not([hidden]), [data-cardbox].sheet, .cmb-tools.open')].filter(shown);
     const activeDrawer = !activeModal && drawers.length ? drawers[drawers.length - 1]! : null;
     const inActiveScope = (el: Element) => {
       if (activeModal) return activeModal.contains(el) || !!el.closest('.toast');
@@ -290,7 +290,7 @@ async function check(page: Page, view: string, opts: CheckOpts = {}): Promise<Fi
     };
 
     // 1. Floating card horizontal bounds (must never extend outside the viewport)
-    for (const card of document.querySelectorAll('.sys-window, .coin-card, .dx-sheet, .toast')) {
+    for (const card of document.querySelectorAll('.sys-window, .coin-card, .dx-sheet, .ui-sheet, .toast')) {
       if (!shown(card)) continue;
       const r = card.getBoundingClientRect();
       if (r.left < -1 || r.right > innerWidth + 1) out.push(`floating card overflows sideways: ${name(card)} (${Math.round(r.left)}..${Math.round(r.right)} at ${innerWidth})`);
@@ -321,8 +321,9 @@ async function check(page: Page, view: string, opts: CheckOpts = {}): Promise<Fi
       tapTargets.push({ el, box: t });
       const r = t.getBoundingClientRect();
       // A button just tapped may still be in its :active press scale (.97 -> 43 px on a 44 px target); measure its laid-out size then.
-      const w = t.matches(':active') ? (t as HTMLElement).offsetWidth : r.width;
-      const h = t.matches(':active') ? (t as HTMLElement).offsetHeight : r.height;
+      const s = t.matches(':active') ? zoom(t) : 1;
+      const w = t.matches(':active') ? (t as HTMLElement).offsetWidth * s : r.width;
+      const h = t.matches(':active') ? (t as HTMLElement).offsetHeight * s : r.height;
       if (Math.round(h) < 44 || Math.round(w) < 44) out.push(`a tap target under 44 px: ${name(el)} is ${Math.round(w)} by ${Math.round(h)}`);
       if (inActiveScope(t) && !inHScroll(t) && (r.left < -1 || r.right > innerWidth + 1)) {
         out.push(`tap target overflows sideways: ${name(el)} (${Math.round(r.left)}..${Math.round(r.right)} at ${innerWidth})`);
@@ -370,7 +371,7 @@ async function check(page: Page, view: string, opts: CheckOpts = {}): Promise<Fi
     };
 
     const hudTarget = (el: Element) =>
-      !!el.closest('#nav-bottom, .coin-card, .toast, #dice-sheet, .sys-window, .mk-ic-panel, .tb-sheet, [data-cardbox].sheet, .cmb-tools.open, .mp-tools, [data-hot], [data-confirm], #view-combat [data-next]');
+      !!el.closest('#nav-bottom, .coin-card, .toast, #dice-sheet, #more-sheet, #journal-sheet, .sys-window, .mk-ic-panel, .tb-sheet, [data-cardbox].sheet, .cmb-tools.open, .mp-tools, [data-hot], [data-confirm], #view-combat [data-next]');
 
     for (const { el, box } of tapTargets) {
       if (!inActiveScope(box)) continue;
@@ -414,14 +415,14 @@ async function check(page: Page, view: string, opts: CheckOpts = {}): Promise<Fi
         const maxScroll = Math.max(0, root.scrollHeight - innerHeight);
         scrollTo(0, maxScroll);
         // Re-measure targets inside #main at max scroll; only persistent bottom floaters trap controls at maxScroll.
-        // Top-sticky bars (.jump-chips) and transient toasts are excluded here (toasts are checked in step 4).
+        // Top-sticky bars (.status-tabs) and transient toasts are excluded here (toasts are checked in step 4).
         const main = document.getElementById('main');
         if (main) {
           for (const el of main.querySelectorAll(TAP_SEL)) {
             if (!shown(el) || el.closest('[data-world]')) continue;
             const t = el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') ? el.closest('label') ?? el : el;
-            if (!shown(t) || t.closest('.dlg-actions, .mk-actions, .jump-chips, [data-panel="table-feed"]')) continue;
-            hitCheck(t, el, 'bottom of scroll', top => !!top.closest('.toast, .jump-chips'));
+            if (!shown(t) || t.closest('.dlg-actions, .mk-actions, .status-tabs, .settings-tabs, [data-panel="table-feed"]')) continue;
+            hitCheck(t, el, 'bottom of scroll', top => !!top.closest('.toast, .status-tabs, .settings-tabs'));
           }
         }
         scrollTo(0, prevY);
@@ -433,15 +434,37 @@ async function check(page: Page, view: string, opts: CheckOpts = {}): Promise<Fi
   return found.map(what => ({ view, what }));
 }
 
-/** Every view this phone's menu offers. */
-const viewsOf = (page: Page) => page.evaluate(() => [...new Set([...document.querySelectorAll('#nav-top a, .nav-bottom a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '')).filter(Boolean))]);
+/** Every view this phone's bottom bar and grouped More sheet offer. */
+async function viewsOf(page: Page): Promise<string[]> {
+  await page.locator('#more-btn').tap();
+  await expect(page.locator('#more-sheet')).toBeVisible();
+  const routes = await page.evaluate(() => [
+    ...new Set([
+      ...[...document.querySelectorAll('.nav-bottom a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '')),
+      ...[...document.querySelectorAll('#more-sheet [data-more-route]')].map(b => (b as HTMLElement).dataset.moreRoute ?? ''),
+      ...(document.querySelector('#more-sheet [data-journal-open]') ? ['journal'] : []),
+    ].filter(Boolean)),
+  ]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#more-sheet')).toBeHidden();
+  return routes;
+}
 
 async function sweep(page: Page, label: string, opts: CheckOpts = {}): Promise<Finding[]> {
   const out: Finding[] = [];
   for (const v of await viewsOf(page)) {
     await go(page, v);
-    await page.evaluate(() => scrollTo(0, 0));
-    out.push(...await check(page, `${label} ${v}`, opts));
+    if (v === 'status') {
+      for (const tab of ['live', 'gear', 'build'] as const) {
+        await statusTab(page, tab);
+        await page.evaluate(() => scrollTo(0, 0));
+        out.push(...await check(page, `${label} status:${tab}`, opts));
+      }
+      await statusTab(page, 'live');
+    } else {
+      await page.evaluate(() => scrollTo(0, 0));
+      out.push(...await check(page, `${label} ${v}`, opts));
+    }
   }
   return out;
 }
@@ -742,14 +765,16 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
 
     await test.step('player out of a fight (every view + Bag Shop tab)', async () => {
       found.push(...await sweep(player, 'busy player', { checkBottom: true }));
-      await go(player, 'status');
       if (SHOTS && size.width === 360) {
+        await statusTab(player, 'build');
         await player.locator('#view-status [data-panel="attributes"]').scrollIntoViewIfNeeded();
         await shot(player, 'stat-share-360');
       }
+      await statusTab(player, 'gear');
       await player.locator('#view-status [data-panel="inventory"] [data-tab="shop"]').tap();
       found.push(...await check(player, 'busy player status (Bag Shop)', { checkBottom: true }));
       await player.locator('#view-status [data-panel="inventory"] [data-tab="items"]').tap();
+      await statusTab(player, 'live');
     });
 
     await test.step('GM out of a fight (every view + expanded GM cheat/party/award/log sections)', async () => {
@@ -764,7 +789,7 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
       }
       found.push(...await sweep(gm, 'busy gm', { checkBottom: true }));
       if (SHOTS && size.width === 360) {
-        await go(gm, 'status');
+        await statusTab(gm, 'build');
         await gm.locator('#view-status [data-panel="titles"]').scrollIntoViewIfNeeded();
         await shot(gm, 'titles-btns-360');
       }
@@ -831,7 +856,7 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
       await expect(pCard).toBeHidden();
 
       // Player Sell mana crystal modal (debt + large crystal balance) + 2 toasts
-      await go(player, 'status');
+      await statusTab(player, 'gear');
       const sellBtn = player.locator('#view-status [data-sell-crystal]');
       await sellBtn.scrollIntoViewIfNeeded();
       await sellBtn.tap();
@@ -844,12 +869,12 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
       await player.keyboard.press('Escape');
       await expect(player.locator('.sys-overlay.show')).toHaveCount(0);
 
-      // Player More menu popup
+      // Player More sheet
       await player.locator('#more-btn').tap();
-      await expect(player.locator('.sys-overlay.show')).toBeVisible();
-      found.push(...await check(player, 'busy player More menu popup', { checkBottom: true }));
+      await expect(player.locator('#more-sheet')).toBeVisible();
+      found.push(...await check(player, 'busy player More sheet', { checkBottom: true }));
       await player.keyboard.press('Escape');
-      await expect(player.locator('.sys-overlay.show')).toHaveCount(0);
+      await expect(player.locator('#more-sheet')).toBeHidden();
 
       // GM Guild edit modal (long hunter name, custom guild name, custom cuts)
       await go(gm, 'gm');

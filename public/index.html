@@ -35,18 +35,42 @@
     <div class="sys-title">System</div>
   </div>
   <div class="head-ctl">
-    <label class="sr-only" for="hunter-sel">Active hunter</label>
-    <select id="hunter-sel" class="hunter-sel"></select>
-    <button type="button" id="help-btn" class="pill help-btn" aria-label="Quick start guide">?</button>
+    <span class="hunter-chip" id="hunter-chip">
+      <label class="sr-only" for="hunter-sel">Active hunter</label>
+      <select id="hunter-sel" class="hunter-sel"></select>
+      <span class="hc-rank" id="hunter-rank" aria-hidden="true"></span>
+    </span>
     <button type="button" id="mode-pill" class="pill">PLAYER</button>
     <span id="journal-pill"></span>
+    <button type="button" id="dice-toggle" class="pill desk-ctl" aria-label="Open dice roller" aria-expanded="false" aria-controls="dice-sheet">Dice</button>
+    <button type="button" id="rules-toggle" class="pill desk-ctl" aria-label="Open rules reference" aria-expanded="false" aria-controls="desk-drawer">Rules</button>
     <span id="sync-pill"></span>
+    <button type="button" id="desk-more-btn" class="pill desk-ctl" aria-haspopup="dialog" aria-controls="more-sheet" aria-expanded="false">More</button>
   </div>
 </header>
 <div id="intro-rejoin" class="intro-rejoin" role="region" aria-label="Intro in progress" hidden></div>
 <div id="banners"></div>
 <nav id="nav-top" class="nav-top" aria-label="Sections"></nav>
+<nav id="nav-sub" class="nav-sub seg" aria-label="Workspace sections" hidden></nav>
 <main id="main" class="wrap" tabindex="-1"></main>
+<aside id="desk-drawer" class="ui-drawer" role="complementary" aria-label="Companion drawer" hidden>
+  <header class="dr-head">
+    <div class="dr-tabs seg" role="tablist" aria-label="Companion tools">
+      <button type="button" role="tab" data-drawer-tab="journal" aria-selected="false">Journal</button>
+      <button type="button" role="tab" data-drawer-tab="dice" aria-selected="false">Dice</button>
+      <button type="button" role="tab" data-drawer-tab="rules" aria-selected="false">Rules</button>
+    </div>
+    <div class="dr-acts">
+      <button type="button" class="quiet dr-full" data-full>Full screen</button>
+      <button type="button" class="quiet icon-btn" data-drawer-close aria-label="Close companion drawer">&times;</button>
+    </div>
+  </header>
+  <div class="dr-body">
+    <div class="dr-pane" data-drawer-pane="journal" hidden></div>
+    <div class="dr-pane" data-drawer-pane="dice" hidden></div>
+    <div class="dr-pane" data-drawer-pane="rules" hidden></div>
+  </div>
+</aside>
 <footer class="foot"><small>Progress is saved in this browser automatically.</small><span class="kbd-hint">Press <kbd>?</kbd> for keyboard shortcuts</span></footer>
 <nav id="nav-bottom" class="nav-bottom" aria-label="Main sections"></nav>
 <div class="toast-box" id="toasts" role="status" aria-live="polite"></div>

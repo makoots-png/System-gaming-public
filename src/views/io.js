@@ -9,6 +9,7 @@ import { rename } from '../core/hunter/record.ts';
 import { withImportedHunters } from '../core/hunter/imported.ts';
 import { PACK_CAP, PACK_KINDS, PACK_WORDS, mergePack, packCounts, packOf, parsePack } from '../core/pack.ts';
 import { canCode, makeCode, readCode } from '../edge/pack-code.ts';
+import { oneOf } from '../core/one-of.ts';
 import * as motion from './motion.ts';
 const MAX_IMPORT = 5 * 1024 * 1024; // refuse files over 5 MB
 const QUOTA = 5 * 1024 * 1024;      // typical storage budget of a site (bytes), used for the indicator only
@@ -58,7 +59,7 @@ export function register(app) {
   async function showCode(doc) {
     if (!canCode()) return void ui.warn({ tag: 'Share error', title: 'No code on this browser', body: 'Share codes are not supported in this browser. Save a file instead.' });
     const code = await makeCode(doc);
-    await ui.system({ tag: '! Share', title: 'Share code', body: `This code contains ${summary(docCounts(doc))}. On the other device, open Data, paste it under "Paste a code", and tap Read code.`,
+    await ui.system({ tag: '! Share', title: 'Share code', body: `This code contains ${summary(docCounts(doc))}. On the other device, open Settings > Save & Backup, paste it under "Paste a code", and tap Read code.`,
       html: `<textarea class="io-code" readonly rows="${Math.min(12, Math.max(4, Math.ceil(code.length / 36)))}" spellcheck="false" aria-label="Share code" data-pack-code>${ui.esc(code)}</textarea>
         <div class="data-actions"><button type="button" class="primary" data-pack-copy>Copy code</button></div>`,
       actions: [{ label: 'Close', value: null, cancel: true }] });
@@ -138,33 +139,44 @@ export function register(app) {
   });
 
   ui.css('io', `
-    #view-data .view-main{display:flex;flex-direction:column;gap:14px}
+    #view-settings > .view-main{margin-bottom:14px}
+    .settings-tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:nowrap;gap:6px;padding:4px 0 6px;margin:0;background:var(--surf-0);border-bottom:1px solid var(--border-1)}
+    .settings-tabs>button{flex:1 1 0;min-height:var(--ctl-h);min-width:0;display:inline-flex;align-items:center;justify-content:center;padding:0 10px}
+    #view-settings > .panels{display:flex;flex-direction:column;gap:14px}
     .io-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
     .io-check{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+    .io-check+.io-grid{margin-top:10px}
     .io-check input{width:22px;height:22px;accent-color:var(--cyan,#4dd8ff);flex:none}
     .io-help{color:var(--muted);font-size:13px;margin:6px 0 0}
     .io-bk{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
-    .io-bk li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line,rgba(77,216,255,.25))}
-    .io-bk .bk-t{font-family:var(--font-mono);font-size:13px;flex:1 1 150px;min-width:0}
+    .io-bk li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2)}
+    .io-bk .bk-t{font-family:var(--font-mono);font-size:13px;font-variant-numeric:tabular-nums;flex:1 1 150px;min-width:0}
     .io-bk .bk-r{color:var(--cyan-dim);letter-spacing:.08em;text-transform:uppercase;font-size:12px}
-    .io-meter{height:10px;border:1px solid var(--line,rgba(77,216,255,.4));margin-top:6px;background:rgba(0,0,0,.35)}
+    .io-sub{margin-top:16px;padding-top:14px;border-top:1px solid var(--border-1)}
+    .io-sub h3{margin:0 0 6px;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
+    .io-meter{height:10px;border:1px solid var(--border-1);border-radius:4px;overflow:hidden;margin-top:6px;background:var(--surf-2)}
     .io-meter i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(var(--f,0));background:var(--cyan,#4dd8ff)}
     .io-meter.warn i{background:var(--red,#ff4d5e)}
-    #view-data .danger-zone{border-color:rgba(255,77,94,.5)}
-    #view-data input[type=file]{max-width:100%;min-height:40px}
+    #view-settings .danger-zone{border-color:rgba(255,77,94,.5)}
+    #view-settings input[type=file]{max-width:100%;min-height:40px}
     .io-code{width:100%;font-family:var(--font-mono);font-size:12px;word-break:break-all;resize:vertical;min-height:88px;max-height:45vh;overflow-y:auto}  /* rows fit the code up to 12 lines; a longer one scrolls */
-@media (pointer:coarse),(max-width:720px){#view-data input[type=file]{min-height:44px}}
+@media (pointer:coarse),(max-width:720px){
+  .settings-tabs>button{min-height:44px}
+  #view-settings input[type=file]{min-height:44px}
+}
 @media (min-width:1100px){
-  #view-data .view-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
-  #view-data .danger-zone{grid-column:1/-1}
+  .settings-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px}
+  .settings-tabs>button{flex:0 0 auto;min-width:120px;padding:0 16px}
+  #view-settings[data-settings-tab="display"] > .panels,
+  #view-settings[data-settings-tab="sound"] > .panels{max-width:800px;margin-inline:auto;gap:18px}
+  #view-settings[data-settings-tab="backup"] > .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+  #view-settings[data-settings-tab="backup"] .danger-zone{grid-column:1/-1}
 }
   `);
 
-  let refresh = () => {};
-
-  /** A file's text, read in chunks so the Data view shows how much of it is read: a real fraction, bytes of its size. */
+  /** A file's text, read in chunks so Settings shows how much of it is read: a real fraction, bytes of its size. */
   async function readFile(file) {
-    const box = document.querySelector('#view-data [data-io-prog]'), show = f => { if (box) { box.hidden = false; motion.progress(box, f, `Reading ${file.name}`); } };
+    const box = document.querySelector('#view-settings [data-io-prog]'), show = f => { if (box) { box.hidden = false; motion.progress(box, f, `Reading ${file.name}`); } };
     if (!file.stream || !file.size) return file.text();
     const reader = file.stream().getReader(), parts = []; let got = 0;
     show(0);
@@ -213,118 +225,67 @@ export function register(app) {
     }
   }
 
+  const SETTINGS_TABS = [
+    { id: 'display', label: 'Display' },
+    { id: 'sound', label: 'Sound & Alerts' },
+    { id: 'backup', label: 'Save & Backup' },
+  ];
+  const SETTINGS_TAB_IDS = SETTINGS_TABS.map(t => t.id);
+
+  function drawSettingsTabs(el) {
+    const active = app.tab('settings') || 'display';
+    const sec = el.closest('#view-settings');
+    if (sec) sec.dataset.settingsTab = active;
+    for (const b of el.querySelectorAll('[data-settings-tab]')) {
+      const on = b.dataset.settingsTab === active;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+  }
+  function activateSettingsTab(el, tabId, focusBtn) {
+    const sec = el.closest('#view-settings');
+    app.setTab('settings', tabId);
+    if (sec && sec.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+    if (focusBtn) el.querySelector(`[data-settings-tab="${tabId}"]`)?.focus({ preventScroll: true });
+  }
+
   app.registerView({
-    id: 'data', label: 'Data', icon: '▤', order: 100,
+    id: 'settings', label: 'Settings', icon: '⚙', order: 98, tabs: SETTINGS_TABS,
     mount(el) {
-      el.innerHTML = `
-      <section class="win"><span class="cb"></span><h2>Settings</h2>
-        <div class="io-grid">
-          ${ui.field('Daily reset hour (0-23)', '<input type="number" data-set="resetHour" min="0" max="23" step="1" inputmode="numeric">')}
-          ${ui.field('Active hunter name', '<input type="text" data-set="hunterName" maxlength="60" autocomplete="off">')}
-          <label class="io-check"><input type="checkbox" data-set="sound"><span>Sound on</span></label>
-        </div>
-        <p class="io-help">The daily reset hour sets when a new day begins.</p>
-      </section>
-      <section class="win"><span class="cb"></span><h2>Export / Import</h2>
-        <div class="data-actions">
-          <button type="button" class="primary" data-export>Export campaign</button>
-          <button type="button" data-export-hunter>Export active hunter</button>
-        </div>
-        <label class="io-check"><input type="checkbox" data-export-key><span>Include GM key (anyone with this file can be GM of your room)</span></label>
-        <div class="data-actions">${ui.field('Import (.json)', '<input type="file" accept="application/json,.json" data-import>')}</div>
-        <div class="io-prog" data-io-prog hidden></div>
-        <p class="io-help">When you import a file, you see a preview first and your current campaign is backed up. You can add a hunter file to your party instead of replacing your campaign.</p>
-      </section>
-      <section class="win" data-io-share><span class="cb"></span><h2>Custom content</h2>
-        <div class="data-actions"><button type="button" class="primary" data-share>Share custom content</button></div>
-        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, and stories to another device or campaign as a code or file. It never includes hunters or room keys.</p>
-        ${ui.field('Paste a code', '<textarea data-paste rows="3" spellcheck="false" autocomplete="off" placeholder="HS1.…"></textarea>')}
-        <div class="data-actions"><button type="button" data-read-code>Read code</button></div>
-        <p class="io-help">Use Import above for a shared file. You see a preview before anything changes.</p>
-      </section>
-      <section class="win"><span class="cb"></span><h2>Backups</h2>
-        <div class="data-actions"><button type="button" class="primary" data-backup-now>Back up now</button></div>
-        <ul class="io-bk" data-backups></ul>
-        <p class="io-help">The newest 8 backups are kept. One is taken automatically on the first load of each day.</p>
-      </section>
-      <section class="win"><span class="cb"></span><h2>Storage</h2>
-        <div data-usage-text></div>
-        <div class="io-meter" data-meter role="img" aria-label="Storage used"><i></i></div>
-      </section>
-      <section class="win danger-zone"><span class="cb"></span><h2>Danger zone</h2>
-        <p>Reset the whole campaign to a fresh start. A backup is kept, and you must type RESET to confirm.</p>
-        <div class="data-actions"><button type="button" class="danger" data-reset>Reset campaign</button></div>
-      </section>`;
-
-      const $ = s => el.querySelector(s);
-      $('[data-export]').addEventListener('click', () => {
-        // the file leaves this phone: never its device id or token, and its GM keys only when asked (save.ts `exportedSave`)
-        download(`hunter-system-${localDate(new Date())}.json`, JSON.stringify(exportedSave(store.get(), $('[data-export-key]').checked), null, 2));
+      el.innerHTML = `<nav class="settings-tabs seg" role="tablist" aria-label="Settings sections">${SETTINGS_TABS.map(t =>
+        `<button type="button" role="tab" data-settings-tab="${t.id}" aria-selected="${t.id === 'display'}" tabindex="${t.id === 'display' ? 0 : -1}">${ui.esc(t.label)}</button>`).join('')}</nav>`;
+      drawSettingsTabs(el);
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-settings-tab]'); if (!b) return;
+        activateSettingsTab(el, oneOf(b.dataset.settingsTab, SETTINGS_TAB_IDS, 'display'), false);
       });
-      $('[data-export-hunter]').addEventListener('click', () => {
-        const h = store.active();
-        // the custom items it holds travel with it, so another campaign reads them (save.ts `hunterFile`)
-        const doc = hunterFile(h, app.rules(), new Date().toISOString());
-        download(`hunter-${slug(h.name)}-${localDate(new Date())}.json`, JSON.stringify(doc, null, 2));
+      el.addEventListener('keydown', e => {
+        const b = e.target.closest('[data-settings-tab]'); if (!b) return;
+        const i = SETTINGS_TAB_IDS.indexOf(b.dataset.settingsTab);
+        if (i < 0) return;
+        const next = e.key === 'ArrowRight' ? SETTINGS_TAB_IDS[(i + 1) % SETTINGS_TAB_IDS.length]
+          : e.key === 'ArrowLeft' ? SETTINGS_TAB_IDS[(i + SETTINGS_TAB_IDS.length - 1) % SETTINGS_TAB_IDS.length]
+            : e.key === 'Home' ? SETTINGS_TAB_IDS[0]
+              : e.key === 'End' ? SETTINGS_TAB_IDS[SETTINGS_TAB_IDS.length - 1]
+                : null;
+        if (!next) return;
+        e.preventDefault();
+        activateSettingsTab(el, next, true);
       });
-      $('[data-share]').addEventListener('click', () => { void shareOpen(); });
-      $('[data-read-code]').addEventListener('click', () => { void readPasted($('[data-paste]')); });
-      $('[data-import]').addEventListener('change', async e => {
-        const f = e.target.files[0]; if (!f) return;
-        try { await doImport(f); } finally { e.target.value = ''; }
-      });
-      $('[data-backup-now]').addEventListener('click', () => {
-        if (store.backupNow('manual')) ui.toast('System', 'Backup saved.');
-        else ui.warn({ tag: 'Storage full', title: 'No backup saved', body: 'Storage is full, so a backup could not be saved. Export your data to keep a copy.' });
-        refresh();
-      });
-      $('[data-backups]').addEventListener('click', async e => {
-        const b = e.target.closest('[data-restore]'); if (!b) return;
-        const i = Number(b.dataset.restore);
-        const bk = store.backups()[i]; if (!bk) return;
-        const ok = await ui.confirm({ title: 'Restore this backup?', body: `Your current save will be replaced by the "${backupLabel(bk.reason)}" backup from ${new Date(bk.at).toLocaleString()}. The current save is backed up first.`, danger: true, confirmLabel: 'Restore backup' });
-        if (!ok) return;
-        const r = await replaceAsking(anyway => store.restore(i, anyway), 'Restore');
-        if (r === 'replaced') ui.toast('System', 'Backup restored.');
-        else if (r === 'old') ui.warn({ tag: 'Restore error', title: 'Restore failed', body: 'That backup is from an older version and cannot be restored. Keep your current save or use Reset campaign to start fresh.' });
-        else if (r === 'unreadable') ui.warn({ tag: 'Restore error', title: 'Restore failed', body: 'That backup could not be read.' });
-      });
-      $('[data-reset]').addEventListener('click', async () => {
-        const v = await ui.promptText({
-          danger: true,
-          tag: 'Reset campaign',
-          title: 'Reset campaign?',
-          body: 'Resetting replaces every hunter in this campaign. A backup is saved first.',
-          label: 'Type RESET to confirm',
-          value: '',
-          maxlength: 10,
-          confirmLabel: 'Reset campaign',
-          match: { word: 'RESET', error: 'Type RESET to confirm.' },
-        });
-        if (v === null) return;
-        if (await replaceAsking(anyway => store.reset(anyway), 'Reset') === 'replaced') ui.toast('System', 'Campaign has been reset.');
-      });
-
-      el.addEventListener('change', e => {
-        const k = e.target.dataset && e.target.dataset.set; if (!k) return;
-        const t = e.target;
-        const step = k === 'resetHour' ? atSettings(st => withResetHour(st, t.value)) : k === 'sound' ? atSettings(st => withSound(st, t.checked))
-          : k === 'hunterName' ? atHunter(store.active().id, h => rename(h, t.value)) : null;
-        // a refused setting is told, and the fields are drawn again from the save
-        if (step && !ui.wrote('Settings', store.apply('settings', step))) fill(el);
-      });
-      refresh = () => fill(el);
-      fill(el);
     },
-    update(el) { fill(el); },
+    update(el) { drawSettingsTabs(el); },
   });
 
-  function fill(el) {
-    const s = store.get(), act = store.active(), q = x => el.querySelector(x), focus = document.activeElement;
+  function fillSound(el, force = false) {
+    const s = store.get(), act = store.active(), q = x => el.querySelector(x), focus = force ? null : document.activeElement;
     const put = (sel, prop, val) => { const n = q(sel); if (n && n !== focus && n[prop] !== val) n[prop] = val; };
     put('[data-set=resetHour]', 'value', String(s.settings.dailyResetHour));
     put('[data-set=sound]', 'checked', !!s.settings.sound);
     put('[data-set=hunterName]', 'value', act.name);
+  }
+
+  function fillBackups(el) {
+    const q = x => el.querySelector(x);
     const bks = store.backups(), list = q('[data-backups]');
     const sig = JSON.stringify(bks);
     if (list.dataset.sig !== sig) {
@@ -339,4 +300,128 @@ export function register(app) {
     meter.hidden = false; meter.classList.toggle('warn', pct >= 80);
     meter.setAttribute('aria-label', `Storage used: ${pct}%`); void motion.fillTo(meter, pct / 100, { trail: false });
   }
+
+  app.registerPanel({
+    view: 'settings', id: 'settings-sound', tab: 'sound', order: 10, title: 'Sound & Alerts',
+    mount(el) {
+      el.closest('.panel')?.setAttribute('data-set-block', 'sound-alerts');
+      el.innerHTML = `<label class="io-check"><input type="checkbox" data-set="sound"><span>Sound on</span></label>
+        <div class="io-grid">
+          ${ui.field('Daily reset hour (0-23)', '<input type="number" data-set="resetHour" min="0" max="23" step="1" inputmode="numeric">')}
+          ${ui.field('Active hunter name', '<input type="text" data-set="hunterName" maxlength="60" autocomplete="off">')}
+        </div>
+        <p class="io-help">The daily reset hour sets when a new day begins.</p>`;
+      el.addEventListener('change', e => {
+        const k = e.target.dataset && e.target.dataset.set; if (!k) return;
+        const t = e.target;
+        const step = k === 'resetHour' ? atSettings(st => withResetHour(st, t.value)) : k === 'sound' ? atSettings(st => withSound(st, t.checked))
+          : k === 'hunterName' ? atHunter(store.active().id, h => rename(h, t.value)) : null;
+        // a refused setting is told, and the fields are drawn again from the save
+        if (step && !ui.wrote('Settings', store.apply('settings', step))) fillSound(el, true);
+      });
+    },
+    update(el) { fillSound(el); },
+  });
+
+  app.registerPanel({
+    view: 'settings', id: 'settings-export', tab: 'backup', order: 10, title: 'Export / Import',
+    mount(el) {
+      el.closest('.panel')?.setAttribute('data-set-block', 'save-backup');
+      el.innerHTML = `<div class="data-actions">
+          <button type="button" class="primary" data-export>Export campaign</button>
+          <button type="button" data-export-hunter>Export active hunter</button>
+        </div>
+        <label class="io-check"><input type="checkbox" data-export-key><span>Include GM key (anyone with this file can be GM of your room)</span></label>
+        <div class="data-actions">${ui.field('Import (.json)', '<input type="file" accept="application/json,.json" data-import>')}</div>
+        <div class="io-prog" data-io-prog hidden></div>
+        <p class="io-help">When you import a file, you see a preview first and your current campaign is backed up. You can add a hunter file to your party instead of replacing your campaign.</p>`;
+      const $ = s => el.querySelector(s);
+      $('[data-export]').addEventListener('click', () => {
+        // the file leaves this phone: never its device id or token, and its GM keys only when asked (save.ts `exportedSave`)
+        download(`hunter-system-${localDate(new Date())}.json`, JSON.stringify(exportedSave(store.get(), $('[data-export-key]').checked), null, 2));
+      });
+      $('[data-export-hunter]').addEventListener('click', () => {
+        const h = store.active();
+        // the custom items it holds travel with it, so another campaign reads them (save.ts `hunterFile`)
+        const doc = hunterFile(h, app.rules(), new Date().toISOString());
+        download(`hunter-${slug(h.name)}-${localDate(new Date())}.json`, JSON.stringify(doc, null, 2));
+      });
+      $('[data-import]').addEventListener('change', async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try { await doImport(f); } finally { e.target.value = ''; }
+      });
+    },
+  });
+
+  app.registerPanel({
+    view: 'settings', id: 'settings-backups', tab: 'backup', order: 20, title: 'Backups',
+    mount(el) {
+      el.closest('.panel')?.setAttribute('data-set-block', 'save-backup');
+      el.innerHTML = `<div class="data-actions"><button type="button" class="primary" data-backup-now>Back up now</button></div>
+        <ul class="io-bk" data-backups></ul>
+        <p class="io-help">The newest 8 backups are kept. One is taken automatically on the first load of each day.</p>
+        <div class="io-sub"><h3>Storage</h3>
+          <div data-usage-text></div>
+          <div class="io-meter" data-meter role="img" aria-label="Storage used"><i></i></div>
+        </div>`;
+      const $ = s => el.querySelector(s);
+      $('[data-backup-now]').addEventListener('click', () => {
+        if (store.backupNow('manual')) ui.toast('System', 'Backup saved.');
+        else ui.warn({ tag: 'Storage full', title: 'No backup saved', body: 'Storage is full, so a backup could not be saved. Export your data to keep a copy.' });
+        fillBackups(el);
+      });
+      $('[data-backups]').addEventListener('click', async e => {
+        const b = e.target.closest('[data-restore]'); if (!b) return;
+        const i = Number(b.dataset.restore);
+        const bk = store.backups()[i]; if (!bk) return;
+        const ok = await ui.confirm({ title: 'Restore this backup?', body: `Your current save will be replaced by the "${backupLabel(bk.reason)}" backup from ${new Date(bk.at).toLocaleString()}. The current save is backed up first.`, danger: true, confirmLabel: 'Restore backup' });
+        if (!ok) return;
+        const r = await replaceAsking(anyway => store.restore(i, anyway), 'Restore');
+        if (r === 'replaced') ui.toast('System', 'Backup restored.');
+        else if (r === 'old') ui.warn({ tag: 'Restore error', title: 'Restore failed', body: 'That backup is from an older version and cannot be restored. Keep your current save or use Reset campaign to start fresh.' });
+        else if (r === 'unreadable') ui.warn({ tag: 'Restore error', title: 'Restore failed', body: 'That backup could not be read.' });
+      });
+    },
+    update(el) { fillBackups(el); },
+  });
+
+  app.registerPanel({
+    view: 'settings', id: 'settings-share', tab: 'backup', order: 30, title: 'Custom content',
+    mount(el) {
+      const box = el.closest('.panel');
+      if (box) { box.setAttribute('data-set-block', 'save-backup'); box.setAttribute('data-io-share', ''); }
+      el.innerHTML = `<div class="data-actions"><button type="button" class="primary" data-share>Share custom content</button></div>
+        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, and stories to another device or campaign as a code or file. It never includes hunters or room keys.</p>
+        ${ui.field('Paste a code', '<textarea data-paste rows="3" spellcheck="false" autocomplete="off" placeholder="HS1.…"></textarea>')}
+        <div class="data-actions"><button type="button" data-read-code>Read code</button></div>
+        <p class="io-help">Use Import above for a shared file. You see a preview before anything changes.</p>`;
+      el.querySelector('[data-share]').addEventListener('click', () => { void shareOpen(); });
+      el.querySelector('[data-read-code]').addEventListener('click', () => { void readPasted(el.querySelector('[data-paste]')); });
+    },
+  });
+
+  app.registerPanel({
+    view: 'settings', id: 'settings-danger', tab: 'backup', order: 40, title: 'Danger zone',
+    mount(el) {
+      const box = el.closest('.panel');
+      if (box) { box.setAttribute('data-set-block', 'save-backup'); box.classList.add('danger-zone'); }
+      el.innerHTML = `<p>Reset the whole campaign to a fresh start. A backup is kept, and you must type RESET to confirm.</p>
+        <div class="data-actions"><button type="button" class="danger" data-reset>Reset campaign</button></div>`;
+      el.querySelector('[data-reset]').addEventListener('click', async () => {
+        const v = await ui.promptText({
+          danger: true,
+          tag: 'Reset campaign',
+          title: 'Reset campaign?',
+          body: 'Resetting replaces every hunter in this campaign. A backup is saved first.',
+          label: 'Type RESET to confirm',
+          value: '',
+          maxlength: 10,
+          confirmLabel: 'Reset campaign',
+          match: { word: 'RESET', error: 'Type RESET to confirm.' },
+        });
+        if (v === null) return;
+        if (await replaceAsking(anyway => store.reset(anyway), 'Reset') === 'replaced') ui.toast('System', 'Campaign has been reset.');
+      });
+    },
+  });
 }

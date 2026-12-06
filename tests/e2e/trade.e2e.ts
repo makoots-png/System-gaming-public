@@ -2,7 +2,7 @@
 // offers from the Bag's Give window, the other accepts or refuses on the Bag's Offers tab, the giver can take it back, the
 // GM can stop an offer and turn trading off. Driven through the UI; the store sets up and reads.
 import type { Page } from '@playwright/test';
-import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, answerWindow, gmRoomHeaders, adhoc } from './helpers.ts';
+import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, answerWindow, gmRoomHeaders, adhoc } from './helpers.ts';
 import { STATE_WORDS } from '../../src/core/trade/offer.ts';
 import { TRADE_WORDS } from '../../src/core/trade/words.ts';
 
@@ -46,7 +46,7 @@ const tradeLog = (gm: Page): Promise<string[]> => gm.evaluate(() => hunterApp.st
 
 /** The Bag on the Status view, on tab `tab`. */
 async function bag(page: Page, tab: 'Items' | 'Offers'): Promise<ReturnType<Page['locator']>> {
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   const panel = page.locator('[data-panel="inventory"]');
   await panel.locator('[role=tab]', { hasText: tab }).tap();
   return panel;
@@ -69,6 +69,7 @@ async function offer(page: Page, item: string, to: string, o: { n?: number; askG
 }
 /** The offer from `from` on the Offers tab, once it has reached this phone. */
 async function offerFrom(page: Page, from: string) {
+  await statusTab(page, 'gear');
   await expect(page.locator('[data-panel="inventory"] [data-tab="offers"]')).toHaveText('Offers (1)', { timeout: 20_000 });
   const panel = await bag(page, 'Offers');
   return panel.locator('[data-tr-list="to"] .tr-offer', { hasText: `${from} offers` });

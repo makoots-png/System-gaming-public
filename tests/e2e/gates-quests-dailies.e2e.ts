@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -598,14 +598,18 @@ test('ability points and the HP refill cannot be farmed by gaining levels, spend
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const sheet = async () => {
-    await go(page, 'status');
+    await statusTab(page, 'live');
     const text = async (sel: string) => (await page.locator(sel).first().innerText()).replace(/\s+/g, ' ').trim();
+    const level = Number(await text('#view-status [data-lv]'));
+    const hp = await text('#view-status [data-bar="hp"] .bar-nums');
+    const mana = await text('#view-status [data-bar="mana"] .bar-nums');
+    await statusTab(page, 'build');
     return {
-      level: Number(await text('#view-status [data-lv]')),
+      level,
       points: Number(await text('#view-status [data-ap]')),
       str: Number(await text('#view-status .stat[data-k="str"] [data-v]')),
-      hp: await text('#view-status [data-bar="hp"] .bar-nums'),
-      mana: await text('#view-status [data-bar="mana"] .bar-nums'),
+      hp,
+      mana,
     };
   };
   const award = async (xp: number) => {

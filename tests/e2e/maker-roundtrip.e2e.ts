@@ -1,7 +1,7 @@
 // Parametrized browser round-trip suite: open a worst-case saved value in every maker and editor, save it unchanged,
 // and assert nothing was lost or altered. Grouped into three sessions (Workshop makers, Non-Workshop GM editors,
 // Player-role editors) to keep browser boot cost low while verifying every E2E entry in ROUNDTRIP_REGISTRY.
-import { test, expect, onboardGM, onboardPlayer, go } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, go, statusTab } from './helpers.ts';
 import { giveTitle } from '../../src/core/hunter/record.ts';
 import { newHunter } from '../../src/core/hunter/hunter.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -390,8 +390,7 @@ test('Non-Workshop GM editors: quest, gate, clear preset, title, guild, rules ov
   });
 
   await test.step('hunter title editor (preserves full desc bound, bonus, seedKey, band, worn, active)', async () => {
-    await go(page, 'status');
-    await page.locator('#view-status [data-jump="titles"]').tap();
+    await statusTab(page, 'build');
     await page.locator(`#view-status [data-tedit="${titleSeed.id}"]`).tap();
     const form = page.locator('#view-status form[data-tform]');
     await expect(form).toBeVisible();
@@ -479,8 +478,7 @@ test('Player-role editors: identity badge, self urgent quest, and bag item prese
   });
 
   await test.step('a player\'s own bag item, edited, keeps the GM-only revive, rankCap and tell flags', async () => {
-    await go(page, 'status');
-    await page.locator('#view-status [data-jump="inventory"]').tap();
+    await statusTab(page, 'gear');
     const editBtn = page.locator(`#view-status [data-panel="inventory"] [data-edit-item="${WORST_ITEM_CONSUMABLE.id}"]`);
     await editBtn.scrollIntoViewIfNeeded();
     await editBtn.tap();

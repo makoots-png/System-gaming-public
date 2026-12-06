@@ -354,6 +354,38 @@ export async function go(page: Page, view: string): Promise<void> {
   await page.waitForTimeout(300);
 }
 
+export type StatusTab = 'live' | 'gear' | 'build';
+
+/** Open Status (if not already visible) and switch to the named sub-tab (`live`, `gear`, or `build`). */
+export async function statusTab(page: Page, tab: StatusTab): Promise<void> {
+  if (!(await page.locator('#view-status').isVisible())) await go(page, 'status');
+  const btn = page.locator(`#view-status [data-status-tab="${tab}"]`);
+  if ((await btn.getAttribute('aria-selected')) !== 'true') await btn.click();
+  await expect(btn).toHaveAttribute('aria-selected', 'true');
+}
+
+export async function openMore(page: Page): Promise<void> {
+  const desk = page.locator('#desk-more-btn');
+  const btn = (await desk.isVisible()) ? desk : page.locator('#more-btn');
+  await btn.click();
+  await expect(page.locator('#more-sheet')).toBeVisible();
+}
+
+export async function openQuickstart(page: Page): Promise<void> {
+  await openMore(page);
+  await page.locator('#more-sheet [data-more-action="quickstart"]').click();
+}
+
+export type SettingsTab = 'display' | 'sound' | 'backup';
+
+/** Open Settings (if not already visible) and switch to the named sub-tab (`display`, `sound`, or `backup`). */
+export async function settingsTab(page: Page, tab: SettingsTab): Promise<void> {
+  if (!(await page.locator('#view-settings').isVisible())) await go(page, 'settings');
+  const btn = page.locator(`#view-settings [data-settings-tab="${tab}"]`);
+  if ((await btn.getAttribute('aria-selected')) !== 'true') await btn.click();
+  await expect(btn).toHaveAttribute('aria-selected', 'true');
+}
+
 /**
  * The GM's "Waiting for you" row of a reward for `name` (gm.js, hunter/pending.ts): the GM view shown and its section
  * opened, the row there once the GM's phone has heard of the reward.

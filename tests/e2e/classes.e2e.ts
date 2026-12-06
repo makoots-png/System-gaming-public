@@ -6,7 +6,7 @@ import { CLASS_UI_WORDS, forkRefusalWords, jobRefusalWords, nodeRefusalWords, sw
 import { UNIQUE_CLASS_NAMES } from '../../src/core/registry/jobs.ts';
 import { CLASS_SIGNATURES } from '../../src/core/registry/class-powers.ts';
 import { CLASS_TREES } from '../../src/core/registry/class-trees.ts';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, chooseList, PHONE, SMALL_PHONE } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, PHONE, SMALL_PHONE } from './helpers.ts';
 
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
 
@@ -14,7 +14,7 @@ test('player class locker enforces setJob refusals, free vs paid swapClass, shor
   const page = (await device('solo-locker')).page;
   await onboardPlayer(page, 'Kai Locker');
   await dismissAll(page);
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   const panel = page.locator('#view-status [data-panel="classes"]');
   const jobInput = panel.locator('[data-cls-job]');
@@ -96,6 +96,7 @@ test('player class locker enforces setJob refusals, free vs paid swapClass, shor
 
   await test.step('once locker has earned classes, Classes hides starter job and Identity Edit Job refuses earned classes', async () => {
     await expect(panel.locator('[data-cls-starter]')).toHaveCount(0);
+    await statusTab(page, 'live');
     const statusWin = page.locator('#view-status [data-panel="status-window"]');
     await statusWin.locator('[data-idedit]').tap();
     const idJob = statusWin.locator('[data-f="job"]');
@@ -122,7 +123,7 @@ test('skill tree buyer and fork flip deduct gold, unlock capstone early, preserv
       h.gold = 2000;
     }, 'test-setup');
   });
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   const panel = page.locator('#view-status [data-panel="classes"]');
   const tree = panel.locator('[data-cls-tree="Pyromancer"]');
@@ -204,7 +205,7 @@ test('skill tree buyer and fork flip deduct gold, unlock capstone early, preserv
     await page.locator('#view-combat [data-qadd]').tap();
     await page.locator('#view-combat [data-start]').tap();
 
-    await go(page, 'status');
+    await statusTab(page, 'build');
     if ((await tree.getAttribute('open')) === null) await tree.locator('summary').tap();
     await tree.locator('[data-cls-buy="pyro-cap"]').tap();
     await expect(page.locator('#toasts .toast-warning').last()).toContainText(CLASS_REFUSAL_WORDS.held);
@@ -212,6 +213,7 @@ test('skill tree buyer and fork flip deduct gold, unlock capstone early, preserv
     await expect(page.locator('#toasts .toast-warning').last()).toContainText(CLASS_REFUSAL_WORDS.held);
 
     // Mid-fight Identity Edit Job change is also refused by setJob in core.
+    await statusTab(page, 'live');
     const statusWin = page.locator('#view-status [data-panel="status-window"]');
     await statusWin.locator('[data-idedit]').tap();
     await statusWin.locator('[data-f="job"]').fill('Fighter');
@@ -266,7 +268,7 @@ test('two-tab room uniqueness: GM grants, strips spoofed unique, enforces in-fig
 
     // Mira's phone converges from DOCS.holders automatically.
     await expect.poll(() => p1.evaluate(() => hunterApp.store.active().job), { timeout: 20_000 }).toBe('Hemomancer');
-    await go(p1, 'status');
+    await statusTab(p1, 'build');
     await expect(p1.locator('#view-status [data-panel="classes"] [data-cls-active]')).toContainText('Hemomancer');
 
     // Unbacked Hemomancer injected on Kael is dropped by DOCS.holders reconcile and never trusted on GM remoteSheets().
@@ -283,7 +285,7 @@ test('two-tab room uniqueness: GM grants, strips spoofed unique, enforces in-fig
     await expect.poll(() => gm.evaluate(() => (hunterApp.api.sync.remoteSheets() as any[]).filter(r => r.data.job === 'Hemomancer').map(r => r.data.name)), { timeout: 20_000 }).toEqual(['Mira Unique']);
 
     // Kael cannot type Hemomancer as free text.
-    await go(p2, 'status');
+    await statusTab(p2, 'build');
     await p2.locator('#view-status [data-panel="classes"] [data-cls-job]').fill('Hemomancer');
     await p2.locator('#view-status [data-panel="classes"] [data-cls-job-set]').tap();
     await expect(p2.locator('#toasts .toast-warning').last()).toContainText(CLASS_REFUSAL_WORDS['unique-class']);
@@ -321,7 +323,7 @@ test('two-tab room uniqueness: GM grants, strips spoofed unique, enforces in-fig
         h.classes.Fighter = { unlockedAt: new Date().toISOString(), nodes: [] };
       }, 'test-setup');
     });
-    await go(p1, 'status');
+    await statusTab(p1, 'build');
     await p1.locator('#view-status [data-panel="classes"] [data-cls-swap="Fighter"]').tap();
     await expect(p1.locator('#toasts .toast-warning').last()).toContainText(CLASS_REFUSAL_WORDS.held);
     expect(await p1.evaluate(() => hunterApp.store.active().job)).toBe('Hemomancer');
@@ -414,7 +416,7 @@ test('two-tab room uniqueness: GM grants, strips spoofed unique, enforces in-fig
         h.gold = 200;
       }, 'test-setup');
     });
-    await go(p2, 'status');
+    await statusTab(p2, 'build');
     const p2Panel = p2.locator('#view-status [data-panel="classes"]');
     await p2Panel.locator('[data-cls-swap="Pyromancer"]').tap();
     await expect(p2Panel.locator('[data-cls-active]')).toContainText('Pyromancer');
@@ -448,7 +450,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       }, 'test-setup');
     });
 
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const fold = page.locator('#view-status [data-panel="classes"] [data-cls-tree-fold]');
     await fold.locator('summary').tap();
     await fold.scrollIntoViewIfNeeded();
@@ -516,7 +518,7 @@ test('Common skill tree (Fighter): 12 buyable nodes with zero forks, early Depth
       h.jobDone = 'Fighter';
     }, 'test-setup');
   });
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   const panel = page.locator('#view-status [data-panel="classes"]');
   const tree = panel.locator('[data-cls-tree="Fighter"]');
@@ -607,7 +609,7 @@ test('Wave 3 unique classes (Starforger, Nullweaver, Chronokeeper, Voidstalker):
     }
     await expect(page.locator('#gm-hsum-classes')).toHaveText('4 of 18 held');
 
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const panel = page.locator('#view-status [data-panel="classes"]');
     for (const cls of wave3Uniques) {
       const swapBtn = panel.locator(`[data-cls-swap="${cls.name}"]`);
@@ -628,7 +630,7 @@ test('Wave 3 Rare classes (Berserker, Cleric, Nightblade, Bastion): setJob refus
   const page = (await device('solo-w3-rare')).page;
   await onboardPlayer(page, 'Taro Wave3');
   await dismissAll(page);
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   const panel = page.locator('#view-status [data-panel="classes"]');
   const jobInput = panel.locator('[data-cls-job]');
@@ -730,7 +732,7 @@ test('Wave 4 unique classes (Soulforger, Dreadnought, Godfist): GM registry show
     }
     await expect(page.locator('#gm-hsum-classes')).toHaveText('3 of 18 held');
 
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const panel = page.locator('#view-status [data-panel="classes"]');
     for (const cls of wave4Uniques) {
       const swapBtn = panel.locator(`[data-cls-swap="${cls.name}"]`);
@@ -752,7 +754,7 @@ test('Wave 4 Rare classes (Artificer, Duelist, Oracle, Runeknight, Strider): set
   const page = (await device('solo-w4-rare')).page;
   await onboardPlayer(page, 'Nori Wave4');
   await dismissAll(page);
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   const panel = page.locator('#view-status [data-panel="classes"]');
   const jobInput = panel.locator('[data-cls-job]');
@@ -857,7 +859,7 @@ test('Wave 5 Mythic classes (Dawnbringer, Usurper): GM registry shows all 18 uni
     }
     await expect(page.locator('#gm-hsum-classes')).toHaveText('2 of 18 held');
 
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const panel = page.locator('#view-status [data-panel="classes"]');
     for (const cls of wave5Mythics) {
       const swapBtn = panel.locator(`[data-cls-swap="${cls.name}"]`);
@@ -886,7 +888,7 @@ test('GM alone grants Berserker at level 1 via Award Job, shows GM typing hint, 
   });
 
   await test.step('GM typing an unearned Rare name in the Classes job box shows the Award hint', async () => {
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const panel = page.locator('#view-status [data-panel="classes"]');
     await panel.locator('[data-cls-job]').fill('Berserker');
     await panel.locator('[data-cls-job-set]').tap();
@@ -909,7 +911,7 @@ test('GM alone grants Berserker at level 1 via Award Job, shows GM typing hint, 
     await expect(win).toContainText('Job: Berserker');
     await dismissAll(page);
 
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const panel = page.locator('#view-status [data-panel="classes"]');
     const active = panel.locator('[data-cls-active]');
     await expect(active).toContainText('Berserker');
@@ -932,7 +934,7 @@ test('GM alone grants Berserker at level 1 via Award Job, shows GM typing hint, 
 
     await page.reload();
     await dismissAll(page);
-    await go(page, 'status');
+    await statusTab(page, 'build');
     await expect(panel.locator('[data-cls-active]')).toContainText('Berserker');
     const afterReload = await page.evaluate(() => {
       const h = hunterApp.store.active();
@@ -995,7 +997,7 @@ test('two-phone room: GM awards Pyromancer to a level 1 player, player sees REWA
   await expect(win).toContainText('Job: Pyromancer');
   await dismissAll(p1);
 
-  await go(p1, 'status');
+  await statusTab(p1, 'build');
   const panel = p1.locator('#view-status [data-panel="classes"]');
   const active = panel.locator('[data-cls-active]');
   await expect(active).toContainText('Pyromancer');

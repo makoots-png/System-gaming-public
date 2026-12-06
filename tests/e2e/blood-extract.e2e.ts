@@ -1,7 +1,7 @@
 // PR C browser test: Hemomancer Blood Extraction into Crimson Vessels, Classes panel display,
 // GM Adjust roll on blood extraction, mythic exclusion, and separate bled track from Necromancer shadows.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, go, answerWindow, chooseList, fightRow } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, statusTab, answerWindow, chooseList, fightRow } from './helpers.ts';
 import { ADJUST_HINT } from '../../src/core/combat/roll-adjust.ts';
 import { CLASS_UI_WORDS } from '../../src/core/hunter/class-view.ts';
 import { bloodExtractDc } from '../../src/core/hunter/blood-vessels.ts';
@@ -157,7 +157,7 @@ test('GM extracts blood after a fight with Adjust roll, fills a Crimson Vessel o
   });
 
   await test.step('Classes panel shows Crimson Vessels (1 / 3), active bonuses on sheet, and supports removing a vessel', async () => {
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const vesselsBox = page.locator('#view-status [data-panel="classes"] [data-cls-vessels]');
     await expect(vesselsBox).toBeVisible();
     await expect(vesselsBox).toContainText(CLASS_UI_WORDS.vesselsHeading(1, 3));

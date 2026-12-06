@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, PHONE, onboardGM, onboardPlayer, createRoom, dismissAll, answerWindow } from './helpers.ts';
+import { test, expect, PHONE, onboardGM, onboardPlayer, createRoom, dismissAll, answerWindow, openQuickstart } from './helpers.ts';
 import { WORLD_PRIMER } from '../../src/core/first-run.ts';
 import { INTRO_CARDS, INTRO_CITIES, INTRO_FOOD_ITEMS, introCardCounter, introImagePath } from '../../src/core/intro-cards.ts';
 import { INTRO_WRITE_WORDS } from '../../src/core/sync/intro-write.ts';
@@ -38,7 +38,7 @@ test('solo replay steps through all 17 cards from Quick start, shows window deta
   await solo.emulateMedia({ reducedMotion: 'reduce' });
   await onboardPlayer(solo, 'Solo Reader');
 
-  await solo.locator('#help-btn').tap();
+  await openQuickstart(solo);
   const guide = solo.locator('.ob-overlay', { has: solo.locator('h2', { hasText: 'How it works' }) });
   await expect(guide.locator('[data-primer] summary')).toHaveText('Read aloud: World primer');
   const playBtn = guide.locator('[data-intro-solo]');
@@ -165,7 +165,7 @@ test('GM-paced room intro syncs across players, late join, reload, close/rejoin,
 
   // GM starts intro from the primer drawer in Quick start
   await test.step('GM starts intro from primer drawer and both players open Card 0 with no primer text', async () => {
-    await gm.locator('#help-btn').tap();
+    await openQuickstart(gm);
     const guide = gm.locator('.ob-overlay', { has: gm.locator('h2', { hasText: 'How it works' }) });
     await guide.locator('[data-primer] summary').tap();
     const startBtn = guide.locator('[data-intro-table]');

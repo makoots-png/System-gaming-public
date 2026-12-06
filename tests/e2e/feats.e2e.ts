@@ -1,7 +1,7 @@
 // A feat the System notices on its own (src/core/hunter/feats.ts, noticed.ts) and its window (src/views/feats.js):
 // earned in the write of the fact, told once, and told again after a reload until the player answers it.
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, dismissAll, go, activeHunter, answerWindow } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, dismissAll, go, statusTab, activeHunter, answerWindow } from './helpers.ts';
 import { FEATS_SWITCH_WORDS } from '../../src/core/hunter/chronicle-view.ts';
 import { BUILT_IN_FEATS } from '../../src/core/registry/feats.ts';
 
@@ -53,8 +53,7 @@ test('a player who finishes the daily seven days running sees SEVEN DAYS once, a
   });
 
   await test.step('the Chronicle on the sheet names the feat with what it gave, and says what happened', async () => {
-    await go(page, 'status');
-    await page.locator('#view-status [data-jump="chronicle"]').tap();
+    await statusTab(page, 'build');
     const panel = page.locator('#view-status [data-panel="chronicle"]');
     const feat = panel.locator('[data-chr-earned="early-riser"]');
     await expect(feat).toContainText('Early Riser');
@@ -112,7 +111,7 @@ test('the GM turns feats off in the GM view: a hunter who then finishes a sevent
   });
 
   await test.step('the Chronicle says feats are off and lists none in progress; turned on again, it lists them', async () => {
-    await go(gm, 'status');
+    await statusTab(gm, 'build');
     const panel = gm.locator('#view-status [data-panel="chronicle"]');
     await expect(panel.locator('[data-chr-off]')).toHaveText('Feats are turned off. Nothing counts toward a feat until they are on again.');
     await expect(panel.locator('[data-chr-shown]')).toHaveCount(0);

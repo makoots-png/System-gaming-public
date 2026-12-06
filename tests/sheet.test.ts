@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { autoSpend, buildOf, checkBonus, checksOf, explain, hunterSheet, setMaximum } from '../src/core/hunter/sheet.ts';
+import { autoSpend, buildOf, checkBonus, checksOf, explain, hunterSheet, pendingSheetDiff, setMaximum } from '../src/core/hunter/sheet.ts';
 import { newHunter } from '../src/core/save.ts';
 import type { SheetCondition, SheetHunter, SheetRules } from '../src/core/hunter/sheet.ts';
 import { parseItemDef } from '../src/core/registry/item-book.ts';
@@ -254,5 +254,48 @@ describe('keystones on the sheet (notes-11-keystones.md, design A.3)', () => {
 
   test('with the room\'s switch off the sheet holds no keystone bonus', () => {
     expect(buildOf(focused, R).perks).toEqual({});
+  });
+});
+
+describe('pendingSheetDiff', () => {
+  test('returns empty lists when no points are pending', () => {
+    expect(pendingSheetDiff(hunter(), R)).toEqual({ stats: [], sheet: [], checks: [] });
+    expect(pendingSheetDiff(hunter({ pending: {} }), R)).toEqual({ stats: [], sheet: [], checks: [] });
+  });
+
+  test('reports positive stat, derived sheet, and check deltas without changing confirmed stats', () => {
+    const h = hunter({ stats: stats({ vit: 10 }), pending: { vit: 5 } });
+    const diff = pendingSheetDiff(h, R);
+    expect(diff.stats).toEqual([{ key: 'vit', from: 10, to: 15, delta: 5 }]);
+    const hp = diff.sheet.find(c => c.key === 'hpMax');
+    expect(hp).toEqual({ key: 'hpMax', from: 45, to: 49, delta: 4 });
+    const ft = diff.sheet.find(c => c.key === 'fatigueMax');
+    expect(ft?.delta).toBeGreaterThan(0);
+    expect(diff.checks).toEqual([{ key: 'vit', from: RULES.rankBonus.E, to: RULES.rankBonus.E + 1, delta: 1 }]);
+    expect(diff.sheet.every(c => c.delta !== 0)).toBe(true);
+  });
+
+  test('reports negative deltas when confirmed points are staged for take-back', () => {
+    const h = hunter({ stats: stats({ agi: 18 }), pending: { agi: -4 } });
+    const diff = pendingSheetDiff(h, R);
+    expect(diff.stats).toEqual([{ key: 'agi', from: 18, to: 14, delta: -4 }]);
+    const speed = diff.sheet.find(c => c.key === 'speed');
+    expect(speed).toBeDefined();
+    expect(speed!.delta).toBeLessThan(0);
+    const agiCheck = diff.checks.find(c => c.key === 'agi');
+    expect(agiCheck).toBeDefined();
+    expect(agiCheck!.delta).toBeLessThan(0);
+  });
+
+  test('includes bonuses from a keystone unlocked by pending points', () => {
+    const on: SheetRules = withKeystones(R);
+    const h = hunter({ rank: 'D', level: 12, stats: stats({ dis: 28, vit: 15 }), pending: { dis: 2 } });
+    const diff = pendingSheetDiff(h, on);
+    const ten = diff.sheet.find(c => c.key === 'tenacity');
+    expect(ten).toBeDefined();
+    expect(ten!.delta).toBeGreaterThan(0);
+    const diffOff = pendingSheetDiff(h, R);
+    const tenOff = diffOff.sheet.find(c => c.key === 'tenacity');
+    expect(ten!.delta).toBeGreaterThan(tenOff?.delta ?? 0);
   });
 });

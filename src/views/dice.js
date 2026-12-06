@@ -40,28 +40,28 @@ const CSS = `
 .dx-checks .cs{font-size:12px;letter-spacing:.04em;color:var(--cyan-dim)}
 .dx-checks .cb2{font-family:var(--font-mono);font-size:16px;color:var(--ice)}
 .dx-log{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
-.dx-log li{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:6px 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.dx-log .lt{font-family:var(--font-display);font-weight:700;font-size:22px;min-width:44px;text-align:center;color:var(--ice)}
+.dx-log li{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:6px 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.dx-log .lt{font-family:var(--font-display);font-weight:700;font-size:22px;min-width:44px;text-align:center;color:var(--ice);font-variant-numeric:tabular-nums}
 .dx-log .lt.crit{color:var(--gold)}.dx-log .lt.fail{color:var(--red)}
 .dx-log .lm{flex:1 1 160px;min-width:0;font-family:var(--font-mono);font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
 .dx-log .lm b{color:var(--ice);font-weight:600}
 .dx-log .lw{font-size:12px;color:var(--muted);white-space:nowrap}
 .dx-tag{font-size:12px;letter-spacing:.14em;text-transform:uppercase;padding:0 5px;border:1px solid currentColor}
 .dx-tag.crit{color:var(--gold)}.dx-tag.fumble{color:var(--red)}
-.dx-fab{position:fixed;right:14px;bottom:20px;z-index:45;width:52px;height:52px;border-radius:50%;padding:0;font-family:var(--font-display);font-weight:700;font-size:15px;
-  background:rgba(8,26,48,.96);border:2px solid var(--cyan);color:var(--cyan);box-shadow:0 0 14px rgba(77,216,255,.55)}
-.dx-sheet{position:fixed;right:calc(14px + var(--sar));bottom:84px;z-index:45;width:min(380px,calc(100vw - 28px));max-height:calc(100dvh - 110px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--panel-solid);
-  border:1px solid var(--line-bright);box-shadow:0 0 26px rgba(20,100,160,.55);padding:14px}
+.dx-sheet{position:fixed;right:calc(14px + var(--sar));bottom:20px;z-index:45;width:min(380px,calc(100vw - 28px));max-height:calc(100dvh - 84px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--surf-2);
+  border:1px solid var(--border-2);border-radius:var(--radius-1);box-shadow:0 10px 32px rgba(0,0,0,.55);padding:14px}
 .dx-sheet[hidden]{display:none}
 .dx-sheet header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
 .dx-sheet header>span{display:flex;gap:6px;align-items:center}
-.dx-sheet h2{margin:0;font-size:14px;letter-spacing:.3em;text-transform:uppercase;color:var(--cyan)}
-.dx-sheet .roll-total{font-size:38px}
-/* phones: the bottom nav's Dice tab opens the sheet (FAB hidden), sheet docks above the nav */
+.dx-sheet h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
+.dx-sheet .roll-total,.dr-pane[data-drawer-pane="dice"] .roll-total{font-size:38px}
+.dr-pane[data-drawer-pane="dice"] .dice-btns{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dr-pane[data-drawer-pane="dice"] .dice-btns button{padding:6px 0}
+/* phones: the bottom nav's Dice tab opens the sheet docked above the nav */
 @media (max-width:720px){
-  .dx-fab{display:none}
-  .dx-sheet{left:0;right:0;width:auto;bottom:calc(var(--nav-h) + var(--sab));max-height:calc(100vh - var(--nav-h) - var(--sab) - var(--sat) - 8px);max-height:calc(100dvh - var(--nav-h) - var(--sab) - var(--sat) - 8px);
-    padding:12px calc(12px + var(--sar)) 12px calc(12px + var(--sal));border-width:1px 0 0}
+  .dx-sheet{left:0;right:0;width:auto;bottom:calc(var(--nav-h) + var(--sab));max-height:min(82vh,calc(100vh - var(--nav-h) - var(--sab) - var(--sat) - 8px));max-height:min(82dvh,calc(100dvh - var(--nav-h) - var(--sab) - var(--sat) - 8px));
+    padding:10px calc(12px + var(--sar)) 12px calc(12px + var(--sal));border:1px solid var(--border-2);border-bottom:0;border-radius:16px 16px 0 0;box-shadow:0 -10px 32px rgba(0,0,0,.55)}
+  .dx-sheet::before{content:"";display:block;width:36px;height:4px;border-radius:999px;background:var(--border-2);margin:0 auto 8px}
   /* while top-docked toasts are shown, keep the quick-roll sheet below them so its header and dice row stay clear */
   html:has(#toasts .toast:not(.m-leaving)) .dx-sheet{max-height:calc(100vh - var(--nav-h) - var(--sab) - var(--sat) - 112px);max-height:calc(100dvh - var(--nav-h) - var(--sab) - var(--sat) - 112px)}
   html:has(#toasts .toast:not(.m-leaving):nth-of-type(2)) .dx-sheet{max-height:calc(100vh - var(--nav-h) - var(--sab) - var(--sat) - 210px);max-height:calc(100dvh - var(--nav-h) - var(--sab) - var(--sat) - 210px)}
@@ -69,14 +69,11 @@ const CSS = `
 }
 /* landscape phones: the rail's Dice tab opens the sheet at the right */
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){
-  .dx-fab{display:none}
   .dx-sheet{top:auto;bottom:calc(8px + var(--sab));right:calc(8px + var(--sar));width:min(380px,calc(100vw - var(--rail-w) - var(--sal) - var(--sar) - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
   .dx-sheet header button{min-height:44px;min-width:44px}
 }
-/* desktop: clear the floating d20 button at the bottom-right without adding a right page gutter, and split #view-dice into two columns */
+/* desktop: split #view-dice into two columns */
 @media (min-width:1100px){
-  body{padding-bottom:calc(84px + var(--sab))}
-  .foot{padding-right:64px}
   #view-dice > .view-main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
   #view-dice > .view-main > .win{min-width:0}
   #view-dice .dx-checks{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -257,7 +254,7 @@ export function register(app) {
   }
 
   // ── Dice view ──
-  let viewInst = null, sheetInst = null;
+  let viewInst = null, sheetInst = null, drawerInst = null;
   app.registerView({
     id: 'dice', label: 'Dice', icon: '⚄', order: 70,
     mount(el) {
@@ -283,33 +280,67 @@ export function register(app) {
     },
   });
 
-  // ── floating d20 FAB + compact roll sheet (non-modal) ──
-  const fab = ui.h('<button type="button" class="dx-fab" id="dice-fab" aria-label="Open dice roller" aria-expanded="false" aria-controls="dice-sheet">d20</button>');
+  // ── compact roll sheet (<1100px, non-modal) + desktop companion drawer pane (>=1100px) ──
   const sheet = ui.h('<div class="dx-sheet" id="dice-sheet" role="dialog" aria-label="Quick dice roller" hidden><header><h2>Quick roll</h2><span><button type="button" data-full>Open Dice tab</button><button type="button" data-close aria-label="Close dice roller">&times;</button></span></header><div data-roller></div></div>');
-  document.body.append(sheet, fab);
+  sheet.inert = true;
+  document.body.append(sheet);
   sheetInst = controls(sheet.querySelector('[data-roller]'), { quickChecks: false });
-  // where the bottom nav / rail is visible (phones, landscape phones) the nav's Dice tab is the opener and the FAB is display:none
-  const NAV = '#nav-bottom a[href="#/dice"]', docked = () => !fab.getClientRects().length;
+  const NAV = '#nav-bottom a[href="#/dice"]';
+  const toggleBtn = document.getElementById('dice-toggle');
+  const navShown = () => { const b = document.getElementById('nav-bottom'); return !!(b && b.getClientRects().length > 0); };
   /**
-   * The sheet is open; while it leaves it is already closed (inert, and a tap opens it again). It is the `quickRoll`
-   * sheet of src/core/windows.ts: Escape while it is on top, a tab or its own "Dice tab" take it down.
+   * The phone/tablet roll sheet is open; while it leaves it is already closed (inert, and a tap opens it again). It is
+   * the `quickRoll` sheet of src/core/windows.ts: Escape while it is on top, a tab or its own "Open Dice tab" take it down.
    */
   let isOpen = false;
-  const syncNav = () => document.querySelectorAll(NAV).forEach(a => { a.setAttribute('aria-controls', 'dice-sheet'); if (a.hasAttribute('aria-current')) a.removeAttribute('aria-expanded'); else a.setAttribute('aria-expanded', String(isOpen)); });
+  const syncNav = () => {
+    document.querySelectorAll(NAV).forEach(a => {
+      a.setAttribute('aria-controls', 'dice-sheet');
+      if (a.hasAttribute('aria-current')) a.removeAttribute('aria-expanded');
+      else a.setAttribute('aria-expanded', String(isOpen));
+    });
+    if (toggleBtn && !app.layout.desktop()) {
+      toggleBtn.setAttribute('aria-expanded', String(isOpen));
+      toggleBtn.setAttribute('aria-label', isOpen ? 'Close dice roller' : 'Open dice roller');
+    }
+  };
   const setOpen = open => {
+    if (!open && !isOpen) return;
+    if (open) ui.went();
+    const wasInside = sheet.contains(document.activeElement);
     isOpen = open; sheet.inert = !open; ui.sheet('quickRoll', open, () => setOpen(false));
     if (open) { sheet.hidden = false; void motion.enter(sheet); } else if (!sheet.hidden) void motion.hide(sheet);
-    fab.setAttribute('aria-expanded', String(open)); syncNav();
-    fab.setAttribute('aria-label', open ? 'Close dice roller' : 'Open dice roller');
-    if (open) { sheetInst.update(); (sheet.querySelector('[data-d="20"]') || sheet).focus(); } else if (sheet.contains(document.activeElement)) (docked() && document.querySelector(NAV) || fab).focus();
+    syncNav();
+    if (open) { sheetInst.update(); (sheet.querySelector('[data-d="20"]') || sheet).focus(); }
+    else if (wasInside) {
+      const back = (navShown() ? document.querySelector(NAV) : null) || toggleBtn;
+      if (back && back.focus) back.focus({ preventScroll: true });
+    }
   };
-  fab.addEventListener('click', () => setOpen(!isOpen));
+  toggleBtn?.addEventListener('click', () => {
+    if (app.layout.desktop()) app.drawer.toggle('dice');
+    else setOpen(!isOpen);
+  });
   document.addEventListener('click', e => { // delegated: the nav is re-rendered by app.js
-    const a = e.target.closest(NAV); if (!a || e.defaultPrevented || !docked() || location.hash === '#/dice') return;
+    const a = e.target.closest(NAV); if (!a || e.defaultPrevented || !navShown() || location.hash === '#/dice') return;
     e.preventDefault(); setOpen(!isOpen);
   });
   new MutationObserver(syncNav).observe(document.getElementById('nav-bottom'), { childList: true });
   sheet.querySelector('[data-full]').addEventListener('click', () => app.go('dice'));
   sheet.querySelector('[data-close]').addEventListener('click', () => setOpen(false));
-  app.on('change', () => { if (isOpen) sheetInst.update(); });
+
+  app.drawer.register('dice', {
+    mount(el) {
+      el.innerHTML = '<div data-roller></div>';
+      drawerInst = controls(el.querySelector('[data-roller]'), { quickChecks: false });
+    },
+    update() { drawerInst && drawerInst.update(); },
+    focus(el) { (el.querySelector('[data-d="20"]') || el).focus({ preventScroll: true }); },
+  });
+
+  app.on('layout', () => { if (app.layout.desktop() && isOpen) setOpen(false); syncNav(); });
+  app.on('change', () => {
+    if (isOpen) sheetInst.update();
+    if (drawerInst && app.drawer.active() === 'dice') drawerInst.update();
+  });
 }

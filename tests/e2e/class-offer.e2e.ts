@@ -5,7 +5,7 @@ import { DEFAULT_OFFER_POOL, EPIC_OFFER_POOL, MYTHIC_OFFER_POOL, OFFER_WORDS, cl
 import { CLASS_UI_WORDS } from '../../src/core/hunter/class-view.ts';
 import { uniqueJobRefusalText } from '../../src/core/hunter/grant.ts';
 import { STARTER_GATE } from '../../src/core/starter.ts';
-import { test, expect, openApp, tapIfShown, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, chooseList, SMALL_PHONE } from './helpers.ts';
+import { test, expect, openApp, tapIfShown, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, SMALL_PHONE } from './helpers.ts';
 
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
 
@@ -505,15 +505,21 @@ test('capDisplay chip stays hidden on blank saves, updates via GM picker and ran
   });
 
   await test.step('GM hunter editor picker sets Cap: 9 and a rankLevels edit updates the displayed number live', async () => {
+    await statusTab(gm, 'build');
     const picker = gm.locator('#view-status [data-rawcap]');
     await expect(picker).toBeVisible();
     await picker.selectOption('E');
+    await statusTab(gm, 'live');
     await expect(gm.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 9');
 
+    await statusTab(gm, 'build');
     await picker.selectOption('D');
+    await statusTab(gm, 'live');
     await expect(gm.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 19');
 
+    await statusTab(gm, 'build');
     await picker.selectOption('E');
+    await statusTab(gm, 'live');
     await expect(gm.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 9');
 
     // Edit rankLevels in GM Rules editor so D starts at level 12 -> E displays Cap: 11.
@@ -522,7 +528,7 @@ test('capDisplay chip stays hidden on blank saves, updates via GM picker and ran
     await gm.locator('#gm-r-text').fill('{"rankLevels":{"D":12}}');
     await gm.locator('#gm-r-save').tap();
 
-    await go(gm, 'status');
+    await statusTab(gm, 'live');
     await expect(gm.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 11');
   });
 

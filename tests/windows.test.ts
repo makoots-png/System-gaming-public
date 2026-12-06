@@ -124,9 +124,11 @@ describe('the windows', () => {
     });
   });
 
-  test('a change of tab takes down every sheet there is, the icon picker too', () => {
+  test('a change of tab takes down every sheet there is, the icon picker, More and Journal sheets too', () => {
     const open = WINDOW_SHEETS.map((sheet, i) => ({ kind: 'open', id: windowId(20 + i), of: 'sheet', sheet }) as const);
     expect(WINDOW_SHEETS).toContain('iconPick');
+    expect(WINDOW_SHEETS).toContain('more');
+    expect(WINDOW_SHEETS).toContain('journal');
     const up = run(NO_WINDOWS, ...open).windows;
     expect(up.shown).toHaveLength(WINDOW_SHEETS.length);
     const went = windowStep(up, { kind: 'went' });

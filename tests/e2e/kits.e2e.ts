@@ -343,7 +343,7 @@ test('a GM shares a kit as a pack code and another GM\'s Add brings the passive 
   let code = '';
   await test.step('Data, Share custom content, Everything, Show a code', async () => {
     await go(gm, 'data');
-    await gm.locator('#view-data [data-share]').tap();
+    await gm.locator('#view-settings [data-share]').tap();
     await answerWindow(gm, 'Share custom content', 'Everything');
     await answerWindow(gm, 'Share as', 'Show a code');
     const box = gm.locator('.sys-overlay.show [data-pack-code]');
@@ -355,8 +355,8 @@ test('a GM shares a kit as a pack code and another GM\'s Add brings the passive 
     const other = (await device('other')).page;
     await onboardGM(other);
     await go(other, 'data');
-    await other.locator('#view-data [data-paste]').fill(code);
-    await other.locator('#view-data [data-read-code]').tap();
+    await other.locator('#view-settings [data-paste]').fill(code);
+    await other.locator('#view-settings [data-read-code]').tap();
     await answerWindow(other, 'Import custom content', 'Add');
     const mine = await gm.evaluate(() => hunterApp.store.get().library);
     const theirs = await other.evaluate(() => hunterApp.store.get().library);

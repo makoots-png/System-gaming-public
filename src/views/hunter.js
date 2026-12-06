@@ -7,7 +7,7 @@ import { SHEET_LABELS } from '../core/hunter/derive.ts';
 import { fightHold, heldLines } from '../core/combat/fight-save.ts';
 import { combatantId, hunterId } from '../core/combat/ability-types.ts';
 import { titlePowerLines } from '../core/title-card.ts';
-import { checksOf, fitted, hunterSheet, setAdjust, setMaximum, autoSpend } from '../core/hunter/sheet.ts';
+import { checksOf, fitted, hunterSheet, pendingSheetDiff, setAdjust, setMaximum, autoSpend } from '../core/hunter/sheet.ts';
 import { keystoneBasis, keystoneConfirmDiff, keystoneReach, keystonesOf, nearestKeystone } from '../core/hunter/keystones.ts';
 import { keystoneOf } from '../core/registry/keystones.ts';
 import { AUTO_ALLOC_WORDS, JOB_NAMES, focusWeights, isJobName, jobFocus, matchingJob, parseStatFocus } from '../core/registry/jobs.ts';
@@ -47,6 +47,11 @@ const int = v => Math.trunc(Number(v)) || 0;
 const sgn = n => (n >= 0 ? '+' : '-') + Math.abs(n);
 /** The derived numbers the Derived panel shows, in its order (m2-plan section 4.4, W4). */
 const SHOWN = ['speed', 'armor', 'resist', 'react', 'aim', 'will', 'manaMax', 'fatigueMax', 'carry', 'weight', 'sight'];
+/**
+ * The derived numbers summarized in the Attributes pending delta preview, in display order.
+ * @type {readonly import('../core/hunter/derive.ts').SheetNumber[]}
+ */
+const PREVIEW_SHEET = ['hpMax', 'manaMax', 'fatigueMax', 'speed', 'armor', 'resist', 'react', 'aim', 'will', 'carry', 'sight'];
 /** The numbers only a bonus gives, each shown on the sheet only while it is above 0: the four penetrations (rule 12), lifesteal, ability haste, heal and shield power and damage to shield. */
 const FROM_BONUSES = ['armorPen', 'resistPen', 'armorPenFlat', 'resistPenFlat', 'drain', 'haste', 'healPower', 'shieldDrain'];
 
@@ -62,7 +67,7 @@ const CSS = `
 .id-done button{min-height:var(--ctl-h)}
 .hp-amt{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0 10px}.hp-amt .field{flex:1 1 120px;min-width:0}.hp-amt input{width:100%;min-height:var(--ctl-h)}.hp-amt button{min-height:var(--ctl-h);min-width:76px}.hp-amt-msg{flex:1 1 100%;margin:0;font-size:13px;color:var(--cyan-dim);min-height:0}.hp-amt-msg:empty{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line-bright);background:rgba(17,42,70,.6);padding:0 0 0 10px;font-size:13px;color:var(--cyan)}
+.chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);padding:0 0 0 10px;font-size:13px;color:var(--cyan)}
 .chip.warn-c{border-color:var(--red);color:#ff8a96}
 .chip{min-height:40px}
 .chip button{border:0;background:none;color:inherit;padding:0 10px;min-height:40px;min-width:40px}
@@ -74,9 +79,18 @@ const CSS = `
 .cond-add .field{flex:1 1 150px}
 .rest-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
 .rest-row [data-rests-left]{margin:0}
+.qstats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.qstats-head .lbl{margin:0}
+.qstats-spend{min-height:var(--ctl-h);padding:0 6px;font-size:calc(12px*var(--ts));font-variant-numeric:tabular-nums}
+.qstats-spend[hidden]{display:none}
+.qstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.qstat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:var(--ctl-h);min-width:0;padding:6px 4px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);text-align:center}
+.qstat .qs-name{font-size:calc(12px*var(--ts));letter-spacing:.14em;color:var(--cyan-dim);line-height:1.1}
+.qstat .qs-val{font-family:var(--font-display);font-weight:700;font-size:calc(18px*var(--ts));color:var(--ice);font-variant-numeric:tabular-nums;line-height:1.15}
+.qstat .qs-mod{font-family:var(--font-mono);font-size:calc(13px*var(--ts));color:var(--cyan);font-variant-numeric:tabular-nums;line-height:1.1}
 .reeval{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:13px;color:var(--gold);text-align:right}
 .reeval[hidden]{display:none}
-.cap-chip{display:inline-block;margin-top:4px;padding:1px 7px;border:1px solid var(--line-bright);background:rgba(17,42,70,.6);font-size:12px;color:var(--cyan);letter-spacing:.04em;white-space:nowrap}
+.cap-chip{display:inline-block;margin-top:4px;padding:1px 7px;border:1px solid var(--border-2);border-radius:4px;background:var(--surf-2);font-size:12px;color:var(--cyan);letter-spacing:.04em;white-space:nowrap}
 .cap-chip[hidden]{display:none}
 .death{border:1px solid var(--red);background:rgba(255,77,94,.08);padding:8px 12px;margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .death[hidden]{display:none}
@@ -87,15 +101,25 @@ const CSS = `
 .stat .s-roll span{display:block}
 .stat .s-bonus{font-family:var(--font-mono);font-size:14px;color:var(--green);margin-left:4px;font-weight:400}
 .stat .s-bonus:empty{display:none}
+.stat.staged{border-color:var(--line-bright);box-shadow:inset 0 0 0 1px rgba(77,216,255,.25)}
+.stat .s-delta{display:block;font-family:var(--font-mono);font-size:calc(12px*var(--ts));color:var(--green);font-variant-numeric:tabular-nums;line-height:1.25;margin-top:2px}
+.stat .s-delta.down{color:#ff8a96}
+.stat .s-delta[hidden]{display:none}
 .stat .s-share{display:block;font-size:calc(12px*var(--ts));color:var(--cyan-dim);margin-top:2px;line-height:1.2}
 .stat .s-share[hidden]{display:none}
+.ap-preview{margin-top:12px;padding:8px 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2)}
+.ap-preview[hidden]{display:none}
+.ap-preview .lbl{display:block;margin-bottom:6px}
+.ap-pv-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.ap-pv-item{font-family:var(--font-mono);font-size:calc(12px*var(--ts));font-variant-numeric:tabular-nums;padding:2px 8px;border:1px solid rgba(63,216,148,.35);background:rgba(63,216,148,.08);color:var(--green)}
+.ap-pv-item.down{border-color:rgba(255,77,94,.4);background:rgba(255,77,94,.08);color:#ff8a96}
 .ap-cost{margin:6px 0 0;font-size:calc(13px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere}
 .ap-cost.bad{color:#ff8a96}
 .ap-cost[hidden]{display:none}
 .ap-ks{margin:6px 0 0;font-size:calc(13px*var(--ts));color:var(--gold);overflow-wrap:anywhere}
 .ap-ks[hidden]{display:none}
 .ks-list{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:8px}
-.ks-item{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px 12px}
+.ks-item{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 12px}
 .ks-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ks-name{font-weight:600;color:var(--ice)}
 .ks-tier{font-size:12px;color:var(--cyan-dim)}
@@ -104,16 +128,16 @@ const CSS = `
 .ks-next{margin:6px 0 8px;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
 .ks-next[hidden]{display:none}
 .derived{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
-.dv{border:1px solid var(--line);background:rgba(10,26,46,.6);padding:6px 10px;text-align:center}
+.dv{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:6px 10px;text-align:center}
 button.dv{display:block;width:100%;min-height:var(--ctl-h);color:inherit;font:inherit}
 .derived .dt{grid-column:1/-1}
-.dv .lbl{display:block;letter-spacing:.1em}
-.dv b{font-family:var(--font-display);font-size:22px;color:var(--ice)}
+.dv .lbl{display:block;letter-spacing:.08em}
+.dv b{font-family:var(--font-display);font-size:22px;color:var(--ice);font-variant-numeric:tabular-nums}
 .dv-note{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .dv-note.bad{color:#ff8a96}
 .dv-sub{margin:12px 0 6px}
-.row-li{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
-.row-li.on{border-color:var(--line-bright);box-shadow:0 0 10px rgba(77,216,255,.25)}
+.row-li{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.row-li.on{border-color:var(--cyan);box-shadow:none}
 .row-li .r-main{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .row-li .r-name{font-weight:600}
 .row-li .r-sub{font-size:13px;color:var(--cyan-dim)}
@@ -321,7 +345,7 @@ export function register(app) {
         ? removeHunter(createHunter(s, name, R, now).save, h.id, null)
         : removeHunter(s, h.id, null))))) return false;
       app.api.sync.forget(h.id); // the tombstone waits in the outbox until the room takes it
-      ui.toast('System', `${h.name} was deleted. A backup was saved (Data → Backups).`, { kind: 'info' });
+      ui.toast('System', `${h.name} was deleted. A backup was saved (Settings > Save & Backup).`, { kind: 'info' });
       return true;
     },
     // F04: NFKC-normalised (full-width digits ok), 1..999999 accepted and clamped to 99999
@@ -467,67 +491,103 @@ export function register(app) {
   };
 
   // ── view + shared helpers ──
-  // B8: sticky jump chips (anchors by data-panel + scroll-margin; no layout change), one for each panel that names its
-  // chip (`jump`), in the panels' own order (app.jumps), so the row and the sheet cannot disagree
+  // Status sub-tab bar (Live | Gear | Build), sticky below the top bar on phones and compact left-aligned on desktop
   if (!document.getElementById('u17-style')) {
     const st = document.createElement('style'); st.id = 'u17-style';
     st.textContent = `#view-status>.view-main{display:contents}[data-panel]{scroll-margin-top:58px}
-.jump-chips{position:sticky;top:0;z-index:20;display:flex;gap:8px;overflow-x:auto;padding:8px 2px;margin:0 0 10px;background:var(--bg,#050b14);border-bottom:1px solid var(--line)}
-.jump-chips button{flex:0 0 auto;min-height:40px;min-width:56px;padding:0 14px}
-.jump-chips.fade-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
-.jump-chips.fade-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px);mask-image:linear-gradient(90deg,transparent,#000 36px)}
-.jump-chips.fade-l.fade-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
-@media (min-width:1100px){[data-panel]{scroll-margin-top:52px}.jump-chips{gap:6px;padding:4px 2px;margin:0 0 8px}.jump-chips button{min-height:var(--ctl-h);padding:0 12px}}
-@media (pointer:coarse),(max-width:720px){.jump-chips button{min-height:44px}[data-panel]{scroll-margin-top:calc(var(--sat) + 74px)}}
+.status-tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:nowrap;gap:6px;padding:4px 0 6px;margin:0 0 8px;background:var(--surf-0);border-bottom:1px solid var(--border-1)}
+.status-tabs>button{flex:1 1 0;min-height:var(--ctl-h);min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
+.status-tabs>button.pending:not([aria-selected=true]){border-color:var(--gold);color:var(--gold)}
+.status-tabs .st-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums;line-height:1;background:rgba(255,201,77,.18);color:var(--gold);border:1px solid rgba(255,201,77,.5)}
+.status-tabs .st-n[hidden]{display:none}
+.status-tabs>button[aria-selected=true] .st-n{background:rgba(4,7,15,.22);color:var(--ground);border-color:rgba(4,7,15,.4)}
+@media (min-width:1100px){[data-panel]{scroll-margin-top:52px}.status-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.status-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);padding:0 14px}}
+@media (pointer:coarse),(max-width:720px){.status-tabs>button{min-height:44px}[data-panel]{scroll-margin-top:calc(var(--sat) + 64px)}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){[data-panel]{scroll-margin-top:12px}}`;
     document.head.appendChild(st);
   }
-  /** Syncs the Status view's jump chips with the panels currently visible (`when()` may flip with room rules). */
-  const drawJumps = nav => {
-    const items = app.jumps('status'), sig = items.map(j => `${j.id}:${j.label}`).join('|');
-    if (nav.dataset.sig === sig) return;
-    nav.dataset.sig = sig;
-    nav.innerHTML = items.map(j => `<button type="button" data-jump="${ui.esc(j.id)}">${ui.esc(j.label)}</button>`).join('');
+  const STATUS_TABS = [
+    { id: 'live', label: 'Live' },
+    { id: 'gear', label: 'Gear' },
+    { id: 'build', label: 'Build' },
+  ];
+  const STATUS_TAB_IDS = STATUS_TABS.map(t => t.id);
+  const STATUS_TAB_PANELS = {
+    live: {
+      top: ['table-banner', 'ledger'],
+      desktop: [['status-window'], ['derived']],
+    },
+    gear: {
+      top: ['table-banner'],
+      desktop: [['equipment', 'loadouts'], ['skills', 'inventory']],
+      wide: [['equipment', 'loadouts'], ['skills'], ['inventory']],
+    },
+    build: {
+      top: ['table-banner'],
+      desktop: [['attributes', 'keystones', 'build', 'classes'], ['titles', 'chronicle', 'party', 'gm-edit']],
+      wide: [['attributes', 'keystones', 'build'], ['classes', 'titles'], ['chronicle', 'party', 'gm-edit']],
+    },
   };
-  const STATUS_PANELS = {
-    top: ['table-banner', 'ledger'],
-    desktop: [
-      ['status-window', 'derived', 'skills', 'inventory', 'party', 'titles', 'chronicle', 'gm-edit'],
-      ['attributes', 'keystones', 'build', 'classes', 'equipment', 'loadouts'],
-    ],
-    wide: [
-      ['status-window', 'derived', 'party', 'titles', 'chronicle', 'gm-edit'],
-      ['attributes', 'keystones', 'build', 'skills', 'inventory'],
-      ['classes', 'equipment', 'loadouts'],
-    ],
+  /** Syncs the Status sub-tab bar with the active tab, unspent points badge, and pending allocation mark. */
+  const drawStatusTabs = el => {
+    const nav = el.querySelector('.status-tabs');
+    if (!nav) return;
+    const active = app.tab('status') || 'live', h = store.active(), R = rules();
+    const pts = available(h, R), pend = hasPending(h);
+    for (const b of nav.querySelectorAll('[data-status-tab]')) {
+      const on = b.dataset.statusTab === active;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (b.dataset.statusTab === 'build') {
+        const badge = b.querySelector('[data-st-pts]');
+        badge.hidden = pts <= 0;
+        badge.textContent = pts > 0 ? String(pts) : '';
+        b.classList.toggle('pending', pend);
+        const notes = [];
+        if (pts > 0) notes.push(`${pts} ${pts === 1 ? 'point' : 'points'} to spend`);
+        if (pend) notes.push('unconfirmed points');
+        if (notes.length) b.setAttribute('aria-label', `Build, ${notes.join(', ')}`);
+        else b.removeAttribute('aria-label');
+      }
+    }
   };
-  app.registerView({ id: 'status', label: 'Status', icon: '◈', order: 10, panels: STATUS_PANELS,
+  const activateStatusTab = (el, tabId, focusBtn) => {
+    const sec = el.closest('#view-status');
+    app.setTab('status', tabId);
+    if (sec && sec.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+    if (focusBtn) el.querySelector(`[data-status-tab="${tabId}"]`)?.focus({ preventScroll: true });
+  };
+  app.registerView({ id: 'status', label: 'Status', icon: '◈', order: 10, tabs: STATUS_TABS, tabPanels: STATUS_TAB_PANELS,
     mount(el) {
-      el.insertAdjacentHTML('afterbegin', '<nav class="jump-chips" aria-label="Jump to section"></nav>');
-      // A15: the row fades at the edge it can still scroll toward, so a player sees there is more than "Stats … Ge…".
-      const nav = el.querySelector('.jump-chips');
-      drawJumps(nav);
-      const fades = () => {
-        const more = nav.scrollWidth - nav.clientWidth;
-        nav.classList.toggle('fade-l', nav.scrollLeft > 4);
-        nav.classList.toggle('fade-r', nav.scrollLeft < more - 4);
-      };
-      nav.addEventListener('scroll', fades, { passive: true });
-      addEventListener('resize', fades);
-      fades();
-      app.on('view', ({ id }) => { if (id === 'status') fades(); });
+      el.insertAdjacentHTML('afterbegin', `<nav class="status-tabs seg" role="tablist" aria-label="Status sections">${STATUS_TABS.map(t =>
+        `<button type="button" role="tab" data-status-tab="${t.id}" aria-selected="${t.id === 'live'}" tabindex="${t.id === 'live' ? 0 : -1}">${esc(t.label)}${t.id === 'build' ? '<span class="st-n" data-st-pts hidden></span>' : ''}</button>`).join('')}</nav>`);
+      drawStatusTabs(el);
       el.addEventListener('click', e => {
-        const b = e.target.closest('[data-jump]'); if (!b) return;
-        const t = document.querySelector(`#view-status [data-panel="${b.dataset.jump}"]`);
-        if (t) t.scrollIntoView({ behavior: ui.reduced() ? 'auto' : 'smooth', block: 'start' });
+        const b = e.target.closest('[data-status-tab]'); if (!b) return;
+        activateStatusTab(el, oneOf(b.dataset.statusTab, STATUS_TAB_IDS, 'live'), false);
+      });
+      el.addEventListener('keydown', e => {
+        const b = e.target.closest('[data-status-tab]'); if (!b) return;
+        const i = STATUS_TAB_IDS.indexOf(b.dataset.statusTab);
+        if (i < 0) return;
+        const next = e.key === 'ArrowRight' ? STATUS_TAB_IDS[(i + 1) % STATUS_TAB_IDS.length]
+          : e.key === 'ArrowLeft' ? STATUS_TAB_IDS[(i + STATUS_TAB_IDS.length - 1) % STATUS_TAB_IDS.length]
+            : e.key === 'Home' ? STATUS_TAB_IDS[0]
+              : e.key === 'End' ? STATUS_TAB_IDS[STATUS_TAB_IDS.length - 1]
+                : null;
+        if (!next) return;
+        e.preventDefault();
+        activateStatusTab(el, next, true);
       });
     },
-    update(el) {
-      const nav = el.querySelector('.jump-chips');
-      if (nav) drawJumps(nav);
-    } });
+    update(el) { drawStatusTabs(el); } });
   const setHTML = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } };
   const setVal = (i, v) => { if (i && document.activeElement !== i && i.value !== String(v)) i.value = v; };
+  const rollStatCheck = (hid, rawKey) => {
+    const stat = oneOf(rawKey, STAT_KEYS, 'str'), label = STAT_SHORT[stat], res = app.api.dice.check(hid, stat, { label: `${label} check` });
+    // a natural that called the coin is not a critical yet: the coin card asks heads or tails (coin.js)
+    ui.toast('Check', `${label} check: ${res.total}${res.coin ? ` (natural ${res.natural})` : res.crit ? ' (critical)' : res.fumble ? ' (fumble)' : ''}`, { kind: res.fumble && !res.coin ? 'warning' : 'info' });
+  };
   const bonusText = b => { const o = BONUS_KEYS.filter(k => b && Number(b[k])).map(k => `${sgn(Number(b[k]))} ${BONUS_LABELS[k]}`); return o.length ? o.join(', ') : 'No bonus'; };
   const stepBtns = (attr, vals) => vals.map(v => v === 'full' ? `<button type="button" data-${attr}="full">Full</button>` : v === 'none' ? `<button type="button" data-${attr}="none">None</button>`
     : `<button type="button" data-${attr}="${v}" aria-label="${v < 0 ? 'Decrease' : 'Increase'} by ${Math.abs(v)}">${v < 0 ? '&minus;' : '+'}${Math.abs(v)}</button>`).join('');
@@ -537,7 +597,7 @@ export function register(app) {
 
   // ═══ Panel: Status Window ═══
   app.registerPanel({
-    view: 'status', id: 'status-window', order: 10, title: 'Status Window',
+    view: 'status', id: 'status-window', tab: 'live', order: 10, title: 'Status Window',
     mount(el) {
       el.innerHTML = `
         <div class="id-read" data-idread>
@@ -578,6 +638,8 @@ export function register(app) {
         ${bar('mana', 'Mana', stepBtns('mana', [-5, -1, 1, 5, 'full']))}
         ${bar('ft', 'Fatigue', stepBtns('ft', [-10, -5, 5, 10, 'none', 'full']))}
         <div class="rest-row"><button type="button" data-rest>Rest</button><p class="note" data-rests-left></p></div>
+        <div class="qstats-head"><span class="lbl">Stats</span><button type="button" class="quiet qstats-spend" data-spend-pts hidden></button></div>
+        <div class="qstats" data-qstats>${STAT_KEYS.map(k => `<button type="button" class="qstat" data-qroll="${k}" aria-label="Roll ${STAT_SHORT[k]} check (${STAT_LABELS[k]})"><span class="qs-name">${STAT_SHORT[k]}</span><span class="qs-val" data-qv>10</span><span class="qs-mod" data-qm>+0</span></button>`).join('')}</div>
 `;
 
       el.addEventListener('change', e => {
@@ -612,6 +674,12 @@ export function register(app) {
         if ('reevalBtn' in d) return reevaluate(h.id);
         if ('emblem' in d) return app.api.identity.edit(h.id);
         if ('idedit' in d || 'iddone' in d) return showIdForm(el, 'idedit' in d);
+        if (d.qroll) { rollStatCheck(h.id, d.qroll); return; }
+        if ('spendPts' in d) {
+          if (app.tab('status')) { app.setTab('status', 'build'); window.scrollTo({ top: 0, behavior: 'auto' }); }
+          else document.querySelector('#view-status [data-panel="attributes"]')?.scrollIntoView({ behavior: ui.reduced() ? 'auto' : 'smooth', block: 'start' });
+          return;
+        }
         if ('rest' in d) {
           if (!ui.wrote('System', api.rest(h.id), restRefusalWords(rules()))) return;
           return ui.toast('System', `Rest complete. ${restsLeftLine(store.hunter(h.id).restsTaken, rules())}`);
@@ -705,6 +773,15 @@ export function register(app) {
       q('[data-raise]').hidden = !raiseOpen(h);
     }
     q('[data-rests-left]').textContent = restsLeftLine(h.restsTaken, r);
+    const pts = available(h, r), spendBtn = q('[data-spend-pts]');
+    spendBtn.hidden = pts <= 0;
+    spendBtn.textContent = pts > 0 ? `${pts} ${pts === 1 ? 'point' : 'points'} to spend` : '';
+    STAT_KEYS.forEach(k => {
+      const qb = q(`[data-qroll="${k}"]`), b = d.checks.bonus[k];
+      qb.querySelector('[data-qv]').textContent = d.stats[k];
+      qb.querySelector('[data-qm]').textContent = sgn(b);
+      qb.setAttribute('aria-label', `Roll ${STAT_SHORT[k]} check (${STAT_LABELS[k]}), bonus ${sgn(b)}`);
+    });
     const sel = q('[data-cond-sel]'), opts = Object.entries(r.conditions).filter(([k]) => !isStateChip(k)).map(([k, c]) => `<option value="${esc(k)}">${esc(c.label)}</option>`).join('');
     if (sel._h !== opts) { const keep = sel.value; sel._h = opts; sel.innerHTML = opts; if (keep) sel.value = keep; } // library statuses show up without a reload
     // the chips drawn from the hunter's state (src/core/hunter/chips.ts) have no x: nothing removes them by hand
@@ -724,6 +801,7 @@ export function register(app) {
       <button type="button" class="s-roll" data-roll="${k}" aria-label="Roll ${label} check (${alias})">
         <span class="s-name">${label}</span><span class="s-alias">${alias}</span>
         <span class="s-val"><span data-v>10</span> <small class="s-bonus" data-b></small></span><span class="s-mod">+0</span>
+        <span class="s-delta" data-delta hidden></span>
       </button>
       <span class="s-share" data-share hidden></span>
       <div class="s-btns">
@@ -851,9 +929,10 @@ export function register(app) {
   }
 
   app.registerPanel({
-    view: 'status', id: 'attributes', order: 12, title: 'Attributes', jump: 'Stats',
+    view: 'status', id: 'attributes', tab: 'build', order: 12, title: 'Attributes',
     mount(el) {
       el.innerHTML = `<div class="stats">${STAT_KEYS.map(statCell).join('')}</div>
+        <div class="ap-preview" data-ap-preview hidden aria-live="polite"><div class="lbl">Changes on confirm</div><ul class="ap-pv-list" data-ap-pv-list></ul></div>
         <div class="ap-row">
           <span class="lbl">Ability points</span><span class="ap-num" data-ap>0</span>
           <button type="button" data-auto-alloc hidden>${esc(AUTO_ALLOC_WORDS.button)}</button>
@@ -867,12 +946,7 @@ export function register(app) {
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         const d = b.dataset, h = store.active(), role = app.isGM() ? 'gm' : 'player';
-        if (d.roll) {
-          const stat = oneOf(d.roll, STAT_KEYS, 'str'), label = STAT_SHORT[stat], res = app.api.dice.check(h.id, stat, { label: `${label} check` });
-          // a natural that called the coin is not a critical yet: the coin card asks heads or tails (coin.js)
-          ui.toast('Check', `${label} check: ${res.total}${res.coin ? ` (natural ${res.natural})` : res.crit ? ' (critical)' : res.fumble ? ' (fumble)' : ''}`, { kind: res.fumble && !res.coin ? 'warning' : 'info' });
-          return;
-        }
+        if (d.roll) { rollStatCheck(h.id, d.roll); return; }
         if (d.st) {
           // The rule of + and −, and what each role may do, is src/core/hunter/progress.ts (raise, lower).
           const k = oneOf(d.st, STAT_KEYS, 'str'), move = Number(d.dir) > 0 ? x => raise(x, k, role, rules()) : x => lower(x, k, role);
@@ -888,11 +962,24 @@ export function register(app) {
     update(el) {
       const h = store.active(), R = rules(), d = sheetOf(h), gm = app.isGM(), role = gm ? 'gm' : 'player', points = available(h, R), put = allocated(h);
       const ksOn = R.fight.keystone.on, basis = keystoneBasis(h), reach = keystoneReach(basis, R.fight);
+      const pending = hasPending(h), diff = pending ? pendingSheetDiff(h, R) : null;
+      const statDiffs = new Map((diff ? diff.stats : []).map(x => [x.key, x]));
       STAT_KEYS.forEach((k, i) => {
         const c = el.querySelector(`.stat[data-k="${k}"]`), delta = d.stats[k] - put[k], b = d.checks.bonus[k];
         c.querySelector('[data-v]').textContent = d.stats[k];
         c.querySelector('[data-b]').textContent = delta ? `(${sgn(delta)})` : '';
         c.querySelector('.s-mod').textContent = sgn(b);
+        const stChg = statDiffs.get(k), delEl = c.querySelector('[data-delta]');
+        c.classList.toggle('staged', !!stChg);
+        if (stChg) {
+          delEl.hidden = false;
+          delEl.classList.toggle('down', stChg.delta < 0);
+          delEl.textContent = `${stChg.from} \u2192 ${stChg.to} (${sgn(stChg.delta)})`;
+        } else {
+          delEl.hidden = true;
+          delEl.classList.remove('down');
+          delEl.textContent = '';
+        }
         const sh = c.querySelector('[data-share]');
         if (ksOn) {
           const share = reach.stats[i].share;
@@ -909,13 +996,34 @@ export function register(app) {
         plus.disabled = isRefused(raise(h, k, role, R));
         c.querySelector('.s-roll').setAttribute('aria-label', `Roll ${STAT_SHORT[k]} check (${STAT_LABELS[k]}), bonus ${sgn(b)}`);
       });
+      const pvEl = el.querySelector('[data-ap-preview]'), pvList = el.querySelector('[data-ap-pv-list]');
+      if (diff) {
+        const bySheet = new Map(diff.sheet.map(x => [x.key, x]));
+        const r1 = v => Math.round(v * 10) / 10;
+        const pills = [];
+        for (const k of PREVIEW_SHEET) {
+          const chg = bySheet.get(k);
+          if (!chg) continue;
+          const f = r1(chg.from), t = r1(chg.to), d1 = r1(t - f);
+          if (d1 === 0) continue;
+          const ds = d1 > 0 ? `+${shown(d1)}` : `-${shown(Math.abs(d1))}`;
+          pills.push(`<li class="ap-pv-item${d1 < 0 ? ' down' : ''}" data-pv-k="${k}">${esc(SHEET_LABELS[k])} ${esc(shown(f))} \u2192 ${esc(shown(t))} (${esc(ds)})</li>`);
+        }
+        for (const c of diff.checks) {
+          pills.push(`<li class="ap-pv-item${c.delta < 0 ? ' down' : ''}" data-pv-chk="${c.key}">${esc(STAT_SHORT[c.key])} check ${esc(sgn(c.from))} \u2192 ${esc(sgn(c.to))} (${esc(sgn(c.delta))})</li>`);
+        }
+        pvEl.hidden = pills.length === 0;
+        setHTML(pvList, pills.join(''));
+      } else {
+        pvEl.hidden = true;
+        setHTML(pvList, '');
+      }
       el.querySelector('[data-ap]').textContent = points;
       el.querySelector('[data-auto-alloc]').hidden = points <= 0;
       const canTakeAll = undoableTotal(h) > 0;
       const takeBtn = el.querySelector('[data-take-all]');
       takeBtn.hidden = !canTakeAll;
       takeBtn.disabled = canTakeAll && STAT_KEYS.every(k => (h.pending[k] ?? 0) === -undoableOn(h, k));
-      const pending = hasPending(h);
       el.querySelector('[data-confirm]').hidden = !pending;
       el.querySelector('[data-grant]').hidden = !gm;
       const plan = respecCost(h, takenBack(h), role, R);
@@ -933,7 +1041,7 @@ export function register(app) {
 
   // ═══ Panel: Keystones (shown only while `fight.keystone.on` is on) ═══
   app.registerPanel({
-    view: 'status', id: 'keystones', order: 12.5, title: KEYSTONE_WORDS.panelTitle, jump: KEYSTONE_WORDS.panelTitle,
+    view: 'status', id: 'keystones', tab: 'build', order: 12.5, title: KEYSTONE_WORDS.panelTitle,
     when: () => rules().fight.keystone.on,
     mount(el) {
       el.innerHTML = `<ul class="ks-list" data-ks-held></ul>
@@ -964,7 +1072,7 @@ export function register(app) {
   // ═══ Panel: Derived ═══
   const shown = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 });
   app.registerPanel({
-    view: 'status', id: 'derived', order: 14, title: 'Combat stats',
+    view: 'status', id: 'derived', tab: 'live', order: 14, title: 'Combat stats',
     mount(el) {
       el.innerHTML = `<div class="derived" data-dv></div><div class="lbl dv-sub">Check bonus</div><div class="derived" data-cb></div><p class="dv-note" data-dnote></p>`;
       app.api.detail.wire(el, () => derived(el));
@@ -1010,7 +1118,7 @@ export function register(app) {
   // ═══ Panel: Titles ═══
   let editingTitle = null, lastHid = null; // null | 'new' | title id
   app.registerPanel({
-    view: 'status', id: 'titles', order: 20, title: 'Titles', jump: 'Titles',
+    view: 'status', id: 'titles', tab: 'build', order: 20, title: 'Titles',
     mount(el) {
       el.innerHTML = `<ul class="plain" data-tlist></ul>
         <div data-boonwrap hidden><div class="lbl dv-sub">Boons</div><ul class="plain" data-boons aria-label="Boons"></ul></div>
@@ -1089,7 +1197,7 @@ export function register(app) {
 
   // ═══ Panel: Party ═══
   app.registerPanel({
-    view: 'status', id: 'party', order: 30, title: 'Party',
+    view: 'status', id: 'party', tab: 'build', order: 30, title: 'Party',
     mount(el) {
       el.innerHTML = `<ul class="plain" data-plist></ul><div class="bar-ctrl"><button type="button" class="primary" data-padd>Add hunter</button></div>`;
       el.addEventListener('click', async e => {
@@ -1137,7 +1245,7 @@ export function register(app) {
     setVal(capSel, h.capDisplay ?? '');
   }
   app.registerPanel({
-    view: 'status', id: 'gm-edit', order: 35, title: 'GM: Edit hunter', gmOnly: true,
+    view: 'status', id: 'gm-edit', tab: 'build', order: 35, title: 'GM: Edit hunter', gmOnly: true,
     mount(el) {
       el.innerHTML = `<div class="raw-grid">
         ${RAW.map(([k, l]) => ui.field(l, `<input type="number" step="1" inputmode="numeric" data-raw="${k}">`)).join('')}

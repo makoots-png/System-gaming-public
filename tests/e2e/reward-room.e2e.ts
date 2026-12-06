@@ -3,7 +3,7 @@
 // the Workshop. Driven through the UI; the store sets up and reads.
 import type { Locator, Page } from '@playwright/test';
 import { SHELF_WORDS } from '../../src/core/registry/bundles.ts';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, answerWindow, openApp, openFeed, chooseList, addLibraryItem, adhoc } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, answerWindow, openApp, openFeed, chooseList, addLibraryItem, adhoc } from './helpers.ts';
 
 const HUNTER = 'Mira Test';
 const BOON = { name: 'One free reroll', text: 'Reroll one die, once this session.' };
@@ -69,10 +69,11 @@ test('a GM builds a reward with an item to be told of, a new title, a status and
     await expect(win).toBeVisible({ timeout: 15_000 });
     for (const line of ['+100 XP', 'Item acquired: Wolf Tonic', 'Title acquired: Wolf Slayer', 'Status: Hasted (3 rounds)', `Boon: ${BOON.name}`]) await expect(win).toContainText(line);
     await dismissAll(player, 6);
-    await go(player, 'status');
+    await statusTab(player, 'live');
+    await expect(player.locator('#view-status [data-chips]')).toContainText('Hasted · 3 rounds');
+    await statusTab(player, 'build');
     const titles = player.locator('[data-panel="titles"]');
     await expect(titles.locator('[data-tlist] li', { hasText: 'Wolf Slayer' })).toContainText('+2 STR');
-    await expect(player.locator('#view-status [data-chips]')).toContainText('Hasted · 3 rounds');
     await expect(titles.locator('[data-boons] li', { hasText: BOON.name })).toContainText(BOON.text);
     const h = await activeHunter(player);
     expect(h.bag.filter((i: any) => i.name === 'Wolf Tonic' && i.tell)).toHaveLength(1);
@@ -98,6 +99,7 @@ test('a GM builds a reward with an item to be told of, a new title, a status and
       hunterApp.api.hunter.damage(h.id, 10);
       s.update(() => { s.active().items.push({ ...g, id: s.id('i') }); }, 'test-setup');
     }, adhoc({ name: 'Trail Ration', type: 'consumable', rar: 'common', effects: [{ op: 'note', text: 'Tastes like dust.' }] }));
+    await statusTab(player, 'gear');
     await player.locator('#view-status [data-panel="inventory"] button[aria-label="Use Wolf Tonic"]').tap();
     await expect.poll(() => useLines(gm), { timeout: 15_000 }).toHaveLength(2);
     expect((await useLines(gm))[0]).toMatch(new RegExp(`^${HUNTER} used Item: Wolf Tonic \\| `));
@@ -118,7 +120,7 @@ test('a GM builds a reward with an item to be told of, a new title, a status and
     await go(gm, 'gm');
     const t = tapCounter();
     await t.tap(gm.locator('#more-btn'));
-    await t.tap(gm.locator('.sys-overlay.show .sys-actions button', { hasText: 'Workshop' }));
+    await t.tap(gm.locator('#more-sheet [data-more-route="workshop"]'));
     await t.tap(gm.locator('#view-workshop [data-ws="bundle"] li', { hasText: 'Wolf hunt' }).locator('[data-act="award"]'));
     await expect(gm.locator('#gm-rw [data-rw-bundle] option:checked')).toHaveText('Wolf hunt');
     await t.tap(gm.locator('#gm-targets label', { hasText: HUNTER }));
@@ -321,7 +323,7 @@ test('a held Give\'s Undo stays its whole two seconds while other notices come: 
 test('a GM alone takes 50 gold and more points than the hunter holds: the preview says what the reward takes, the window says what was lost, and neither goes below 0', async ({ device }) => {
   const gm = (await device('gm-cost')).page;
   const ed = gm.locator('#gm-rw');
-  const shown = async () => { await go(gm, 'status'); return { gold: await activeHunter(gm).then((h: any) => h.gold), points: +(await gm.locator('#view-status [data-ap]').first().innerText()) }; };
+  const shown = async () => { await statusTab(gm, 'build'); return { gold: await activeHunter(gm).then((h: any) => h.gold), points: +(await gm.locator('#view-status [data-ap]').first().innerText()) }; };
 
   const held = await test.step('a hunter who holds 20 gold and at least one ability point', async () => {
     await onboardGM(gm);

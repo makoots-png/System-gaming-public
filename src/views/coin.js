@@ -21,7 +21,7 @@ import {
 
 const CSS = `
 .coin-card{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(84px + var(--sab));z-index:46;width:min(380px,calc(100vw - 28px));max-height:calc(100dvh - 120px);overflow:auto;overscroll-behavior:contain;
-  background:var(--panel-solid);border:1px solid var(--line-bright);box-shadow:0 0 26px rgba(20,100,160,.55);padding:12px 14px}
+  background:var(--surf-2);border:1px solid var(--border-2);border-radius:var(--radius-1);box-shadow:0 10px 32px rgba(0,0,0,.55);padding:12px 14px}
 .coin-card[hidden]{display:none}
 .coin-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .coin-list>li+li{border-top:1px solid var(--line);padding-top:12px}
@@ -47,7 +47,7 @@ const CSS = `
 .coin-later button{flex:0 0 auto;min-height:44px;min-width:72px}
 body:has(>.coin-card:not([hidden])){padding-bottom:calc(300px + var(--sab))}
 html:has(body>.coin-card:not([hidden])){scroll-padding-bottom:calc(300px + var(--sab))}
-@media (max-width:720px){.coin-card{bottom:calc(var(--nav-h) + var(--sab) + 8px)}body:has(>.coin-card:not([hidden])){padding-bottom:calc(var(--nav-h) + var(--sab) + 230px)}html:has(body>.coin-card:not([hidden])){scroll-padding-bottom:calc(var(--nav-h) + var(--sab) + 230px)}}
+@media (max-width:720px){body>.coin-card{left:0;right:0;width:auto;bottom:calc(var(--nav-h) + var(--sab));max-height:min(82vh,calc(100vh - var(--nav-h) - var(--sab) - var(--sat) - 8px));max-height:min(82dvh,calc(100dvh - var(--nav-h) - var(--sab) - var(--sat) - 8px));border:1px solid var(--border-2);border-bottom:0;border-radius:16px 16px 0 0;box-shadow:0 -10px 32px rgba(0,0,0,.55);padding:10px calc(14px + var(--sar)) 12px calc(14px + var(--sal))}body>.coin-card::before{content:"";display:block;width:36px;height:4px;border-radius:999px;background:var(--border-2);margin:0 auto 8px}body:has(>.coin-card:not([hidden])){padding-bottom:calc(var(--nav-h) + var(--sab) + 230px)}html:has(body>.coin-card:not([hidden])){scroll-padding-bottom:calc(var(--nav-h) + var(--sab) + 230px)}}
 [data-coin-slot]:empty{display:none}
 [data-coin-slot] .coin-card{position:static;width:min(380px,100%);max-height:none;margin:10px auto 0;box-shadow:none}`;
 
@@ -115,10 +115,13 @@ export function register(app) {
   const card = ui.h(`<section class="coin-card" data-coin-card aria-label="Coin call" hidden><ul class="coin-list" role="status" aria-live="polite"></ul>
     <ul class="coin-later" aria-label="Coin calls to decide later"></ul></section>`);
   document.body.appendChild(card);
-  /** The open dice tray's slot when the quick roll sheet or Dice view is on screen, else null (the card floats fixed on body). */
+  /** The open dice tray's slot when the quick roll sheet, desktop drawer Dice pane, or Dice view is on screen, else null (the card floats fixed on body). */
   function slot() {
     const diceSheet = document.getElementById('dice-sheet');
     if (diceSheet && !diceSheet.hidden && !diceSheet.inert) return diceSheet.querySelector('[data-coin-slot]');
+    const deskDrawer = document.getElementById('desk-drawer');
+    const drawerDice = deskDrawer && !deskDrawer.hidden && !deskDrawer.inert ? deskDrawer.querySelector('[data-drawer-pane="dice"]') : null;
+    if (drawerDice && !drawerDice.hidden) return drawerDice.querySelector('[data-coin-slot]');
     const view = document.getElementById('view-dice');
     if (view && !view.hidden) return view.querySelector('[data-coin-slot]');
     return null;
@@ -197,8 +200,13 @@ export function register(app) {
   });
   app.on('change', draw);
   app.on('view', () => { if (place()) reveal(); });
+  const onTrayFlip = () => { if (place()) reveal(); };
   const diceSheet = document.getElementById('dice-sheet');
-  if (diceSheet) new MutationObserver(() => { if (place()) reveal(); }).observe(diceSheet, { attributes: true, attributeFilter: ['hidden', 'inert'] });
+  if (diceSheet) new MutationObserver(onTrayFlip).observe(diceSheet, { attributes: true, attributeFilter: ['hidden', 'inert'] });
+  const deskDrawer = document.getElementById('desk-drawer');
+  if (deskDrawer) new MutationObserver(onTrayFlip).observe(deskDrawer, { attributes: true, attributeFilter: ['hidden', 'inert'] });
+  const drawerDice = deskDrawer && deskDrawer.querySelector('[data-drawer-pane="dice"]');
+  if (drawerDice) new MutationObserver(onTrayFlip).observe(drawerDice, { attributes: true, attributeFilter: ['hidden'] });
 
   // ── the GM's phone: the calls, one System window at a time, oldest first ──
   /** The GM's window for the calls: the call it asks and the calls put off (src/core/coin.ts `CoinPrompt`), moved only by `prompted`. */

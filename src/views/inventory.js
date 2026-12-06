@@ -180,13 +180,13 @@ export function register(app) {
   // ── UI ──
   ui.css('inventory', `
 .inv-gold{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-.inv-gold .g{font-family:var(--font-mono);font-size:20px;color:var(--gold)}
-.inv-gold .c{font-family:var(--font-mono);font-size:20px;color:var(--cyan)}
+.inv-gold .g{font-family:var(--font-mono);font-size:20px;color:var(--gold);font-variant-numeric:tabular-nums}
+.inv-gold .c{font-family:var(--font-mono);font-size:20px;color:var(--cyan);font-variant-numeric:tabular-nums}
 .inv-gold-acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .cx-form{display:flex;flex-direction:column;gap:10px;text-align:left}
 .cx-quick{display:flex;gap:6px;flex-wrap:wrap}
 .cx-buyers{display:flex;flex-direction:column;gap:6px}
-.cx-buyer{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px 10px;cursor:pointer}
+.cx-buyer{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 10px;cursor:pointer}
 .cx-buyer.off{opacity:.65;cursor:not-allowed}
 .cx-buyer input{margin-top:3px;flex:0 0 auto}
 .cx-buyer .cx-bmain{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -197,7 +197,7 @@ export function register(app) {
 .cx-preview.bad{color:#ff8a96}
 .inv-tabs{margin-bottom:10px}
 .inv-bar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
-.inv-card{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:9px 12px;display:flex;flex-direction:column;gap:6px}
+.inv-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:9px 12px;display:flex;flex-direction:column;gap:6px}
 .inv-card .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .inv-card .inv-ic{--ic:var(--icon-bag)}
 .inv-card .i-name{flex:1 1 140px;min-width:0;overflow-wrap:anywhere;font-weight:600}
@@ -206,13 +206,13 @@ export function register(app) {
 .inv-slots{display:flex;flex-direction:column;gap:8px}
 .inv-card .acts{display:flex;gap:6px;flex-wrap:wrap}
 .inv-card .acts button.eq-blocked{opacity:.65}
-.inv-card.eq{border-color:var(--line-bright)}
-.inv-qty{font-family:var(--font-mono);font-size:13px;color:var(--ice)}
+.inv-card.eq{border-color:var(--border-2)}
+.inv-qty{font-family:var(--font-mono);font-size:13px;color:var(--ice);font-variant-numeric:tabular-nums}
 /* at 360 a row's five controls (Use or Equip, Edit, Sell, Give and the remove mark) keep one line */
 @media (max-width:400px){.inv-card{padding:9px 10px}.inv-card .acts{gap:4px}.inv-card .acts button{padding:4px 8px;letter-spacing:.02em}}
-.eq-cap{margin:0 0 8px;font-family:var(--font-mono);font-size:13px;letter-spacing:.06em;color:var(--cyan-dim)}
+.eq-cap{margin:0 0 8px;font-family:var(--font-mono);font-size:13px;letter-spacing:.06em;color:var(--cyan-dim);font-variant-numeric:tabular-nums}
 .eq-cap.full{color:var(--gold)}
-.eq-slot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px 12px}
+.eq-slot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 12px}
 .eq-slot.locked{border-style:dashed;opacity:.85}
 .eq-slot .sl{flex:0 0 82px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan-dim)}
 .eq-slot .nm{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}
@@ -231,7 +231,7 @@ export function register(app) {
 
   // Equipment panel
   app.registerPanel({
-    view: 'status', id: 'equipment', order: 45, title: 'Gear', jump: 'Gear',
+    view: 'status', id: 'equipment', tab: 'gear', order: 40, title: 'Gear',
     mount(el) {
       el.innerHTML = '<p class="eq-cap" data-eqcap></p><div class="inv-slots" data-slots></div><p class="empty" data-eqsum></p>';
       el.addEventListener('click', e => {
@@ -262,7 +262,7 @@ export function register(app) {
   // Inventory panel (Items | Offers | Stash | Shop)
   let tab = 'items';
   app.registerPanel({
-    view: 'status', id: 'inventory', order: 50, title: 'Bag', jump: 'Bag',
+    view: 'status', id: 'inventory', tab: 'gear', order: 50, title: 'Bag',
     mount(el) {
       el.innerHTML = `
         <div class="inv-gold"><span class="lbl">Gold</span><span class="g" data-gold>0</span><span class="inv-gold-acts"><button type="button" data-give-gold>Give gold</button><button type="button" class="gm-only" data-gold-adj hidden>Adjust gold</button></span></div>

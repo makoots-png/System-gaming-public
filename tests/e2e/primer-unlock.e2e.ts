@@ -1,4 +1,4 @@
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openQuickstart } from './helpers.ts';
 import { PRIMER_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
 
 const OB = '.ob-overlay';
@@ -6,7 +6,7 @@ const OB = '.ob-overlay';
 test('solo mode without a room keeps showing the world primer in ? Quick Start', async ({ device }) => {
   const solo = (await device('solo', { viewport: { width: 360, height: 640 } })).page;
   await onboardPlayer(solo, 'Solo Reader');
-  await solo.locator('#help-btn').tap();
+  await openQuickstart(solo);
   const guide = solo.locator(OB, { has: solo.locator('h2', { hasText: 'How it works' }) });
   await expect(guide).toBeVisible();
   await expect(guide.locator('[data-primer] summary')).toHaveText('Read aloud: World primer');
@@ -25,7 +25,7 @@ test('the world primer is hidden from room players until the GM unlocks it, sync
   await dismissAll(player, 4);
 
   await test.step('the GM always sees the primer in ? Quick Start even while locked for players', async () => {
-    await gm.locator('#help-btn').tap();
+    await openQuickstart(gm);
     const guide = gm.locator(OB, { has: gm.locator('h2', { hasText: 'How it works' }) });
     await expect(guide.locator('[data-primer] summary')).toHaveText('Read aloud: World primer');
     await guide.locator('[data-ok]').tap();
@@ -33,7 +33,7 @@ test('the world primer is hidden from room players until the GM unlocks it, sync
   });
 
   await test.step('a player in the room does not see the primer while locked', async () => {
-    await player.locator('#help-btn').tap();
+    await openQuickstart(player);
     const guide = player.locator(OB, { has: player.locator('h2', { hasText: 'How it works' }) });
     await expect(guide).toBeVisible();
     await expect(guide.locator('[data-primer]')).toHaveCount(0);
@@ -66,7 +66,7 @@ test('the world primer is hidden from room players until the GM unlocks it, sync
     await player.reload();
     await player.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-top a').length > 0);
     await expect.poll(() => player.evaluate(() => hunterApp.api.sync.doc('rules')?.primer.on ?? false), { timeout: 20_000 }).toBe(true);
-    await player.locator('#help-btn').tap();
+    await openQuickstart(player);
     const guide = player.locator(OB, { has: player.locator('h2', { hasText: 'How it works' }) });
     await expect(guide.locator('[data-primer] summary')).toHaveText('Read aloud: World primer');
     await guide.locator('[data-ok]').tap();
@@ -83,12 +83,12 @@ test('the world primer is hidden from room players until the GM unlocks it, sync
     await expect(gmBtn).toHaveText(PRIMER_WORDS.show);
     await expect.poll(() => player.evaluate(() => hunterApp.api.sync.doc('rules')?.primer.on ?? true), { timeout: 20_000 }).toBe(false);
 
-    await player.locator('#help-btn').tap();
+    await openQuickstart(player);
     const pGuide = player.locator(OB, { has: player.locator('h2', { hasText: 'How it works' }) });
     await expect(pGuide.locator('[data-primer]')).toHaveCount(0);
     await pGuide.locator('[data-ok]').tap();
 
-    await gm.locator('#help-btn').tap();
+    await openQuickstart(gm);
     const gGuide = gm.locator(OB, { has: gm.locator('h2', { hasText: 'How it works' }) });
     await expect(gGuide.locator('[data-primer] summary')).toHaveText('Read aloud: World primer');
     await gGuide.locator('[data-ok]').tap();

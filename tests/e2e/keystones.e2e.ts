@@ -12,7 +12,7 @@ import {
   KEYSTONE_SWITCH_WORDS, KEYSTONE_WORDS, keystoneConfirmLine, keystoneCountLine,
   keystoneLines, keystoneNextLine, keystoneShareAria, keystoneShareText, keystoneTierLabel,
 } from '../../src/core/rules-text.ts';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab } from './helpers.ts';
 
 const SHOTS = process.env.K6_SHOTS ?? '';
 const shot = async (page: Page, name: string, target?: string, block: ScrollLogicalPosition = 'center') => {
@@ -53,7 +53,7 @@ test('a player who puts a third of their points in Strength reads Follow Through
     rank: 'D',
     stats: built({ str: 10, agi: 10, vit: 10 }),
   });
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   const strCell = page.locator('#view-status .stat[data-k="str"]');
   await expect(strCell.locator('[data-share]')).toHaveText(keystoneShareText(1 / 3));
@@ -76,7 +76,7 @@ test('the Confirm bar says which keystone a point earns', async ({ device }) => 
     stats: built({ str: 29, agi: 25, vit: 25, ins: 21 }),
     bonusPoints: 105,
   });
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   const confirmKs = page.locator('#view-status [data-confirm-ks]');
   await expect(confirmKs).toBeHidden();
@@ -107,7 +107,7 @@ test('the Confirm bar warns when pending points in another stat lose a held keys
     stats: built({ str: 30, agi: 70 }),
     bonusPoints: 105,
   });
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   await page.locator('#view-status .stat[data-k="agi"] button[data-dir="1"]').tap();
   const expectedDiff = keystoneDiff(
@@ -122,18 +122,19 @@ test('with keystones off, a player sees no keystone words anywhere', async ({ de
   const page = (await device('player')).page;
   await onboardPlayer(page, 'Kai Test');
   await dismissAll(page);
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   await expect(page.locator('#view-status [data-panel="keystones"]')).toHaveCount(0);
-  await expect(page.locator('#view-status .jump-chips button', { hasText: KEYSTONE_WORDS.panelTitle })).toHaveCount(0);
   await expect(page.locator('#view-status [data-share]:visible')).toHaveCount(0);
   await expect(page.locator('#view-status [data-confirm-ks]')).toBeHidden();
   await expect(page.locator('#view-status [data-kstoggle]')).toHaveCount(0);
   await expect(page.locator('#view-status [data-ksgm-hint]')).toBeHidden();
 
   await page.locator('#more-btn').tap();
-  await expect(page.locator('.sys-overlay.show .sys-actions button', { hasText: KEYSTONE_WORDS.codexTitle })).toHaveCount(0);
-  await page.locator('.sys-overlay.show .sys-actions button', { hasText: 'Close' }).tap();
+  await expect(page.locator('#more-sheet')).toBeVisible();
+  await expect(page.locator('#more-sheet button', { hasText: KEYSTONE_WORDS.codexTitle })).toHaveCount(0);
+  await page.locator('#more-sheet [data-more-close]').tap();
+  await expect(page.locator('#more-sheet')).toBeHidden();
 
   await go(page, 'rules');
   await expect(page.locator('#view-rules')).not.toContainText(KEYSTONE_WORDS.panelTitle);
@@ -151,7 +152,7 @@ test('a GM turns keystones on for a room, and a player sees shares, sheet reach,
   await dismissAll(player, 4);
 
   await test.step('GM toggles Keystones on in the Build panel and pushes room rules', async () => {
-    await go(gm, 'status');
+    await statusTab(gm, 'build');
     const sw = gm.locator('#view-status [data-kstoggle]');
     await sw.scrollIntoViewIfNeeded();
     await expect(sw).toHaveAttribute('aria-pressed', 'false');
@@ -173,12 +174,11 @@ test('a GM turns keystones on for a room, and a player sees shares, sheet reach,
         h.pending = {};
       }, 'test-setup');
     });
-    await go(player, 'status');
+    await statusTab(player, 'build');
     await expect.poll(() => player.evaluate(() => hunterApp.rules().fight.keystone.on)).toBe(true);
 
     const ksPanel = player.locator('#view-status [data-panel="keystones"]');
     await expect(ksPanel).toBeVisible();
-    await expect(player.locator('#view-status .jump-chips button', { hasText: KEYSTONE_WORDS.panelTitle })).toHaveCount(1);
 
     const expectedReach = keystoneReach({ stats: built({ str: 40, agi: 25, dis: 35 }), rank: 'D', pair: null, awakened: false }, KS_ON.fight);
     const expectedNext = keystoneNextLine(nearestKeystone(expectedReach, KS_ON.fight), KS_ON, expectedReach.totalSpent);

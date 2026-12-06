@@ -8,8 +8,7 @@ import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
 import * as motion from './motion.ts';
 import * as ui from './ui.js';
 import { oneOf } from '../core/one-of.ts';
-import { atHunter, atSettings } from '../core/save-step.ts';
-import { withSound } from '../core/settings.ts';
+import { atHunter } from '../core/save-step.ts';
 import { withBadge, withFigure } from '../core/hunter/identity.ts';
 import { hunterFigure } from '../core/combat/row-figure.ts';
 import {
@@ -46,7 +45,7 @@ const STYLE = `
 .sys-window:has(.cz-pick) .cb::before{bottom:0;left:0}
 .sys-window:has(.cz-pick) .cb::after{bottom:0;right:0}
 .cz-sw{display:block;width:26px;height:26px;border-radius:50%;background:var(--sw);border:1px solid rgba(255,255,255,.3)}.cz-sw[data-accent]{background:rgb(var(--acc-rgb))}
-.cz-prev{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--line);background:rgba(4,9,18,.65)}
+.cz-prev{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2)}
 .cz-fig-prev{position:relative;flex:none;width:72px;height:72px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(77,216,255,.28);background:radial-gradient(circle at 50% 72%,rgba(77,216,255,.16),rgba(4,7,15,.72) 68%)}
 .cz-fig-strip,.cz-tstrip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
 .cz-prev-side{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
@@ -59,7 +58,7 @@ const STYLE = `
 .cz-thumb{position:relative;display:block;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden}
 .cz-credit{margin:10px 0 4px;font-size:12px;color:var(--cyan-dim);line-height:1.45;overflow-wrap:anywhere}
 .cz-credit a{color:inherit;text-decoration:underline}
-.cz-sec{margin:0 0 18px}.cz-sec h3{margin:0 0 6px;font-size:14px;letter-spacing:.12em;color:var(--cyan-dim)}
+.cz-sec{margin:0 0 18px}.cz-sec:last-child{margin-bottom:0}.cz-sec h3{margin:0 0 6px;font-size:14px;letter-spacing:.12em;color:var(--cyan-dim)}
 .cz-note{font-size:13px;color:var(--muted);margin:4px 0}
 .cz-check{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px}.cz-check input{width:22px;height:22px;flex:none}
 .lo-list{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;padding:0;list-style:none}
@@ -68,15 +67,14 @@ const STYLE = `
 .lo-chip small{color:var(--muted);font-weight:400;flex:none}.lo-chip[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
 .lo-row .lo-more{min-width:36px}
 .lo-acts{display:flex;flex-wrap:wrap;gap:8px}
-.lo-pv{list-style:none;margin:0;padding:0;font-size:14px}.lo-pv li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(27,74,110,.5)}
+.lo-pv{list-style:none;margin:0;padding:0;font-size:14px}.lo-pv li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line-hair)}
 .lo-pv .bad{color:#ff8a96}
 .cz-grid [data-pc=""] .cz-sw{border:2px dashed var(--ice)}
 .id-del .emb-btn{margin-right:auto;color:var(--ice);border-color:var(--edge);display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 6px}
 ${TOUCH}{.lo-acts button,.lo-row .lo-chip,.id-del .emb-btn,.sys-actions button{min-height:44px}
   .lo-row .lo-more{min-width:44px;min-height:44px}.cz-check{min-height:44px}}
 @media (min-width:1100px){
-  #view-device > .view-main{max-width:800px;margin-inline:auto}
-  #view-device .seg{max-width:440px}
+  #view-settings [data-set-block="display"] .seg{max-width:440px}
 }
 `;
 
@@ -221,6 +219,7 @@ export function register(app) {
     else { const rgb = hexRgb(colorOf(store.active())), m = f => rgb.map(v => Math.round(v * f)).join(','); st.setProperty('--acc-rgb', rgb.join(',')); st.setProperty('--acc2-rgb', m(0.85)); st.setProperty('--deep-rgb', m(0.3)); st.setProperty('--deep2-rgb', m(0.45)); }
     if (p.motion === 'os') delete root.dataset.motion; else root.dataset.motion = p.motion;
     const sel = document.getElementById('hunter-sel'); if (sel) sel.style.borderColor = colorOf(store.active());
+    const chip = document.getElementById('hunter-chip'); if (chip) chip.style.borderColor = colorOf(store.active());
   }
   const setPref = patch => { store.setPrefs(patch); applyPrefs(); app.emit('prefs'); };
   const buzz = pat => { if (store.prefs().haptics && typeof navigator.vibrate === 'function') navigator.vibrate(pat); }; // a phone that refuses answers false, never throws
@@ -238,45 +237,51 @@ export function register(app) {
   app.on('combat:turn', p => { if (p && p.hunterId && store.hunter(p.hunterId)) buzz([20, 40, 20]); });
 
   const seg = (key, opts, cur) => `<div class="seg" role="group" data-seg="${key}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join('')}</div>`;
-  app.registerView({
-    id: 'device', label: 'Device', icon: '◐', order: 98,
+  function displayUpdate(el) {
+    const p = store.prefs();
+    el.querySelector('[data-acc]').innerHTML = ACCENTS.map(k => `<button type="button" data-acc="${k}" aria-pressed="${p.accent === k}" aria-label="Accent ${k === 'hunter' ? 'hunter color' : k}">${k === 'hunter'
+      ? `<span class="cz-sw" style="--sw:${colorOf(store.active())}"></span>` : `<span class="cz-sw" data-accent="${k}"></span>`}</button>`).join('');
+    el.querySelector('[data-text]').innerHTML = seg('text', TEXT_SCALES.map((v, i) => [v, ['Normal', 'Large', 'Larger'][i] || `${v}x`]), p.text);
+    el.querySelector('[data-motion]').innerHTML = seg('motion', [['os', 'Follow device'], ['reduce', 'Reduce'], ['full', 'Full']], p.motion);
+  }
+  function feedbackUpdate(el) {
+    const p = store.prefs(), canVib = typeof navigator.vibrate === 'function';
+    const hp = el.querySelector('[data-pf=haptics]'); hp.checked = p.haptics && canVib; hp.disabled = !canVib;
+    el.querySelector('[data-novib]').hidden = canVib;
+  }
+  app.registerPanel({
+    view: 'settings', id: 'settings-display', tab: 'display', order: 10, title: 'Display',
     mount(el) {
-      el.innerHTML = `<section class="win"><span class="cb"></span><h2>Device</h2>
-        <p class="cz-note">These settings stay on this device only. They are not included in saves, backups, or rooms.</p>
+      el.closest('.panel')?.setAttribute('data-set-block', 'display');
+      el.innerHTML = `<p class="cz-note">These settings stay on this device only. They are not included in saves, backups, or rooms.</p>
         <div class="cz-sec"><h3>Accent color</h3><div class="cz-grid" role="group" aria-label="Accent color" data-acc></div></div>
         <div class="cz-sec"><h3>Text size</h3><div data-text></div></div>
-        <div class="cz-sec"><h3>Motion</h3><div data-motion></div><p class="cz-note">Follow device matches your phone's reduce-motion setting. Reduce turns off animations, and Full keeps all animations on.</p></div>
-        <div class="cz-sec"><h3>Feedback</h3>
-          <label class="cz-check"><input type="checkbox" data-pf="haptics"><span>Vibrate on level up, your turn, quest completion, and damage</span></label>
-          <p class="cz-note" data-novib hidden>This phone or browser cannot vibrate.</p>
-          <label class="cz-check"><input type="checkbox" data-pf="sound"><span>Sound on</span></label></div>
-      </section>`;
+        <div class="cz-sec"><h3>Motion</h3><div data-motion></div><p class="cz-note">Follow device matches your phone's reduce-motion setting. Reduce turns off animations, and Full keeps all animations on.</p></div>`;
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.acc !== undefined) return setPref({ accent: b.dataset.acc });
         const s = b.closest('[data-seg]'); if (!s) return;
         if (s.dataset.seg === 'text') setPref({ text: Number(b.dataset.v) }); else if (s.dataset.seg === 'motion') setPref({ motion: b.dataset.v });
       });
-      el.addEventListener('change', e => {
-        const t = e.target; if (!t.dataset || !t.dataset.pf) return;
-        // settings.sound keeps its name and home (save state); a refused write puts the box back as the save holds it
-        if (t.dataset.pf === 'sound') { if (!ui.wrote('Settings', store.apply('settings', atSettings(st => withSound(st, t.checked))))) t.checked = !t.checked; }
-        else { setPref({ haptics: t.checked }); if (t.checked) buzz(30); }
-      });
-      app.on('prefs', () => { if (el.isConnected) deviceUpdate(el); });
+      app.on('prefs', () => { if (el.isConnected) displayUpdate(el); });
     },
-    update: el => deviceUpdate(el),
+    update: el => displayUpdate(el),
   });
-  function deviceUpdate(el) {
-      const p = store.prefs(), canVib = typeof navigator.vibrate === 'function';
-      el.querySelector('[data-acc]').innerHTML = ACCENTS.map(k => `<button type="button" data-acc="${k}" aria-pressed="${p.accent === k}" aria-label="Accent ${k === 'hunter' ? 'hunter color' : k}">${k === 'hunter'
-        ? `<span class="cz-sw" style="--sw:${colorOf(store.active())}"></span>` : `<span class="cz-sw" data-accent="${k}"></span>`}</button>`).join('');
-      el.querySelector('[data-text]').innerHTML = seg('text', TEXT_SCALES.map((v, i) => [v, ['Normal', 'Large', 'Larger'][i] || `${v}x`]), p.text);
-      el.querySelector('[data-motion]').innerHTML = seg('motion', [['os', 'Follow device'], ['reduce', 'Reduce'], ['full', 'Full']], p.motion);
-      const hp = el.querySelector('[data-pf=haptics]'); hp.checked = p.haptics && canVib; hp.disabled = !canVib;
-      el.querySelector('[data-novib]').hidden = canVib;
-      el.querySelector('[data-pf=sound]').checked = !!store.get().settings.sound;
-  }
+  app.registerPanel({
+    view: 'settings', id: 'settings-feedback', tab: 'sound', order: 20, title: 'Feedback',
+    mount(el) {
+      el.closest('.panel')?.setAttribute('data-set-block', 'feedback');
+      el.innerHTML = `<p class="cz-note">This setting stays on this device only.</p>
+        <label class="cz-check"><input type="checkbox" data-pf="haptics"><span>Vibrate on level up, your turn, quest completion, and damage</span></label>
+        <p class="cz-note" data-novib hidden>This phone or browser cannot vibrate.</p>`;
+      el.addEventListener('change', e => {
+        const t = e.target; if (!t.dataset || t.dataset.pf !== 'haptics') return;
+        setPref({ haptics: t.checked }); if (t.checked) buzz(30);
+      });
+      app.on('prefs', () => { if (el.isConnected) feedbackUpdate(el); });
+    },
+    update: el => feedbackUpdate(el),
+  });
 
   // ── loadouts ─────────────────────────────────────────────────────────────
   // new saves only: a lowered cap (even 0 or negative) never hides or deletes saved sets; never above the store's structural limit
@@ -321,7 +326,7 @@ export function register(app) {
     else if (v === 'del') { if (await ui.confirm({ title: `Delete ${l.name}?`, body: 'Your items stay in your bag.', danger: true, confirmLabel: 'Delete loadout' })) ui.wrote('Loadout', LO.remove(hid, id), LOADOUT_WORDS); }
   }
   app.registerPanel({
-    view: 'status', id: 'loadouts', order: 46, title: 'Loadouts',
+    view: 'status', id: 'loadouts', tab: 'gear', order: 46, title: 'Loadouts',
     mount(el) {
       el.innerHTML = `<ul class="lo-list" data-lolist></ul><p class="cz-note" data-loempty>Save your equipped gear as a loadout so you can swap to it in one tap.</p>
         <div class="lo-acts"><button type="button" data-losave>Save current gear</button></div><p class="cz-note" data-lofight hidden>You cannot change gear during a fight.</p>`;
@@ -355,7 +360,7 @@ export function register(app) {
   A().sync.publish('rules', () => roomRulesOf(rules()));
 
   app.registerPanel({
-    view: 'status', id: 'build', order: 13, title: KEYSTONE_SWITCH_WORDS.label, gmOnly: true,
+    view: 'status', id: 'build', tab: 'build', order: 13, title: KEYSTONE_SWITCH_WORDS.label, gmOnly: true,
     mount(el) {
       el.innerHTML = '<div class="lo-acts" data-bdgm></div><p class="cz-note" data-ksgm-hint hidden></p>';
       el.addEventListener('click', e => {

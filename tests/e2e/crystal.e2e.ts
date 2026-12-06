@@ -2,7 +2,7 @@
 // economy design section 5): a dead hunter's way back that the screen names, used from the bag; one of each rank, which
 // raises a hunter of its rank or lower, at a cost in levels; sold in the shop at its rank's price and never bought back;
 // given by the GM in any reward; the shop closed to the dead. Driven through the UI; the store sets up and reads.
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, type Page } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, type Page } from './helpers.ts';
 import { raisedLine } from '../../src/core/hunter/grant.ts';
 import { SHOP_CLOSED } from '../../src/core/hunter/inventory.ts';
 import { USE_WORDS } from '../../src/core/hunter/use.ts';
@@ -39,13 +39,15 @@ test('a dead hunter alone reads the way back on the sheet, uses a Resurrection C
   const death = page.locator('#view-status [data-death]');
   await expect(death.locator('[data-life]')).toHaveText('Dead');
   await expect(death.locator('[data-wayback]')).toHaveText(`${WAYS_BACK} brings you back and removes every status.`);
+  await statusTab(page, 'gear');
   await expect(crystalCard(page).locator('[data-sell]'), 'a crystal is not bought back').toHaveCount(0);
   await crystalCard(page).locator('[data-use]').tap();
   await expect(page.locator('#toasts .toast').last()).toContainText(`Resurrection Crystal (E) used: ${raisedLine(1, 1)}.`);
   const h = await activeHunter(page);
   expect([h.life, crystals(h)]).toEqual([{ at: 'up', hp: 1 }, 0]);
-  await expect(death).toBeHidden();
   await expect(crystalCard(page)).toHaveCount(0);
+  await statusTab(page, 'live');
+  await expect(death).toBeHidden();
   const s = await page.evaluate(() => hunterApp.store.get().log.filter((l: any) => l.kind === 'use').map((l: any) => l.title));
   expect(s).toEqual(['Mira used Item: Resurrection Crystal (E)']);
 });
@@ -55,7 +57,7 @@ test('a living hunter\'s use of a Resurrection Crystal is refused with the reaso
   await onboardPlayer(page, 'Mira');
   await dismissAll(page);
   await holding(page, { at: 'up', hp: 3 }, 1);
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   await crystalCard(page).locator('[data-use]').tap();
   await expect(page.locator('#toasts .toast').last()).toContainText('Resurrection Crystal (E) only brings back a dead hunter. You still have it.');
   const h = await activeHunter(page);
@@ -68,7 +70,7 @@ test('a dead B-rank hunter\'s C crystal is refused, saying the crystal is kept, 
   await dismissAll(page);
   await standing(page, 31, 'B');
   await holding(page, { at: 'dead' }, 1, 0, 'C');
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   await crystalCard(page).locator('[data-use]').tap();
   await expect(page.locator('#toasts .toast').last()).toContainText(USE_WORDS['too-low']('Resurrection Crystal (C)', { upTo: 'C', name: 'Mira', rank: 'B' }));
   const h = await activeHunter(page);
@@ -81,7 +83,7 @@ test('a dead hunter at level 31 raised by a crystal of its rank stands at level 
   await dismissAll(page);
   await standing(page, 31, 'B');
   await holding(page, { at: 'dead' }, 1, 0, 'B');
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   await crystalCard(page).locator('[data-use]').tap();
   await expect(page.locator('#toasts .toast').last()).toContainText(`Resurrection Crystal (B) used: ${raisedLine(31, 29)}.`);
   const h = await activeHunter(page);
@@ -122,7 +124,7 @@ test('the shop sells a C crystal for 12,500 gold, ten Clears of rank C, and a hu
   await onboardPlayer(page, 'Mira');
   await dismissAll(page);
   await holding(page, { at: 'up', hp: 3 }, 0, 12500);
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   await page.locator('#view-status [data-tab="shop"]').tap();
   await expect(page.locator('#view-status [data-shopitem^="Resurrection Crystal ("]')).toHaveCount(6);
   const item = page.locator('#view-status [data-shopitem="Resurrection Crystal (C)"]');
@@ -142,7 +144,7 @@ test('a dead hunter opens the shop and reads that it is closed, with the ways ba
     const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
     h.items.push({ kind: 'ref', id: hunterApp.store.id('i'), defId: hunterApp.api.inventory.choices().builtIn.find((i: any) => i.name === 'Health Potion (E)').defId, qty: 1 });
   }, 'test-setup'));
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   await expect(page.locator('#view-status [data-item]').filter({ hasText: 'Health Potion (E)' }), 'a potion, which a living hunter can sell').toBeVisible();
   await expect(page.locator('#view-status [data-sell]')).toHaveCount(0);
   await page.locator('#view-status [data-tab="shop"]').tap();
@@ -185,7 +187,7 @@ test('a GM who edits the shop\'s S Resurrection Crystal to another price keeps i
   const page = (await device('gm')).page;
   await onboardGM(page);
   await dismissAll(page);
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   await page.locator('#view-status [data-tab="shop"]').tap();
   const item = page.locator('#view-status [data-shopitem="Resurrection Crystal (S)"]');
   await item.locator('[data-shop-edit]').tap();

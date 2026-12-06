@@ -63,8 +63,8 @@ import { enter } from './motion.ts';
 import { closeWindow, openWindow, trapTab } from './ui.js';
 
 const CSS = `
-.cls-active{border:1px solid var(--line-bright);background:rgba(10,26,46,.65);padding:10px 12px;margin-bottom:10px}
-.cls-vessels{border:1px solid var(--line);background:rgba(36,10,18,.45);padding:10px 12px;margin-bottom:10px}
+.cls-active{border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);padding:10px 12px;margin-bottom:10px}
+.cls-vessels{border:1px solid var(--border-1);border-radius:var(--radius-2);background:rgba(36,10,18,.45);padding:10px 12px;margin-bottom:10px}
 .cls-vessels .cls-list{margin:8px 0 0}
 .cls-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .cls-name{font-family:var(--font-display);font-weight:700;font-size:18px;color:var(--ice);overflow-wrap:anywhere}
@@ -78,18 +78,18 @@ const CSS = `
 .cls-tag.ok{border-color:var(--green);color:var(--green)}
 .cls-meta{margin:4px 0 0;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
 .cls-list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:8px}
-.cls-row{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.cls-row.on{border-color:var(--line-bright);box-shadow:0 0 10px rgba(77,216,255,.2)}
+.cls-row{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cls-row.on{border-color:var(--cyan);box-shadow:none}
 .cls-row.parked{border-style:dashed;opacity:.85}
 .cls-row-main{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .cls-row-acts{display:flex;gap:6px;flex-wrap:wrap}
 .cls-row-acts button{min-height:var(--ctl-h)}
-.cls-starter{border:1px solid var(--line);background:rgba(10,26,46,.4);padding:8px 10px;margin:8px 0}
+.cls-starter{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 10px;margin:8px 0}
 .cls-job-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:6px}
 .cls-job-row .field{flex:1 1 150px;min-width:0}
 .cls-job-row input{width:100%;box-sizing:border-box}
 .cls-job-row button{min-height:var(--ctl-h)}
-.cls-tree-fold{border:1px solid var(--line);background:rgba(10,26,46,.35);padding:8px 10px;margin-top:10px}
+.cls-tree-fold{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 10px;margin-top:10px}
 .cls-tree-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
 .cls-tree-fold[open]>summary{margin-bottom:8px}
 .cls-depth{margin:0 0 10px}
@@ -98,7 +98,7 @@ const CSS = `
 .cls-fork-pair{grid-column:1/-1;border:1px dashed var(--line-bright);background:rgba(10,26,46,.35);padding:8px;display:flex;flex-direction:column;gap:6px}
 .cls-fork-h{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
 .cls-fork-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
-.cls-node{border:1px solid var(--line);background:rgba(10,26,46,.5);padding:8px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cls-node{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .cls-node.owned{border-color:var(--green);background:rgba(14,48,46,.45)}
 .cls-node.buyable{border-color:var(--line-bright)}
 .cls-node.fork-taken{border-style:dashed;opacity:.9}
@@ -132,7 +132,7 @@ const CSS = `
 .co-mid p{margin:0;overflow-wrap:anywhere}
 .co-sec-h{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan-dim);margin:2px 0 0}
 .co-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
-.co-card{border:1px solid var(--line);background:rgba(10,26,46,.6);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.co-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .co-card.r-mythic{border-color:rgba(255,107,61,.55)}
 .co-card.r-epic{border-color:rgba(199,155,255,.45)}
 .co-card.taken{opacity:.72;border-style:dashed}
@@ -141,7 +141,7 @@ const CSS = `
 .co-card-foot button{min-height:var(--ctl-h);width:100%}
 .co-msg{border:1px solid var(--red);background:rgba(70,16,24,.55);color:#ffb3bc;padding:8px 10px;font-size:13px;overflow-wrap:anywhere}
 .co-msg.good{border-color:var(--green);background:rgba(14,48,46,.55);color:var(--green)}
-.co-notice{border:1px solid var(--line-bright);background:rgba(10,26,46,.55);padding:10px 12px;font-size:13px;color:var(--ice);overflow-wrap:anywhere}
+.co-notice{border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);padding:10px 12px;font-size:13px;color:var(--ice);overflow-wrap:anywhere}
 .co-local-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .co-local-bar .field{flex:1 1 200px;min-width:0}
 .co-local-bar select{width:100%;min-height:var(--ctl-h);box-sizing:border-box}
@@ -578,6 +578,7 @@ export function register(app) {
   app.registerPanel({
     view: 'status',
     id: 'classes',
+    tab: 'build',
     order: 13.5,
     title: W.panelTitle,
     mount(el) {

@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, activeHunter, chooseList, gmRoomHeaders, roomHeaders, type Page } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, chooseList, gmRoomHeaders, roomHeaders, type Page } from './helpers.ts';
 
 const roomView = '#view-room';
 const removedWindow = (page: Page) => page.locator('.sys-overlay.show', { hasText: 'Removed from room' });
@@ -321,14 +321,9 @@ test('in a room the mode pill explains the role and does not change it', async (
   const roleWindow = (page: Page) => page.locator('.sys-overlay.show');
   const chosenMode = (page: Page) => page.evaluate(() => hunterApp.store.get().settings.mode as string);
 
-  await test.step('the player taps the pill, reads why they are a player, and still has the player nav', async () => {
+  await test.step('the room player sees no mode pill in the top bar and keeps the player nav', async () => {
     const before = await chosenMode(player);
-    await expect(player.locator('#mode-pill')).toHaveText('PLAYER');
-    await player.locator('#mode-pill').tap();
-    await expect(roleWindow(player)).toContainText('You are a player in this room. Whoever created the room is the GM.');
-    await roleWindow(player).locator('button', { hasText: 'Understood' }).tap();
-    await expect(roleWindow(player)).toHaveCount(0);
-    await expect(player.locator('#mode-pill')).toHaveText('PLAYER');
+    await expect(player.locator('#mode-pill')).toBeHidden();
     await expect(player.locator('#nav-bottom a[href="#/status"]')).toBeVisible();
     await expect(player.locator('#nav-bottom a[href="#/gm"]')).toHaveCount(0);
     expect(await chosenMode(player)).toBe(before);
@@ -607,7 +602,7 @@ test('replacing the campaign with a file from another room moves the phone to th
     const path = testInfo.outputPath('ren.json');
     await writeFile(path, file);
     await go(player, 'data');
-    await player.locator('#view-data [data-import]').setInputFiles(path);
+    await player.locator('#view-settings [data-import]').setInputFiles(path);
     const preview = player.locator('.sys-overlay.show', { hasText: 'Import preview' });
     await preview.getByRole('button', { name: 'Replace campaign' }).tap();
     await expect(preview).toHaveCount(0);
@@ -722,6 +717,7 @@ test('a player whose hunter is locked to another device deletes it, and the GM s
   });
 
   await test.step('the player deletes Kai Test, and the GM sees Mia Test well before the locked sheet\'s 30 s retry', async () => {
+    await statusTab(player, 'build');
     await player.locator('#view-status [data-panel="party"] li', { hasText: 'Kai Test' }).locator('[data-pdel]').tap();
     const win = player.locator('.sys-overlay.show');
     await expect(win).toContainText('Delete Kai Test?');

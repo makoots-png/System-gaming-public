@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { RAISE_CHIPS, RAISE_TITLE, debtChip, debtLine, debtPaidLine, debtPreviewLine, debtXpClearedLine, debtXpLine, raiseLine, raiseOffer, raiseOwes, raisedSaid } from '../../src/core/hunter/revive-standing.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, chooseList, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, chooseList, gateByName, statusTab } from './helpers.ts';
 
 const HUNTER = 'Kai Test', MONSTER = 'Cave Rat';
 const combat = (page: Page) => page.locator('#view-combat');
@@ -71,14 +71,14 @@ test('a player\'s hunter killed in the GM\'s fight is offered the System raise o
     await expect(win).toHaveCount(0);
     await expect.poll(async () => (await hunter(player)).life).toEqual({ at: 'up', hp: 1 });
     expect(await hunter(player)).toMatchObject({ reviveLeft: 'none', debt: owes });
-    await go(player, 'inventory');
+    await statusTab(player, 'gear');
     await expect(player.locator('[data-debt]')).toHaveText(debtLine(owes)!);
     await expect.poll(() => gmLog(gm), { timeout: 15_000 }).toContain(raisedSaid(HUNTER, 'debt', owes).text);
   });
 
   await test.step('the third death: no raise is offered, the sheet says so, and the GM\'s card shows it', async () => {
     await dies(player);
-    await go(player, 'status');
+    await statusTab(player, 'live');
     await expect(player.locator('#view-status [data-raise-line]')).toHaveText(raiseLine({ reviveLeft: 'none', rank: 'E', level: 1 }, RULES, false));
     await expect(player.locator('#view-status [data-raise]')).toBeHidden();
     await expect(raiseWindow(player)).toHaveCount(0);
@@ -262,7 +262,7 @@ test('gate clear gold splits three ways for System revive debt, XP is cut while 
   await dismissAll(player);
 
   await expect.poll(async () => player.evaluate(() => { const h = hunterApp.store.active(); return { gold: h.gold, xp: h.xp, debt: h.debt, reviveLeft: h.reviveLeft }; })).toEqual({ gold: 160 + finalKept, xp: 80, debt: 0, reviveLeft: 'none' });
-  await go(player, 'inventory');
+  await statusTab(player, 'gear');
   await expect(player.locator('[data-debt]')).toBeHidden();
   await go(gm, 'gm');
   await expect(card.locator('[data-debt-chip]')).toHaveCount(0, { timeout: 15_000 });
@@ -294,6 +294,6 @@ test('dying at a rank boundary previews and bills System revive debt at the rank
   await expect(win).toHaveCount(0);
 
   await expect.poll(() => hunter(player)).toMatchObject({ life: { at: 'up', hp: 1 }, rank: 'C', level: 33, reviveLeft: 'none', debt: cDebt });
-  await go(player, 'inventory');
+  await statusTab(player, 'gear');
   await expect(player.locator('[data-debt]')).toHaveText(debtLine(cDebt)!);
 });

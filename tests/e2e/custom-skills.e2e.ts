@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, go, startGoblinDenFight, answerWindow, fightRow, chooseList } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, statusTab, startGoblinDenFight, answerWindow, fightRow, chooseList } from './helpers.ts';
 
 const combat = (page: Page) => page.locator('#view-combat');
 const currentRow = (page: Page) => combat(page).locator('.cmb-row.cur .cmb-nm');
@@ -147,7 +147,7 @@ test('a double tap on a hunter\'s skill opens one target window and uses it once
 /** Brakk as the active hunter, his bag on the Status view (setup only). */
 async function brakkActive(page: Page) {
   await page.evaluate(() => { const s = hunterApp.store, brakk = s.get().hunters.find((h: any) => h.name === 'Brakk Ironhide'); s.update((d: any) => { d.settings.activeHunterId = brakk.id; }, 'test-setup'); });
-  await go(page, 'status');
+  await statusTab(page, 'gear');
 }
 
 test('a bomb used from the bag in a running fight asks the GM whom it hits, and the goblin is hurt and Blinded', async ({ device }) => {
@@ -180,7 +180,7 @@ test('with no fight and no room, a bomb used from the bag says what it does for 
 test('a skill\'s name on the Skills panel opens what it does, with its cost, and a second tap closes it', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   const s = await page.evaluate(() => hunterApp.store.active().skills.find((k: any) => k.type === 'active' && k.ability && (k.ability.cost.mana || k.ability.cost.fatigue)));
   expect(s, 'the active hunter holds an active skill with a cost').toBeTruthy();
   const cost = [s.ability.cost.fatigue ? `${s.ability.cost.fatigue} fatigue` : '', s.ability.cost.mana ? `${s.ability.cost.mana} mana` : ''].filter(Boolean).join(' and ');

@@ -4,7 +4,7 @@
 import { mkdir } from 'node:fs/promises';
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, activeHunter, noonDate, PHONE, SMALL_PHONE, type Page } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, type Page } from './helpers.ts';
 
 const V4 = 'hunter-system-v5';
 const SHOT_DIR = process.env.E2E_SHOT_DIR || '';
@@ -140,7 +140,7 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
       s.rulesOverrides.solo = { personal: false };
       s.hunters.push({ name: 'Spare Test', daily: { lastCheckedKey: s.world.lastDailyKey } });
     }, 'test-setup'));
-    await go(page, 'status');
+    await statusTab(page, 'build');
 
     const row = page.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' });
     await row.locator('[data-pdel]').tap();
@@ -169,7 +169,7 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
 
     // Reset campaign accepts lowercase "reset"
     await go(page, 'data');
-    await page.locator('#view-data [data-reset]').tap();
+    await page.locator('#view-settings [data-reset]').tap();
     await expectVariant1(page, viewport.width);
     await expect(win.locator('.n-big')).toHaveText('Reset campaign?');
     await win.locator('input').fill('nope');

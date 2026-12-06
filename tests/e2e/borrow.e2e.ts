@@ -7,7 +7,7 @@ import { RULES } from '../../src/core/rules.ts';
 import { BORROW_WORDS, BUY_WORDS, borrowConfirm, shopCreditLine } from '../../src/core/hunter/inventory.ts';
 import { RAISE_TITLE, debtChip, debtLine, debtPaidLine, debtXpClearedLine, debtXpLine, raiseOffer, raiseOwes } from '../../src/core/hunter/revive-standing.ts';
 import { borrowLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, gateByName } from './helpers.ts';
 
 const HUNTER = 'Mira Loan';
 const confirmWin = (page: Page) => page.locator('.sys-overlay.show', { hasText: BORROW_WORDS.title });
@@ -31,7 +31,7 @@ test('a hunter can borrow in the shop up to the rank cap with plain confirmation
   await expect(card).toHaveCount(1);
 
   await test.step('Shop tab shows credit limit and opens a clear confirmation before borrowing', async () => {
-    await go(player, 'status');
+    await statusTab(player, 'gear');
     await player.locator('#view-status [data-tab="shop"]').tap();
     await expect(player.locator('#view-status [data-shop-credit]')).toHaveText(
       shopCreditLine({ life: { at: 'up' }, gold: 10, debt: 0, rank: 'E' }, RULES)!,
@@ -169,7 +169,7 @@ test('a System revive ignores the borrow cap, stacks on shop debt, blocks furthe
   }, 'test-setup'));
 
   // Borrow 35 gold for a Health Potion (E) first, then die and take System revive on debt (+600 -> 635 total).
-  await go(player, 'status');
+  await statusTab(player, 'gear');
   await player.locator('#view-status [data-tab="shop"]').tap();
   const potion = player.locator('#view-status [data-shopitem="Health Potion (E)"]');
   await potion.locator('[data-buy]').tap();

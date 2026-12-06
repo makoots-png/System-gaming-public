@@ -4,7 +4,7 @@ import { CRYSTAL_WORDS, clearCrystalFor } from '../../src/core/hunter/crystal.ts
 import { GUILD_TABLE_PERKS, GUILD_WORDS, guildSheetLine } from '../../src/core/hunter/guild.ts';
 import { RULES, rulesOf } from '../../src/core/rules.ts';
 import { guildLines } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, gateByName } from './helpers.ts';
 
 const HUNTER = 'Jin Guild';
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
@@ -55,6 +55,7 @@ test('GM refuses Ninth Hour Rookie, assigns Ironwake Core, player uses Helix 90%
       h.crystal = 100;
     }, 'test-crystal'));
 
+    await statusTab(player, 'gear');
     await player.locator('#view-status [data-sell-crystal]').tap();
     const win = modalWin(player, CRYSTAL_WORDS.modalTitle);
     await expect(win).toBeVisible();
@@ -79,6 +80,7 @@ test('GM refuses Ninth Hour Rookie, assigns Ironwake Core, player uses Helix 90%
     }, 'test-debt'));
 
     // While in debt, Helix clerk is locked and Stair fence is default
+    await statusTab(player, 'gear');
     await player.locator('#view-status [data-sell-crystal]').tap();
     const cx = modalWin(player, CRYSTAL_WORDS.modalTitle);
     await expect(cx.locator('[data-cx-row="helix"] input')).toBeDisabled();
@@ -129,7 +131,7 @@ test('GM refuses Ninth Hour Rookie, assigns Ironwake Core, player uses Helix 90%
     await expect(dlg).toHaveCount(0);
 
     await expect.poll(async () => (await activeHunter(player)).guild?.goldCut ?? null).toBe(0.1);
-    await go(player, 'status');
+    await statusTab(player, 'live');
     await expect(player.locator('#view-status [data-guild-line]')).toHaveText(guildSheetLine({ rank: 'E', guild: { archetype: 'ironwake', standing: 'core', goldCut: 0.1 } }, RULES));
   });
 

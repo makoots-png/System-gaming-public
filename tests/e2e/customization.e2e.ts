@@ -1,4 +1,5 @@
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, save, roomHeaders, adhoc, type Page } from './helpers.ts';
+import { NOT_SAVED } from '../../src/core/store-life.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, settingsTab, openMore, activeHunter, save, roomHeaders, adhoc, type Page } from './helpers.ts';
 
 const status = '#view-status ';
 const win = '.sys-overlay.show';
@@ -28,17 +29,18 @@ async function startLocalFight(p: Page, holds = true): Promise<void> {
 }
 const endLocalFight = (p: Page) => p.evaluate(() => hunterApp.store.update((d: any) => { d.fight = null; }, 'test-setup'));
 /** The free ability points the Attributes panel shows. */
-const freePoints = async (p: Page): Promise<number> => { await go(p, 'status'); return Number(await p.locator(`${status}[data-ap]`).innerText()); };
+const freePoints = async (p: Page): Promise<number> => { await statusTab(p, 'build'); return Number(await p.locator(`${status}[data-ap]`).innerText()); };
 
 async function openDevice(p: Page): Promise<void> {
   await go(p, 'status');
-  await p.locator('#more-btn').tap();
-  await p.locator(`${win} .sys-actions button`, { hasText: 'Device' }).first().tap();
-  await expect(p.locator('#view-device')).toBeVisible();
+  await openMore(p);
+  await p.locator('#more-sheet [data-more-route="settings"]').tap();
+  await expect(p.locator('#view-settings')).toBeVisible();
+  await settingsTab(p, 'display');
 }
 
 async function openBuild(p: Page): Promise<void> {
-  await go(p, 'status');
+  await statusTab(p, 'build');
   await p.locator(`${status}[data-panel=build]`).scrollIntoViewIfNeeded();
 }
 
@@ -92,6 +94,74 @@ test('a phone whose stored device settings are garbage opens with the defaults a
   expect(await cssVar(broken, '--acc-rgb')).toBe(CYAN);
 });
 
+test('Settings groups Display, Sound & Alerts, and Save & Backup across tabs, rewrites #/device and #/data aliases, and keeps Sound on persistence', async ({ device }) => {
+  const page = (await device('phone')).page;
+  await onboardPlayer(page, 'Kai Test');
+  await dismissAll(page);
+
+  await test.step('Settings > Display holds Display with no Sound toggle, and #/device rewrites to #/settings', async () => {
+    await page.evaluate(() => { location.hash = '#/device'; });
+    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(page.locator('#view-settings [data-settings-tab="display"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#view-settings [data-set-block] > h2')).toHaveText(['Display']);
+    await expect(page.locator('#view-settings [data-set-block="display"]')).toBeVisible();
+    await expect(page.locator('#view-settings [data-pf="sound"]')).toHaveCount(0);
+    await expect(page.locator('#view-settings')).not.toContainText('Sound on');
+  });
+
+  await test.step('Settings > Sound & Alerts holds Sound on and Feedback, persisting across a reload', async () => {
+    await settingsTab(page, 'sound');
+    await expect(page.locator('#view-settings [data-set-block] > h2')).toHaveText(['Sound & Alerts', 'Feedback']);
+    await expect(page.locator('#view-settings [data-set-block="sound-alerts"] [data-set="sound"]')).toHaveCount(1);
+    await expect(page.locator('#view-settings [data-set-block="feedback"] [data-pf="haptics"]')).toHaveCount(1);
+
+    const sound = page.locator('#view-settings [data-set="sound"]');
+    const wasOn = await sound.isChecked();
+    await sound.tap();
+    await expect(sound).toBeChecked({ checked: !wasOn });
+    expect((await save(page)).settings.sound).toBe(!wasOn);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.hunterApp && hunterApp.store);
+    await settingsTab(page, 'sound');
+    await expect(sound).toBeChecked({ checked: !wasOn });
+    expect((await save(page)).settings.sound).toBe(!wasOn);
+  });
+
+  await test.step('a refused write on Sound on tells the player and puts the focused checkbox back', async () => {
+    const sound = page.locator('#view-settings [data-set="sound"]');
+    const before = await sound.isChecked();
+    await sound.focus();
+    expect(await sound.evaluate(el => document.activeElement === el)).toBe(true);
+    await page.evaluate(() => {
+      const st = hunterApp.store as any;
+      st._origApply = st.apply;
+      st.apply = () => ({ ok: false, why: 'read-only' });
+    });
+    await sound.click();
+    await expect(sound).toBeChecked({ checked: before });
+    await expect(toasts(page).filter({ hasText: NOT_SAVED })).toHaveCount(1);
+    expect((await save(page)).settings.sound).toBe(before);
+
+    await page.evaluate(() => {
+      const st = hunterApp.store as any;
+      st.apply = st._origApply;
+      delete st._origApply;
+    });
+    await sound.click();
+    await expect(sound).toBeChecked({ checked: !before });
+    expect((await save(page)).settings.sound).toBe(!before);
+  });
+
+  await test.step('#/data rewrites to #/settings on the Save & Backup tab with all four blocks', async () => {
+    await page.evaluate(() => { location.hash = '#/data'; });
+    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(page.locator('#view-settings [data-settings-tab="backup"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#view-settings [data-set-block="save-backup"] > h2')).toHaveText(['Export / Import', 'Backups', 'Custom content', 'Danger zone']);
+    await expect(page.locator('#view-settings [data-set-block="save-backup"] h3')).toHaveText(['Storage']);
+  });
+});
+
 test('a player picks an emblem and color for the hunter and sees the badge on the sheet and in the party list', async ({ device }) => {
   const page = (await device('phone')).page;
   await onboardPlayer(page, 'Kai Test');
@@ -107,6 +177,8 @@ test('a player picks an emblem and color for the hunter and sees the badge on th
   await expect(page.locator(`${status}[data-emb] .hb`)).toHaveAttribute('style', /#ffc94d/);
 
   await page.evaluate(() => hunterApp.store.update((d: any) => { d.hunters.push({ name: 'Mira', emblem: 'moon', color: '#c79bff', daily: { lastCheckedKey: d.world.lastDailyKey } }); }, 'test-setup'));
+  await dismissAll(page);
+  await statusTab(page, 'build');
   await expect(page.locator(`${status}[data-plist] .hb`)).toHaveCount(2);
 });
 
@@ -135,7 +207,7 @@ test('a player saves gear sets, swaps them in one tap, keeps them when the GM lo
   const equipped = async () => (await activeHunter(page)).equipped;
 
   await test.step('Save current gear names a set, and a second set is saved after changing gear', async () => {
-    await go(page, 'status');
+    await statusTab(page, 'gear');
     await page.locator(`${panel} [data-losave]`).scrollIntoViewIfNeeded();
     await page.locator(`${panel} [data-losave]`).tap();
     await page.locator(`${win} input`).fill('Duelist');
@@ -197,7 +269,7 @@ test('a player saves gear sets, swaps them in one tap, keeps them when the GM lo
       x.items.find((i: any) => i.id === g.spear).item.slot = 'weapon'; x.equipped.weapon = g.spear; x.equipped.chest = g.robe;
     }, 'test-setup'), [hid, gear] as const);
     await startLocalFight(page);
-    await go(page, 'status');
+    await statusTab(page, 'gear');
     await page.locator(`${panel} [data-lofight]`).scrollIntoViewIfNeeded();
     await expect(page.locator(`${panel} [data-lofight]`)).toHaveText('You cannot change gear during a fight.');
     await chip('Tank').tap();
@@ -222,7 +294,7 @@ test('a player has no Build panel and uses Auto-allocate with a stat-focus picke
   const page = (await device('phone')).page;
   await onboardPlayer(page, 'Kai Test');
   await dismissAll(page);
-  await go(page, 'status');
+  await statusTab(page, 'build');
 
   await test.step('players see no Build panel or Build jump chip, and Auto-allocate shows when points are free', async () => {
     await expect(page.locator(`${status}[data-panel=build]`)).toBeHidden();
@@ -264,7 +336,7 @@ test('a player has no Build panel and uses Auto-allocate with a stat-focus picke
     // Reload and reopen Auto-allocate: remembers Agility + Instinct
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.hunterApp && hunterApp.api.hunter);
-    await go(page, 'status');
+    await statusTab(page, 'build');
     await page.locator(`${status}[data-auto-alloc]`).tap();
     await expect(page.locator(`${win} [data-af-main]`)).toHaveValue('agi');
     await expect(page.locator(`${win} [data-af-second]`)).toHaveValue('ins');
@@ -273,7 +345,7 @@ test('a player has no Build panel and uses Auto-allocate with a stat-focus picke
 
   await test.step('a hunter with a built-in job gets their job focus pre-selected in Auto-allocate', async () => {
     await patchHunter(page, { job: 'Healer', bonusPoints: 3 });
-    await go(page, 'status');
+    await statusTab(page, 'build');
     const pre0 = await stat(page, 'pre'), dis0 = await stat(page, 'dis');
     await page.locator(`${status}[data-auto-alloc]`).tap();
     await expect(page.locator(`${win} [data-af-main]`)).toHaveValue('pre');
@@ -309,14 +381,14 @@ test('a GM room rule switch reaches players without writing their overrides, and
     await openBuild(gm);
     await gm.locator(`${status}[data-kstoggle]`).tap();
     await expect.poll(roomKeystone).toBe(true);
-    await go(player, 'status');
+    await statusTab(player, 'build');
     await expect(player.locator(`${status}[data-panel=keystones]`)).toBeVisible();
     expect((await save(player)).rulesOverrides).toEqual(own);
 
     await go(player, 'room');
     await player.locator('#view-room [data-leave]').tap();
     await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBeNull();
-    await go(player, 'status');
+    await statusTab(player, 'build');
     await expect(player.locator(`${status}[data-panel=keystones]`)).toBeHidden();
     expect((await save(player)).rulesOverrides).toEqual(own);
   });
@@ -371,7 +443,7 @@ test('10 gear slots allow 6 active at once, show Swap on occupied slots, and loc
     return out;
   }, [hid, kit] as const) as Record<keyof typeof kit, string>;
 
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   const eq = page.locator(`${status}[data-panel=equipment]`);
   await eq.scrollIntoViewIfNeeded();
   await expect(eq.locator('[data-eqcap]')).toHaveText('Equipped: 6 of 6');

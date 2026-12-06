@@ -3,7 +3,7 @@
 // them and lists the stash in "Trades and stash" with Remove, held under Undo. Driven through the UI; the store sets up and reads.
 import type { Page } from '@playwright/test';
 import { STASH_WORDS } from '../../src/core/trade/stash.ts';
-import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, adhoc } from './helpers.ts';
+import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, adhoc } from './helpers.ts';
 
 type Table = { gm: Page; mira: Page; eldrin: Page; gmCtx: import('@playwright/test').BrowserContext };
 const CUT = [/Failed to load resource: net::ERR_(FAILED|INTERNET_DISCONNECTED)/];
@@ -32,7 +32,7 @@ const tradeLog = (gm: Page): Promise<string[]> => gm.evaluate(() => hunterApp.st
 
 /** The Bag on the Status view, on tab `tab`. */
 async function bag(page: Page, tab: 'Items' | 'Stash') {
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   const panel = page.locator('[data-panel="inventory"]');
   await panel.locator('[role=tab]', { hasText: tab }).tap();
   return panel;

@@ -5,7 +5,7 @@ import { parseItem } from '../../src/core/registry/items.ts';
 import { itemDefDataOf } from '../../src/core/registry/item-book.ts';
 import { parseDeviceId, saveId } from '../../src/core/ids.ts';
 import { TAKEOVER_WORDS } from '../../src/core/store-life.ts';
-import { test, expect, openApp, onboardPlayer, dismissAll, editIdentity, go, save, answerWindow, noonDate, type Page } from './helpers.ts';
+import { test, expect, openApp, onboardPlayer, dismissAll, editIdentity, go, statusTab, save, answerWindow, noonDate, type Page } from './helpers.ts';
 
 const V1 = 'hunter-system-v1', V2 = 'hunter-system-v2', V3 = 'hunter-system-v3', V4 = 'hunter-system-v4', V5 = 'hunter-system-v5', BACKUPS = 'hunter-system-backups';
 const OLD_IMPORT = 'This save is from an older version and cannot be imported. Start a fresh campaign or import a current save.';
@@ -60,11 +60,12 @@ async function expectNoErrorWindow(page: Page): Promise<void> {
 
 /** The Status sheet and the Inventory show this hunter. */
 async function expectSheetShows(page: Page, h: { name: string; level: number; xp: number; gold: number; items: [string, number][]; skills: string[] }): Promise<void> {
-  await go(page, 'status');
+  await statusTab(page, 'live');
   const sheet = page.locator('#view-status');
   await expect(sheet.locator('[data-idname]')).toHaveText(h.name);
   await expect(sheet.locator('[data-lv]')).toHaveText(String(h.level));
   await expect(sheet.locator('[data-xpnums]')).toHaveText(new RegExp(`^${h.xp} / `));
+  await statusTab(page, 'gear');
   await expect(sheet.locator('[data-panel="inventory"] [data-gold]')).toHaveText(String(h.gold));
   await expect.poll(() => sheet.locator('[data-panel="inventory"] .inv-card').evaluateAll(cards => cards.map(c => {
     const qty = /×(\d+)/.exec(c.textContent ?? '');
@@ -79,7 +80,7 @@ async function expectHuntersMatch(page: Page, hunters: any[]): Promise<void> {
 
 async function importThroughDataPanel(page: Page, file: string): Promise<void> {
   await go(page, 'data');
-  await page.locator('#view-data [data-import]').setInputFiles(file);
+  await page.locator('#view-settings [data-import]').setInputFiles(file);
   const preview = page.locator('.sys-overlay.show');
   await expect(preview).toContainText('Import preview');
   await preview.getByRole('button', { name: 'Replace campaign' }).tap();
@@ -116,14 +117,14 @@ test('old storage keys boot cleanly into fresh onboarding, and an older-schema f
     await dismissAll(page, 4);
     const before = (await save(page)).hunters;
     await go(page, 'data');
-    await page.locator('#view-data [data-import]').setInputFiles({ name: 'old-save.json', mimeType: 'application/json', buffer: Buffer.from(btoa(oldV4), 'base64') });
+    await page.locator('#view-settings [data-import]').setInputFiles({ name: 'old-save.json', mimeType: 'application/json', buffer: Buffer.from(btoa(oldV4), 'base64') });
     await expect(page.locator('.sys-overlay.show', { hasText: 'Import failed' })).toContainText(OLD_IMPORT);
     await expect(page.locator('.sys-overlay.show', { hasText: 'Import preview' })).toHaveCount(0);
     await answerWindow(page, 'Import failed');
     expect((await save(page)).hunters).toEqual(before);
 
     const oldPack = JSON.stringify({ schema: SCHEMA - 1, kind: 'library', library: {} });
-    await page.locator('#view-data [data-import]').setInputFiles({ name: 'old-pack.json', mimeType: 'application/json', buffer: Buffer.from(btoa(oldPack), 'base64') });
+    await page.locator('#view-settings [data-import]').setInputFiles({ name: 'old-pack.json', mimeType: 'application/json', buffer: Buffer.from(btoa(oldPack), 'base64') });
     await expect(page.locator('.sys-overlay.show', { hasText: 'Import failed' })).toContainText(OLD_PACK_IMPORT);
     await answerWindow(page, 'Import failed');
 
@@ -134,7 +135,7 @@ test('old storage keys boot cleanly into fresh onboarding, and an older-schema f
     }, [BACKUPS, oldV4]);
     await go(page, 'status');
     await go(page, 'data');
-    await page.locator('#view-data [data-backups] li [data-restore="0"]').tap();
+    await page.locator('#view-settings [data-backups] li [data-restore="0"]').tap();
     await answerWindow(page, 'Restore this backup?', 'Restore backup');
     await expect(page.locator('.sys-overlay.show', { hasText: 'Restore failed' })).toContainText(OLD_BACKUP_RESTORE);
     await answerWindow(page, 'Restore failed');
@@ -158,7 +159,7 @@ test('a campaign exported from the Data panel and imported on another phone brin
     expect(hunters.map((h: any) => h.name)).toEqual(fixture.hunters.map((h: any) => h.name));
     await go(first, 'data');
     const download = first.waitForEvent('download');
-    await first.locator('#view-data [data-export]').tap();
+    await first.locator('#view-settings [data-export]').tap();
     exported = (await (await download).path()) ?? '';
     expect(exported).not.toBe('');
   });
@@ -198,7 +199,7 @@ async function expectWarnedAndBackedUp(page: Page, oldText: string): Promise<voi
   await go(page, 'status');
   await expect(page.locator('#view-status [data-idname]')).toHaveText('Sung Jin-Woo');
   await go(page, 'data');
-  await expect(page.locator('#view-data [data-backups] li', { hasText: 'unreadable' })).toHaveCount(1);
+  await expect(page.locator('#view-settings [data-backups] li', { hasText: 'unreadable' })).toHaveCount(1);
   expect(await backedUp(page, 'unreadable')).toEqual([oldText]);
 }
 
@@ -266,6 +267,7 @@ test('a renamed hunter and a newly stored item are still there after reloading t
   await openApp(page);
   await go(page, 'status');
   await editIdentity(page, 'name', 'Mira Renamed');
+  await statusTab(page, 'gear');
   const inventory = page.locator('#view-status [data-panel="inventory"]');
   await inventory.locator('[data-form] [name="name"]').fill('Reload Charm');
   await inventory.locator('[data-form] button[type="submit"]').tap();
@@ -310,6 +312,7 @@ test('storage full on a write: the player is told, the change stays on screen, a
   });
 
   await test.step('a second change while storage is full keeps the banner up', async () => {
+    await statusTab(page, 'gear');
     await inventory.locator('[data-form] [name="name"]').fill('Full Storage Charm');
     await inventory.locator('[data-form] button[type="submit"]').tap();
     await expect(inventory.locator('.inv-card .i-name')).toHaveText(['Player Charm', 'Full Storage Charm']);
@@ -319,6 +322,7 @@ test('storage full on a write: the player is told, the change stays on screen, a
 
   await test.step('with room again, the next change saves both earlier ones and the banner goes', async () => {
     await free(page);
+    await statusTab(page, 'live');
     await editIdentity(page, 'name', 'Mira Saved');
     await expect(banner(page, SAVE_FAILED)).toHaveCount(0);
     await expect.poll(() => storedName(page)).toBe('Mira Saved');
@@ -346,7 +350,7 @@ test('a reload between a change and its write keeps the change', async ({ device
   const text = playerSaveText();
   const { page } = await device('phone', { seed: { [V5]: text }, pinTo: pinAfter(text) });
   await openApp(page);
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   const inventory = page.locator('#view-status [data-panel="inventory"]');
   await inventory.locator('[data-form] [name="name"]').fill('Between Writes');
   // The page reloads itself in the task of the change, so the test waits for that reload: a second navigation asked for
@@ -409,7 +413,7 @@ test('another tab saving while this tab holds a change storage refused: this tab
     await expect(page.locator('.tk-overlay.show')).toHaveCount(0);
     await expect(page.locator('#banners .banner')).toHaveCount(0);
     await go(page, 'data');
-    const kept = page.locator('#view-data [data-backups] li', { hasText: 'before another tab saved' });
+    const kept = page.locator('#view-settings [data-backups] li', { hasText: 'before another tab saved' });
     await expect(kept).toHaveCount(1);
     await kept.getByRole('button', { name: /^Restore/ }).tap();
     await answerWindow(page, 'Restore this backup?', 'Restore');
@@ -490,9 +494,9 @@ test('a reset that cannot back up the campaign first asks before it goes on, and
   await openApp(page);
   await go(page, 'data');
   await fill(page, BACKUPS);
-  await page.locator('#view-data [data-backup-now]').tap();
+  await page.locator('#view-settings [data-backup-now]').tap();
   await answerWindow(page, 'No backup saved');
-  await page.locator('#view-data [data-reset]').tap();
+  await page.locator('#view-settings [data-reset]').tap();
   const prompt = page.locator('.sys-overlay.show', { hasText: 'Reset campaign?' });
   await prompt.locator('input').fill('RESET');
   await prompt.locator('.sys-actions button.danger').tap();

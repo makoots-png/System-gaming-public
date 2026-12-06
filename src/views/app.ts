@@ -14,18 +14,24 @@ import type { Bus } from '../edge/bus.ts';
 import type { store } from '../edge/store.ts';
 import type * as Ui from './ui.js';
 
+/** A sub-tab inside a view (for example Status's Live, Gear and Build tabs). */
+export type ViewTab = { id: string; label: string };
 /** A screen: one entry in the nav. `mount` runs once with the view's element, `update` after each change while shown. */
 export type ViewDef = {
   id: string; label: string; icon?: string; order?: number; gmOnly?: boolean; when?: () => boolean;
   /** Optional desktop column plan for this view's panels (applied by the shell at 1100+ and 1500+). */
   panels?: PanelPlans;
+  /** Optional sub-tabs for this view. When set, `App.tab(id)` defaults to the first tab's id. */
+  tabs?: readonly ViewTab[];
+  /** Optional per-tab desktop column plans (applied by the shell at 1100+ and 1500+ for the active sub-tab). */
+  tabPanels?: Readonly<Record<string, PanelPlans>>;
   mount?(el: HTMLElement): void; update?(el: HTMLElement): void;
 };
 /** A panel under a view's main part. */
 export type PanelDef = {
   id: string; view: string; title?: string; order?: number; gmOnly?: boolean; when?: () => boolean;
-  /** The label of this panel's chip in its view's row of jumps (`App.jumps`); absent, the panel has none. */
-  jump?: string;
+  /** Optional sub-tab id of its view. Omitted: shown on every tab of the view (for example a pinned fight banner). */
+  tab?: string;
   mount?(el: HTMLElement): void; update?(el: HTMLElement): void;
 };
 /** What a view or a panel gets for each field it leaves out: listed at order 50, for everyone, always shown. */
@@ -38,6 +44,14 @@ export type KeyDef = {
   run(e: KeyboardEvent): void;
 };
 
+/** A tool pane hosted inside the desktop companion drawer (`#desk-drawer`). */
+export type DrawerTabId = 'journal' | 'dice' | 'rules';
+export type DrawerPaneDef = {
+  mount(el: HTMLElement): void;
+  update?(el: HTMLElement): void;
+  focus?(el: HTMLElement): void;
+};
+
 export type App = Bus & {
   store: typeof store;
   rules(): Rules;
@@ -48,8 +62,10 @@ export type App = Bus & {
   api: AppApi;
   registerView(v: ViewDef): void;
   registerPanel(p: PanelDef): void;
-  /** The chips of view `view`'s row of jumps: each panel shown there that has a `jump`, in the order the view draws its panels. */
-  jumps(view: string): { label: string; id: string }[];
+  /** The active sub-tab id for view `view`, or null when `view` declares no sub-tabs. */
+  tab(view: string): string | null;
+  /** Switches view `view` to sub-tab `tabId` (when declared on that view) and redraws synchronously if `view` is shown. */
+  setTab(view: string, tabId: string): void;
   /** Goes to a view: a tap on a tab, a link, a flow that ends on another screen. Never a redraw: a tab tapped before its `hashchange` would be undone. */
   go(id: string): void;
   /** Draws the shown view, its panels and the header again in the next frame, for a change outside the save (a room doc, a view's own memory). */
@@ -59,6 +75,13 @@ export type App = Bus & {
   /** Where this phone sits: alone, the room's GM or a player in it (`seatOf` in src/core/role.ts). For anything that depends on a room. */
   seat(): Seat;
   layout: { desktop(): boolean; wide(): boolean };
+  drawer: {
+    register(tab: DrawerTabId, def: DrawerPaneDef): void;
+    open(tab: DrawerTabId): void;
+    toggle(tab: DrawerTabId): void;
+    close(restoreFocus?: boolean): void;
+    active(): DrawerTabId | null;
+  };
   keys: { add(def: KeyDef): () => void; list(): { key: string; label: string; group: string }[] };
   /** The build id, set by src/edge/sync.ts. */
   build?: string;

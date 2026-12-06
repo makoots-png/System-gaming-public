@@ -1,4 +1,4 @@
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, answerWindow, openApp, gmRoomHeaders, type Page, type DeviceOptions, chooseList, setupDoc } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, answerWindow, openApp, gmRoomHeaders, type Page, type DeviceOptions, chooseList, setupDoc } from './helpers.ts';
 
 const HUNTER = 'Mira Test', MONSTER = 'Cave Rat';
 const combat = (page: Page) => page.locator('#view-combat');
@@ -28,7 +28,7 @@ test('a player redeems a boon: the GM\'s session log gets one line and a toast, 
   await give(player, 'boons', { name: 'Free resurrection', text: 'Once, the GM brings you back at 1 HP.', at: '2026-11-13T00:00:00.000Z' });
 
   await test.step('the player taps Redeem and confirms', async () => {
-    await go(player, 'status');
+    await statusTab(player, 'build');
     await player.locator('[data-panel="titles"] [data-redeem]').tap();
     await answerWindow(player, 'Redeem Free resurrection?', 'Redeem');
     await expect(player.locator('#toasts .toast').last()).toContainText('Free resurrection redeemed.');
@@ -63,7 +63,7 @@ test('a boon redeemed while the player\'s phone is offline waits on the phone, a
   await test.step('offline, the player redeems the boon: the phone says the GM is told when the room answers, and keeps it', async () => {
     await player.context().setOffline(true);
     await expect.poll(() => player.evaluate(() => hunterApp.api.sync.status())).toBe('offline');
-    await go(player, 'status');
+    await statusTab(player, 'build');
     await player.locator('[data-panel="titles"] [data-redeem]').tap();
     await answerWindow(player, 'Redeem Free resurrection?', 'Redeem');
     await expect(player.locator('#toasts .toast', { hasText: 'Saved. The GM will be notified that you used Free resurrection when your phone reconnects to the room server.' })).toBeVisible();
@@ -138,7 +138,7 @@ test('a player in the GM\'s fight throws a Frost Bomb from the bag on their turn
   });
 
   await test.step('the player uses the bomb from the bag and picks the rat', async () => {
-    await go(player, 'status');
+    await statusTab(player, 'gear');
     await player.locator('#view-status [data-panel="inventory"] button[aria-label="Use Frost Bomb"]').tap();
     await answerWindow(player, 'Use Frost Bomb on', MONSTER);
     await expect(player.locator('#toasts .toast', { hasText: 'Frost Bomb: sent to the GM.' })).toBeVisible();
@@ -177,7 +177,7 @@ test('a player\'s Frost Bomb the GM\'s fight turns down stays in the bag: the pl
   });
 
   await test.step('the player throws the bomb at the rat; the GM\'s fight turns it down, and the player reads why', async () => {
-    await go(player, 'status');
+    await statusTab(player, 'gear');
     await player.locator('#view-status [data-panel="inventory"] button[aria-label="Use Frost Bomb"]').tap();
     await answerWindow(player, 'Use Frost Bomb on', MONSTER);
     await expect(player.getByText('You did not have that when the fight began.').first()).toBeVisible({ timeout: 15_000 });
@@ -195,7 +195,7 @@ test('out of a room, a redeemed boon is written to this phone\'s own session log
   await chooseList(gm);
   await give(gm, 'boons', { name: 'Favor of the guild', text: 'One free question.', at: '2026-11-13T00:00:00.000Z' });
   const name = await gm.evaluate(() => hunterApp.store.active().name as string);
-  await go(gm, 'status');
+  await statusTab(gm, 'build');
   await gm.locator('[data-panel="titles"] [data-redeem]').tap();
   await answerWindow(gm, 'Redeem Favor of the guild?', 'Redeem');
   await expect.poll(() => useLines(gm)).toEqual([`${name} used Boon: Favor of the guild | One free question.`]);
@@ -215,7 +215,7 @@ async function hideAndRecord(gm: Page) {
 const shown = (gm: Page) => gm.evaluate(() => (window as any).__shown as { title: string; body: string; tag: string }[]);
 const BOON = { name: 'Free resurrection', text: 'Once, the GM brings you back at 1 HP.', at: '2026-11-13T00:00:00.000Z' };
 async function redeem(player: Page) {
-  await go(player, 'status');
+  await statusTab(player, 'build');
   await player.locator('[data-panel="titles"] [data-redeem]').tap();
   await answerWindow(player, 'Redeem Free resurrection?', 'Redeem');
 }

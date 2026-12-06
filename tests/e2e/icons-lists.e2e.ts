@@ -1,4 +1,4 @@
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, go, dismissAll, startGoblinDenFight, chooseList, PHONE, SMALL_PHONE, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, go, statusTab, dismissAll, startGoblinDenFight, chooseList, PHONE, SMALL_PHONE, adhoc } from './helpers.ts';
 import type { Locator, Page } from '@playwright/test';
 
 /** A picture drawn by the one drawer: its reference, its side in px, and whether it hides from a screen reader. */
@@ -20,7 +20,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
       ['Spirit Crystal', { type: 'consumable', revive: true, rar: 'mythic' }, 'crystal'],
     ];
     await p.evaluate(grants => { const h = hunterApp.store.active(); for (const g of grants) hunterApp.api.inventory.addItem(h.id, g); }, six.map(([name, rest]) => adhoc({ name, desc: '', ...rest })));
-    await go(p, 'status');
+    await statusTab(p, 'gear');
     for (const [name, rest, key] of six) {
       const card = p.locator('#view-status [data-panel="inventory"] [data-list] .inv-card', { hasText: name });
       const pic = card.locator('.top > .ic').first();

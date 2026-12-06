@@ -1,4 +1,4 @@
-import { test, expect, chooseList, go, setupGoblinDenGM, onboardPlayer, startGoblinDenFight, type Page } from './helpers.ts';
+import { test, expect, chooseList, go, openQuickstart, setupGoblinDenGM, onboardPlayer, startGoblinDenFight, type Page } from './helpers.ts';
 
 /** Whether the System window `title` names is what the player sees at its own middle, with no other window drawn over it. */
 const seenOnTop = (page: Page, title: string): Promise<boolean> => page.evaluate(t => {
@@ -17,7 +17,7 @@ test('a System window that comes while the quick start guide is open waits behin
 
   await test.step('the player opens the quick start guide', async () => {
     await onboardPlayer(page, 'Window Watcher');
-    await page.locator('#help-btn').tap();
+    await openQuickstart(page);
     await expect(guide).toBeVisible();
     await expect.poll(() => focusInGuide(page)).toBe(true);
   });
@@ -42,24 +42,32 @@ test('a System window that comes while the quick start guide is open waits behin
 });
 
 const DESKTOP = { width: 1280, height: 800 };
-/** Whether the focus is in the dice roller's sheet. */
-const focusInRoller = (page: Page): Promise<boolean> => page.evaluate(() => !!document.activeElement?.closest('#dice-sheet'));
+/** Whether the focus is in the desktop companion drawer. */
+const focusInDrawer = (page: Page): Promise<boolean> => page.evaluate(() => !!document.activeElement?.closest('#desk-drawer'));
 
-test('on a desktop, Escape takes down the dice roller after a click beside it, and the keyboard shortcuts work again', async ({ device }) => {
+test('on a desktop, the Dice header toggle opens the docked drawer, Escape closes it with focus return, and ? shortcuts stay active', async ({ device }) => {
   const { page } = await device('player', { viewport: DESKTOP });
-  const roller = page.locator('#dice-sheet');
+  const drawer = page.locator('#desk-drawer');
   await onboardPlayer(page, 'Quick Roller');
 
-  await test.step('the player opens the dice roller, then clicks on the page beside it', async () => {
-    await page.locator('#dice-fab').click();
-    await expect(roller).toBeVisible();
+  await test.step('the player opens Dice in the docked drawer, switches workspaces while it stays open, then clicks beside it', async () => {
+    await expect(page.locator('#dice-fab')).toHaveCount(0);
+    await page.locator('#dice-toggle').click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator('[data-drawer-pane="dice"]')).toBeVisible();
+    await page.locator('#nav-top a[href="#/quests"]').click();
+    await expect(page.locator('#view-quests')).toBeVisible();
+    await expect(drawer).toBeVisible();
+    await page.locator('#nav-top a[href="#/status"]').click();
+    await expect(page.locator('#view-status')).toBeVisible();
     await page.locator('#view-status h2').first().click();
-    await expect.poll(() => focusInRoller(page)).toBe(false);
+    await expect.poll(() => focusInDrawer(page)).toBe(false);
   });
 
-  await test.step('Escape takes the dice roller down', async () => {
+  await test.step('Escape closes the docked drawer and restores focus to the Dice toggle', async () => {
     await page.keyboard.press('Escape');
-    await expect(roller).toBeHidden();
+    await expect(drawer).toBeHidden();
+    await expect(page.locator('#dice-toggle')).toBeFocused();
   });
 
   await test.step('? opens the keyboard list again', async () => {
@@ -68,16 +76,65 @@ test('on a desktop, Escape takes down the dice roller after a click beside it, a
   });
 });
 
-test('on the Dice page, the dice roller\'s Dice tab takes the roller down', async ({ device }) => {
+test('on the Dice page, the docked drawer\'s Open Dice tab button closes the drawer', async ({ device }) => {
   const { page } = await device('player', { viewport: DESKTOP });
-  const roller = page.locator('#dice-sheet');
+  const drawer = page.locator('#desk-drawer');
   await onboardPlayer(page, 'Quick Roller');
   await go(page, 'dice');
-  await page.locator('#dice-fab').click();
-  await expect(roller).toBeVisible();
-  await roller.locator('[data-full]').click();
-  await expect(roller).toBeHidden();
+  await page.locator('#dice-toggle').click();
+  await expect(drawer).toBeVisible();
+  await drawer.locator('[data-full]').click();
+  await expect(drawer).toBeHidden();
   await expect(page.locator('#view-dice')).toBeVisible();
+});
+
+test('on a 360px phone, More, Dice, and Journal sheets close on Escape and on navigation, returning focus to their triggers', async ({ device }) => {
+  const { page } = await device('player', { viewport: { width: 360, height: 640 } });
+  await onboardPlayer(page, 'Sheet Walker');
+
+  await test.step('More sheet opens, closes on Escape with focus return, and closes on navigation', async () => {
+    await page.locator('#more-btn').tap();
+    await expect(page.locator('#more-sheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#more-sheet')).toBeHidden();
+    await expect(page.locator('#more-btn')).toBeFocused();
+
+    await page.locator('#more-btn').tap();
+    await expect(page.locator('#more-sheet')).toBeVisible();
+    await page.locator('#nav-bottom a[href="#/quests"]').tap();
+    await expect(page.locator('#more-sheet')).toBeHidden();
+    await expect(page.locator('#view-quests')).toBeVisible();
+  });
+
+  await test.step('Dice sheet opens from the bottom bar, closes on Escape with focus return, and closes on navigation', async () => {
+    const diceTab = page.locator('#nav-bottom a[href="#/dice"]');
+    await diceTab.tap();
+    await expect(page.locator('#dice-sheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#dice-sheet')).toBeHidden();
+    await expect(diceTab).toBeFocused();
+
+    await diceTab.tap();
+    await expect(page.locator('#dice-sheet')).toBeVisible();
+    await page.locator('#nav-bottom a[href="#/status"]').tap();
+    await expect(page.locator('#dice-sheet')).toBeHidden();
+    await expect(page.locator('#view-status')).toBeVisible();
+  });
+
+  await test.step('Journal sheet opens from the top pill, closes on Escape with focus return, and closes on navigation', async () => {
+    const pill = page.locator('#journal-pill [data-journal-pill]');
+    await pill.tap();
+    await expect(page.locator('#journal-sheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#journal-sheet')).toBeHidden();
+    await expect(pill).toBeFocused();
+
+    await pill.tap();
+    await expect(page.locator('#journal-sheet')).toBeVisible();
+    await page.locator('#nav-bottom a[href="#/quests"]').tap();
+    await expect(page.locator('#journal-sheet')).toBeHidden();
+    await expect(page.locator('#view-quests')).toBeVisible();
+  });
 });
 
 test('a GM\'s Fight tools over the map go with Escape, and are not open again on the way back to Combat', async ({ device }) => {

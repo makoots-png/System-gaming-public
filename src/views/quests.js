@@ -35,10 +35,10 @@ const STYLE = `
 #view-quests .empty{padding:12px 2px;font-style:normal}
 .q-tabs{flex:1 1 auto}
 .q-tabs button{white-space:nowrap}
-.q-tabs .n{font-family:var(--font-mono);font-size:12px;margin-left:5px;color:var(--muted)}
+.q-tabs .n{font-family:var(--font-mono);font-size:12px;margin-left:5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .q-tabs button[aria-selected=true] .n{color:inherit}
-.q-reset{font-family:var(--font-mono);color:var(--cyan);font-size:14px;margin:0 0 10px}
-.qc{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.q-reset{font-family:var(--font-mono);color:var(--cyan);font-size:14px;margin:0 0 10px;font-variant-numeric:tabular-nums}
+.qc{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .qc.done{border-color:rgba(89,230,168,.35)}
 .qc.failed{border-color:rgba(255,77,94,.4)}
 .qc.kind-penalty{border-color:rgba(255,77,94,.5)}
@@ -60,12 +60,12 @@ const STYLE = `
 .qo-l{font-size:14px;overflow-wrap:anywhere}
 .qo-c{display:flex;gap:4px;align-items:center;justify-content:flex-end}
 .qo-c button{padding:0 8px}
-.qo-c .qo-v{font-family:var(--font-mono);min-width:72px}
-.qo-bar{grid-column:1/-1;height:6px;background:rgba(6,14,26,.9);border:1px solid var(--line)}
-.qo-bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(var(--f,0));background:var(--cyan);box-shadow:0 0 8px rgba(77,216,255,.5)}
-.qo.full .qo-bar i{background:#59e6a8}
+.qo-c .qo-v{font-family:var(--font-mono);min-width:72px;font-variant-numeric:tabular-nums}
+.qo-bar{grid-column:1/-1;height:6px;background:var(--surf-0);border:1px solid var(--border-1);border-radius:4px;overflow:hidden}
+.qo-bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(var(--f,0));background:var(--cyan)}
+.qo.full .qo-bar i{background:var(--green)}
 .qr{display:flex;gap:6px;flex-wrap:wrap}
-.qr span{font-family:var(--font-mono);font-size:13px;color:var(--gold);border:1px solid rgba(255,201,77,.35);padding:1px 7px}
+.qr span{font-family:var(--font-mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--gold);border:1px solid rgba(245,190,79,.35);border-radius:4px;padding:1px 7px}
 .qdue{font-size:13px;color:var(--gold)}
 .qdue.over{color:var(--red)}
 .qa{display:flex;gap:6px;flex-wrap:wrap}

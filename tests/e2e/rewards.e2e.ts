@@ -3,7 +3,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { titleLine } from '../../src/core/registry/item-budget.ts';
 import { REPLACES_WORDS, WORN_WORDS } from '../../src/core/rewards.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, answerWindow, startGoblinDenFight, chooseList, fightRow, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, answerWindow, startGoblinDenFight, chooseList, fightRow, type Page } from './helpers.ts';
 
 /** A GM and a player in one room, the player's card on the GM's party board. Answers both pages and the player's sheet key. */
 async function room(device: (label: string) => Promise<{ page: Page }>): Promise<{ gm: Page; player: Page; key: string }> {
@@ -43,11 +43,13 @@ test('a GM award with a custom title, a skill, a status and a boon (posted to th
   });
 
   await test.step('the sheet shows the title\'s bonus, the skill, the status chip and the boon', async () => {
-    await go(player, 'status');
+    await statusTab(player, 'live');
+    await expect(player.locator('#view-status [data-chips]')).toContainText('Hasted · 3 rounds');
+    await statusTab(player, 'gear');
+    await expect(player.locator('[data-panel="skills"] [data-list]')).toContainText('Shield Bash');
+    await statusTab(player, 'build');
     const titles = player.locator('[data-panel="titles"]');
     await expect(titles.locator('[data-tlist] li', { hasText: 'Gatebreaker' })).toContainText('+2 STR');
-    await expect(player.locator('[data-panel="skills"] [data-list]')).toContainText('Shield Bash');
-    await expect(player.locator('#view-status [data-chips]')).toContainText('Hasted · 3 rounds');
     await expect(titles.locator('[data-boons] li', { hasText: 'Free resurrection' })).toContainText('Once, the GM brings you back at 1 HP.');
     const h = await activeHunter(player);
     expect(h.boons).toHaveLength(1);
@@ -156,7 +158,7 @@ test('a GM takes a boon back from a hunter on this phone: the Boons block goes, 
   const gm = (await device('gm')).page;
   await setupGoblinDenGM(gm);
   await gm.evaluate(() => { const s = hunterApp.store; s.update(() => { s.active().boons.push({ id: s.id('bn'), name: 'Free resurrection', text: 'Once.', at: '2026-11-13T00:00:00.000Z' }); }, 'test-setup'); });
-  await go(gm, 'status');
+  await statusTab(gm, 'build');
   const titles = gm.locator('[data-panel="titles"]');
   await expect(titles.locator('[data-boons] li')).toHaveCount(1);
   await titles.locator('[data-boondel]').tap();
@@ -203,7 +205,7 @@ test('the GM awards the title Square in place of Owed to the Deep: the hunter ke
     expect(h.titles.find((t: { id: string }) => t.id === held.id)).toMatchObject({ name: 'Square', bonus: { hpMax: 10 } });
     expect(h.titleId).toBe(held.id);
     expect(h.derived.hpMax, 'from 10 less max HP to 10 more').toBe(hpMax + 20);
-    await go(gm, 'status');
+    await statusTab(gm, 'build');
     const list = gm.locator('[data-panel="titles"] [data-tlist]');
     await expect(list.locator('li', { hasText: 'Square' }).locator('[data-tset]')).toHaveText('Deactivate');
     await expect(list.locator('li', { hasText: 'Owed to the Deep' })).toHaveCount(0);
@@ -237,7 +239,7 @@ test('the GM awards the title Steady Hand worn in fights as Hasted: once it is t
   });
 
   await test.step('the hunter sets Steady Hand active on the sheet', async () => {
-    await go(gm, 'status');
+    await statusTab(gm, 'build');
     const li = gm.locator('[data-panel="titles"] [data-tlist] li', { hasText: 'Steady Hand' });
     await li.locator('[data-tset]').tap();
     await expect(li.locator('[data-tset]')).toHaveText('Deactivate');
@@ -287,7 +289,7 @@ test('the GM awards a title of band C usable in fights as Second Wind: its card 
   });
 
   await test.step('the title\'s card names its power and fits a 390 px phone', async () => {
-    await go(gm, 'status');
+    await statusTab(gm, 'build');
     const li = gm.locator('[data-panel="titles"] [data-tlist] li', { hasText: 'Last Light' });
     await expect(li.locator('.t-powers')).toContainText('Can use in a fight: Second Wind');
     await li.locator('[data-tset]').tap();

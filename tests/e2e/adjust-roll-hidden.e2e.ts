@@ -2,7 +2,7 @@
 // blood extraction (Hemomancer Crimson Vessels), and Arise.
 // Verifies the player's tab shows zero trace in its dice log, fight log, session log, toasts, corpse card, room wire, or rules page.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, chooseList, fightRow } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, fightRow } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { bloodExtractDc } from '../../src/core/hunter/blood-vessels.ts';
 import { abilityId } from '../../src/core/combat/ability-types.ts';
@@ -364,7 +364,7 @@ test('GM forces natural 20, adjusts by +95, and forces natural 1 on Hemomancer b
     await expect(firstRollMeta).not.toContainText('forced');
 
     // Player's Classes panel shows the Crimson Vessel
-    await go(player, 'status');
+    await statusTab(player, 'build');
     const vesselsBox = player.locator('#view-status [data-panel="classes"] [data-cls-vessels]');
     await expect(vesselsBox).toContainText(CLASS_UI_WORDS.vesselsHeading(1, 3), { timeout: 15_000 });
     await expect(vesselsBox).toContainText('Bloodfang Monarch');

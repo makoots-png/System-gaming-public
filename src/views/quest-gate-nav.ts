@@ -6,13 +6,13 @@ export const QUEST_GATE_NAV_CSS = `
 .qg-nav{margin:0 0 12px}
 .qg-link{
   flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;min-height:var(--ctl-h);padding:4px 11px;
-  font-family:var(--font-display);font-weight:600;letter-spacing:.06em;font-size:var(--fs-13);text-decoration:none;
-  background:rgba(17,42,70,.85);color:var(--ice);border:1px solid var(--edge);text-align:center;
+  font-family:var(--font-display);font-weight:600;letter-spacing:.04em;font-size:var(--fs-13);text-decoration:none;
+  background:#152945;color:#e6f1ff;border:1px solid #294c73;border-radius:var(--radius-2);text-align:center;
 }
 @media (hover:hover){
-  .qg-link:hover{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 8px rgba(77,216,255,.4)}
+  .qg-link:hover{background:#1b3559;border-color:var(--cyan);color:var(--ice);box-shadow:none}
 }
-.qg-link[aria-current=page],.qg-nav .qg-link[aria-current=page]:hover{background:var(--cyan);border-color:var(--cyan);color:var(--ground);box-shadow:none}
+.qg-link[aria-current=page],.qg-nav .qg-link[aria-current=page]:hover{background:var(--cyan);border-color:var(--cyan);color:var(--ground);font-weight:700;box-shadow:none}
 @media (min-width:1100px){
   .qg-nav{width:fit-content}
   .qg-link{flex:0 0 auto;min-width:108px;padding:4px 18px}

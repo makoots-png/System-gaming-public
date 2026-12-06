@@ -1300,14 +1300,14 @@ export function register(app) {
 .mk-chip{min-height:var(--ctl-h);padding:6px 12px;font-size:14px}
 .mk-bonus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .mk-bonus input{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
-.mk-preview{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:6px 10px}
+.mk-preview{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:6px 10px}
 .mk-lines{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
 .mk-none{margin:4px 0 0;font-size:13px;color:var(--cyan-dim)}
 .mk-actions{position:sticky;bottom:0;background:var(--panel-solid);padding:10px 0 14px;margin:0;display:flex;gap:10px;border-top:1px solid var(--line)}
 .mk-actions button{flex:1;min-height:var(--ctl-h)}
 .mk-chip.lib{border-color:var(--gold)}
 .mk-fxs{display:flex;flex-direction:column;gap:8px}
-.mk-fx{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px}
+.mk-fx{display:flex;flex-direction:column;gap:6px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px}
 .mk-fx.bad{border-color:var(--red)}
 .mk-fx-top{display:flex;gap:6px;align-items:center}
 .mk-fx-top select{flex:1 1 0;min-width:0}
@@ -1327,7 +1327,7 @@ export function register(app) {
 .mk-edited{margin-left:6px;padding:0 6px;border:1px solid var(--gold);color:var(--gold);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .mk-grows{display:flex;flex-direction:column;gap:4px;min-width:0}.mk-grows-row{display:flex;align-items:center;gap:6px;min-width:0}.mk-win .mk-grows select{flex:1 1 0;width:auto;min-width:0}.mk-win .mk-grows input[type=number]{flex:none;width:4.5em}.mk-grows button{flex:none}
 .mk-avg{margin:0;overflow-wrap:anywhere;font-size:13px;color:var(--cyan-dim)}.mk-avg:empty{display:none}
-.mk-group{border:1px solid var(--line);background:rgba(10,26,46,.55)}
+.mk-group{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2)}
 .mk-group>summary{display:flex;align-items:center;padding:0 10px;cursor:pointer;font-size:14px;color:var(--ice)}
 .mk-group-body{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
 .mk-check{display:flex;align-items:center;gap:8px;min-height:var(--ctl-h);cursor:pointer}.mk-check input{width:20px;height:20px;margin:0}

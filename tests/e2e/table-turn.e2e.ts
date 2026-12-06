@@ -8,7 +8,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { OUTBOX_MAX, OUTBOX_WORDS } from '../../src/core/sync/outbox.ts';
 import { TABLE_REFUSAL_WORDS } from '../../src/core/combat/refusal-words.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, answerWindow, fightRow, openFeed, chooseList, openApp, type DeviceOptions, setupDoc, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, answerWindow, fightRow, openFeed, chooseList, openApp, type DeviceOptions, setupDoc, adhoc } from './helpers.ts';
 import type { ItemGrant } from '../../src/core/registry/item-book.ts';
 
 const HUNTER = 'Kai Test', MONSTER = 'Cave Rat';
@@ -285,7 +285,7 @@ test('a potion a player drinks on their turn heals their row on both phones, and
   await expect(ownHp).toHaveText(`${hurt} / ${kai.sheet.hpMax}`, { timeout: 15_000 });
 
   await test.step('the player taps Use on the potion in their bag and both phones show the healed HP', async () => {
-    await go(player, 'status');
+    await statusTab(player, 'gear');
     await player.locator('[data-panel="inventory"] .inv-card', { hasText: 'Health Potion' }).getByRole('button', { name: 'Use Health Potion' }).tap();
     await expect.poll(async () => (await fightRow(gm, HUNTER)).hp, { timeout: 15_000 }).toBe(healed);
     await expect(combat(gm).locator('.cmb-row', { hasText: HUNTER }).locator('.cmb-mini')).toContainText(`${healed}/${kai.sheet.hpMax}`);
@@ -435,7 +435,7 @@ test('a Use on the Skills panel holds the turn as the table does: a second Use a
   await test.step('with the GM\'s phone away, the player taps Use on Jab in the Skills panel and picks the rat: the table\'s buttons go off', async () => {
     await gm.context().setOffline(true);
     await expect.poll(() => gm.evaluate(() => hunterApp.api.sync.status())).toBe('offline');
-    await go(player, 'status');
+    await statusTab(player, 'gear');
     await useJab.tap();
     await answerWindow(player, /Use .+ on…/, MONSTER);
     await expect.poll(casts).toBe(1);
@@ -445,7 +445,7 @@ test('a Use on the Skills panel holds the turn as the table does: a second Use a
   });
 
   await test.step('a second Use on Jab and the potion\'s Use in the Bag send nothing, and the player reads that the last move waits', async () => {
-    await go(player, 'status');
+    await statusTab(player, 'gear');
     await useJab.tap();
     await expect(player.locator('.toast', { hasText: 'Waiting for the GM to process your last action.' }).first()).toBeVisible();
     await expect(player.locator('.sys-overlay.show')).toHaveCount(0);

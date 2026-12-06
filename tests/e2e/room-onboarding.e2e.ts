@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openApp, activeHunter, noonDate, ROOM_CODE } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openApp, openQuickstart, activeHunter, noonDate, ROOM_CODE } from './helpers.ts';
 import { ABOUT, LOADED, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
 import { LEDGER_WORDS } from '../../src/core/ledger-copy.ts';
 import { EMPTY_SEAT_NAME } from '../../src/core/empty-seat.ts';
@@ -304,7 +304,7 @@ test('the ? guide lists this role\'s next steps and tips only: a player\'s, then
 
   await test.step('a player reads what the site is, the player\'s next steps and no GM tip', async () => {
     await onboardPlayer(player, 'Guide Reader');
-    await player.locator('#help-btn').tap();
+    await openQuickstart(player);
     const win = await windowTitled(player, 'How it works');
     await expect(win).toContainText(ABOUT);
     expect((await nextOf(player)).map(s => s.text.replace(/^Done: /, '').split('.')[0])).toEqual([expect.stringMatching(/^Spend your \d+ ability points?$/), 'Join your GM\'s room']);
@@ -314,7 +314,7 @@ test('the ? guide lists this role\'s next steps and tips only: a player\'s, then
 
   await test.step('a GM reads the GM\'s next steps and no player tip', async () => {
     await onboardGM(gm);
-    await gm.locator('#help-btn').tap();
+    await openQuickstart(gm);
     const win = await windowTitled(gm, 'How it works');
     await expect(win).toContainText(ABOUT);
     expect((await nextOf(gm)).map(s => s.text)).toEqual(['Create a room.', 'Invite your players. Share the room code, link, or QR code.']);
@@ -365,9 +365,9 @@ test('the button at the top says Join room on a player\'s phone and Create room 
   await test.step('the Data page has no room panel', async () => {
     for (const page of [player, gm]) {
       await go(page, 'data');
-      await expect(page.locator('#view-data')).toBeVisible();
-      await expect(page.locator('#view-data [data-panel="sync"]')).toHaveCount(0);
-      await expect(page.locator('#view-data')).not.toContainText('Campaign Room');
+      await expect(page.locator('#view-settings')).toBeVisible();
+      await expect(page.locator('#view-settings [data-panel="sync"]')).toHaveCount(0);
+      await expect(page.locator('#view-settings')).not.toContainText('Campaign Room');
     }
   });
 });
@@ -436,15 +436,14 @@ test('a GM who taps Later while Create room is under way is in no room once the 
   expect(await rawSave(gm), 'neither the room\'s code nor its GM key is in the save').not.toContain(code);
 });
 
-test('the ? guide closes with Escape and gives the focus back to the ? button', async ({ device }) => {
+test('the quick start guide closes with Escape and gives the focus back to the More button', async ({ device }) => {
   const phone = (await device('phone')).page;
   await onboardPlayer(phone, 'Focus Back');
-  await phone.locator('#help-btn').focus();
-  await phone.locator('#help-btn').tap();
+  await openQuickstart(phone);
   await windowTitled(phone, 'How it works');
   await phone.keyboard.press('Escape');
   await expect(phone.locator(OB)).toHaveCount(0);
-  await expect(phone.locator('#help-btn')).toBeFocused();
+  await expect(phone.locator('#more-btn')).toBeFocused();
 });
 
 test('GM setup includes 4 sample hunters by default and lets a live table uncheck them before loading the starter campaign', async ({ device }) => {
@@ -506,7 +505,7 @@ test('Read aloud: World primer is collapsible inside Campaign ready and the ? Qu
   });
 
   await test.step('? Quick Start also renders the primer collapsed by default and opens it on tap', async () => {
-    await gm.locator('#help-btn').tap();
+    await openQuickstart(gm);
     const guide = await windowTitled(gm, 'How it works');
     const drawer = guide.locator('[data-primer]');
     const summary = drawer.locator('summary');

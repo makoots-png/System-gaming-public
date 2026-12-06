@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { STASH_WORDS } from '../../src/core/trade/stash.ts';
 import { restRefusalWords } from '../../src/core/hunter/rests.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, chooseList, save, startGoblinDenFight, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, save, startGoblinDenFight, adhoc } from './helpers.ts';
 
 const KAI = 'Kai Test', MIRA = 'Mira Test', FALLEN = 'Brakk Ironhide', POTION = 'Healing Potion';
 
@@ -36,7 +36,7 @@ async function gmSelect(gm: Page, name: string) {
 
 /** The Bag on the Status view, on tab `tab`. */
 async function bag(page: Page, tab: 'Items' | 'Offers' | 'Stash') {
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   const panel = page.locator('[data-panel="inventory"]');
   await panel.locator('[role=tab]', { hasText: tab }).tap();
   return panel;
@@ -220,7 +220,7 @@ test('a whole session: a death and a raising in a fight, a rest, a fudged roll, 
     await expect(potions(mira).locator('.inv-qty')).toHaveCount(0);
     await expect((await bag(mira, 'Offers')).locator('[data-tr-list="yours"] .tr-offer .tr-state')).toHaveText(`Waiting for ${KAI}.`, { timeout: 20_000 });
 
-    await go(kai, 'status');
+    await statusTab(kai, 'gear');
     await expect(kai.locator('[data-panel="inventory"] [data-tab="offers"]')).toHaveText('Offers (1)', { timeout: 20_000 });
     const line = (await bag(kai, 'Offers')).locator('[data-tr-list="to"] .tr-offer', { hasText: `${MIRA} offers` });
     await expect(line).toContainText(`${MIRA} offers 1 ${POTION}.`);

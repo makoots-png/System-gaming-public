@@ -83,13 +83,13 @@ export const TIPS: Readonly<Record<Role, readonly string[]>> = {
     'Open Gates to spawn a gate, mark it as raiding, and tap Start fight. After the fight, tap Award XP, then clear the gate.',
     'Use the Award form in the GM tab to send gold, XP, items, or titles to local and room hunters.',
     'Open GM -> Stories for optional chapter stories you make or copy in the Workshop.',
-    'Tap the room button at the top to create a room and invite players. Backups are in Data. Tap ? any time to reopen this guide.',
+    'Tap the room button at the top to create a room and invite players. Backups are in Settings > Save & Backup. Open More for Quick start guide any time.',
   ],
   player: [
     'Use the Status tab to spend ability points, track HP and mana, and equip gear.',
     'Complete your daily quest each day, or you get a penalty.',
     'Tap the room button at the top to join your GM\'s room with its code, or open the GM\'s invite link.',
-    'Everything saves in this browser. Tap ? any time to see this guide again.',
+    'Everything saves in this browser. Open More for Quick start guide any time.',
   ],
 };
 

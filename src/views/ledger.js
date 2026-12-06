@@ -1751,8 +1751,8 @@ export function register(app) {
   app.registerPanel({
     view: 'status',
     id: 'ledger',
+    tab: 'live',
     title: LEDGER_WORDS.missionTitle,
-    jump: 'Ledger',
     order: 5,
     when: () => app.seat() === 'player' && Boolean(A().sync.doc('ledger')?.active),
     mount(el) {

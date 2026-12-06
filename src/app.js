@@ -59,7 +59,14 @@ import * as guild from './views/guild.js';
 import * as chronicle from './views/chronicle.js';
 
 const views = new Map();
+const viewTabs = new Map();
 const panels = [];
+/** Old route ids that land on a renamed screen (and optional sub-tab); read by both `app.go` and `route`. */
+const ROUTE_ALIASES = {
+  device: { view: 'settings', tab: 'display' },
+  data: { view: 'settings', tab: 'backup' },
+};
+const aliasOf = id => (Object.prototype.hasOwnProperty.call(ROUTE_ALIASES, id) ? ROUTE_ALIASES[id] : null);
 /** Runs `fn`: true when it returned, false when it threw, which is logged at `where`. */
 const ran = (where, fn) => { try { fn(); return true; } catch (e) { reported(where, e); return false; } };
 /**
@@ -81,8 +88,23 @@ export const app = {
   ...newBus((name, e) => reported('handler:' + name, e)), // on(name, fn) and emit(name, payload), typed by src/core/events.ts
   registerView(v) { views.set(v.id, { ...VIEW_DEFAULTS, ...v }); chromeDirty(); },
   registerPanel(p) { panels.push({ ...PANEL_DEFAULTS, ...p }); },
-  jumps: id => viewPanels(id).filter(p => p.jump).map(p => ({ label: p.jump, id: p.id })),
+  tab: id => activeTab(id),
+  setTab(id, tabId) {
+    const v = views.get(id);
+    if (!v || !v.tabs || !v.tabs.some(t => t.id === tabId)) return;
+    if (activeTab(id) === tabId) return;
+    viewTabs.set(id, tabId);
+    if (current === id) {
+      const when = said(v);
+      if (when !== 'no') renderView(v, when);
+    }
+  },
   go(id) {
+    const alias = aliasOf(id);
+    if (alias) {
+      id = alias.view;
+      if (alias.tab) viewTabs.set(id, alias.tab);
+    }
     const want = '#/' + id;
     if (location.hash !== want) { location.hash = want; return; } // its hashchange routes it
     route(); // the view shown, gone to again: a navigation all the same, so the sheets over it go (ui.went)
@@ -92,6 +114,13 @@ export const app = {
   seat,
   // layout helper (B1): behaviour only, never for styling
   layout: { desktop: () => mqD.matches, wide: () => mqW.matches },
+  drawer: {
+    register(tab, def) { drawerTabs.set(tab, def); },
+    open: tab => openDrawer(tab),
+    toggle: tab => { if (drawerTab === tab) closeDrawer(true); else openDrawer(tab); },
+    close: (restoreFocus = false) => closeDrawer(restoreFocus),
+    active: () => drawerTab,
+  },
   // keyboard registry (B5)
   keys: {
     add(def) { const d = { group: 'Global', ...def }; keyDefs.push(d); return () => { const i = keyDefs.indexOf(d); if (i >= 0) keyDefs.splice(i, 1); }; },
@@ -112,6 +141,11 @@ function live() {
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing || e.repeat) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && drawerTab !== null && !ui.windowOpen()) {
+    e.preventDefault();
+    closeDrawer(true);
+    return;
+  }
   const t = e.target;
   if (t && t.closest && t.closest('input,textarea,select,[contenteditable]')) return;
   if (ui.windowOpen()) return;
@@ -126,19 +160,154 @@ const $ = id => document.getElementById(id);
 const said = def => (def.gmOnly && role() !== 'gm' ? 'no' : asked(def, 'when:' + def.id));
 const avail = v => said(v) !== 'no'; // a failed one shows, drawn failed
 const sortedViews = () => [...views.values()].filter(avail).sort((a, b) => a.order - b.order);
-const BOTTOM_PLAYER = ['status', 'quests', 'combat', 'dice'], BOTTOM_GM = ['gm', 'combat', 'quests', 'dice'];
+const SHELL_LABELS = { combat: 'Fight', gm: 'Table' };
+const navLabel = v => SHELL_LABELS[v.id] || v.label;
+const BOTTOM_PLAYER = ['status', 'combat', 'quests', 'dice'], BOTTOM_GM = ['gm', 'combat', 'quests', 'dice'];
 const bottomIds = () => (role() === 'gm' ? BOTTOM_GM : BOTTOM_PLAYER);
+const bottomActive = id => (id === 'quests' ? current === 'quests' || current === 'gates' : id === current);
+
+function desktopWorkspaces() {
+  const gm = role() === 'gm';
+  const defs = gm
+    ? [
+        { id: 'gm', label: 'Table', icon: '★', covers: ['gm'] },
+        { id: 'combat', label: 'Fight', icon: '⚔', covers: ['combat'] },
+        { id: 'quests', label: 'Quests', icon: '✦', covers: ['quests', 'gates'] },
+        { id: 'workshop', label: 'Prep', icon: '⚒', covers: ['workshop', 'bestiary', 'shadows', 'keystones'], sub: ['workshop', 'bestiary', 'shadows', 'keystones'] },
+        { id: 'room', label: 'Room', icon: '◉', covers: ['room'] },
+      ]
+    : [
+        { id: 'status', label: 'Status', icon: '◈', covers: ['status'] },
+        { id: 'combat', label: 'Fight', icon: '⚔', covers: ['combat'] },
+        { id: 'quests', label: 'Quests', icon: '✦', covers: ['quests', 'gates'] },
+        { id: 'bestiary', label: 'Reference', icon: '§', covers: ['bestiary', 'rules', 'shadows', 'keystones'], sub: ['bestiary', 'rules', 'shadows', 'keystones'] },
+        { id: 'room', label: 'Room', icon: '◉', covers: ['room'] },
+      ];
+  return defs.filter(w => { const v = views.get(w.id); return v && avail(v); });
+}
+
+// ── desktop companion drawer (page region, >=1100px; not a WindowSheet so ui.went leaves it open across workspaces) ──
+const DRAWER_FULL = {
+  journal: { route: 'journal', label: 'Full screen' },
+  dice: { route: 'dice', label: 'Open Dice tab' },
+  rules: { route: 'rules', label: 'Full screen' },
+};
+const drawerTabs = new Map();
+const drawerMounted = new Set();
+let drawerTab = null;
+
+const drawerToggleFor = tab =>
+  (tab === 'journal' ? document.querySelector('#journal-pill [data-journal-pill]') : tab === 'dice' ? $('dice-toggle') : $('rules-toggle'));
+
+function syncDrawerToggles() {
+  const dt = $('dice-toggle'), rt = $('rules-toggle'), jp = document.querySelector('#journal-pill [data-journal-pill]');
+  const desk = mqD.matches;
+  if (dt) {
+    dt.setAttribute('aria-controls', desk ? 'desk-drawer' : 'dice-sheet');
+    if (desk) {
+      dt.setAttribute('aria-expanded', String(drawerTab === 'dice'));
+      dt.setAttribute('aria-label', drawerTab === 'dice' ? 'Close dice roller' : 'Open dice roller');
+    }
+  }
+  if (rt) {
+    rt.setAttribute('aria-expanded', String(desk && drawerTab === 'rules'));
+    rt.setAttribute('aria-label', desk && drawerTab === 'rules' ? 'Close rules reference' : 'Open rules reference');
+  }
+  if (jp && desk) jp.setAttribute('aria-expanded', String(drawerTab === 'journal'));
+}
+
+function updateDrawer() {
+  if (!drawerTab) return;
+  const el = $('desk-drawer');
+  const pane = el && el.querySelector(`[data-drawer-pane="${drawerTab}"]`);
+  const def = drawerTabs.get(drawerTab);
+  if (pane && def && def.update) ran('drawer-update:' + drawerTab, () => def.update(pane));
+}
+
+function openDrawer(tab) {
+  if (!mqD.matches) return;
+  const el = $('desk-drawer');
+  if (!el || !DRAWER_FULL[tab]) return;
+  const wasOpen = drawerTab !== null;
+  drawerTab = tab;
+  el.hidden = false;
+  el.inert = false;
+  for (const b of el.querySelectorAll('[data-drawer-tab]')) {
+    const on = b.dataset.drawerTab === tab;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  const full = el.querySelector('[data-full]');
+  if (full) full.textContent = DRAWER_FULL[tab].label;
+  for (const p of el.querySelectorAll('[data-drawer-pane]')) p.hidden = p.dataset.drawerPane !== tab;
+  const pane = el.querySelector(`[data-drawer-pane="${tab}"]`);
+  const def = drawerTabs.get(tab);
+  if (pane && def) {
+    if (!drawerMounted.has(tab)) {
+      drawerMounted.add(tab);
+      ran('drawer-mount:' + tab, () => def.mount(pane));
+    }
+    if (def.update) ran('drawer-update:' + tab, () => def.update(pane));
+  }
+  syncDrawerToggles();
+  if (!wasOpen) window.dispatchEvent(new Event('resize'));
+  if (pane && def && def.focus) ran('drawer-focus:' + tab, () => def.focus(pane));
+}
+
+function closeDrawer(restoreFocus = false) {
+  if (drawerTab === null) return;
+  const prev = drawerTab;
+  const el = $('desk-drawer');
+  const wasInside = !!(el && el.contains(document.activeElement));
+  drawerTab = null;
+  if (el) { el.hidden = true; el.inert = true; }
+  syncDrawerToggles();
+  window.dispatchEvent(new Event('resize'));
+  if (restoreFocus || wasInside) {
+    const back = drawerToggleFor(prev);
+    if (back && back.focus && back.offsetParent !== null) back.focus({ preventScroll: true });
+  }
+}
+
+{
+  const el = $('desk-drawer');
+  if (el) {
+    el.inert = true;
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.drawerTab && DRAWER_FULL[b.dataset.drawerTab]) { openDrawer(b.dataset.drawerTab); return; }
+      if ('drawerClose' in b.dataset) { closeDrawer(true); return; }
+      if ('full' in b.dataset && drawerTab) {
+        const target = DRAWER_FULL[drawerTab].route;
+        closeDrawer(false);
+        app.go(target);
+      }
+    });
+  }
+}
+$('rules-toggle')?.addEventListener('click', () => {
+  if (mqD.matches) app.drawer.toggle('rules');
+  else app.go('rules');
+});
 
 // ── routing / mounting ──
 let current = null; const sections = new Map();
+
+/** The active sub-tab id for view `id`, or null when `id` declares no sub-tabs. */
+function activeTab(id) {
+  const v = views.get(id);
+  if (!v || !v.tabs || !v.tabs.length) return null;
+  const cur = viewTabs.get(id);
+  return cur && v.tabs.some(t => t.id === cur) ? cur : v.tabs[0].id;
+}
 
 /** Where panel `p` of view `id` is (src/core/panel.ts `PanelState`): `asked` until its box is first made. */
 const panelAt = (id, p) => sections.get(id)?.pmounted.get(p.id)?.at ?? 'asked';
 /** The panels of view `id` shown this draw, in order, each with what its `when` said (asked once). */
 function shownPanels(id) {
-  return panels.filter(p => p.view === id).map(p => ({ p, said: said(p) })).filter(x => panelDraw(panelAt(id, x.p), x.said).shown).sort((a, b) => a.p.order - b.p.order);
+  const active = activeTab(id);
+  return panels.filter(p => p.view === id && (!active || !p.tab || p.tab === active)).map(p => ({ p, said: said(p) })).filter(x => panelDraw(panelAt(id, x.p), x.said).shown).sort((a, b) => a.p.order - b.p.order);
 }
-function viewPanels(id) { return shownPanels(id).map(x => x.p); }
 
 /**
  * Draws a view's main part or a panel whose `when` said `when` this draw: the table of src/core/panel.ts says which of
@@ -170,7 +339,9 @@ const sameChildren = (parent, want) =>
 
 /** Places view `v`'s shown panels into `s.pbox`: flat stack below desktop (or with no plan), column wrappers on desktop. */
 function placePanels(s, v, want) {
-  const plan = panelPlanFor(v.panels, { desktop: mqD.matches, wide: mqW.matches });
+  const active = activeTab(v.id);
+  const plans = (active && v.tabPanels && v.tabPanels[active]) || v.panels;
+  const plan = panelPlanFor(plans, { desktop: mqD.matches, wide: mqW.matches });
   const ae = document.activeElement;
   if (!plan) {
     s.pbox.classList.remove('panels-packed');
@@ -225,6 +396,12 @@ function route() {
   ui.went();
   const m = /^#\/([\w-]+)/.exec(location.hash);
   let id = m ? m[1] : role() === 'gm' ? 'gm' : 'status'; // with no view in the address a GM opens on the GM view, a player on Status
+  const alias = aliasOf(id);
+  if (alias) {
+    id = alias.view;
+    if (alias.tab) viewTabs.set(id, alias.tab);
+    history.replaceState(null, '', '#/' + id);
+  }
   let v = views.get(id), when = v ? said(v) : 'no';
   if (when === 'no') { id = 'status'; v = views.get('status'); if (!v) return; when = said(v); }
   const from = current;
@@ -234,34 +411,170 @@ function route() {
   ensureSection(v).root.hidden = false;
   renderView(v, when);
   if (from !== id) { window.scrollTo(0, 0); app.emit('view', { id, from }); }
+  if (drawerTab !== null && DRAWER_FULL[drawerTab]?.route === id) closeDrawer(false);
   renderNav();
+  syncDrawerToggles();
 }
 addEventListener('hashchange', route);
 
 // ── chrome: nav, header, banners ──
 let navSig = '';
+let moreOpen = false;
+let moreTrigger = null;
+const moreBackdrop = ui.h('<div class="ui-sheet-backdrop" id="more-backdrop" hidden></div>');
+const moreSheet = ui.h('<div class="ui-sheet" id="more-sheet" role="dialog" aria-label="More" hidden><header class="ui-sheet-head"><h2>More</h2><button type="button" class="quiet" data-more-close aria-label="Close More menu">&times;</button></header><div class="more-groups" data-more-body></div></div>');
+moreSheet.inert = true;
+document.body.append(moreBackdrop, moreSheet);
+
+function moreGroups() {
+  const gm = role() === 'gm';
+  const desk = mqD.matches;
+  const has = id => { const v = views.get(id); return v && avail(v) ? v : null; };
+  const routeItem = id => {
+    const v = has(id);
+    if (!v) return null;
+    return { kind: 'route', id: v.id, icon: v.icon, label: navLabel(v), active: v.id === current };
+  };
+  const journalItem = () => {
+    const v = has('journal');
+    if (!v) return null;
+    if (!desk) return { kind: 'action', action: 'journal', icon: v.icon, label: v.label, active: v.id === current };
+    return routeItem('journal');
+  };
+  const groups = [
+    {
+      title: 'Play',
+      items: [
+        gm ? routeItem('status') : null,
+        journalItem(),
+        routeItem('gates'),
+        desk ? routeItem('dice') : null,
+        routeItem('shadows'),
+      ].filter(Boolean),
+    },
+    ...(gm ? [{
+      title: 'Prep',
+      items: [routeItem('workshop'), routeItem('bestiary')].filter(Boolean),
+    }] : []),
+    {
+      title: 'Reference',
+      items: [
+        routeItem('rules'),
+        !gm ? routeItem('bestiary') : null,
+        routeItem('keystones'),
+      ].filter(Boolean),
+    },
+    {
+      title: 'App',
+      items: [
+        routeItem('room'),
+        routeItem('settings'),
+        { kind: 'action', action: 'quickstart', icon: '?', label: 'Quick start guide', wide: true },
+        ...(matchMedia('(hover:hover)').matches ? [{ kind: 'action', action: 'keys', icon: '⌨', label: 'Keyboard shortcuts', wide: true }] : []),
+      ].filter(Boolean),
+    },
+  ];
+  return groups.filter(g => g.items.length > 0);
+}
+
+function renderMoreSheet() {
+  const body = moreSheet.querySelector('[data-more-body]');
+  body.innerHTML = moreGroups().map(g => `<section class="more-grp" data-more-group="${ui.esc(g.title.toLowerCase())}"><h3>${ui.esc(g.title)}</h3><div class="more-grid">${g.items.map(it =>
+    it.kind === 'route'
+      ? `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-route="${ui.esc(it.id)}"${it.active ? ' aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(it.icon)}</span><span class="nl">${ui.esc(it.label)}</span></button>`
+      : `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-action="${ui.esc(it.action)}"${it.action === 'journal' ? ' data-journal-open' : ''}><span class="ni" aria-hidden="true">${ui.esc(it.icon)}</span><span class="nl">${ui.esc(it.label)}</span></button>`
+  ).join('')}</div></section>`).join('');
+}
+
+function syncMoreExpanded() {
+  for (const id of ['more-btn', 'desk-more-btn']) {
+    const btn = $(id);
+    if (btn) btn.setAttribute('aria-expanded', String(moreOpen));
+  }
+}
+
+function setMoreOpen(open, trigger = null) {
+  if (!open && !moreOpen) return;
+  if (open) {
+    ui.went();
+    moreTrigger = trigger || $('more-btn');
+    renderMoreSheet();
+  }
+  const wasInside = moreSheet.contains(document.activeElement);
+  moreOpen = open;
+  moreSheet.inert = !open;
+  moreBackdrop.hidden = !open;
+  ui.sheet('more', open, () => setMoreOpen(false));
+  if (open) {
+    moreSheet.hidden = false;
+    void motion.enter(moreSheet);
+  } else if (!moreSheet.hidden) {
+    void motion.hide(moreSheet);
+  }
+  syncMoreExpanded();
+  if (open) {
+    const first = moreSheet.querySelector('button.more-item') || moreSheet.querySelector('[data-more-close]') || moreSheet;
+    if (first && first.focus) first.focus({ preventScroll: true });
+  } else if (wasInside) {
+    const back = (moreTrigger && moreTrigger.isConnected ? moreTrigger : null) || $('more-btn');
+    if (back && back.focus) back.focus({ preventScroll: true });
+  }
+}
+
+moreBackdrop.addEventListener('pointerdown', () => setMoreOpen(false));
+moreSheet.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ('moreClose' in b.dataset) { setMoreOpen(false); return; }
+  if (b.dataset.moreRoute) {
+    const target = b.dataset.moreRoute;
+    setMoreOpen(false);
+    app.go(target);
+    return;
+  }
+  if (b.dataset.moreAction === 'quickstart') {
+    setMoreOpen(false);
+    if (app.api.onboard) app.api.onboard.quickstart();
+    return;
+  }
+  if (b.dataset.moreAction === 'keys') {
+    setMoreOpen(false);
+    showKeys();
+  }
+});
+
 function renderNav() {
   const vs = sortedViews();
-  const sig = vs.map(v => v.id).join() + '|' + current + '|' + role();
+  const ws = desktopWorkspaces();
+  const sig = vs.map(v => v.id).join() + '|' + ws.map(w => w.id).join() + '|' + current + '|' + role();
   if (sig === navSig) return; navSig = sig;
-  const link = (v, cls, i) => `<a class="${cls}" ${i !== undefined && i < 9 ? `title="${ui.esc(v.label)} (${i + 1})"` : ''} href="#/${ui.esc(v.id)}" ${v.id === current ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(v.icon)}</span><span class="nl">${ui.esc(v.label)}</span></a>`;
-  $('nav-top').innerHTML = vs.map((v, i) => link(v, 'tab', i)).join('');
+  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="#/${ui.esc(w.id)}" ${w.covers.includes(current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(w.icon)}</span><span class="nl">${ui.esc(w.label)}</span></a>`).join('');
+  const subEl = $('nav-sub');
+  if (subEl) {
+    const activeWs = ws.find(w => w.sub && w.covers.includes(current));
+    const subViews = activeWs ? activeWs.sub.map(id => views.get(id)).filter(v => v && avail(v)) : [];
+    if (subViews.length > 1) {
+      subEl.hidden = false;
+      subEl.innerHTML = subViews.map(v => `<a href="#/${ui.esc(v.id)}" class="qg-link" ${v.id === current ? 'aria-current="page"' : ''}>${ui.esc(navLabel(v))}</a>`).join('');
+    } else {
+      subEl.hidden = true;
+      subEl.innerHTML = '';
+    }
+  }
   const main = bottomIds().map(id => vs.find(v => v.id === id)).filter(Boolean);
-  const rest = vs.filter(v => !main.includes(v));
+  const moreActive = !main.some(v => bottomActive(v.id));
   const bottom = $('nav-bottom'), lit = () => bottom.querySelector('.tab[aria-current=page], .tab.on'), shown = bottom.offsetParent !== null;
   const was = shown && lit() ? lit().getBoundingClientRect() : null;
-  bottom.innerHTML = main.map(v => link(v, 'tab')).join('') +
-    (rest.length ? `<button type="button" class="tab more${rest.some(v => v.id === current) ? ' on' : ''}" id="more-btn" aria-haspopup="dialog"><span class="ni" aria-hidden="true">≡</span><span class="nl">More</span></button>` : '');
+  const bottomLink = v => `<a class="tab" href="#/${ui.esc(v.id)}" ${bottomActive(v.id) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(v.icon)}</span><span class="nl">${ui.esc(navLabel(v))}</span></a>`;
+  bottom.innerHTML = main.map(bottomLink).join('') +
+    `<button type="button" class="tab more${moreActive ? ' on' : ''}" id="more-btn" aria-haspopup="dialog" aria-controls="more-sheet" aria-expanded="${moreOpen}"><span class="ni" aria-hidden="true">≡</span><span class="nl">More</span></button>`;
   const now = was && lit();
   if (now) motion.travel(was, now.getBoundingClientRect(), getComputedStyle(bottom).flexDirection === 'column' ? 'left' : 'top');
+  if (moreOpen) renderMoreSheet();
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest('#more-btn'); if (!b) return;
-  const main = bottomIds();
-  const rest = sortedViews().filter(v => !main.includes(v.id));
-  ui.system({ tag: '! Menu', title: 'More', layout: 'list',
-    actions: [...rest.map(v => ({ label: `${v.icon}  ${v.label}`, value: v.id })), { label: 'Close', value: null, cancel: true }] })
-    .then(id => { if (id) app.go(id); });
+  const b = e.target.closest('#more-btn, #desk-more-btn');
+  if (b) { setMoreOpen(!moreOpen, b); return; }
+  if (moreOpen && e.target.closest('#nav-bottom a[href="#/dice"], [data-journal-pill]')) setMoreOpen(false);
 });
 
 let hdrSig = '';
@@ -274,7 +587,15 @@ function renderHeader() {
     sel.innerHTML = hs.map(h => `<option value="${ui.esc(h.id)}">${ui.esc(h.name)}</option>`).join('') + '<option value="__new">+ New hunter</option>';
   }
   if (sel.value !== act.id) sel.value = act.id;
-  const gm = role() === 'gm', inRoom = seat() !== 'alone', pill = $('mode-pill');
+  const rankEl = $('hunter-rank');
+  if (rankEl) {
+    const rk = act.rank || 'E';
+    if (rankEl.textContent !== rk) rankEl.textContent = rk;
+    const cls = `hc-rank rank-${rk}`;
+    if (rankEl.className !== cls) rankEl.className = cls;
+  }
+  const at = seat(), gm = role() === 'gm', inRoom = at !== 'alone', pill = $('mode-pill');
+  pill.hidden = at === 'player';
   if (pill.textContent !== (gm ? 'GM' : 'PLAYER')) pill.textContent = gm ? 'GM' : 'PLAYER'; // a write of the same text still lays the header out again
   pill.classList.toggle('gm', gm);
   pill.setAttribute('aria-label', inRoom ? `Role in this room: ${gm ? 'GM' : 'Player'}. Tap to see why` : `Mode: ${gm ? 'GM' : 'Player'}. Tap to switch to ${gm ? 'Player' : 'GM'} mode`);
@@ -312,9 +633,9 @@ $('mode-pill').addEventListener('click', async () => {
 
 document.querySelector('.skip-link').addEventListener('click', e => { e.preventDefault(); $('main').focus(); }); // a '#main' hash would trip the router
 
-// Global keys: ? overlay and 1-9 tab switching
+// Global keys: ? overlay and 1-5 workspace switching
 app.keys.add({ key: '?', label: 'Show this keyboard list', group: 'Global', run: () => showKeys() });
-for (let n = 1; n <= 9; n++) app.keys.add({ key: String(n), label: 'Go to tab ' + n, group: 'Global', when: () => !!sortedViews()[n - 1], run: () => app.go(sortedViews()[n - 1].id) });
+for (let n = 1; n <= 5; n++) app.keys.add({ key: String(n), label: 'Go to workspace ' + n, group: 'Global', when: () => !!desktopWorkspaces()[n - 1], run: () => app.go(desktopWorkspaces()[n - 1].id) });
 function showKeys() {
   const rows = app.keys.list();
   const digits = rows.filter(r => /^[1-9]$/.test(r.key));
@@ -327,8 +648,6 @@ function showKeys() {
     .then(v => { if (v === 'qs' && app.api.onboard && app.api.onboard.quickstart) app.api.onboard.quickstart(); });
 }
 
-$('help-btn').addEventListener('click', () => { if (app.api.onboard) app.api.onboard.quickstart(); });
-
 function chromeDirty() { navSig = ''; scheduleUpdate(); }
 
 // ── update loop: after any store change, refresh chrome + visible view (rAF-batched) ──
@@ -340,7 +659,7 @@ function scheduleUpdate() {
     renderHeader();
     const v = views.get(current), when = v ? said(v) : 'no';
     if (when === 'no') return route();
-    renderView(v, when); renderNav();
+    renderView(v, when); renderNav(); updateDrawer(); syncDrawerToggles();
   });
 }
 store.subscribe(p => { app.emit('change', p); scheduleUpdate(); });
@@ -350,8 +669,11 @@ const rulesMoved = () => { const R = rules(); if (R !== ruled) { ruled = R; sche
 app.on('sync:docs', rulesMoved); app.on('sync:status', rulesMoved);
 app.on('sync:catalog', () => { ruled = rules(); scheduleUpdate(); });
 app.on('layout', () => {
+  if (moreOpen) setMoreOpen(false);
+  if (!mqD.matches && drawerTab !== null) closeDrawer(false);
+  syncDrawerToggles();
   const v = views.get(current), s = v && sections.get(v.id);
-  if (!v || !s || !v.panels) return;
+  if (!v || !s || (!v.panels && !v.tabPanels)) return;
   const want = shownPanels(v.id);
   if (want.every(({ p }) => s.pmounted.has(p.id))) placePanels(s, v, want);
   else scheduleUpdate();

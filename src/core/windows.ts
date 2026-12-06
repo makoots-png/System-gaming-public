@@ -17,11 +17,12 @@ export const windowId = (n: number): WindowId => n as WindowId;
 export type WindowKind = 'system' | 'maker' | 'onboard' | 'shelf' | 'story' | 'sheet' | 'takeover' | 'intro';
 /**
  * Every sheet over the page, by its owner: the dice roller (`quickRoll`, dice.js), the GM's Fight tools over a map
- * (`fightTools`) and the card of the row picked on a phone's map (`rowCard`, both combat.js), and a player's card of a
- * token on its map (`tokenCard`, table.js), and a maker's icon picker over the maker (`iconPick`, maker.js). One of each at most.
+ * (`fightTools`) and the card of the row picked on a phone's map (`rowCard`, both combat.js), a player's card of a
+ * token on its map (`tokenCard`, table.js), a maker's icon picker over the maker (`iconPick`, maker.js), the grouped
+ * More sheet (`more`, app.js), and the phone Journal sheet (`journal`, journal.js). One of each at most.
  */
-export type WindowSheet = 'quickRoll' | 'fightTools' | 'rowCard' | 'tokenCard' | 'iconPick';
-export const WINDOW_SHEETS = ['quickRoll', 'fightTools', 'rowCard', 'tokenCard', 'iconPick'] as const satisfies readonly WindowSheet[];
+export type WindowSheet = 'quickRoll' | 'fightTools' | 'rowCard' | 'tokenCard' | 'iconPick' | 'more' | 'journal';
+export const WINDOW_SHEETS = ['quickRoll', 'fightTools', 'rowCard', 'tokenCard', 'iconPick', 'more', 'journal'] as const satisfies readonly WindowSheet[];
 /**
  * A window drawn: `open`, or `leaving` while its move out plays (no longer open: it takes no key and counts for nothing).
  * A sheet is open until it goes, at once, with no move out.

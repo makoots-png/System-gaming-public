@@ -9,7 +9,7 @@ import { SHOP_ITEMS } from '../../src/core/registry/items.ts';
 import { RANK_CAP_TEXT } from '../../src/core/effects.ts';
 import { USE_WORDS } from '../../src/core/hunter/use.ts';
 import { REFUSAL_WORDS } from '../../src/core/combat/refusal-words.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, dismissAll, go, activeHunter, chooseList, startGoblinDenFight } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, dismissAll, go, statusTab, activeHunter, chooseList, startGoblinDenFight } from './helpers.ts';
 
 const SHOT_DIR = process.env.POTION_SHOTS || '';
 async function snap(page: Page, name: string): Promise<void> {
@@ -29,7 +29,7 @@ test('on a 390 px phone the Shop lists all 35 items, filters cleanly by rank, an
     h.life = { at: 'up', hp: 10 };
   }, 'test-setup'));
 
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   await page.locator('#view-status [data-tab="shop"]').tap();
   const rankSel = page.locator('#view-status select[name="shop-rank"]');
   await expect(rankSel).toHaveValue('all');
@@ -95,7 +95,7 @@ test('a rank B hunter is refused a rank E potion outside a fight and inside a fi
   }, 'test-setup'));
 
   // Out of a fight: refused with USE_WORDS['too-low'], bottle kept
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   const bagPotion = page.locator('#view-status [data-item]', { hasText: 'Health Potion (E)' });
   await bagPotion.locator('[data-use]').tap();
   await expect(page.locator('#toasts .toast').last()).toContainText(
@@ -113,7 +113,7 @@ test('a rank B hunter is refused a rank E potion outside a fight and inside a fi
     f.currentId = brakk.id;
     brakk.at = f.now;
   }, 'test-setup'));
-  await go(page, 'status');
+  await statusTab(page, 'gear');
   await page.locator('#view-status [data-item]', { hasText: 'Health Potion (E)' }).locator('[data-use]').tap();
   await expect(page.locator('#toasts .toast').last()).toContainText(REFUSAL_WORDS.tooLow);
   const afterFight = await activeHunter(page);

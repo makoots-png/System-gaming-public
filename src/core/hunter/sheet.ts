@@ -217,6 +217,52 @@ export const setAdjust = <H extends SheetHunter & Vitals>(h: H, key: 'hpAdj' | '
 /** The bonus on a d20 check of `stat` (`checksOf`). */
 export const checkBonus = (h: SheetHunter, stat: StatKey, R: SheetRules): number => checksOf(h, hunterSheet(h, R), R).bonus[stat];
 
+/** One stat's confirmed and staged values when pending points change it. */
+export type PendingStatChange = { readonly key: StatKey; readonly from: number; readonly to: number; readonly delta: number };
+/** One derived sheet number's confirmed and staged values when pending points change it. */
+export type PendingSheetChange = { readonly key: SheetNumber; readonly from: number; readonly to: number; readonly delta: number };
+/** One d20 check bonus's confirmed and staged values when pending points change it. */
+export type PendingCheckChange = { readonly key: StatKey; readonly from: number; readonly to: number; readonly delta: number };
+/** What confirming `h.pending` changes on stats, derived sheet numbers, and d20 check bonuses. */
+export type PendingSheetDiff = {
+  readonly stats: readonly PendingStatChange[];
+  readonly sheet: readonly PendingSheetChange[];
+  readonly checks: readonly PendingCheckChange[];
+};
+
+const SHEET_KEYS = Object.keys(SHEET_LABELS) as SheetNumber[];
+
+/**
+ * Compares `h`'s confirmed sheet (`pending: {}`) against its staged sheet (`h.pending`), returning only non-zero
+ * changes across stats, derived sheet numbers, and d20 check bonuses. Pure read helper with no rule change.
+ */
+export function pendingSheetDiff(h: SheetHunter, R: SheetRules): PendingSheetDiff {
+  if (!h.pending || !STAT_KEYS.some(k => (h.pending?.[k] ?? 0) !== 0)) {
+    return { stats: [], sheet: [], checks: [] };
+  }
+  const confirmed: SheetHunter = { ...h, pending: {} };
+  const before = hunterSheet(confirmed, R);
+  const after = hunterSheet(h, R);
+  const beforeChecks = checksOf(confirmed, before, R);
+  const afterChecks = checksOf(h, after, R);
+  const stats: PendingStatChange[] = [];
+  for (const key of STAT_KEYS) {
+    const from = before.stats[key], to = after.stats[key];
+    if (to !== from) stats.push({ key, from, to, delta: to - from });
+  }
+  const sheet: PendingSheetChange[] = [];
+  for (const key of SHEET_KEYS) {
+    const from = before.sheet[key], to = after.sheet[key];
+    if (to !== from) sheet.push({ key, from, to, delta: to - from });
+  }
+  const checks: PendingCheckChange[] = [];
+  for (const key of STAT_KEYS) {
+    const from = beforeChecks.bonus[key], to = afterChecks.bonus[key];
+    if (to !== from) checks.push({ key, from, to, delta: to - from });
+  }
+  return { stats, sheet, checks };
+}
+
 /**
  * Where Auto-allocate places free points, one at a time, each to the stat with the fewest placed for its weight; ties go
  * to the higher weight first and then to `STAT_KEYS` order. A stat with no positive weight gets none. Answers the points

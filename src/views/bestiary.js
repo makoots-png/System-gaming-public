@@ -135,7 +135,7 @@ export function register(app) {
 .bst-filter .field,.bst-gen .field{width:100%}
 .bst-count{font-size:12px;color:var(--muted);margin:0 0 8px}
 .bst-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-.bst-card{border:1px solid var(--line);background:rgba(10,26,46,.6);padding:12px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.bst-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:12px;min-width:0;display:flex;flex-direction:column;gap:8px}
 .bst-card.boss{border-color:rgba(255,201,77,.45)}
 .bst-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bst-h .bst-ic{--ic:var(--icon-list);color:var(--cyan)}
@@ -144,14 +144,14 @@ export function register(app) {
 .bst-tag.boss{color:var(--rank-s);border-color:rgba(255,201,77,.5)}
 .bst-tag.elite{color:var(--rank-a);border-color:rgba(199,155,255,.5)}
 .bst-vit{display:flex;flex-wrap:wrap;gap:4px;text-align:center}
-.bst-vit div{flex:1 0 auto;border:1px solid var(--line);padding:4px 5px;min-width:0}
-.bst-st div{border:1px solid var(--line);padding:4px 2px;min-width:0}
-.bst-vit b,.bst-st b{display:block;font-family:var(--font-mono);color:var(--ice);font-size:14px;white-space:nowrap}
+.bst-vit div{flex:1 0 auto;border:1px solid var(--border-1);border-radius:4px;padding:4px 5px;min-width:0}
+.bst-st div{border:1px solid var(--border-1);border-radius:4px;padding:4px 2px;min-width:0}
+.bst-vit b,.bst-st b{display:block;font-family:var(--font-mono);color:var(--ice);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .bst-vit span,.bst-st span{font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);text-transform:uppercase;white-space:nowrap}
 .bst-st{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;text-align:center}
 .bst-st b{font-size:14px}.bst-st small{display:block;font-size:12px;color:var(--cyan)}
 .bst-card ul{margin:0;padding-left:18px;font-size:13px}.bst-card li{margin:2px 0}.bst-notes{color:var(--muted)}
-.enm-derived{margin:0;font-family:var(--font-mono);font-size:14px;color:var(--ice)}
+.enm-derived{margin:0;font-family:var(--font-mono);font-size:14px;color:var(--ice);font-variant-numeric:tabular-nums}
 .bst-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ice)}
 .bst-meta .y{color:var(--rarity-ok,#59e6a8)}.bst-meta .n{color:var(--muted)}
 .bst-desc{font-size:13px;color:var(--muted);margin:0}

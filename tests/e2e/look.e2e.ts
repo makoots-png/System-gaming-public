@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc } from './helpers.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WAYS_BACK } from '../../src/core/hunter/vitals.ts';
 import type { Locator } from '@playwright/test';
@@ -91,15 +91,27 @@ test('on a 360 px phone a Poisoned, Penalized hunter sees both condition chips o
     await expect(player.locator('#view-status [data-delhunter]')).toHaveCount(0);
   });
 
-  await test.step('the jump row fades at the right, where it still scrolls', async () => {
-    await expect(player.locator('#view-status .jump-chips')).toHaveClass(/fade-r/);
-  });
+  await test.step('the Status sub-tabs fit inside 360 px with no sideways scroll and switch between Live, Gear, and Build panels in order', async () => {
+    const bar = player.locator('#view-status .status-tabs');
+    await expect(bar).toBeVisible();
+    await expect(bar.locator('[data-status-tab]')).toHaveCount(3);
+    const barBox = await bar.evaluate(el => ({
+      scroll: el.scrollWidth,
+      client: el.clientWidth,
+      right: Math.round(el.getBoundingClientRect().right),
+      minH: Math.min(...[...el.querySelectorAll('button')].map(b => Math.round(b.getBoundingClientRect().height))),
+    }));
+    expect(barBox.scroll).toBeLessThanOrEqual(barBox.client + 1);
+    expect(barBox.right).toBeLessThanOrEqual(360);
+    expect(barBox.minH).toBeGreaterThanOrEqual(44);
 
-  await test.step('the jump chips are in the order of the sections they lead to, Skills after Titles and Chronicle', async () => {
-    const chips = await player.locator('#view-status [data-jump]').evaluateAll(bs => bs.map(b => (b as HTMLElement).dataset.jump!));
-    expect(chips).toEqual(['attributes', 'titles', 'chronicle', 'skills', 'equipment', 'inventory']);
-    const onPage = await player.locator('#view-status [data-panel]').evaluateAll(ps => ps.map(p => (p as HTMLElement).dataset.panel!));
-    expect(onPage.filter(id => chips.includes(id)), 'the sheet draws the same sections in the same order').toEqual(chips);
+    const shownIds = () => player.locator('#view-status [data-panel]').evaluateAll(ps => ps.map(p => (p as HTMLElement).dataset.panel!));
+    expect(await shownIds()).toEqual(['status-window', 'derived']);
+    await statusTab(player, 'gear');
+    expect(await shownIds()).toEqual(['equipment', 'skills', 'loadouts', 'inventory']);
+    await statusTab(player, 'build');
+    expect(await shownIds()).toEqual(['attributes', 'classes', 'titles', 'chronicle', 'party']);
+    await statusTab(player, 'live');
   });
 });
 
@@ -142,7 +154,7 @@ test('Delete hunter is in the Party panel, asks for the name and takes a backup 
   const player = (await device('player', { viewport: SMALL_PHONE })).page;
   await onboardPlayer(player, 'Mira Test');
   await dismissAll(player, 4);
-  await go(player, 'status');
+  await statusTab(player, 'build');
   // setup: personal gates off, so the spare hunter's first gate window does not stand in front of the delete's
   await player.evaluate(() => hunterApp.store.update((s: any) => { s.rulesOverrides.solo = { personal: false }; s.hunters.push({ name: 'Spare Test', daily: { lastCheckedKey: s.world.lastDailyKey } }); }, 'test-setup'));
   const row = player.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' });
@@ -163,7 +175,7 @@ test('Delete hunter with no room left for its backup says so and deletes only wh
   const player = (await device('player', { viewport: SMALL_PHONE })).page;
   await onboardPlayer(player, 'Mira Test');
   await dismissAll(player, 4);
-  await go(player, 'status');
+  await statusTab(player, 'build');
   // setup: personal gates off, so the spare hunter's first gate window does not stand in front of the delete's
   await player.evaluate(() => hunterApp.store.update((s: any) => { s.rulesOverrides.solo = { personal: false }; s.hunters.push({ name: 'Spare Test', daily: { lastCheckedKey: s.world.lastDailyKey } }); }, 'test-setup'));
   await player.evaluate(() => {
@@ -234,7 +246,7 @@ test('a new hunter with no job and no title shows no "None" under the name', asy
 test('on the inventory, Store is the one filled button and is 44 px tall; Save current gear is plain', async ({ device }) => {
   const player = (await device('player', { viewport: SMALL_PHONE })).page;
   await onboardPlayer(player, 'Mira Test');
-  await go(player, 'status');
+  await statusTab(player, 'gear');
   const store = player.getByRole('button', { name: 'Add to bag', exact: true });
   await store.scrollIntoViewIfNeeded();
   const box = await store.boundingBox();
@@ -548,6 +560,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
       await expect(p.locator('#view-status [data-dv] .dt')).toContainText('Base');
     });
     await test.step('the flask opens what it does, and a second tap closes it', async () => {
+      await statusTab(p, 'gear');
       const name = p.locator('#view-status [data-panel="inventory"] .inv-card', { hasText: 'Ember Flask' }).locator('.i-name');
       await name.tap();
       await inside('#view-status [data-panel="inventory"] .dt');
@@ -641,7 +654,14 @@ test('shadows take no room until someone holds one: the GM\'s Add to the fight f
 
   const player = (await device('player', { viewport: SMALL_PHONE })).page;
   await onboardPlayer(player, 'Mira Test');
-  const listed = () => player.evaluate(() => [...document.querySelectorAll('#nav-top a')].some(a => a.getAttribute('href') === '#/shadows'));
+  const listed = async () => {
+    await player.locator('#more-btn').tap();
+    await expect(player.locator('#more-sheet')).toBeVisible();
+    const has = (await player.locator('#more-sheet [data-more-route="shadows"]').count()) > 0;
+    await player.keyboard.press('Escape');
+    await expect(player.locator('#more-sheet')).toBeHidden();
+    return has;
+  };
   expect(await listed()).toBe(false);
   await player.evaluate(() => hunterApp.store.update((d: any) => {
     d.hunters[0].shadows.push({ id: hunterApp.store.id('sh'), name: 'Igris', rank: 'E', archetype: 'brute', grade: 'Normal', monster: null, hp: 10, summoned: false, notes: '' });
@@ -874,10 +894,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
     }));
 
     await test.step('the sheet\'s panel, short and then whole', async () => {
-      await go(gm, 'status');
-      const chip = gm.locator('#view-status [data-jump="chronicle"]');
-      await expect(chip).toHaveText('Chronicle');
-      await chip.tap();
+      await statusTab(gm, 'build');
       const panel = gm.locator('#view-status [data-panel="chronicle"]');
       await expect(panel.locator('.chr-nums div')).toHaveCount(5);
       await expect(panel.locator('[data-chr-earned]')).toHaveCount(3);
@@ -951,7 +968,7 @@ test('on 360 and 390 px phones the Bag\'s four tabs and an item\'s row with Give
       for (const g of gs) hunterApp.api.inventory.addItem(hid, g);
       hunterApp.api.inventory.addGold(hid, 50);
     }, [adhoc({ name: 'Greater Health Potion', rar: 'rare', type: 'consumable' }, 2), adhoc({ name: 'Iron Shield', rar: 'uncommon', type: 'armor', slot: 'offhand' })]);
-    await go(player, 'status');
+    await statusTab(player, 'gear');
     const bag = player.locator('[data-panel="inventory"]');
     await expect(bag.getByRole('button', { name: 'Give Iron Shield' })).toBeVisible();
     const lines = await bag.evaluate(el => [el.querySelector('[role=tablist]')!, ...el.querySelectorAll('.inv-card .acts')].map(row => {
@@ -975,7 +992,7 @@ test('on a 390 px phone the Give window with Ask in return open fits the width, 
   await brakk.evaluate(g => hunterApp.api.inventory.addItem(hunterApp.store.active().id, g), adhoc({ name: 'Healing Potion', rar: 'common', type: 'consumable' }, 3));
   await mira.evaluate(g => hunterApp.api.inventory.addItem(hunterApp.store.active().id, g), adhoc({ name: 'Greater Health Potion of the Long Night', rar: 'rare', type: 'consumable' }, 2));
   await expect.poll(() => brakk.evaluate(() => hunterApp.api.sync.faces().flatMap((f: any) => (f.bag ?? []).map((l: any) => l.name))), { timeout: 20_000 }).toContain('Greater Health Potion of the Long Night');
-  await go(brakk, 'status');
+  await statusTab(brakk, 'gear');
   await brakk.locator('[data-panel="inventory"]').getByRole('button', { name: 'Give Healing Potion' }).tap();
   const win = brakk.locator('.sys-overlay.show .sys-window');
   await win.locator('[data-tr-to]', { hasText: 'Mira' }).tap();
@@ -999,7 +1016,7 @@ test('on a 390 px phone a player\'s Stash tab and the GM\'s stash list fit the w
     for (const g of gs) hunterApp.api.inventory.addItem(hid, g);
     hunterApp.api.inventory.addGold(hid, 40);
   }, [adhoc({ name: 'Healing Potion', rar: 'common', type: 'consumable' }, 3), adhoc({ name: 'Greater Health Potion of the Long Night', rar: 'rare', type: 'consumable' })]);
-  await go(gm, 'status');
+  await statusTab(gm, 'gear');
   for (const name of ['Healing Potion', 'Greater Health Potion of the Long Night']) {
     await gm.locator('[data-panel="inventory"]').getByRole('button', { name: `Give ${name}`, exact: true }).tap();
     const win = gm.locator('.sys-overlay.show');
@@ -1013,7 +1030,7 @@ test('on a 390 px phone a player\'s Stash tab and the GM\'s stash list fit the w
   }), list);
   const fits = { beside: true, tall: true, inside: true };
 
-  await go(mira, 'status');
+  await statusTab(mira, 'gear');
   const bag = mira.locator('[data-panel="inventory"]');
   await bag.locator('[role=tab]', { hasText: 'Stash' }).tap();
   await expect(bag.locator('[data-tr-list="stash"] .tr-line')).toHaveCount(2, { timeout: 20_000 });

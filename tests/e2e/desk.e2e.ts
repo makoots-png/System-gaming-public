@@ -1,11 +1,22 @@
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, go, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, go, statusTab, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
 
 const DESK_SIZES = [LAPTOP, DESKTOP, WIDE] as const;
 
-/** Every route this device's desktop top nav offers. */
-const viewsOf = (page: Page): Promise<string[]> =>
-  page.evaluate(() => [...new Set([...document.querySelectorAll('#nav-top a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '')).filter(Boolean))]);
+/** Every route this device's desktop shell offers (workspaces + grouped More menu). */
+async function viewsOf(page: Page): Promise<string[]> {
+  await page.locator('#desk-more-btn').click();
+  await expect(page.locator('#more-sheet')).toBeVisible();
+  const routes = await page.evaluate(() => [
+    ...new Set([
+      ...[...document.querySelectorAll('#nav-top a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '')),
+      ...[...document.querySelectorAll('#more-sheet [data-more-route]')].map(b => (b as HTMLElement).dataset.moreRoute ?? ''),
+    ].filter(Boolean)),
+  ]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#more-sheet')).toBeHidden();
+  return routes;
+}
 
 /** A GM on a desktop viewport with a mouse, using the legacy Goblin Den fixture and a live room so all 13 tabs show. */
 async function deskGM(
@@ -40,48 +51,48 @@ async function checkRoutesFit(page: Page, role: string, expectedMin: number): Pr
   return overflows;
 }
 
-/** Checks that at max scroll the floating d20 button does not overlap any visible footer text. */
-async function checkFabClearsFooter(page: Page): Promise<boolean> {
-  return page.evaluate(() => {
-    const fab = document.getElementById('dice-fab');
-    if (!fab) return false;
-    const root = document.scrollingElement!;
-    scrollTo(0, Math.max(0, root.scrollHeight - innerHeight));
-    const fr = fab.getBoundingClientRect();
-    if (fr.width <= 0 || fr.height <= 0) return false;
-    const items = [...document.querySelectorAll('.foot > *')].filter(el => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    });
-    if (!items.length) return false;
-    const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    return items.every(el => !overlaps(fr, el.getBoundingClientRect()));
-  });
+/** Checks that the old floating d20 FAB is gone and the header Dice toggle opens the docked companion drawer cleanly with no overflow. */
+async function checkDiceDrawer(page: Page): Promise<void> {
+  await expect(page.locator('#dice-fab')).toHaveCount(0);
+  await page.locator('#dice-toggle').click();
+  await expect(page.locator('#desk-drawer')).toBeVisible();
+  await expect(page.locator('#desk-drawer [data-drawer-pane="dice"]')).toBeVisible();
+  const overflow = await page.evaluate(() => document.scrollingElement!.scrollWidth > window.innerWidth);
+  expect(overflow, 'docked companion drawer must not cause sideways scroll').toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#desk-drawer')).toBeHidden();
+  await expect(page.locator('#dice-toggle')).toBeFocused();
 }
 
 for (const size of DESK_SIZES) {
   test(`at ${size.width} by ${size.height} every main GM and player route fits with no horizontal scroll`, async ({ device }) => {
     const gm = await deskGM(device, size);
-    const gmOverflows = await checkRoutesFit(gm, `gm ${size.width}x${size.height}`, 13);
+    const gmOverflows = await checkRoutesFit(gm, `gm ${size.width}x${size.height}`, 12);
     expect(gmOverflows, 'GM desktop routes must not scroll horizontally').toEqual([]);
     await go(gm, 'status');
-    expect(await checkFabClearsFooter(gm), `GM d20 button clears the footer at ${size.width}x${size.height}`).toBe(true);
+    await checkDiceDrawer(gm);
 
     const player = (await device('player', { viewport: size, mouse: true })).page;
     await onboardDesktopPlayer(player, 'Mira Desk');
-    const playerOverflows = await checkRoutesFit(player, `player ${size.width}x${size.height}`, 9);
+    const playerOverflows = await checkRoutesFit(player, `player ${size.width}x${size.height}`, 8);
     expect(playerOverflows, 'player desktop routes must not scroll horizontally').toEqual([]);
     await go(player, 'status');
-    expect(await checkFabClearsFooter(player), `player d20 button clears the footer at ${size.width}x${size.height}`).toBe(true);
+    await checkDiceDrawer(player);
   });
 }
 
-test('at 1280 by 800 the GM top nav holds all fourteen tabs on one row, even with desktop scrollbars', async ({ device }) => {
+test('at 1280 by 800 the GM top nav holds five workspaces on one row and header utilities fit cleanly, even with desktop scrollbars', async ({ device }) => {
   const gm = await deskGM(device, LAPTOP);
   const tabs = gm.locator('#nav-top .tab');
-  await expect(tabs).toHaveCount(14);
+  await expect(tabs).toHaveCount(5);
+  await expect(tabs.locator('.nl')).toHaveText(['Table', 'Fight', 'Quests', 'Prep', 'Room']);
   const rows = () => tabs.evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
+  await expect(gm.locator('#dice-toggle')).toBeVisible();
+  await expect(gm.locator('#rules-toggle')).toBeVisible();
+  await expect(gm.locator('#desk-more-btn')).toBeVisible();
+  const headOverflow = await gm.evaluate(() => document.scrollingElement!.scrollWidth > innerWidth);
+  expect(headOverflow).toBe(false);
   await gm.evaluate(() => {
     document.documentElement.style.overflowY = 'scroll';
     document.documentElement.style.scrollbarGutter = 'stable both-edges';
@@ -237,62 +248,102 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
   });
 });
 
-test('at 1280 and 1920 Status packs panels into 2 and 3 columns with a slim jump bar, and unwraps to one stack at phone width', async ({ device }) => {
+test('at 1280 and 1920 Status splits into Live, Gear, and Build with per-tab 2 and 3 column packing, keyboard tab nav, and flat phone stack', async ({ device }) => {
   const gm = (await device('gm', { viewport: LAPTOP, mouse: true })).page;
   await setupGoblinDenGM(gm);
   await go(gm, 'status');
 
-  await test.step('at 1280 Status packs into 2 explicit column wrappers with a compact jump bar', async () => {
+  const colMetrics = () => gm.evaluate(() => {
+    const colEls = [...document.querySelectorAll('#view-status .panels-cols > .panels-col')];
+    const ids = colEls.map(c => [...c.querySelectorAll(':scope > [data-panel]')].map(p => (p as HTMLElement).dataset.panel));
+    const rects = colEls.map(c => c.getBoundingClientRect());
+    const tabH = (document.querySelector('#view-status .status-tabs button') as HTMLElement).getBoundingClientRect().height;
+    return {
+      ids,
+      ordered: rects.every((r, i) => i === 0 || r.left >= rects[i - 1]!.right - 2),
+      tabH,
+    };
+  });
+
+  await test.step('at 1280 Status defaults to Live in 2 balanced columns with a compact sub-tab bar, and packs Gear and Build cleanly', async () => {
+    await expect(gm.locator('#view-status .jump-chips')).toHaveCount(0);
+    await expect(gm.locator('#view-status [data-status-tab="live"]')).toHaveAttribute('aria-selected', 'true');
     const panels = gm.locator('#view-status .panels');
     await expect(panels).toHaveClass(/panels-packed/);
     const cols = gm.locator('#view-status .panels-cols');
     await expect(cols).toHaveClass(/panels-c2/);
-    await expect(cols.locator(':scope > .panels-col')).toHaveCount(2);
 
-    const metrics = await gm.evaluate(() => {
-      const colEls = [...document.querySelectorAll('#view-status .panels-cols > .panels-col')];
-      const ids = colEls.map(c => [...c.querySelectorAll(':scope > [data-panel]')].map(p => (p as HTMLElement).dataset.panel));
-      const rects = colEls.map(c => c.getBoundingClientRect());
-      const jumpH = (document.querySelector('#view-status .jump-chips button') as HTMLElement).getBoundingClientRect().height;
-      return { ids, beside: rects[1]!.left >= rects[0]!.right - 2, jumpH };
-    });
-    expect(metrics.beside).toBe(true);
-    expect(metrics.ids[0]!.slice(0, 4)).toEqual(['status-window', 'derived', 'skills', 'inventory']);
-    expect(metrics.ids[1]![0]).toBe('attributes');
-    expect(metrics.jumpH).toBeLessThanOrEqual(38);
+    const live = await colMetrics();
+    expect(live.ordered).toBe(true);
+    expect(live.ids).toEqual([['status-window'], ['derived']]);
+    expect(live.tabH).toBeLessThanOrEqual(38);
+
+    await statusTab(gm, 'gear');
+    const gear = await colMetrics();
+    expect(gear.ordered).toBe(true);
+    expect(gear.ids).toEqual([['equipment', 'loadouts'], ['skills', 'inventory']]);
+
+    await statusTab(gm, 'build');
+    const build = await colMetrics();
+    expect(build.ordered).toBe(true);
+    expect(build.ids[0]).toEqual(['attributes', 'build', 'classes']);
+    expect(build.ids[1]).toEqual(['titles', 'chronicle', 'party', 'gm-edit']);
+
+    // Switching hunter via #hunter-sel keeps the active sub-tab
+    const miraId = await gm.evaluate(() => hunterApp.store.get().hunters.find((h: any) => h.name === 'Mira Vale').id as string);
+    await gm.locator('#hunter-sel').selectOption(miraId);
+    await expect(gm.locator('#view-status [data-status-tab="build"]')).toHaveAttribute('aria-selected', 'true');
   });
 
-  await test.step('at 1920 Status switches live on the layout event to 3 columns', async () => {
+  await test.step('keyboard arrows, Home, and End switch tabs and keep focus on the active tab', async () => {
+    const buildBtn = gm.locator('#view-status [data-status-tab="build"]');
+    await buildBtn.focus();
+    await gm.keyboard.press('Home');
+    await expect(gm.locator('#view-status [data-status-tab="live"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-status [data-status-tab="live"]')).toBeFocused();
+    await gm.keyboard.press('ArrowRight');
+    await expect(gm.locator('#view-status [data-status-tab="gear"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-status [data-status-tab="gear"]')).toBeFocused();
+    await gm.keyboard.press('End');
+    await expect(gm.locator('#view-status [data-status-tab="build"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-status [data-status-tab="build"]')).toBeFocused();
+    await gm.keyboard.press('ArrowLeft');
+    await expect(gm.locator('#view-status [data-status-tab="gear"]')).toHaveAttribute('aria-selected', 'true');
+    await statusTab(gm, 'live');
+  });
+
+  await test.step('at 1920 Live stays 2 columns (no empty 3rd column) while Gear and Build expand to 3 columns', async () => {
     await gm.setViewportSize(WIDE);
     const cols = gm.locator('#view-status .panels-cols');
-    await expect(cols).toHaveClass(/panels-c3/);
-    await expect(cols.locator(':scope > .panels-col')).toHaveCount(3);
+    await expect(cols).toHaveClass(/panels-c2/);
+    expect((await colMetrics()).ids).toEqual([['status-window'], ['derived']]);
 
-    const metrics = await gm.evaluate(() => {
-      const colEls = [...document.querySelectorAll('#view-status .panels-cols > .panels-col')];
-      const ids = colEls.map(c => [...c.querySelectorAll(':scope > [data-panel]')].map(p => (p as HTMLElement).dataset.panel));
-      const rects = colEls.map(c => c.getBoundingClientRect());
-      return {
-        ids,
-        ordered: rects[1]!.left >= rects[0]!.right - 2 && rects[2]!.left >= rects[1]!.right - 2,
-      };
-    });
-    expect(metrics.ordered).toBe(true);
-    expect(metrics.ids[0]![0]).toBe('status-window');
-    expect(metrics.ids[1]![0]).toBe('attributes');
-    expect(metrics.ids[2]![0]).toBe('classes');
+    await statusTab(gm, 'gear');
+    await expect(cols).toHaveClass(/panels-c3/);
+    const gearW = await colMetrics();
+    expect(gearW.ordered).toBe(true);
+    expect(gearW.ids).toEqual([['equipment', 'loadouts'], ['skills'], ['inventory']]);
+
+    await statusTab(gm, 'build');
+    await expect(cols).toHaveClass(/panels-c3/);
+    const buildW = await colMetrics();
+    expect(buildW.ordered).toBe(true);
+    expect(buildW.ids).toEqual([['attributes', 'build'], ['classes', 'titles'], ['chronicle', 'party', 'gm-edit']]);
   });
 
-  await test.step('below 1100 Status unwraps to the flat phone stack in DOM order', async () => {
+  await test.step('below 1100 each Status tab unwraps to a flat phone stack in DOM order', async () => {
     await gm.setViewportSize({ width: 390, height: 844 });
     const panels = gm.locator('#view-status .panels');
     await expect(panels).not.toHaveClass(/panels-packed/);
     await expect(gm.locator('#view-status .panels-cols')).toHaveCount(0);
-    const directIds = await gm.evaluate(() =>
+    const directIds = () => gm.evaluate(() =>
       [...document.querySelectorAll('#view-status .panels > [data-panel]')].map(p => (p as HTMLElement).dataset.panel),
     );
-    expect(directIds.indexOf('status-window')).toBeLessThan(directIds.indexOf('attributes'));
-    expect(directIds.indexOf('attributes')).toBeLessThan(directIds.indexOf('derived'));
+    expect(await directIds()).toEqual(['attributes', 'build', 'classes', 'titles', 'chronicle', 'party', 'gm-edit']);
+    await statusTab(gm, 'gear');
+    expect(await directIds()).toEqual(['equipment', 'skills', 'loadouts', 'inventory']);
+    await statusTab(gm, 'live');
+    expect(await directIds()).toEqual(['status-window', 'derived']);
   });
 });
 
@@ -482,14 +533,16 @@ test('at 1280 and 1920 Quests, Gates, Dice, Shadows, Device, Data, Room and Comb
     expect(shW).toBeLessThanOrEqual(682);
 
     await go(gm, 'device');
-    const devW = await gm.locator('#view-device > .view-main').evaluate(el => el.getBoundingClientRect().width);
+    await expect(gm).toHaveURL(/#\/settings$/);
+    const devW = await gm.locator('#view-settings > .panels').evaluate(el => el.getBoundingClientRect().width);
     expect(devW).toBeLessThanOrEqual(802);
 
     await go(gm, 'data');
+    await expect(gm).toHaveURL(/#\/settings$/);
     const dataMetrics = await gm.evaluate(() => {
-      const main = document.querySelector('#view-data > .view-main')!.getBoundingClientRect();
-      const wins = [...document.querySelectorAll('#view-data > .view-main > .win')].map(el => el.getBoundingClientRect());
-      const dz = document.querySelector('#view-data .danger-zone')!.getBoundingClientRect();
+      const main = document.querySelector('#view-settings > .panels')!.getBoundingClientRect();
+      const wins = [...document.querySelectorAll('#view-settings > .panels > .win')].map(el => el.getBoundingClientRect());
+      const dz = document.querySelector('#view-settings .danger-zone')!.getBoundingClientRect();
       return {
         beside: wins.length >= 2 && Math.abs(wins[1]!.top - wins[0]!.top) < 4 && wins[1]!.left >= wins[0]!.right - 2,
         dzFull: Math.abs(dz.width - main.width) <= 2,
@@ -745,7 +798,7 @@ test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboard
     const readSizes = () => gm.evaluate(() => ({
       lbl: parseFloat(getComputedStyle(document.querySelector('#view-rules .lbl')!).fontSize),
       toc: parseFloat(getComputedStyle(document.querySelector('#view-rules .rr-toc a')!).fontSize),
-      btn: parseFloat(getComputedStyle(document.querySelector('#help-btn')!).fontSize),
+      btn: parseFloat(getComputedStyle(document.querySelector('#dice-toggle')!).fontSize),
       inp: parseFloat(getComputedStyle(document.querySelector('#view-rules [data-rr-q]')!).fontSize),
     }));
     const s1280 = await readSizes();

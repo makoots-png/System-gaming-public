@@ -4,7 +4,7 @@ import { CRYSTAL_WORDS, clearCrystalEach } from '../../src/core/hunter/crystal.t
 import { PRESET_WORDS } from '../../src/core/gates/preset.ts';
 import { RULES, rulesOf } from '../../src/core/rules.ts';
 import { crystalLines } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, gateByName } from './helpers.ts';
 
 const HUNTER = 'Kira Crystal';
 const exchangeWin = (page: Page) => page.locator('.sys-overlay.show', { hasText: CRYSTAL_WORDS.modalTitle });
@@ -45,7 +45,7 @@ test('player earns mana crystal from a clear, sells at Bureau when debt-free and
     // Player gets the award popup showing mana crystal and Bag updates
     await expect.poll(async () => (await activeHunter(player)).crystal).toBe(expectedCrystal);
     await dismissAll(player, 4);
-    await go(player, 'status');
+    await statusTab(player, 'gear');
     await expect(player.locator('#view-status [data-crystal]')).toHaveText(String(expectedCrystal));
   });
 
@@ -137,7 +137,7 @@ test('player earns mana crystal from a clear, sells at Bureau when debt-free and
 test('GM can adjust, edit, award, and pre-set mana crystal per hunter', async ({ device }) => {
   const gm = (await device('gm-ctrl')).page;
   await setupGoblinDenGM(gm);
-  await go(gm, 'status');
+  await statusTab(gm, 'gear');
 
   // 1. Bag Adjust crystal
   await gm.locator('#view-status [data-crystal-adj]').tap();
@@ -148,9 +148,11 @@ test('GM can adjust, edit, award, and pre-set mana crystal per hunter', async ({
   await expect(gm.locator('#view-status [data-crystal]')).toHaveText('50');
 
   // 2. GM: Edit hunter raw field
+  await statusTab(gm, 'build');
   const rawInput = gm.locator('#view-status [data-raw="crystal"]');
   await rawInput.fill('80');
   await rawInput.dispatchEvent('change');
+  await statusTab(gm, 'gear');
   await expect(gm.locator('#view-status [data-crystal]')).toHaveText('80');
 
   // 3. GM Award form Mana crystal field
