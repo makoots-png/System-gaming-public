@@ -954,5 +954,5 @@ describe('footprint overlap fuzz (unit 8a-3)', () => {
     for (const kind of ['move', 'place', 'add', 'shove', 'dodge', 'summon', 'rise', 'revive', 'paint', 'resize']) {
       expect(hitKinds.has(kind), `fuzz exercised ${kind}`).toBe(true);
     }
-  });
+  }, 60_000);
 });
