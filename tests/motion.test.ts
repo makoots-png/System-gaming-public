@@ -1,7 +1,7 @@
 // The motion system's rules that hold without a browser: a count lands on its value, the particle pool has a cap, the
 // tokens are the times the design names, and under reduced motion every move ends at once in its final state.
 import { afterEach, expect, test } from 'bun:test';
-import { BURSTS, DISC_CONTACT_MS, DISC_HITSTOP_MS, DISC_LUNGE_MS, POOL_CAP, burst, countAt, countTo, crossfade, enter, fillTo, impact, lunge, makePool, parseTime, percent, sheetEnter, sheetLeave, sheetSnapBack, spreadOf, tumbleFaces, vignette } from '../src/views/motion.ts';
+import { BURSTS, DISC_CONTACT_MS, DISC_HITSTOP_MS, DISC_LUNGE_MS, POOL_CAP, burst, countAt, countTo, crossfade, enter, fillTo, frames, impact, isAnimating, lunge, makePool, parseTime, percent, sheetEnter, sheetLeave, sheetSnapBack, spreadOf, stop, tumbleFaces, vignette } from '../src/views/motion.ts';
 
 const css = await Bun.file(import.meta.dir + '/../public/app.css').text();
 const token = (name: string) => parseTime(new RegExp(`${name}:([^;]+);`).exec(css)?.[1] ?? '');
@@ -190,4 +190,30 @@ test('under full motion, disc lunge carries 140 ms lunge + 45 ms hitstop, impact
   await vignette();
   expect(created, 'vignette reuses its single pooled node').toBe(afterFirstVig);
   expect(calls.filter(c => c.id === 'm-vignette')).toHaveLength(2);
+});
+
+test('isAnimating tracks running motion animations without calling element.getAnimations()', () => {
+  let resolveFinish!: () => void;
+  const anim = {
+    playState: 'running',
+    cancel: () => { anim.playState = 'idle'; },
+    finished: new Promise<void>(r => { resolveFinish = r; }),
+  };
+  const el = {
+    isConnected: true,
+    closest: () => null,
+    classList: { remove: () => {} },
+    animate: () => anim,
+    getAnimations: () => { throw new Error('isAnimating must not call getAnimations()'); },
+  } as unknown as Element;
+  g['document'] = { documentElement: { dataset: { motion: 'full' } } };
+  g['matchMedia'] = () => ({ matches: false });
+  g['getComputedStyle'] = () => ({ getPropertyValue: () => '200ms' });
+
+  expect(isAnimating(el)).toBe(false);
+  void frames(el, [0, 1], [100, 100], { cellW: 64, loop: true });
+  expect(isAnimating(el)).toBe(true);
+  stop(el);
+  expect(isAnimating(el)).toBe(false);
+  resolveFinish();
 });

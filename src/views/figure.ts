@@ -32,8 +32,11 @@ type MountedFigure = {
   bakedKey: string | null;
   strip: BakedStrip | null;
   facing: FigureFacing;
+  facingTf: string | null;
   down: boolean;
   clip: 'none' | 'idle' | 'down' | 'oneshot' | 'move';
+  figEl: HTMLElement | null;
+  stripEl: HTMLElement | null;
 };
 
 /** Per-token mounted figure state on screen (named in tests/lint.test.ts). */
@@ -59,19 +62,22 @@ export function isFigureMounted(
   return peekSpriteStrip(figure, color) !== null;
 }
 
-function partsOf(node: HTMLElement): { readonly fig: HTMLElement; readonly strip: HTMLElement } | null {
+function partsOf(node: HTMLElement, state?: MountedFigure): { readonly fig: HTMLElement; readonly strip: HTMLElement } | null {
+  if (state?.figEl && state.stripEl && state.figEl.parentElement && state.stripEl.parentElement === state.figEl) {
+    return { fig: state.figEl, strip: state.stripEl };
+  }
   const fig = node.querySelector<HTMLElement>('.mp-fig');
   const strip = fig ? fig.querySelector<HTMLElement>('.mp-strip') : null;
+  if (fig && strip && state) {
+    state.figEl = fig;
+    state.stripEl = strip;
+  }
   return fig && strip ? { fig, strip } : null;
-}
-
-function isStripAnimating(stripEl: HTMLElement): boolean {
-  return typeof stripEl.getAnimations === 'function' && stripEl.getAnimations().some(a => a.playState === 'running');
 }
 
 function startIdle(node: HTMLElement, stripEl: HTMLElement, strip: BakedStrip, state: MountedFigure): void {
   state.clip = 'idle';
-  node.dataset['figClip'] = 'idle';
+  if (node.dataset['figClip'] !== 'idle') node.dataset['figClip'] = 'idle';
   stripEl.style.transform = 'translateX(0px)';
   const idle = strip.sheet.clips.idle;
   if (!idle || idle.cells.length < 2 || motion.reduced()) {
@@ -83,10 +89,11 @@ function startIdle(node: HTMLElement, stripEl: HTMLElement, strip: BakedStrip, s
 }
 
 function applyStrip(node: HTMLElement, strip: BakedStrip, wantKey: string, state: MountedFigure, down: boolean): void {
-  const parts = partsOf(node);
+  const parts = partsOf(node, state);
   if (!parts) return;
   const { fig, strip: stripEl } = parts;
   const { sheet } = strip;
+  const downClip = sheet.clips.down;
 
   if (state.bakedKey !== wantKey || state.strip !== strip) {
     fig.style.width = `${sheet.cellW}px`;
@@ -100,22 +107,26 @@ function applyStrip(node: HTMLElement, strip: BakedStrip, wantKey: string, state
     stripEl.style.backgroundSize = `${strip.stripW}px ${strip.stripH}px`;
     node.style.setProperty('--fig-top', `${sheet.headTop - FIGURE_CHEVRON_ABOVE_HEAD}px`);
     node.dataset['figId'] = strip.id;
+    fig.classList.toggle('has-down', Boolean(downClip));
     state.bakedKey = wantKey;
     state.strip = strip;
     state.clip = 'none';
+    state.facingTf = null;
   }
 
-  fig.style.transform = state.facing === -1 ? 'scaleX(-1)' : '';
-  node.classList.add('fig');
+  const tf = state.facing === -1 ? 'scaleX(-1)' : '';
+  if (state.facingTf !== tf) {
+    fig.style.transform = tf;
+    state.facingTf = tf;
+  }
+  if (!node.classList.contains('fig')) node.classList.add('fig');
 
   const wasDown = state.down;
   state.down = down;
-  const downClip = sheet.clips.down;
-  fig.classList.toggle('has-down', Boolean(downClip));
 
   if (down) {
     if (state.clip !== 'down') state.shotSeq += 1;
-    node.dataset['figClip'] = 'down';
+    if (node.dataset['figClip'] !== 'down') node.dataset['figClip'] = 'down';
     if (downClip && downClip.cells.length > 0) {
       const lastCell = downClip.cells[downClip.cells.length - 1]!;
       stripEl.style.transform = `translateX(${-lastCell * strip.cellW}px)`;
@@ -140,32 +151,34 @@ function applyStrip(node: HTMLElement, strip: BakedStrip, wantKey: string, state
     motion.stop(stripEl);
     stripEl.style.transform = 'translateX(0px)';
     state.clip = 'idle';
-    node.dataset['figClip'] = 'idle';
+    if (node.dataset['figClip'] !== 'idle') node.dataset['figClip'] = 'idle';
     return;
   }
   const idle = sheet.clips.idle;
   const needsIdle =
     state.clip !== 'idle' ||
-    (Boolean(idle && idle.cells.length >= 2) && !motion.reduced() && !isStripAnimating(stripEl));
+    (Boolean(idle && idle.cells.length >= 2) && !motion.isAnimating(stripEl));
   if (needsIdle) startIdle(node, stripEl, strip, state);
 }
 
 /** Resets `.mp-fig` on `node`, stops any strip animation, and returns the token to its disc look. */
 export function clearFigure(node: HTMLElement): void {
   const state = mounted.get(node);
+  if (!state && !node.classList.contains('fig') && !node.dataset['figId']) return;
   if (state) {
     state.gen += 1;
     state.wantKey = null;
     state.loadingKey = null;
     state.bakedKey = null;
     state.strip = null;
+    state.facingTf = null;
     state.clip = 'none';
   }
-  node.classList.remove('fig');
-  delete node.dataset['figId'];
-  delete node.dataset['figClip'];
+  if (node.classList.contains('fig')) node.classList.remove('fig');
+  if (node.dataset['figId'] !== undefined) delete node.dataset['figId'];
+  if (node.dataset['figClip'] !== undefined) delete node.dataset['figClip'];
   node.style.removeProperty('--fig-top');
-  const parts = partsOf(node);
+  const parts = partsOf(node, state);
   if (!parts) return;
   motion.stop(parts.fig);
   motion.stop(parts.strip);
@@ -202,8 +215,11 @@ export function syncFigure(
     bakedKey: null,
     strip: null,
     facing: opts.facing,
+    facingTf: null,
     down: opts.down,
     clip: 'none',
+    figEl: null,
+    stripEl: null,
   };
   mounted.set(node, state);
   state.tokenId = opts.tokenId;

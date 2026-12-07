@@ -86,7 +86,7 @@ html,body{margin:0;padding:0}
 /* Chrome breakpoints (M1). Phone: (max-width:720px). Landscape phone, one exact string reused everywhere:
    @media (min-width:721px) and (max-width:1099px) and (max-height:500px)
    Modal scroll lock: any open modal overlay stops the page behind it from scrolling (works for every module, no bookkeeping). */
-html:has(.overlay.show),html:has(.ob-overlay),html:has(.intro-overlay.show){overflow:hidden;scrollbar-gutter:stable}
+html:has(> body > .overlay.show),html:has(> body > .ob-overlay),html:has(> body > .intro-overlay.show){overflow:hidden;scrollbar-gutter:stable}
 body{
   background:var(--ground);
   background-image:radial-gradient(1200px 600px at 50% -10%, rgba(var(--acc-rgb),.05), transparent 60%);
@@ -431,8 +431,9 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a[href]:focus-vi
 /* Bottom right on desktop, above the bottom bar on a phone; at most two (ui.toast). While a window
    or sheet is open the box moves to the top of the screen, so it never covers their buttons. */
 .toast-box{position:fixed;bottom:calc(16px + var(--sab));right:calc(14px + var(--sar));display:flex;flex-direction:column;gap:8px;z-index:var(--z-toast);max-width:min(340px,86vw);pointer-events:none}
-/* a fight on the map or a floating coin card: news goes to the top, off the map's dock (Use, Cancel), hotbar and coin buttons */
-html:has(.overlay.show) .toast-box,html:has(.ob-overlay) .toast-box,html:has(.intro-overlay.show) .toast-box,html:has(.dx-sheet:not([hidden])) .toast-box,html:has(.ui-sheet:not([hidden])) .toast-box,html:has(body>.coin-card:not([hidden])) .toast-box,html:has(.view:not([hidden]) [data-mapbox]:not([hidden]) .mp) .toast-box{bottom:auto;top:calc(8px + var(--sat))}
+/* a fight on the map or a floating coin card: news goes to the top, off the map's dock (Use, Cancel), hotbar and coin buttons.
+   Strict direct-child (>) :has() paths keep Blink from invalidating html/toast-box when [hidden] or classes mutate inside the map. */
+html:has(> body > .overlay.show) > body > .toast-box,html:has(> body > .ob-overlay) > body > .toast-box,html:has(> body > .intro-overlay.show) > body > .toast-box,html:has(> body > .dx-sheet:not([hidden])) > body > .toast-box,html:has(> body > .ui-sheet:not([hidden])) > body > .toast-box,html:has(> body > .coin-card:not([hidden])) > body > .toast-box,html:has(> body > #main > #view-combat:not([hidden]) > .panels > .win[data-panel="table-hud"] > .panel-body[data-mode="map"]) > body > .toast-box,html:has(> body > #main > #view-combat:not([hidden]) > .view-main > .win.cmb-mapmode) > body > .toast-box,html:has(> body > #main > #view-combat:not([hidden]) > .view-main > .win.cmb-ck > [data-main] > .cmb-main.map > [data-mapbox]:not([hidden]) > .mp) > body > .toast-box{bottom:auto;top:calc(8px + var(--sat))}
 .toast{
   pointer-events:none;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
   background:var(--surf-2);border:1px solid var(--border-2);border-radius:var(--radius-2);color:var(--ice);
@@ -487,7 +488,7 @@ html:has(.overlay.show) .toast-box,html:has(.ob-overlay) .toast-box,html:has(.in
 @media (max-width:720px){
   body{padding:calc(12px + var(--sat)) calc(12px + var(--sar)) calc(var(--nav-h) + var(--sab) + 28px) calc(12px + var(--sal))}
   html{scroll-padding-bottom:calc(var(--nav-h) + var(--sab) + 12px)}
-  html:has(.toast-box .toast){scroll-padding-bottom:calc(var(--nav-h) + var(--sab) + 132px)}
+  html:has(> body > .toast-box > .toast){scroll-padding-bottom:calc(var(--nav-h) + var(--sab) + 132px)}
   .sys-title{font-size:calc(22px*var(--ts));letter-spacing:.3em}
   .sys-bang{width:32px;height:32px;font-size:calc(18px*var(--ts))}
   .nav-top{display:none}
@@ -915,8 +916,8 @@ button,.tab,[role=button],[role=tab],summary,.m-press,a[data-to]{transition:tran
 .m-flash.m-acc{background:var(--cyan)}.m-flash.m-gold{background:var(--gold)}.m-flash.m-red{background:var(--red)}
 /* player damage edge vignette (pooled on .m-layer, opacity-only) and disc impact flash */
 .m-vig{inset:0;width:100%;height:100%;background:radial-gradient(ellipse 72% 68% at 50% 50%,transparent 52%,color-mix(in srgb,var(--red) 60%,transparent) 100%);box-shadow:inset 0 0 42px color-mix(in srgb,var(--red) 65%,transparent)}
-.mp-imp{position:absolute;inset:0;border-radius:inherit;background:var(--red);opacity:0;pointer-events:none;will-change:opacity}
-.mp-imp>i{position:absolute;inset:0;border-radius:inherit;background:#fff;opacity:0;pointer-events:none;will-change:opacity}
+.mp-imp{position:absolute;inset:0;border-radius:var(--br,50%);background:var(--red);opacity:0;pointer-events:none;will-change:opacity}
+.mp-imp>i{position:absolute;inset:0;border-radius:var(--br,50%);background:#fff;opacity:0;pointer-events:none;will-change:opacity}
 /* real progress: a bar and a whole percentage; or, with no number to show, a quiet pulse and words */
 .m-prog{display:flex;align-items:center;gap:8px;min-width:0}
 .m-prog-bar{flex:1 1 auto;min-width:60px;height:8px}
@@ -931,7 +932,7 @@ button,.tab,[role=button],[role=tab],summary,.m-press,a[data-to]{transition:tran
 .intro-stage.m-crossfade .intro-standin.is-loaded .intro-art-img,.m-crossfade .intro-art-img{animation:none}
 @keyframes m-intro-drift{from{transform:scale(1) translate3d(0,0,0)}to{transform:scale(1.055) translate3d(0,-1.5%,0)}}
 /* single-pulse active turn ring on a battle map token (runs once on turn arrival, never loops) */
-.mp-turn-ring{position:absolute;inset:-4px;border-radius:inherit;border:2px solid var(--cyan);opacity:0;pointer-events:none;transform:scale(1)}
+.mp-turn-ring{position:absolute;inset:-4px;border-radius:var(--br,50%);border:2px solid var(--cyan);opacity:0;pointer-events:none;transform:scale(1)}
 .mp-turn-ring.pulse{animation:m-turn-ring calc(var(--t-slow) * 1.2) var(--ease-arrive) 1 forwards}
 @keyframes m-turn-ring{0%{transform:scale(1);opacity:.85}100%{transform:scale(1.48);opacity:0}}
 /* optimistic frame-1 destination ghost and target lock ring (static under reduced motion) */

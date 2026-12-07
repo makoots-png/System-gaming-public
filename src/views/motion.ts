@@ -107,6 +107,12 @@ export function breathe(el: Element): Move {
   return play(el, [{ opacity: 1 }, { opacity: 0.8 }, { opacity: 1 }], 'breath', 'sway', { iterations: Infinity, from: null });
 }
 
+/** True while `motion` holds a running animation on `el` (WeakMap lookup, zero style recalc). */
+export function isAnimating(el: Element): boolean {
+  const a = running.get(el);
+  return Boolean(a && a.playState === 'running');
+}
+
 /** Stop whatever move an element is in, leaving it in its own (final) style. */
 export function stop(el: Element): void {
   running.get(el)?.cancel();
@@ -125,7 +131,7 @@ const FROM = { below: 'translateY(10px) scale(.98)', toast: 'translateY(14px)', 
 
 /** Something arrives: it rises a little and settles (`--t-base`, `--ease-arrive`). */
 export function enter(el: Element, from: keyof typeof FROM = 'below'): Move {
-  el.classList?.remove?.('m-leaving');
+  if (el.classList?.contains('m-leaving')) el.classList.remove('m-leaving');
   return play(el, [{ opacity: 0, transform: FROM[from] }, { opacity: 1, transform: 'none' }], 'base', 'arrive');
 }
 

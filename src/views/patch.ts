@@ -63,8 +63,62 @@ export function prepended(was: readonly string[], now: readonly string[]): numbe
   return now.length;
 }
 
+type FieldTarget =
+  | { readonly kind: 'attr'; readonly node: HTMLElement; readonly name: string }
+  | { readonly kind: 'show' | 'part' | 'text' | 'num' | 'fill'; readonly node: HTMLElement };
+type BoundEntry = {
+  readonly byField: Map<string, FieldTarget[]>;
+  readonly resetNodes: HTMLElement[];
+  last: Desc | undefined;
+};
+
 const SEL = '[data-part],[data-text],[data-num],[data-fill],[data-attr],[data-show]';
-const bound = new WeakMap<Element, { nodes: HTMLElement[]; last: Desc | undefined }>();
+const bound = new WeakMap<Element, BoundEntry>();
+
+function compileBindings(el: HTMLElement): BoundEntry {
+  const own = (n: HTMLElement) => { const k = n.closest('[data-key]'); return !k || k === el || !el.contains(k); };
+  const nodes = [...(el.matches(SEL) ? [el] : []), ...el.querySelectorAll<HTMLElement>(SEL)].filter(own);
+  const byField = new Map<string, FieldTarget[]>();
+  const resetNodes: HTMLElement[] = [];
+  const add = (f: string, t: FieldTarget) => {
+    const list = byField.get(f);
+    if (list) list.push(t);
+    else byField.set(f, [t]);
+  };
+  for (const n of nodes) {
+    const d = n.dataset;
+    if (d['num'] || d['fill']) resetNodes.push(n);
+    if (d['attr']) for (const pair of d['attr'].split(' ')) {
+      const i = pair.indexOf(':');
+      if (i > 0) add(pair.slice(i + 1), { kind: 'attr', node: n, name: pair.slice(0, i) });
+    }
+    if (d['show']) add(d['show'], { kind: 'show', node: n });
+    if (d['part']) add(d['part'], { kind: 'part', node: n });
+    if (d['text']) add(d['text'], { kind: 'text', node: n });
+    if (d['num']) add(d['num'], { kind: 'num', node: n });
+    if (d['fill']) add(d['fill'], { kind: 'fill', node: n });
+  }
+  return { byField, resetNodes, last: undefined };
+}
+
+function applyFields(b: BoundEntry, next: Desc, fresh: readonly string[], other: boolean): void {
+  if (other) for (const n of b.resetNodes) forget(n);
+  for (const f of fresh) {
+    const targets = b.byField.get(f);
+    if (!targets) continue;
+    const v = next[f];
+    for (const t of targets) {
+      if (t.kind === 'attr') {
+        if (v === false || v === null || v === undefined) t.node.removeAttribute(t.name);
+        else t.node.setAttribute(t.name, v === true ? '' : String(v));
+      } else if (t.kind === 'show') t.node.hidden = v === null || v === false;
+      else if (t.kind === 'part') t.node.innerHTML = String(v ?? '');
+      else if (t.kind === 'text') t.node.textContent = String(v ?? '');
+      else if (t.kind === 'num') void numberTo(t.node, Number(v));
+      else if (t.kind === 'fill') void fillTo(t.node, Number(v));
+    }
+  }
+}
 
 /**
  * Writes into `el`'s bound nodes the fields of `next` that changed since the last `bind` of `el`. The nodes are found at
@@ -73,28 +127,27 @@ const bound = new WeakMap<Element, { nodes: HTMLElement[]; last: Desc | undefine
 export function bind(el: HTMLElement, next: Desc): void {
   let b = bound.get(el);
   if (!b) {
-    const own = (n: HTMLElement) => { const k = n.closest('[data-key]'); return !k || k === el || !el.contains(k); };
-    b = { nodes: [...(el.matches(SEL) ? [el] : []), ...el.querySelectorAll<HTMLElement>(SEL)].filter(own), last: undefined };
+    b = compileBindings(el);
     bound.set(el, b);
   }
-  const fresh = new Set(changed(b.last, next)), other = b.last !== undefined && b.last['key'] !== next['key'];
+  const fresh = changed(b.last, next), other = b.last !== undefined && b.last['key'] !== next['key'];
   b.last = next;
-  if (!fresh.size) return;
-  for (const n of b.nodes) {
-    if (other && (n.dataset['num'] || n.dataset['fill'])) forget(n);
-    const d = n.dataset;
-    if (d['attr']) for (const pair of d['attr'].split(' ')) {
-      const [name, f] = pair.split(':') as [string, string];
-      if (!fresh.has(f)) continue;
-      const v = next[f];
-      if (v === false || v === null || v === undefined) n.removeAttribute(name); else n.setAttribute(name, v === true ? '' : String(v));
-    }
-    if (d['show'] && fresh.has(d['show'])) n.hidden = next[d['show']] === null || next[d['show']] === false;
-    if (d['part'] && fresh.has(d['part'])) n.innerHTML = String(next[d['part']] ?? '');
-    if (d['text'] && fresh.has(d['text'])) n.textContent = String(next[d['text']] ?? '');
-    if (d['num'] && fresh.has(d['num'])) void numberTo(n, Number(next[d['num']]));
-    if (d['fill'] && fresh.has(d['fill'])) void fillTo(n, Number(next[d['fill']]));
-  }
+  if (!fresh.length) return;
+  applyFields(b, next, fresh, other);
+}
+
+/**
+ * Updates only the named fields of `el`'s last `bind` description, writing only those that changed and preserving all
+ * other fields in the cached description so a later full `bind` diffs accurately.
+ */
+export function patch(el: HTMLElement, partial: Desc): void {
+  const b = bound.get(el);
+  if (!b || !b.last) return;
+  const fresh: string[] = [];
+  for (const k of Object.keys(partial)) if (!Object.is(b.last[k], partial[k])) fresh.push(k);
+  if (!fresh.length) return;
+  b.last = { ...b.last, ...partial };
+  applyFields(b, b.last, fresh, false);
 }
 
 /**

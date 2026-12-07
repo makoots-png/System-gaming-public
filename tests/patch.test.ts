@@ -1,7 +1,7 @@
 // The pure part of how a fight screen updates in place (src/views/patch.ts): which fields of a description changed, how a
 // keyed list goes from one order to another, and how many lines a log gained at its front.
 import { expect, test } from 'bun:test';
-import { changed, plan, prepended } from '../src/views/patch.ts';
+import { bind, changed, patch, plan, prepended } from '../src/views/patch.ts';
 
 /** Applies a plan to a list of keys as `keyed` applies it to the DOM: remove, then put each key before another. */
 const apply = (was: string[], p: ReturnType<typeof plan>): string[] => {
@@ -61,4 +61,39 @@ test('a log with new lines at its front gains only those, and one past its cap d
 test('a log that got shorter (a cleared fight) is drawn again', () => {
   expect(prepended(['b', 'a'], [])).toBeNull();
   expect(prepended(['c', 'b', 'a'], ['d', 'c'])).toBeNull();
+});
+
+test('patch updates only changed fields of an existing bind and preserves untouched fields for later binds', () => {
+  const attrs = new Map<string, string>();
+  const writes: string[] = [];
+  const child = {
+    dataset: { text: 'name', attr: 'hidden:noName' } as Record<string, string>,
+    textContent: '',
+    hidden: false,
+    matches: () => true,
+    closest: () => null,
+    querySelectorAll: () => [],
+    setAttribute: (k: string, v: string) => { writes.push(`child:${k}=${v}`); attrs.set(`c:${k}`, v); },
+    removeAttribute: (k: string) => { writes.push(`child:-${k}`); attrs.delete(`c:${k}`); },
+  };
+  const root = {
+    dataset: { attr: 'class:cls aria-label:label' } as Record<string, string>,
+    matches: () => true,
+    closest: () => null,
+    contains: () => true,
+    querySelectorAll: () => [child],
+    setAttribute: (k: string, v: string) => { writes.push(`root:${k}=${v}`); attrs.set(`r:${k}`, v); },
+    removeAttribute: (k: string) => { writes.push(`root:-${k}`); attrs.delete(`r:${k}`); },
+  };
+  const el = root as unknown as HTMLElement;
+  bind(el, { cls: 'mp-tok foe', label: 'Cave Rat A', name: 'Rat A', noName: false });
+  writes.length = 0;
+
+  patch(el, { cls: 'mp-tok foe dim', name: 'Rat A', noName: false });
+  expect(writes).toEqual(['root:class=mp-tok foe dim']);
+  writes.length = 0;
+
+  // A subsequent full bind with the patched class and original untouched label writes nothing.
+  bind(el, { cls: 'mp-tok foe dim', label: 'Cave Rat A', name: 'Rat A', noName: false });
+  expect(writes).toEqual([]);
 });

@@ -14,7 +14,7 @@ import { BLANK, mapMount } from '../core/combat/map-mount.ts';
 import { place } from '../core/combat/space.ts';
 import * as motion from './motion.ts';
 import { buzz } from './haptics.ts';
-import { bind, keyed } from './patch.ts';
+import { bind, keyed, patch } from './patch.ts';
 import { icon, iconHref, sprite } from './icons.ts';
 import { isFigureMounted, playFigureAction, playFigureHurt, playFigureMove, syncFigure } from './figure.ts';
 import { hideTooltip, tokenTipData } from './tooltip.ts';
@@ -116,7 +116,7 @@ export function register(app) {
 .mp-pending-tag{position:absolute;left:50%;top:-12px;transform:translateX(-50%);padding:1px 5px;border-radius:3px;font:700 12px/14px var(--font-body);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;background:var(--gold);color:var(--ground);box-shadow:0 1px 4px rgba(0,0,0,.55)}
 .mp-tok{position:absolute;left:0;top:0;width:calc(var(--fw,1)*${TILE}px);height:calc(var(--fh,1)*${TILE}px);min-height:0;min-width:0;padding:0;border:none;background:none;display:grid;place-items:center;color:var(--ice)}
 .mp-tokens{isolation:isolate}
-.mp-disc{position:relative;z-index:var(--z,1);width:calc(100% - 6px);height:calc(100% - 6px);display:grid;place-items:center;border-radius:50%;background:var(--panel,#0a1a2e);font:700 12px/1 var(--font-mono);letter-spacing:.02em}
+.mp-disc{position:relative;z-index:var(--z,1);width:calc(100% - 6px);height:calc(100% - 6px);display:grid;place-items:center;--br:50%;border-radius:var(--br);background:var(--panel,#0a1a2e);font:700 12px/1 var(--font-mono);letter-spacing:.02em}
 .mp-tok.large .mp-dot{right:auto;top:auto;left:-2px;bottom:-2px}
 .mp-tok.large .mp-pips{left:50%;top:auto;bottom:-7px;width:auto;height:auto;display:flex;gap:3px;transform:translateX(-50%)}
 .mp-tok.large .mp-pips i{position:static;transform:none}
@@ -141,9 +141,9 @@ export function register(app) {
 .mp-tok.fig .mp-dot{right:auto;top:auto;left:-2px;bottom:-2px}
 .mp-tok.fig .mp-pips{left:50%;top:auto;bottom:-7px;width:auto;height:auto;display:flex;gap:3px;transform:translateX(-50%)}
 .mp-tok.fig .mp-pips i{position:static;transform:none}
-.mp-tok.foe .mp-disc{border-radius:7px;color:#ffd6da}
-.mp-tok.foe.large:not(.fig) .mp-disc{border-radius:12px;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--rc) 18%,var(--panel,#0a1a2e)),var(--panel,#0a1a2e) 76%)}
-.mp-ring{position:absolute;inset:-3px;border-radius:inherit;padding:3px;background:conic-gradient(var(--rc) calc(var(--f,1)*1turn),color-mix(in srgb,var(--rc) 18%,transparent) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.mp-tok.foe .mp-disc{--br:7px;color:#ffd6da}
+.mp-tok.foe.large:not(.fig) .mp-disc{--br:12px;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--rc) 18%,var(--panel,#0a1a2e)),var(--panel,#0a1a2e) 76%)}
+.mp-ring{position:absolute;inset:-3px;border-radius:var(--br,50%);padding:3px;background:conic-gradient(var(--rc) calc(var(--f,1)*1turn),color-mix(in srgb,var(--rc) 18%,transparent) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .mp-tok.party{--rc:var(--cyan)}.mp-tok.foe{--rc:var(--red)}
 .mp-tok.now .mp-disc{transform:translateY(-3px) scale(1.08);box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--rc),0 0 16px 5px color-mix(in srgb,var(--rc) 60%,transparent)}
 .mp-tok.now::before{content:"";position:absolute;left:50%;top:-13px;margin-left:-6px;border:6px solid transparent;border-top:8px solid var(--rc);pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + var(--z,1))}
@@ -172,8 +172,8 @@ export function register(app) {
 .mp-mark{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font:700 9px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;padding:2px 4px;border-radius:3px;background:var(--tc);color:var(--ground);white-space:nowrap;pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + var(--z,1))}
 .mp-mark.above{bottom:auto;top:-7px}.mp-mark.edge{background:color-mix(in srgb,var(--tc) 55%,var(--ground));color:var(--ice)}
 .mp-tok.lifted{z-index:${TOKEN_LIFT_Z}}.mp-tok.lifted .mp-disc{transform:scale(1.2);box-shadow:0 8px 18px rgba(0,0,0,.5)}
-.mp-shield{position:absolute;inset:-7px;border-radius:inherit;padding:2px;background:conic-gradient(color-mix(in srgb,var(--ice) 75%,transparent) calc(var(--sh,1)*1turn),transparent 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
-.mp-stag{position:absolute;inset:4px;border-radius:inherit;padding:2px;background:conic-gradient(var(--gold) calc(var(--st,0)*1turn),color-mix(in srgb,var(--gold) 16%,transparent) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none;opacity:.9}
+.mp-shield{position:absolute;inset:-7px;border-radius:var(--br,50%);padding:2px;background:conic-gradient(color-mix(in srgb,var(--ice) 75%,transparent) calc(var(--sh,1)*1turn),transparent 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+.mp-stag{position:absolute;inset:4px;border-radius:var(--br,50%);padding:2px;background:conic-gradient(var(--gold) calc(var(--st,0)*1turn),color-mix(in srgb,var(--gold) 16%,transparent) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none;opacity:.9}
 .mp-tok.staggered .mp-disc{box-shadow:0 0 0 2px var(--gold),0 0 12px color-mix(in srgb,var(--gold) 60%,transparent)}
 .mp-pips{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
 .mp-pips i{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--mp) 25%,var(--ground));box-shadow:0 0 0 1px color-mix(in srgb,var(--mp) 60%,transparent);transform:rotate(calc(var(--i)*360deg/var(--n) - 90deg)) translateX(23px)}
@@ -303,6 +303,10 @@ export function register(app) {
     /** This map's list in app.api.detail: its open detail is its own. */
     const dtList = `map-${++mounts}`;
     const frame = $('[data-frame]'), world = $('[data-world]'), dropBox = $('[data-drop]'), tokensBox = $('[data-tokens]'), areaBox = /** @type {any} */ (el.querySelector('[data-area]')), fx = $('[data-fx]');
+    const terrainBox = $('[data-terrain]'), wallsSvg = /** @type {any} */ (el.querySelector('[data-walls]')), zonesSvg = /** @type {any} */ (el.querySelector('[data-zones]')), zlabelsBox = $('[data-zlabels]'), fogSvg = /** @type {any} */ (el.querySelector('[data-fog]')), dotsSvg = /** @type {any} */ (el.querySelector('[data-ddots]')), linesSvg = /** @type {any} */ (el.querySelector('[data-lines]')), saysBox = $('[data-says]'), pendingBox = $('[data-pending]');
+    const sendingBox = $('[data-sending]'), seenAsBox = $('[data-seenas]'), gridTog = $('[data-grid]'), paintTog = /** @type {any} */ (el.querySelector('[data-painttog]')), logTog = el.querySelector('[data-logtog]'), mapLogBox = $('[data-maplog]'), paintBar = $('[data-paint]'), nowBox = $('[data-now]'), mapDtBox = $('[data-mapdt]'), orderBox = el.querySelector('.mp-order');
+    const hotBar = $('[data-hot]'), slotsBox = $('[data-slots]'), passBox = $('[data-passbox]'), drawerBox = $('[data-drawer]');
+    const confirmBox = $('[data-confirm]'), confirmWords = $('[data-words]'), cancelBtn = /** @type {HTMLButtonElement} */ ($('[data-cancel]')), goBtn = /** @type {HTMLButtonElement} */ ($('[data-go]'));
     /** The pan and zoom: the world's offset in the frame in pixels, and its scale. */
     const view = { x: 0, y: 0, s: 1 };
     /** What the map has chosen (map-view.ts `choose`): its one writer is `act`. @type {import('../core/combat/map-view.ts').Choice} */
@@ -648,7 +652,7 @@ export function register(app) {
         }
       }
       frame.classList.toggle('panning', g.kind === 'pan');
-      frame.classList.toggle('busy', g.kind !== 'idle');
+      frame.classList.toggle('busy', g.kind !== 'idle' && g.kind !== 'press');
       if (g.kind !== 'idle') hideTooltip();
     }
     // every press on the map or its controls is one gesture: a control acts at the lift on it, never on the browser's
@@ -733,7 +737,7 @@ export function register(app) {
         src.use(a, null);
         return;
       }
-      if (act({ kind: 'pick', scene, ability: a })) draw();
+      if (act({ kind: 'pick', scene, ability: a })) draw(k, true);
     }
     function pin(id) {
       const k = src.kit(); if (!k) return;
@@ -763,7 +767,7 @@ export function register(app) {
     }
     /** The map's open detail (its list `dtList` of app.api.detail: `ab:<ability id>` or `zone:<zone id>`) under the map. */
     function drawDetail() {
-      const key = D().openIn(dtList), box = $('[data-mapdt]'), html = key ? D().panel(dtList, key, () => thingOf(key), true) : '';
+      const key = D().openIn(dtList), box = mapDtBox, html = key ? D().panel(dtList, key, () => thingOf(key), true) : '';
       if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
       const openAb = key && key.startsWith('ab:') ? key.slice(3) : null;
       for (const b of el.querySelectorAll('[data-ab-info]')) {
@@ -774,25 +778,40 @@ export function register(app) {
 
     // ── drawing ──
     const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y data-tip-t:tipT data-tip-l:tipL"><span class="mp-disc"><span class="mp-turn-ring" aria-hidden="true"></span><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-fig" aria-hidden="true"><span class="mp-strip"></span></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span><span class="mp-imp" aria-hidden="true"><i></i></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
-    function tokDesc(t, f, figReady) {
+    function tokFocusDesc(t, f, figReady) {
       const aim = f.kind === 'aim' || f.kind === 'reach' ? f : null, inHit = aim && aim.aim && aim.aim.hit.includes(t.id), inRing = aim && aim.aim && aim.aim.ringed.includes(t.id);
       const actingId = scene.actor ?? (scene.buffer ? scene.buffer.by : null);
       const area = aim && aim.ability.aim === 'place', can = aim && !area && (aim.targets.includes(t.id) || (f.kind === 'reach' && f.target === t.id)), dim = aim && !area && !can && t.id !== actingId;
       const mark = area && inHit ? 'Caught' : area && inRing ? 'Outer ring' : '', x = t.extras;
       const fw = t.foot ? t.foot.w : 1, fh = t.foot ? t.foot.h : 1, large = fw > 1 || fh > 1, sz = Math.max(fw, fh);
+      return {
+        name: t.plate ? t.plate.text : '', noName: !t.plate, nameCls: t.plate ? `mp-name ${t.plate.side}${t.plate.span === 3 ? ' wide' : ''}` : 'mp-name',
+        mark, noMark: !mark, markCls: `mp-mark${inRing && !inHit ? ' edge' : ''}${t.plate && t.plate.side === 'above' ? ' above' : ''}`,
+        cls: `mp-tok ${t.side}${large ? ` large size-${sz}` : ''}${figReady ? ' fig' : ''}${t.summon ? ' summon' : ''}${t.hidden ? ' hidden' : ''}${t.current ? ' now' : ''}${t.down ? ' down' : ''}${t.mine ? ' mine' : ''}${can ? ' tgt' : ''}${dim ? ' dim' : ''}${inHit ? ' hit' : inRing ? ' ring' : ''}${x.stagger && x.stagger.staggered ? ' staggered' : ''}${mark ? ' marked' : ''}`,
+      };
+    }
+    function tokDesc(t, f, figReady) {
+      const focus = tokFocusDesc(t, f, figReady), x = t.extras;
       const hp = t.ring.band ? t.ring.band : t.bars ? `HP ${t.bars.hp[0]} of ${t.bars.hp[1]}` : '';
       const tip = tokenTipData(t);
       return {
-        id: t.id, x: t.place.x, y: t.place.y, lbl: t.label, hasIcon: !!t.icon, noIcon: !t.icon, href: t.icon ? iconHref(t.icon) : null, letter: t.letter ?? '', noLetter: !t.letter, name: t.plate ? t.plate.text : '', noName: !t.plate, nameCls: t.plate ? `mp-name ${t.plate.side}${t.plate.span === 3 ? ' wide' : ''}` : 'mp-name', noDot: !t.statuses, ring: `--f:${t.ring.share.toFixed(3)}`,
+        ...focus,
+        id: t.id, x: t.place.x, y: t.place.y, lbl: t.label, hasIcon: !!t.icon, noIcon: !t.icon, href: t.icon ? iconHref(t.icon) : null, letter: t.letter ?? '', noLetter: !t.letter, noDot: !t.statuses, ring: `--f:${t.ring.share.toFixed(3)}`,
         noSum: !(t.summon && t.summon.left !== null), sum: t.summon && t.summon.left !== null ? String(Math.ceil(t.summon.left)) : '',
-        mark, noMark: !mark, markCls: `mp-mark${inRing && !inHit ? ' edge' : ''}${t.plate && t.plate.side === 'above' ? ' above' : ''}`,
         shield: x.shield === null ? '' : `--sh:${x.shield.toFixed(3)}`, noShield: x.shield === null,
         stag: x.stagger ? `--st:${x.stagger.share.toFixed(3)}` : '', noStag: !x.stagger, noTaunt: !x.taunted,
         pips: x.channel ? `<span class="mp-pips${x.channel.state === 'broken' ? ' broken' : ''}" style="--n:${x.channel.max}">${Array.from({ length: x.channel.max }, (_, i) => `<i style="--i:${i}"${i < x.channel.charge ? ' class="on"' : ''}></i>`).join('')}</span>` : '',
-        cls: `mp-tok ${t.side}${large ? ` large size-${sz}` : ''}${figReady ? ' fig' : ''}${t.summon ? ' summon' : ''}${t.hidden ? ' hidden' : ''}${t.current ? ' now' : ''}${t.down ? ' down' : ''}${t.mine ? ' mine' : ''}${can ? ' tgt' : ''}${dim ? ' dim' : ''}${inHit ? ' hit' : inRing ? ' ring' : ''}${x.stagger && x.stagger.staggered ? ' staggered' : ''}${mark ? ' marked' : ''}`,
         label: `${t.name}, ${hp}${t.hidden ? (t.side === 'foe' ? ', unseen by the party' : ', unseen by its foes') : ''}${t.word ? `, ${t.word}` : ''}${t.current ? ', their turn' : ''}${t.statuses ? ', has statuses' : ''}${x.shield !== null ? ', shielded' : ''}${x.stagger && x.stagger.staggered ? ', staggered' : ''}${x.channel ? `, channeling ${x.channel.charge} of ${x.channel.max}` : ''}${x.taunted ? ', taunted' : ''}${t.summon ? `, ${t.summon.owner ? `${t.summon.owner}'s ` : ''}summon${t.summon.left !== null ? `, ${t.summon.left} round${t.summon.left === 1 ? '' : 's'} left` : ''}` : ''}${x.reacted ? ', reacted' : ''}`,
         tipT: tip.title, tipL: tip.lines.length ? tip.lines.join('\n') : null,
       };
+    }
+    /** Fast path for local choice changes (e.g. picking an ability): patches only focus-dependent token fields. */
+    function drawTokensFocus(f) {
+      const children = tokensBox.children;
+      for (let i = 0; i < scene.tokens.length; i++) {
+        const node = /** @type {HTMLElement} */ (children[i]), t = scene.tokens[i];
+        patch(node, tokFocusDesc(t, f, node.classList.contains('fig')));
+      }
     }
     function drawTokens(f, cues) {
       const els = keyed(tokensBox, scene.tokens.map(t => t.id), tokTemplate);
@@ -900,11 +919,13 @@ export function register(app) {
         // an armed reaction fires: the disc pops and a tight ring of sparks plays (an earned moment, kits design 8.4)
         if (w && x.reacted && !w.reacted) atContact(node, () => { void motion.pop(node.querySelector('.mp-disc')); void motion.burst('stagger', node); });
         // single-pulse cyan ring on the active turn token when the turn arrives (never loops, silent on initial draw)
-        const turnRing = node.querySelector('.mp-turn-ring');
-        if (turnRing) {
-          if (w && !w.current && t.current) {
-            if (!turnRing.classList.contains('pulse')) turnRing.classList.add('pulse');
-          } else if (!t.current && turnRing.classList.contains('pulse')) turnRing.classList.remove('pulse');
+        if ((w && !w.current && t.current) || (w && w.current && !t.current)) {
+          const turnRing = node.querySelector('.mp-turn-ring');
+          if (turnRing) {
+            if (t.current) {
+              if (!turnRing.classList.contains('pulse')) turnRing.classList.add('pulse');
+            } else if (turnRing.classList.contains('pulse')) turnRing.classList.remove('pulse');
+          }
         }
         was.set(t.id, { x: t.place.x, y: t.place.y, facing, hp, band: t.ring.band, down: t.down, shieldHp, staggered: !!(x.stagger && x.stagger.staggered), charge: ch ? ch.charge : null, chState: ch ? ch.state : null, reacted: x.reacted, current: t.current });
       });
@@ -941,7 +962,7 @@ export function register(app) {
       // the area breathes in when it is a new one (another kind, another ability), not when a tile of it changes
       const sig = f.kind === 'aim' || f.kind === 'reach' ? `aim:${f.ability.range}:${f.ability.aim}:${f.ability.shape.kind}` : f.kind === 'dodge' ? `dodge:${f.n}` : f.kind;
       if (sig !== areaSig) { areaSig = sig; if (scene.shades.length) void motion.enter(/** @type {any} */ (svg), 'fade'); }
-      const dots = /** @type {any} */ (el.querySelector('[data-ddots]'));
+      const dots = dotsSvg;
       if (dots.getAttribute('width') !== String(w)) { dots.setAttribute('width', String(w)); dots.setAttribute('height', String(h)); }
       // the tile a dodge picked, or the tile a walk and a use ends on
       const dot = f.kind === 'dodge' ? f.picked : f.kind === 'reach' && f.path ? f.to : null;
@@ -954,7 +975,7 @@ export function register(app) {
      * set apart sideways, and a revealed intent says its ability and what it does above its target, one over another.
      */
     function drawLines() {
-      const svg = /** @type {any} */ (el.querySelector('[data-lines]')), says = $('[data-says]'), w = scene.w * TILE, h = scene.h * TILE, c = p => (p + 0.5) * TILE;
+      const svg = linesSvg, says = saysBox, w = scene.w * TILE, h = scene.h * TILE, c = p => (p + 0.5) * TILE;
       if (svg.getAttribute('width') !== String(w)) { svg.setAttribute('width', String(w)); svg.setAttribute('height', String(h)); }
       let words = '';
       const html = scene.lines.map(l => {
@@ -974,7 +995,7 @@ export function register(app) {
     const loopsD = loops => loops.map(l => `M${l.map(c => `${c.x * TILE} ${c.y * TILE}`).join('L')}Z`).join('');
     /** The zones on the ground, one soft area each in its tone; the layer breathes slowly while any stays. */
     function drawZones() {
-      const svg = /** @type {any} */ (el.querySelector('[data-zones]')), w = scene.w * TILE, h = scene.h * TILE;
+      const svg = zonesSvg, w = scene.w * TILE, h = scene.h * TILE;
       if (svg.getAttribute('width') !== String(w)) { svg.setAttribute('width', String(w)); svg.setAttribute('height', String(h)); }
       const fresh = [];
       for (const z of scene.zones) if (z.grew.length) { edges.set(z.id, z.grew); fresh.push(z.id); }
@@ -998,7 +1019,7 @@ export function register(app) {
       // the layer breathes as one: its own composited layer, so a breath repaints nothing
       if (html) void motion.breathe(svg); else motion.stop(svg);
       // each zone's name on the ground, on the tile nearest its middle; an aura's name goes along with it (its plate moves, the box's transform is its place)
-      const box = $('[data-zlabels]'), names = scene.zones.map(z => `<div class="mp-zl ${z.tone}" data-zl="${esc(z.id)}" style="transform:${pos(z.at.x, z.at.y)}"><span>${esc(z.name)}</span></div>`).join('');
+      const box = zlabelsBox, names = scene.zones.map(z => `<div class="mp-zl ${z.tone}" data-zl="${esc(z.id)}" style="transform:${pos(z.at.x, z.at.y)}"><span>${esc(z.name)}</span></div>`).join('');
       if (box.dataset.sig !== names) {
         box.dataset.sig = names; box.innerHTML = names;
         for (const [id, points] of ways) { const node = box.querySelector(`[data-zl="${CSS.escape(id)}"] span`); if (node) void motion.along(node, points); }
@@ -1006,7 +1027,7 @@ export function register(app) {
     }
     /** Optimistic frame-1 destination ghost and target lock ring while a player command waits for confirmation. */
     function drawPending(waiting) {
-      const box = $('[data-pending]'), p = scene.pending;
+      const box = pendingBox, p = scene.pending;
       let html = '';
       if (p && p.ghost) {
         const tk = scene.tokens.find(x => x.id === p.ghost.by);
@@ -1031,32 +1052,32 @@ export function register(app) {
     }
     /** While this phone's last command waits for the GM's phone: a waiting mark (no number exists to show). */
     function drawSending(waiting) {
-      const box = $('[data-sending]');
+      const box = sendingBox;
       if (box.hidden === !waiting) return;
       box.hidden = !waiting;
       if (waiting) motion.progress(box, null, 'Sending to the GM');
     }
     /** The eyes the GM's map shows, named in its corner while they are one row's and not everything (map-view.ts `MapScene.eyes`). */
     function drawSeenAs() {
-      const box = $('[data-seenas]'), e = scene.eyes, text = e ? `Viewing as ${e.name}${e.down ? ' (defeated, sees allies only)' : ''}` : '';
-      box.hidden = !e;
+      const box = seenAsBox, e = scene.eyes, text = e ? `Viewing as ${e.name}${e.down ? ' (defeated, sees allies only)' : ''}` : '';
+      if (box.hidden !== !e) box.hidden = !e;
       if (box.textContent !== text) box.textContent = text;
     }
     /** The party's fog: a soft dark veil over what it does not see now, darker where it never saw; lighter on the GM's map. */
     function drawFog() {
-      const svg = /** @type {any} */ (el.querySelector('[data-fog]')), w = scene.w * TILE, h = scene.h * TILE, f = scene.fog;
+      const svg = fogSvg, w = scene.w * TILE, h = scene.h * TILE, f = scene.fog;
       if (svg.getAttribute('width') !== String(w)) { svg.setAttribute('width', String(w)); svg.setAttribute('height', String(h)); }
       const html = f ? `${f.dim.length ? `<path class="dim" d="${loopsD(f.dim)}"/>` : ''}${f.dark.length ? `<path class="dark" d="${loopsD(f.dark)}"/>` : ''}` : '';
       if (svg.dataset.sig !== html) { svg.dataset.sig = html; svg.innerHTML = html; }
       svg.classList.toggle('gm', !!(f && f.gm));
     }
     function drawTerrain() {
-      const box = $('[data-terrain]');
+      const box = terrainBox;
       keyed(box, scene.terrain.map(t => `${t.place.x},${t.place.y},${t.terrain}`), k => {
         const [x, y, terrain] = k.split(','), i = document.createElement('i');
         i.className = `mp-t ${terrain}`; i.style.transform = pos(Number(x), Number(y)); return i;
       });
-      const svg = /** @type {any} */ (el.querySelector('[data-walls]')), d = loopsD(scene.walls);
+      const svg = wallsSvg, d = loopsD(scene.walls);
       if (svg.dataset.sig !== d) {
         svg.dataset.sig = d; svg.setAttribute('width', String(scene.w * TILE)); svg.setAttribute('height', String(scene.h * TILE));
         svg.innerHTML = d ? `<path d="${d}"/>` : '';
@@ -1068,7 +1089,7 @@ export function register(app) {
      * the row whose turn it is), each of HP, mana and fatigue as now and most with its bar, or the words for none.
      */
     function drawNow() {
-      const v = src.vitals(), box = $('[data-now]');
+      const v = src.vitals(), box = nowBox;
       const n = pair => (pair ? `${pair[0]}/${pair[1]}` : ''), f = pair => (pair ? share(pair[0], pair[1]) : 0);
       const d = v.kind === 'row'
         ? { none: '', noNone: true, name: v.name ?? '', noName: v.name === null, hp: n(v.hp), hpF: f(v.hp), mana: n(v.mana), manaF: f(v.mana), noMana: !v.mana, fat: n(v.fatigue), fatF: f(v.fatigue), noFat: !v.fatigue, noHp: false }
@@ -1082,8 +1103,8 @@ export function register(app) {
     /** A name in the order ahead, after its token's picture. */
     const orderTemplate = () => ui.h('<li data-attr="class:cls"><svg class="ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><span data-text="text"></span></li>');
     function drawOrder() {
-      if (!src.order) return;
-      const list = src.order(), box = $('.mp-order');
+      if (!src.order || !orderBox) return;
+      const list = src.order(), box = /** @type {HTMLElement} */ (orderBox);
       const prevCur = box.dataset.cur || '', nextCur = list[0] ? String(list[0].id) : '';
       const els = keyed(box, list.map((o, i) => `${i}`), orderTemplate);
       // a staggered monster's turn is pushed back: it stands later in the line, marked; each name after its token's picture
@@ -1091,11 +1112,11 @@ export function register(app) {
         const tk = scene.tokens.find(t => t.id === o.id), st = !!(tk && tk.extras.stagger && tk.extras.stagger.staggered), ic = tk ? tk.icon : null;
         bind(els[i], { cls: `${i === 0 ? 'now' : ''}${st ? ' stag' : ''}`.trim() || null, text: st ? `${o.name} (staggered)` : o.name, noIcon: !ic, href: ic ? iconHref(ic) : null });
       });
-      box.dataset.cur = nextCur;
+      if (box.dataset.cur !== nextCur) box.dataset.cur = nextCur;
       if (prevCur && nextCur && prevCur !== nextCur && els[0]) void motion.pop(els[0]);
     }
     function drawConfirm(f) {
-      const box = $('[data-confirm]'), words = $('[data-words]'), cancelBtn = /** @type {HTMLButtonElement} */ ($('[data-cancel]')), goBtn = /** @type {HTMLButtonElement} */ ($('[data-go]'));
+      const box = confirmBox, words = confirmWords;
       const wasHidden = box.hidden;
       let say = '', label = '', on = false, show = false, hideGo = false;
       if (f.kind === 'move' && f.path) { show = true; say = f.path.words; label = f.path.dash ? 'Dash' : 'Move'; on = true; }
@@ -1129,12 +1150,13 @@ export function register(app) {
         const tname = typeof qt.aim === 'string' ? (scene.tokens.find(t => t.id === qt.aim)?.name ?? '') : '';
         say = tname ? `Queued: ${qt.name} on ${tname}.` : `Queued: ${qt.name}.`;
       }
-      box.hidden = !show;
-      cancelBtn.hidden = f.kind === 'dodge';
-      goBtn.hidden = hideGo;
+      if (box.hidden !== !show) box.hidden = !show;
+      const hideCancel = f.kind === 'dodge';
+      if (cancelBtn.hidden !== hideCancel) cancelBtn.hidden = hideCancel;
+      if (goBtn.hidden !== hideGo) goBtn.hidden = hideGo;
       if (words.textContent !== say) words.textContent = say;
       if (goBtn.textContent !== label) goBtn.textContent = label;
-      goBtn.disabled = !on;
+      if (goBtn.disabled !== !on) goBtn.disabled = !on;
       return wasHidden && show;
     }
     const costText = s => [s.hpCost ? `${s.hpCost} HP` : '', s.mana ? `${s.mana} mana` : '', s.fatigue ? `${s.fatigue} fatigue` : ''].filter(Boolean).join(', ') || 'Free';
@@ -1147,7 +1169,7 @@ export function register(app) {
     const hbDesc = o => ({ slotCls: 'mp-slot', infoId: null, infoLabel: null, cls: 'mp-hb', ab: null, arm: null, release: false, more: false, pass: false, unaffordable: null, pressed: null, expanded: null, label: null, wait: false, noIcon: true, href: null, ans: '', noAns: true, ...o });
     const REACT_WORD = { arm: 'Arm', armed: 'Armed', spent: 'Spent' };
     /** Whether the hotbar's last slot is cut by the edge: the bar then fades out there, to show it scrolls. */
-    const cutSeen = new IntersectionObserver(es => { for (const e of es) $('[data-slots]').classList.toggle('cut', e.intersectionRatio < 0.98); }, { root: $('[data-slots]'), threshold: [0.98] });
+    const cutSeen = new IntersectionObserver(es => { for (const e of es) slotsBox.classList.toggle('cut', e.intersectionRatio < 0.98); }, { root: slotsBox, threshold: [0.98] });
     /** A slot that answers the omen standing says so under its cost, in plain words, and its label does too. */
     const answerDesc = s => (s.answers ? { ans: `${s.answers[0].toUpperCase()}${s.answers.slice(1).replace(/ it$/, ' the omen')}`, noAns: false } : {});
     const leftText = s => (s.left === null ? '' : `${s.left} left`);
@@ -1158,11 +1180,12 @@ export function register(app) {
       const cant = s.cantAfford && s.wait <= 0 && s.left !== 0;
       return hbDesc({ slotCls: `mp-slot${on ? ' pressed' : ''}`, infoId: s.id, infoLabel: `About ${s.name}`, cls: `mp-hb${cant ? ' cant-afford' : ''}`, ab: s.id, unaffordable: cant ? 'true' : null, noIcon: false, href: iconHref(s.icon), pressed: String(on), wait: s.wait > 0 || s.left === 0, label: `${s.name}, ${costText(s)}${s.answers ? `, answers the omen: ${s.answers}` : ''}${s.left !== null ? `, ${leftText(s)}` : ''}${s.wait > 0 ? `, ready in ${slotText(s)}` : ''}${cant ? `, ${s.cantAfford}` : ''}`, name: s.name, small: s.wait > 0 || s.left === null ? slotText(s) : leftText(s), ...answerDesc(s) });
     };
-    function drawHotbar() {
-      const k = scene && scene.focus.kind === 'dodge' ? null : src.kit(), bar = $('[data-hot]'), hot = $('[data-slots]'), passBox = $('[data-passbox]'), dr = $('[data-drawer]');
+    function drawHotbar(kit) {
+      const k = scene && scene.focus.kind === 'dodge' ? null : (kit !== undefined ? kit : src.kit()), bar = hotBar, hot = slotsBox, dr = drawerBox;
       // while a choice's bar takes the hotbar's row (drawConfirm), the hotbar is off the page: Cancel puts the choice down
-      bar.hidden = !k || !$('[data-confirm]').hidden;
-      if (!k) { keyed(hot, [], hbTemplate); keyed(passBox, [], hbTemplate); dr.hidden = true; return; }
+      const hideBar = !k || !confirmBox.hidden;
+      if (bar.hidden !== hideBar) bar.hidden = hideBar;
+      if (!k) { keyed(hot, [], hbTemplate); keyed(passBox, [], hbTemplate); if (!dr.hidden) dr.hidden = true; return; }
       const h = hotbar(k.list, k.readyAt, k.now, k.costCut, store.prefs().pins[k.pinKey] ?? null, app.rules(), { armed: k.armed ?? null, left: k.left ?? {}, itemOf: k.itemOf, answers: k.answers ?? {}, hpMax: k.hpMax, cantAfford: k.cantAfford });
       const btn = s => { const d = slotDesc(s); return `<button type="button" class="${d.cls}"${d.ab ? ` data-ab="${esc(d.ab)}"` : ''}${d.arm ? ` data-arm="${esc(d.arm)}"` : ''}${d.unaffordable ? ' data-unaffordable="true"' : ''} aria-pressed="${d.pressed}"${d.wait ? ' disabled' : ''} aria-label="${esc(d.label)}">${icon(s.icon)}<span>${esc(d.name)}</span><small>${esc(d.small)}</small>${d.ans ? `<small class="ans">${esc(d.ans)}</small>` : ''}</button>`; };
       const ch = k.channel, slots = [
@@ -1181,33 +1204,39 @@ export function register(app) {
       const row = s => `<li>${btn(s)}<button type="button" class="mp-info mp-dinfo" data-ab-info="${esc(s.id)}" aria-label="${esc(`About ${s.name}`)}" aria-expanded="false"><i aria-hidden="true">i</i></button>${s.item ? '' : `<button type="button" class="quiet" data-pin="${esc(s.id)}" aria-pressed="${s.pinned}"${!s.pinned && full ? ' disabled' : ''}>${s.pinned ? 'Unpin' : 'Pin'}</button>`}</li>`;
       const dhtml = choice.drawer ? `<ul aria-label="More abilities and items">${[...pinned, ...h.more].map(row).join('')}</ul>` : '';
       if (dr.dataset.sig !== dhtml) { dr.dataset.sig = dhtml; dr.innerHTML = dhtml; }
-      dr.hidden = !choice.drawer;
+      if (dr.hidden !== !choice.drawer) dr.hidden = !choice.drawer;
     }
 
     const PAINT_WORD = { wall: 'Wall', floor: 'Floor', cover: 'Cover', rough: 'Rough', pit: 'Pit' };
     /** The paint bar while the GM paints: each terrain, then each zone on the ground to spread. */
     function drawPaint() {
-      const bar = $('[data-paint]'), tog = el.querySelector('[data-painttog]'), dodging = !!(scene && scene.focus.kind === 'dodge');
-      if (tog) { tog.disabled = dodging; tog.setAttribute('aria-pressed', String(!dodging && !!brush)); }
+      const bar = paintBar, tog = paintTog, dodging = !!(scene && scene.focus.kind === 'dodge');
+      if (tog) {
+        if (tog.disabled !== dodging) tog.disabled = dodging;
+        const ps = String(!dodging && !!brush);
+        if (tog.getAttribute('aria-pressed') !== ps) tog.setAttribute('aria-pressed', ps);
+      }
       frame.classList.toggle('painting', !dodging && !!brush);
-      bar.hidden = dodging || !brush;
-      if (dodging || !brush) return;
+      const hidePaint = dodging || !brush;
+      if (bar.hidden !== hidePaint) bar.hidden = hidePaint;
+      if (hidePaint) return;
       const zones = scene.zones.filter((z, i, all) => all.findIndex(x => x.name === z.name) === i);
       const on = v => (brush.zone ? `zone:${brush.zone}` === v : `t:${brush.terrain}` === v);
       const html = [...Object.entries(PAINT_WORD).map(([t, l]) => [`t:${t}`, l]), ...zones.map(z => [`zone:${z.id}`, z.name])]
         .map(([v, l]) => `<button type="button" data-brush="${esc(v)}" aria-pressed="${on(v)}">${esc(l)}</button>`).join('');
       if (bar.dataset.sig !== html) { bar.dataset.sig = html; bar.innerHTML = html; }
     }
-    function draw() {
+    function draw(preKit, local = false) {
       if (life.at === 'gone') return;
       draws++;
+      const prevScene = scene;
       const input = src.input();
       live({ kind: 'show', fight: input ? input.fight : null });
-      el.hidden = !input;
+      if (el.hidden !== !input) el.hidden = !input;
       if (!input) { scene = null; return; }
       // a new turn, a kit without the aimed ability, an open dodge prompt, or the answer to a sent move
       if (input.dodge && brush) brush = null;
-      const turned = input.actor !== choice.actor, enteredDodge = !!input.dodge && (choice.now.kind !== 'dodge' || choice.now.n !== input.dodge.n), k = src.kit(), waiting = src.waiting();
+      const turned = input.actor !== choice.actor, enteredDodge = !!input.dodge && (choice.now.kind !== 'dodge' || choice.now.n !== input.dodge.n), k = preKit !== undefined ? preKit : src.kit(), waiting = src.waiting();
       act({ kind: 'seen', actor: input.actor, kit: k ? k.list : null, waiting, buffer: !!input.buffer, dodge: input.dodge ? { n: input.dodge.n, auto: input.dodge.auto } : null });
       const said = src.said();
       const cues = freshUseCues(saidWas, said);
@@ -1219,14 +1248,25 @@ export function register(app) {
       // a use held for a walk is aimed once the walk was taken: the scene of that aim is drawn, and its draw sends the use
       if (choice.now !== drawnFrom && choice.now.kind === 'aim') { scene = mapScene({ ...input, before: zonesWas, sent: null }, choice.now, app.rules()); act({ kind: 'drawn', scene }); }
       const f = scene.focus;
-      world.style.width = `${scene.w * TILE}px`; world.style.height = `${scene.h * TILE}px`;
+      const ww = `${scene.w * TILE}px`, wh = `${scene.h * TILE}px`;
+      if (world.style.width !== ww) world.style.width = ww;
+      if (world.style.height !== wh) world.style.height = wh;
       world.classList.toggle('grid', store.prefs().mapGrid);
-      const tone = f.kind === 'aim' || f.kind === 'reach' ? (scene.shades.find(x => x.tone !== 'move') || { tone: '' }).tone : '';
-      if (world.dataset.tone !== tone) world.dataset.tone = tone;
-      const gt = $('[data-grid]'); gt.setAttribute('aria-pressed', String(store.prefs().mapGrid));
-      drawTerrain(); drawZones(); drawFog(); drawArea(f); drawLines(); drawTokens(f, cues); drawPending(waiting); drawOrder(); drawNow();
-      const confirmOpened = drawConfirm(f);
-      drawHotbar(); drawPaint(); drawSending(waiting); drawSeenAs(); drawLog();
+      const tone = (f.kind === 'aim' || f.kind === 'reach') && (scene.shades.find(x => x.tone !== 'move') || { tone: '' }).tone === 'helpful' ? 'helpful' : '';
+      if ((world.dataset.tone || '') !== tone) { if (tone) world.dataset.tone = tone; else delete world.dataset.tone; }
+      const gs = String(store.prefs().mapGrid);
+      if (gridTog.getAttribute('aria-pressed') !== gs) gridTog.setAttribute('aria-pressed', gs);
+      const focusOnly = local && !!prevScene && !turned && !enteredDodge && cues.length === 0 && tokensBox.children.length === scene.tokens.length && scene.tokens.every((t, i) => /** @type {HTMLElement} */ (tokensBox.children[i]).dataset.key === t.id);
+      let confirmOpened = false;
+      if (focusOnly) {
+        drawArea(f); drawTokensFocus(f);
+        confirmOpened = drawConfirm(f);
+        drawHotbar(k);
+      } else {
+        drawTerrain(); drawZones(); drawFog(); drawArea(f); drawLines(); drawTokens(f, cues); drawPending(waiting); drawOrder(); drawNow();
+        confirmOpened = drawConfirm(f);
+        drawHotbar(k); drawPaint(); drawSending(waiting); drawSeenAs(); drawLog();
+      }
       const dt = D().openIn(dtList);
       if (dt && (enteredDodge || confirmOpened)) D().move(dtList, { kind: 'close' }, drawDetail);
       else if (dt && !thingOf(dt)) D().move(dtList, { kind: 'drop', key: dt }, drawDetail);
@@ -1265,12 +1305,12 @@ export function register(app) {
     });
     /** The Log under the map's tools while it is open: the last lines of the fight's log, newest first, each with its round in words. */
     function drawLog() {
-      const box = $('[data-maplog]'), tog = el.querySelector('[data-logtog]'), open = !box.hidden;
+      const box = mapLogBox, tog = logTog, open = !box.hidden;
       if (tog && tog.getAttribute('aria-pressed') !== String(open)) tog.setAttribute('aria-pressed', String(open));
       if (!open) return;
       const lines = saidWas ? saidWas.log : [], html = lines.length ? lines.map(l => `<li>${esc(logWords(l))}</li>`).join('') : '<li>Nothing has happened in this fight yet.</li>';
       if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
     }
-    return { draw, fit, destroy: () => live({ kind: 'gone' }) };
+    return { draw: () => draw(), fit, destroy: () => live({ kind: 'gone' }) };
   }
 }
