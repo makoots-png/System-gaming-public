@@ -56,8 +56,8 @@ test('on a 390x844 phone a player can read ready, disabled, and drawer abilities
   await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
   await dismissAll(player, 4);
 
-  // Give the player two real class actives (Power Strike and Fireball) and ensure a stacked consumable item so the
-  // hotbar has ready and cooldown slots and the More drawer has one consumable row.
+  // Give the player two real class actives (Power Strike and Fireball) plus a consumable item so the hotbar has
+  // ready and cooldown slots and the More drawer has a consumable item.
   await player.evaluate(([ps, fb, potId]) => {
     const s = hunterApp.store;
     s.update(() => {
@@ -66,8 +66,8 @@ test('on a 390x844 phone a player can read ready, disabled, and drawer abilities
         { id: s.id('s'), name: ps.name, type: 'active', level: 1, label: null, desc: ps.desc ?? '', ability: ps },
         { id: s.id('s'), name: fb.name, type: 'active', level: 1, label: null, desc: fb.desc ?? '', ability: fb },
       );
+      h.items.push({ kind: 'ref', id: s.id('i'), defId: potId, qty: 1 });
     }, 'test-setup');
-    hunterApp.api.inventory.addItem(s.active().id, { kind: 'ref', defId: potId, qty: 1 });
   }, [POWER_STRIKE, FIREBALL, POTION_DEF_ID] as const);
 
   await go(gm, 'gm');

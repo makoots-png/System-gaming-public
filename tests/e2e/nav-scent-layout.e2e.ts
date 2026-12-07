@@ -80,8 +80,7 @@ test('U4 live room at 360px: nav badges, Status fight jump + dimmed HP + emblem 
     await statusTab(player, 'gear');
     const tog = player.locator('[data-panel="equipment"] [data-eq-empty-tog]');
     await expect(tog).toBeVisible();
-    // the starter Iron Dagger fills the main hand, so 9 of the 10 slots are empty
-    await expect(tog).toHaveText('Show 9 empty slots');
+    await expect(tog).toHaveText('Show 10 empty slots');
     const gearMetrics = await player.evaluate(() => {
       const togR = document.querySelector('[data-panel="equipment"] [data-eq-empty-tog]')!.getBoundingClientRect();
       const bagR = document.querySelector('[data-panel="inventory"]')!.getBoundingClientRect();
@@ -205,12 +204,10 @@ test('U4 desktop 1280x800: Quest +/- buttons are 34px, player combat map footer 
   await player.goto('/');
   await player.waitForFunction(() => (window as any).hunterApp && document.querySelectorAll('#nav-top a').length > 0);
   await player.locator('.ob-overlay [data-player]').click();
-  await player.locator('.ob-overlay [data-ob-mode="scratch"]').click();
-  await expect(player.locator('.ob-overlay [data-ob-pane="scratch"]')).toBeVisible();
   await player.fill('.ob-overlay [data-name]', 'Kai Desk');
   await player.fill('.ob-overlay [data-room]', code);
   await player.locator('.ob-overlay [data-go]').click();
-  const created = player.locator('.ob-overlay', { has: player.locator('[data-ob-awakened]') });
+  const created = player.locator('.ob-overlay', { has: player.locator('h2', { hasText: 'Hunter created' }) });
   await expect(created).toBeVisible();
   await created.locator('[data-obsheet]').click();
   await expect(player.locator('.ob-overlay')).toHaveCount(0);

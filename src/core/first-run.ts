@@ -36,40 +36,6 @@ export const GM_SETUP_WORDS = {
   startCampaign: 'Start campaign',
 } as const;
 
-/** Unified Template and Scratch hunter builder copy (src/views/onboard.js). */
-export const BUILDER_WORDS = {
-  titleDirect: 'Build your hunter',
-  titleInvite: 'Join the room',
-  tabTemplate: 'From a template',
-  tabScratch: 'From scratch',
-  nameLabel: 'Hunter name',
-  namePlaceholder: 'Your hunter\'s name',
-  rollName: 'Roll name',
-  shuffleLook: 'Shuffle',
-  fullAppearance: 'Appearance',
-  scratchClassLabel: 'Starting class (optional)',
-  scratchNoClass: 'None yet',
-  scratchPointsLabel: 'Ability points',
-  autoFill: 'Auto-fill',
-  resetPoints: 'Reset',
-  roomLabel: 'Room code from your GM (optional)',
-  roomHelp: 'No code yet? Awaken now and join later with the room button at the top.',
-  awakenSolo: 'Awaken hunter',
-  awakenJoin: 'Awaken and join',
-  tryAgain: 'Try again',
-  otherOptions: 'Other options',
-  continueSolo: 'Continue without a room',
-} as const;
-
-/** System Awakening card copy shown right after creating a hunter (src/views/onboard.js). */
-export const AWAKENING_WORDS = {
-  tag: '! Awakening',
-  title: 'Awakened',
-  rankBadge: 'Rank E',
-  openSheet: 'Open my sheet',
-  joinRoom: 'Join a room',
-} as const;
-
 export const ROOM_IS = 'A room connects the GM\'s phone to the players\' phones so the GM can see hunters, send quests and rewards, and run shared fights and gates.';
 
 export const ROOM_PATH: Readonly<Record<Role, string>> = {

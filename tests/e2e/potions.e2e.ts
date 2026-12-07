@@ -62,8 +62,6 @@ test('on a 390 px phone the Shop lists all 35 items, filters cleanly by rank, an
   await expect(page.locator('#toasts .toast').last()).toContainText('Purchased Elixir of Life (C).');
 
   // Filter to Rank E, inspect Health Potion (E) detail card, buy it (35 g)
-  const potQtyOf = (h: any): number => h.bag.find((i: any) => i.name === 'Health Potion (E)')?.qty ?? 0;
-  const potBefore = potQtyOf(await activeHunter(page));
   await rankSel.selectOption('E');
   const hpE = page.locator('#view-status [data-shopitem="Health Potion (E)"]');
   await expect(hpE.locator('.inv-qty')).toHaveText('35 g');
@@ -71,7 +69,6 @@ test('on a 390 px phone the Shop lists all 35 items, filters cleanly by rank, an
   await expect(hpE).toContainText(RANK_CAP_TEXT);
   await hpE.locator('[data-buy]').tap();
   await expect(page.locator('#toasts .toast').last()).toContainText('Purchased Health Potion (E).');
-  expect(potQtyOf(await activeHunter(page))).toBe(potBefore + 1);
 
   // Switch to Items tab and drink Health Potion (E) -> heals 50% of max HP (23 HP on 45 max HP -> 33 HP)
   await page.locator('#view-status [data-tab="items"]').tap();
@@ -79,7 +76,7 @@ test('on a 390 px phone the Shop lists all 35 items, filters cleanly by rank, an
   await bagPotion.locator('[data-use]').tap();
   const h = await activeHunter(page);
   const wantHp = 10 + Math.round(0.5 * RULES.fight.hpBase);
-  expect([h.gold, h.life.hp, potQtyOf(h)]).toEqual([2000 - 1250 - 35, wantHp, potBefore]);
+  expect([h.gold, h.life.hp, h.bag.some((i: any) => i.name === 'Health Potion (E)')]).toEqual([2000 - 1250 - 35, wantHp, false]);
 });
 
 test('a rank B hunter is refused a rank E potion outside a fight and inside a fight by core, keeping the bottle', async ({ device }) => {
