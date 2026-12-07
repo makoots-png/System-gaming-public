@@ -149,10 +149,14 @@ code{font-family:var(--font-mono);font-size:var(--fs-13);color:var(--cyan)}
 @media (hover:hover){.nav-sub .qg-link:hover{background:#1b3559;border-color:var(--cyan);color:var(--ice)}}
 .nav-sub .qg-link[aria-current=page],.nav-sub .qg-link[aria-current=page]:hover{background:var(--cyan);border-color:var(--cyan);color:var(--ground);font-weight:700}
 .tab{
-  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:6px 14px;
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:6px 14px;
   font-family:var(--font-display);font-weight:600;letter-spacing:.1em;text-transform:uppercase;font-size:var(--fs-13);
   color:var(--cyan-dim);text-decoration:none;background:transparent;border:1px solid transparent;border-radius:var(--radius-2);cursor:pointer;
 }
+.nav-badge{display:inline-flex;align-items:center;justify-content:center;flex:none;pointer-events:none;font-family:var(--font-mono);font-size:var(--fs-12);font-weight:700;line-height:1;letter-spacing:0;font-variant-numeric:tabular-nums}
+.nav-badge[data-nav-badge="turn"]{width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.nav-badge[data-nav-badge="dodge"]{width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold)}
+.nav-badge[data-nav-badge="wait"],.nav-badge[data-nav-badge="pts"]{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--gold);color:var(--ground)}
 @media (hover:hover){.tab:hover{color:var(--ice);background:var(--surf-2);border-color:var(--border-1)}}
 .tab[aria-current=page],.tab.on{color:var(--cyan);border-color:var(--border-2);border-bottom:2px solid var(--cyan);background:var(--surf-2)}
 .tab:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
@@ -430,10 +434,11 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a[href]:focus-vi
 /* a fight on the map or a floating coin card: news goes to the top, off the map's dock (Use, Cancel), hotbar and coin buttons */
 html:has(.overlay.show) .toast-box,html:has(.ob-overlay) .toast-box,html:has(.intro-overlay.show) .toast-box,html:has(.dx-sheet:not([hidden])) .toast-box,html:has(.ui-sheet:not([hidden])) .toast-box,html:has(body>.coin-card:not([hidden])) .toast-box,html:has(.view:not([hidden]) [data-mapbox]:not([hidden]) .mp) .toast-box{bottom:auto;top:calc(8px + var(--sat))}
 .toast{
-  pointer-events:auto;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
+  pointer-events:none;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
   background:var(--surf-2);border:1px solid var(--border-2);border-radius:var(--radius-2);color:var(--ice);
   padding:8px 8px 8px 14px;font-size:var(--fs-13);box-shadow:0 6px 24px rgba(0,0,0,.5);
 }
+.toast button{pointer-events:auto}
 .toast .t-tag{color:var(--cyan)}
 .toast .t-msg{flex:1;min-width:0;overflow-wrap:anywhere}
 .toast .t-x{padding:0 8px;font-size:calc(16px*var(--ts));line-height:1.2;min-height:28px;border-color:transparent;background:none}
@@ -482,6 +487,7 @@ html:has(.overlay.show) .toast-box,html:has(.ob-overlay) .toast-box,html:has(.in
 @media (max-width:720px){
   body{padding:calc(12px + var(--sat)) calc(12px + var(--sar)) calc(var(--nav-h) + var(--sab) + 28px) calc(12px + var(--sal))}
   html{scroll-padding-bottom:calc(var(--nav-h) + var(--sab) + 12px)}
+  html:has(.toast-box .toast){scroll-padding-bottom:calc(var(--nav-h) + var(--sab) + 132px)}
   .sys-title{font-size:calc(22px*var(--ts));letter-spacing:.3em}
   .sys-bang{width:32px;height:32px;font-size:calc(18px*var(--ts))}
   .nav-top{display:none}
@@ -497,6 +503,8 @@ html:has(.overlay.show) .toast-box,html:has(.ob-overlay) .toast-box,html:has(.in
   .nav-bottom:has(.tab[aria-expanded=true]) .tab[aria-current=page],
   .nav-bottom:has(.tab[aria-expanded=true]) .tab.on:not([aria-expanded=true]){color:var(--muted);border-top-color:transparent;background:none;box-shadow:none}
   .nav-bottom .tab .ni{font-size:calc(20px*var(--ts))}
+  .nav-bottom .tab .nav-badge{position:absolute;top:4px;right:max(4px,calc(50% - 25px))}
+  .nav-bottom .tab .nav-badge[data-nav-badge="turn"],.nav-bottom .tab .nav-badge[data-nav-badge="dodge"]{top:7px;right:max(8px,calc(50% - 18px))}
   .win{padding:16px 14px 16px}
   .stats{gap:8px}
   .stat{padding:8px 4px}
@@ -606,6 +614,8 @@ html:has(.overlay.show) .toast-box,html:has(.ob-overlay) .toast-box,html:has(.in
   .nav-bottom:has(.tab[aria-expanded=true]) .tab[aria-current=page],
   .nav-bottom:has(.tab[aria-expanded=true]) .tab.on:not([aria-expanded=true]){color:var(--muted);border-left-color:transparent;background:none;box-shadow:none}
   .nav-bottom .tab .ni{font-size:calc(20px*var(--ts))}
+  .nav-bottom .tab .nav-badge{position:absolute;top:4px;right:max(4px,calc(50% - 25px))}
+  .nav-bottom .tab .nav-badge[data-nav-badge="turn"],.nav-bottom .tab .nav-badge[data-nav-badge="dodge"]{top:7px;right:max(8px,calc(50% - 18px))}
   .sys-head{margin-bottom:8px}
   .sys-title{font-size:calc(18px*var(--ts));letter-spacing:.25em}
   .sys-bang{width:32px;height:32px;font-size:calc(18px*var(--ts))}
