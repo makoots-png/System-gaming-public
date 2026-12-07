@@ -118,7 +118,10 @@ export function register(app) {
   const showStatusOffer = () => {
     if (session || app.isGM() || store.readOnly || activeGmFight()) return false;
     const h = store.active();
-    return Boolean(h && app.rules().tutorial.on && h.tutorial === 'new');
+    if (!h || !app.rules().tutorial.on || h.tutorial !== 'new') return false;
+    // Never compete with a dead, collapsed, penalized, or conditioned hunter's recovery/status sheet.
+    if (h.life.at !== 'up' || h.collapsed || h.penalty || (h.conditions && h.conditions.length > 0)) return false;
+    return true;
   };
 
   function clearHighlight() {
@@ -518,12 +521,12 @@ export function register(app) {
     }
   });
 
-  // Non-blocking Status offer banner on the Live tab (hidden once skipped, done, or turned off by GM).
+  // Non-blocking Status offer banner below Status Window on the Live tab (hidden when dead/penalized/conditioned, skipped, done, or off).
   app.registerPanel({
     id: 'tutorial-offer',
     view: 'status',
     tab: 'live',
-    order: 1,
+    order: 12,
     when: showStatusOffer,
     mount(el) {
       el.innerHTML = `<div class="tg-card" data-tg-offer>
