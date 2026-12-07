@@ -283,7 +283,6 @@ test('a player whose join as a new hunter fails is left with no trace of that hu
   const player = (await device('player', { blockServiceWorker: true, allowConsole: [/status of 502/] })).page;
   await onboardPlayer(player, 'Kai Test');
   await player.evaluate(() => hunterApp.store.update((d: any) => { d.hunters.push({ name: 'Mia Test', daily: { lastCheckedKey: d.world.lastDailyKey } }); }, 'test-setup'));
-  await answerWindow(player, 'A GATE HAS APPEARED');
   const party = () => player.evaluate(() => hunterApp.store.get().hunters.map((h: any) => h.name as string));
   const kai = await activeHunter(player);
   const head = (u: URL) => u.pathname === `/api/rooms/${code}` && !u.searchParams.has('peek');
@@ -661,7 +660,6 @@ async function playerWithTwo(device: (label: string, options?: any) => Promise<a
   const player = (await device('player', options)).page as Page;
   await onboardPlayer(player, 'Kai Test');
   await player.evaluate(() => hunterApp.store.update((d: any) => { d.hunters.push({ name: 'Mia Test', daily: { lastCheckedKey: d.world.lastDailyKey } }); }, 'test-setup'));
-  await answerWindow(player, 'A GATE HAS APPEARED');
   await go(player, 'room');
   await player.locator(`${roomView} input[data-code]`).fill(code);
   await expect(player.locator(`${roomView} [data-check]`)).toContainText('Room found');

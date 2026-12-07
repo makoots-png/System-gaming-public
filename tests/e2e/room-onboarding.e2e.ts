@@ -502,3 +502,31 @@ test('Read aloud: World primer is collapsible inside the ? Quick Start guide', a
     await expect(gm.locator(OB)).toHaveCount(0);
   });
 });
+
+test('first-arrival A GATE HAS APPEARED personal-gate popup is deferred while tutorial is new, and returns when GM turns Practice Gate off', async ({ device }) => {
+  const { gm, code } = await gmWithRoom(device);
+  const solo = (await device('solo')).page;
+  const player = (await device('room-player')).page;
+
+  await test.step('solo player lands on Status with zero ambush popups while their personal gate still opens quietly on Gates', async () => {
+    await onboardPlayer(solo, 'Calm Solo', '', { mode: 'template', template: 'fighter' });
+    await expect(solo.locator('.sys-overlay.show')).toHaveCount(0);
+    await expect.poll(() => solo.evaluate(() => hunterApp.store.active().solo.gates.length)).toBe(1);
+    await expect(solo.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' })).toHaveCount(0);
+  });
+
+  await test.step('room player lands with zero ambush popups while RULES.tutorial.on is on, and sees the popup once GM turns Practice Gate off', async () => {
+    await onboardPlayer(player, 'Calm Room', code, { mode: 'template', template: 'assassin' });
+    await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+    await expect.poll(() => player.evaluate(() => hunterApp.store.active().solo.gates.length)).toBe(1);
+    await expect(player.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' })).toHaveCount(0);
+
+    // GM turns Practice Gate off -> old personal-gate popup behavior returns live.
+    await go(gm, 'room');
+    await gm.locator('#view-room [data-tutorialtoggle]').tap();
+    const popup = player.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
+    await expect(popup).toBeVisible({ timeout: 20_000 });
+    await popup.locator('.sys-actions button.primary').first().tap();
+    await expect(popup).toHaveCount(0);
+  });
+});

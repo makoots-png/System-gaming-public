@@ -586,6 +586,7 @@ test('GM sees live sprite Arrival Cards, Show QR full-screen, Start with N playe
   });
 
   await test.step('player Room view hides every GM-only control, including Show QR full-screen', async () => {
+    await dismissAll(p1, 4);
     await openRoomView(p1);
     await expect(p1.locator(V + '[data-roomcode]')).toBeVisible();
     for (const sel of ['[data-gmtablebar]', '[data-opentable]', '[data-who]', '[data-tutorialbox]', '[data-primerbox]', '[data-tools]', '[data-gmkey]', '[data-qrfull]']) {

@@ -311,9 +311,10 @@ export async function setupGoblinDenGM(page: Page, path = '/'): Promise<void> {
 }
 
 /**
- * First run as a player with one new hunter, answering Open my sheet on Awakened and Understood on the first
- * personal gate's window. Defaults to unclassed From scratch (12 unspent creation points) so existing test fixtures
- * stay unchanged; pass `{ mode: 'template', template: 'assassin' }` for the template path.
+ * First run as a player with one new hunter, answering Open my sheet on Awakened. Defaults to unclassed From scratch
+ * (12 unspent creation points) so existing test fixtures stay unchanged; pass `{ mode: 'template', template: 'assassin' }`
+ * for the template path. Under U5, the immediate "A GATE HAS APPEARED" personal-gate popup is deferred while
+ * `Hunter.tutorial === 'new'` and `RULES.tutorial.on` is on.
  */
 export async function onboardPlayer(
   page: Page,
@@ -336,14 +337,12 @@ export async function onboardPlayer(
   await expect(created).toBeVisible();
   await created.locator('[data-obsheet]').tap();
   await expect(page.locator('.ob-overlay')).toHaveCount(0);
-  // the System opens the new hunter's first personal gate at once (src/core/gates/solo.ts `soloTick`), and says so
-  await answerWindow(page, 'A GATE HAS APPEARED');
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(400);
 }
 
 /**
- * First run as a player on a mouse device (`mouse: true`, where `.tap()` is not supported): creates one hunter,
- * opens their sheet, and answers the first personal gate window.
+ * First run as a player on a mouse device (`mouse: true`, where `.tap()` is not supported): creates one hunter and
+ * opens their sheet with no ambush personal-gate popup.
  */
 export async function onboardDesktopPlayer(
   page: Page,
@@ -364,11 +363,7 @@ export async function onboardDesktopPlayer(
   await expect(created).toBeVisible();
   await created.locator('[data-obsheet]').click();
   await expect(page.locator('.ob-overlay')).toHaveCount(0);
-  const gate = page.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
-  await expect(gate).toBeVisible();
-  const id = await gate.locator('.sys-window').first().getAttribute('aria-labelledby');
-  await gate.locator('.sys-actions button.primary').first().click();
-  await expect(id ? page.locator(`.sys-overlay.show .sys-window[aria-labelledby="${id}"]`) : gate).toHaveCount(0);
+  await page.waitForTimeout(400);
 }
 
 export async function go(page: Page, view: string): Promise<void> {

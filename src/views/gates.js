@@ -27,6 +27,7 @@ import { advanceDay as advanceWorld, closeGate, deleteGate, editGate, enterGate,
 import { gateNews, gateTold, hunterNews } from '../core/told.ts';
 import { stepTime } from '../core/day.ts';
 import { OUTCOME_WORDS, SOLO_REFUSAL_WORDS, SOLO_WORDS, closesIn, personalNews, runCostLines, soloAnswerBody, soloConfirmLines, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick, takenLine } from '../core/gates/solo.ts';
+import { defersPersonalGatePopup } from '../core/tutorial-gate.ts';
 import { PENDING_WORDS, rewardWaits } from '../core/hunter/pending.ts';
 import { byClosing } from '../core/gates/personal.ts';
 import { STOP_WAITING, askDismissed, mayDismiss, shownOf, waitWords, waitingGates } from '../core/sync/asked.ts';
@@ -369,6 +370,7 @@ export function register(app) {
         : ui.warn({ tag: 'Gate Break', title: 'Gate Break', body: `${g.rank}-rank gate has broken: ${g.name}`, lines: ['Its monsters are coming out of the gate.'] });
       void shown.then(() => { asking.delete(key); store.tell(gateTold(told.campaign, code, n)); });
     }
+    tellPersonal();
     refreshView();
   }
   /**
@@ -382,11 +384,13 @@ export function register(app) {
   // ── solo runs (src/core/gates/solo.ts, personal.ts, sync/asked.ts; notes-2-solo.md) ──
   /**
    * Each personal gate not told yet gets its window ("A GATE HAS APPEARED"), told in the campaign's told memory when
-   * answered (told.ts `hunterNews`), so a reload while it waits shows it.
+   * answered (told.ts `hunterNews`), so a reload while it waits shows it. Deferred while a brand-new hunter has not
+   * completed or skipped the Practice Gate and `RULES.tutorial.on` is enabled (`defersPersonalGatePopup`).
    */
   function tellPersonal() {
-    const many = store.get().hunters.length > 1, ok = [{ label: 'Understood', value: null, primary: true }];
+    const R = app.rules(), many = store.get().hunters.length > 1, ok = [{ label: 'Understood', value: null, primary: true }];
     for (const h of store.get().hunters) {
+      if (defersPersonalGatePopup(h, R)) continue;
       const told = store.told(), topic = { of: /** @type {const} */ ('personal'), hunter: h.id }, news = hunterNews(told, h, 'personal');
       for (const g of h.solo.gates) {
         const key = `personal|${h.id}|${g.id}`; if (!news.includes(g.id) || asking.has(key)) continue;

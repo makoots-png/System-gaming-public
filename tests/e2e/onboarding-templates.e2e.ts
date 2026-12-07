@@ -17,14 +17,9 @@ import { RULES } from '../../src/core/rules.ts';
 
 const OB = '.ob-overlay';
 
-async function dismissGatePopup(page: Page, mouse: boolean): Promise<void> {
-  const gate = page.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
-  await expect(gate).toBeVisible();
-  const id = await gate.locator('.sys-window').first().getAttribute('aria-labelledby');
-  const btn = gate.locator('.sys-actions button.primary').first();
-  if (mouse) await btn.click();
-  else await btn.tap();
-  await expect(id ? page.locator(`.sys-overlay.show .sys-window[aria-labelledby="${id}"]`) : gate).toHaveCount(0);
+async function expectNoGateAmbush(page: Page): Promise<void> {
+  await page.waitForTimeout(300);
+  await expect(page.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' })).toHaveCount(0);
 }
 
 for (const cfg of [
@@ -78,7 +73,7 @@ for (const cfg of [
       await expect(awake.locator('[data-obnext] [data-k=join] > span:last-child')).toHaveText(`Done: In room ${code}.`);
       await tap(awake.locator('[data-obsheet]'));
       await expect(p1.locator(OB)).toHaveCount(0);
-      await dismissGatePopup(p1, cfg.mouse);
+      await expectNoGateAmbush(p1);
 
       const snap = await p1.evaluate(() => {
         const h = hunterApp.store.active();
@@ -156,7 +151,7 @@ for (const cfg of [
       await expect(awake).toBeVisible();
       await tap(awake.locator('[data-obsheet]'));
       await expect(p2.locator(OB)).toHaveCount(0);
-      await dismissGatePopup(p2, cfg.mouse);
+      await expectNoGateAmbush(p2);
 
       const snap = await p2.evaluate(() => {
         const h = hunterApp.store.active();
