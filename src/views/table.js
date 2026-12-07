@@ -98,10 +98,10 @@ export function register(app) {
     @media (max-height:700px){.tb-mine:not(.tb-strip){display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 8px;font-size:calc(16px*var(--ts));line-height:1.15;letter-spacing:.1em;padding:4px 8px;margin:0 0 4px}.tb-mine:not(.tb-strip) small{font-size:calc(12px*var(--ts));line-height:1.15;margin-top:0}}
     /* the map's one strip over it: the turn order and whose turn it is on the left, Map and List on the right; one
        height on every turn, so the map under it keeps its place and size; cyan on this phone's turn */
-    .tb-strip{display:flex;align-items:stretch;gap:8px;height:46px;box-sizing:border-box;margin:0 0 4px;padding:0 0 0 10px;border:1px solid var(--line-bright);background:rgba(10,26,46,.7);overflow:hidden}
+    .tb-strip{display:flex;align-items:stretch;gap:8px;height:46px;box-sizing:border-box;margin:0 0 4px;padding:0 0 0 10px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);overflow:hidden}
     .tb-strip.tb-mine{background:var(--cyan);border-color:var(--cyan);color:var(--ground)}
-    .tb-sl{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px}
-    .tb-order{list-style:none;margin:0;padding:0;display:flex;gap:6px;overflow:hidden;white-space:nowrap;font-size:13px;line-height:18px;color:var(--cyan-dim)}
+    .tb-sl{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:0}
+    .tb-order{list-style:none;margin:0;padding:0;display:flex;gap:6px;overflow:hidden;white-space:nowrap;font-size:13px;line-height:17px;color:var(--cyan-dim)}
     .tb-order li{flex:0 0 auto;max-width:9em;display:flex;align-items:center;gap:3px;min-width:0}
     .tb-order li span{overflow:hidden;text-overflow:ellipsis}
     .tb-order .ic{--ic:var(--icon-order)}
@@ -110,10 +110,11 @@ export function register(app) {
     .tb-order li.stag{color:var(--gold)}
     .tb-order li.you{font-family:var(--font-display);letter-spacing:.14em}
     .tb-strip.tb-mine .tb-order,.tb-strip.tb-mine .tb-order li.now,.tb-strip.tb-mine .tb-order li+li::before{color:var(--ground)}
-    .tb-sl small{display:block;font-size:13px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ice)}
+    .tb-sl small{display:block;font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ice)}
     .tb-strip.tb-mine .tb-sl small{color:var(--ground)}
     .tb-strip .tb-view{flex:0 0 auto;margin:0}
-    .tb-strip .tb-view button{min-height:0;height:100%;padding:0 10px;font-size:13px;border-top:0;border-bottom:0;border-right:0}
+    .tb-strip .tb-view button{min-height:0;min-width:44px;height:100%;padding:0 10px;font-size:13px;border-top:0;border-bottom:0;border-right:0;border-radius:0}
+    @media (max-width:720px){.tb-strip{margin:0 0 2px}.tb-strip .tb-view button{padding:0 8px}}
     /* the HUD in Map view: its panel's frame and title step back so the map takes the room (the title stays for a reader) */
     .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]){padding:0;margin-top:-6px;border:0;background:none;box-shadow:none}
     .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"])::before,.win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"])::after,.win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]) > .cb{display:none}
@@ -136,10 +137,33 @@ export function register(app) {
     .tb-x{grid-column:1/-1;font-size:13px;color:var(--cyan-dim);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
     .tb-x b{color:var(--ice)}.tb-x.intent{color:var(--warm)}.tb-x.intent b{color:var(--warm)}.tb-x ul{margin:2px 0 0;padding-left:18px;flex-basis:100%;color:var(--ice)}
     .tb-x .bar{flex:1 1 80px;height:6px}.bar-stagger{--bar-c:var(--gold)}.tb-x.stagger b{color:var(--gold)}
-    .tb-sheet{border:1px solid var(--line-bright);background:var(--ground);padding:8px 10px;display:flex;flex-direction:column;gap:4px}
-    .tb-sheet h3{margin:0;font-family:var(--font-display);font-size:17px;color:var(--ice);display:flex;align-items:center;gap:8px}
+    .tb-sheet{border:1px solid var(--border-2);border-radius:var(--radius-1);background:var(--surf-2);padding:8px 12px;display:flex;flex-direction:column;gap:4px;font-variant-numeric:tabular-nums}
+    .tb-sheet h3{margin:0;font-family:var(--font-display);font-size:16px;color:var(--ice);display:flex;align-items:center;flex-wrap:wrap;gap:6px}
     .tb-sheet h3 button{margin-left:auto}
-    @media (max-width:899px){.tb-sheet{position:fixed;left:0;right:0;bottom:var(--nav-h,0px);max-height:50vh;overflow:auto;z-index:30;box-shadow:0 -8px 24px rgba(0,0,0,.5)}}
+    .tb-sh-meta{font-size:13px;color:var(--cyan-dim);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+    .tb-mapwrap,.tb-mapcol{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:0;flex:1 1 auto}
+    @media (min-width:1100px){
+      .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]){height:calc(100dvh - 138px);min-height:540px;display:flex;flex-direction:column}
+      .win[data-panel="table-hud"] > .panel-body[data-mode="map"]{flex:1 1 auto;display:flex;flex-direction:column;min-width:0;min-height:0}
+      .win[data-panel="table-hud"] > .panel-body[data-mode="map"] .tb-mapwrap{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:stretch}
+      .win[data-panel="table-hud"] > .panel-body[data-mode="map"] .tb-mapwrap:has(> .tb-sheet:not([hidden])){grid-template-columns:minmax(0,1fr) 320px}
+      .win[data-panel="table-hud"] > .panel-body[data-mode="map"] [data-mapbox]{flex:1 1 auto;display:flex;flex-direction:column;min-width:0;min-height:0}
+      .win[data-panel="table-hud"] > .panel-body[data-mode="map"] .mp-frame{height:auto}
+      .win[data-panel="table-hud"] > .panel-body[data-mode="map"] .tb-sheet{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+      /* In active desktop GM Map mode, Table Feed collapses to a slim bottom bar below the 3-column command table */
+      #view-combat:has(> .view-main .cmb-mapmode) > .panels{margin-top:8px}
+      #view-combat:has(> .view-main .cmb-mapmode) [data-panel="table-feed"]{padding:6px 10px}
+      #view-combat:has(> .view-main .cmb-mapmode) [data-panel="table-feed"] > h2{display:none}
+      #view-combat:has(> .view-main .cmb-mapmode) .tb-ftog{display:flex;width:100%;align-items:center;gap:10px;min-height:var(--ctl-h);border:none;background:transparent;padding:0 4px;font-family:var(--font-display);font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--cyan)}
+      #view-combat:has(> .view-main .cmb-mapmode) .tb-ftog .tb-fn{margin-left:auto;font-family:var(--font-body);letter-spacing:.04em;text-transform:none;font-size:13px;color:var(--muted)}
+      #view-combat:has(> .view-main .cmb-mapmode) .tb-ftog .tb-fn.new{color:var(--ground);background:var(--cyan);padding:2px 8px;font-weight:700}
+      #view-combat:has(> .view-main .cmb-mapmode) .tb-ftog::after{content:"▾";color:var(--cyan-dim)}
+      #view-combat:has(> .view-main .cmb-mapmode) .tb-ftog[aria-expanded=true]::after{content:"▴"}
+      #view-combat:has(> .view-main .cmb-mapmode) .tb-fwrap:not(.open) .tb-flist{display:none}
+      #view-combat:has(> .view-main .cmb-mapmode) .tb-fwrap.open .tb-flist{margin-top:6px}
+    }
+    @media (max-width:1099px){.tb-sheet{position:fixed;left:0;right:0;bottom:0;max-height:48dvh;overflow-y:auto;overscroll-behavior:contain;z-index:30;border-bottom:0;border-radius:12px 12px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.55);padding:8px calc(12px + var(--sar)) 10px calc(12px + var(--sal))}}
+    @media (max-width:720px){.tb-sheet{bottom:calc(var(--nav-h) + var(--sab))}}
     @media (max-width:1099px){
       #view-combat .panels:has([data-live]){order:2}
       [data-panel="table-feed"]{padding:6px 10px}
@@ -222,7 +246,7 @@ export function register(app) {
    * The HUD with the map: one strip (the turn order and whose turn it is, Map and List), a dodge's line, the death line,
    * the map, and a token's card when one is open.
    */
-  const mapTemplate = () => `<div class="slot"><div class="slot" data-part="strip"></div><div class="slot" data-part="mine"></div><div class="myth slot" data-part="mythic"></div><div class="slot" data-part="death"></div><div class="slot" data-part="chips"></div><div data-mapbox></div><div class="tb-sheet" data-tbsheet hidden></div></div>`;
+  const mapTemplate = () => `<div class="tb-mapwrap"><div class="tb-mapcol"><div class="slot" data-part="strip"></div><div class="slot" data-part="mine"></div><div class="myth slot" data-part="mythic"></div><div class="slot" data-part="death"></div><div class="slot" data-part="chips"></div><div data-mapbox></div></div><div class="tb-sheet" data-tbsheet hidden></div></div>`;
   /**
    * The strip over the map: the turn order ahead (this hunter's own turn said as YOUR TURN), and under it whose turn it is
    * (fight-view.ts `stripLine`: what this hunter's turn still has, or another row's name with its HP or band word); Map
@@ -473,8 +497,8 @@ export function register(app) {
   // ── the map (src/views/map.js) over the room's fight doc ──
   /** The token whose card is open over the map, and the map drawn in the HUD (null while the HUD shows no map). */
   let cardId = /** @type {import('../core/combat/ability-types.ts').CombatantId | null} */ (null), mapView = /** @type {import('../core/api.ts').MapView | null} */ (null);
-  /** Under 900 px the token's card is a sheet over the map (the CSS's breakpoint for `.tb-sheet`); wider it stands under it. */
-  const NARROW = matchMedia('(max-width:899px)');
+  /** Under 1100 px the token's card is a compact Token Strip over the map; wider it stands beside it. */
+  const NARROW = matchMedia('(max-width:1099px)');
   /** The card as a sheet over the page is src/core/windows.ts `tokenCard`: Escape on top or a tab takes it down. */
   const shutCard = () => { cardId = null; refresh(); };
   /** The HUD's map leaves the page with the HUD's layout: it stops listening (map.js `destroy`). */
@@ -565,7 +589,7 @@ export function register(app) {
     const word = lifeWord(r), hp = r.hp != null ? `HP ${r.hp} / ${r.hpMax}` : (word ? '' : BAND_LABEL[r.band]);
     const line = [hp && esc(hp), word && `<span class="lw" data-life-at="${r.life.at}">${esc(word)}</span>`, r.id === e.currentId && 'Their turn'].filter(Boolean).join(' · ');
     const html = `<h3>${r.icon ? icon(r.icon) : ''}${esc(r.name)}${isMine(r) ? '<span class="tb-you">YOU</span>' : ''}<button type="button" class="quiet" data-tbsheetx>Close</button></h3>
-      <div>${line}</div>${extrasHtml(e, r)}
+      <div class="tb-sh-meta">${line}</div>${extrasHtml(e, r)}
       ${r.statuses.length ? chipRow('tok-chips', r.id, r.statuses, `${r.name}'s statuses`) : '<div class="tb-conds">No statuses.</div>'}`;
     if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; countStacks(box); }
     box.hidden = false;
@@ -792,7 +816,7 @@ export function register(app) {
   let feedEl = /** @type {HTMLElement | null} */ (null), feedSig = '', feedOpen = false;
   const wide = () => matchMedia('(min-width:1100px)').matches;
   /** The feed's rows are in front of the GM: the combat view is the one shown, the page is, and the feed is open or a column. */
-  const feedShown = () => !!feedEl && feedEl.isConnected && !feedEl.closest('[hidden]') && document.visibilityState === 'visible' && (feedOpen || wide());
+  const feedShown = () => !!feedEl && feedEl.isConnected && !feedEl.closest('[hidden]') && document.visibilityState === 'visible' && (feedOpen || (wide() && !feedEl.closest('#view-combat')?.querySelector('.cmb-mapmode')));
   function paintFeed() {
     if (!feedEl) return;
     const live = app.api.combat.isActive();

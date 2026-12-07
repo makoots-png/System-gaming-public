@@ -4320,13 +4320,9 @@ test('width media breakpoints stay on 720, 721/1099, 1100 and 1500 (existing non
   const FROZEN: Readonly<Record<string, number>> = {
     'public/app.css max-width:374px': 1,
     'public/app.css max-width:430px': 1,
-    'src/views/combat.js min-width:900px': 3,
-    'src/views/combat.js max-width:899px': 4,
     'src/views/maker.js max-width:600px': 1,
-    'src/views/map.js min-width:900px': 2,
     'src/views/npc-maker.js min-width:460px': 1,
     'src/views/npc-maker.js min-width:520px': 1,
-    'src/views/table.js max-width:899px': 2,
     'src/views/workshop.js min-width:900px': 1,
   };
 

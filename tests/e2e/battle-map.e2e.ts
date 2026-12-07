@@ -360,7 +360,7 @@ async function gmMapFight(gm: Page): Promise<void> {
   await expect(map(gm).locator('.mp-tok')).toHaveCount(2);
 }
 
-test('a GM who switches a running fight from map to list three times leaves no map behind in the hidden box or listening to the window', async ({ device }) => {
+test('a GM who switches a running fight from map to list three times leaves no map behind in the hidden box, adds no window resize listener, and disconnects its ResizeObserver', async ({ device }) => {
   const gm = (await device('gm')).page;
   await gmMapFight(gm);
   const cdp = await gm.context().newCDPSession(gm);
@@ -369,14 +369,33 @@ test('a GM who switches a running fight from map to list three times leaves no m
     const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId! });
     return listeners.filter(l => l.type === 'resize').length;
   };
+  await gm.evaluate(() => {
+    const w = window as unknown as { __roActive?: number; __roOrig?: typeof ResizeObserver };
+    w.__roActive = 0;
+    const Orig = ResizeObserver;
+    w.__roOrig = Orig;
+    (window as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver = class extends Orig {
+      private observed = false;
+      override observe(target: Element, opts?: ResizeObserverOptions) {
+        if (!this.observed) { this.observed = true; w.__roActive = (w.__roActive ?? 0) + 1; }
+        super.observe(target, opts);
+      }
+      override disconnect() {
+        if (this.observed) { this.observed = false; w.__roActive = Math.max(0, (w.__roActive ?? 0) - 1); }
+        super.disconnect();
+      }
+    };
+  });
   const first = await resizers();
   for (let i = 0; i < 3; i++) {
     await combat(gm).locator('[data-fview="list"]').tap();
     await expect(combat(gm).locator('.cmb-list .cmb-row')).toHaveCount(2);
     await expect(map(gm).locator('.mp-tok')).toHaveCount(0);
-    expect(await resizers(), 'the hidden map no longer listens to the window').toBe(first - 1);
+    expect(await resizers(), 'the map attaches no window resize listener').toBe(first);
+    expect(await gm.evaluate(() => (window as unknown as { __roActive?: number }).__roActive ?? 0), 'hidden map disconnects its ResizeObserver').toBe(0);
     await combat(gm).locator('[data-fview="map"]').tap();
     await expect(map(gm).locator('.mp-tok')).toHaveCount(2);
+    expect(await gm.evaluate(() => (window as unknown as { __roActive?: number }).__roActive ?? 0), 'mounted map observes its frame with ResizeObserver').toBe(1);
   }
   expect(await resizers()).toBe(first);
 });

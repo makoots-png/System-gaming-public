@@ -1055,7 +1055,7 @@ export function register(app) {
 .cmb-head{font-family:var(--font-display);font-weight:700;font-size:18px;color:var(--ice);margin-right:auto;min-width:0;overflow-wrap:anywhere}
 .cmb-head small{display:block;font-size:12px;font-weight:400;color:var(--muted);letter-spacing:.08em}
 .cmb-main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
-@media (min-width:900px){.cmb-main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.cmb-main > .cmb-list{order:1}}
+@media (min-width:1100px){.cmb-main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.cmb-main > .cmb-list{order:1}}
 .cmb-card{border:1px solid var(--line-bright);background:rgba(10,26,46,.7);padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .cmb-card.turn{box-shadow:0 0 14px rgba(77,216,255,.35)}
 .cmb-card h3{margin:0;font-family:var(--font-display);font-size:19px;color:var(--ice);overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -1089,7 +1089,7 @@ export function register(app) {
 .cmb-mini .bar{height:6px}
 .cmb-cs{font-size:12px;color:var(--purple);flex:0 0 auto;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmb-dn{flex:0 0 auto;padding:0 5px}
-@media (max-width:899px){
+@media (max-width:1099px){
   .cmb-list{gap:4px}
   .cmb-row.cur button.cmb-pick{background:rgba(77,216,255,.14)}
   .cmb-row.cur .cmb-nm{color:var(--cyan);font-weight:700}
@@ -1108,17 +1108,17 @@ export function register(app) {
 .cmb-ab.cant-afford{opacity:.6;border-style:dashed}
 .cmb-qerr{color:var(--red);font-size:13px;margin:6px 0 0}
 @media (min-width:1100px){
-  #view-combat:has(> .view-main .cmb-ck):has(> .panels > [data-panel="table-feed"]):not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
-  #view-combat:has(> .view-main .cmb-ck) > .panels{order:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;margin-top:0}
-  #view-combat:has(> .view-main .cmb-ck) > .panels .tb-feed{max-height:none}
-  .win.cmb-ck{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr auto;column-gap:14px;align-items:start}
-  .win.cmb-ck > *, .win.cmb-ck .cmb-tools > *{grid-column:1/-1;min-width:0}
-  .win.cmb-ck > [data-main], .win.cmb-ck .cmb-main{display:contents}
-  .win.cmb-ck .cmb-main > div{grid-column:1;grid-row:4 / span 3;margin-bottom:12px;min-width:0}
-  .win.cmb-ck .cmb-list{grid-column:2;grid-row:4;min-width:0}
-  .win.cmb-ck [data-loglbl]{grid-column:2;grid-row:5}
-  .win.cmb-ck [data-log]{grid-column:2;grid-row:6;max-height:200px}
-  .win.cmb-ck [data-buildwrap]{grid-row:7}
+  #view-combat:has(> .view-main .cmb-ck:not(.cmb-mapmode)):has(> .panels > [data-panel="table-feed"]):not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+  #view-combat:has(> .view-main .cmb-ck:not(.cmb-mapmode)) > .panels{order:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;margin-top:0}
+  #view-combat:has(> .view-main .cmb-ck:not(.cmb-mapmode)) > .panels .tb-feed{max-height:none}
+  .win.cmb-ck:not(.cmb-mapmode){display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr auto;column-gap:14px;align-items:start}
+  .win.cmb-ck:not(.cmb-mapmode) > *, .win.cmb-ck:not(.cmb-mapmode) .cmb-tools > *{grid-column:1/-1;min-width:0}
+  .win.cmb-ck:not(.cmb-mapmode) > [data-main], .win.cmb-ck:not(.cmb-mapmode) .cmb-main{display:contents}
+  .win.cmb-ck:not(.cmb-mapmode) .cmb-main > [data-cardbox]{grid-column:1;grid-row:4 / span 3;margin-bottom:12px;min-width:0}
+  .win.cmb-ck:not(.cmb-mapmode) .cmb-list{grid-column:2;grid-row:4;min-width:0}
+  .win.cmb-ck:not(.cmb-mapmode) [data-loglbl]{grid-column:2;grid-row:5}
+  .win.cmb-ck:not(.cmb-mapmode) [data-log]{grid-column:2;grid-row:6;max-height:200px}
+  .win.cmb-ck:not(.cmb-mapmode) [data-buildwrap]{grid-row:7}
   .win.cmb-ck > .hp-amt-msg{margin:0 0 6px}
   .cmb-card .cmb-line .field.sm{flex:0 0 120px}
   .cmb-card .cmb-line:has([data-mana]){gap:6px}
@@ -1132,11 +1132,11 @@ export function register(app) {
   .cmb-bgrid > .cmb-wide{grid-column:1/-1}
 }
 @media (min-width:1500px){
-  #view-combat:has(> .view-main .cmb-ck):has(> .panels > [data-panel="table-feed"]):not([hidden]){grid-template-columns:minmax(0,1fr) 380px}
-  .win.cmb-ck{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
-  .win.cmb-ck .cmb-main > div{grid-column:2}
-  .win.cmb-ck .cmb-list, .win.cmb-ck [data-loglbl], .win.cmb-ck [data-log]{grid-column:1}
-  .win.cmb-ck [data-log]{max-height:320px}
+  #view-combat:has(> .view-main .cmb-ck:not(.cmb-mapmode)):has(> .panels > [data-panel="table-feed"]):not([hidden]){grid-template-columns:minmax(0,1fr) 380px}
+  .win.cmb-ck:not(.cmb-mapmode){grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+  .win.cmb-ck:not(.cmb-mapmode) .cmb-main > [data-cardbox]{grid-column:2}
+  .win.cmb-ck:not(.cmb-mapmode) .cmb-list, .win.cmb-ck:not(.cmb-mapmode) [data-loglbl], .win.cmb-ck:not(.cmb-mapmode) [data-log]{grid-column:1}
+  .win.cmb-ck:not(.cmb-mapmode) [data-log]{max-height:320px}
 }
 @media (pointer:coarse),(max-width:720px){.cmb-build summary{min-height:44px}.cmb-ab{min-height:44px}}
 .cmb-view{flex:0 0 auto;flex-wrap:nowrap}.cmb-view>button{min-width:64px}
@@ -1171,31 +1171,158 @@ export function register(app) {
 .cmb-adj{display:flex;flex-direction:column;gap:4px}.cmb-adj-box{display:flex;flex-direction:column;gap:6px}.cmb-adj .cmb-step{flex-wrap:wrap;justify-content:space-between;width:100%}.cmb-adj .cmb-step .lbl{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}.cmb-adj .cmb-step-btns{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}.cmb-adj-in{width:4.5em;min-height:var(--control-h);padding:4px 6px;text-align:center;font-family:var(--font-mono);color:var(--ice)}.cmb-adj .seg>button{min-width:0}.cmb-adj .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-eyes{display:flex;flex-direction:column;gap:4px}.cmb-eyes .seg>button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .win.cmb-mapmode .cmb-log{max-height:none}
-@media (min-width:900px){.win.cmb-mapmode .cmb-tools.open{left:auto;top:0;bottom:0;width:min(520px,100vw);max-height:none;border-top:none;border-left:1px solid var(--line-bright)}}
-.cmb-sheetx{display:none}
-.cmb-main.map{grid-template-columns:minmax(0,1fr)}
-@media (max-width:899px){
-  .cmb-main.map > .cmb-list,.cmb-main.map > [data-cardbox]:not(.sheet){display:none}
-  .cmb-main.map > [data-cardbox].sheet{position:fixed;left:0;right:0;bottom:var(--nav-h,0px);max-height:55vh;overflow:auto;z-index:30;background:var(--ground);border-top:1px solid var(--line-bright);padding:6px 8px 10px;box-shadow:0 -8px 24px rgba(0,0,0,.5)}
-  .cmb-main.map > [data-cardbox].sheet > .cmb-sheetx{display:flex;margin:0 0 4px auto}
+@media (max-width:720px){
+  .win.cmb-mapmode .cmb-bar{gap:4px;margin-bottom:4px;align-items:center}
+  .win.cmb-mapmode .cmb-head{flex:1 1 0;min-width:0;margin-right:0;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .win.cmb-mapmode .cmb-head small{font-size:12px;line-height:1.2;letter-spacing:0;color:var(--cyan);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .win.cmb-mapmode .cmb-view>button{min-width:44px;padding:0 7px}
+  .win.cmb-mapmode [data-tools-open],.win.cmb-mapmode [data-next]{padding:0 8px;white-space:nowrap}
 }
-@media (min-width:900px){.cmb-main.map{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.cmb-main.map > [data-mapbox]{grid-row:1 / span 2}}
+@media (min-width:1100px){.win.cmb-mapmode .cmb-tools.open{left:auto;top:0;bottom:0;width:min(520px,100vw);max-height:none;border-top:none;border-left:1px solid var(--line-bright)}}
+.cmb-sheetbar,.cmb-rail-head,.cmb-rail-foot,.cmb-rail-r-head,.cmb-ret{display:none}
+.cmb-rail-l{display:contents}
+.cmb-main.map{grid-template-columns:minmax(0,1fr)}
+@media (max-width:1099px){
+  .cmb-main.map .cmb-list,.cmb-main.map > [data-cardbox]:not(.sheet){display:none}
+  .cmb-main.map > [data-cardbox].sheet{position:fixed;left:0;right:0;bottom:0;max-height:62dvh;overflow-y:auto;overscroll-behavior:contain;z-index:30;background:var(--surf-2);border-top:1px solid var(--border-2);border-radius:12px 12px 0 0;padding:8px calc(12px + var(--sar)) 10px calc(12px + var(--sal));box-shadow:0 -8px 24px rgba(0,0,0,.55)}
+  .cmb-main.map > [data-cardbox].sheet.compact{max-height:min(176px,34dvh)}
+  .cmb-main.map > [data-cardbox].sheet > .cmb-sheetbar{display:flex;gap:6px;justify-content:flex-end;margin:0 0 6px}
+  .cmb-main.map > [data-cardbox].sheet.compact .cmb-card{padding:4px 2px;gap:6px;border:0;background:transparent;box-shadow:none}
+  .cmb-main.map > [data-cardbox].sheet.compact .cmb-card > h3{order:-4;font-size:16px}
+  .cmb-main.map > [data-cardbox].sheet.compact .cmb-hp-row{order:-3;margin:0}
+  .cmb-main.map > [data-cardbox].sheet.compact .cmb-conds{order:-2}
+  .cmb-main.map > [data-cardbox].sheet.compact .cmb-quick{order:-1}
+}
+@media (max-width:720px){
+  .cmb-main.map > [data-cardbox].sheet{bottom:calc(var(--nav-h) + var(--sab))}
+}
 @media (min-width:1100px){
+  .cmb-main.map{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+  .cmb-main.map > [data-mapbox]{grid-row:1 / span 2}
   .win:not(.cmb-mapmode) .cmb-npcauto:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,340px));gap:8px 18px;align-items:start}
   .win:not(.cmb-mapmode) .cmb-npcauto:not([hidden]) > .cmb-hint{grid-column:1/-1}
-  .win.cmb-ck:has(.cmb-main.map){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto}
-  .win.cmb-ck .cmb-main.map > [data-mapbox]{grid-column:1;grid-row:4 / span 4}
-  .win.cmb-ck .cmb-main.map > [data-cardbox]{grid-column:2;grid-row:4}
-  .win.cmb-ck:has(.cmb-main.map) .cmb-list{grid-column:2;grid-row:5}
-  .win.cmb-ck:has(.cmb-main.map) [data-loglbl]{grid-column:2;grid-row:6}
-  .win.cmb-ck:has(.cmb-main.map) [data-log]{grid-column:2;grid-row:7}
-  .win.cmb-ck:has(.cmb-main.map) [data-buildwrap]{grid-row:8}
+  /* Setup mode on map (!cmb-mapmode): keep 2-column setup layout with Add to the fight below */
+  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto}
+  .win.cmb-ck:not(.cmb-mapmode) .cmb-main.map > [data-mapbox]{grid-column:1;grid-row:4 / span 4}
+  .win.cmb-ck:not(.cmb-mapmode) .cmb-main.map > [data-cardbox]{grid-column:2;grid-row:4}
+  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map) .cmb-list{grid-column:2;grid-row:5}
+  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map) [data-loglbl]{grid-column:2;grid-row:6}
+  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map) [data-log]{grid-column:2;grid-row:7}
+  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map) [data-buildwrap]{grid-row:8}
+
+  /* Active desktop Map command table: 3 columns (Turn Order | Map | Inspector/Log) filling the viewport */
+  .win.cmb-ck.cmb-mapmode{
+    --rail-l:clamp(216px,18vw,240px);
+    --rail-r:clamp(312px,26vw,340px);
+    display:grid;
+    height:calc(100dvh - 138px);
+    min-height:540px;
+    padding:10px;
+    gap:6px 12px;
+    align-items:stretch;
+    grid-template-columns:var(--rail-l) minmax(0,1fr) var(--rail-r);
+    grid-template-rows:auto auto auto minmax(0,1fr);
+    grid-template-areas:
+      "rail-l bar   rail-r-head"
+      "rail-l live  rail-r-body"
+      "rail-l myth  rail-r-body"
+      "rail-l map   rail-r-body";
+  }
+  .win.cmb-ck.cmb-mapmode > h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0}
+  .win.cmb-ck.cmb-mapmode > [data-main],
+  .win.cmb-ck.cmb-mapmode .cmb-main.map{display:contents}
+  .win.cmb-ck.cmb-mapmode > [data-bar]{grid-area:bar;margin:0;min-height:38px;gap:6px;flex-wrap:wrap;align-items:center}
+  .win.cmb-ck.cmb-mapmode > [data-bar] .cmb-head{font-size:14px;line-height:1.25;display:flex;align-items:baseline;gap:8px;flex-wrap:nowrap;min-width:0;overflow:hidden}
+  .win.cmb-ck.cmb-mapmode > [data-bar] .cmb-head small{font-size:13px;letter-spacing:0;color:var(--cyan);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .win.cmb-ck.cmb-mapmode > [data-amtlive]{grid-area:live;margin:0}
+  .win.cmb-ck.cmb-mapmode > [data-amtlive]:empty{display:none}
+  .win.cmb-ck.cmb-mapmode > [data-mythic]{grid-area:myth;min-width:0}
+  .win.cmb-ck.cmb-mapmode > [data-mythic]:empty{display:none}
+  .win.cmb-ck.cmb-mapmode [data-mapbox]{grid-area:map;display:flex;flex-direction:column;min-width:0;min-height:0}
+  .win.cmb-ck.cmb-mapmode [data-mapbox] .mp-frame{height:auto}
+  .win.cmb-ck.cmb-mapmode [data-mapbox] .mp-order{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;min-height:0;margin:0;pointer-events:none}
+
+  /* Left rail: Turn Order */
+  .win.cmb-ck.cmb-mapmode .cmb-rail-l{
+    grid-area:rail-l;display:flex;flex-direction:column;min-width:0;min-height:0;
+    background:var(--surf-0);border:1px solid var(--border-1);border-radius:var(--radius-1);overflow:hidden;
+  }
+  .win.cmb-ck.cmb-mapmode .cmb-rail-head{
+    display:flex;align-items:center;justify-content:space-between;gap:6px;flex:none;
+    padding:6px 8px 6px 10px;background:var(--surf-2);border-bottom:1px solid var(--border-1);
+  }
+  .win.cmb-ck.cmb-mapmode .cmb-rail-title{font-family:var(--font-display);font-weight:700;font-size:var(--fs-13);letter-spacing:.08em;text-transform:uppercase;color:var(--ice)}
+  .win.cmb-ck.cmb-mapmode .cmb-rail-btn{min-width:30px;min-height:30px;padding:0 6px;font-size:13px;line-height:1}
+  .win.cmb-ck.cmb-mapmode .cmb-rail-l > .cmb-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px;gap:4px}
+  .win.cmb-ck.cmb-mapmode .cmb-rail-l .cmb-mini{flex-basis:60px}
+  .win.cmb-ck.cmb-mapmode .cmb-rail-foot{
+    display:flex;flex-wrap:wrap;gap:6px;flex:none;
+    padding:8px;background:var(--surf-2);border-top:1px solid var(--border-1);
+  }
+  .win.cmb-ck.cmb-mapmode .cmb-rail-foot > button{flex:1 1 auto;min-height:var(--ctl-h);padding:4px 8px;white-space:nowrap}
+  .win.cmb-ck.cmb-mapmode .cmb-rail-foot > [data-next]{flex:1 0 100%}
+
+  /* Right rail: Unit | Log | Journal | Dice */
+  .win.cmb-ck.cmb-mapmode .cmb-rail-r-head{
+    grid-area:rail-r-head;display:flex;align-items:center;gap:4px;min-width:0;
+    padding:4px 6px;background:var(--surf-2);border:1px solid var(--border-1);border-radius:var(--radius-1) var(--radius-1) 0 0;
+  }
+  .win.cmb-ck.cmb-mapmode .cmb-rtabs{display:flex;flex:1 1 auto;min-width:0;gap:3px}
+  .win.cmb-ck.cmb-mapmode .cmb-rtabs > button{flex:1 1 0;min-width:0;min-height:30px;padding:2px 6px;font-size:var(--fs-12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:transparent;border:1px solid transparent;color:var(--cyan-dim)}
+  .win.cmb-ck.cmb-mapmode .cmb-rtabs > button[aria-selected=true]{background:#152945;border-color:var(--cyan);color:var(--cyan)}
+  .win.cmb-ck.cmb-mapmode [data-cardbox]{
+    grid-area:rail-r-body;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    background:var(--surf-0);border:1px solid var(--border-1);border-top:0;border-radius:0 0 var(--radius-1) var(--radius-1);
+    margin-top:-6px;padding:8px;
+  }
+  .win.cmb-ck.cmb-mapmode [data-cardbox] .cmb-card{border:0;background:transparent;padding:4px}
+  .win.cmb-ck.cmb-mapmode.cmb-rtab-log [data-cardbox]{display:none}
+  .win.cmb-ck.cmb-mapmode.cmb-rtab-log .cmb-tools:not(.open){display:contents}
+  .win.cmb-ck.cmb-mapmode.cmb-rtab-log .cmb-tools:not(.open) > :not([data-log]){display:none}
+  .win.cmb-ck.cmb-mapmode.cmb-rtab-log .cmb-tools:not(.open) > [data-log]{
+    grid-area:rail-r-body;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    background:var(--surf-0);border:1px solid var(--border-1);border-top:0;border-radius:0 0 var(--radius-1) var(--radius-1);
+    margin-top:-6px;padding:8px 10px;
+  }
+
+  /* Collapsed rails */
+  .win.cmb-ck.cmb-mapmode.cmb-no-l{
+    grid-template-columns:minmax(0,1fr) var(--rail-r);
+    grid-template-areas:
+      "bar   rail-r-head"
+      "live  rail-r-body"
+      "myth  rail-r-body"
+      "map   rail-r-body";
+  }
+  .win.cmb-ck.cmb-mapmode.cmb-no-l .cmb-rail-l{display:none}
+  .win.cmb-ck.cmb-mapmode.cmb-no-r{
+    grid-template-columns:var(--rail-l) minmax(0,1fr);
+    grid-template-areas:
+      "rail-l bar"
+      "rail-l live"
+      "rail-l myth"
+      "rail-l map";
+  }
+  .win.cmb-ck.cmb-mapmode.cmb-no-r .cmb-rail-r-head,
+  .win.cmb-ck.cmb-mapmode.cmb-no-r [data-cardbox],
+  .win.cmb-ck.cmb-mapmode.cmb-no-r.cmb-rtab-log .cmb-tools:not(.open){display:none}
+  .win.cmb-ck.cmb-mapmode.cmb-no-l.cmb-no-r{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:
+      "bar"
+      "live"
+      "myth"
+      "map";
+  }
+}
+@media (min-width:1500px){
+  .win.cmb-ck.cmb-mapmode{--rail-l:260px;--rail-r:360px}
 }
 `);
 
   let root = /** @type {HTMLElement | null} */ (null), sel = /** @type {string | null} */ (null), lastOrder = '', shownLog = /** @type {string[] | null} */ (null);
-  /** Under 900 px the map hides the list and the card (the CSS's breakpoint for `.cmb-main.map`). */
-  const NARROW = matchMedia('(max-width:899px)');
+  /** Under 1100 px the map hides the list and shows the card as a compact Token Strip sheet. */
+  const NARROW = matchMedia('(max-width:1099px)');
   /**
    * The map mounted in this screen's fight box, or null while the box shows none: the screen's handle on it, and so the
    * box's state (map-mount.ts `MapSlot`), written only by `slotTo`.
@@ -1219,7 +1346,7 @@ export function register(app) {
    * `overTo`. Over the page they are the sheets `fightTools` and `rowCard` of src/core/windows.ts, which Escape on top or
    * a tab takes down (`shutOver`). And who opens and closes the Build drawer (map-mount.ts `BuildDrawer`): the screen
    * (`buildWanted`), or the GM's hand for the fight it was moved in. One writer, `drawerTo`.
-   * @type {{ at: 'none' } | { at: 'card' } | { at: 'tools'; of: string }}
+   * @type {{ at: 'none' } | { at: 'card'; full?: boolean } | { at: 'tools'; of: string }}
    */
   let over = { at: 'none' }, build = SCREEN;
   const drawerTo = e => { build = buildDrawer(build, e); };
@@ -1240,6 +1367,15 @@ export function register(app) {
    */
   const eyesMemory = store.device('map-eyes', 'tab');
   const viewAs = f => viewAsOf(eyesMemory.read(), f);
+  /** Desktop Map command-table rail collapse and active right-rail tab, kept per tab in device memory. */
+  const railMemory = store.device('combat-rails', 'tab');
+  const RAIL_TABS = /** @type {const} */ (['unit', 'log']);
+  const readRails = () => {
+    const raw = railMemory.read();
+    const o = raw && typeof raw === 'object' ? /** @type {{ left?: unknown; right?: unknown; tab?: unknown }} */ (raw) : null;
+    return { left: !!(o && o.left), right: !!(o && o.right), tab: oneOf(o && typeof o.tab === 'string' ? o.tab : 'unit', RAIL_TABS, 'unit') };
+  };
+  const writeRails = next => { railMemory.write(next); render(); };
   /**
    * The map's source (src/core/api.ts `MapSource`): this phone's fight seen through the eyes the GM picked, its current
    * row's kit, and the commands `send` takes.
@@ -1312,7 +1448,15 @@ export function register(app) {
     dodge: to => { dodgePick(null, to); },
     offTurn: () => toast('It is not their turn.'),
     waiting: () => false,
-    card: id => { sel = id; overTo({ at: 'card' }); },
+    card: id => {
+      sel = id;
+      if (!NARROW.matches && running(fight()) && fightView() === 'map') {
+        app.drawer?.close();
+        const rs = readRails();
+        if (rs.right || rs.tab !== 'unit') railMemory.write({ ...rs, right: false, tab: 'unit' });
+      }
+      overTo({ at: 'card', full: false });
+    },
   };
   const focusRow = f => (f ? (sel ? rowOf(f, sel) : null) || cur() || f.rows[0] || null : null);
 
@@ -1339,7 +1483,7 @@ export function register(app) {
       <h3 data-part="head"></h3>
       <div class="cmb-stats"><span>Speed <span data-text="speed"></span></span><span data-armor>Armor <span data-text="armor"></span></span><span>Resist <span data-text="resist"></span></span><span>Move per step <span data-text="stride"></span></span><span data-show="shield">Shield <span data-text="shield"></span> · <span data-text="shieldLeftText"></span></span></div>
       ${ro ? '' : '<div class="slot" data-part="fudgeLine"></div>'}
-      <div class="bar-row"><div class="bar-head"><span class="lbl">HP</span><span class="bar-nums"><span data-num="hp"></span> / <span data-text="hpMax"></span></span></div>
+      <div class="bar-row cmb-hp-row"><div class="bar-head"><span class="lbl">HP</span><span class="bar-nums"><span data-num="hp"></span> / <span data-text="hpMax"></span></span></div>
         <div class="cmb-hpwrap"><div class="bar bar-hp" data-fill="hpF">${motion.fillMarkup(0)}</div><div class="bar bar-shield" data-show="shieldF" data-fill="shieldF" aria-hidden="true">${motion.fillMarkup(0)}</div></div></div>
       <div class="bar-row" data-show="staggerF"><div class="bar-head"><span class="lbl">Stagger</span><span class="bar-nums"><b class="cmb-stg" data-show="staggered">Staggered · loses <span data-text="staggeredText"></span></b><span data-num="staggerFill"></span> / <span data-text="staggerMax"></span></span></div><div class="bar bar-stagger" data-fill="staggerF">${motion.fillMarkup(0)}</div></div>
       ${ro ? '' : '<div class="slot" data-part="turnAct"></div>'}
@@ -1354,7 +1498,7 @@ export function register(app) {
       <div class="cmb-quick" aria-label="Quick damage and heal"><span class="lbl">Quick HP</span>${[-1, -5, -10, 5, 10].map(quick).join('')}</div>
       <div class="slot" data-part="actions"></div>
       <div class="lbl">Statuses</div><div class="cmb-conds" data-part="conds"></div><ul class="cmb-fx" data-part="fx" data-attr="hidden:noFx"></ul>
-      <div class="cmb-line"><button type="button" data-fk="cforge" data-cforge title="Add status (S)" aria-keyshortcuts="s">+ Status</button></div>
+      <div class="cmb-line cmb-cforge-row"><button type="button" data-fk="cforge" data-cforge title="Add status (S)" aria-keyshortcuts="s">+ Status</button></div>
       <div class="slot cmb-npcskill" data-part="npcSkillBox"></div>
       <div class="slot cmb-fz" data-part="fudgeBox"></div>
       <div class="slot cmb-adj" data-part="adjustRollBox"></div>
@@ -1579,7 +1723,50 @@ export function register(app) {
     /** @param {string} s */
     const val = s => $q(s)?.value ?? '';
 
-    el.addEventListener('keydown', ev => { // numeric HP entry: Enter = damage (a leading + heals), focus stays in the field
+    /** @param {string} type @param {Record<string, unknown>} detail */
+    const sendMap = (type, detail) => {
+      const mb = $q('[data-mapbox]');
+      if (mb && !mb.hidden) mb.dispatchEvent(new CustomEvent(type, { detail }));
+    };
+
+    el.addEventListener('pointerover', ev => {
+      if (NARROW.matches || !matchMedia('(hover:hover)').matches) return;
+      const pick = ev.target instanceof Element ? ev.target.closest('.cmb-list [data-pick]') : null;
+      if (pick instanceof HTMLElement && pick.dataset.pick) sendMap('map:hover', { id: pick.dataset.pick });
+    });
+    el.addEventListener('pointerout', ev => {
+      if (NARROW.matches || !matchMedia('(hover:hover)').matches) return;
+      const from = ev.target instanceof Element ? ev.target.closest('.cmb-list [data-pick]') : null;
+      if (!from) return;
+      const to = ev.relatedTarget instanceof Element ? ev.relatedTarget.closest('.cmb-list [data-pick]') : null;
+      if (to !== from && !to) sendMap('map:hover', { id: null });
+    });
+    el.addEventListener('focusin', ev => {
+      if (NARROW.matches) return;
+      const pick = ev.target instanceof Element ? ev.target.closest('.cmb-list [data-pick]') : null;
+      if (pick instanceof HTMLElement && pick.dataset.pick) sendMap('map:hover', { id: pick.dataset.pick });
+    });
+    el.addEventListener('focusout', ev => {
+      if (NARROW.matches) return;
+      const from = ev.target instanceof Element ? ev.target.closest('.cmb-list [data-pick]') : null;
+      if (!from) return;
+      const to = ev.relatedTarget instanceof Element ? ev.relatedTarget.closest('.cmb-list [data-pick]') : null;
+      if (!to) sendMap('map:hover', { id: null });
+    });
+
+    el.addEventListener('keydown', ev => {
+      if (ev.target instanceof HTMLElement && ev.target.matches('[data-rail-tab]') && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'Home' || ev.key === 'End')) {
+        const tabs = [...el.querySelectorAll('[data-rail-tab]')].filter(n => n instanceof HTMLElement);
+        const idx = tabs.indexOf(ev.target);
+        if (idx >= 0 && tabs.length) {
+          ev.preventDefault();
+          const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? tabs.length - 1 : (idx + (ev.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          tabs.forEach((t, i) => { t.tabIndex = i === next ? 0 : -1; });
+          tabs[next]?.focus();
+        }
+        return;
+      }
+      // numeric HP entry: Enter = damage (a leading + heals), focus stays in the field
       if (ev.key !== 'Enter' || ev.isComposing || !ev.target.matches('[data-amt]') || !canRun()) return;
       ev.preventDefault(); applyAmount(focusRow(fight()), ev.target.value, ev.shiftKey, ev.target); // D02: Shift+Enter heals
     });
@@ -1636,12 +1823,54 @@ export function register(app) {
       const f = fight(), r = focusRow(f), amt = () => (r && amounts.get(r.id)) || '';
       if (b.dataset.fview) { store.setPrefs({ fightView: oneOf(b.dataset.fview, FIGHT_VIEWS, 'map') }); overTo({ at: 'none' }); return; }
       if (b.hasAttribute('data-sheetclose')) { overTo({ at: 'none' }); return; }
+      if (b.hasAttribute('data-sheetmore')) { overTo({ at: 'card', full: !(over.at === 'card' && over.full) }); return; }
+      if (b.dataset.railToggle) {
+        const rs = readRails();
+        if (b.dataset.railToggle === 'left') writeRails({ ...rs, left: !rs.left });
+        else if (b.dataset.railToggle === 'right') {
+          if (app.drawer && app.drawer.active()) { app.drawer.close(); writeRails({ ...rs, right: false }); }
+          else writeRails({ ...rs, right: !rs.right });
+        }
+        return;
+      }
+      if (b.dataset.railTab) {
+        const t = b.dataset.railTab;
+        if (t === 'journal' || t === 'dice') { app.drawer?.open(t); return; }
+        const tab = oneOf(t, RAIL_TABS, 'unit');
+        app.drawer?.close();
+        writeRails({ ...readRails(), right: false, tab });
+        return;
+      }
+      if (b.hasAttribute('data-rail-return')) {
+        app.drawer?.close();
+        writeRails({ ...readRails(), right: false });
+        return;
+      }
+      if (b.hasAttribute('data-rail-add') && f) {
+        overTo({ at: 'tools', of: f.id });
+        const bld = $q('[data-build]'), qi = $q('[data-qline]');
+        if (bld) bld.open = true;
+        if (qi) qi.focus();
+        return;
+      }
+      if (b.hasAttribute('data-rail-end')) { overTo({ at: 'none' }); return endEncounter(); }
       if (b.hasAttribute('data-tools-open')) { overTo(over.at !== 'tools' && f ? { at: 'tools', of: f.id } : { at: 'none' }); return; }
       if (b.hasAttribute('data-toolsx')) { overTo({ at: 'none' }); return; }
-      if (b.dataset.pick) { // A3: under 900 px the order sits above the card, so a pick brings the card into view
-        sel = b.dataset.pick; overTo({ at: 'card' });
-        const card = matchMedia('(max-width:899px)').matches && el.querySelector('.cmb-card');
-        if (card) card.scrollIntoView({ block: 'start' });
+      if (b.dataset.pick) { // A3: under 1100 px the order sits above the card; on desktop Map mode, select, show Unit and pan
+        const id = b.dataset.pick;
+        const deskMap = !NARROW.matches && running(f) && fightView() === 'map';
+        sel = id;
+        if (deskMap) {
+          app.drawer?.close();
+          const rs = readRails();
+          if (rs.right || rs.tab !== 'unit') railMemory.write({ ...rs, right: false, tab: 'unit' });
+          overTo({ at: 'card', full: true });
+          sendMap('map:pan', { id });
+        } else {
+          overTo({ at: 'card', full: true });
+          const card = NARROW.matches && el.querySelector('.cmb-card');
+          if (card) card.scrollIntoView({ block: 'start' });
+        }
         return;
       }
       if (b.hasAttribute('data-localdismiss')) { if (app.seat() !== 'player') return; send({ type: 'clear' }); sel = null; return render(); } // F02: local only, never published
@@ -1970,8 +2199,8 @@ export function register(app) {
     const head = act ? `Round ${firstTurn ? firstTurn.round : 1}<small>Turn: ${esc(firstTurn ? firstTurn.row.name : '-')}</small><small data-ahead>Next: ${turn.slice(1).map(t => esc(t.row.name)).join(' → ') || '-'}</small>`
       : f && f.phase === 'ended' ? 'Fight over<small>Tap End fight to see the summary</small>'
         : n ? 'Ready to fight<small>Tap Start fight to begin</small>' : 'No fight<small>Add hunters and monsters below</small>';
-    if (!gm) return n ? { tools: '', head: `${elsewhere}<div class="cmb-head">${head}<small>View only: the GM runs the fight.</small></div>`, acts: '<button type="button" data-dismiss data-localdismiss>Dismiss this fight</button>' }
-      : { tools: '', head: `${elsewhere}<p class="empty" data-idle>The GM is not running a fight.</p>`, acts: '' };
+    if (!gm) return n ? { tools: '', railRound: '', railFoot: '', head: `${elsewhere}<div class="cmb-head">${head}<small>View only: the GM runs the fight.</small></div>`, acts: '<button type="button" data-dismiss data-localdismiss>Dismiss this fight</button>' }
+      : { tools: '', railRound: '', railFoot: '', head: `${elsewhere}<p class="empty" data-idle>The GM is not running a fight.</p>`, acts: '' };
     const seg = n && f.phase !== 'ended' ? `<div class="seg cmb-view" role="group" aria-label="Fight view">${FIGHT_VIEWS.map(v => `<button type="button" data-fk="fv-${v}" data-fview="${v}" aria-pressed="${fightView() === v}">${v === 'map' ? 'Map' : 'List'}</button>`).join('')}</div>` : '';
     if (mapMode) {
       const c = act ? rowOf(f, f.currentId) : null;
@@ -1979,15 +2208,28 @@ export function register(app) {
       const autoBtn = c && group
         ? `<button type="button" data-fk="bar-auto" data-auto="${esc(c.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>`
         : '';
+      const desk = !!(app.layout && app.layout.desktop());
+      const rs = desk ? readRails() : { left: false, right: false, tab: 'unit' };
+      const leftRailOpen = desk && !rs.left;
+      const expandL = desk && rs.left ? '<button type="button" class="quiet" data-fk="exp-l" data-rail-toggle="left" aria-label="Expand turn order" title="Expand turn order ([)" aria-keyshortcuts="[">▸ Order</button>' : '';
+      const expandR = desk && rs.right ? '<button type="button" class="quiet" data-fk="exp-r" data-rail-toggle="right" aria-label="Expand inspector" title="Expand inspector (])" aria-keyshortcuts="]">◂ Unit</button>' : '';
+      const retBtn = desk ? '<button type="button" class="quiet cmb-ret" data-fk="ret-r" data-rail-return aria-label="Return to Unit and Log">Unit / Log</button>' : '';
+      const nextBtn = `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next ▶</button>`;
       return {
-        head: `${elsewhere}<div class="cmb-head">Round ${firstTurn ? firstTurn.round : 1}</div>`,
-        acts: `${seg}<button type="button" data-fk="tools" data-tools-open aria-expanded="${tools}"${fudgeShown(f) ? ' aria-label="Fight tools, fudge on"' : ''}>Fight tools${fudgeShown(f) ? '<i class="cmb-fdot" aria-hidden="true"></i>' : ''}</button>
-        ${autoBtn}<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next ▶</button>`,
+        head: `${elsewhere}${expandL}<div class="cmb-head">${leftRailOpen ? '' : `Round ${firstTurn ? firstTurn.round : 1}`}${firstTurn ? `<small>▶ ${esc(firstTurn.row.name)}</small>` : ''}</div>`,
+        acts: `${seg}<button type="button" data-fk="tools" data-tools-open aria-expanded="${tools}" aria-label="${fudgeShown(f) ? 'Fight tools, fudge on' : 'Fight tools'}">Tools${fudgeShown(f) ? '<i class="cmb-fdot" aria-hidden="true"></i>' : ''}</button>
+        ${leftRailOpen ? '' : `${autoBtn}${nextBtn}`}${retBtn}${expandR}`,
         tools: `${sizeSteps(f)}<button type="button" data-fk="end" data-end>End fight</button><button type="button" class="danger" data-fk="clear" data-clear aria-label="Clear the fight">Clear fight</button>`,
+        railRound: `Round ${firstTurn ? firstTurn.round : 1}`,
+        railFoot: leftRailOpen
+          ? `${nextBtn}${autoBtn}<button type="button" data-fk="rail-add" data-rail-add>+ Add</button><button type="button" data-fk="rail-end" data-rail-end>End fight</button>`
+          : '',
       };
     }
     return {
       tools: '',
+      railRound: '',
+      railFoot: '',
       head: `${elsewhere}<div class="cmb-head">${head}</div>`,
       acts: `${seg}${f && f.phase === 'setup' && n ? `<div class="seg cmb-surp" role="group" aria-label="Surprised">${[['', 'No surprise'], ['party', 'Party surprised'], ['foe', 'Foes surprised']].map(([v, l]) => `<button type="button" data-fk="surp-${v || 'none'}" data-surp="${v}" aria-pressed="${(surprised || '') === v}">${l}</button>`).join('')}</div>` : ''}${f && f.phase === 'setup' ? `<button type="button" class="primary" data-fk="start" data-start${n ? '' : ' disabled'}>Start fight</button>` : ''}
       ${act ? `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next ▶</button>` : ''}
@@ -2146,7 +2388,12 @@ export function register(app) {
     }
     const eh = mapMode ? eyesRow() : '';
     er.hidden = !mapMode; if (es.dataset.sig !== eh) { es.dataset.sig = eh; es.innerHTML = eh; }
+    const deskMap = mapMode && !!(app.layout && app.layout.desktop());
+    const rails = deskMap ? readRails() : { left: false, right: false, tab: 'unit' };
     win.classList.toggle('cmb-mapmode', mapMode);
+    win.classList.toggle('cmb-no-l', deskMap && rails.left);
+    win.classList.toggle('cmb-no-r', deskMap && rails.right);
+    win.classList.toggle('cmb-rtab-log', deskMap && rails.tab === 'log');
     tl.classList.toggle('open', tools); ui.sheet('fightTools', tools, shutOver);
     if (tools !== tl.hasAttribute('role')) { if (tools) tl.setAttribute('role', 'dialog'); else tl.removeAttribute('role'); }
     drawLog(logBox, f ? f.log.map(l => (app.isGM() ? l.text : (l.table ?? l.text))) : []);
@@ -2154,16 +2401,34 @@ export function register(app) {
     if (main.dataset.mode !== mode) {
       main.dataset.mode = mode;
       slotTo('hides');
-      main.innerHTML = mode === 'fight' ? '<div class="cmb-main"><div data-mapbox></div><ul class="cmb-list" aria-label="Turn order"></ul><div data-cardbox><button type="button" class="quiet cmb-sheetx" data-sheetclose>Close</button></div></div>'
+      main.innerHTML = mode === 'fight'
+        ? `<div class="cmb-main"><div class="cmb-rail-l" data-rail-l><div class="cmb-rail-head"><span class="cmb-rail-title" data-rail-round></span><button type="button" class="quiet cmb-rail-btn" data-fk="col-l" data-rail-toggle="left" aria-label="Collapse turn order" title="Collapse turn order ([)" aria-keyshortcuts="[">◂</button></div><ul class="cmb-list" aria-label="Turn order"></ul><div class="cmb-rail-foot" data-rail-foot></div></div><div data-mapbox></div><div class="cmb-rail-r-head" data-rail-r-head><div class="cmb-rtabs" role="tablist" aria-label="Combat inspector"><button type="button" role="tab" data-fk="rt-unit" data-rail-tab="unit" aria-selected="true" tabindex="0">Unit</button><button type="button" role="tab" data-fk="rt-log" data-rail-tab="log" aria-selected="false" tabindex="-1">Log</button><button type="button" role="tab" data-fk="rt-journal" data-rail-tab="journal" aria-selected="false" tabindex="-1">Journal</button><button type="button" role="tab" data-fk="rt-dice" data-rail-tab="dice" aria-selected="false" tabindex="-1">Dice</button></div><button type="button" class="quiet cmb-rail-btn" data-fk="col-r" data-rail-toggle="right" aria-label="Collapse inspector" title="Collapse inspector (])" aria-keyshortcuts="]">▸</button></div><div data-cardbox><div class="cmb-sheetbar"><button type="button" class="quiet cmb-sheetmore" data-sheetmore aria-expanded="false">Details</button><button type="button" class="quiet cmb-sheetx" data-sheetclose>Close</button></div></div></div>`
         : mode === 'empty' ? '<p class="empty">Add party hunters, monsters or shadows to begin.</p>' : '';
     }
     win.classList.toggle('cmb-ck', mode === 'fight'); // D02: desktop cockpit (CSS applies at >=1100 only)
     if (mode === 'fight' && f) {
+      const rr = main.querySelector('[data-rail-round]'), rf = main.querySelector('[data-rail-foot]');
+      if (rr && rr.textContent !== bd.railRound) rr.textContent = bd.railRound;
+      if (rf && rf.innerHTML !== bd.railFoot) rf.innerHTML = bd.railFoot;
+      for (const tb of main.querySelectorAll('[data-rail-tab]')) {
+        if (!(tb instanceof HTMLElement)) continue;
+        const on = tb.dataset.railTab === rails.tab;
+        if (tb.getAttribute('aria-selected') !== String(on)) tb.setAttribute('aria-selected', String(on));
+        tb.tabIndex = on ? 0 : -1;
+      }
       const fc = focusRow(f), list = main.querySelector('.cmb-list'), cardBox = main.querySelector('[data-cardbox]'), mainBox = main.querySelector('.cmb-main'), box = main.querySelector('[data-mapbox]');
       if (list && cardBox && mainBox && box) {
         const onMap = gm && fightView() === 'map';
+        const sheetOpen = onMap && over.at === 'card';
+        const sheetCompact = onMap && over.at === 'card' && NARROW.matches && !over.full;
         mainBox.classList.toggle('map', onMap);
-        cardBox.classList.toggle('sheet', onMap && over.at === 'card');
+        cardBox.classList.toggle('sheet', sheetOpen);
+        cardBox.classList.toggle('compact', sheetCompact);
+        const moreBtn = cardBox.querySelector('[data-sheetmore]');
+        if (moreBtn) {
+          moreBtn.textContent = sheetCompact ? 'Details' : 'Compact';
+          moreBtn.setAttribute('aria-expanded', String(!sheetCompact));
+        }
         box.hidden = !onMap;
         slotTo(onMap ? 'shows' : 'hides', box);
         // on a phone the map hides the list, and the card until a token's is opened: what is hidden is not drawn
@@ -2207,6 +2472,7 @@ export function register(app) {
     mount,
     update() { render(); },
   });
+  app.on('layout', () => { if (root) render(); });
   // a toggle of the Build drawer: one to other than what the screen wants is the GM's hand, for this fight (map-mount.ts
   // `buildDrawer`)
   document.addEventListener('toggle', ev => {
@@ -2224,11 +2490,28 @@ export function register(app) {
     const moveSel = d => {
       const f = fight(); if (!f || !f.rows.length) return;
       const list = listOrder(f), r = focusRow(f), i = r ? Math.max(0, list.indexOf(r)) : 0, n = list.length, picked = list[(i + d + n) % n];
-      if (picked) { sel = picked.id; render(); }
+      if (picked) {
+        sel = picked.id; render();
+        if (!NARROW.matches && running(f) && fightView() === 'map') {
+          const mb = $r('[data-mapbox]');
+          if (mb && !mb.hidden) mb.dispatchEvent(new CustomEvent('map:pan', { detail: { id: picked.id } }));
+        }
+      }
     };
+    const inDeskMap = () => inView() && running(fight()) && fightView() === 'map' && !!(app.layout && app.layout.desktop());
     app.keys.add({ key: 'n', label: 'Next turn', group: G, view: 'combat', gmOnly: true, when: () => { const f = fight(); return inView() && running(f) && !f?.dodge; }, run: next });
     app.keys.add({ key: 'j', label: 'Select next combatant', group: G, view: 'combat', gmOnly: true, when: () => inView() && Boolean(fight()?.rows.length), run: () => moveSel(1) });
     app.keys.add({ key: 'k', label: 'Select previous combatant', group: G, view: 'combat', gmOnly: true, when: () => inView() && Boolean(fight()?.rows.length), run: () => moveSel(-1) });
+    app.keys.add({ key: '[', label: 'Toggle turn order rail', group: G, view: 'combat', gmOnly: true, when: inDeskMap,
+      run: () => { const rs = readRails(); writeRails({ ...rs, left: !rs.left }); } });
+    app.keys.add({ key: ']', label: 'Toggle combat inspector rail', group: G, view: 'combat', gmOnly: true, when: inDeskMap,
+      run: () => {
+        const rs = readRails();
+        if (app.drawer && app.drawer.active()) { app.drawer.close(); writeRails({ ...rs, right: false }); }
+        else writeRails({ ...rs, right: !rs.right });
+      } });
+    app.keys.add({ key: 'f', label: 'Frame the battle map', group: G, view: 'combat', gmOnly: true, when: () => inView() && !!mapView,
+      run: () => { if (mapView) mapView.fit(); } });
     app.keys.add({ key: 'd', label: 'Damage / heal: focus HP amount (Enter damages, Shift+Enter heals)', group: G, view: 'combat', gmOnly: true, when: () => inView() && !!$r('[data-amt]'),
       run: () => { const a = $r('[data-amt]'); if (a) { a.focus(); a.select(); } } });
     app.keys.add({ key: 's', label: 'Add status to selected', group: G, view: 'combat', gmOnly: true, when: () => inView() && !!$r('[data-cforge]'), run: () => click('[data-cforge]') });

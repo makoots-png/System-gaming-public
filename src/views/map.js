@@ -28,8 +28,6 @@ const NAMES_FROM = 1;
 const SAY_HALF = 75;
 /** The strip, in tiles, the map leaves beyond the grid's edge when it frames: room for a name under an edge token. */
 const EDGE = 0.5;
-/** The least height of the map's frame on a phone, when the screen has little room left under the header. */
-const FRAME_MIN = 200;
 /**
  * How long the lines over the map stay after the last one came. A use's sentence is about eight words, read in about
  * 2.5 s; a foe's turn plays a step every 650 ms (combat.js `NPC_AUTO_MS`), so a line may be joined by the next before
@@ -50,7 +48,7 @@ export function register(app) {
   let mounts = 0;
 
   ui.css('map', `
-.mp{display:flex;flex-direction:column;gap:6px;min-width:0}
+.mp{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 auto;min-height:0}
 .mp-order{list-style:none;margin:0;padding:0;display:flex;gap:6px;overflow:hidden;white-space:nowrap;font-size:13px;color:var(--cyan-dim);min-height:24px;align-items:center}
 .mp-order li{flex:0 0 auto;max-width:9em;display:flex;align-items:center;gap:3px;min-width:0}
 .mp-order li span{overflow:hidden;text-overflow:ellipsis}
@@ -58,8 +56,8 @@ export function register(app) {
 .mp-order li+li::before{content:"→ ";color:var(--muted)}
 .mp-order li.now{color:var(--cyan);font-weight:700}
 .mp-order li.stag{color:var(--gold)}
-.mp-stage{position:relative}
-.mp-frame{position:relative;height:clamp(240px,calc(100dvh - 400px),460px);overflow:hidden;touch-action:none;border:1px solid var(--line);background:var(--ground);user-select:none;-webkit-user-select:none;cursor:grab}
+.mp-stage{position:relative;flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column}
+.mp-frame{position:relative;flex:1 1 auto;min-height:200px;height:clamp(240px,calc(100dvh - 320px),460px);overflow:hidden;touch-action:none;border:1px solid var(--line);background:var(--ground);user-select:none;-webkit-user-select:none;cursor:grab}
 .mp-frame::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse 75% 70% at 50% 50%,transparent 55%,color-mix(in srgb,var(--ground) 70%,transparent) 100%)}
 .mp-frame.panning{cursor:grabbing}
 .mp-world{position:absolute;left:0;top:0;transform-origin:0 0;contain:layout style}
@@ -148,6 +146,9 @@ export function register(app) {
 .mp-tok.fig.now .mp-name.above{top:calc(var(--fig-top,-13px) - 17px)}
 .mp-name.foot{top:auto;bottom:0;font-size:11px;line-height:13px}
 .mp-tok.now .mp-name{background:var(--rc);color:var(--ground)}
+.mp-tok[data-hovered="true"] .mp-disc{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--cyan),0 0 18px 4px color-mix(in srgb,var(--cyan) 70%,transparent)}
+.mp-tok[data-hovered="true"]:not(.fig) .mp-disc{transform:translateY(-3px) scale(1.08)}
+.mp-tok[data-hovered="true"] .mp-name{background:var(--cyan);color:var(--ground);display:block}
 .mp-tok.marked .mp-name{display:none}
 .mp-tok.down:not(.fig) .mp-disc{opacity:.45;transform:scaleY(.6)}
 .mp-tok.mine .mp-lbl,.mp-tok.mine .mp-ic{color:var(--gold)}
@@ -209,17 +210,17 @@ export function register(app) {
 .mp-vit span{display:flex;gap:4px;white-space:nowrap;overflow:hidden;color:var(--cyan-dim)}
 .mp-vit span b{color:var(--ice);font:600 12px/15px var(--font-mono)}
 .mp-vit .bar{height:5px}
-.mp-dock{position:relative;min-height:28px}
+.mp-dock{position:relative;min-width:0;min-height:28px}
 .mp-paint{display:flex;gap:6px;flex-wrap:wrap;padding:4px 0}
 .mp-frame.painting{cursor:crosshair}
 /* the hotbar's row, one height whether the hotbar shows or not; while a choice stands its words, Cancel and Move or Use
    take the row in the hotbar's place, so they never cover the map's bottom tiles nor the numbers above */
-.mp-low{position:relative;min-height:calc(var(--control-h) + 20px)}
+.mp-low{position:relative;min-width:0;min-height:calc(var(--control-h) + 20px)}
 .mp-confirm{position:absolute;inset:0;z-index:6;display:flex;gap:8px;align-items:center;padding:6px 8px;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));border:1px solid var(--line-bright);box-shadow:0 -6px 18px rgba(0,0,0,.45)}
 .mp-confirm p{margin:0;flex:1 1 0;min-width:0;font-size:13px;line-height:1.3;color:var(--ice)}
 .mp-confirm button{flex:0 0 auto}
 .mp-confirm [data-go]{max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mp-hot{display:flex;gap:6px;padding:2px 0}
+.mp-hot{display:flex;gap:6px;padding:2px 0;min-width:0}
 .mp-hot[hidden],.mp-confirm[hidden],.mp-paint[hidden],.mp-drawer[hidden]{display:none}
 .mp-slots{flex:1 1 0;min-width:0;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
 .mp-passbox{display:contents}
@@ -258,7 +259,7 @@ export function register(app) {
 .mp-drawer .mp-hb{flex:1 1 auto;width:auto;max-width:none;flex-direction:row;justify-content:space-between;min-height:var(--control-h)}
 .mp-drawer .mp-dinfo{flex:0 0 auto;min-width:var(--control-h);min-height:var(--control-h);padding:0;align-items:center;justify-content:center;border-left:1px solid var(--line)}
 @media (pointer:coarse),(max-width:720px){.mp-slot{flex:1 0 110px;min-width:110px}.mp-info{flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:5px 5px 0 0}.mp-drawer .mp-dinfo{width:44px;min-width:44px;min-height:44px;padding:0}}
-@media (min-width:900px){.mp-frame{height:min(70vh,640px)}}
+@media (min-width:1100px){.mp-frame{height:min(70vh,640px)}}
 `);
 
   /** @type {import('../core/api.ts').MapApi} */
@@ -337,6 +338,7 @@ export function register(app) {
      */
     function fit(fw = frame.clientWidth, fh = frame.clientHeight) {
       if (!scene || !fw || !fh) return;
+      motion.stop(world);
       const b = scene.frame, topPx = Math.max(EDGE * TILE, scene.topMargin ?? EDGE * TILE);
       const topExtra = b.y0 <= 1 ? topPx - EDGE * TILE : 0;
       const w = (b.x1 - b.x0 + 3) * TILE, h = (b.y1 - b.y0 + 3) * TILE + topExtra;
@@ -362,29 +364,53 @@ export function register(app) {
       const x = view.x + p.x * TILE * view.s, y = view.y + p.y * TILE * view.s, d = TILE * view.s;
       return x >= 0 && y >= 0 && x + d <= seen.fw && y + d <= seen.fh;
     };
-    /**
-     * On a phone the frame takes the height the first screen has left under what is above it, less the dock and the hotbar
-     * under it and the bottom bar, so the map and the hotbar show together without a scroll (at least `FRAME_MIN`). A wide
-     * screen keeps the stylesheet's height. Read once when the map first frames and again when the window changes size.
-     */
-    function sizeFrame() {
-      if (matchMedia('(min-width:900px)').matches) { frame.style.height = ''; return; }
-      const r = frame.getBoundingClientRect(), all = /** @type {HTMLElement} */ (el.firstElementChild).getBoundingClientRect();
-      const nav = document.querySelector('.nav-bottom'), nr = nav && nav.getBoundingClientRect();
-      const floor = nr && nr.height ? nr.top : innerHeight;
-      // the numbers and a hotbar of one row under the frame, whether or not the hotbar is drawn yet
-      const below = Math.max(all.bottom - r.bottom, 104);
-      frame.style.height = `${Math.max(FRAME_MIN, Math.floor(floor - (r.top + scrollY) - below - 4))}px`;
+    /** Centers the frame on token `id` at the current zoom, clamped to `fit()`'s edge bounds, with eased pan. */
+    function panTo(id) {
+      if (!scene) return;
+      const t = scene.tokens.find(x => x.id === id);
+      const fw = seen.fw || frame.clientWidth, fh = seen.fh || frame.clientHeight;
+      if (!t || !fw || !fh) return;
+      const f = t.foot, cx = t.place.x + (f ? f.w : 1) / 2, cy = t.place.y + (f ? f.h : 1) / 2;
+      const topPx = Math.max(EDGE * TILE, scene.topMargin ?? EDGE * TILE);
+      const W = scene.w * TILE * view.s, H = scene.h * TILE * view.s, m = EDGE * TILE * view.s, mTop = topPx * view.s;
+      let nx = fw / 2 - cx * TILE * view.s, ny = fh / 2 - cy * TILE * view.s;
+      nx = W + 2 * m > fw ? Math.min(m, Math.max(fw - W - m, nx)) : (fw - W) / 2;
+      ny = H + mTop + m > fh ? Math.min(mTop, Math.max(fh - H - m, ny)) : Math.max(mTop, (fh - H) / 2);
+      const oldX = view.x, oldY = view.y;
+      if (Math.hypot(nx - oldX, ny - oldY) < 1) return;
+      const from = `translate(${oldX}px,${oldY}px) scale(${view.s})`;
+      view.x = nx; view.y = ny; apply();
+      void motion.along(world, [from, `translate(${view.x}px,${view.y}px) scale(${view.s})`]);
     }
-    /** The frame waiting for the next frame to be worked out again after the window's resize: its request, or 0. */
+    /** Marks the single hovered token from an external list (Turn Order hover on desktop), or clears it on null. */
+    const onMapHover = /** @param {Event} ev */ ev => {
+      const id = /** @type {CustomEvent<{ id?: string | null }>} */ (ev).detail?.id ?? null;
+      for (const n of tokensBox.querySelectorAll('[data-tok][data-hovered]')) {
+        if (!id || /** @type {HTMLElement} */ (n).dataset.tok !== id) n.removeAttribute('data-hovered');
+      }
+      if (id) { const t = tokEl(id); if (t) t.dataset.hovered = 'true'; }
+    };
+    const onMapPan = /** @param {Event} ev */ ev => {
+      const id = /** @type {CustomEvent<{ id?: string }>} */ (ev).detail?.id;
+      if (id) panTo(id);
+    };
+    el.addEventListener('map:hover', onMapHover);
+    el.addEventListener('map:pan', onMapPan);
+    /** The frame waiting for the next frame to be worked out again after a resize: its request, or 0. */
     let sized = 0;
     const onResize = () => { if (!sized) sized = requestAnimationFrame(() => { sized = 0; live({ kind: 'resized', shown: frame.clientWidth > 0 }); }); };
-    addEventListener('resize', onResize);
+    /** Refits whenever the map frame changes size (window resize, rail collapse, drawer toggle, banner appearance). */
+    const frameSeen = new ResizeObserver(entries => {
+      const entry = entries[entries.length - 1];
+      const fw = Math.round(entry ? entry.contentRect.width : frame.clientWidth);
+      const fh = Math.round(entry ? entry.contentRect.height : frame.clientHeight);
+      if (fw === seen.fw && fh === seen.fh) return;
+      onResize();
+    });
+    frameSeen.observe(frame);
     /**
-     * Gives the map's life the event `e` (map-mount.ts) and carries out what it answers. What the source says stands over
-     * the frame (`MapSource.over`) is kept with the framed state: a player's "YOUR TURN" line comes and goes with the
-     * turn, and a height worked out without it would push the hotbar under the bottom bar, so new words work the height
-     * out again (`reheight`).
+     * Gives the map's life the event `e` (map-mount.ts) and carries out what it answers. CSS flex layout owns the frame's
+     * height; `ResizeObserver` feeds `resized` whenever the frame's size changes, and `reheight` refits when `over` moved it.
      */
     function live(e) {
       const r = mapMount(life, e);
@@ -399,12 +425,13 @@ export function register(app) {
             break;
           // the frame's size, read only when the map asks (a draw's own read would lay the page out in the redraw)
           case 'measure': live({ kind: 'sized', shown: frame.clientWidth > 0, over: e.over }); break;
-          case 'frame': sizeFrame(); fit(); break;
-          case 'reheight': { const h = frame.style.height; sizeFrame(); if (frame.style.height !== h) fit(); break; }
+          case 'frame': fit(); break;
+          case 'reheight': if (frame.clientWidth !== seen.fw || frame.clientHeight !== seen.fh) fit(); break;
           // at the frame's size as last framed: reading it here would lay the page out in the middle of the redraw
           case 'refit': fit(seen.fw, seen.fh); break;
           case 'stop':
-            removeEventListener('resize', onResize); cancelAnimationFrame(sized); sized = 0;
+            frameSeen.disconnect(); el.removeEventListener('map:hover', onMapHover); el.removeEventListener('map:pan', onMapPan);
+            cancelAnimationFrame(sized); sized = 0;
             cutSeen.disconnect(); off(); clearTimeout(holdTimer); holdTimer = 0; clearTimeout(newsTimer); newsTimer = 0;
             D().move(dtList, { kind: 'close' }, () => {});
             el.replaceChildren();
@@ -526,7 +553,7 @@ export function register(app) {
           case 'capture': try { (g.kind === 'press' ? el : frame).setPointerCapture(fx.id); } catch { /* the pointer is already gone: its cancel follows */ } break;
           case 'timer': clearTimeout(holdTimer); holdTimer = setTimeout(() => { holdTimer = 0; feed({ kind: 'hold' }); }, fx.ms); break;
           case 'untimer': clearTimeout(holdTimer); holdTimer = 0; break;
-          case 'view': Object.assign(view, fx.view); apply(); break;
+          case 'view': motion.stop(world); Object.assign(view, fx.view); apply(); break;
           case 'lift': {
             const t = tokEl(fx.tok);
             if (t) {
@@ -599,6 +626,7 @@ export function register(app) {
     frame.addEventListener('dblclick', () => { if (act({ kind: 'double' })) draw(); fit(); });
     frame.addEventListener('wheel', /** @param {WheelEvent} ev */ ev => {
       ev.preventDefault();
+      motion.stop(world);
       const r = frame.getBoundingClientRect();
       Object.assign(view, zoomAbout(view, { x: ev.clientX - r.left, y: ev.clientY - r.top }, view.s * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)));
       apply();
