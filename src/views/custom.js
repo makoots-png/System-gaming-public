@@ -10,6 +10,7 @@ import * as motion from './motion.ts';
 import * as ui from './ui.js';
 import { oneOf } from '../core/one-of.ts';
 import { atHunter } from '../core/save-step.ts';
+import { activeClass } from '../core/hunter/class-locker.ts';
 import { withBadge, withFigure } from '../core/hunter/identity.ts';
 import { hunterFigure } from '../core/combat/row-figure.ts';
 import {
@@ -102,10 +103,12 @@ export function register(app) {
     return `<span class="hb${size ? ' hb-' + size : ''}" style="--hc:${colorOf(h)}" aria-hidden="true"><svg viewBox="0 0 24 24">${inner}</svg></span>`;
   };
   const pick = {
-    mode: 'hunter', e: '', c: '', f: '', hid: null, gen: 0,
+    mode: 'hunter', e: '', c: '', f: '', gen: 0,
+    hName: '', hJob: '', hRank: 'E',
     mName: '', mFoot: null, mAuto: null, mAllowAuto: false,
     undo: [],
   }; // the open identity / monster sprite picker
+  const pickHunter = () => ({ name: pick.hName, job: pick.hJob, rank: pick.hRank });
   const UNDO_MAX = 20;
   const creditLink = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.text)}</a>`;
   const spriteCreditHtml = () =>
@@ -189,7 +192,7 @@ export function register(app) {
     const playAction = Boolean(opts.playAction);
     pick.gen += 1;
     const gen = pick.gen;
-    const h = pick.mode === 'hunter' ? store.hunter(pick.hid) : null;
+    const h = pick.mode === 'hunter' ? pickHunter() : null;
     const figId = resolvedPickFigure(h);
     const color = figId && figureCanRecolor(figId) ? (pick.c || null) : null;
     const prevBox = root.querySelector('[data-cz-prev-box]');
@@ -219,7 +222,7 @@ export function register(app) {
   };
   const syncPickerDom = (root, opts = {}) => {
     if (!root) return;
-    const h = pick.mode === 'hunter' ? store.hunter(pick.hid) : null;
+    const h = pick.mode === 'hunter' ? pickHunter() : null;
     const resolvedFig = resolvedPickFigure(h);
     const nameEl = root.querySelector('[data-cz-prev-name]');
     if (nameEl) nameEl.textContent = previewLabelOf(h, resolvedFig);
@@ -255,7 +258,7 @@ export function register(app) {
   };
   const pickerHtml = () => {
     const isMonster = pick.mode === 'monster';
-    const h = isMonster ? null : store.hunter(pick.hid);
+    const h = isMonster ? null : pickHunter();
     const rank = h ? h.rank : 'E';
     const autoFig = isMonster ? (isSpritePngId(pick.mAuto) ? pick.mAuto : null) : autoFigureOf(h);
     const resolvedFig = resolvedPickFigure(h);
@@ -382,7 +385,8 @@ export function register(app) {
     const resolved = startFig === 'icon' ? null : isSpritePngId(startFig) ? startFig : startAuto;
     const startCol = resolved && figureCanRecolor(resolved) && isMonsterFigureColor(opts.color) ? opts.color : '';
     Object.assign(pick, {
-      mode: 'monster', e: '', c: startCol, f: startFig, hid: null,
+      mode: 'monster', e: '', c: startCol, f: startFig,
+      hName: '', hJob: '', hRank: 'E',
       mName: String(opts.name || 'Monster'), mFoot: foot, mAuto: startAuto, mAllowAuto: allowAuto,
       undo: [],
     });
@@ -400,23 +404,49 @@ export function register(app) {
       color: finalRes && figureCanRecolor(finalRes) && isMonsterFigureColor(pick.c) ? pick.c : '',
     };
   };
+  /** Pre-save reusable hunter Appearance picker (exposed on `identity.pickLook`). */
+  const pickLook = async (initial = {}) => {
+    const init = isObj(initial) ? initial : {};
+    const startFig = isHunterFigureId(init.figure) ? init.figure : '';
+    const startCol = oneOf(init.color, HUNTER_COLORS, '');
+    const startEmb = isIconKey(init.emblem) ? init.emblem : '';
+    const startRank = oneOf(init.rank, RANKS, 'E');
+    Object.assign(pick, {
+      mode: 'hunter', e: startEmb, c: startCol, f: startFig,
+      hName: String(init.name || ''), hJob: String(init.job || ''), hRank: startRank,
+      mName: '', mFoot: null, mAuto: null, mAllowAuto: false,
+      undo: [],
+    });
+    const v = await ui.system({
+      tag: '! Hunter', title: 'Appearance', kind: 'info', size: 'form', html: pickerHtml(),
+      drawn: win => hydratePicker(win.querySelector('.cz-pick'), { recolorThumbs: true }),
+      actions: [{ label: 'Cancel', value: false, cancel: true }, { label: 'Save', value: true, primary: true }],
+    });
+    pick.gen += 1;
+    if (v !== true) return null;
+    return {
+      figure: isHunterFigureId(pick.f) ? pick.f : /** @type {const} */ (''),
+      color: oneOf(pick.c, HUNTER_COLORS, ''),
+      emblem: isIconKey(pick.e) ? pick.e : /** @type {const} */ (''),
+    };
+  };
   A().identity = {
     badge,
     async edit(hid) {
       const h = store.hunter(hid); if (!h) return false;
-      Object.assign(pick, {
-        mode: 'hunter', e: h.emblem, c: h.color, f: isHunterFigureId(h.figure) ? h.figure : '', hid,
-        mName: '', mFoot: null, mAuto: null, mAllowAuto: false, undo: [],
+      const ac = activeClass(h);
+      const picked = await A().identity.pickLook({
+        name: h.name,
+        job: ac.kind !== 'none' ? ac.name : h.job,
+        rank: h.rank,
+        figure: isHunterFigureId(h.figure) ? h.figure : '',
+        color: h.color,
+        emblem: h.emblem,
       });
-      const v = await ui.system({
-        tag: '! Hunter', title: 'Appearance', kind: 'info', size: 'form', html: pickerHtml(),
-        drawn: win => hydratePicker(win.querySelector('.cz-pick'), { recolorThumbs: true }),
-        actions: [{ label: 'Cancel', value: false, cancel: true }, { label: 'Save', value: true, primary: true }],
-      });
-      pick.gen += 1;
-      if (v !== true || !store.hunter(hid)) return false;
-      return ui.wrote('! Hunter', store.apply('identity', atHunter(hid, x => withFigure(withBadge(x, pick.e, pick.c), pick.f))));
+      if (!picked || !store.hunter(hid)) return false;
+      return ui.wrote('! Hunter', store.apply('identity', atHunter(hid, x => withFigure(withBadge(x, picked.emblem, picked.color), picked.figure))));
     },
+    pickLook,
     pickMonsterSprite,
   };
 

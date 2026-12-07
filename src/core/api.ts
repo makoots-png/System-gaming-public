@@ -26,6 +26,7 @@ import type { Connection, RosterEntry } from './sync/connection.ts';
 import type { Call } from './sync/outbox.ts';
 import type { ItemTemplate } from './registry/items.ts';
 import type { HeldItem, ItemGrant, ResolvedGrant, ResolvedItem } from './registry/item-book.ts';
+import type { IconKey } from './registry/icons.ts';
 import type { IconItem } from './registry/icon-defaults.ts';
 import type { SkillTemplate } from './registry/skills.ts';
 import type { Worth } from './registry/worth.ts';
@@ -43,6 +44,7 @@ import type { MapInput, SaidLog, ViewAs } from './combat/map-view.ts';
 import type { Ability, AbilityId, AbilityKind, CombatantId } from './combat/ability-types.ts';
 import type { Foot, Place } from './combat/space.ts';
 import type { SpritePngId } from './registry/sprites/figure-sheet.ts';
+import type { PngHunterWardrobeId } from './registry/sprites/png-manifest.ts';
 import type { Tick } from './combat/timeline.ts';
 import type { BattleMap } from './registry/maps.ts';
 import type { Terrain } from './combat/space.ts';
@@ -360,10 +362,29 @@ export type MonsterSpritePick = {
   readonly color: string;
 };
 
+/** What a player picked in the shared hunter Appearance modal (`identity.pickLook`). */
+export type HunterLookPick = {
+  /** Selected figure: a PNG hunter wardrobe id, or `''` for Auto (class). */
+  readonly figure: PngHunterWardrobeId | '';
+  /** Selected accent color hex from `HUNTER_COLORS`, or `''` for the rank's color. */
+  readonly color: string;
+  /** Selected emblem icon key from `iconsOf('emblem')`, or `''` for the initial letter. */
+  readonly emblem: IconKey | '';
+};
+
 export type IdentityApi = {
   /** The hunter's emblem in its colour, as HTML. Any part may be missing (a picker preview, a sheet not yet sent). */
   badge(h: Partial<Pick<Hunter, 'name' | 'emblem' | 'color' | 'rank'>>, size?: string): string;
   edit(hid: string): Promise<boolean>;
+  /** Opens the shared Appearance picker for a hunter before or without saving; answers the pick on Save, or null on Cancel. */
+  pickLook(initial?: {
+    readonly name?: string;
+    readonly job?: string;
+    readonly rank?: Rank;
+    readonly figure?: string;
+    readonly color?: string;
+    readonly emblem?: string;
+  }): Promise<HunterLookPick | null>;
   /** Opens the shared sprite picker for a monster (Bestiary maker or GM fight card); answers the pick on Save, or null on Cancel. */
   pickMonsterSprite(opts: {
     readonly name: string;

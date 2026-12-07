@@ -237,6 +237,36 @@ test.describe('Customizable sprites: player sync, GM bestiary & fight setLook, h
         expect(docJson).not.toContain('#ff4d5e');
       });
 
+      await test.step('identity.pickLook works pre-save without mutating the save, returning look on Save and null on Cancel', async () => {
+        const beforeSave = await player.evaluate(() => JSON.stringify(hunterApp.store.get()));
+
+        // Open pickLook with a draft Ranger look (no hunter id) and Save a preset pick.
+        const savedPick = player.evaluate(() =>
+          hunterApp.api.identity.pickLook({ name: 'Draft Nova', job: 'Ranger', rank: 'E', figure: '', color: '', emblem: '' }),
+        );
+        const dlg = player.locator('.sys-overlay.show .sys-window:has(.cz-pick)');
+        await expect(dlg).toBeVisible();
+        await expect(dlg.locator('[data-cz-prev-name]')).toHaveText('Auto (Huntsman)');
+        await dlg.locator('[data-preset="arcane"]').tap();
+        await expect(dlg.locator('[data-cz-prev-name]')).toHaveText('Adept');
+        await dlg.locator('.sys-actions button.primary').tap();
+        await expect(dlg).toHaveCount(0);
+        expect(await savedPick).toEqual({ figure: 'hunter-adept', color: '#4d8cff', emblem: 'bolt' });
+
+        // Cancel returns null and save remains untouched throughout.
+        const cancelledPick = player.evaluate(() =>
+          hunterApp.api.identity.pickLook({ name: 'Draft Nova', job: 'Fighter', figure: 'hunter-shocktrooper', color: '#ff6b3d', emblem: 'blade' }),
+        );
+        await expect(dlg).toBeVisible();
+        await dlg.locator('[data-preset="shadow"]').tap();
+        await dlg.locator('.sys-actions button:not(.primary)').tap();
+        await expect(dlg).toHaveCount(0);
+        expect(await cancelledPick).toBeNull();
+
+        const afterSave = await player.evaluate(() => JSON.stringify(hunterApp.store.get()));
+        expect(afterSave).toBe(beforeSave);
+      });
+
       await test.step('GM Bestiary Size (2x2 & 3x3) + Map sprite + fixed palette note + saved foot/figure/figureColor', async () => {
         await go(gm, 'bestiary');
         await gm.locator('#view-bestiary [data-new]').tap();
