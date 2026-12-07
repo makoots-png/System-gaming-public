@@ -239,6 +239,7 @@ test('every module of src/edge names the state it keeps for the page: each let a
     'sync.ts catActive': 'the player phone\'s active synced catalog for the current link gen',
     'sync.ts catStaged': 'the player phone\'s staged synced catalog held back during a fight, promoted in release()',
     'sync.ts introWrite': 'the GM\'s serialized `_intro` doc writer machine (src/core/sync/intro-write.ts): idle, sending, sendingQueued, retrying',
+    'sync.ts stream': 'the open stateless SSE wake EventSource for the live room, with reconnect backoff count and pending-while-polling flag',
     'upgrade.ts update': 'the update machine\'s state (src/core/upgrade.ts)', 'upgrade.ts quiet': 'the timer of the quiet reload',
     'rules.ts sourceOf': 'the store\'s save, bound at start (`bindSave`)', 'rules.ts roomRulesOf': 'the room\'s rules doc (its build and personal gates\' switches and the economy\'s rules), bound by sync.ts (`bindRoom`)',
     'rules.ts made': 'the rules in force and the overrides, statuses, item defs, heard defs, sheets\' defs, synced catalog and room rules they were made from',
@@ -1535,6 +1536,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/map-maker.js': { count: 1, why: 'the map maker\'s brush' },
     'src/views/words.js': { count: 2, why: 'the word whose answer\'s window is on screen (the save owes the window, src/core/sync/word.ts `owedAnswer`; this keeps a change of the save from opening it twice) and the GM\'s word whose answer field is open, a choice on screen' },
     'src/views/room.js': { count: 2, why: 'one line of handles: the element, the root, the query, the frame a redraw waits for; the lobby\'s value (src/core/sync/lobby.ts, moved only by lobbyDo), its code check\'s pause timer and the hunter picked under Play as' },
+    'src/views/room-pill.ts': { count: 1, why: 'the last seen docs/sheets sync stamps so the room pill mark pulses only when a sync lands a change' },
     'src/views/rulesref.js': { count: 1, why: 'a draw\'s count of the rows it showed' },
     'src/views/motion.ts': { count: 8, why: 'the motion system\'s running moves' },
     'src/views/patch.ts': { count: 4, why: 'the patch system\'s bindings' },
@@ -1576,6 +1578,7 @@ test('server.ts swallows no error: a catch rethrows, answers the request, or is 
   // or is named below with the state it puts the error in.
   const named: Record<string, string> = {
     "event({ type: 'failed'": 'the database is down (src/core/room-server.ts): /api/health says since when and why, the log says it at each try',
+    'streamClosed': 'an SSE client closed before a wake, heartbeat or close landed: drop its listener and timers',
   };
   const blocks = (src: string): { line: number; body: string }[] => [...src.matchAll(/\bcatch\b\s*(\([^)]*\))?\s*\{/g)].map(m => {
     const start = m.index! + m[0].length;
@@ -1749,6 +1752,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'room.js el': what.handle, 'room.js root': what.handle, 'room.js q': what.handle, 'room.js raf': 'the frame a redraw waits for',
     'room.js lobbyNow': 'the Room view\'s two code checks and the GM\'s seat actions out (src/core/sync/lobby.ts, one value, moved only by lobbyDo)',
     'room.js pause': 'the typed code\'s pause timer, set and cleared only by the lobby\'s setTimer and clearTimer effects', 'room.js picked': what.shown,
+    'room-pill.ts syncSig': what.drawn,
     'words.js open': 'the word whose answer\'s window is on screen, so each change of the save does not open it again; the save owes the window until it closes (src/core/sync/word.ts `owedAnswer`)',
     'words.js answering': what.shown,
     'uses.js hold': 'the turn held from a command\'s tap on any screen until the room answers, refuses or drops it, or the phone leaves the room (src/core/combat/hold.ts, moved only by turnHoldStep; `command`)',

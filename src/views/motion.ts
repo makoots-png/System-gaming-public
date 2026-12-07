@@ -164,6 +164,10 @@ export const press = (el: Element): Move => play(el, [{ transform: 'scale(.96)' 
 export const pop = (el: Element): Move =>
   play(el, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], 'base', 'pop');
 
+/** One brief liveness pulse on a small status mark (`--t-base`, opacity + scale only, zero layout reads). Off under reduced motion. */
+export const pulse = (el: Element): Move =>
+  play(el, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.55)', opacity: .45, offset: .35 }, { transform: 'scale(1)', opacity: 1 }], 'base', 'arrive', { from: null });
+
 /** One short shake: a crit, a hunter going down. Never for an ordinary hit. */
 export const shake = (el: Element): Move => play(el, [
   { transform: 'none' }, { transform: 'translateX(-6px)', offset: .15 }, { transform: 'translateX(5px)', offset: .35 },

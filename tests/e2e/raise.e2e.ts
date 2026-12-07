@@ -256,6 +256,9 @@ test('gate clear gold splits three ways for System revive debt, XP is cut while 
   const finalKept = 2000 - rem - finalBurn;
   const finalPaid = { total: 2000, paid: rem, burn: finalBurn, kept: finalKept, left: 0 };
 
+  await expect(player.locator('.sys-overlay.show')).toBeVisible({ timeout: 15_000 });
+  const gateAlert = player.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
+  if (await gateAlert.isVisible()) await gateAlert.locator('.sys-actions button').first().tap();
   await expect(rewardWin).toBeVisible({ timeout: 15_000 });
   await expect(rewardWin).toContainText(debtPaidLine(finalPaid)!);
   await expect(rewardWin).toContainText(debtXpClearedLine(60));

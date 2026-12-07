@@ -42,6 +42,19 @@ describe('build handshake', () => {
     expect((await call('GET', `/api/rooms/${code}?after=0`, { headers: CURRENT })).status).toBe(200);
   });
 
+  test('the SSE wake stream enforces the build handshake via header or ?b= query param', async () => {
+    const { code } = await newRoom();
+    expect(await call('GET', `/api/rooms/${code}/stream`)).toEqual(REFUSED);
+    expect(await call('GET', `/api/rooms/${code}/stream?b=old-build-01`)).toEqual(REFUSED);
+    expect(await call('GET', `/api/rooms/${code}/stream`, { headers: OLD })).toEqual(REFUSED);
+    const viaQuery = await handler(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}`));
+    expect(viaQuery.status).toBe(200);
+    await viaQuery.body?.cancel();
+    const viaHeader = await handler(new Request(`http://test/api/rooms/${code}/stream`, { headers: CURRENT }));
+    expect(viaHeader.status).toBe(200);
+    await viaHeader.body?.cancel();
+  });
+
   test('a refused sheet PUT and a refused event POST leave the room unchanged', async () => {
     const { code, gm } = await newRoom();
     const sheet = `/api/rooms/${code}/sheets/${PLAYER}:h1`;

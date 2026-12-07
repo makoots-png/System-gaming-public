@@ -31,10 +31,11 @@
 //   catActive       the player phone's active synced catalog for the current link gen (`bindCatalog`)
 //   catStaged       the player phone's staged synced catalog held back while a fight holds a hunter, promoted in `release()`
 //   introWrite      the GM's serialized `_intro` doc writer machine (src/core/sync/intro-write.ts)
+//   stream          the open stateless SSE wake EventSource for the live room (closed on hide, offline, leave or room change)
 // and these containers, each named where it is made: `queue` (events raised while effects run), `inflight` (open
-// requests by gen: the link's, each doc's put and each outbox send), `timers` (one per name), `peeked` (the Room view's
-// 30 s code check cache), `publishers`, `publishing` (each room doc's publish machine on the GM's phone,
-// src/core/sync/publish.ts).
+// requests by gen: the link's, each doc's put and each outbox send), `timers` (one per name: poll, push, catalog, intro,
+// wake debounce, stream reconnect backoff), `peeked` (the Room view's 30 s code check cache), `publishers`, `publishing`
+// (each room doc's publish machine on the GM's phone, src/core/sync/publish.ts).
 // The save fields `room`, `cursor`, `lastRoom`, `gmKey` and `seen` (where this phone stopped reading a room it went out
 // of, src/core/sync/seen.ts) are written only by the link's `save` effect, here; a poll page's cursor is written in the
 // same write as what the page's events land on a player's phone and what the page says of offers on every phone (`apply`,
@@ -85,7 +86,7 @@ import { deviceOf, endIdOf, hunterIdOf, parseSheetKey, sheetKeyOf } from '../cor
 import type { CatalogId, CatalogKey, HunterId, ItemDefId } from '../core/ids.ts';
 import { appliedOnce } from '../core/applied.ts';
 import { seenFrom } from '../core/sync/seen.ts';
-import { boot, hiddenWait, paceOf, reduce as linkReduce } from '../core/sync/link.ts';
+import { STREAM_BOOT_MS, WAKE_DEBOUNCE_MS, boot, hiddenWait, paceOf, reduce as linkReduce, streamWait } from '../core/sync/link.ts';
 import { notifying } from './notify.ts';
 import type { BootInput, FailKind, Gen, GmKey, Last, Link, LinkCall, LinkEffect, LinkEvent, LinkNotice, SaveFields } from '../core/sync/link.ts';
 import { pushedSheet } from '../core/hunter/chronicle.ts';
@@ -194,6 +195,8 @@ type CatFetched = { readonly read: CatalogRead; readonly asked: readonly ItemDef
 type Data = { kind: 'poll'; r: RoomState; after: number; catFetched: CatFetched | null; introStamp: IntroPollStamp; startedAt: number } | { kind: 'head'; now: string } | null;
 /** Active or staged player catalog tied to the link gen it was fetched in. */
 type HeldCatalog = { readonly gen: Gen; readonly read: CatalogRead; readonly asked: ReadonlySet<ItemDefId> };
+/** Live SSE wake stream handle for the current room stretch, with backoff count and pending-while-polling flag. */
+type WakeStream = { es: EventSource | null; readonly code: RoomCode; readonly gen: Gen; fails: number; pending: boolean };
 
 /** A System window this file opens: its words, and the actions a player picks from (it answers the value tapped). */
 type SyncWindow = {
@@ -310,6 +313,7 @@ export function register(app: SyncHost): void {
   let catActive: HeldCatalog | null = null;
   let catStaged: HeldCatalog | null = null;
   let introWrite: IntroWrite<(ok: boolean) => void> = INTRO_WRITE_IDLE;
+  let stream: WakeStream | null = null;
   /**
    * The invite survives a reload of the tab (iOS drops background tabs) in this tab's memory (`store.device('invite',
    * 'tab')`), never in the save or a backup; a write storage refuses is the store's banner, as any device memory's.
@@ -339,7 +343,7 @@ export function register(app: SyncHost): void {
    * One timer per name. A poll timer due while the page is hidden waits for the page to show (`visible`), except on a GM's
    * phone that may notify, which polls every 30 s while hidden (`hiddenWait` in src/core/sync/link.ts).
    */
-  const timers = new Map<'poll' | 'push' | 'catalog' | 'intro', ReturnType<typeof setTimeout>>();
+  const timers = new Map<'poll' | 'push' | 'catalog' | 'intro' | 'wake' | 'streamRetry', ReturnType<typeof setTimeout>>();
 
   function linkDo(e: LinkEvent, data: Data = null): void { queue.push({ to: 'link', e, data }); drain(); }
   function pushDo(e: PushEvent): void { queue.push({ to: 'push', e }); drain(); }
@@ -389,6 +393,10 @@ export function register(app: SyncHost): void {
         case 'push': { const r = pushReduce(push, x.event); push = r.state; runPush(r.effects); break; }
       }
     }
+    syncStream();
+    if (link.at === 'live' && link.next === 'timer' && stream && stream.gen === link.gen && stream.pending && !timers.has('wake') && document.visibilityState !== 'hidden') {
+      fireWake();
+    }
   }
   function track(gen: Gen): AbortController {
     const ac = new AbortController();
@@ -420,9 +428,78 @@ export function register(app: SyncHost): void {
    */
   function stretchLeft(): void {
     lastPollAt = 0;
+    closeStream();
     for (const name of publishing.keys()) publishDo(name, { type: 'left' });
     introWriteDo({ type: 'left' });
     unheard();
+  }
+  /** Closes the stateless SSE wake stream and clears its debounce and reconnect timers. */
+  function closeStream(): void {
+    clearTimer('wake');
+    clearTimer('streamRetry');
+    if (stream?.es) stream.es.close();
+    stream = null;
+  }
+  /** Triggers the existing room poll from a debounced SSE wake when the link is live and waiting on its timer. */
+  function fireWake(): void {
+    if (!stream || !stream.pending || link.at !== 'live' || link.gen !== stream.gen || document.visibilityState === 'hidden') return;
+    if (link.next === 'polling') return; // stay pending until the in-flight poll completes
+    stream.pending = false;
+    linkDo({ type: 'wake' });
+  }
+  /** Opens one EventSource for the live room, coalescing wakes (40 ms) and backing off on errors while HTTP polling stays unchanged. */
+  function openStream(code: RoomCode, gen: Gen): void {
+    if (!web || typeof EventSource !== 'function' || document.visibilityState === 'hidden' || !navigator.onLine) return;
+    if (link.at !== 'live' || link.gen !== gen || link.code !== code || link.health !== 'ok') return;
+    const cur = stream && stream.code === code && stream.gen === gen ? stream : null;
+    if (cur?.es) return;
+    clearTimer('streamRetry');
+    const entry: WakeStream = cur ?? { es: null, code, gen, fails: 0, pending: false };
+    stream = entry;
+    const url = `/api/rooms/${encodeURIComponent(code)}/stream?b=${encodeURIComponent(BUILD)}&d=${encodeURIComponent(deviceId())}`;
+    const es = new EventSource(url);
+    entry.es = es;
+    es.onopen = () => {
+      if (stream !== entry || entry.es !== es) return;
+      entry.fails = 0;
+    };
+    es.addEventListener('wake', () => {
+      if (stream !== entry || entry.es !== es || link.at !== 'live' || link.gen !== gen || document.visibilityState === 'hidden') return;
+      entry.pending = true;
+      if (timers.has('wake')) return;
+      timers.set('wake', setTimeout(() => { timers.delete('wake'); fireWake(); }, WAKE_DEBOUNCE_MS));
+    });
+    es.onerror = () => {
+      if (stream !== entry || entry.es !== es) return;
+      es.close();
+      entry.es = null;
+      clearTimer('wake');
+      entry.pending = false;
+      if (link.at !== 'live' || link.gen !== gen || document.visibilityState === 'hidden' || !navigator.onLine) return;
+      entry.fails += 1;
+      timers.set('streamRetry', setTimeout(() => { timers.delete('streamRetry'); openStream(code, gen); }, streamWait(entry.fails)));
+    };
+  }
+  /** Keeps the SSE wake stream open only while this tab is visible, online, and live in a healthy room. */
+  function syncStream(): void {
+    if (!web || typeof EventSource !== 'function' || document.visibilityState === 'hidden' || !navigator.onLine || link.at !== 'live' || link.health !== 'ok') {
+      closeStream();
+      return;
+    }
+    if (stream && (stream.code !== link.code || stream.gen !== link.gen)) closeStream();
+    if (!stream && started.state.at === 'live' && link.gen === started.state.gen) {
+      const { code, gen } = link;
+      stream = { es: null, code, gen, fails: 0, pending: false };
+      const arm = (): void => {
+        if (!stream || stream.gen !== gen || stream.es || timers.has('streamRetry')) return;
+        timers.set('streamRetry', setTimeout(() => { timers.delete('streamRetry'); openStream(code, gen); }, STREAM_BOOT_MS));
+      };
+      if (document.readyState === 'complete') arm();
+      else addEventListener('load', arm, { once: true });
+      return;
+    }
+    if (started.state.at === 'live' && link.gen === started.state.gen && document.readyState !== 'complete') return;
+    if (!stream || (!stream.es && !timers.has('streamRetry'))) openStream(link.code, link.gen);
   }
   function setTimer(name: 'poll' | 'push', ms: number): void {
     clearTimer(name);
@@ -435,7 +512,7 @@ export function register(app: SyncHost): void {
       // else: the page is hidden. `visible` polls when it shows.
     }, wait));
   }
-  function clearTimer(name: 'poll' | 'push' | 'catalog' | 'intro'): void {
+  function clearTimer(name: 'poll' | 'push' | 'catalog' | 'intro' | 'wake' | 'streamRetry'): void {
     const t = timers.get(name);
     if (t !== undefined) { clearTimeout(t); timers.delete(name); }
   }
@@ -1514,10 +1591,14 @@ export function register(app: SyncHost): void {
     if (id !== boundSeen) { boundSeen = id; if (push.at !== 'off' && h) pushDo({ type: 'rebound' }); return; }
     if (push.at !== 'off' && h && sheetSig(h) !== sheetText) pushDo({ type: 'changed' });
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') linkDo({ type: 'visible' }); });
-  addEventListener('online', () => { linkDo({ type: 'online' }); syncCatalog(true); }); // the link polls at once, and a good poll sends what waits
-  addEventListener('offline', () => linkDo({ type: 'offline' }));
-  addEventListener('pageshow', e => { if (e.persisted) linkDo({ type: 'visible' }); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { linkDo({ type: 'visible' }); syncStream(); }
+    else closeStream();
+  });
+  addEventListener('online', () => { linkDo({ type: 'online' }); syncStream(); syncCatalog(true); }); // the link polls at once, and a good poll sends what waits
+  addEventListener('offline', () => { closeStream(); linkDo({ type: 'offline' }); });
+  addEventListener('pageshow', e => { if (e.persisted) { linkDo({ type: 'visible' }); syncStream(); } });
+  addEventListener('pagehide', () => { closeStream(); });
 
   // ?room=CODE in the address: strip it, then show the invite in the Room view (first-run onboarding prefills its room field instead)
   {

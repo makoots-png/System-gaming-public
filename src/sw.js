@@ -57,6 +57,7 @@ const offlineApi = () => new Response(JSON.stringify({ ok: false, offline: true 
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/rooms/') && url.pathname.endsWith('/stream')) return; // long-lived SSE wake goes straight to the network
   if (url.pathname.startsWith('/api/')) { e.respondWith(fetch(req).catch(offlineApi)); return; } // no network: the app reads the offline answer as no answer (sync.ts)
   if (req.method !== 'GET') return;
   if (isSpritePng(url.pathname)) {

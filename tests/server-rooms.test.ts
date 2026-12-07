@@ -1455,3 +1455,170 @@ describe('world-primer _intro room doc', () => {
     expect(cleared.body.docs.intro.data.intro).toBeNull();
   });
 });
+
+describe('stateless SSE wake stream', () => {
+  const dec = new TextDecoder();
+  const readChunk = async (reader: ReadableStreamDefaultReader<Uint8Array>, timeoutMs = 1500): Promise<string | null> => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const res = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('stream read timeout')), timeoutMs); }),
+      ]);
+      return res.done ? null : dec.decode(res.value);
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  };
+
+  test('sends retry + comment first bytes immediately with proxy-safe SSE headers, and enforces room and method checks', async () => {
+    const db = openDatabase(await freshStore());
+    const srv = serverOf(db, { heartbeatMs: 60_000, maxAgeMs: 60_000 });
+    try {
+      const made = await call('POST', '/api/rooms', { server: srv });
+      const code = made.body.code as string;
+
+      expect((await call('GET', '/api/rooms/ZZZZZZ/stream', { server: srv })).status).toBe(404);
+      expect((await call('POST', `/api/rooms/${code}/stream`, { server: srv })).status).toBe(405);
+
+      const res = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}&d=${PLAYER}`));
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain('text/event-stream');
+      expect(res.headers.get('cache-control')).toBe('no-cache, no-transform');
+      expect(res.headers.get('x-accel-buffering')).toBe('no');
+      const reader = res.body!.getReader();
+      try {
+        expect(await readChunk(reader)).toBe('retry: 3000\n: ok\n\n');
+      } finally {
+        await reader.cancel();
+      }
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('emits payload-free wake on addEvent, putDoc, pushSheet, removals, and catalog link, skipping sender echo on putDoc/pushSheet', async () => {
+    const db = openDatabase(await freshStore());
+    const srv = serverOf(db, { heartbeatMs: 60_000, maxAgeMs: 60_000 });
+    try {
+      const made = await call('POST', '/api/rooms', { server: srv });
+      const code = made.body.code as string, gm = { 'x-gm-key': made.body.gmKey as string };
+      const playerRes = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}&d=${PLAYER}`));
+      const gmRes = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}&d=d-gm`));
+      const pReader = playerRes.body!.getReader(), gReader = gmRes.body!.getReader();
+      try {
+        expect(await readChunk(pReader)).toBe('retry: 3000\n: ok\n\n');
+        expect(await readChunk(gReader)).toBe('retry: 3000\n: ok\n\n');
+
+        // 1. addEvent wakes both with zero payload
+        const secret = 'TOP_SECRET_BROADCAST_99';
+        expect((await call('POST', `/api/rooms/${code}/events`, { server: srv, headers: gm, body: { from: 'd-gm', type: 'system', payload: system(secret, 'd-gm-sse1') } })).status).toBe(200);
+        const pEv = await readChunk(pReader), gEv = await readChunk(gReader);
+        expect(pEv).toBe('event: wake\ndata: \n\n');
+        expect(gEv).toBe('event: wake\ndata: \n\n');
+        expect(pEv).not.toContain(secret);
+
+        // 2. putDoc wakes player and skips GM self-wake
+        expect((await call('PUT', `/api/rooms/${code}/sheets/_rules`, { server: srv, headers: gm, body: { from: 'd-gm', data: RULES_DOC } })).status).toBe(200);
+        expect(await readChunk(pReader)).toBe('event: wake\ndata: \n\n');
+
+        // 3. pushSheet wakes GM and skips player self-wake
+        expect((await call('PUT', `/api/rooms/${code}/sheets/${PLAYER}:h1`, { server: srv, headers: token('p1'), body: sheetOf(PLAYER, 'Kai') })).status).toBe(200);
+        expect(await readChunk(gReader)).toBe('event: wake\ndata: \n\n');
+
+        // 4. removal and allow-back wake listeners
+        expect((await call('DELETE', `/api/rooms/${code}/sheets/${PLAYER}:h1`, { server: srv, headers: gm })).status).toBe(200);
+        expect(await readChunk(pReader)).toBe('event: wake\ndata: \n\n');
+        expect(await readChunk(gReader)).toBe('event: wake\ndata: \n\n');
+        expect((await call('DELETE', `/api/rooms/${code}/kicks/${PLAYER}:h1`, { server: srv, headers: gm })).status).toBe(200);
+        expect(await readChunk(pReader)).toBe('event: wake\ndata: \n\n');
+        expect(await readChunk(gReader)).toBe('event: wake\ndata: \n\n');
+
+        // 5. linkCatalog wakes listeners
+        const catKey = 'sse_wake_catalog_key_123456' as CatalogKey, catId = catalogIdOf(catKey);
+        const catDoc: CatalogDoc = { items: {}, statuses: {}, shop: null };
+        expect((await call('PUT', `/api/catalogs/${catId}`, { server: srv, headers: { 'x-catalog-key': catKey }, body: { ifRev: 0, data: catDoc } })).status).toBe(200);
+        expect((await call('PUT', `/api/rooms/${code}/catalog`, { server: srv, headers: { ...gm, 'x-catalog-key': catKey }, body: { id: catId } })).status).toBe(200);
+        expect(await readChunk(pReader)).toBe('event: wake\ndata: \n\n');
+        expect(await readChunk(gReader)).toBe('event: wake\ndata: \n\n');
+      } finally {
+        await pReader.cancel();
+        await gReader.cancel();
+      }
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('sends heartbeats on schedule and cleanly ends the stream at maxAgeMs', async () => {
+    const db = openDatabase(await freshStore());
+    const srv = serverOf(db, { heartbeatMs: 35, maxAgeMs: 130 });
+    try {
+      const made = await call('POST', '/api/rooms', { server: srv });
+      const code = made.body.code as string;
+      const res = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}`));
+      const reader = res.body!.getReader();
+      const chunks: string[] = [];
+      for (;;) {
+        const c = await readChunk(reader, 1000);
+        if (c === null) break;
+        chunks.push(c);
+      }
+      expect(chunks[0]).toBe('retry: 3000\n: ok\n\n');
+      expect(chunks.some(c => c === ': ping\n\n')).toBe(true);
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('caps listeners per room and frees slots when a stream closes', async () => {
+    const db = openDatabase(await freshStore());
+    const srv = serverOf(db, { heartbeatMs: 60_000, maxAgeMs: 60_000, maxListeners: 2 });
+    try {
+      const made = await call('POST', '/api/rooms', { server: srv });
+      const code = made.body.code as string;
+      const r1 = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}`));
+      const r2 = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}`));
+      const r3 = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}`));
+      expect([r1.status, r2.status, r3.status]).toEqual([200, 200, 503]);
+      await r1.body!.cancel();
+      const r4 = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}`));
+      expect(r4.status).toBe(200);
+      await r2.body!.cancel();
+      await r4.body!.cancel();
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('works over Bun.serve HTTP with server.timeout(req, 0)', async () => {
+    const db = openDatabase(await freshStore());
+    const srv = serverOf(db, { heartbeatMs: 40, maxAgeMs: 180 });
+    const http = Bun.serve({ port: 0, fetch: srv });
+    try {
+      const base = `http://127.0.0.1:${http.port}`;
+      const mk = await fetch(`${base}/api/rooms`, { method: 'POST', headers: { 'x-hunter-build': build } });
+      const { code, gmKey } = await mk.json() as { code: string; gmKey: string };
+      const res = await fetch(`${base}/api/rooms/${code}/stream?b=${encodeURIComponent(build)}&d=${PLAYER}`);
+      expect(res.status).toBe(200);
+      const reader = res.body!.getReader();
+      let text = await readChunk(reader, 1000) ?? '';
+      expect(text).toContain('retry: 3000');
+      await fetch(`${base}/api/rooms/${code}/events`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-hunter-build': build, 'x-gm-key': gmKey },
+        body: JSON.stringify({ from: 'd-gm', type: 'system', payload: system('Ping', 'd-gm-http1') }),
+      });
+      while (!text.includes('event: wake')) {
+        const next = await readChunk(reader, 1000);
+        if (next === null) break;
+        text += next;
+      }
+      expect(text).toContain('event: wake\ndata: \n\n');
+      await reader.cancel();
+    } finally {
+      await http.stop(true);
+      await db.close();
+    }
+  });
+});

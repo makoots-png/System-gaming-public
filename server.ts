@@ -10,7 +10,7 @@ import { sha256Hex } from './src/core/sha256.ts';
 import { buildApp, type Built } from './scripts/build.ts';
 import { CATALOG_MAX, DOCS, DOC_MAX, SHEET_MAX, WIRES, wireDocs, EVENTS, ROOM_PAGE, apiError, catalogReadOf, deviceOf, isEventType, parseCatalogDoc, parseCatalogId, parseCatalogKey, parseCatalogReadIds, parseDeviceId, parseDocName, parseEvent, parseRoomCode, parseSheet, parseSheetKey, sentAgain, servedPage, sheetFor, speaksFor } from './src/core/protocol.ts';
 import type { CatalogDoc, CatalogId, CatalogPointer, DeviceId, DocName, EventId, DocOf, KickedDoc, RoomCode, RoomDocs, RoomEvent, RoomState, RoomSheet, ServedSheet, SheetKey, Stored, StoredEvent, RoomViewer } from './src/core/protocol.ts';
-import { DB_RETRY_MS, catalogLive, catalogLiveSince, dbHealth, dbStep, kickedAfter, liveSince, pushed, roomLive } from './src/core/room-server.ts';
+import { DB_RETRY_MS, STREAM_HEARTBEAT_MS, STREAM_MAX_AGE_MS, STREAM_MAX_LISTENERS, STREAM_RETRY_MS, catalogLive, catalogLiveSince, dbHealth, dbStep, kickedAfter, liveSince, pushed, roomLive } from './src/core/room-server.ts';
 import type { Db, DbEvent, Pushed, RemovalChange } from './src/core/room-server.ts';
 import { ownedBy, ownerOf, ownerStep, parseTokenHash } from './src/core/sync/owner.ts';
 import type { Owner, OwnerEvent, TokenHash } from './src/core/sync/owner.ts';
@@ -599,7 +599,107 @@ async function readJson(req: Request, max = MAX_BODY): Promise<Record<string, un
   try { const v = JSON.parse(text); return isObj(v) ? v : J(apiError('badJson'), 400); } catch { return J(apiError('badJson'), 400); } // the client sent a body that is not JSON
 }
 
-async function api(req: Request, parts: string[], database: Database): Promise<Response> {
+/** Optional tuning for the stateless SSE wake stream (`serverOf`), used by tests for fast heartbeats and max-age rollovers. */
+export type StreamOptions = { readonly heartbeatMs?: number; readonly maxAgeMs?: number; readonly maxListeners?: number };
+type ResolvedStreamOptions = { readonly heartbeatMs: number; readonly maxAgeMs: number; readonly maxListeners: number };
+type WakeListener = { readonly dev: DeviceId | null; readonly fire: () => void; readonly close: () => void };
+type WakeHub = { add(code: RoomCode, l: WakeListener): boolean; remove(code: RoomCode, l: WakeListener): void; wake(code: RoomCode, skipDev?: DeviceId | null): void; closeAll(): void };
+
+const SSE_ENC = new TextEncoder();
+const SSE_FIRST = SSE_ENC.encode(`retry: ${STREAM_RETRY_MS}\n: ok\n\n`);
+const SSE_PING = SSE_ENC.encode(': ping\n\n');
+const SSE_WAKE = SSE_ENC.encode('event: wake\ndata: \n\n');
+
+/**
+ * In-process SSE wake hub created per `serverOf` instance. Holds zero room data: only active response callbacks keyed
+ * by room code, deleted as soon as the last listener closes. If a restart or another replica misses a wake, HTTP
+ * polling stays authoritative at its normal pace.
+ */
+function wakeHub(maxListeners: number): WakeHub {
+  const rooms = new Map<RoomCode, Set<WakeListener>>();
+  return {
+    add(code, l) {
+      let set = rooms.get(code);
+      if (set && set.size >= maxListeners) return false;
+      if (!set) rooms.set(code, set = new Set());
+      set.add(l);
+      return true;
+    },
+    remove(code, l) {
+      const set = rooms.get(code);
+      if (!set) return;
+      set.delete(l);
+      if (!set.size) rooms.delete(code);
+    },
+    wake(code, skipDev = null) {
+      const set = rooms.get(code);
+      if (!set) return;
+      for (const l of [...set]) {
+        if (skipDev && l.dev === skipDev) continue;
+        l.fire();
+      }
+    },
+    closeAll() {
+      for (const set of [...rooms.values()]) for (const l of [...set]) l.close();
+      rooms.clear();
+    },
+  };
+}
+
+/**
+ * Stateless SSE wake response (`GET /api/rooms/:code/stream`): sends `retry:` + an initial comment immediately so proxies
+ * flush headers, disables Bun's 10 s idle timeout, sends `: ping` heartbeats inside proxy idle windows, and closes
+ * cleanly before Railway's 15 min request cap. Carries zero room payload.
+ */
+function openStream(req: Request, code: RoomCode, dev: DeviceId | null, wakes: WakeHub, opts: ResolvedStreamOptions, server?: BunServer): Response {
+  server?.timeout(req, 0);
+  let closed = false;
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  let maxAge: ReturnType<typeof setTimeout> | null = null;
+  let ctrl: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const close = (): void => {
+    if (closed) return;
+    closed = true;
+    wakes.remove(code, listener);
+    if (heartbeat !== null) { clearInterval(heartbeat); heartbeat = null; }
+    if (maxAge !== null) { clearTimeout(maxAge); maxAge = null; }
+    req.signal.removeEventListener('abort', close);
+    if (ctrl) {
+      const c = ctrl;
+      ctrl = null;
+      try { c.close(); } catch { /* streamClosed: client disconnected before stream closed */ }
+    }
+  };
+  const send = (chunk: Uint8Array): void => {
+    if (closed || !ctrl) return;
+    try { ctrl.enqueue(chunk); } catch { /* streamClosed: client disconnected before chunk landed */ close(); }
+  };
+  const listener: WakeListener = { dev, fire: () => send(SSE_WAKE), close };
+  if (!wakes.add(code, listener)) return J(apiError('busy'), 503);
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      ctrl = controller;
+      if (req.signal.aborted) { close(); return; }
+      req.signal.addEventListener('abort', close);
+      send(SSE_FIRST);
+      heartbeat = setInterval(() => send(SSE_PING), opts.heartbeatMs);
+      maxAge = setTimeout(close, opts.maxAgeMs);
+    },
+    cancel() { close(); },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: {
+      ...BASE_HEADERS,
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
+      'Connection': 'keep-alive',
+    },
+  });
+}
+
+async function api(req: Request, parts: string[], database: Database, wakes: WakeHub, streamOpts: ResolvedStreamOptions, server?: BunServer): Promise<Response> {
   const m = req.method, now = Date.now(), db = await database.now();
   if (parts[0] === 'health' && parts.length === 1) {
     if (db.at === 'ready') {
@@ -613,9 +713,12 @@ async function api(req: Request, parts: string[], database: Database): Promise<R
   }
   if (parts[0] !== 'rooms' && parts[0] !== 'catalogs') return J(apiError('notFound'), 404);
   // Build handshake: an app from another build may speak another wire format, so no room or catalog route answers it.
-  // Nothing is touched or written. The client updates itself and reloads (src/edge/upgrade.ts).
+  // Nothing is touched or written. The client updates itself and reloads (src/edge/upgrade.ts). EventSource cannot send
+  // custom headers, so the stateless wake stream also reads the build id from `?b=`.
   const { build } = await built();
-  if (req.headers.get('X-Hunter-Build') !== build) return J(apiError('upgrade', { build }), 426);
+  const streamRoute = parts[0] === 'rooms' && parts.length === 3 && parts[2] === 'stream';
+  const gotBuild = req.headers.get('X-Hunter-Build') ?? (streamRoute ? new URL(req.url).searchParams.get('b') : null);
+  if (gotBuild !== build) return J(apiError('upgrade', { build }), 426);
   // A database that does not answer serves no room or catalog. Never 404: a phone would take its room for gone.
   if (db.at !== 'ready') return J(apiError('noDatabase'), 503);
   const st = db.store;
@@ -658,6 +761,10 @@ async function api(req: Request, parts: string[], database: Database): Promise<R
   // a typed code is checked before joining: always 200, so a wrong code prints no console error and downloads nothing
   if (parts.length === 2 && m === 'GET' && query.get('peek') === '1') return J({ exists: !!code && (await st.exists(code, now)) }); // a peek is not a use: it never keeps a dead room alive
   if (!code || !(await st.touch(code, now))) return J(apiError('noSuchRoom'), 404);
+  if (parts[2] === 'stream' && parts.length === 3) {
+    if (m !== 'GET') return J(apiError('method'), 405);
+    return openStream(req, code, parseDeviceId(query.get('d')), wakes, streamOpts, server);
+  }
   const gm = await gmOk(req, st, code);
   if (parts.length === 2) {
     if (m !== 'GET') return J(apiError('method'), 405);
@@ -689,7 +796,7 @@ async function api(req: Request, parts: string[], database: Database): Promise<R
     const key = parseCatalogKey(req.headers.get('x-catalog-key'));
     if (!key || catalogIdOf(key) !== catId) return J(apiError('badCatalogKey'), 403);
     const linked = await st.linkCatalog(code, catId, sha256Hex(key), now);
-    if (linked.ok) return J(linked.pointer);
+    if (linked.ok) { wakes.wake(code); return J(linked.pointer); }
     return linked.why === 'missing' ? J(apiError('noSuchCatalog'), 404) : J(apiError('badCatalogKey'), 403);
   }
   if (parts[2] === 'catalog' && parts[3] === 'read' && parts.length === 4) {
@@ -716,14 +823,19 @@ async function api(req: Request, parts: string[], database: Database): Promise<R
     if (by && deviceOf(by) !== from) return J(apiError('notYourSheet'), 403);
     const seq = await st.addEvent(code, from, event, now);
     // a different message under an id the room holds is refused, never answered as taken: its sender made the id twice
-    return seq === null ? J(apiError('roomFull'), 413) : seq === 'idTaken' ? J(apiError('idTaken'), 409) : J({ seq });
+    if (seq === null) return J(apiError('roomFull'), 413);
+    if (seq === 'idTaken') return J(apiError('idTaken'), 409);
+    wakes.wake(code);
+    return J({ seq });
   }
   if (parts[2] === 'kicks' && parts.length === 4) { // S11: the GM lifts a removal so the player can rejoin at once
     if (m !== 'DELETE') return J(apiError('method'), 405);
     if (!gm) return J(apiError('gmOnly'), 403);
     const key = parseSheetKey(parts[3]);
     if (!key) return J(apiError('badHunterId'), 400);
-    return J({ ok: true, kicked: await st.setRemoval(code, key, 'allow', now) });
+    const kicked = await st.setRemoval(code, key, 'allow', now);
+    wakes.wake(code);
+    return J({ ok: true, kicked });
   }
   if (parts[2] === 'release' && parts.length === 3) { // S07: the GM frees a device's slot, so the player's new phone binds it by its first write
     if (m !== 'POST') return J(apiError('method'), 405);
@@ -740,7 +852,9 @@ async function api(req: Request, parts: string[], database: Database): Promise<R
     if (!isDoc && !key) return J(apiError('badHunterId'), 400);
     if (m === 'DELETE') { // R01: the GM removes a player's hunter from the room (their device keeps its own copy)
       if (!key || !gm) return J(apiError('gmOnly'), 403);
-      return J({ ok: true, kicked: await st.setRemoval(code, key, 'remove', now) }); // S07: the removal of a phone's last sheet frees its slot too
+      const kicked = await st.setRemoval(code, key, 'remove', now); // S07: the removal of a phone's last sheet frees its slot too
+      wakes.wake(code);
+      return J({ ok: true, kicked });
     }
     if (docName === 'kicked') return J(apiError('serverDoc'), 403); // only the removal routes write it (`setRemoval`)
     if (isDoc && !gm) return J(apiError('gmOnly'), 403);
@@ -753,33 +867,43 @@ async function api(req: Request, parts: string[], database: Database): Promise<R
       if (!sheet) return bad;
       if (!(await mayWriteFor(req, st, code, deviceOf(key), gm))) return J(apiError('notYourSheet'), 403);
       switch (await st.pushSheet(code, key, from, sheet, now)) {
-        case 'stored': return J({ ok: true });
+        case 'stored': wakes.wake(code, from); return J({ ok: true });
         case 'removed': return J(apiError('removed'), 403); // so the player's phone reads the removal and stops
         case 'full': return J(apiError('roomFull'), 413);
       }
     }
-    return docName ? putDoc(st, code, docName, from, b.data, now) : bad;
+    return docName ? putDoc(st, code, docName, from, b.data, now, wakes) : bad;
   }
   return J(apiError('notFound'), 404);
 }
 /** Only a parsed doc is stored. One generic step, so the parser and the store agree on the doc's type. */
-async function putDoc<K extends Exclude<DocName, 'kicked'>>(st: Store, code: RoomCode, name: K, from: DeviceId, data: unknown, now: number): Promise<Response> {
+async function putDoc<K extends Exclude<DocName, 'kicked'>>(st: Store, code: RoomCode, name: K, from: DeviceId, data: unknown, now: number, wakes: WakeHub): Promise<Response> {
   const doc = DOCS[name](data);
   if (!doc) return J(apiError('badDoc'), 400);
   await st.putDoc(code, name, from, doc, now);
+  wakes.wake(code, from);
   return J({ ok: true });
 }
 
+/** Request handler returned by `serverOf`, with `closeStreams()` for clean SSE shutdown on deploy/SIGTERM. */
+export type ServerHandler = ((req: Request, server?: BunServer) => Promise<Response>) & { closeStreams(): void };
+
 /** The server over `database`: the room API and the built files. */
-export function serverOf(database: Database): (req: Request) => Promise<Response> {
-  return async (req: Request): Promise<Response> => {
+export function serverOf(database: Database, stream?: StreamOptions): ServerHandler {
+  const streamOpts: ResolvedStreamOptions = {
+    heartbeatMs: stream?.heartbeatMs ?? STREAM_HEARTBEAT_MS,
+    maxAgeMs: stream?.maxAgeMs ?? STREAM_MAX_AGE_MS,
+    maxListeners: stream?.maxListeners ?? STREAM_MAX_LISTENERS,
+  };
+  const wakes = wakeHub(streamOpts.maxListeners);
+  const handle = async (req: Request, server?: BunServer): Promise<Response> => {
     try {
       const url = new URL(req.url);
       let path: string;
       try { path = decodeURIComponent(url.pathname); } catch { return J(apiError('badPath'), 400); } // a path with a broken escape names no file
       if (path === '/healthz') return J({ ok: true });
       if (path.includes('..') || path.includes('\0') || path.includes('\\')) return J(apiError('badPath'), 400);
-      if (path.startsWith('/api/')) return await api(req, path.slice(5).split('/').filter(Boolean), database);
+      if (path.startsWith('/api/')) return await api(req, path.slice(5).split('/').filter(Boolean), database, wakes, streamOpts, server);
       if (req.method !== 'GET' && req.method !== 'HEAD') return J(apiError('method'), 405);
       if (path === '/') path = '/index.html';
       if (path.split('/').some(s => s.startsWith('.'))) return new Response('Not found', { status: 404, headers: BASE_HEADERS });
@@ -789,6 +913,7 @@ export function serverOf(database: Database): (req: Request) => Promise<Response
       return J(apiError('serverError'), 500);
     }
   };
+  return Object.assign(handle, { closeStreams: () => wakes.closeAll() });
 }
 
 /** This process's database, from DATABASE_URL: opened at the server's start, or at a test's first request. */
@@ -801,5 +926,15 @@ if (import.meta.main) {
   const { build } = await built();
   const db = await processDatabase().now();
   const server = Bun.serve({ port, fetch: handler });
+  let stopping = false;
+  const shutdown = (): void => {
+    if (stopping) return;
+    stopping = true;
+    handler.closeStreams();
+    setTimeout(() => process.exit(0), 2000);
+    void server.stop().then(() => process.exit(0));
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
   console.log(`The Hunter System (build ${build}) listening on :${server.port};${db.at === 'ready' ? `rooms in ${db.store.kind}` : 'NO ROOMS: Postgres does not answer, see above'}`);
 }

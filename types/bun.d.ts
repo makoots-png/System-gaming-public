@@ -21,6 +21,7 @@ interface BunServer {
   readonly port: number;
   readonly url: URL;
   stop(closeActiveConnections?: boolean): Promise<void>;
+  timeout(req: Request, seconds: number): void;
 }
 
 /** The queries of one transaction (`BunSqlClient.begin`). */
@@ -48,7 +49,7 @@ declare const Bun: {
   spawnSync(cmd: string[], options?: { stdin?: Uint8Array; env?: Record<string, string | undefined> }): { readonly stdout: { toString(): string }; readonly stderr: { toString(): string }; readonly exitCode: number };
   readonly env: Record<string, string | undefined>;
   file(path: string): BunFile;
-  serve(options: { port?: number; hostname?: string; fetch(req: Request): Response | Promise<Response> }): BunServer;
+  serve(options: { port?: number; hostname?: string; fetch(req: Request, server: BunServer): Response | Promise<Response> }): BunServer;
   SQL: new (url: string) => BunSqlClient;
   CryptoHasher: new (algorithm: 'sha256') => BunCryptoHasher;
   write(path: string, data: Uint8Array | string): Promise<number>;
@@ -79,6 +80,7 @@ declare const process: {
   /** The path of the Bun binary that runs this process. */
   readonly execPath: string;
   exit(code?: number): never;
+  on(signal: 'SIGTERM' | 'SIGINT', listener: () => void): void;
   /** A negative pid signals the whole process group. Throws when there is no such process. */
   kill(pid: number, signal?: 'SIGTERM' | 'SIGKILL'): true;
   /** User and system CPU time of this process in microseconds, or the delta since `previousValue`. */

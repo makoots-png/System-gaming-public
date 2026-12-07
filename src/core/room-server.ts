@@ -82,6 +82,16 @@ export const DB_EVENTS = ['opened', 'failed', 'close'] as const;
 export type DbEventType = (typeof DB_EVENTS)[number];
 /** How often a down database is opened again: a room is back within this of Postgres answering. One failed connect costs nothing. */
 export const DB_RETRY_MS = 10_000;
+
+// ── stateless SSE wake stream (server.ts) ──
+/** SSE comment heartbeat interval: well inside Bun's 10 s idleTimeout (with server.timeout(req, 0)) and Railway/Fastly's 60 s idle drop. */
+export const STREAM_HEARTBEAT_MS = 15_000;
+/** Server-side max age for one SSE stream: cleanly closes before Railway's 15 min HTTP request cap so clients reconnect cleanly. */
+export const STREAM_MAX_AGE_MS = 10 * 60 * 1000;
+/** Maximum concurrent SSE wake listeners held per room in one server process. */
+export const STREAM_MAX_LISTENERS = 64;
+/** Initial SSE `retry:` directive sent in the first bytes on connect. */
+export const STREAM_RETRY_MS = 3_000;
 /**
  * The database as the server holds it. `S` is the store (server.ts's `Store`); a down one keeps when the outage began
  * and the last error's code, which /api/health shows (the message, which may name the host, goes only to the log). A

@@ -52,6 +52,14 @@ export function paceOf(fight: FightDoc | null, gm: boolean, device: string, offe
  */
 export const POLL_WAITS = [5000, 10000, 20000, 30000] as const;
 export const pollWait = (failed: number): number => POLL_WAITS[Math.min(Math.max(failed, 1), POLL_WAITS.length) - 1] ?? POLL_MS;
+/** Debounce window coalescing rapid SSE wake pings (e.g. event + fight doc PUT) into one room poll. */
+export const WAKE_DEBOUNCE_MS = 40;
+/** Delay after window load before opening SSE on a cold boot into a saved room so initial page load settles to network idle first. */
+export const STREAM_BOOT_MS = 1000;
+/** Reconnect backoff after SSE wake stream drops or errors (1 s, 2 s, 5 s, 10 s, 20 s, 30 s cap); HTTP polling continues untouched meanwhile. */
+export const STREAM_WAITS = [1000, 2000, 5000, 10000, 20000, 30000] as const;
+/** Wait before reopening the SSE wake stream after `failed` consecutive errors or server rollovers. */
+export const streamWait = (failed: number): number => STREAM_WAITS[Math.min(Math.max(failed, 1), STREAM_WAITS.length) - 1] ?? 30000;
 /**
  * Between polls of a GM's page that is hidden, while the GM lets the app notify them of a player's use. One poll is a
  * small request, and browsers slow a hidden page's timers to about one a minute anyway; a locked phone gets nothing until
@@ -137,6 +145,8 @@ export type LinkEvent =
   | { type: 'online' }
   | { type: 'offline' }
   | { type: 'visible' }
+  /** A stateless SSE wake ping arrived for the live room: cut the poll wait short without altering poll pace or failure state. */
+  | { type: 'wake' }
   | { type: 'timerFired'; name: LinkTimer }
   // replies, each for the gen of the request
   | { type: 'healthOk'; gen: Gen }
@@ -386,7 +396,7 @@ function inRoom(link: Live, event: LinkEvent): Step {
   const gen = nextGen(link.gen), player = link.key === null;
   switch (event.type) {
     case 'timerFired': return pollNow(link);
-    case 'online': case 'visible': return wake(link);
+    case 'online': case 'visible': case 'wake': return wake(link);
     case 'retry': {
       const out = wake(link);
       return player ? { state: out.state, effects: [...out.effects, news({ type: 'retry' })] } : out;

@@ -1,7 +1,7 @@
 // The room link machine (src/core/sync/link.ts): what a player or GM sees as the phone finds the server, opens, joins,
 // leaves and loses a room. Each test plays taps, timers and server replies and reads the state and the effects.
 import { describe, expect, test } from 'bun:test';
-import { boot, hiddenWait, paceOf, reduce } from '../src/core/sync/link.ts';
+import { WAKE_DEBOUNCE_MS, boot, hiddenWait, paceOf, reduce, streamWait } from '../src/core/sync/link.ts';
 import type { Gen, GmKey, Link, LinkCall, LinkEffect, LinkEvent, LinkResult, LinkNotice } from '../src/core/sync/link.ts';
 import type { FightDoc, RoomCode } from '../src/core/protocol.ts';
 
@@ -679,5 +679,29 @@ describe('a hidden page', () => {
     expect(hiddenWait(gmInA().state, 5000, false)).toBeNull();
     expect(hiddenWait(playerInA().state, 5000, true)).toBeNull();
     expect(hiddenWait(fresh().state, 5000, true)).toBeNull();
+  });
+});
+
+describe('live SSE wake', () => {
+  test('wake cuts the poll wait short in a live room without sending a second poll when one is already out', () => {
+    const r = playerInA();
+    expect(r.state).toMatchObject({ at: 'live', next: 'timer' });
+    r.tap({ type: 'wake' });
+    expect(r.fx).toContainEqual({ type: 'clearTimer', name: 'poll' });
+    expect(calls(r.fx)).toEqual([{ req: 'poll', code: ROOM_A, cursor: 40, key: null }]);
+    expect(r.state).toMatchObject({ at: 'live', next: 'polling' });
+    r.tap({ type: 'wake' });
+    expect(calls(r.fx)).toEqual([]);
+  });
+
+  test('wake does nothing out of a room', () => {
+    const r = fresh();
+    r.tap({ type: 'wake' });
+    expect(r.fx).toEqual([]);
+  });
+
+  test('stream reconnect backoff rises from 1 s to 30 s cap and debounce is 40 ms', () => {
+    expect(WAKE_DEBOUNCE_MS).toBe(40);
+    expect([1, 2, 3, 4, 5, 6, 7, 10].map(streamWait)).toEqual([1000, 2000, 5000, 10000, 20000, 30000, 30000, 30000]);
   });
 });

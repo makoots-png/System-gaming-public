@@ -229,3 +229,103 @@ test('an award on its way when the GM leaves the room waits for that room, says 
     expect(await gm.evaluate(() => (window as any).heard.map((o: { at: string }) => o.at))).toEqual(['sent']);
   });
 });
+
+test('live SSE wake lands GM broadcast and damage well under the poll interval, and the GM pill shows online count', async ({ device }) => {
+  const gm = (await device('gm')).page, player = (await device('player')).page;
+  await setupGoblinDenGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Kai Wake', code);
+  await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await dismissAll(player, 4);
+  await go(gm, 'gm');
+  await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Kai Wake' })).toHaveCount(1);
+  await expect(gm.locator('#sync-pill .sp-cnt')).toHaveText('· 1');
+
+  await test.step('GM broadcast wakes the player well under the 5 s poll interval', async () => {
+    await gmAction(gm, 'bcast');
+    await gm.fill('#gm-b-title', 'Wake Check');
+    await gm.fill('#gm-b-body', 'Instant signal.');
+    const t0 = Date.now();
+    await gm.locator('#gm-b-go').tap();
+    await expect(player.locator('.sys-overlay.show', { hasText: 'Wake Check' })).toBeVisible({ timeout: 1500 });
+    const ms = Date.now() - t0;
+    console.log(`[u1-sse] gm-broadcast-wake=${ms}ms`);
+    expect(ms, 'broadcast lands well under the 5 s poll interval').toBeLessThan(1500);
+    await dismissAll(player, 4);
+    await dismissAll(gm, 4);
+  });
+
+  await test.step('GM damage wakes the player well under the poll interval', async () => {
+    const before = (await activeHunter(player)).hp;
+    const sheet = await inspectHunter(gm, 'Kai Wake');
+    const t0 = Date.now();
+    await sheet.locator('[data-hp="-5"]').tap();
+    await expect.poll(async () => (await activeHunter(player)).hp, { timeout: 1500 }).toBe(before - 5);
+    const ms = Date.now() - t0;
+    console.log(`[u1-sse] gm-damage-wake=${ms}ms`);
+    expect(ms, 'GM damage lands well under the 5 s poll interval').toBeLessThan(1500);
+  });
+});
+
+test('with the SSE wake stream blocked, HTTP polling still delivers GM changes cleanly', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  const player = (await device('player', { blockServiceWorker: true, allowConsole: [/ERR_FAILED|EventSource/] })).page;
+  let blockedStreams = 0;
+  await player.route('**/api/rooms/*/stream*', route => {
+    blockedStreams++;
+    return route.abort();
+  });
+
+  await setupGoblinDenGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Kai Poll', code);
+  await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await dismissAll(player, 4);
+  await go(gm, 'gm');
+  await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Kai Poll' })).toHaveCount(1);
+  expect(blockedStreams, 'stream was attempted and blocked').toBeGreaterThan(0);
+
+  const before = (await activeHunter(player)).hp;
+  const sheet = await inspectHunter(gm, 'Kai Poll');
+  await sheet.locator('[data-hp="-5"]').tap();
+  await expect.poll(async () => (await activeHunter(player)).hp, { timeout: 10_000 }).toBe(before - 5);
+});
+
+test('a hidden page closes its SSE wake stream and reopens it when visible again', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  const player = (await device('player')).page;
+  await player.addInitScript(() => {
+    const Native = window.EventSource;
+    const log = { opened: 0, closed: 0, open: 0 };
+    (window as any).__sseLog = log;
+    (window as any).EventSource = class extends Native {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        log.opened++;
+        log.open++;
+      }
+      override close(): void {
+        if (this.readyState !== Native.CLOSED) { log.closed++; log.open--; }
+        super.close();
+      }
+    };
+  });
+
+  await setupGoblinDenGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Kai Hide', code);
+  await expect.poll(() => player.evaluate(() => (window as any).__sseLog.open)).toBe(1);
+
+  await player.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => player.evaluate(() => (window as any).__sseLog.open)).toBe(0);
+
+  await player.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => player.evaluate(() => (window as any).__sseLog.open)).toBe(1);
+  expect(await player.evaluate(() => (window as any).__sseLog.opened)).toBeGreaterThanOrEqual(2);
+});
