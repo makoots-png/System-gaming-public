@@ -15,8 +15,7 @@ css('give-shelf', `
 .gs-win.sys-window{display:flex;flex-direction:column;overflow:visible;text-align:left;padding:14px 14px 0;height:calc(100dvh - 32px - var(--sat) - var(--sab));max-height:calc(100dvh - 32px - var(--sat) - var(--sab));margin:auto}
 .gs-head{display:flex;align-items:flex-start;gap:10px;flex:0 0 auto}
 .gs-head>div{flex:1 1 auto;min-width:0}
-.gs-head .n-tag{margin-bottom:4px}
-.gs-win .n-big.gs-title{font-size:calc(20px*var(--ts));letter-spacing:.1em;margin:0;overflow-wrap:anywhere}
+.gs-win .n-big.gs-title{font-size:calc(20px*var(--ts));margin:0;overflow-wrap:anywhere}
 .gs-head button,.gs-guide-btn{min-height:var(--control-h);flex:0 0 auto}
 .gs-guide-btn{align-self:flex-start;margin:4px 0 6px}
 .gs-chips.seg{flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;gap:6px;padding:2px 0 8px;scrollbar-width:thin}
@@ -33,10 +32,6 @@ button.gs-row{display:flex;flex-direction:column;align-items:stretch;gap:2px;wid
 .gs-gives{color:var(--gold);font-size:calc(13px*var(--ts));font-family:var(--font-mono);overflow-wrap:anywhere}
 @media (min-width:1100px){
   .gs-win.sys-window{overflow:hidden;padding:18px 20px 0;height:calc(100vh - 48px);height:calc(100dvh - 48px);max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px)}
-  .gs-win.sys-window::before{top:0;left:0}
-  .gs-win.sys-window::after{top:0;right:0}
-  .gs-win.sys-window .cb::before{bottom:0;left:0}
-  .gs-win.sys-window .cb::after{bottom:0;right:0}
   .gs-chips.seg{flex-wrap:wrap;overflow-x:visible}
   .gs-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   button.gs-row{min-width:0}
@@ -80,8 +75,8 @@ export function giveShelf({ name, own, recent, R }) {
   return new Promise(resolve => {
     const trigger = document.activeElement, uid = 'gs' + Math.random().toString(36).slice(2, 7);
     const el = h(`<div class="overlay sys-overlay show gs-ov">
-      <div class="sys-window k-quest gs-win dlg-wide" role="dialog" aria-modal="true" aria-labelledby="${uid}-t"><span class="cb"></span>
-        <div class="gs-head"><div><div class="n-tag">${esc(SHELF_WORDS.tag)}</div><h2 class="n-big gs-title" id="${uid}-t">${esc(SHELF_WORDS.title(name))}</h2></div>
+      <div class="sys-window dlg-plain gs-win dlg-wide" role="dialog" aria-modal="true" aria-labelledby="${uid}-t">
+        <div class="gs-head"><div><h2 class="n-big gs-title" id="${uid}-t">${esc(SHELF_WORDS.title(name))}</h2></div>
           <button type="button" class="quiet" data-gs-cancel>${esc(SHELF_WORDS.cancel)}</button></div>
         <button type="button" class="quiet gs-guide-btn" data-gs-guide aria-expanded="false" aria-controls="${uid}-g">${esc(SHELF_WORDS.guide)}</button>
         <div class="gs-chips seg" role="group" aria-label="${esc(SHELF_WORDS.chips)}">${chips.map(([v, l]) => `<button type="button" data-gs-chip="${esc(v)}" aria-pressed="${v === 'all'}">${esc(l)}</button>`).join('')}</div>

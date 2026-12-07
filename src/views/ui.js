@@ -130,7 +130,9 @@ export function toast(tag, msg, opts = {}) {
     }
   }
   const end = hold ? `<button type="button" class="t-undo">${esc(hold.undo)}</button>` : '<button type="button" class="t-x" aria-label="Dismiss notification">&times;</button>';
-  const t = h(`<div class="toast toast-${esc(kind)}"><span class="t-tag">${esc(tag)}</span><span class="t-msg">${esc(opts.amount !== undefined && opts.fmt ? opts.fmt(opts.amount) : msg)}</span>${end}</div>`);
+  const cleanTag = String(tag || '').replace(/^!\s*/, '').trim();
+  const tagHtml = cleanTag && cleanTag.toLowerCase() !== 'system' ? `<span class="t-tag">${esc(cleanTag)}</span>` : '';
+  const t = h(`<div class="toast toast-${esc(kind)}">${tagHtml}<span class="t-msg">${esc(opts.amount !== undefined && opts.fmt ? opts.fmt(opts.amount) : msg)}</span>${end}</div>`);
   if (key) { t.dataset.key = key; t.dataset.amount = String(opts.amount ?? 0); }
   if (hold) t.dataset.held = '';
   // Undo drops the held write; the × of a plain toast only takes it away
@@ -338,7 +340,7 @@ function confirmable() {
  * @typedef {import('../core/warning.ts').SystemAction} SystemAction
  * @typedef {import('../core/protocol.ts').SystemKind} SystemKind
  * @typedef {import('../core/warning.ts').ToastKind} ToastKind
- * @typedef {{ tag?: string; title?: string; kind?: SystemKind; body?: string | readonly string[]; html?: string; size?: string; layout?: string;
+ * @typedef {{ tag?: string; title?: string; kind?: SystemKind; chrome?: 'system' | 'dialog'; body?: string | readonly string[]; html?: string; size?: string; layout?: string;
  *   lines?: readonly string[]; rewards?: readonly (string | { label?: string; text?: string })[]; actions?: readonly SystemAction[];
  *   form?: { label?: string; value?: string | number; type: 'text' | 'number'; min?: number; max?: number; maxlength?: number; match?: import('../core/warning.ts').WarningMatch };
  *   drawn?: (win: HTMLElement) => void; warn?: boolean }} SystemWindow
@@ -395,10 +397,11 @@ function show(/** @type {SystemWin} */ w) {
         ${o.form.min !== undefined ? `min="${esc(o.form.min)}"` : ''} ${o.form.max !== undefined ? `max="${esc(o.form.max)}"` : ''}
         ${o.form.maxlength ? `maxlength="${esc(o.form.maxlength)}"` : ''} ${o.form.type === 'text' ? '' : 'inputmode="numeric"'} autocomplete="off"></label>
       <div class="sys-err" role="alert"></div>` : '';
+  const isDiegetic = kind === 'quest' || kind === 'levelup' || kind === 'arise' || kind === 'warning' || kind === 'penalty';
+  const plain = o.chrome === 'dialog' || (o.chrome !== 'system' && !o.warn && !isDiegetic && (o.size === 'form' || o.layout === 'list' || !!o.form));
   const el = h(`<div class="overlay sys-overlay show">
-    <div class="sys-window k-${esc(kind)}${o.warn ? ' sys-warn' : ''}${o.size === 'form' ? ' dlg-form' : ''}" role="${kind === 'warning' || kind === 'penalty' ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="${uid}-t" ${bodyHtml ? `aria-describedby="${uid}-b"` : ''}>
-      <span class="cb"></span>
-      <div class="n-tag">${esc(o.tag || '! Notification')}</div>
+    <div class="sys-window k-${esc(kind)}${plain ? ' dlg-plain' : ''}${o.warn ? ' sys-warn' : ''}${o.size === 'form' ? ' dlg-form' : ''}" role="${kind === 'warning' || kind === 'penalty' ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="${uid}-t" ${bodyHtml ? `aria-describedby="${uid}-b"` : ''}>
+      ${plain ? '' : `<span class="cb"></span><div class="n-tag">${esc(o.tag || '! Notification')}</div>`}
       <h2 class="n-big sys-title" id="${uid}-t">${esc(o.title || '')}</h2>
       ${bodyHtml}
       ${lines ? `<ul class="sys-lines">${lines}</ul>` : ''}
@@ -491,12 +494,12 @@ function show(/** @type {SystemWin} */ w) {
 export const confirm = ({ title, body = '', danger = false, confirmLabel, tag, cancelLabel = 'Cancel' }) => (
   danger
     ? warn({ tag: tag || 'Warning', title, body, actions: [{ label: confirmLabel, value: true, danger: true }, { label: cancelLabel, value: false, cancel: true }] })
-    : system({ tag: tag || 'Confirm', title, body, kind: 'info', actions: [{ label: cancelLabel, value: false, cancel: true }, { label: confirmLabel, value: true, primary: true }] })
+    : system({ tag: tag || 'Confirm', title, body, kind: 'info', chrome: 'dialog', actions: [{ label: cancelLabel, value: false, cancel: true }, { label: confirmLabel, value: true, primary: true }] })
 ).then(v => v === true);
 
 /** @type {(o?: { title?: string; label?: string; value?: number; min?: number; max?: number; tag?: string; confirmLabel?: string }) => Promise<number | null>} */
 export const promptNum = ({ title = 'Enter a number', label = 'Value', value = 0, min, max, tag = 'Input', confirmLabel = 'Confirm' } = {}) =>
-  system({ tag, title, form: { label, value, ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}), type: 'number' },
+  system({ tag, title, chrome: 'dialog', form: { label, value, ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}), type: 'number' },
     actions: [{ label: 'Cancel', value: null, cancel: true }, { label: confirmLabel, primary: true }] }).then(v => (typeof v === 'number' ? v : null));
 
 // addition: text prompt, same contract as promptNum but returns string|null
@@ -513,6 +516,7 @@ export const promptText = ({ title = 'Enter text', label = 'Value', value = '', 
     : system({
       tag: tag || 'Input',
       title,
+      chrome: 'dialog',
       ...(body !== undefined ? { body } : {}),
       form: { label, value, maxlength, type: 'text', ...(match ? { match } : {}) },
       actions: [{ label: 'Cancel', value: null, cancel: true }, { label: confirmLabel, primary: true }],

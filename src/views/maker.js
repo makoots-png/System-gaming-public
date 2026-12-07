@@ -1049,9 +1049,8 @@ function openMaker(o) {
   return new Promise(resolve => {
     const uid = 'mk' + Math.random().toString(36).slice(2, 7), cls = o.cls || 'mk';
     const el = h(`<div class="overlay sys-overlay show mk-overlay ${cls}-overlay">
-      <div class="sys-window mk-win ${cls}-win dlg-form${o.wide ? ' dlg-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${uid}-t"><span class="cb"></span>
+      <div class="sys-window dlg-plain mk-win ${cls}-win dlg-form${o.wide ? ' dlg-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${uid}-t">
         <div class="mk-scroll">
-          <div class="n-tag">${esc(o.tag)}</div>
           <h2 class="n-big sys-title mk-title" id="${uid}-t">${esc(o.title)}</h2>
           <div class="mk-body"></div>
         </div>
@@ -1292,8 +1291,7 @@ export function register(app) {
 .mk-err{flex-shrink:0;margin:0;padding-top:8px}.mk-err:empty{min-height:0;padding:0} /* the shell's message, above Cancel and Save at any scroll (openMaker) */
 .mk-win [data-later]{display:none!important} /* a part of the form drawn a frame after the window (openMaker) */
 .mk-body{display:flex;flex-direction:column;gap:8px}
-.mk-win .n-tag{margin-bottom:0}
-.mk-title.n-big{font-size:22px;margin:0}
+.mk-title.n-big{font-size:20px;margin:0 0 2px}
 .mk-win input[type=text],.mk-win input[type=number],.mk-win select,.mk-win textarea{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
 .mk-win textarea{min-height:56px;resize:vertical}
 .mk-chips{display:flex;flex-wrap:wrap;gap:6px}

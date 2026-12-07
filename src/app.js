@@ -168,7 +168,11 @@ const said = def => (def.gmOnly && role() !== 'gm' ? 'no' : asked(def, 'when:' +
 const avail = v => said(v) !== 'no'; // a failed one shows, drawn failed
 const sortedViews = () => [...views.values()].filter(avail).sort((a, b) => a.order - b.order);
 const SHELL_LABELS = { combat: 'Fight', gm: 'Table' };
+const SHELL_ICONS = { quests: '✦' };
+const TEXT_GLYPHS = new Set(['⚔', '⚒', '☠', '⚙', '⌨']);
+const navGlyph = g => (TEXT_GLYPHS.has(g) ? `${g}\uFE0E` : g);
 const navLabel = v => SHELL_LABELS[v.id] || v.label;
+const navIcon = v => navGlyph(SHELL_ICONS[v.id] || v.icon);
 const BOTTOM_PLAYER = ['status', 'combat', 'quests', 'dice'], BOTTOM_GM = ['gm', 'combat', 'quests', 'dice'];
 const bottomIds = () => (role() === 'gm' ? BOTTOM_GM : BOTTOM_PLAYER);
 const bottomActive = id => (id === 'quests' ? current === 'quests' || current === 'gates' : id === current);
@@ -177,7 +181,7 @@ function desktopWorkspaces() {
   const gm = role() === 'gm';
   const defs = gm
     ? [
-        { id: 'gm', label: 'Table', icon: '★', covers: ['gm'] },
+        { id: 'gm', label: 'Table', icon: '♛', covers: ['gm'] },
         { id: 'combat', label: 'Fight', icon: '⚔', covers: ['combat'] },
         { id: 'quests', label: 'Quests', icon: '✦', covers: ['quests', 'gates'] },
         { id: 'workshop', label: 'Prep', icon: '⚒', covers: ['workshop', 'bestiary', 'shadows', 'keystones'], sub: ['workshop', 'bestiary', 'shadows', 'keystones'] },
@@ -447,12 +451,12 @@ function moreGroups() {
   const routeItem = id => {
     const v = has(id);
     if (!v) return null;
-    return { kind: 'route', id: v.id, icon: v.icon, label: navLabel(v), active: v.id === current };
+    return { kind: 'route', id: v.id, icon: navIcon(v), label: navLabel(v), active: v.id === current };
   };
   const journalItem = () => {
     const v = has('journal');
     if (!v) return null;
-    if (!desk) return { kind: 'action', action: 'journal', icon: v.icon, label: v.label, active: v.id === current };
+    if (!desk) return { kind: 'action', action: 'journal', icon: navIcon(v), label: v.label, active: v.id === current };
     return routeItem('journal');
   };
   const groups = [
@@ -495,8 +499,8 @@ function renderMoreSheet() {
   const body = moreSheet.querySelector('[data-more-body]');
   body.innerHTML = moreGroups().map(g => `<section class="more-grp" data-more-group="${ui.esc(g.title.toLowerCase())}"><h3>${ui.esc(g.title)}</h3><div class="more-grid">${g.items.map(it =>
     it.kind === 'route'
-      ? `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-route="${ui.esc(it.id)}"${it.active ? ' aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(it.icon)}</span><span class="nl">${ui.esc(it.label)}</span></button>`
-      : `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-action="${ui.esc(it.action)}"${it.action === 'journal' ? ' data-journal-open' : ''}><span class="ni" aria-hidden="true">${ui.esc(it.icon)}</span><span class="nl">${ui.esc(it.label)}</span></button>`
+      ? `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-route="${ui.esc(it.id)}"${it.active ? ' aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(navGlyph(it.icon))}</span><span class="nl">${ui.esc(it.label)}</span></button>`
+      : `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-action="${ui.esc(it.action)}"${it.action === 'journal' ? ' data-journal-open' : ''}><span class="ni" aria-hidden="true">${ui.esc(navGlyph(it.icon))}</span><span class="nl">${ui.esc(it.label)}</span></button>`
   ).join('')}</div></section>`).join('');
 }
 
@@ -615,7 +619,7 @@ function renderNav() {
   const sig = vs.map(v => v.id).join() + '|' + ws.map(w => w.id).join() + '|' + current + '|' + role();
   if (sig === navSig) { renderNavBadges(); return; }
   navSig = sig;
-  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="#/${ui.esc(w.id)}" ${w.covers.includes(current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(w.icon)}</span><span class="nl">${ui.esc(w.label)}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`).join('');
+  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="#/${ui.esc(w.id)}" ${w.covers.includes(current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(navGlyph(w.icon))}</span><span class="nl">${ui.esc(w.label)}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`).join('');
   const subEl = $('nav-sub');
   if (subEl) {
     const activeWs = ws.find(w => w.sub && w.covers.includes(current));
@@ -632,7 +636,7 @@ function renderNav() {
   const moreActive = !main.some(v => bottomActive(v.id));
   const bottom = $('nav-bottom'), lit = () => bottom.querySelector('.tab[aria-current=page], .tab.on'), shown = bottom.offsetParent !== null;
   const was = shown && lit() ? lit().getBoundingClientRect() : null;
-  const bottomLink = v => `<a class="tab" href="#/${ui.esc(v.id)}" ${bottomActive(v.id) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(v.icon)}</span><span class="nl">${ui.esc(navLabel(v))}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`;
+  const bottomLink = v => `<a class="tab" href="#/${ui.esc(v.id)}" ${bottomActive(v.id) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(navIcon(v))}</span><span class="nl">${ui.esc(navLabel(v))}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`;
   bottom.innerHTML = main.map(bottomLink).join('') +
     `<button type="button" class="tab more${moreActive ? ' on' : ''}" id="more-btn" aria-haspopup="dialog" aria-controls="more-sheet" aria-expanded="${moreOpen}"><span class="ni" aria-hidden="true">≡</span><span class="nl">More</span></button>`;
   renderNavBadges(true);

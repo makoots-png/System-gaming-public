@@ -214,9 +214,7 @@ export function register(app) {
         : '';
 
       const el = h(`<div class="overlay sys-overlay show">
-        <div class="sys-window k-info dlg-form cg-win" role="dialog" aria-modal="true" aria-labelledby="${uid}-t">
-          <span class="cb"></span>
-          <div class="n-tag">Cards</div>
+        <div class="sys-window dlg-plain k-info dlg-form cg-win" role="dialog" aria-modal="true" aria-labelledby="${uid}-t">
           <h2 class="n-big sys-title" id="${uid}-t">Send a card</h2>
           <div class="cg-form">
             <div class="cg-grid">
