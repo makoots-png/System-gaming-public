@@ -62,7 +62,7 @@ export function register(app) {
     .tb-round{font-family:var(--font-display);letter-spacing:.2em;color:var(--cyan);font-size:18px;margin:0 0 8px}
     .tb-rows{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
     .tb-row{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
-    .tb-row.cur{border-color:var(--cyan);box-shadow:0 0 10px rgba(77,216,255,.35) inset;background:rgba(20,52,88,.7)}
+    .tb-row.cur{border-color:var(--cyan);border-left:3px solid var(--cyan);background:rgba(20,52,88,.7)}
     .tb-row.down{opacity:.7}.tb-row.dead{opacity:.5}
     .tb-name .lw{margin-left:6px}
     .tb-name{overflow-wrap:anywhere;font-weight:600;min-width:0}
@@ -79,7 +79,7 @@ export function register(app) {
     .tb-conds{grid-column:1/-1;font-size:12px;color:var(--cyan-dim)}
     .tb-me{margin:6px 0}
     .tb-kit{border:1px solid var(--line-bright);background:rgba(10,26,46,.6);padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
-    .tb-kit.my-turn{border-color:var(--cyan);box-shadow:0 0 16px rgba(77,216,255,.35)}
+    .tb-kit.my-turn{border-color:var(--cyan);border-width:2px}
     .tb-kh{margin:0;font-family:var(--font-display);letter-spacing:.2em;font-size:16px;color:var(--cyan-dim)}
     .tb-kit.my-turn .tb-kh{color:var(--cyan)}
     .tb-kl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -329,7 +329,7 @@ export function register(app) {
       return `<div class="tb-wait" role="status">Waiting for ${esc(who ? who.name : 'a hunter')} to dodge.</div>`;
     }
     // on the map the strip says the turn (`stripHtml`)
-    return myTurn(e) && !onMap ? `<div class="tb-mine" role="status">\u25b6 YOUR TURN<small>${esc(turnWords(e))}</small></div>` : '';
+    return myTurn(e) && !onMap ? `<div class="tb-mine" role="status">YOUR TURN<small>${esc(turnWords(e))}</small></div>` : '';
   }
   /** What the turn still has for this hunter, from core (fight-view.ts `turnLine`): the doc's `turnMoved` and the row's stride. */
   const turnWords = e => { const r = e && !e.ended ? curRow(e) : null; return turnLine(e && !e.ended ? e.turnMoved : undefined, r ? r.stride : undefined); };
@@ -786,9 +786,9 @@ export function register(app) {
       const c = curRow(e), dg = myDodge(e), oth = otherDodge(e), mine = !!dg || (!oth && !!(c && isMine(c)));
       const othWho = oth ? rowsOf(e).find(r => r.id === oth.who) : null;
       // A4: when the turn is the player's, "Your turn" is what the screen says, large, with no window over it.
-      const t = dg ? `▶ Dodge now · Round ${roundIn(e)}`
+      const t = dg ? `Dodge now · Round ${roundIn(e)}`
         : oth ? `In a fight · Round ${roundIn(e)} · Waiting for ${othWho ? othWho.name : 'a hunter'} to dodge`
-          : mine ? `▶ Your turn · Round ${roundIn(e)}` : `In a fight · Round ${roundIn(e)}${c ? ` · ${c.name}'s turn` : ''}`;
+          : mine ? `Your turn · Round ${roundIn(e)}` : `In a fight · Round ${roundIn(e)}${c ? ` · ${c.name}'s turn` : ''}`;
       if (el.dataset.t !== t) {
         const was = el.dataset.mine === '1'; el.dataset.t = t; el.dataset.mine = mine ? '1' : '';
         el.innerHTML = `<button type="button" class="tb-banner${mine ? ' mine' : ''}" data-fight-jump><span class="tb-banner-txt">${esc(t)}</span><span class="tb-banner-go" aria-hidden="true">Fight ›</span></button>`;

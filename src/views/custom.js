@@ -52,7 +52,7 @@ const STYLE = `
 .cz-grid button{min-height:48px;min-width:44px;padding:0;display:flex;align-items:center;justify-content:center}
 .cz-grid button[aria-pressed=true],.cz-auto[aria-pressed=true],.cz-fig-btn[aria-pressed=true]{border-color:var(--cyan);background:rgba(77,216,255,.18)}
 .cz-sw{display:block;width:26px;height:26px;border-radius:50%;background:var(--sw);border:1px solid rgba(255,255,255,.3)}.cz-sw[data-accent]{background:rgb(var(--acc-rgb))}
-.cz-fig-prev{position:relative;flex:none;width:72px;height:72px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(77,216,255,.28);background:radial-gradient(circle at 50% 72%,rgba(77,216,255,.16),rgba(4,7,15,.72) 68%);cursor:pointer}
+.cz-fig-prev{position:relative;flex:none;width:72px;height:72px;overflow:hidden;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);cursor:pointer}
 .cz-fig-prev[data-fig-disc="1"]{display:flex;align-items:center;justify-content:center;cursor:default}
 .cz-prev-disc{display:none;color:var(--cyan-dim);font-size:12px;text-align:center;padding:4px}
 .cz-fig-prev[data-fig-disc="1"] .cz-prev-disc{display:block}
@@ -548,10 +548,10 @@ export function register(app) {
     view: 'settings', id: 'settings-display', tab: 'display', order: 10, title: 'Display',
     mount(el) {
       el.closest('.panel')?.setAttribute('data-set-block', 'display');
-      el.innerHTML = `<p class="cz-note">These settings stay on this device only. They are not included in saves, backups, or rooms.</p>
+      el.innerHTML = `<p class="cz-note">Applies to this device only.</p>
         <div class="cz-sec"><h3>Accent color</h3><div class="cz-grid" role="group" aria-label="Accent color" data-acc></div></div>
         <div class="cz-sec"><h3>Text size</h3><div data-text></div></div>
-        <div class="cz-sec"><h3>Motion</h3><div data-motion></div><p class="cz-note">Follow device matches your phone's reduce-motion setting. Reduce turns off animations, and Full keeps all animations on.</p></div>`;
+        <div class="cz-sec"><h3>Motion</h3><div data-motion></div></div>`;
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.acc !== undefined) return setPref({ accent: b.dataset.acc });
@@ -566,9 +566,9 @@ export function register(app) {
     view: 'settings', id: 'settings-feedback', tab: 'sound', order: 20, title: 'Feedback',
     mount(el) {
       el.closest('.panel')?.setAttribute('data-set-block', 'feedback');
-      el.innerHTML = `<p class="cz-note">This setting stays on this device only. Off when Motion is set to Reduce.</p>
+      el.innerHTML = `<p class="cz-note">Off when Motion is set to Reduce.</p>
         <label class="cz-check"><input type="checkbox" data-pf="haptics"><span>Vibrate on hits, damage, your turn, level up, and quests</span></label>
-        <p class="cz-note" data-novib hidden>This phone or browser cannot vibrate.</p>`;
+        <p class="cz-note" data-novib hidden>Vibration is unavailable on this device.</p>`;
       el.addEventListener('change', e => {
         const t = e.target; if (!t.dataset || t.dataset.pf !== 'haptics') return;
         setPref({ haptics: t.checked }); if (t.checked) buzz('tick');

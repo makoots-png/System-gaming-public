@@ -255,11 +255,11 @@ export function register(app) {
 
   ui.css('shadows', `
 .sh-bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:4px 0 12px}
-.sh-cap{font-family:var(--font-display);font-size:22px;color:var(--purple);text-shadow:0 0 12px rgba(160,100,255,.5)}
+.sh-cap{font-family:var(--font-display);font-size:22px;color:var(--purple)}
 .sh-cap.full{color:var(--amber,#ffc94d)}
 .sh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;list-style:none;margin:0;padding:0}
 .sh-card{border:1px solid var(--line);background:var(--panel-solid);padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.sh-card.on{border-color:var(--purple);box-shadow:0 0 12px rgba(160,100,255,.35)}
+.sh-card.on{border-color:var(--purple);border-width:2px}
 .sh-card h3{margin:0;font-size:16px;overflow-wrap:anywhere}
 .sh-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted)}
 .sh-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}

@@ -39,7 +39,7 @@ const total = counts => PACK_KINDS.reduce((n, k) => n + counts[k], 0);
 const CODE_ERROR = {
   'no-code': 'This is not a share code. A share code starts with HS1.',
   damaged: 'This code is damaged or cut short. Copy the whole code again.',
-  unsupported: 'Share codes are not supported in this browser. Ask for a file instead.',
+  unsupported: 'Share codes are unavailable on this device. Ask for a file instead.',
   'not-a-pack': 'This code does not contain custom content.',
   newer: 'This code is from a newer version of the app. Update the app, then try again.',
   older: 'This code is from an older version and cannot be imported. Ask for a new share code from the current version, or create it fresh in the Workshop.',
@@ -57,7 +57,7 @@ export function register(app) {
   const docCounts = doc => { const r = parsePack(doc); return r.ok ? packCounts(r.pack) : libraryCounts(); };
   /** The window with a pack's code in a text box and Copy. */
   async function showCode(doc) {
-    if (!canCode()) return void ui.warn({ tag: 'Share error', title: 'No code on this browser', body: 'Share codes are not supported in this browser. Save a file instead.' });
+    if (!canCode()) return void ui.warn({ tag: 'Share error', title: 'Share codes unavailable', body: 'Share codes are unavailable on this device. Save a file instead.' });
     const code = await makeCode(doc);
     await ui.system({ tag: '! Share', title: 'Share code', body: `This code contains ${summary(docCounts(doc))}. On the other device, open Settings > Save & Backup, paste it under "Paste a code", and tap Read code.`,
       html: `<textarea class="io-code" readonly rows="${Math.min(12, Math.max(4, Math.ceil(code.length / 36)))}" spellcheck="false" aria-label="Share code" data-pack-code>${ui.esc(code)}</textarea>
@@ -309,8 +309,7 @@ export function register(app) {
         <div class="io-grid">
           ${ui.field('Daily reset hour (0-23)', '<input type="number" data-set="resetHour" min="0" max="23" step="1" inputmode="numeric">')}
           ${ui.field('Active hunter name', '<input type="text" data-set="hunterName" maxlength="60" autocomplete="off">')}
-        </div>
-        <p class="io-help">The daily reset hour sets when a new day begins.</p>`;
+        </div>`;
       el.addEventListener('change', e => {
         const k = e.target.dataset && e.target.dataset.set; if (!k) return;
         const t = e.target;
@@ -332,7 +331,7 @@ export function register(app) {
           <button type="button" data-export-hunter>Export active hunter</button>
         </div>
         <label class="io-check"><input type="checkbox" data-export-key><span>Include GM key (anyone with this file can be GM of your room)</span></label>
-        <div class="data-actions">${ui.field('Import (.json)', '<input type="file" accept="application/json,.json" data-import>')}</div>
+        <div class="data-actions">${ui.field('Import file', '<input type="file" accept="application/json,.json" data-import>')}</div>
         <div class="io-prog" data-io-prog hidden></div>
         <p class="io-help">When you import a file, you see a preview first and your current campaign is backed up. You can add a hunter file to your party instead of replacing your campaign.</p>`;
       const $ = s => el.querySelector(s);

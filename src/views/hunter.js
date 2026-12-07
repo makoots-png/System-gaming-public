@@ -139,6 +139,11 @@ button.dv{display:block;width:100%;min-height:var(--ctl-h);color:inherit;font:in
 .derived .dt{grid-column:1/-1}
 .dv .lbl{display:block;letter-spacing:.08em}
 .dv b{font-family:var(--font-display);font-size:22px;color:var(--ice);font-variant-numeric:tabular-nums}
+.cb-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 2px;border-top:1px solid var(--line-hair);border-bottom:1px solid var(--line-hair);padding:6px 0}
+@media (min-width:721px){.cb-strip{grid-template-columns:repeat(8,minmax(0,1fr))}}
+.cb-cell{padding:4px 4px;text-align:center;min-width:0}
+.cb-cell .lbl{display:block;letter-spacing:.08em}
+.cb-cell b{font-family:var(--font-display);font-size:18px;color:var(--ice);font-variant-numeric:tabular-nums}
 .dv-note{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .dv-note.bad{color:#ff8a96}
 .dv-sub{margin:12px 0 6px}
@@ -1105,7 +1110,7 @@ export function register(app) {
   app.registerPanel({
     view: 'status', id: 'derived', tab: 'live', order: 14, title: 'Combat stats',
     mount(el) {
-      el.innerHTML = `<div class="derived" data-dv></div><div class="lbl dv-sub">Check bonus</div><div class="derived" data-cb></div><p class="dv-note" data-dnote></p>`;
+      el.innerHTML = `<div class="derived" data-dv></div><div class="lbl dv-sub">Check bonus</div><div class="cb-strip" data-cb></div><p class="dv-note" data-dnote></p>`;
       app.api.detail.wire(el, () => derived(el));
     },
     update: el => derived(el),
@@ -1120,7 +1125,7 @@ export function register(app) {
         ...SHOWN.map(number), ...FROM_BONUSES.filter(k => d.sheet[k] > 0).map(number),
         cell('Rank bonus', sgn(rankBonus), 'rank'), cell('Fatigue penalty', c.tired ? sgn(-c.tired) : '0', 'fatigue'),
       ].join(''));
-      setHTML(el.querySelector('[data-cb]'), STAT_KEYS.map(k => `<div class="dv" data-cb-k="${k}"><span class="lbl">${STAT_SHORT[k]}</span><b>${esc(sgn(c.bonus[k]))}</b></div>`).join(''));
+      setHTML(el.querySelector('[data-cb]'), STAT_KEYS.map(k => `<div class="cb-cell" data-cb-k="${k}"><span class="lbl">${STAT_SHORT[k]}</span><b>${esc(sgn(c.bonus[k]))}</b></div>`).join(''));
       const notes = [];
       if (c.tired) notes.push(`Fatigue ${h.fatigue}: ${sgn(-c.tired)} to all checks.`);
       if (c.dis) notes.push('Fatigue is high: disadvantage on checks.');

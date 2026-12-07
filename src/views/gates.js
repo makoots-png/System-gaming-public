@@ -531,7 +531,7 @@ export function register(app) {
 .gt-spawn{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .gt-list{display:flex;flex-direction:column;gap:14px;margin-top:14px}
 .gate{position:relative;border:1px solid var(--border-2);border-radius:var(--radius-1);background:var(--surf-2);padding:14px 16px}
-.gate.t-red{border-color:var(--red);background:linear-gradient(180deg,rgba(90,14,26,.45),rgba(30,8,14,.65))}
+.gate.t-red{border-color:var(--red);background:rgba(58,12,20,.58)}
 .gate.t-double{border-color:var(--purple)}
 .gate.s-broken{border-color:var(--red)}
 .gate.s-cleared,.gate.s-closed{opacity:.7}
@@ -613,8 +613,8 @@ export function register(app) {
       const opts = list => list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
       el.innerHTML = `<section class="win"><span class="cb"></span>${questGateNavHtml('gates')}<h2>Gates</h2>
         <div class="gt-top"><div class="gt-day" id="gt-day" aria-live="polite"></div>
-          <div class="gt-gm" data-gm><button type="button" data-act="day" data-n="-1" aria-label="Go back one day">◀ −1 day</button>
-            <button type="button" data-act="day" data-n="1" aria-label="Advance one day">+1 day ▶</button>
+          <div class="gt-gm" data-gm><button type="button" data-act="day" data-n="-1" aria-label="Go back one day">−1 day</button>
+            <button type="button" data-act="day" data-n="1" aria-label="Advance one day">+1 day</button>
             <button type="button" data-act="day-n">Advance days…</button>${editToggleHtml()}</div></div>
         <div class="gt-switch" data-gm><span class="lbl">${esc(SOLO_WORDS.switch)}</span>
           <div class="seg" role="group" aria-label="${esc(SOLO_WORDS.switch)}"><button type="button" data-act="solo-on">On</button><button type="button" data-act="solo-off">Off</button></div>
@@ -663,7 +663,7 @@ export function register(app) {
           return `<li data-gate-npc="${esc(x.npcId)}"><span class="cnt">×${esc(x.count)}</span><span>${esc(n ? n.name : 'Unknown NPC')}</span><span class="mx">${esc(role)}${stats ? ` · ${stats}` : ''}</span></li>`;
         };
         const boss = g.bossId ? monsterOf(g.bossId) : null;
-        const bossLi = g.bossId ? `<li class="boss"><span>★ Boss</span><span>${esc(boss ? boss.name : 'Unknown boss')}</span>${boss ? `<span class="mx">${ui.fmt(monsterXp(boss, R))} XP · HP ${ui.fmt(monsterSheetOf(scaleMonsterForParty(boss, g, 'boss', head, R), R).hpMax)}</span>` : ''}</li>` : '';
+        const bossLi = g.bossId ? `<li class="boss"><span>Boss</span><span>${esc(boss ? boss.name : 'Unknown boss')}</span>${boss ? `<span class="mx">${ui.fmt(monsterXp(boss, R))} XP · HP ${ui.fmt(monsterSheetOf(scaleMonsterForParty(boss, g, 'boss', head, R), R).hpMax)}</span>` : ''}</li>` : '';
         const rosterHtml = hasGateWaves(g)
           ? (() => {
               const w1 = waveRoster(g, 1), w2 = waveRoster(g, 2);

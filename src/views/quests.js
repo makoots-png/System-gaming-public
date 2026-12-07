@@ -62,7 +62,7 @@ const STYLE = `
 .qo-c{display:flex;gap:4px;align-items:center;justify-content:flex-end}
 .qo-c button{min-height:var(--ctl-h);min-width:var(--ctl-h);padding:0 8px}
 .qo-c .qo-v{font-family:var(--font-mono);min-width:72px;font-variant-numeric:tabular-nums}
-.qo-bar{grid-column:1/-1;height:6px;background:var(--surf-0);border:1px solid var(--border-1);border-radius:4px;overflow:hidden}
+.qo-bar{grid-column:1/-1;height:6px;background:var(--surf-0);border-radius:4px;overflow:hidden}
 .qo-bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(var(--f,0));background:var(--cyan)}
 .qo.full .qo-bar i{background:var(--green)}
 .qr{display:flex;gap:6px;flex-wrap:wrap}
@@ -414,7 +414,7 @@ export function register(app) {
     const pending = tracked(h) && h.quests.some(q => q.kind === 'daily' && q.status === 'active');
     warn.hidden = !pending; warn.classList.toggle('show', pending);
     const m = Math.floor(left / 60000);
-    warn.textContent = `⚠ Daily quest incomplete. Penalty in ${Math.floor(m / 60)}h ${pad(m % 60)}m`;
+    warn.textContent = `Daily quest incomplete. Penalty in ${Math.floor(m / 60)}h ${pad(m % 60)}m`;
   }
 
   /**

@@ -573,9 +573,9 @@ describe('parseAbility, describeAbility, and abilityWorth for usurp', () => {
 
   test('describeAbility adds the exact usurp sentence in wave2Lines and omits it when absent', () => {
     const a = ability('curse', 'Hijack', '1d8 + mag', { usurp: { amp: 1.25 } });
-    expect(describeAbility(a, RULES)).toContain("Copies and unleashes the foe's omen or strongest attack at 125% power.");
+    expect(describeAbility(a, RULES)).toContain("Copies and fires the foe's omen or strongest attack at 125% power.");
     const plain = ability('curse', 'Bolt', '1d8 + mag');
-    expect(describeAbility(plain, RULES).some(l => l.includes('Copies and unleashes'))).toBe(false);
+    expect(describeAbility(plain, RULES).some(l => l.includes('Copies and fires'))).toBe(false);
   });
 
   test('abilityWorth names usurp in unweighed and worthLine names copying a foe ability', () => {

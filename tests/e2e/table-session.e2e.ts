@@ -119,7 +119,7 @@ test('a GM runs a fight with a status on a player\'s hunter and both phones show
     await tapCombat(gm, '[data-start]');
     await expect(gmRound(gm)).toContainText('Round 1');
     const current = await gmCurrentName(gm);
-    await expect(banner(player)).toContainText(current === HUNTER ? '▶ Your turn · Round 1' : `In a fight · Round 1 · ${current}'s turn`);
+    await expect(banner(player)).toContainText(current === HUNTER ? 'Your turn · Round 1' : `In a fight · Round 1 · ${current}'s turn`);
     await go(player, 'combat');
     await expect(combat(player).locator('.tb-round')).toHaveText('ROUND 1');
     await expect(combat(player).locator('.tb-row')).toHaveCount(3);

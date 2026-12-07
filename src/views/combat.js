@@ -1063,7 +1063,8 @@ export function register(app) {
 .cmb-main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
 @media (min-width:1100px){.cmb-main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.cmb-main > .cmb-list{order:1}}
 .cmb-card{border:1px solid var(--line-bright);background:rgba(10,26,46,.7);padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
-.cmb-card.turn{box-shadow:0 0 14px rgba(77,216,255,.35)}
+.cmb-card.turn{border-color:var(--cyan);border-width:2px}
+.cmb-card .bar{border:0}
 .cmb-card h3{margin:0;font-family:var(--font-display);font-size:19px;color:var(--ice);overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .cmb-tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--line);padding:1px 7px;color:var(--cyan-dim);white-space:nowrap}
 .cmb-tag.now{color:var(--cyan);border-color:var(--cyan)}.cmb-tag.lw{color:var(--life);border-color:var(--life)}
@@ -1084,7 +1085,7 @@ export function register(app) {
 .cmb-ai{min-height:var(--control-h);font-size:13px}
 .cmb-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .cmb-row button.cmb-pick{width:100%;display:flex;align-items:center;gap:8px;text-align:left;padding:4px 10px;min-width:0;font-weight:500}
-.cmb-row.sel button.cmb-pick{border-color:var(--cyan);box-shadow:0 0 8px rgba(77,216,255,.3)}
+.cmb-row.sel button.cmb-pick{border-color:var(--cyan);background:var(--surf-3)}
 .cmb-row.cur button.cmb-pick{border-left:4px solid var(--cyan)}
 .cmb-row.down :is(.cmb-init,.cmb-nm,.cmb-cs,.cmb-mini){opacity:.6}.cmb-row.dead :is(.cmb-init,.cmb-nm,.cmb-cs,.cmb-mini){opacity:.45}.cmb-row.dead .cmb-nm{text-decoration:line-through}
 .cmb-init{font-family:var(--font-mono);font-weight:700;color:var(--cyan);flex:0 0 28px;text-align:right}
@@ -2238,7 +2239,7 @@ export function register(app) {
       const expandL = desk && rs.left ? '<button type="button" class="quiet" data-fk="exp-l" data-rail-toggle="left" aria-label="Expand turn order" title="Expand turn order ([)" aria-keyshortcuts="[">▸ Order</button>' : '';
       const expandR = desk && rs.right ? '<button type="button" class="quiet" data-fk="exp-r" data-rail-toggle="right" aria-label="Expand inspector" title="Expand inspector (])" aria-keyshortcuts="]">◂ Unit</button>' : '';
       const retBtn = desk ? '<button type="button" class="quiet cmb-ret" data-fk="ret-r" data-rail-return aria-label="Return to Unit and Log">Unit / Log</button>' : '';
-      const nextBtn = `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next ▶</button>`;
+      const nextBtn = `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next</button>`;
       return {
         head: `${elsewhere}${expandL}<div class="cmb-head">${leftRailOpen ? '' : `Round ${firstTurn ? firstTurn.round : 1}`}${firstTurn ? `<small>▶ ${esc(firstTurn.row.name)}</small>` : ''}</div>`,
         acts: `${seg}<button type="button" data-fk="tools" data-tools-open aria-expanded="${tools}" aria-label="${fudgeShown(f) ? 'Fight tools, fudge on' : 'Fight tools'}">Tools${fudgeShown(f) ? '<i class="cmb-fdot" aria-hidden="true"></i>' : ''}</button>
@@ -2256,7 +2257,7 @@ export function register(app) {
       railFoot: '',
       head: `${elsewhere}<div class="cmb-head">${head}</div>`,
       acts: `${seg}${f && f.phase === 'setup' && n ? `<div class="seg cmb-surp" role="group" aria-label="Surprised">${[['', 'No surprise'], ['party', 'Party surprised'], ['foe', 'Foes surprised']].map(([v, l]) => `<button type="button" data-fk="surp-${v || 'none'}" data-surp="${v}" aria-pressed="${(surprised || '') === v}">${l}</button>`).join('')}</div>` : ''}${f && f.phase === 'setup' ? `<button type="button" class="primary" data-fk="start" data-start${n ? '' : ' disabled'}>Start fight</button>` : ''}
-      ${act ? `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next ▶</button>` : ''}
+      ${act ? `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next</button>` : ''}
       <button type="button" data-fk="end" data-end${n ? '' : ' disabled'}>End fight</button>
       <button type="button" class="danger" data-fk="clear" data-clear aria-label="Clear the fight"${f ? '' : ' disabled'}>Clear fight</button>`,
     };

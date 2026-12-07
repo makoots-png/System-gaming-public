@@ -263,7 +263,7 @@ function wave2Lines(a: Pick<Ability, 'range' | 'move' | 'react' | 'zoneAct' | 'u
     : a.zoneAct.act === 'grow' ? `Widens your ${a.zoneAct.name ?? 'field'} by ${tilesWord(a.zoneAct.by)}.`
     : `Erases up to ${a.zoneAct.by} foe ${a.zoneAct.name ?? (a.zoneAct.by === 1 ? 'field' : 'fields')} nearest where you aim.`,
   );
-  if (a.usurp) out.push(`Copies and unleashes the foe's omen or strongest attack at ${Math.round(a.usurp.amp * 100)}% power.`);
+  if (a.usurp) out.push(`Copies and fires the foe's omen or strongest attack at ${Math.round(a.usurp.amp * 100)}% power.`);
   return out;
 }
 /** An ability's kit parts in words (kits design 5.1): its prices, its gates, its tags and its summon, then wave 2's. */
