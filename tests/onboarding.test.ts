@@ -11,7 +11,7 @@ function nameOf(s: At): string {
   switch (s.at) {
     case 'invite': return `invite ${s.join.is}${'why' in s.join ? `(${s.join.why})` : ''}`;
     case 'player': return `player ${s.begin}`;
-    case 'gm': return `gm ${s.create.is}${'why' in s.create ? `(${s.create.why})` : ''}`;
+    case 'campaignReady': return `campaignReady ${s.create.is}${'why' in s.create ? `(${s.create.why})` : ''}`;
     case 'quickstart': return `quickstart(${s.back})`;
     default: return s.at;
   }
@@ -24,35 +24,36 @@ const cellOf = (t: Onboarded<string> | null): string | null => t === null ? null
 
 /** One state of each window and each sub-state (a failure of each kind where the kind is kept). */
 const STATES: readonly At[] = [
-  { at: 'shut' }, { at: 'quickstart', back: BACK }, { at: 'welcome' },
+  { at: 'shut' }, { at: 'quickstart', back: BACK }, { at: 'welcome' }, { at: 'role' },
   { at: 'invite', join: { is: 'fresh' } }, { at: 'invite', join: { is: 'checking' } },
   { at: 'invite', join: { is: 'failed', why: 'net' } }, { at: 'invite', join: { is: 'retrying', why: 'notfound' } },
-  { at: 'player', begin: 'ready' }, { at: 'player', begin: 'checking' },
-  { at: 'gm', create: { is: 'idle' } }, { at: 'gm', create: { is: 'creating' } },
-  { at: 'gm', create: { is: 'failed', why: 'net' } },
-  { at: 'hunterCreated' },
+  { at: 'player', begin: 'ready' }, { at: 'player', begin: 'checking' }, { at: 'gm' }, { at: 'hunterCreated' },
+  { at: 'campaignReady', create: { is: 'idle' } }, { at: 'campaignReady', create: { is: 'creating' } },
+  { at: 'campaignReady', create: { is: 'failed', why: 'net' } },
 ];
 
 /**
  * The rule, written out: each state's events that lead somewhere. Every other cell is refused (null). "marks": the
  * write marks the save onboarded (it leaves the setup steps). "+dropInvite": other options after a failed Join drops the
- * invite (its button reads Continue without a room). "+cancelCreate": leaving GM setup while Create room and start is
+ * invite (its button reads Continue without a room). "+cancelCreate": closing Campaign ready while its Create room is
  * under way. "+focus": the ? guide gives the focus back to what had it.
  */
 const SPEC: { readonly [state: string]: { readonly [event: string]: string } } = {
   'shut': { 'start': 'welcome', 'start invited': 'invite fresh', 'help': `quickstart(${BACK})` },
   [`quickstart(${BACK})`]: { gotIt: `shut +focus(${BACK})` },
-  'welcome': { player: 'player ready', gm: 'gm idle', skip: 'shut marks' },
+  'welcome': { accept: 'role', skip: 'shut marks' },
+  'role': { player: 'player ready', gm: 'gm', skip: 'shut marks' },
   'invite fresh': { more: 'welcome', try: 'invite checking' },
   'invite checking': { 'more': 'welcome', 'missed(net)': 'invite failed(net)', 'missed(notfound)': 'invite failed(notfound)', 'joined': 'hunterCreated marks', 'refused': 'invite fresh' },
   'invite failed(net)': { more: 'welcome +dropInvite', try: 'invite retrying(net)' },
   'invite retrying(notfound)': { 'more': 'welcome +dropInvite', 'missed(net)': 'invite failed(net)', 'missed(notfound)': 'invite failed(notfound)', 'joined': 'hunterCreated marks', 'refused': 'invite failed(notfound)' },
-  'player ready': { back: 'welcome', skip: 'shut marks', try: 'player checking', begun: 'hunterCreated marks' },
-  'player checking': { 'back': 'welcome', 'skip': 'shut marks', 'missed(net)': 'player ready', 'missed(notfound)': 'player ready', 'begun': 'hunterCreated marks', 'refused': 'player ready' },
-  'gm idle': { back: 'welcome', starter: 'shut marks', blank: 'shut marks', skip: 'shut marks', create: 'gm creating' },
-  'gm creating': { back: 'welcome +cancelCreate', starter: 'shut marks +cancelCreate', blank: 'shut marks +cancelCreate', skip: 'shut marks +cancelCreate', created: 'shut marks', 'createFailed(net)': 'gm failed(net)', refused: 'gm idle +cancelCreate' },
-  'gm failed(net)': { back: 'welcome', starter: 'shut marks', blank: 'shut marks', skip: 'shut marks', create: 'gm creating' },
+  'player ready': { back: 'role', skip: 'shut marks', try: 'player checking', begun: 'hunterCreated marks' },
+  'player checking': { 'back': 'role', 'skip': 'shut marks', 'missed(net)': 'player ready', 'missed(notfound)': 'player ready', 'begun': 'hunterCreated marks', 'refused': 'player ready' },
+  'gm': { back: 'role', starter: 'campaignReady idle marks', blank: 'campaignReady idle marks', skip: 'shut marks' },
   'hunterCreated': { sheet: 'shut', join: 'shut' },
+  'campaignReady idle': { create: 'campaignReady creating', later: 'shut' },
+  'campaignReady creating': { 'created': 'shut', 'createFailed(net)': 'campaignReady failed(net)', 'later': 'shut +cancelCreate' },
+  'campaignReady failed(net)': { create: 'campaignReady creating', later: 'shut' },
 };
 
 const run = (from: At, events: readonly Ev[]): At => events.reduce<At>((s, e) => {
@@ -78,12 +79,11 @@ describe('first-run setup and the quick start', () => {
     expect(run(SHUT, [{ type: 'start', invited: true }])).toEqual({ at: 'invite', join: { is: 'fresh' } });
   });
 
-  test('the player\'s path ends on Hunter created and the GM\'s shuts straight into the room or GM table', () => {
+  test('the player\'s path ends on Hunter created and the GM\'s on Campaign ready, then the window shuts', () => {
     const start: Ev = { type: 'start', invited: false };
-    expect(run(SHUT, [start, { type: 'player' }, { type: 'begun' }, { type: 'sheet' }])).toEqual(SHUT);
-    expect(run(SHUT, [start, { type: 'player' }, { type: 'try' }, { type: 'begun' }])).toEqual({ at: 'hunterCreated' });
-    expect(run(SHUT, [start, { type: 'gm' }, { type: 'starter' }])).toEqual(SHUT);
-    expect(run(SHUT, [start, { type: 'gm' }, { type: 'create' }, { type: 'created' }])).toEqual(SHUT);
+    expect(run(SHUT, [start, { type: 'accept' }, { type: 'player' }, { type: 'begun' }, { type: 'sheet' }])).toEqual(SHUT);
+    expect(run(SHUT, [start, { type: 'accept' }, { type: 'player' }, { type: 'try' }, { type: 'begun' }])).toEqual({ at: 'hunterCreated' });
+    expect(run(SHUT, [start, { type: 'accept' }, { type: 'gm' }, { type: 'starter' }])).toEqual({ at: 'campaignReady', create: { is: 'idle' } });
     expect(run(SHUT, [{ type: 'start', invited: true }, { type: 'try' }, { type: 'joined' }])).toEqual({ at: 'hunterCreated' });
   });
 
@@ -108,43 +108,38 @@ describe('first-run setup and the quick start', () => {
     expect(onboardStep({ at: 'quickstart', back: BACK }, { type: 'start', invited: false })).toBeNull();
   });
 
-  test('a write the save refused keeps each step where it was, and puts a Join, Begin or GM create under way back as it was before the tap', () => {
+  test('a write the save refused keeps each step where it was, and puts a Join or a Begin under way back as it was before the tap', () => {
     for (const s of STATES) {
       const t = onboardStep(s, { type: 'refused' });
       if (t === null) continue;
       expect(t.marks).toBe(false);
       expect(t.to.at).toBe(s.at);
     }
-    expect(onboardStep({ at: 'welcome' }, { type: 'refused' })).toBeNull();
-    expect(onboardStep({ at: 'gm', create: { is: 'idle' } }, { type: 'refused' })).toBeNull();
+    for (const at of ['welcome', 'role', 'gm'] as const) expect(onboardStep({ at }, { type: 'refused' })).toBeNull();
     expect(onboardStep({ at: 'player', begin: 'ready' }, { type: 'refused' })).toBeNull();
     expect(run({ at: 'invite', join: { is: 'fresh' } }, [{ type: 'try' }, { type: 'refused' }])).toEqual({ at: 'invite', join: { is: 'fresh' } });
     expect(run({ at: 'invite', join: { is: 'failed', why: 'notfound' } }, [{ type: 'try' }, { type: 'refused' }])).toEqual({ at: 'invite', join: { is: 'failed', why: 'notfound' } });
-    expect(onboardStep({ at: 'gm', create: { is: 'creating' } }, { type: 'refused' })).toEqual({ to: { at: 'gm', create: { is: 'idle' } }, marks: false, fx: [{ type: 'cancelCreate' }] });
   });
 
   test('a Join, a Begin or a Create room under way takes no second tap', () => {
     expect(onboardStep({ at: 'invite', join: { is: 'checking' } }, { type: 'try' })).toBeNull();
     expect(onboardStep({ at: 'invite', join: { is: 'retrying', why: 'net' } }, { type: 'try' })).toBeNull();
     expect(onboardStep({ at: 'player', begin: 'checking' }, { type: 'try' })).toBeNull();
-    expect(onboardStep({ at: 'gm', create: { is: 'creating' } }, { type: 'create' })).toBeNull();
+    expect(onboardStep({ at: 'campaignReady', create: { is: 'creating' } }, { type: 'create' })).toBeNull();
   });
 
-  test('leaving GM setup while Create room and start is under way cancels the create, and its late answer is stale', () => {
-    const creating: At = { at: 'gm', create: { is: 'creating' } };
-    expect(onboardStep(creating, { type: 'starter' })).toEqual({ to: SHUT, marks: true, fx: [{ type: 'cancelCreate' }] });
-    expect(onboardStep(creating, { type: 'blank' })).toEqual({ to: SHUT, marks: true, fx: [{ type: 'cancelCreate' }] });
-    expect(onboardStep(creating, { type: 'skip' })).toEqual({ to: SHUT, marks: true, fx: [{ type: 'cancelCreate' }] });
-    expect(onboardStep(creating, { type: 'back' })).toEqual({ to: { at: 'welcome' }, marks: false, fx: [{ type: 'cancelCreate' }] });
+  test('closing Campaign ready while its Create room is under way cancels the create, and its late answer is stale', () => {
+    const creating: At = { at: 'campaignReady', create: { is: 'creating' } };
+    expect(onboardStep(creating, { type: 'later' })).toEqual({ to: SHUT, marks: false, fx: [{ type: 'cancelCreate' }] });
     expect(onboardStep(SHUT, { type: 'created' })).toBeNull();
     expect(onboardStep(SHUT, { type: 'createFailed', why: 'net' })).toBeNull();
-    expect(onboardStep({ at: 'gm', create: { is: 'idle' } }, { type: 'starter' })).toEqual({ to: SHUT, marks: true, fx: [] });
+    expect(onboardStep({ at: 'campaignReady', create: { is: 'idle' } }, { type: 'later' })).toEqual({ to: SHUT, marks: false, fx: [] });
   });
 
   test('a check that answers after the player backed out of its window is stale', () => {
     expect(onboardStep({ at: 'welcome' }, { type: 'joined' })).toBeNull();
     expect(onboardStep({ at: 'welcome' }, { type: 'missed', why: 'net' })).toBeNull();
-    expect(onboardStep({ at: 'welcome' }, { type: 'begun' })).toBeNull();
+    expect(onboardStep({ at: 'role' }, { type: 'begun' })).toBeNull();
     expect(onboardStep(SHUT, { type: 'begun' })).toBeNull();
   });
 
@@ -191,11 +186,11 @@ describe('first-run setup and the quick start', () => {
     expect(viewSrc).not.toContain('data-no');
     expect(viewSrc).not.toContain('.ob-no');
 
-    expect(viewSrc).toContain('GM_SETUP_WORDS');
-    expect(viewSrc).toContain('starterStep(app, { includePregens: !!q(\'[data-pregens]\').checked })');
+    expect(viewSrc).toContain('Include 4 sample hunters');
+    expect(viewSrc).toContain('starterStep(app, { includePregens })');
 
     expect(viewSrc).toContain('Read aloud: World primer');
     expect(viewSrc).toContain('WORLD_PRIMER');
-    expect(viewSrc.match(/primerHtml\(\)/g)?.length ?? 0).toBe(1);
+    expect(viewSrc.match(/primerHtml\(\)/g)?.length ?? 0).toBe(2);
   });
 });

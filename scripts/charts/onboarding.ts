@@ -12,38 +12,41 @@ function label(s: At): string | readonly string[] {
   switch (s.at) {
     case 'shut': return 'No window';
     case 'quickstart': return 'How it works (the ? guide)';
-    case 'welcome': return 'Front Door (Hunter or GM)';
+    case 'welcome': return 'Welcome (Accept?)';
+    case 'role': return 'Who are you?';
     case 'invite': return ['Join a room (invite link)', { fresh: 'Join', checking: 'Checking the room', failed: 'No room: Try again', retrying: 'Checking again' }[s.join.is]];
     case 'player': return ['Name your hunter', s.begin === 'ready' ? 'Begin' : 'Checking the room code'];
-    case 'gm': return ['Start your table (starter or blank)', { idle: 'Create room and start or Start offline', creating: 'Creating the room', failed: 'Create failed: why, try again' }[s.create.is]];
+    case 'gm': return 'Run the game (starter or blank)';
     case 'hunterCreated': return 'Hunter created (next steps, onboarded)';
+    case 'campaignReady': return ['Campaign ready (next steps, onboarded)', { idle: 'Create room or Later', creating: 'Creating the room', failed: 'Create failed: why, try again' }[s.create.is]];
   }
 }
 
 function words(e: Ev, from: At): string {
   const failedOnce = from.at === 'invite' && (from.join.is === 'failed' || from.join.is === 'retrying');
-  const gmCreating = from.at === 'gm' && from.create.is === 'creating';
   switch (e.type) {
     case 'start': return e.invited ? 'the app opens from an invite link' : 'the app opens, not onboarded';
     case 'help': return 'the ? button';
-    case 'gotIt': return 'Close or Escape';
-    case 'player': return 'Play as a Hunter';
-    case 'gm': return 'Run a Game (GM)';
-    case 'back': return gmCreating ? 'Back (cancels the create)' : 'Back';
-    case 'skip': return gmCreating ? 'Skip or Escape (cancels the create)' : 'Skip or Escape';
+    case 'gotIt': return 'Got it, Skip or Escape';
+    case 'accept': return 'Yes';
+    case 'player': return 'I\'m a Player';
+    case 'gm': return 'I\'m the GM';
+    case 'back': return 'Back';
+    case 'skip': return 'Skip or Escape';
     case 'more': return failedOnce ? 'Continue without a room or Escape (drops the invite)' : 'other options or Escape';
     case 'try': return from.at === 'invite' ? 'Join' : 'Begin with a room code';
     case 'missed': return 'no room, or no answer';
     case 'joined': return 'the room is there';
     case 'begun': return from.at === 'player' && from.begin === 'checking' ? 'the room is there' : 'Begin';
-    case 'refused': return gmCreating ? 'the save refuses the write (cancels the create)' : 'the save refuses the write';
-    case 'starter': return gmCreating ? 'Start offline with starter (cancels the create)' : 'Start offline (starter)';
-    case 'blank': return gmCreating ? 'Start offline with blank (cancels the create)' : 'Start offline (blank)';
+    case 'refused': return 'the save refuses the write';
+    case 'starter': return 'Load starter campaign';
+    case 'blank': return 'Blank';
     case 'sheet': return 'Open my sheet or Escape';
     case 'join': return 'Join a room';
-    case 'create': return 'Create room and start';
+    case 'create': return 'Create room';
     case 'created': return 'the room is made';
     case 'createFailed': return 'the create fails';
+    case 'later': return from.at === 'campaignReady' && from.create.is === 'creating' ? 'Later or Escape (cancels the create)' : 'Later, Continue or Escape';
   }
 }
 
@@ -55,7 +58,7 @@ export const onboarding = machine<At, Ev>({
   kindsOf: s => [s.at],
   views: [{
     title: 'The first-run window, from a new install to the app, and the ? guide',
-    note: 'An arrow marked "(marks)" writes the onboarded mark in the same write as the choice it makes (the seed hunter made the player\'s own, the starter campaign); a reload before it starts setup over, a reload after it does not. A write the save refuses (a tab that cannot save) keeps the step: Skip and Begin stay where they were, a Join under way goes back to how it was before the tap, and a GM create under way cancels the room and returns to idle. A second tap while a check or a create is out, and an answer that comes after its window went, change nothing. Hunter created lists the player\'s next steps (src/core/first-run.ts); Start your table offers Create room and start only with a room server and no invite pending, else its primary button is Start campaign. Why a check or a create failed (no answer, no such room) is in the words, not in the chart.',
+    note: 'An arrow marked "(marks)" writes the onboarded mark in the same write as the choice it makes (the seed hunter made the player\'s own, the starter campaign); a reload before it starts setup over, a reload after it does not. A write the save refuses (a tab that cannot save) keeps the step: Skip and Begin stay where they were, and a Join under way goes back to how it was before the tap. A second tap while a check or a create is out, and an answer that comes after its window went, change nothing. Hunter created and Campaign ready list the role\'s next steps (src/core/first-run.ts); Campaign ready offers Create room only with a room server and no invite pending, else its one button is Continue. Why a check or a create failed (no answer, no such room) is in the words, not in the chart.',
     hides: '',
     state: label,
     step: (e, from) => { const t = onboardStep(from, e); return `${words(e, from)}${t && t.marks ? ' (marks)' : ''}`; },

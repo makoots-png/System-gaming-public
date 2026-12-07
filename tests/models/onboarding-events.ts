@@ -7,10 +7,10 @@ export const BACK = 'the ? button';
 
 export const WALK_EVENTS: readonly OnboardingEvent<string>[] = [
   { type: 'start', invited: false }, { type: 'start', invited: true }, { type: 'help', back: BACK }, { type: 'gotIt' },
-  { type: 'player' }, { type: 'gm' }, { type: 'back' }, { type: 'skip' }, { type: 'more' },
+  { type: 'accept' }, { type: 'player' }, { type: 'gm' }, { type: 'back' }, { type: 'skip' }, { type: 'more' },
   { type: 'try' }, { type: 'missed', why: 'net' }, { type: 'missed', why: 'notfound' }, { type: 'joined' }, { type: 'begun' },
   { type: 'refused' }, { type: 'starter' }, { type: 'blank' }, { type: 'sheet' }, { type: 'join' },
-  { type: 'create' }, { type: 'created' }, { type: 'createFailed', why: 'net' },
+  { type: 'create' }, { type: 'created' }, { type: 'createFailed', why: 'net' }, { type: 'later' },
 ];
 /** Before the app is ready, and after: no window. */
 export const STARTS: readonly OnboardingAt<string>[] = [{ at: 'shut' }];

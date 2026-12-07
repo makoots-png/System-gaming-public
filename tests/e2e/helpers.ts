@@ -161,7 +161,7 @@ export async function dismissAll(page: Page, max = 12): Promise<void> {
     if (await tapIfShown(page, '.sys-overlay.show button:not(.confirm-all):not([hidden])')) continue;
     if (await tapIfShown(page, '.ob-overlay [data-ok]')) continue;
     if (await tapIfShown(page, '.ob-overlay [data-obsheet]')) continue;
-    if (await tapIfShown(page, '.ob-overlay [data-gmoffline]')) continue;
+    if (await tapIfShown(page, '.ob-overlay [data-oblater]')) continue;
     if (await tapIfShown(page, '.ob-overlay [data-skip]')) continue;
     break;
   }
@@ -191,15 +191,13 @@ export async function answerWindow(page: Page, title: string | RegExp, label?: s
   await expect(id ? page.locator(`.sys-overlay.show .sys-window[aria-labelledby="${id}"]`) : win).toHaveCount(0);
 }
 
-/** First run as a GM with the starter campaign offline (with sample hunters checked by default for test fixtures). */
-export async function onboardGM(page: Page, path = '/', opts: { includePregens?: boolean } = {}): Promise<void> {
+/** First run as a GM with the starter campaign, answering Later on Campaign ready. */
+export async function onboardGM(page: Page, path = '/'): Promise<void> {
   await openApp(page, path);
-  await tapIfShown(page, '.ob-overlay [data-gm]');
-  const pregens = page.locator('.ob-overlay [data-pregens]');
-  if (opts.includePregens !== false && await pregens.isVisible().catch(() => false) && !(await pregens.isChecked())) {
-    await page.locator('.ob-overlay label.ob-check').tap();
-  }
-  await tapIfShown(page, '.ob-overlay [data-gmoffline]');
+  for (const step of ['[data-yes]', '[data-gm]', '[data-starter]']) await tapIfShown(page, `.ob-overlay ${step}`);
+  const ready = page.locator('.ob-overlay', { has: page.locator('h2', { hasText: 'Campaign ready' }) });
+  await expect(ready).toBeVisible();
+  await ready.locator('[data-oblater]').tap();
   await expect(page.locator('.ob-overlay')).toHaveCount(0);
   await page.waitForTimeout(500);
   await dismissAll(page);
@@ -316,6 +314,7 @@ export async function setupGoblinDenGM(page: Page, path = '/'): Promise<void> {
  */
 export async function onboardPlayer(page: Page, name: string, roomCode = ''): Promise<void> {
   await openApp(page);
+  await tapIfShown(page, '.ob-overlay [data-yes]');
   await tapIfShown(page, '.ob-overlay [data-player]');
   await page.fill('.ob-overlay [data-name]', name);
   if (roomCode) await page.fill('.ob-overlay [data-room]', roomCode);
@@ -335,6 +334,7 @@ export async function onboardPlayer(page: Page, name: string, roomCode = ''): Pr
  */
 export async function onboardDesktopPlayer(page: Page, name: string): Promise<void> {
   await openApp(page);
+  await page.locator('.ob-overlay [data-yes]').click();
   await page.locator('.ob-overlay [data-player]').click();
   await page.fill('.ob-overlay [data-name]', name);
   await page.locator('.ob-overlay [data-go]').click();

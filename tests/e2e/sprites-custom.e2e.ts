@@ -150,9 +150,11 @@ test.describe('Customizable sprites: player sync, GM bestiary & fight setLook, h
 
         // Randomize changes look, Undo restores Reaper cleanly.
         await dlg.locator('[data-cz-rand]').tap();
-        // the preview redraws after the tap; read it until it does (Randomize never repeats the current look)
-        await expect.poll(() => dlg.locator('[data-cz-prev-box]').evaluate(el =>
-          (el as HTMLElement).dataset.figId === 'hunter-necromancer' && (el as HTMLElement).dataset.figColor === '#ff4d5e')).toBe(false);
+        const afterRand = await dlg.locator('[data-cz-prev-box]').evaluate(el => ({
+          id: (el as HTMLElement).dataset.figId,
+          color: (el as HTMLElement).dataset.figColor,
+        }));
+        expect(afterRand.id === 'hunter-necromancer' && afterRand.color === '#ff4d5e').toBe(false);
         await undoBtn.tap();
         await expect(dlg.locator('[data-cz-prev-box]')).toHaveAttribute('data-fig-id', 'hunter-necromancer');
         await expect(dlg.locator('[data-cz-prev-box]')).toHaveAttribute('data-fig-color', '#ff4d5e');

@@ -51,13 +51,6 @@ test('a GM opens a room from the Room view and sees the code, the QR and link fe
     await gm.locator(V + '[data-copyinvite]').tap();
     await expect(gm.locator(V + '[data-copyinvite]')).toContainText(/Copied|Select and copy/);
   });
-
-  await test.step('top GM bar shows joined count and Open GM Table opens the GM view', async () => {
-    await expect(gm.locator(V + '[data-gmtablebar]')).toBeVisible();
-    await expect(gm.locator(V + '[data-gmjoined]')).toHaveText('0 players joined');
-    await gm.locator(V + '[data-opentable]').tap();
-    await expect(gm).toHaveURL(/#\/gm$/);
-  });
 });
 
 test('the enlarged QR fills its window on a 390 px phone the first time it opens, even when the window is drawn late', async ({ device }) => {

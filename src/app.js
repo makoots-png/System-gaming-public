@@ -428,6 +428,12 @@ const moreBackdrop = ui.h('<div class="ui-sheet-backdrop" id="more-backdrop" hid
 const moreSheet = ui.h('<div class="ui-sheet" id="more-sheet" role="dialog" aria-label="More" hidden><header class="ui-sheet-head"><h2>More</h2><button type="button" class="quiet" data-more-close aria-label="Close More menu">&times;</button></header><div class="more-groups" data-more-body></div></div>');
 moreSheet.inert = true;
 document.body.append(moreBackdrop, moreSheet);
+motion.installTouchPress();
+motion.bindSheetDrag(moreSheet, {
+  handle: '.ui-sheet-head',
+  enabled: () => !mqD.matches && moreOpen,
+  onDismiss: () => setMoreOpen(false),
+});
 
 function moreGroups() {
   const gm = role() === 'gm';
@@ -508,11 +514,12 @@ function setMoreOpen(open, trigger = null) {
   moreSheet.inert = !open;
   moreBackdrop.hidden = !open;
   ui.sheet('more', open, () => setMoreOpen(false));
+  const from = mqD.matches ? 'drop' : 'bottom';
   if (open) {
     moreSheet.hidden = false;
-    void motion.enter(moreSheet);
+    void motion.sheetEnter(moreSheet, { from });
   } else if (!moreSheet.hidden) {
-    void motion.hide(moreSheet);
+    void motion.sheetLeave(moreSheet, { from });
   }
   syncMoreExpanded();
   if (open) {
