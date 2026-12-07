@@ -285,7 +285,7 @@ test('a potion a player drinks on their turn heals their row on both phones, and
 
   await test.step('the player taps Use on the potion in their bag and both phones show the healed HP', async () => {
     await statusTab(player, 'gear');
-    await player.locator('[data-panel="inventory"]').getByRole('button', { name: 'Use Health Potion', exact: true }).tap();
+    await player.locator('[data-panel="inventory"] .inv-card', { hasText: 'Health Potion' }).getByRole('button', { name: 'Use Health Potion' }).tap();
     await expect.poll(async () => (await fightRow(gm, HUNTER)).hp, { timeout: 15_000 }).toBe(healed);
     await expect(combat(gm).locator('.cmb-row', { hasText: HUNTER }).locator('.cmb-mini')).toContainText(`${healed}/${kai.sheet.hpMax}`);
     await go(player, 'combat');
@@ -448,7 +448,7 @@ test('a Use on the Skills panel holds the turn as the table does: a second Use a
     await useJab.tap();
     await expect(player.locator('.toast', { hasText: 'Waiting for the GM to process your last action.' }).first()).toBeVisible();
     await expect(player.locator('.sys-overlay.show')).toHaveCount(0);
-    await player.locator('[data-panel="inventory"]').getByRole('button', { name: 'Use Health Potion', exact: true }).tap();
+    await player.locator('[data-panel="inventory"] .inv-card', { hasText: 'Health Potion' }).getByRole('button', { name: 'Use Health Potion' }).tap();
     expect(await casts()).toBe(1);
   });
 

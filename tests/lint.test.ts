@@ -1453,7 +1453,7 @@ test('a view waits on a timer only where this list names it with its reason', as
     'src/views/takeover.js': { count: 1, why: 'a backup download\'s URL revoked' },
     'src/views/combat.js': { count: 1, why: 'one named timer (`NPC_AUTO_MS`) playing the current NPC\'s turn automatically while `autoDue` holds, the GM switch is on, and the tab is visible' },
     'src/views/ledger.js': { count: 3, why: 'GM verdict deadline timer (`ledgerChoiceDueMs`), press-and-hold completion timer (`LEDGER_HOLD_MS`), and verdict countdown tick updating readout, bar, color stage, 0:15 stall line, and 0:00 lockout in place' },
-    'src/views/tooltip.ts': { count: 1, why: 'desktop hover tooltip open delay (`HOVER_DELAY_MS`, 180 ms), cancelled on leave, press, scroll, Escape, or route change' },
+    'src/views/tooltip.ts': { count: 1, why: 'single phase timer for desktop tooltip hover-intent settle (`SETTLE_DELAY_MS`, 110 ms) and exit hysteresis (`EXIT_GRACE_MS`, 70 ms), driven by src/core/tooltip-intent.ts and cancelled on leave, press, scroll, Escape, or route change' },
   };
   const timer = /\bset(Timeout|Interval)\(/g;
   const old: Line = { file: 'src/views/quests.js', line: 0, text: '  setInterval(checkDaily, 60000);' };
@@ -1523,7 +1523,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/kit-parts.js': { count: 2, why: 'the count of blocks made, for their ids; a threshold\'s and an end\'s effects editors, drawn when first ticked' },
     'src/views/onboard.js': { count: 2, why: 'first-run setup\'s window and its step (its steps are core onboarding.ts)' },
     'src/views/takeover.js': { count: 1, why: 'the blocking takeover window\'s open handle and cause while shown (read-only or stuck update)' },
-    'src/views/tooltip.ts': { count: 1, why: 'the single fixed tooltip element, current anchor, hover delay timer, and app handle' },
+    'src/views/tooltip.ts': { count: 1, why: 'the single fixed tooltip element, current/pending anchor, hover-intent machine (src/core/tooltip-intent.ts), single phase timer, and app handle' },
     'src/views/skills.js': { count: 2, why: 'the skill maker\'s type and kind on screen' },
     'src/views/coin.js': { count: 1, why: 'the GM\'s window for the coin calls: the call it asks and the calls put off (src/core/coin.ts CoinPrompt, moved only by coinPromptStep); lost on a reload by design' },
     'src/views/classes.js': { count: 3, why: 'the last DOCS.holders/classOffer snapshot drawn (holdersSig), the live class-offer window while open (offerWin), and ephemeral class-offer modal UI state (offerUi: auto-open id, pending pick, inline notice, GM local pick, last room)' },

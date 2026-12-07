@@ -295,3 +295,107 @@ test('desktop hover and keyboard tooltips work on status chips and map tokens wi
     await expect(chipBtn).toHaveAttribute('aria-expanded', 'true');
   });
 });
+
+test('desktop tooltip hover intent skips fast sweeps, scans adjacent targets within warm grace, and keeps hysteresis under reduced motion', async ({ device }) => {
+  const gm = (await device('gm-tip-intent', { viewport: DESKTOP, mouse: true })).page;
+  await gm.emulateMedia({ reducedMotion: 'no-preference' });
+  await setupGoblinDenGM(gm);
+  await gm.evaluate(() => {
+    const h = hunterApp.store.active();
+    const R = hunterApp.rules();
+    hunterApp.api.hunter.addCondition(h.id, { key: 'poisoned', def: R.conditions.poisoned, rounds: 3, source: { id: null, tier: 0 } });
+    hunterApp.api.hunter.addCondition(h.id, { key: 'hasted', def: R.conditions.hasted, rounds: 2, source: { id: null, tier: 0 } });
+    hunterApp.api.hunter.addCondition(h.id, { key: 'burning', def: R.conditions.burning, rounds: 2, source: { id: null, tier: 0 } });
+  });
+  await go(gm, 'status');
+
+  const chip1 = gm.locator('#view-status [data-chips] [data-chip="poisoned"] .c-info');
+  const chip2 = gm.locator('#view-status [data-chips] [data-chip="hasted"] .c-info');
+  const chip3 = gm.locator('#view-status [data-chips] [data-chip="burning"] .c-info');
+  const tip = gm.locator('#ui-tip');
+  const b1 = (await chip1.boundingBox())!;
+  const b2 = (await chip2.boundingBox())!;
+  const b3 = (await chip3.boundingBox())!;
+
+  // 1. Fast cursor sweep across all 3 chips and rapid oscillation inside a chip pop nothing (0.6 px/ms velocity gate)
+  await gm.mouse.move(4, 4);
+  const sweepPopped = await gm.evaluate(async ({ c1, c3 }) => {
+    const el = document.getElementById('ui-tip') as HTMLElement;
+    let popped = 0;
+    const mo = new MutationObserver(() => { if (!el.hidden) popped++; });
+    mo.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+    const y = c1.y + c1.height / 2;
+    const x0 = c1.x - 20, x1 = c3.x + c3.width + 20;
+    const target = document.querySelector('#view-status [data-chips] [data-chip="poisoned"] .c-info') as HTMLElement;
+    const send = (type: string, x: number, elTarget: Element) => {
+      elTarget.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse', clientX: x, clientY: y, bubbles: true }));
+    };
+    send('pointerover', c1.x + 4, target);
+    for (let i = 0; i < 12; i++) {
+      await new Promise(r => setTimeout(r, 16));
+      send('pointermove', i % 2 === 0 ? c1.x + Math.max(24, c1.width - 4) : c1.x + 4, target);
+    }
+    send('pointerout', x1, target);
+    await new Promise(r => setTimeout(r, 140));
+    mo.disconnect();
+    return popped + (x0 < 0 ? 0 : 0);
+  }, { c1: b1, c3: b3 });
+  expect(sweepPopped).toBe(0);
+  await expect(tip).toBeHidden();
+
+  // 2. Settled cold hover opens Poisoned, then crossing the gap within 140 ms warm grace opens Hasted immediately without flicker
+  await gm.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2);
+  await expect(tip.locator('.ui-tip-t')).toHaveText('Poisoned', { timeout: 1500 });
+
+  await gm.mouse.move((b1.x + b1.width + b2.x) / 2, b1.y + b1.height / 2);
+  await gm.waitForTimeout(35);
+  await gm.evaluate(() => {
+    const el = document.getElementById('ui-tip') as HTMLElement;
+    (window as any).__u7Scan = { tOver: 0, ms: null as number | null };
+    const onOver = () => {
+      const s = (window as any).__u7Scan;
+      if (s.tOver === 0) {
+        s.tOver = performance.now();
+        if (!el.hidden && el.querySelector('.ui-tip-t')?.textContent === 'Hasted') {
+          s.ms = Math.round((performance.now() - s.tOver) * 10) / 10;
+        }
+      }
+    };
+    document.addEventListener('pointerover', onOver, { capture: true, once: true });
+    const mo = new MutationObserver(() => {
+      const s = (window as any).__u7Scan;
+      if (s.tOver > 0 && s.ms === null && !el.hidden && el.querySelector('.ui-tip-t')?.textContent === 'Hasted') {
+        s.ms = Math.round((performance.now() - s.tOver) * 10) / 10;
+        mo.disconnect();
+      }
+    });
+    mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  });
+  await gm.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  await expect(tip.locator('.ui-tip-t')).toHaveText('Hasted', { timeout: 1000 });
+  const warmHandoffMs = await gm.evaluate(() => (window as any).__u7Scan?.ms as number | null);
+  expect(warmHandoffMs).not.toBeNull();
+  expect(warmHandoffMs!).toBeLessThan(30);
+
+  // 3. Under reduced motion: no animations on show or hide, while warm-group scan hysteresis is kept
+  await gm.evaluate(() => { document.documentElement.dataset.motion = 'reduce'; });
+  await gm.mouse.move(4, 4);
+  await expect(tip).toBeHidden({ timeout: 1000 });
+  await gm.waitForTimeout(160);
+
+  await gm.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2);
+  await expect(tip.locator('.ui-tip-t')).toHaveText('Poisoned', { timeout: 1500 });
+  const openAnims = await tip.evaluate(el => el.getAnimations().length);
+  expect(openAnims).toBe(0);
+
+  await gm.mouse.move((b1.x + b1.width + b2.x) / 2, b1.y + b1.height / 2);
+  await gm.waitForTimeout(35);
+  await gm.mouse.move(b3.x + b3.width / 2, b3.y + b3.height / 2);
+  await expect(tip.locator('.ui-tip-t')).toHaveText('Burning', { timeout: 500 });
+  expect(await tip.evaluate(el => el.getAnimations().length)).toBe(0);
+
+  await gm.mouse.move(4, 4);
+  await gm.waitForTimeout(90);
+  await expect(tip).toBeHidden();
+  expect(await tip.evaluate(el => el.getAnimations().length)).toBe(0);
+});

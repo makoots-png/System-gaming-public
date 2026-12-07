@@ -369,9 +369,6 @@ test('a player\'s odds of a room\'s solo gate play a status as the GM edited it,
   const kai = await device('Kai', { blockServiceWorker: true });
   await onboardPlayer(kai.page, 'Kai', code);
   await dismissAll(kai.page);
-  // the odds below are for a bare-handed hunter: with the starter Iron Dagger, Kai clears the den in every play even when the goblins strike
-  await kai.page.evaluate(() => { const h = hunterApp.store.active(); hunterApp.api.inventory.unequip(h.id, 'weapon'); });
-  await expect.poll(() => kai.page.evaluate(() => hunterApp.store.active().equipped.weapon)).toBeNull();
   await go(kai.page, 'gates');
   const card = worldCard(kai.page, 'Goblin Den');
   await expect(card).toContainText('Sleeper', { timeout: 30_000 });

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openApp, openQuickstart, activeHunter, noonDate, ROOM_CODE } from './helpers.ts';
-import { ABOUT, AWAKENING_WORDS, BUILDER_WORDS, GM_SETUP_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
+import { ABOUT, GM_SETUP_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
 import { PREGENS, STARTER_GATE } from '../../src/core/starter.ts';
 import { TAKEOVER_WORDS } from '../../src/core/store-life.ts';
 import { freshSave } from '../../src/core/save.ts';
@@ -54,10 +54,10 @@ test('opening an invite link shows a one-field join window and joins the room wi
     await expect(phone.locator(`${OB} [data-check]`)).toContainText(/found/i);
   });
 
-  await test.step('joining with a name shows Awakened, and Open my sheet lands on the status tab with that geared hunter', async () => {
+  await test.step('joining with a name shows Hunter created, and Open my sheet lands on the status tab with that one hunter', async () => {
     await phone.locator(`${OB} [data-name]`).fill('Mira Vale');
     await phone.locator(`${OB} [data-go]`).tap();
-    const win = await windowTitled(phone, AWAKENING_WORDS.title);
+    const win = await windowTitled(phone, 'Hunter created');
     await expect(win.locator('[data-obnext] [data-k=join] > span:last-child')).toHaveText(`Done: In room ${code}.`);
     await win.locator('[data-obsheet]').tap();
     await expect(phone.locator(OB)).toHaveCount(0);
@@ -65,11 +65,6 @@ test('opening an invite link shows a one-field join window and joins the room wi
     await expect(phone.locator('#view-status')).toBeVisible();
     expect((await activeHunter(phone)).name).toBe('Mira Vale');
     expect(await phone.evaluate(() => hunterApp.store.get().hunters.length)).toBe(1);
-    const kit = await phone.evaluate(() => {
-      const h = hunterApp.store.active();
-      return { job: h.job, items: h.items.length, skills: h.skills.length };
-    });
-    expect(kit).toEqual({ job: 'Fighter', items: 2, skills: 1 });
   });
 
   await test.step('the GM party board shows the player', async () => {
@@ -100,7 +95,7 @@ test('an invite link to a room that does not exist says so, keeps the name, and 
     await expect(phone.locator(`${OB} [data-room]`)).toHaveValue('');
     await phone.locator(`${OB} [data-name]`).fill('Solo');
     await phone.locator(`${OB} [data-go]`).tap();
-    await (await windowTitled(phone, AWAKENING_WORDS.title)).locator('[data-obsheet]').tap();
+    await (await windowTitled(phone, 'Hunter created')).locator('[data-obsheet]').tap();
     await expect(phone.locator(OB)).toHaveCount(0);
     expect((await activeHunter(phone)).name).toBe('Solo');
   });
@@ -121,9 +116,9 @@ test('typing or pasting a room code while naming a hunter finds the room and joi
     await expect(phone.locator(`${OB} [data-check]`)).toContainText(/found/i);
   });
 
-  await test.step('Awaken joins the room behind Awakened and the GM board shows the hunter', async () => {
+  await test.step('Begin joins the room behind Hunter created and the GM board shows the hunter', async () => {
     await phone.locator(`${OB} [data-go]`).tap();
-    await windowTitled(phone, AWAKENING_WORDS.title);
+    await windowTitled(phone, 'Hunter created');
     await expect(phone.locator('#view-room')).toBeHidden();
     await go(gm, 'gm');
     await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Typed Code' })).toHaveCount(1);
@@ -145,10 +140,10 @@ test('a wrong room code during onboarding shows an error and saves nothing, and 
     expect(await rawSave(phone)).toBe(before);
   });
 
-  await test.step('an empty room field awakens with the typed name and no room', async () => {
+  await test.step('an empty room field begins with the typed name and no room', async () => {
     await phone.locator(`${OB} [data-room]`).fill('');
     await phone.locator(`${OB} [data-go]`).tap();
-    await windowTitled(phone, AWAKENING_WORDS.title);
+    await windowTitled(phone, 'Hunter created');
     expect((await activeHunter(phone)).name).toBe('Wrong');
   });
 });
@@ -174,7 +169,7 @@ test('backing out of an invite through other options leaves the player outside t
     await phone.locator(`${OB} [data-name]`).fill('Outsider');
     await phone.locator(`${OB} [data-room]`).fill('');
     await phone.locator(`${OB} [data-go]`).tap();
-    await (await windowTitled(phone, AWAKENING_WORDS.title)).locator('[data-obsheet]').tap();
+    await (await windowTitled(phone, 'Hunter created')).locator('[data-obsheet]').tap();
     await expect(phone.locator(OB)).toHaveCount(0);
     expect((await activeHunter(phone)).name).toBe('Outsider');
     await go(gm, 'gm');
@@ -227,27 +222,27 @@ test('the Front Door explains the app with clickable role cards and fits on a sm
   expect(dialog && dialog.y + dialog.height <= 640).toBe(true);
   expect(await phone.locator(OB).evaluate(o => o.scrollHeight <= o.clientHeight)).toBe(true);
 
-  await test.step('tapping Play as a Hunter moves directly to Build your hunter with the opaque backdrop kept', async () => {
+  await test.step('tapping Play as a Hunter moves directly to Name your hunter with the opaque backdrop kept', async () => {
     await phone.locator(`${OB} [data-player]`).tap();
-    await windowTitled(phone, BUILDER_WORDS.titleDirect);
+    await windowTitled(phone, 'Name your hunter');
     await expect(phone.locator(`${OB}.ob-welcome-bg`)).toHaveCount(1);
   });
 });
 
-test('a new player who builds a hunter sees Awakened with next steps, and Open my sheet lands on Status', async ({ device }) => {
+test('a new player who names a hunter sees Hunter created with two next steps, and Open my sheet lands on Status', async ({ device }) => {
   const phone = (await device('phone')).page;
   await openApp(phone);
   await toPlayerStep(phone);
-  await expect(phone.locator(`${OB} label`, { hasText: BUILDER_WORDS.roomLabel })).toBeVisible();
-  await expect(phone.locator(`${OB} .ob-help`)).toHaveText(BUILDER_WORDS.roomHelp);
+  await expect(phone.locator(`${OB} label`, { hasText: 'Room code from your GM (optional)' })).toBeVisible();
+  await expect(phone.locator(`${OB} .ob-help`)).toHaveText('No code yet? Begin without one and join later with the room button at the top.');
   await phone.locator(`${OB} [data-name]`).fill('Nova Reed');
   await phone.locator(`${OB} [data-go]`).tap();
 
-  const win = await windowTitled(phone, AWAKENING_WORDS.title);
-  await expect(win).toContainText('Your hunter Nova Reed (Fighter) is ready.');
+  const win = await windowTitled(phone, 'Hunter created');
+  await expect(win).toContainText('Your hunter Nova Reed is ready.');
   const steps = await nextOf(phone);
-  expect(steps.map(s => s.done)).toEqual([true, false]);
-  expect(steps[0]!.text).toMatch(/^Done: Ability points spent\. Each level gives \d+ more\.$/);
+  expect(steps.map(s => s.done)).toEqual([false, false]);
+  expect(steps[0]!.text).toMatch(/^Spend your \d+ ability points?\. On the Status tab, tap \+ on a stat, then tap Confirm allocation\.$/);
   expect(steps.slice(1).map(s => s.text)).toEqual(['Join your GM\'s room. Ask the GM for the room code or an invite link.']);
   await expect(win.locator('[data-objoin]')).toBeVisible();
 
@@ -267,7 +262,7 @@ test('a player who typed the GM\'s room code sees the join step done with the co
   await expect(phone.locator(`${OB} [data-check]`)).toContainText(/found/i);
   await phone.locator(`${OB} [data-go]`).tap();
 
-  const win = await windowTitled(phone, AWAKENING_WORDS.title);
+  const win = await windowTitled(phone, 'Hunter created');
   await expect(win.locator('[data-obnext] [data-k=join] > span:last-child')).toHaveText(`Done: In room ${code}.`);
   await expect(win.locator('[data-obnext] [data-k=join]')).toHaveAttribute('data-done', '');
   await expect(win.locator('[data-objoin]')).toBeHidden();
@@ -329,7 +324,7 @@ test('a player who did not join taps Join a room and lands on the Room page, whi
   await toPlayerStep(phone);
   await phone.locator(`${OB} [data-name]`).fill('Late Joiner');
   await phone.locator(`${OB} [data-go]`).tap();
-  await (await windowTitled(phone, AWAKENING_WORDS.title)).locator('[data-objoin]').tap();
+  await (await windowTitled(phone, 'Hunter created')).locator('[data-objoin]').tap();
 
   await expect(phone.locator(OB)).toHaveCount(0);
   await expect(phone).toHaveURL(/#\/room$/);

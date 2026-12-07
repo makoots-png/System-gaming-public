@@ -1,18 +1,26 @@
-// tooltip.ts: desktop hover and keyboard focus tooltips for status chips and battle-map tokens.
-// Silent on touch pointers; suppressed while an inline detail is expanded, during map drag/pan, or behind modals.
+// tooltip.ts: desktop hover-intent and keyboard focus tooltips for status chips and battle-map tokens.
+// Silent on touch/coarse pointers; suppressed while an inline detail is expanded, during map drag/pan, or behind modals.
 import { detailOf, type Thing } from '../core/detail.ts';
 import type { Rules } from '../core/rules.ts';
 import type { MapToken } from '../core/combat/map-view.ts';
+import {
+  TOOLTIP_INTENT_IDLE,
+  tooltipIntentStep,
+  type TooltipIntent,
+  type TooltipIntentEvent,
+} from '../core/tooltip-intent.ts';
+import { stop as motionStop, tipEnter, tipLeave } from './motion.ts';
 import type { App } from './app.ts';
 
 type TipState = {
   el: HTMLElement;
   anchor: HTMLElement | null;
+  pending: HTMLElement | null;
   timer: ReturnType<typeof setTimeout> | null;
+  intent: TooltipIntent;
   app: App;
 };
 
-const HOVER_DELAY_MS = 180;
 const BAND_LABEL: Record<string, string> = {
   healthy: 'Healthy',
   wounded: 'Wounded',
@@ -113,15 +121,44 @@ function clearTimer(): void {
   }
 }
 
-/** Immediately hides any open or pending tooltip and clears aria-describedby. */
-export function hideTooltip(): void {
-  clearTimer();
-  if (!tip) return;
-  if (tip.anchor && tip.anchor.getAttribute('aria-describedby') === 'ui-tip') {
+function clearAnchorDesc(): void {
+  if (tip?.anchor && tip.anchor.getAttribute('aria-describedby') === 'ui-tip') {
     tip.anchor.removeAttribute('aria-describedby');
   }
+}
+
+function hardHide(): void {
+  clearTimer();
+  if (!tip) return;
+  motionStop(tip.el);
+  clearAnchorDesc();
   tip.anchor = null;
+  tip.pending = null;
   tip.el.hidden = true;
+}
+
+function fadeHide(): void {
+  if (!tip) return;
+  clearAnchorDesc();
+  tip.anchor = null;
+  tip.pending = null;
+  void tipLeave(tip.el);
+}
+
+function armTimer(ms: number): void {
+  clearTimer();
+  if (!tip) return;
+  tip.timer = setTimeout(() => {
+    if (!tip) return;
+    tip.timer = null;
+    drive({ kind: 'timer', t: performance.now() }, tip.pending);
+  }, ms);
+}
+
+/** Immediately hides any open or pending tooltip, clears aria-describedby, and resets warm-group state. */
+export function hideTooltip(): void {
+  if (!tip || (tip.intent.kind === 'idle' && tip.el.hidden && tip.timer === null)) return;
+  drive({ kind: 'reset' });
 }
 
 function place(el: HTMLElement, anchor: HTMLElement): void {
@@ -138,11 +175,12 @@ function place(el: HTMLElement, anchor: HTMLElement): void {
   el.style.top = `${Math.round(top)}px`;
 }
 
-function show(anchor: HTMLElement, describe: boolean): void {
+function show(anchor: HTMLElement, describe: boolean, animate: boolean): void {
   if (!tip || suppressed(anchor, tip.app)) {
     hideTooltip();
     return;
   }
+  motionStop(tip.el);
   if (tip.anchor && tip.anchor !== anchor && tip.anchor.getAttribute('aria-describedby') === 'ui-tip') {
     tip.anchor.removeAttribute('aria-describedby');
   }
@@ -164,8 +202,31 @@ function show(anchor: HTMLElement, describe: boolean): void {
   }
   tip.el.replaceChildren(...nodes);
   tip.anchor = anchor;
+  tip.pending = null;
   if (describe) anchor.setAttribute('aria-describedby', 'ui-tip');
   place(tip.el, anchor);
+  if (animate) void tipEnter(tip.el);
+}
+
+function drive(event: TooltipIntentEvent, target: HTMLElement | null = null): void {
+  if (!tip) return;
+  const res = tooltipIntentStep(tip.intent, event);
+  tip.intent = res.state;
+  for (const fx of res.fx) {
+    if (fx.kind === 'cancelTimer') {
+      clearTimer();
+    } else if (fx.kind === 'arm') {
+      if (tip.intent.kind === 'pending') tip.pending = target;
+      armTimer(fx.ms);
+    } else if (fx.kind === 'show') {
+      const who = target ?? tip.pending ?? tip.anchor;
+      if (who) show(who, fx.describe, fx.animate);
+    } else if (fx.kind === 'fadeHide') {
+      fadeHide();
+    } else if (fx.kind === 'hardHide') {
+      hardHide();
+    }
+  }
 }
 
 /** Registers the single fixed tooltip element and its pointer, keyboard, scroll and route handlers. */
@@ -176,7 +237,7 @@ export function register(app: App): void {
   el.setAttribute('role', 'tooltip');
   el.hidden = true;
   document.body.appendChild(el);
-  tip = { el, anchor: null, timer: null, app };
+  tip = { el, anchor: null, pending: null, timer: null, intent: TOOLTIP_INTENT_IDLE, app };
 
   document.addEventListener('pointerover', ev => {
     if (!tip || ev.pointerType === 'touch' || !canHover()) return;
@@ -184,27 +245,26 @@ export function register(app: App): void {
     if (!raw || raw.closest('.gm-x')) return;
     const target = raw.closest<HTMLElement>('[data-tip-t]');
     if (!target) return;
-    if (tip.anchor === target && !tip.el.hidden) return;
     if (suppressed(target, tip.app)) return;
-    clearTimer();
-    if (!tip.el.hidden) {
-      show(target, false);
-      return;
-    }
-    tip.timer = setTimeout(() => {
-      if (!tip) return;
-      tip.timer = null;
-      show(target, false);
-    }, HOVER_DELAY_MS);
+    const active = tip.intent.kind === 'pending' ? tip.pending : tip.anchor;
+    drive({ kind: 'over', sameTarget: active === target, x: ev.clientX, y: ev.clientY, t: performance.now() }, target);
   });
 
+  document.addEventListener('pointermove', ev => {
+    if (!tip || tip.intent.kind !== 'pending' || ev.pointerType === 'touch') return;
+    drive({ kind: 'move', x: ev.clientX, y: ev.clientY, t: performance.now() }, tip.pending);
+  }, { passive: true });
+
   document.addEventListener('pointerout', ev => {
-    if (!tip) return;
+    if (!tip || ev.pointerType === 'touch') return;
     const from = ev.target instanceof Element ? ev.target.closest<HTMLElement>('[data-tip-t]') : null;
     if (!from) return;
     const to = ev.relatedTarget instanceof Element ? ev.relatedTarget.closest<HTMLElement>('[data-tip-t]') : null;
     if (to === from) return;
-    if (tip.anchor === from || tip.timer !== null) hideTooltip();
+    if (tip.anchor === from || tip.pending === from) {
+      if (tip.pending === from) tip.pending = null;
+      drive({ kind: 'out', t: performance.now() });
+    }
   });
 
   document.addEventListener('pointerdown', () => hideTooltip());
@@ -213,8 +273,7 @@ export function register(app: App): void {
     if (!tip) return;
     const target = ev.target instanceof Element ? ev.target.closest<HTMLElement>('[data-tip-t]') : null;
     if (target && target.matches(':focus-visible')) {
-      clearTimer();
-      show(target, true);
+      drive({ kind: 'focus' }, target);
     }
   });
 

@@ -153,6 +153,31 @@ export function hide(el: HTMLElement): Move {
   return m.then(() => { if (mine.playState === 'finished') { el.classList.remove('m-leaving'); el.hidden = true; mine.cancel(); } });
 }
 
+/** Subtle desktop tooltip arrival (`--t-fast`, opacity + 3 px lift). Instant with zero animation under reduced motion. */
+export function tipEnter(el: HTMLElement): Move {
+  el.classList.remove('m-leaving');
+  if (reduced() || !seen(el)) { stop(el); return DONE; }
+  return play(el, [{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], 'fast', 'arrive', { scale: 0.75, from: null });
+}
+
+/** Brief desktop tooltip fade-out after exit grace (`--t-fast`, opacity only). Interruptible via `stop(el)`; instant under reduced motion. */
+export function tipLeave(el: HTMLElement): Move {
+  if (reduced() || !seen(el)) {
+    stop(el);
+    el.hidden = true;
+    return DONE;
+  }
+  const m = play(el, [{ opacity: 1 }, { opacity: 0 }], 'fast', 'leave', { scale: 0.6, fill: 'forwards', from: null });
+  const mine = running.get(el);
+  if (!mine) { el.hidden = true; return DONE; }
+  return m.then(() => {
+    if (mine.playState === 'finished') {
+      el.hidden = true;
+      mine.cancel();
+    }
+  });
+}
+
 // ── bottom sheets: interruptible spring rise/leave and swipe-to-dismiss ──
 const SHEET_SPRING_IN: Frame[] = [
   { transform: 'translateY(44px)', opacity: 0 },

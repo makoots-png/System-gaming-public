@@ -261,7 +261,7 @@ body:not([data-edit-mode="on"]) [data-edit-del]{display:none!important}
 button.edit-toggle{min-height:var(--ctl-h);padding:6px 10px}
 button.edit-toggle[aria-pressed="true"]{background:var(--surf-3);border-color:var(--cyan);color:var(--cyan)}
 /* Desktop hover and keyboard focus tooltips (src/views/tooltip.ts) */
-.ui-tip{position:fixed;z-index:75;pointer-events:none;max-width:280px;background:var(--surf-3);border:1px solid var(--border-3);border-radius:var(--radius-2);padding:8px 10px;color:var(--ice);font-size:var(--fs-13);line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.ui-tip{position:fixed;z-index:75;pointer-events:none;max-width:280px;background:var(--surf-3);border:1px solid var(--border-3);border-radius:var(--radius-2);padding:8px 10px;color:var(--ice);font-size:var(--fs-13);line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.55);will-change:transform,opacity}
 .ui-tip[hidden]{display:none}
 .ui-tip-t{font-weight:700;color:var(--cyan);margin-bottom:2px}
 .ui-tip-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;color:var(--ice)}

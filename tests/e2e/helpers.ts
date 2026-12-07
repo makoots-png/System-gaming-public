@@ -311,28 +311,16 @@ export async function setupGoblinDenGM(page: Page, path = '/'): Promise<void> {
 }
 
 /**
- * First run as a player with one new hunter, answering Open my sheet on Awakened and Understood on the first
- * personal gate's window. Defaults to unclassed From scratch (12 unspent creation points) so existing test fixtures
- * stay unchanged; pass `{ mode: 'template', template: 'assassin' }` for the template path.
+ * First run as a player with one new hunter, answering Open my sheet on Hunter created and Understood on the first
+ * personal gate's window. With a room code the player joins that room.
  */
-export async function onboardPlayer(
-  page: Page,
-  name: string,
-  roomCode = '',
-  opts: { mode?: 'scratch' | 'template'; template?: string } = {},
-): Promise<void> {
+export async function onboardPlayer(page: Page, name: string, roomCode = ''): Promise<void> {
   await openApp(page);
   await tapIfShown(page, '.ob-overlay [data-player]');
-  if (opts.mode !== 'template') {
-    await page.locator('.ob-overlay [data-ob-mode="scratch"]').tap();
-    await expect(page.locator('.ob-overlay [data-ob-pane="scratch"]')).toBeVisible();
-  } else if (opts.template) {
-    await page.locator(`.ob-overlay [data-tpl="${opts.template}"]`).tap();
-  }
   await page.fill('.ob-overlay [data-name]', name);
   if (roomCode) await page.fill('.ob-overlay [data-room]', roomCode);
   await page.locator('.ob-overlay [data-go]').tap();
-  const created = page.locator('.ob-overlay', { has: page.locator('[data-ob-awakened]') });
+  const created = page.locator('.ob-overlay', { has: page.locator('h2', { hasText: 'Hunter created' }) });
   await expect(created).toBeVisible();
   await created.locator('[data-obsheet]').tap();
   await expect(page.locator('.ob-overlay')).toHaveCount(0);
@@ -345,22 +333,12 @@ export async function onboardPlayer(
  * First run as a player on a mouse device (`mouse: true`, where `.tap()` is not supported): creates one hunter,
  * opens their sheet, and answers the first personal gate window.
  */
-export async function onboardDesktopPlayer(
-  page: Page,
-  name: string,
-  opts: { mode?: 'scratch' | 'template'; template?: string } = {},
-): Promise<void> {
+export async function onboardDesktopPlayer(page: Page, name: string): Promise<void> {
   await openApp(page);
   await page.locator('.ob-overlay [data-player]').click();
-  if (opts.mode !== 'template') {
-    await page.locator('.ob-overlay [data-ob-mode="scratch"]').click();
-    await expect(page.locator('.ob-overlay [data-ob-pane="scratch"]')).toBeVisible();
-  } else if (opts.template) {
-    await page.locator(`.ob-overlay [data-tpl="${opts.template}"]`).click();
-  }
   await page.fill('.ob-overlay [data-name]', name);
   await page.locator('.ob-overlay [data-go]').click();
-  const created = page.locator('.ob-overlay', { has: page.locator('[data-ob-awakened]') });
+  const created = page.locator('.ob-overlay', { has: page.locator('h2', { hasText: 'Hunter created' }) });
   await expect(created).toBeVisible();
   await created.locator('[data-obsheet]').click();
   await expect(page.locator('.ob-overlay')).toHaveCount(0);

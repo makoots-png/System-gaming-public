@@ -192,11 +192,6 @@ describe('first-run setup and the quick start', () => {
     expect(viewSrc).not.toContain('.ob-no');
 
     expect(viewSrc).toContain('GM_SETUP_WORDS');
-    expect(viewSrc).toContain('BUILDER_WORDS');
-    expect(viewSrc).toContain('AWAKENING_WORDS');
-    expect(viewSrc).toContain('applyStarterTemplate');
-    expect(viewSrc).toContain('applyScratchHunter');
-    expect(viewSrc).not.toContain('[SYSTEM]');
     expect(viewSrc).toContain('starterStep(app, { includePregens: !!q(\'[data-pregens]\').checked })');
 
     expect(viewSrc).toContain('Read aloud: World primer');
