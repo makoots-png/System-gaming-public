@@ -284,3 +284,142 @@ test('RULES.tutorial.on off hides all Practice Gate entry points, real GM fight 
     }))).toEqual({ fight: null, tutorial: 'new', gmTabs: 0 });
   });
 });
+
+test('skipped-then-dead or collapsed hunter sees no Practice Gate entry on Status, Fight tab, or ? Quick start', async ({ device }) => {
+  const player = (await device('dead-skipper', { viewport: SMALL_PHONE })).page;
+  await onboardPlayer(player, 'Vex', '', { mode: 'template', template: 'fighter' });
+
+  // Skip Practice Gate on Status offer
+  await player.locator('#view-status [data-tg-offer] [data-tg-skip]').tap();
+  await expect.poll(() => player.evaluate(() => hunterApp.store.active().tutorial)).toBe('skipped');
+
+  // While alive, skipped hunter sees Fight warmup and ? Quick start replay
+  await go(player, 'combat');
+  await expect(player.locator('#view-combat [data-tg-warmup]')).toBeVisible();
+  await player.evaluate(() => hunterApp.api.onboard.quickstart());
+  await expect(player.locator(`${OB} [data-quickstart-practice]`)).toBeVisible();
+  await player.locator(`${OB} [data-ok]`).tap();
+
+  // Hunter dies -> Practice Gate disappears from Status, Fight tab, and ? Quick start, and start() refuses
+  await player.evaluate(() => hunterApp.store.update((d: any) => {
+    const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+    h.life = { at: 'dead' };
+  }, 'test-dead'));
+  expect(await player.evaluate(() => ({
+    avail: hunterApp.api.tutorialGate.available(),
+    started: hunterApp.api.tutorialGate.start(),
+  }))).toEqual({ avail: false, started: false });
+  await expect(player.locator('#view-combat [data-tg-warmup]')).toHaveCount(0);
+  await go(player, 'status');
+  await expect(player.locator('#view-status [data-tg-offer]')).toHaveCount(0);
+  await player.evaluate(() => hunterApp.api.onboard.quickstart());
+  await expect(player.locator(`${OB} [data-quickstart-practice]`)).toHaveCount(0);
+  await player.locator(`${OB} [data-ok]`).tap();
+
+  // Collapsed hunter is also refused and hidden everywhere
+  await player.evaluate(() => hunterApp.store.update((d: any) => {
+    const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+    h.life = { at: 'up', hp: 10 };
+    h.collapsed = true;
+  }, 'test-collapsed'));
+  expect(await player.evaluate(() => hunterApp.api.tutorialGate.available())).toBe(false);
+  await go(player, 'combat');
+  await expect(player.locator('#view-combat [data-tg-warmup]')).toHaveCount(0);
+
+  // Recovered hunter sees Fight warmup again
+  await player.evaluate(() => hunterApp.store.update((d: any) => {
+    const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+    h.collapsed = false;
+  }, 'test-recover'));
+  await expect(player.locator('#view-combat [data-tg-warmup]')).toBeVisible();
+});
+
+test('Practice Gate uses fightHold/gmHolds: heard GM vitals closes it before fight doc lands, and a second hunter outside a local fight still claims and refills', async ({ device }) => {
+  await test.step('GM fight vitals heard before fight doc arrives hides and auto-closes Practice Gate', async () => {
+    const gm = (await device('gm-heard', { viewport: SMALL_PHONE })).page;
+    const code = await createGmRoom(gm, false);
+    const p = (await device('pl-heard', { viewport: SMALL_PHONE })).page;
+    await onboardPlayer(p, 'Nora', code, { mode: 'template', template: 'assassin' });
+    await expect.poll(() => p.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+
+    // Open Practice Gate into Beat 1 coach
+    await p.locator('#view-status [data-tg-offer] [data-tg-start]').tap();
+    await expect(p.locator('[data-tg-coach]')).toBeVisible();
+    expect(await p.evaluate(() => hunterApp.api.sync.doc('fight'))).toBeNull();
+
+    // GM fight vitals heard before the fight doc lands -> fightHold/gmHolds holds Nora
+    await p.evaluate(roomCode => {
+      const h = hunterApp.store.active();
+      const key = hunterApp.api.sync.myKey(h.id);
+      hunterApp.store.update((d: any) => {
+        d.settings.sync.heard = { room: roomCode, key, fight: 'f-early-vitals', at: new Date().toISOString() };
+      }, 'test-heard');
+    }, code);
+
+    await expect(p.locator('[data-tg-coach]')).toHaveCount(0);
+    expect(await p.evaluate(() => ({
+      doc: hunterApp.api.sync.doc('fight'),
+      avail: hunterApp.api.tutorialGate.available(),
+      started: hunterApp.api.tutorialGate.start(),
+    }))).toEqual({ doc: null, avail: false, started: false });
+    await go(p, 'combat');
+    await expect(p.locator('#view-combat [data-tg-warmup]')).toHaveCount(0);
+    await p.evaluate(() => hunterApp.api.onboard.quickstart());
+    await expect(p.locator(`${OB} [data-quickstart-practice]`)).toHaveCount(0);
+    await p.locator(`${OB} [data-ok]`).tap();
+  });
+
+  await test.step('second hunter not in local fight claims Practice Gate and gets full vitals refill', async () => {
+    const p = (await device('two-hunters', { viewport: SMALL_PHONE })).page;
+    await onboardPlayer(p, 'First', '', { mode: 'template', template: 'fighter' });
+
+    // Create a second hunter (injured) and add ONLY First to a local fight via the Fight view
+    const ids = await p.evaluate(() => {
+      const first = hunterApp.store.active();
+      const secondId = hunterApp.store.id('h');
+      hunterApp.store.update((d: any) => {
+        const second = structuredClone(d.hunters.find((x: any) => x.id === first.id));
+        second.id = secondId;
+        second.name = 'Second';
+        second.tutorial = 'new';
+        second.gold = 0;
+        second.life = { at: 'up', hp: 10 };
+        second.mana = 2;
+        second.fatigue = 20;
+        d.hunters.push(second);
+      }, 'test-injure-second');
+      return { firstId: first.id, secondId };
+    });
+    await go(p, 'combat');
+    await p.locator('#view-combat [data-hsel]').selectOption(ids.firstId);
+    await p.locator('#view-combat [data-addh]').tap();
+    await expect.poll(() => p.evaluate(() => Boolean(hunterApp.store.get().fight))).toBe(true);
+
+    // First is held by the local fight -> cannot run Practice Gate
+    expect(await p.evaluate(() => hunterApp.api.tutorialGate.available())).toBe(false);
+
+    // Switch to Second (NOT in the local fight) -> can run, claim, and receive vitals refill
+    await p.evaluate(secondId => hunterApp.store.update((d: any) => { d.settings.activeHunterId = secondId; }, 'test-switch'), ids.secondId);
+    expect(await p.evaluate(() => hunterApp.api.tutorialGate.available())).toBe(true);
+    expect(await p.evaluate(() => hunterApp.api.tutorialGate.start())).toBe(true);
+    await p.locator('[data-tg-coach] [data-tg-roll]').tap();
+    const win = p.locator('.tg-overlay .tg-win');
+    await expect(win).toHaveAttribute('data-tg-beat', 'strike');
+    await win.locator('[data-tg-act]').first().tap();
+    const beat = await win.getAttribute('data-tg-beat');
+    if (beat === 'heal') {
+      await win.locator('[data-tg-heal="potion"]').tap();
+      await win.locator('[data-tg-act]').first().tap();
+    }
+    await expect(win).toHaveAttribute('data-tg-beat', 'claim');
+    await win.locator('[data-tg-claim]').tap();
+    await expect(p.locator('.tg-overlay')).toHaveCount(0);
+
+    const after = await p.evaluate(secondId => {
+      const h = hunterApp.store.hunter(secondId);
+      const sh = hunterApp.api.hunter.sheet(h).sheet;
+      return { tutorial: h.tutorial, gold: h.gold, hp: h.life.hp, hpMax: sh.hpMax, mana: h.mana, manaMax: sh.manaMax, fatigue: h.fatigue };
+    }, ids.secondId);
+    expect(after).toEqual({ tutorial: 'done', gold: 35, hp: after.hpMax, hpMax: after.hpMax, mana: after.manaMax, manaMax: after.manaMax, fatigue: 0 });
+  });
+});

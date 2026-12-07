@@ -201,7 +201,7 @@ export function hunterAbilities(h: RowHunter, R: RowRules): Ability[] {
     // a bag item is spent by its id, so one whose id does not read as an item's (a player's sheet keeps ids as sent) is no use in a fight
     const id = parseSaveId<'i'>(i.id);
     const a = id !== null && i.type === 'consumable' && (i.qty ?? 0) > 0
-      ? itemAbility({ id, name: i.name, ...(i.desc ? { desc: i.desc } : {}), rar: i.rar ?? 'common', target: i.target === 'other' ? 'other' : 'self', effects: i.effects ?? [], ...(i.rankCap ? { rankCap: true as const } : {}) }, R)
+      ? itemAbility({ id, name: i.name, ...(i.desc ? { desc: i.desc } : {}), rar: i.rar ?? 'common', target: i.target === 'other' ? 'other' : 'self', effects: i.effects ?? [], qty: i.qty, ...(i.rankCap ? { rankCap: true as const } : {}) }, R)
       : null;
     return a ? [a] : [];
   });

@@ -2276,10 +2276,11 @@ test('a solo run\'s odds and its run are played by the rules soloFight gave its 
 //   `tests/class-view.test.ts`), `confirmPoints` (`tests/respec.test.ts`).
 // - classes.js (19 calls, the `holderInFight` wrapper's two callers among them): `setJob`, `swapClass`, `buyClassNode`, `flipClassFork` (`tests/classes.test.ts`,
 //   `tests/class-view.test.ts`), `claimUniqueClass`, `releaseUniqueClass`, `reassignUniqueClass` (`tests/class-holders.test.ts`), `pickClassFromOffer` (`tests/class-offer.test.ts`).
+// - tutorial-gate.js (2 calls: `fightOf` for display/session guard and `heldIn` inside `store.apply`): `completeTutorialGate` (`tests/tutorial-gate.test.ts`).
 const FIGHT_ASKS: Readonly<Record<string, number>> = {
   'src/views/quests.js': 3, 'src/views/custom.js': 1, 'src/views/coin.js': 1, 'src/views/trade.js': 1, 'src/views/effects.js': 1,
   'src/views/hunter.js': 11, 'src/views/stories.js': 2, 'src/views/gates.js': 1, 'src/views/inventory.js': 2, 'src/views/gm.js': 3,
-  'src/views/classes.js': 19,
+  'src/views/classes.js': 19, 'src/views/tutorial-gate.js': 2,
 };
 test('a view adds no new question of whether a fight holds a hunter: the step in core refuses, and the view only draws it', async () => {
   const counts: Record<string, number> = {};
@@ -2291,6 +2292,15 @@ test('a view adds no new question of whether a fight holds a hunter: the step in
   const over = Object.entries(counts).filter(([file, n]) => n > (FIGHT_ASKS[file] ?? 0))
     .map(([file, n]) => `${file}: ${n} calls of fightOf/heldIn/isHeld/holderInFight, ${FIGHT_ASKS[file] ?? 0} listed. If the new call allows or refuses a write, put the refusal in the core step it guards (as grant.ts systemRaise refuses 'held', tested in tests/revive-standing.test.ts) and then raise this file's number in FIGHT_ASKS.`);
   expect(over).toEqual([]);
+});
+
+// Only the fight/table views read sync.doc('fight') directly; every other view asks whether a fight holds a hunter
+// through app.api.hunter.fightOf/heldIn (fightHold + gmHolds), so GM fights heard via vitals before the doc lands and
+// per-hunter local fight holds are never missed.
+const FIGHT_DOC_VIEWS = new Set(['src/views/combat.js', 'src/views/gm.js', 'src/views/table.js', 'src/views/uses.js']);
+test('only fight/table views read sync.doc(\'fight\') directly: every other view asks fightOf/heldIn', async () => {
+  const bad = (await sourceLines('src/views')).filter(l => !isComment(l.text) && !FIGHT_DOC_VIEWS.has(l.file) && /\.doc\(\s*['"]fight['"]\s*\)/.test(l.text));
+  expect(report(bad), 'read fight hold through app.api.hunter.fightOf or heldIn (fightHold + gmHolds), never sync.doc(\'fight\')').toEqual([]);
 });
 
 // Item sync PR 2 (Fable's final verdict, section 3, step 8): an item is read by its def id through item-book.ts, so a

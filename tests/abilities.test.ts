@@ -397,4 +397,12 @@ describe('a consumable used in a fight', () => {
     const r = resolve(a, me, [me], me.id, openGrid(20, 14), { dice: { [me.id]: [3] }, react: {} }, NOW, R);
     expect(r.ok && r.bodies[0]!.mana).toBe(Math.min(3, me.sheet.manaMax));
   });
+
+  test('a consumable carries a per-fight uses gate capped to its bag qty (default 1, at most kit.fightUses; qty 0 returns null)', () => {
+    const base = { id: iid('p1'), name: 'Health Potion (E)', rar: 'common', effects: [{ op: 'heal' as const, amount: num(20), when: 'use' as const }] };
+    expect(itemAbility(base, RULES)!.gates).toEqual([{ kind: 'uses', per: 'fight', n: 1 }]);
+    expect(itemAbility({ ...base, qty: 3 }, RULES)!.gates).toEqual([{ kind: 'uses', per: 'fight', n: 3 }]);
+    expect(itemAbility({ ...base, qty: 99 }, RULES)!.gates).toEqual([{ kind: 'uses', per: 'fight', n: RULES.fight.kit.fightUses }]);
+    expect(itemAbility({ ...base, qty: 0 }, RULES)).toBeNull();
+  });
 });

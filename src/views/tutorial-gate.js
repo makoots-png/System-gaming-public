@@ -35,6 +35,9 @@ const REFUSAL_WORDS = {
   off: 'Practice Gate is off.',
   'no-hunter': 'Hunter not found.',
   already: 'Practice Gate reward already claimed.',
+  dead: 'Revive first before entering the Practice Gate.',
+  collapsed: 'Recover from collapse before entering the Practice Gate.',
+  held: 'Finish the current fight before claiming the Practice Gate.',
 };
 
 /** @param {import('./app.ts').App} app */
@@ -102,25 +105,18 @@ export function register(app) {
    */
   let session = null;
 
-  const activeGmFight = () => {
-    const e = app.api.sync.doc('fight');
-    return app.seat() === 'player' && Boolean(e && !e.ended && e.active);
-  };
-  const localFightOpen = () => {
-    const f = store.get().fight;
-    return Boolean(f && f.phase !== 'ended');
-  };
+  const fightHoldOf = hid => app.api.hunter.fightOf({ hid });
   const canRunNow = () => {
     if (app.isGM() || store.readOnly) return false;
     const h = store.active();
-    return Boolean(h && canRunPracticeGate(h, app.rules()));
+    return Boolean(h && canRunPracticeGate(h, app.rules(), fightHoldOf(h.id) !== null));
   };
   const showStatusOffer = () => {
-    if (session || app.isGM() || store.readOnly || activeGmFight()) return false;
+    if (session || !canRunNow()) return false;
     const h = store.active();
-    if (!h || !app.rules().tutorial.on || h.tutorial !== 'new') return false;
-    // Never compete with a dead, collapsed, penalized, or conditioned hunter's recovery/status sheet.
-    if (h.life.at !== 'up' || h.collapsed || h.penalty || (h.conditions && h.conditions.length > 0)) return false;
+    if (!h || h.tutorial !== 'new') return false;
+    // Never compete with a penalized or conditioned hunter's recovery/status sheet.
+    if (h.penalty || (h.conditions && h.conditions.length > 0)) return false;
     return true;
   };
 
@@ -439,11 +435,10 @@ export function register(app) {
       const hid = session.hunterId;
       const R = app.rules();
       const stamp = { at: new Date().toISOString(), cap: R.logCap };
-      const held = activeGmFight() || localFightOpen();
       const ok = ui.wrote(
         'Practice Gate',
         store.apply('tutorial-gate-complete', s => {
-          const r = completeTutorialGate(s, hid, { R, stamp, held });
+          const r = completeTutorialGate(s, hid, { R, stamp, held: app.api.hunter.heldIn(s, { hid }) !== null });
           return isRefused(r) ? r : r.save;
         }),
         REFUSAL_WORDS,
@@ -458,7 +453,7 @@ export function register(app) {
   }
 
   function start() {
-    if (!canRunNow() || activeGmFight()) return false;
+    if (!canRunNow()) return false;
     const hCur = store.active();
     if (!hCur) return false;
     closeSession();
@@ -490,16 +485,21 @@ export function register(app) {
     renderArena(null);
   });
 
-  // Auto-close Practice Gate if a real GM fight starts, Practice Gate is turned off, or active hunter changes/completes.
+  // Auto-close Practice Gate if a real fight holds the hunter, Practice Gate is turned off, or active hunter changes/dies/collapses/completes.
   function guardOpenSession(reason) {
     if (!session) return;
-    if (activeGmFight()) {
+    const hCur = store.active();
+    if (!hCur || hCur.id !== session.hunterId) {
       closeSession();
-      ui.toast('Practice Gate', 'GM started a fight. Practice Gate closed.', { kind: 'info' });
       return;
     }
-    const hCur = store.active();
-    if (!hCur || hCur.id !== session.hunterId || !canRunPracticeGate(hCur, app.rules())) {
+    const at = fightHoldOf(hCur.id);
+    if (at) {
+      closeSession();
+      ui.toast('Practice Gate', at.at === 'gm' ? 'GM started a fight. Practice Gate closed.' : 'A fight started. Practice Gate closed.', { kind: 'info' });
+      return;
+    }
+    if (!canRunPracticeGate(hCur, app.rules())) {
       closeSession();
       return;
     }
@@ -556,7 +556,7 @@ export function register(app) {
     view: 'combat',
     order: 10,
     title: TUTORIAL_WORDS.title,
-    when: () => !app.isGM() && !activeGmFight() && canRunNow() && !session,
+    when: () => !app.isGM() && canRunNow() && !session,
     mount(el) {
       el.addEventListener('click', e => {
         const t = e.target instanceof Element ? e.target : null;
@@ -584,6 +584,6 @@ export function register(app) {
 
   app.api.tutorialGate = {
     start,
-    available: () => canRunNow() && !activeGmFight(),
+    available: () => canRunNow(),
   };
 }

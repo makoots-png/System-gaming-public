@@ -309,6 +309,33 @@ describe('an item used in the fight leaves its bag in the write that takes the u
     const g: Running = { ...f, rows: f.rows.map(r => (r.id === c1.id ? { ...r, abilities: [...r.abilities, odd] } : r)) };
     expect(itemSpent(g, { type: 'act', by: id('c1'), ability: odd.id, aim: id('c3'), rolls: { dice: {}, react: {} } })).toBeNull();
   });
+
+  test('a remote player with 1 bottle cannot drink it twice before spent round-trips: the reducer refuses the second act with noUses', () => {
+    const s0 = gmSave();
+    const kaiH = putItem({ ...newHunter(RULES), id: 'h1', name: 'Kai', life: { at: 'up' as const, hp: 1 } }, adhocOf({ ...POTION, qty: 1 }), iid('i5'), RULES);
+    const p: Phone = { save: s0, room: [], events: 0 };
+    write(p, { type: 'add', fightId: fightId('f-race'), rows: [remoteRow(kaiH, KAI, id('c2'), RULES), goblin()], openings: [] });
+    write(p, { type: 'start', openings: [{ id: id('c2'), d20: 20, tie: 0 }, { id: id('c3'), d20: 1, tie: 0 }] });
+
+    // Turn 1: Kai drinks their 1 bottle — heals and queues 1 spent event.
+    ok(act(p, 'c2'));
+    expect(spentPosts(p.save)).toHaveLength(1);
+    const hpAfterFirst = rowHp((p.save.fight as Running).rows.find(r => r.id === id('c2'))!);
+    expect(hpAfterFirst).toBeGreaterThan(1);
+
+    // Advance until Kai's turn again (goblin passes) and drop Kai's HP so a second drink would visibly heal if allowed.
+    while ((p.save.fight as Running).currentId !== id('c2')) {
+      write(p, { type: 'endTurn', by: (p.save.fight as Running).currentId });
+    }
+    write(p, { type: 'adjust', id: id('c2'), hp: -10 });
+    const hpBeforeSecond = rowHp((p.save.fight as Running).rows.find(r => r.id === id('c2'))!);
+    const cmd: Command = { type: 'act', by: id('c2'), ability: itemAbilityId('i5'), aim: id('c2'), rolls: { dice: {}, react: {} } };
+    const refused = reduce(p.save.fight, cmd, ctxOf(p.save));
+    expect(refused.effects).toEqual([{ type: 'refused', reason: 'noUses' }]);
+    expect(act(p, 'c2')).toEqual({ ok: false, why: 'refused' });
+    expect(rowHp((p.save.fight as Running).rows.find(r => r.id === id('c2'))!)).toBe(hpBeforeSecond);
+    expect(spentPosts(p.save)).toHaveLength(1);
+  });
 });
 
 describe('an award to hunters this phone\'s fight holds is one write: the award, its log line and the statuses on their rows (close audit, V2\'s last row)', () => {

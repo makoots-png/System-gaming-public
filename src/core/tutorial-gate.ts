@@ -81,7 +81,7 @@ export const TUTORIAL_WORDS = {
 } as const;
 
 /** Refusal reasons for Practice Gate save steps. */
-export type TutorialRefusal = 'off' | 'no-hunter' | 'already';
+export type TutorialRefusal = 'off' | 'no-hunter' | 'already' | 'dead' | 'collapsed' | 'held';
 
 /**
  * Whether the immediate "A GATE HAS APPEARED" personal-gate popup is deferred for `h`:
@@ -93,9 +93,13 @@ export type TutorialRefusal = 'off' | 'no-hunter' | 'already';
 export const defersPersonalGatePopup = (h: Pick<Hunter, 'tutorial'>, R: Pick<Rules, 'tutorial'>): boolean =>
   R.tutorial.on && h.tutorial === 'new';
 
-/** Whether `h` may enter and claim the Practice Gate under `R`. */
-export const canRunPracticeGate = (h: Pick<Hunter, 'tutorial'>, R: Pick<Rules, 'tutorial'>): boolean =>
-  R.tutorial.on && h.tutorial !== 'done';
+/** Whether `h` may enter and claim the Practice Gate under `R` (alive, not collapsed, and not held by a fight). */
+export const canRunPracticeGate = (
+  h: Pick<Hunter, 'tutorial' | 'life' | 'collapsed'>,
+  R: Pick<Rules, 'tutorial'>,
+  held = false,
+): boolean =>
+  R.tutorial.on && h.tutorial !== 'done' && h.life.at === 'up' && !h.collapsed && !held;
 
 /** Highest confirmed stat on `h` (tie-broken deterministically in `STAT_KEYS` order) for Beat 1's check. */
 export function bestStatOf(h: Pick<Hunter, 'stats'>): StatKey {
@@ -465,14 +469,15 @@ export function skipTutorialGate<S extends Pick<Save, 'hunters'>>(save: S, hid: 
 export type CompleteTutorialCtx = {
   readonly R: Rules;
   readonly stamp: Stamp;
-  /** True while a real fight holds the hunter's vitals (skips sheet refill so fight vitals stay owned by the fight). */
+  /** True while a real fight holds this hunter (`fightHold` / `gmHolds`), which refuses Practice Gate completion. */
   readonly held?: boolean;
 };
 
 /**
  * Atomically marks `hid` as `tutorial: 'done'` and pays the small balance-safe Practice Gate reward ONCE:
- * +35 gold, +1 Health Potion (E), 0-stat `Gate-Tested` title, 0 XP, 0 ability points, and vitals refill when not in a fight.
- * Refuses with `'off'` when `R.tutorial.on` is false, `'no-hunter'` when `hid` is missing, and `'already'` once `tutorial === 'done'`.
+ * +35 gold, +1 Health Potion (E), 0-stat `Gate-Tested` title, 0 XP, 0 ability points, and vitals refill.
+ * Refuses with `'off'` when `R.tutorial.on` is false, `'no-hunter'` when `hid` is missing, `'already'` once `tutorial === 'done'`,
+ * `'held'` while a fight holds this hunter, `'dead'` when at 0 HP, and `'collapsed'` when collapsed from fatigue.
  * Never writes `save.fight`.
  */
 export function completeTutorialGate<S extends Pick<Save, 'hunters' | 'seq' | 'log'>>(
@@ -484,6 +489,9 @@ export function completeTutorialGate<S extends Pick<Save, 'hunters' | 'seq' | 'l
   const existing = save.hunters.find(x => x.id === hid);
   if (!existing) return refuse('no-hunter');
   if (existing.tutorial === 'done') return refuse('already');
+  if (ctx.held) return refuse('held');
+  if (existing.life.at !== 'up') return refuse('dead');
+  if (existing.collapsed) return refuse('collapsed');
 
   let seq = save.seq;
   const next = <P extends string>(prefix: P): IdOf<P> => saveId(prefix, ++seq);
@@ -493,10 +501,8 @@ export function completeTutorialGate<S extends Pick<Save, 'hunters' | 'seq' | 'l
   if (isRefused(h)) h = existing;
   h = putItem(h, potionGrant, next('i'), ctx.R);
   h = giveTitle(h, PRACTICE_GATE_REWARD.title, next('t'), ctx.R.titles);
-  if (!ctx.held) {
-    const cleared = vitalStep(h, { type: 'cleared' }, hunterSheet(h, ctx.R).sheet, ctx.R);
-    if (!isRefused(cleared)) h = { ...h, ...cleared };
-  }
+  const cleared = vitalStep(h, { type: 'cleared' }, hunterSheet(h, ctx.R).sheet, ctx.R);
+  if (!isRefused(cleared)) h = { ...h, ...cleared };
   h = { ...h, tutorial: 'done' };
 
   const updated: S = {

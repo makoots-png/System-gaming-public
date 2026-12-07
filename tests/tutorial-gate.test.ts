@@ -30,6 +30,13 @@ import { isRefused } from '../src/core/save-step.ts';
 import { parseSheet } from '../src/core/protocol.ts';
 import type { SheetKey } from '../src/core/protocol.ts';
 import { rowHp } from '../src/core/combat/row-hp.ts';
+import { fightHold } from '../src/core/combat/fight-save.ts';
+import { reduce } from '../src/core/combat/fight.ts';
+import { hunterRow, monsterRows } from '../src/core/combat/rows.ts';
+import { combatantId } from '../src/core/combat/ability-types.ts';
+import { NO_TABLE } from '../src/core/sync/fight-heard.ts';
+import { seedMonsters } from '../src/core/registry/monsters.ts';
+import { fightId, parseRoomCode, parseSheetKey } from '../src/core/ids.ts';
 import { valueOf } from '../src/core/registry/items.ts';
 import { SHOP_ITEMS } from '../src/core/registry/items.ts';
 import { dev } from './fixtures/ids.ts';
@@ -70,15 +77,23 @@ describe('Practice Gate guards and personal-gate ambush deferral', () => {
     expect(defersPersonalGatePopup({ tutorial: 'done' }, off)).toBe(false);
   });
 
-  test('canRunPracticeGate allows new and skipped hunters when RULES.tutorial.on is on, never done or off', () => {
+  test('canRunPracticeGate allows alive, non-collapsed, unheld new/skipped hunters when RULES.tutorial.on is on, never done, off, dead, collapsed, or held', () => {
     const on = RULES;
     const off = rulesOf({ tutorial: { on: false } });
+    const up = { life: { at: 'up' as const, hp: 30 }, collapsed: false };
 
-    expect(canRunPracticeGate({ tutorial: 'new' }, on)).toBe(true);
-    expect(canRunPracticeGate({ tutorial: 'skipped' }, on)).toBe(true);
-    expect(canRunPracticeGate({ tutorial: 'done' }, on)).toBe(false);
-    expect(canRunPracticeGate({ tutorial: 'new' }, off)).toBe(false);
-    expect(canRunPracticeGate({ tutorial: 'skipped' }, off)).toBe(false);
+    expect(canRunPracticeGate({ ...up, tutorial: 'new' }, on)).toBe(true);
+    expect(canRunPracticeGate({ ...up, tutorial: 'skipped' }, on)).toBe(true);
+    expect(canRunPracticeGate({ ...up, tutorial: 'done' }, on)).toBe(false);
+    expect(canRunPracticeGate({ ...up, tutorial: 'new' }, off)).toBe(false);
+    expect(canRunPracticeGate({ ...up, tutorial: 'skipped' }, off)).toBe(false);
+
+    // Dead, collapsed, or held in a fight are always refused (both new and skipped)
+    for (const tutorial of ['new', 'skipped'] as const) {
+      expect(canRunPracticeGate({ life: { at: 'dead' }, collapsed: false, tutorial }, on), `${tutorial} dead`).toBe(false);
+      expect(canRunPracticeGate({ life: { at: 'up', hp: 10 }, collapsed: true, tutorial }, on), `${tutorial} collapsed`).toBe(false);
+      expect(canRunPracticeGate({ ...up, tutorial }, on, true), `${tutorial} held`).toBe(false);
+    }
   });
 
   test('bestStatOf and practiceRoleOf match every starter template and unclassed scratch hunter', () => {
@@ -277,7 +292,7 @@ describe('once-per-hunter Practice Gate reward and skip save steps', () => {
     expect(skipTutorialGate(paid.save, hid)).toEqual({ ok: false, why: 'already' });
   });
 
-  test('completeTutorialGate refuses when RULES.tutorial.on is off, when hunter is missing, and skips vitals refill while held in a fight', () => {
+  test('completeTutorialGate refuses off, missing, dead, collapsed, and held hunters without paying or mutating state', () => {
     const base = saveWithTemplate('ranger');
     const hid = base.hunters[0]!.id;
     const offRules = rulesOf({ tutorial: { on: false } });
@@ -286,18 +301,63 @@ describe('once-per-hunter Practice Gate reward and skip save steps', () => {
     expect(completeTutorialGate(base, 'h99999', { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'no-hunter' });
     expect(skipTutorialGate(base, 'h99999')).toEqual({ ok: false, why: 'no-hunter' });
 
+    const skippedDead: Save = {
+      ...base,
+      hunters: [{ ...base.hunters[0]!, tutorial: 'skipped', life: { at: 'dead' } }],
+    };
+    expect(completeTutorialGate(skippedDead, hid, { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'dead' });
+
+    const collapsed: Save = {
+      ...base,
+      hunters: [{ ...base.hunters[0]!, tutorial: 'skipped', collapsed: true }],
+    };
+    expect(completeTutorialGate(collapsed, hid, { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'collapsed' });
+
     const injured: Save = {
       ...base,
       hunters: [{ ...base.hunters[0]!, life: { at: 'up', hp: 11 }, mana: 3, fatigue: 15 }],
     };
-    const heldPaid = completeTutorialGate(injured, hid, { R: RULES, stamp: STAMP, held: true });
-    expect(isRefused(heldPaid)).toBe(false);
-    if (isRefused(heldPaid)) throw new Error('unexpected refusal');
-    expect(heldPaid.save.hunters[0]!.tutorial).toBe('done');
-    expect(heldPaid.save.hunters[0]!.gold).toBe(35);
-    expect(heldPaid.save.hunters[0]!.life, 'vitals untouched while held in a fight').toEqual({ at: 'up', hp: 11 });
-    expect(heldPaid.save.hunters[0]!.mana).toBe(3);
-    expect(heldPaid.save.hunters[0]!.fatigue).toBe(15);
+    expect(completeTutorialGate(injured, hid, { R: RULES, stamp: STAMP, held: true })).toEqual({ ok: false, why: 'held' });
+  });
+
+  test('fightHold gates Practice Gate per hunter: Hunter A in local fight is held while Hunter B claims and refills, and heard GM vitals before fight doc arrive holds the player hunter', () => {
+    const base = saveWithTemplate('fighter');
+    const hA = base.hunters[0]!;
+    const hB = { ...newHunter(RULES), id: 'h-second' as typeof hA.id, name: 'Second', life: { at: 'up' as const, hp: 12 }, mana: 2, fatigue: 18 };
+    const foe = monsterRows(seedMonsters(RULES)[0]!, [combatantId('m1')], RULES)[0]!;
+    const fight = reduce(null, { type: 'add', fightId: fightId('f-local'), rows: [hunterRow(hA, combatantId('cA'), RULES), foe], openings: [] }, { rules: RULES }).fight!;
+    const twoSave: Save = { ...base, hunters: [hA, hB], fight };
+
+    const holdA = fightHold(twoSave.fight, { hid: hA.id }, { seat: 'alone', key: null, ...NO_TABLE }) !== null;
+    const holdB = fightHold(twoSave.fight, { hid: hB.id }, { seat: 'alone', key: null, ...NO_TABLE }) !== null;
+    expect(holdA).toBe(true);
+    expect(holdB).toBe(false);
+    expect(completeTutorialGate(twoSave, hA.id, { R: RULES, stamp: STAMP, held: holdA })).toEqual({ ok: false, why: 'held' });
+
+    const paidB = completeTutorialGate(twoSave, hB.id, { R: RULES, stamp: STAMP, held: holdB });
+    expect(isRefused(paidB)).toBe(false);
+    if (isRefused(paidB)) throw new Error('expected Hunter B claim to succeed');
+    const afterB = paidB.save.hunters.find(x => x.id === hB.id)!;
+    const shB = hunterSheet(afterB, RULES).sheet;
+    expect(afterB.tutorial).toBe('done');
+    expect(afterB.life).toEqual({ at: 'up', hp: shB.hpMax });
+    expect(afterB.mana).toBe(shB.manaMax);
+    expect(afterB.fatigue).toBe(0);
+
+    // GM fight vitals heard before fight doc arrives -> fightHold reports gm hold
+    const room = parseRoomCode('ABCD23')!;
+    const key = parseSheetKey(`d-tut1:${hA.id}`)!;
+    const heldByHeard = fightHold(null, { hid: hA.id }, {
+      seat: 'player',
+      key,
+      code: room,
+      doc: null,
+      docAt: null,
+      heard: { room, key, fight: fightId('f-gm'), at: NOW.toISOString() },
+    }) !== null;
+    expect(heldByHeard).toBe(true);
+    expect(canRunPracticeGate(hA, RULES, heldByHeard)).toBe(false);
+    expect(completeTutorialGate(base, hA.id, { R: RULES, stamp: STAMP, held: heldByHeard })).toEqual({ ok: false, why: 'held' });
   });
 
   test('newHunter defaults to tutorial new so pre-upgrade or blank hunters start eligible', () => {

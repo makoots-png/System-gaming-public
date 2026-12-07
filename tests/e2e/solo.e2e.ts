@@ -369,14 +369,6 @@ test('a player\'s odds of a room\'s solo gate play a status as the GM edited it,
   const kai = await device('Kai', { blockServiceWorker: true });
   await onboardPlayer(kai.page, 'Kai', code);
   await dismissAll(kai.page);
-  // Kai sells the starter Health Potion (E): the simulated fights drink a single bottle more than once (play.ts does not
-  // cap item uses at the bag's count), so with it Kai clears the den in about 95% of plays and some 100 plays read 100%
-  await kai.page.evaluate(() => {
-    const h = hunterApp.store.active();
-    const pot = hunterApp.api.inventory.bag(h).find((i: any) => i.name === 'Health Potion (E)');
-    if (pot) hunterApp.api.inventory.sell(h.id, pot.id, 1);
-  });
-  await expect.poll(() => kai.page.evaluate(() => hunterApp.api.inventory.bag(hunterApp.store.active()).some((i: any) => i.name === 'Health Potion (E)'))).toBe(false);
   await go(kai.page, 'gates');
   const card = worldCard(kai.page, 'Goblin Den');
   await expect(card).toContainText('Sleeper', { timeout: 30_000 });

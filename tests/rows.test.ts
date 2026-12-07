@@ -122,7 +122,9 @@ describe('a hunter on this phone', () => {
     const items = [bomb, { ...bomb, id: iid('i0'), qty: 0 }, potion];
     const all = hunterAbilities(hunter({ items, skills: [active(skill('strike', 'Move 0'))] }), RULES);
     expect(all.map(a => a.name)).toEqual(['Strike', 'Move 0', 'Flash Bomb', 'Health Potion']);
-    expect(all[2]).toEqual(itemAbility({ ...bombDef, id: iid('i1') }, RULES)!);
+    expect(all[2]).toEqual(itemAbility({ ...bombDef, id: iid('i1'), qty: 2 }, RULES)!);
+    expect(all[2]!.gates).toEqual([{ kind: 'uses', per: 'fight', n: 2 }]);
+    expect(all[3]!.gates).toEqual([{ kind: 'uses', per: 'fight', n: 1 }]);
     expect([all[3]!.aim, all[3]!.effect]).toEqual(['self', { type: 'heal', by: 'hand', formula: num(30) }]);
   });
 

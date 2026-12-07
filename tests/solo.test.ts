@@ -160,6 +160,27 @@ describe('a run writes what the play left, in one write', () => {
     expect(run.end.spent.some(x => x.item === iid('i5'))).toBe(false);
   });
 
+  test('a solo fight and its odds sims never drink a consumable more times than the bag holds (qty 1 and qty 2)', () => {
+    const potDefId = SHOP_ITEMS.find(d => d.name === 'Health Potion (E)')!.defId;
+    for (const qty of [1, 2] as const) {
+      const h = putItem(
+        mira({ life: { at: 'up', hp: 10 }, solo: { clock: { at: 'off' }, gates: [pgate(1, AT, 24, 2)] } }),
+        refGrant(potDefId, qty),
+        iid('i5'),
+        RULES,
+      );
+      const s = { ...alone(), hunters: [h] };
+      const ready = ok(soloReady(s, H1, PERSONAL, ctx()));
+      const made = soloFight(ready.h, ready.target, RULES)!;
+      let run = oddsStep(IDLE, { type: 'ask', fight: made.fight, seed: 42, of: ODDS_RUNS }, made.R);
+      while (run.state === 'running') run = oddsStep(run, { type: 'step', commands: 500 }, made.R);
+      if (run.state !== 'done') throw new Error('expected done');
+      const maxUsed = Math.max(0, ...run.odds.ends.map(e => e.spent.filter(x => x.item === iid('i5')).length));
+      expect(maxUsed, `qty=${qty}: never exceeds bag qty across 100 plays`).toBeLessThanOrEqual(qty);
+      expect(maxUsed, `qty=${qty}: injured hunter actually uses their potion`).toBe(qty);
+    }
+  });
+
   test('a run is written whole or not at all: a hunter gone, a gate gone, or a hunter changed while it played', () => {
     const s = alone(), run = runOf(s, endOf('won', {}));
     expect(soloRan({ ...s, hunters: [] }, H1, PERSONAL, run, NO_LOOT, { day, ready: ctx() })).toEqual({ ok: false, why: 'no-hunter' });

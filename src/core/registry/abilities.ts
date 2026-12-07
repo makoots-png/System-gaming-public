@@ -241,8 +241,8 @@ export function monsterAbility(spec: MonsterSpec, R: MonsterRules): Ability {
 
 // ── a consumable used in a fight, and a held thing's active ──
 
-/** What `itemAbility` reads of an item: a consumable, used on its user or (`target: 'other'`) on another. */
-export type ThrownItem = { readonly id: ItemId; readonly name: string; readonly desc?: string; readonly rar: string; readonly target?: 'self' | 'other'; readonly effects?: readonly Op[]; readonly rankCap?: true };
+/** What `itemAbility` reads of an item: a consumable, used on its user or (`target: 'other'`) on another, with its bag stack `qty` (defaults to 1). */
+export type ThrownItem = { readonly id: ItemId; readonly name: string; readonly desc?: string; readonly rar: string; readonly target?: 'self' | 'other'; readonly effects?: readonly Op[]; readonly rankCap?: true; readonly qty?: number };
 /** The id of the ability of the item with id `itemId`: the room's `cast` names an ability in at most 40 characters. */
 export const itemAbilityId = (itemId: string): AbilityId => abilityId(`item-${itemId}`.slice(0, 40));
 /**
@@ -258,13 +258,17 @@ export const itemOfAbility = (a: Pick<Ability, 'item'>): ItemId | null => a.item
  * A consumable as the ability its user takes into a fight (m2-plan 4.4, W6). In a fight the row holds its user's HP,
  * mana and fatigue, so a potion drunk there is a use of this ability like any other, never a write to the sheet beside
  * the fight. An item does what it says, so nothing avoids it (`sure`), it costs no fatigue or mana, its time is
- * `RULES.fight.consumableTime` (half a standard action: not a full turn, the owner, Nov 22), and it is ready again at once (the
- * bag holds the count). One for its user is a support on itself; one for another has its first damage op as
- * its effect (a curse's reach on a foe), else its first heal op (a support's reach on an ally). Each amount is at the
- * item's rarity tier, and its other ops (statuses, cures, notes) land on the target. Mana and fatigue ops are the
- * user's own, so only an item for its user carries them. Null when nothing is left to do.
+ * `RULES.fight.consumableTime` (half a standard action: not a full turn, the owner, Nov 22), it is ready again at once,
+ * and a per-fight uses gate caps its uses to the bag's `qty` (defaults to 1, capped at `R.fight.kit.fightUses`) so no
+ * fight path (sim, solo run, odds, local or remote table fight) ever drinks more than the bag holds. One for its user
+ * is a support on itself; one for another has its first damage op as its effect (a curse's reach on a foe), else its
+ * first heal op (a support's reach on an ally). Each amount is at the item's rarity tier, and its other ops (statuses,
+ * cures, notes) land on the target. Mana and fatigue ops are the user's own, so only an item for its user carries them.
+ * Null when `qty` is 0 or less, or when nothing is left to do.
  */
 export function itemAbility(item: ThrownItem, R: KindRules & Pick<Rules, 'rarities'>): Ability | null {
+  if (item.qty !== undefined && (!Number.isFinite(item.qty) || Math.trunc(item.qty) <= 0)) return null;
+  const uses = Math.max(1, Math.min(Math.trunc(item.qty ?? 1), R.fight.kit.fightUses));
   const tier = itemSource(item).tier, effects = item.effects ?? [], self = item.target !== 'other';
   const damage = self ? undefined : effects.find(o => o.op === 'damage'), heal = effects.find(o => o.op === 'heal');
   const effect: AbilityEffect | null = damage?.op === 'damage' ? { type: damage.type, by: 'hand', formula: atTier(damage.amount, tier) }
@@ -276,5 +280,11 @@ export function itemAbility(item: ThrownItem, R: KindRules & Pick<Rules, 'rariti
   const base = abilityOf(kind, { id: itemAbilityId(item.id), name: item.name, ...(desc ? { desc } : {}), effect, ops, delivery: { kind: 'sure' }, ...(self ? { aim: 'self', shape: { kind: 'self' }, range: tiles(0) } : {}) }, R);
   const maxRank = self && item.rankCap ? R.rarities[item.rar as keyof Rules['rarities']]?.rank : undefined;
   const maxTier = maxRank ? RANKS.indexOf(maxRank) : undefined;
-  return { ...base, item: item.id, ...(maxTier !== undefined && maxTier >= 0 ? { maxTier } : {}), cost: { fatigue: 0, mana: 0, time: cost(R.fight.consumableTime), cooldown: tick(0) } };
+  return {
+    ...base,
+    item: item.id,
+    gates: [{ kind: 'uses', per: 'fight', n: uses }],
+    ...(maxTier !== undefined && maxTier >= 0 ? { maxTier } : {}),
+    cost: { fatigue: 0, mana: 0, time: cost(R.fight.consumableTime), cooldown: tick(0) },
+  };
 }
