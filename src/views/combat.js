@@ -1183,18 +1183,20 @@ export function register(app) {
 .cmb-rail-l{display:contents}
 .cmb-main.map{grid-template-columns:minmax(0,1fr)}
 @media (max-width:1099px){
-  .cmb-main.map .cmb-list,.cmb-main.map > [data-cardbox]:not(.sheet){display:none}
-  .cmb-main.map > [data-cardbox].sheet{position:fixed;left:0;right:0;bottom:0;max-height:62dvh;overflow-y:auto;overscroll-behavior:contain;z-index:30;background:var(--surf-2);border-top:1px solid var(--border-2);border-radius:12px 12px 0 0;padding:8px calc(12px + var(--sar)) 10px calc(12px + var(--sal));box-shadow:0 -8px 24px rgba(0,0,0,.55)}
-  .cmb-main.map > [data-cardbox].sheet.compact{max-height:min(176px,34dvh)}
-  .cmb-main.map > [data-cardbox].sheet > .cmb-sheetbar{display:flex;gap:6px;justify-content:flex-end;margin:0 0 6px}
-  .cmb-main.map > [data-cardbox].sheet.compact .cmb-card{padding:4px 2px;gap:6px;border:0;background:transparent;box-shadow:none}
-  .cmb-main.map > [data-cardbox].sheet.compact .cmb-card > h3{order:-4;font-size:16px}
-  .cmb-main.map > [data-cardbox].sheet.compact .cmb-hp-row{order:-3;margin:0}
-  .cmb-main.map > [data-cardbox].sheet.compact .cmb-conds{order:-2}
-  .cmb-main.map > [data-cardbox].sheet.compact .cmb-quick{order:-1}
+  .cmb-main.map .cmb-list,.cmb-main.map > [data-cardbox]:not(.sheet):not(.m-leaving){display:none}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving){position:fixed;left:0;right:0;bottom:0;max-height:62dvh;overflow-y:auto;overscroll-behavior:contain;z-index:41;background:var(--surf-2);border-top:1px solid var(--border-2);border-radius:12px 12px 0 0;padding:6px calc(12px + var(--sar)) 10px calc(12px + var(--sal));box-shadow:0 -8px 24px rgba(0,0,0,.55)}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving)::before{content:"";display:block;width:36px;height:4px;border-radius:999px;background:var(--border-2);margin:0 auto 4px}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving).compact{max-height:min(236px,42dvh)}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving) > .cmb-sheetbar{display:flex;gap:6px;justify-content:flex-end;margin:0 0 4px;touch-action:none}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving).compact .cmb-card{padding:0 2px;gap:4px;border:0;background:transparent;box-shadow:none}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving).compact .cmb-card > h3{order:-4;font-size:16px}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving).compact .cmb-hp-row{order:-3;margin:0}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving).compact .cmb-conds{order:-2}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving).compact .cmb-quick{order:-1;gap:4px;align-items:center}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving).compact .cmb-quick > .lbl{margin:0;flex:0 0 auto}
 }
 @media (max-width:720px){
-  .cmb-main.map > [data-cardbox].sheet{bottom:calc(var(--nav-h) + var(--sab))}
+  .cmb-main.map > [data-cardbox]:is(.sheet,.m-leaving){bottom:calc(var(--nav-h) + var(--sab))}
 }
 @media (min-width:1100px){
   .cmb-main.map{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
@@ -2434,9 +2436,27 @@ export function register(app) {
         const onMap = gm && fightView() === 'map';
         const sheetOpen = onMap && over.at === 'card';
         const sheetCompact = onMap && over.at === 'card' && NARROW.matches && !over.full;
+        const wasSheet = cardBox.classList.contains('sheet');
         mainBox.classList.toggle('map', onMap);
         cardBox.classList.toggle('sheet', sheetOpen);
-        cardBox.classList.toggle('compact', sheetCompact);
+        if (sheetOpen || !NARROW.matches || !onMap) cardBox.classList.toggle('compact', sheetCompact);
+        motion.bindSheetDrag(cardBox, {
+          handle: '.cmb-sheetbar',
+          enabled: () => NARROW.matches && cardBox.classList.contains('sheet'),
+          onDismiss: shutOver,
+        });
+        if (onMap && NARROW.matches) {
+          if (sheetOpen && !wasSheet) {
+            cardBox.inert = false;
+            void motion.sheetEnter(cardBox);
+          } else if (!sheetOpen && wasSheet) {
+            cardBox.inert = true;
+            void motion.sheetLeave(cardBox, { keepHidden: true });
+          }
+        } else {
+          cardBox.inert = false;
+          cardBox.classList.remove('m-leaving');
+        }
         const moreBtn = cardBox.querySelector('[data-sheetmore]');
         if (moreBtn) {
           moreBtn.textContent = sheetCompact ? 'Details' : 'Compact';

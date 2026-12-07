@@ -1,7 +1,7 @@
 // The motion system's rules that hold without a browser: a count lands on its value, the particle pool has a cap, the
 // tokens are the times the design names, and under reduced motion every move ends at once in its final state.
 import { afterEach, expect, test } from 'bun:test';
-import { BURSTS, POOL_CAP, burst, countAt, countTo, crossfade, enter, fillTo, makePool, parseTime, percent, spreadOf, tumbleFaces } from '../src/views/motion.ts';
+import { BURSTS, POOL_CAP, burst, countAt, countTo, crossfade, enter, fillTo, makePool, parseTime, percent, sheetEnter, sheetLeave, sheetSnapBack, spreadOf, tumbleFaces } from '../src/views/motion.ts';
 
 const css = await Bun.file(import.meta.dir + '/../public/app.css').text();
 const token = (name: string) => parseTime(new RegExp(`${name}:([^;]+);`).exec(css)?.[1] ?? '');
@@ -83,8 +83,17 @@ function reducedPage(choice: 'reduce' | 'os') {
 const animated: string[] = [];
 const fakeEl = () => {
   const style = new Map<string, string>();
-  return { textContent: '', isConnected: true, classList: { add() {} }, style: { setProperty: (k: string, v: string) => style.set(k, v) }, styleOf: style,
-    animate: () => { animated.push('animate'); throw new Error('a move animated under reduced motion'); }, querySelector: () => null };
+  const classes = new Set<string>();
+  return {
+    textContent: '', isConnected: true, hidden: false,
+    classList: { add: (c: string) => classes.add(c), remove: (c: string) => classes.delete(c), contains: (c: string) => classes.has(c) },
+    classes,
+    style: { transform: '', opacity: '', setProperty: (k: string, v: string) => style.set(k, v) },
+    styleOf: style,
+    closest: () => null,
+    animate: () => { animated.push('animate'); throw new Error('a move animated under reduced motion'); },
+    querySelector: () => null,
+  };
 };
 
 for (const choice of ['reduce', 'os'] as const) {
@@ -98,6 +107,17 @@ for (const choice of ['reduce', 'os'] as const) {
     await fillTo(bar as unknown as Element, 0.25);
     expect(fill.styleOf.get('--f')).toBe('0.25');
     await enter(fakeEl() as unknown as Element);
+    const sh = fakeEl();
+    sh.classes.add('m-leaving');
+    sh.style.transform = 'translateY(40px)';
+    await sheetEnter(sh as unknown as HTMLElement);
+    expect(sh.classes.has('m-leaving')).toBe(false);
+    expect(sh.style.transform).toBe('');
+    await sheetSnapBack(sh as unknown as HTMLElement, 60);
+    expect(sh.style.transform).toBe('');
+    await sheetLeave(sh as unknown as HTMLElement);
+    expect(sh.hidden).toBe(true);
+    expect(sh.classes.has('m-leaving')).toBe(false);
     let swapped = 0;
     await crossfade(fakeEl() as unknown as Element, () => { swapped++; return fakeEl() as unknown as Element; });
     expect(swapped).toBe(1);

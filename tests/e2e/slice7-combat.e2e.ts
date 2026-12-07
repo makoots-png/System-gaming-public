@@ -139,7 +139,7 @@ test('at 360 by 640 phone combat bleeds full width with slim turn strip, thumb d
     await expect(sheet).toBeVisible();
     await expect(sheet).toHaveClass(/\bcompact\b/);
     const compactH = (await sheet.boundingBox())!.height;
-    expect(compactH, 'GM compact Token Strip leaves map visible').toBeLessThanOrEqual(185);
+    expect(compactH, 'GM compact Token Strip shows Quick HP without clipping while leaving map visible').toBeLessThanOrEqual(240);
     await sheet.locator('[data-sheetmore]').tap();
     await expect(sheet).not.toHaveClass(/\bcompact\b/);
     const fullH = (await sheet.boundingBox())!.height;

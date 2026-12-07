@@ -51,7 +51,7 @@ const CSS = `
 .dx-sheet{position:fixed;right:calc(14px + var(--sar));bottom:20px;z-index:45;width:min(380px,calc(100vw - 28px));max-height:calc(100dvh - 84px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--surf-2);
   border:1px solid var(--border-2);border-radius:var(--radius-1);box-shadow:0 10px 32px rgba(0,0,0,.55);padding:14px}
 .dx-sheet[hidden]{display:none}
-.dx-sheet header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+.dx-sheet header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;touch-action:none}
 .dx-sheet header>span{display:flex;gap:6px;align-items:center}
 .dx-sheet h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
 .dx-sheet .roll-total,.dr-pane[data-drawer-pane="dice"] .roll-total{font-size:38px}
@@ -309,7 +309,7 @@ export function register(app) {
     if (open) ui.went();
     const wasInside = sheet.contains(document.activeElement);
     isOpen = open; sheet.inert = !open; ui.sheet('quickRoll', open, () => setOpen(false));
-    if (open) { sheet.hidden = false; void motion.enter(sheet); } else if (!sheet.hidden) void motion.hide(sheet);
+    if (open) { sheet.hidden = false; void motion.sheetEnter(sheet); } else if (!sheet.hidden) void motion.sheetLeave(sheet);
     syncNav();
     if (open) { sheetInst.update(); (sheet.querySelector('[data-d="20"]') || sheet).focus(); }
     else if (wasInside) {
@@ -328,6 +328,11 @@ export function register(app) {
   new MutationObserver(syncNav).observe(document.getElementById('nav-bottom'), { childList: true });
   sheet.querySelector('[data-full]').addEventListener('click', () => app.go('dice'));
   sheet.querySelector('[data-close]').addEventListener('click', () => setOpen(false));
+  motion.bindSheetDrag(sheet, {
+    handle: 'header',
+    enabled: () => !app.layout.desktop() && isOpen,
+    onDismiss: () => setOpen(false),
+  });
 
   app.drawer.register('dice', {
     mount(el) {

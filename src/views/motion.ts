@@ -10,6 +10,13 @@
 // - a move blocks no input and no view awaits one before it sends: a move shows a result that already happened.
 //
 // A move answers a promise that settles when the move is done or was taken over. Nothing needs to wait on it.
+import {
+  SHEET_DRAG_IDLE,
+  exceedsTouchSlop,
+  sheetDragStep,
+  withinCoyote,
+  type SheetDragState,
+} from '../core/sheet-drag.ts';
 
 export type Move = Promise<void>;
 /** `hold`: not a move's time, the press that reads a hotbar ability (map.js) instead of picking it. */
@@ -100,7 +107,11 @@ export function breathe(el: Element): Move {
 }
 
 /** Stop whatever move an element is in, leaving it in its own (final) style. */
-export function stop(el: Element): void { running.get(el)?.cancel(); running.delete(el); }
+export function stop(el: Element): void {
+  running.get(el)?.cancel();
+  running.delete(el);
+  el.classList?.remove?.('m-leaving');
+}
 
 /** Resolves after `delayMs` ms (at once under reduced motion or when `delayMs <= 0`), for timing map cosmetics to a sprite's contact frame. */
 export function wait(delayMs: number): Move {
@@ -112,8 +123,10 @@ export function wait(delayMs: number): Move {
 const FROM = { below: 'translateY(10px) scale(.98)', toast: 'translateY(14px)', fade: 'none' } as const;
 
 /** Something arrives: it rises a little and settles (`--t-base`, `--ease-arrive`). */
-export const enter = (el: Element, from: keyof typeof FROM = 'below'): Move =>
-  play(el, [{ opacity: 0, transform: FROM[from] }, { opacity: 1, transform: 'none' }], 'base', 'arrive');
+export function enter(el: Element, from: keyof typeof FROM = 'below'): Move {
+  el.classList?.remove?.('m-leaving');
+  return play(el, [{ opacity: 0, transform: FROM[from] }, { opacity: 1, transform: 'none' }], 'base', 'arrive');
+}
 
 /** Reveals `els` one after another (`opacity` + small rise, spaced by `--t-slow`). Instant under reduced motion. */
 export function staggerReveal(els: readonly Element[]): Move {
@@ -129,13 +142,322 @@ const OUT: Frame[] = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform
 export const leave = (el: Element): Move => play(el, OUT, 'fast', 'leave', { fill: 'forwards' });
 
 /**
- * Something that stays on the page goes (a sheet): it leaves as `leave` does, then is `hidden`, and shows as itself when
- * it is next unhidden. Brought back while it leaves (an `enter`), it stays.
+ * Something that stays on the page goes: it becomes untouchable (`.m-leaving`), leaves as `leave` does, then is
+ * `hidden`, and shows as itself when it is next unhidden. Brought back while it leaves (an `enter`), it stays.
  */
 export function hide(el: HTMLElement): Move {
+  el.classList.add('m-leaving');
   const m = leave(el), mine = running.get(el);
-  if (!mine) { el.hidden = true; return DONE; }
-  return m.then(() => { if (mine.playState === 'finished') { el.hidden = true; mine.cancel(); } });
+  if (!mine) { el.classList.remove('m-leaving'); el.hidden = true; return DONE; }
+  return m.then(() => { if (mine.playState === 'finished') { el.classList.remove('m-leaving'); el.hidden = true; mine.cancel(); } });
+}
+
+// ── bottom sheets: interruptible spring rise/leave and swipe-to-dismiss ──
+const SHEET_SPRING_IN: Frame[] = [
+  { transform: 'translateY(44px)', opacity: 0 },
+  { transform: 'translateY(-3px)', opacity: 1, offset: 0.72 },
+  { transform: 'translateY(1px)', opacity: 1, offset: 0.88 },
+  { transform: 'none', opacity: 1 },
+];
+const SHEET_DROP_IN: Frame[] = [{ transform: 'translateY(-10px)', opacity: 0 }, { transform: 'none', opacity: 1 }];
+const dragOffsets = new WeakMap<Element, number>();
+const sheetDrags = new WeakMap<HTMLElement, true>();
+
+/**
+ * A bottom sheet rises with a subtle damped spring (`from: 'bottom'`, default) or a desktop popover drops in
+ * (`from: 'drop'`). Clears `.m-leaving` and reverses cleanly mid-flight if interrupting `sheetLeave`.
+ * Instant snap with no spring under reduced motion.
+ */
+export function sheetEnter(el: HTMLElement, o: { from?: 'bottom' | 'drop' } = {}): Move {
+  const from = now(el);
+  dragOffsets.delete(el);
+  el.classList.remove('m-leaving');
+  el.style.transform = '';
+  el.style.opacity = '';
+  if (reduced() || !seen(el)) { stop(el); return DONE; }
+  const frames = o.from === 'drop' ? SHEET_DROP_IN : SHEET_SPRING_IN;
+  return play(el, frames, 'base', 'arrive', { scale: o.from === 'drop' ? 1 : 1.25, from });
+}
+
+/**
+ * A bottom sheet leaves immediately for input (`.m-leaving` = `pointer-events: none`) and slides away.
+ * Continues smoothly from any swipe-to-dismiss release offset stored by `bindSheetDrag`. If interrupted by
+ * `sheetEnter`, does not hide or call `onDone`. Instant snap under reduced motion.
+ */
+export function sheetLeave(
+  el: HTMLElement,
+  o: { from?: 'bottom' | 'drop'; keepHidden?: boolean; onDone?: () => void } = {},
+): Move {
+  const draggedY = dragOffsets.get(el);
+  dragOffsets.delete(el);
+  el.classList.add('m-leaving');
+  if (reduced() || !seen(el)) {
+    stop(el);
+    el.style.transform = '';
+    el.style.opacity = '';
+    if (!o.keepHidden) el.hidden = true;
+    o.onDone?.();
+    return DONE;
+  }
+  const fromFrame: Frame | null = draggedY !== undefined
+    ? { transform: `translateY(${draggedY}px)`, opacity: el.style.opacity || '1' }
+    : now(el);
+  el.style.transform = '';
+  el.style.opacity = '';
+  const endY = o.from === 'drop' ? -8 : Math.max(56, (draggedY ?? 0) + 64);
+  const frames: Frame[] = [
+    fromFrame ?? { transform: 'none', opacity: 1 },
+    { transform: `translateY(${endY}px)`, opacity: 0 },
+  ];
+  const m = play(el, frames, 'fast', 'leave', { fill: 'forwards', from: fromFrame });
+  const mine = running.get(el);
+  if (!mine) {
+    el.classList.remove('m-leaving');
+    if (!o.keepHidden) el.hidden = true;
+    o.onDone?.();
+    return DONE;
+  }
+  return m.then(() => {
+    if (mine.playState === 'finished') {
+      el.classList.remove('m-leaving');
+      el.style.transform = '';
+      el.style.opacity = '';
+      if (!o.keepHidden) el.hidden = true;
+      mine.cancel();
+      o.onDone?.();
+    }
+  });
+}
+
+/** Springs a partially dragged or rubber-banded sheet cleanly back to rest. Instant reset under reduced motion. */
+export function sheetSnapBack(el: HTMLElement, fromY: number): Move {
+  el.style.transform = '';
+  el.style.opacity = '';
+  if (reduced() || !seen(el) || Math.abs(fromY) < 0.5) { stop(el); return DONE; }
+  const over = fromY > 0 ? -3 : 2;
+  return play(el, [
+    { transform: `translateY(${fromY}px)` },
+    { transform: `translateY(${over}px)`, offset: 0.72 },
+    { transform: 'none' },
+  ], 'base', 'arrive', { from: null });
+}
+
+/** Highest `scrollTop` among `target` and its ancestors up to `root` (inclusive), to guard inner scrolling. */
+function maxScrollTop(target: EventTarget | null, root: HTMLElement): number {
+  let max = root.scrollTop;
+  let cur: Element | null = target instanceof Element ? target : null;
+  while (cur && cur !== root) {
+    if (cur.scrollTop > max) max = cur.scrollTop;
+    cur = cur.parentElement;
+  }
+  return max;
+}
+
+/**
+ * Wires swipe-to-dismiss on a bottom sheet using `src/core/sheet-drag.ts`. Idempotent per element.
+ * Drags only from the top handle strip / `handle` selector or when content is scrolled to the top (`scrollTop <= 1`);
+ * inner scrolls never drag the sheet, `pointercancel` snaps back, and under reduced motion there is no drag animation
+ * while a swipe past the threshold still dismisses.
+ */
+export function bindSheetDrag(
+  el: HTMLElement,
+  o: { handle?: string; enabled?: () => boolean; onDismiss: () => void },
+): void {
+  if (sheetDrags.has(el)) return;
+  sheetDrags.set(el, true);
+  let state: SheetDragState = SHEET_DRAG_IDLE;
+  let downTarget: EventTarget | null = null;
+
+  const suppressNextClick = () => {
+    const block = (ev: MouseEvent) => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+    el.addEventListener('click', block, { capture: true, once: true });
+    requestAnimationFrame(() => el.removeEventListener('click', block, { capture: true }));
+  };
+
+  const detach = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+    el.removeEventListener('touchmove', onTouchMove);
+    delete el.dataset['sheetDrag'];
+    downTarget = null;
+  };
+
+  const onTouchMove = (ev: TouchEvent) => {
+    if (state.kind === 'dragging' && ev.cancelable) ev.preventDefault();
+  };
+
+  const runFx = (fx: ReturnType<typeof sheetDragStep>['fx'], wasDragging: boolean) => {
+    for (const f of fx) {
+      if (f.kind === 'capture') {
+        stop(el);
+        el.dataset['sheetDrag'] = '1';
+        try { el.setPointerCapture(f.id); } catch { /* synthetic pointer events without an active OS pointer */ }
+      } else if (f.kind === 'drag') {
+        if (!reduced()) el.style.transform = `translateY(${f.offsetY}px)`;
+      } else if (f.kind === 'dismiss') {
+        if (wasDragging) suppressNextClick();
+        if (!reduced()) dragOffsets.set(el, f.offsetY);
+        else { el.style.transform = ''; el.style.opacity = ''; }
+        o.onDismiss();
+      } else if (f.kind === 'snapBack') {
+        if (wasDragging) suppressNextClick();
+        void sheetSnapBack(el, f.offsetY);
+      }
+    }
+  };
+
+  const onMove = (ev: PointerEvent) => {
+    const scrollTop = state.kind === 'armed' ? maxScrollTop(downTarget, el) : 0;
+    const res = sheetDragStep(state, { kind: 'move', id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: ev.timeStamp, scrollTop });
+    state = res.state;
+    runFx(res.fx, false);
+    if (state.kind === 'idle') detach();
+  };
+
+  const onUp = (ev: PointerEvent) => {
+    const wasDragging = state.kind === 'dragging';
+    const res = sheetDragStep(state, { kind: 'up', id: ev.pointerId, t: ev.timeStamp });
+    state = res.state;
+    if (state.kind === 'idle') detach();
+    runFx(res.fx, wasDragging);
+  };
+
+  const onCancel = (ev: PointerEvent) => {
+    const wasDragging = state.kind === 'dragging';
+    const res = sheetDragStep(state, { kind: 'cancel', id: ev.pointerId });
+    state = res.state;
+    if (state.kind === 'idle') detach();
+    runFx(res.fx, wasDragging);
+  };
+
+  el.addEventListener('pointerdown', (ev: PointerEvent) => {
+    if (o.enabled && !o.enabled()) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    const target = ev.target instanceof Element ? ev.target : null;
+    if (target?.closest('input, textarea, select, option, [contenteditable]')) return;
+    const r = el.getBoundingClientRect();
+    if (!r.height) return;
+    const onHandle = (ev.clientY - r.top <= 44) || !!(o.handle && target?.closest(o.handle));
+    const scrollTop = maxScrollTop(target, el);
+    const res = sheetDragStep(state, {
+      kind: 'down', id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: ev.timeStamp,
+      onHandle, scrollTop, height: r.height,
+    });
+    state = res.state;
+    if (state.kind === 'armed') {
+      downTarget = target;
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerup', onUp, { passive: true });
+      window.addEventListener('pointercancel', onCancel, { passive: true });
+      el.addEventListener('touchmove', onTouchMove, { passive: false });
+    }
+  }, { passive: true });
+}
+
+// ── frame-1 touch press feedback: passive delegation with touch tolerance, scroll cancel, and edge-slip coyote time ──
+const PRESS_SELECTOR = 'button, .tab, [role="button"], [role="tab"], summary, .m-press, a[data-to]';
+let touchPressInstalled = false;
+
+/**
+ * Installs passive delegated touch press feedback (`.m-down` on `pointerdown` for `pointerType === 'touch'`).
+ * Zero layout reads on `pointerdown`/`pointermove`: clears `.m-down` and detaches move tracking as soon as travel
+ * exceeds `TOUCH_SLOP` (10 px) or a scroll starts, cancels on `pointercancel`, holds 1 frame on lift, and applies
+ * edge-slip coyote time (`COYOTE_PX`) if a finger within tolerance slips just past a button edge on lift.
+ */
+export function installTouchPress(): void {
+  if (touchPressInstalled || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+  touchPressInstalled = true;
+  type ActivePress = { el: HTMLElement; id: number; x: number; y: number; slopped: boolean };
+  let active: ActivePress | null = null;
+  let suppressEl: HTMLElement | null = null;
+
+  const stopMoveWatch = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('scroll', onScroll, true);
+  };
+  const detachAll = () => {
+    stopMoveWatch();
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+  };
+
+  const tripSlop = () => {
+    if (!active || active.slopped) return;
+    active.slopped = true;
+    active.el.classList.remove('m-down');
+    stopMoveWatch();
+  };
+
+  const onMove = (ev: PointerEvent) => {
+    if (!active || ev.pointerId !== active.id) return;
+    if (exceedsTouchSlop(ev.clientX - active.x, ev.clientY - active.y)) tripSlop();
+  };
+
+  const onScroll = (ev: Event) => {
+    if (!active) return;
+    const t = ev.target;
+    if (t === document || t === window || (t instanceof Node && t.contains(active.el))) tripSlop();
+  };
+
+  const onCancel = (ev: PointerEvent) => {
+    if (!active || ev.pointerId !== active.id) return;
+    active.el.classList.remove('m-down');
+    active = null;
+    detachAll();
+  };
+
+  const onUp = (ev: PointerEvent) => {
+    if (!active || ev.pointerId !== active.id) return;
+    const cur = active;
+    active = null;
+    detachAll();
+    if (cur.slopped) {
+      cur.el.classList.remove('m-down');
+      suppressEl = cur.el;
+      requestAnimationFrame(() => { if (suppressEl === cur.el) suppressEl = null; });
+      return;
+    }
+    const liftX = ev.clientX, liftY = ev.clientY;
+    let clicked = false;
+    const seeClick = (cev: MouseEvent) => {
+      if (cev.target instanceof Node && cur.el.contains(cev.target)) clicked = true;
+    };
+    document.addEventListener('click', seeClick, { capture: true, passive: true });
+    requestAnimationFrame(() => {
+      document.removeEventListener('click', seeClick, { capture: true });
+      cur.el.classList.remove('m-down');
+      if (clicked || !cur.el.isConnected || cur.el.matches(':disabled') || cur.el.getAttribute('aria-disabled') === 'true' || cur.el.closest('[inert], [data-mapbox]')) return;
+      const box = cur.el.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      const inside = liftX >= box.left && liftX <= box.right && liftY >= box.top && liftY <= box.bottom;
+      if (!inside && withinCoyote(liftX, liftY, box)) cur.el.click();
+    });
+  };
+
+  document.addEventListener('click', (ev: MouseEvent) => {
+    if (!suppressEl) return;
+    const target = ev.target instanceof Node ? ev.target : null;
+    if (target && suppressEl.contains(target)) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      suppressEl = null;
+    }
+  }, { capture: true });
+
+  document.addEventListener('pointerdown', (ev: PointerEvent) => {
+    if (ev.pointerType !== 'touch') return;
+    const raw = ev.target instanceof Element ? ev.target : null;
+    const el = raw?.closest<HTMLElement>(PRESS_SELECTOR) ?? null;
+    if (!el || el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true' || el.closest('[inert]')) return;
+    if (active) { active.el.classList.remove('m-down'); detachAll(); }
+    el.classList.add('m-down');
+    active = { el, id: ev.pointerId, x: ev.clientX, y: ev.clientY, slopped: false };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onCancel, { passive: true });
+  }, { capture: true, passive: true });
 }
 
 /**
