@@ -18,6 +18,7 @@ import { hunterAbilities } from '../core/combat/rows.ts';
 import { roundOf } from '../core/combat/timeline.ts';
 import { itemOfAbility } from '../core/registry/abilities.ts';
 import { TABLE_REFUSAL_WORDS } from '../core/combat/refusal-words.ts';
+import { canBufferTurn } from '../core/combat/hold.ts';
 import * as motion from './motion.ts';
 import { buzz } from './haptics.ts';
 import { bind, keyed } from './patch.ts';
@@ -509,12 +510,41 @@ export function register(app) {
   const shutCard = () => { cardId = null; refresh(); };
   /** The HUD's map leaves the page with the HUD's layout: it stops listening (map.js `destroy`). */
   const unmountMap = () => { if (mapView) { mapView.destroy(); mapView = null; } };
+  /** Active 1-slot buffer origin while a free walk waits for the GM's confirming doc on this hunter's turn; null otherwise. */
+  function bufferOf(e, me) {
+    if (!e || e.ended !== false || e.dodge || !me || !myTurn(e) || !isUp(me)) return null;
+    const h = app.api.uses.hold();
+    return canBufferTurn(h) && h.pending.by === me.id ? { by: me.id, to: h.pending.to } : null;
+  }
+  /** Optimistic frame-1 destination ghost and/or target lock derived from the active TurnHold; null when idle. */
+  function pendingOf(e, me) {
+    if (!e || e.ended !== false || !me) return null;
+    const h = app.api.uses.hold();
+    if (h.at === 'free' || !h.pending) return null;
+    const ghost = (h.pending.kind === 'step' || h.pending.kind === 'dodge') && h.pending.by === me.id
+      ? { by: h.pending.by, to: h.pending.to } : null;
+    const q = h.at === 'sent' ? h.queued : undefined;
+    const target = q
+      ? { aim: q.aim, name: q.name, queued: true }
+      : h.pending.kind === 'cast' && h.pending.by === me.id
+        ? { aim: h.pending.aim, name: h.pending.name, queued: false }
+        : null;
+    return ghost || target ? { ghost, target } : null;
+  }
   /** @type {import('../core/api.ts').MapSource} */
   const mapSource = {
     input: () => {
       const e = encounter(); if (!e || e.ended !== false) return null;
       const me = meRow(e), ground = docGround(e), dg = myDodge(e) ? docDodge(e) : null;
-      return { fight: e.id, bodies: docBodies(e.rows, isMine, ground.grid, e.spent ?? [], e.currentId, e.turnMoved ?? 0), grid: ground.grid, zones: ground.zones, sight: ground.sight, currentId: e.currentId, actor: !e.dodge && me && canAct(e) && isUp(me) ? me.id : null, dodge: dg };
+      return {
+        fight: e.id,
+        bodies: docBodies(e.rows, isMine, ground.grid, e.spent ?? [], e.currentId, e.turnMoved ?? 0),
+        grid: ground.grid, zones: ground.zones, sight: ground.sight, currentId: e.currentId,
+        actor: !e.dodge && me && canAct(e) && isUp(me) ? me.id : null,
+        buffer: bufferOf(e, me),
+        pending: pendingOf(e, me),
+        dodge: dg,
+      };
     },
     // the strip over the map shows the order (`stripHtml`)
     order: null,
@@ -555,10 +585,13 @@ export function register(app) {
     eyes: null,
     paint: null,
     move: (to, dash) => {
-      const e = encounter(), h = meHunter(e); if (!e || e.ended !== false || !h || !canAct(e)) return;
+      const e = encounter(), h = meHunter(e), me = e && e.ended === false ? meRow(e) : null; if (!e || e.ended !== false || !h || !me || !canAct(e)) return;
       const S = sync();
-      void app.api.uses.command(() => S.post(S.event('step', { by: S.myKey(h.id), place: { x: to.x, y: to.y }, at: e.now, dash })))
-        .then(r => { if (r && !r.ok) ui.news('Not in a room. Your move was not sent.', 'warning'); });
+      void app.api.uses.command(
+        () => S.post(S.event('step', { by: S.myKey(h.id), place: { x: to.x, y: to.y }, at: e.now, dash })),
+        'turn',
+        { kind: 'step', by: me.id, to, dash },
+      ).then(r => { if (r && !r.ok) ui.news('Not in a room. Your move was not sent.', 'warning'); });
     },
     place: null,
     use: (a, aim) => {
@@ -567,11 +600,19 @@ export function register(app) {
       // The map sends a consumable as a use, held as any use is (the List's goes through the bag: SMX-views-5.1)
       void app.api.uses.cast(h.id, a.id, aim ?? undefined);
     },
+    queue: (a, aim) => {
+      const e = encounter(), h = meHunter(e); if (!e || e.ended !== false || !h) return;
+      app.api.uses.queue(h.id, a.id, aim);
+    },
+    unqueue: () => app.api.uses.unqueue(),
     dodge: to => {
       const e = encounter(), h = meHunter(e), dg = myDodge(e); if (!e || e.ended !== false || !h || !dg) return;
       const S = sync();
-      void app.api.uses.command(() => S.post(S.event('dodge', { by: S.myKey(h.id), n: dg.n, place: { x: to.x, y: to.y } })))
-        .then(r => { if (r && !r.ok) ui.news('Not in a room. Your dodge was not sent.', 'warning'); });
+      void app.api.uses.command(
+        () => S.post(S.event('dodge', { by: S.myKey(h.id), n: dg.n, place: { x: to.x, y: to.y } })),
+        'turn',
+        { kind: 'dodge', by: dg.who, to },
+      ).then(r => { if (r && !r.ok) ui.news('Not in a room. Your dodge was not sent.', 'warning'); });
     },
     offTurn: () => {
       const e = encounter(), oth = otherDodge(e);
@@ -646,8 +687,11 @@ export function register(app) {
     const t = table(e, h); if (!t.me || !t.foe || !canAct(e) || hasWalked(e) || t.me.stride == null) return;
     const s = (dir > 0 ? stepToward : stepAway)(t.spots, t.me.id, t.foe.id, t.me.stride, t.grid); if (!s) return;
     const S = sync();
-    void app.api.uses.command(() => S.post(S.event('step', { by: S.myKey(h.id), place: { x: s.place.x, y: s.place.y }, at: e.now, dash: false })))
-      .then(r => { if (r && !r.ok) ui.news('Not in a room. Your move was not sent.', 'warning'); });
+    void app.api.uses.command(
+      () => S.post(S.event('step', { by: S.myKey(h.id), place: { x: s.place.x, y: s.place.y }, at: e.now, dash: false })),
+      'turn',
+      { kind: 'step', by: t.me.id, to: s.place, dash: false },
+    ).then(r => { if (r && !r.ok) ui.news('Not in a room. Your move was not sent.', 'warning'); });
   }
   /** The bursts of the doc just drawn: a burst at the bearer's token (or its row), and the count on its chips pops. */
   function playBursts(el) {

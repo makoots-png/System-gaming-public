@@ -394,6 +394,23 @@ export function aims<T extends Spot>(spots: readonly T[], by: CombatantId, a: Ai
 }
 
 /**
+ * Whether `by` can still aim `a` at `aim` in the current room fight doc (`spots` on `grid`), used when flushing a
+ * buffered follow-up cast after a free walk lands: `self` matches `by`; a place must lie on the grid in range; a body
+ * must be up, in range and in shape (`aims`).
+ */
+export function docAimOk(spots: readonly Spot[], by: CombatantId, a: Aiming, aim: CombatantId | Place, grid: Grid): boolean {
+  const user = spots.find(s => s.id === by);
+  if (!user || user.down) return false;
+  if (a.aim === 'self') return aim === by;
+  if (a.aim === 'place') {
+    if (typeof aim === 'string') return false;
+    return aim.x >= 0 && aim.y >= 0 && aim.x < grid.w && aim.y < grid.h && inRange(a, user, place(aim.x, aim.y));
+  }
+  if (typeof aim !== 'string') return false;
+  return aims(spots, by, a, grid).some(x => x.target.id === aim && x.inRange && x.inShape);
+}
+
+/**
  * The walk of the move control: of the tiles `by` reaches in at most `stride` steps around the walls and the other bodies
  * on the map (space.ts `reachable`, in order of steps, then `y`, then `x`), the first that `better` prefers over every
  * other by its distance to the target. Null when no tile beats standing still, or a body is not on the map.

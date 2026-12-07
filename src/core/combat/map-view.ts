@@ -573,6 +573,16 @@ export function logWords(text: string): string {
   return round === null ? words : `Round ${round}: ${words}`;
 }
 
+/** An in-flight free walk from which the player may aim and queue one follow-up cast in the 1-slot buffer. */
+export type MapBuffer = { readonly by: CombatantId; readonly to: Place };
+/** Optimistic frame-1 visual hints while a player command waits for the GM's confirming doc. */
+export type MapPending = {
+  /** Destination ghost of the moving token (free walk, dash, or dodge). */
+  readonly ghost: { readonly by: CombatantId; readonly to: Place } | null;
+  /** Target lock ring on an aimed combatant or tile (`queued`: buffered behind an in-flight walk). */
+  readonly target: { readonly aim: CombatantId | Place; readonly name: string; readonly queued: boolean } | null;
+};
+
 /** Everything the map draws. `actor` is the body whose turn this viewer plays (null: the viewer only watches). */
 export type MapScene = {
   readonly w: number; readonly h: number;
@@ -581,6 +591,10 @@ export type MapScene = {
   readonly walls: readonly (readonly Corner[])[];
   readonly tokens: readonly MapToken[];
   readonly actor: CombatantId | null;
+  /** Active 1-slot buffer origin while a free walk is in flight (null when not buffering). */
+  readonly buffer: MapBuffer | null;
+  /** Optimistic destination ghost and/or target lock while a player command waits for confirmation. */
+  readonly pending: MapPending | null;
   readonly focus: MapFocus;
   /** The focus's areas as outlines, in the order drawn. */
   readonly shades: readonly Shade[];
@@ -621,6 +635,10 @@ export type MapInput = {
   readonly before?: readonly MapZoneIn[];
   /** A move this phone sent that the GM's phone has not answered: the way it asked for stays drawn until the answer. */
   readonly sent?: { readonly by: CombatantId; readonly way: readonly Place[] } | null;
+  /** Active 1-slot buffer origin while a free walk waits for the GM's confirming doc; allows aiming one follow-up cast. */
+  readonly buffer?: MapBuffer | null;
+  /** Optimistic frame-1 destination ghost and/or target lock while a player command waits for confirmation. */
+  readonly pending?: MapPending | null;
   /** An open dodge prompt this viewer can answer (GM, or the dodging hunter's phone); null otherwise. */
   readonly dodge?: MapDodge | null;
 };
@@ -861,6 +879,8 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
   const sight = input.sight ?? null;
   const user = shown.find(b => b.id === input.actor && !b.down) ?? null;
   const dg = input.dodge ?? null, dodger = dg ? shown.find(b => b.id === dg.who) ?? null : null;
+  const buf = !user && !dg && input.buffer ? input.buffer : null;
+  const bufUser = buf ? shown.find(b => b.id === buf.by && !b.down) ?? null : null;
   const focus: MapFocus = dg && sel.kind === 'dodge'
     ? (() => {
       const places = dg.tiles.map(t => t.place);
@@ -879,7 +899,15 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
         steps: pickedTile.steps, avoid, path,
       };
     })()
-    : user && sel.kind !== 'dodge' ? focusOf(user, shown, grid, sel, R) : { kind: 'none' };
+    : user && sel.kind !== 'dodge'
+      ? focusOf(user, shown, grid, sel, R)
+      : bufUser && buf && sel.kind === 'aim'
+        ? (() => {
+          const there: MapBody = { ...bufUser, place: buf.to };
+          const moved = shown.map(b => (b.id === bufUser.id ? there : b));
+          return aimFocus(there, moved, grid, sel.ability, sel.at);
+        })()
+        : { kind: 'none' };
   const walk = user && !dg ? area(user, filled(shown.filter(b => b.id !== user.id)), grid).walks : [];
   const aimedAt = focus.kind === 'aim' && focus.aim ? focus.aim.target : null;
   const plates = platesOf(shown, grid, aimedAt ? [aimedAt] : [], { figuresBelow: true });
@@ -931,8 +959,8 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
   const sentFoot = input.sent ? shown.find(b => b.id === input.sent!.by)?.foot : undefined;
   const shades = focus.kind === 'none' && input.sent && input.sent.way.length
     ? [{ kind: 'way' as const, tone: 'move' as const, loops: outline(footUnion(input.sent.way, sentFoot)) }]
-    : shadesOf(focus, focus.kind === 'dodge' ? dodger?.foot : user?.foot);
-  return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, focus, shades, lines, zones, fog, frame, anchor, eyes, grid, walk, topMargin: topMarginOf(tokens) };
+    : shadesOf(focus, focus.kind === 'dodge' ? dodger?.foot : (user ?? bufUser)?.foot);
+  return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, buffer: bufUser ? buf : null, pending: input.pending ?? null, focus, shades, lines, zones, fog, frame, anchor, eyes, grid, walk, topMargin: topMarginOf(tokens) };
 }
 
 function focusOf(user: MapBody, shown: readonly MapBody[], grid: Grid, sel: Exclude<Selection, { readonly kind: 'dodge' }>, R: MapRules): MapFocus {
@@ -1038,11 +1066,12 @@ export type Tap =
   | { readonly kind: 'nothing' };
 export function tapOn(scene: MapScene, p: Place): Tap {
   const token = scene.tokens.find(t => covers(t, p)) ?? null, f = scene.focus;
-  const actorToken = scene.tokens.find(t => t.id === scene.actor) ?? null;
+  const actingId = scene.actor ?? scene.buffer?.by ?? null;
+  const actorToken = actingId ? scene.tokens.find(t => t.id === actingId) ?? null : null;
   const actorSide = actorToken?.side;
   /** A tap on a body of the side `a` aims at that it cannot reach from here: the walk that brings it into reach, else refused. */
   const outOfReach = (a: Aiming): Tap | null => {
-    if (!token || token.id === scene.actor || (a.aim === 'ally') !== (actorSide === token.side)) return null;
+    if (!token || token.id === actingId || (a.aim === 'ally') !== (actorSide === token.side)) return null;
     const end = a.aim === 'foe' && scene.actor ? endsFor(scene.tokens, scene.actor, a, token.id, scene.walk, scene.grid)[0] : undefined;
     return end ? { kind: 'reachTo', target: token.id, to: end.place } : { kind: 'refuse', reason: 'range' };
   };
@@ -1078,7 +1107,7 @@ export function tapOn(scene: MapScene, p: Place): Tap {
       return z ? { kind: 'zone', id: z.id } : { kind: 'nothing' };
     }
     case 'aim':
-      if (f.ability.aim === 'self') return token && token.id === scene.actor ? { kind: 'nothing' } : { kind: 'cancel' };
+      if (f.ability.aim === 'self') return token && token.id === actingId ? { kind: 'nothing' } : { kind: 'cancel' };
       if (f.ability.aim === 'place') return has(f.reach, p) ? { kind: 'aimAt', at: p } : { kind: 'cancel' };
       if (token && f.targets.includes(token.id)) return { kind: 'aimAt', at: p };
       return outOfReach(f.ability) ?? { kind: 'cancel' };
@@ -1143,7 +1172,7 @@ export type ChoiceEventKind = (typeof CHOICE_EVENTS)[number];
  * the hotbar's More.
  */
 export type ChoiceEvent =
-  | { readonly kind: 'seen'; readonly actor: CombatantId | null; readonly kit: readonly Ability[] | null; readonly waiting: boolean; readonly dodge?: { readonly n: number; readonly auto: Place } | null }
+  | { readonly kind: 'seen'; readonly actor: CombatantId | null; readonly kit: readonly Ability[] | null; readonly waiting: boolean; readonly buffer?: boolean; readonly dodge?: { readonly n: number; readonly auto: Place } | null }
   | { readonly kind: 'drawn'; readonly scene: MapScene }
   | { readonly kind: 'tap'; readonly scene: MapScene; readonly at: Place }
   | { readonly kind: 'double' }
@@ -1166,6 +1195,7 @@ export type ChoiceFx =
   | { readonly kind: 'offTurn' }
   | { readonly kind: 'move'; readonly to: Place; readonly dash: boolean }
   | { readonly kind: 'use'; readonly ability: Ability; readonly aim: CombatantId | Place; readonly at: Place }
+  | { readonly kind: 'queue'; readonly ability: Ability; readonly aim: CombatantId | Place; readonly at: Place }
   | { readonly kind: 'dodge'; readonly to: Place }
   | { readonly kind: 'pass' }
   | { readonly kind: 'along'; readonly id: CombatantId; readonly tiles: readonly Place[] };
@@ -1203,7 +1233,11 @@ const seen: ChoiceStep<'seen'> = (c, e) => {
     if (base.now.kind === 'dodge' && base.now.n === e.dodge.n) return out(kept({ ...base, actor: e.actor, drawer: false, sent: null, dodgeSent }));
     return out(kept({ now: { kind: 'dodge', n: e.dodge.n, to: e.dodge.auto }, taps: [], actor: e.actor, drawer: false, sent: null, dodgeSent, held: base.held }));
   }
-  let next = base.now.kind === 'dodge' || e.actor !== base.actor ? { ...cleared(base), actor: e.actor, drawer: false, dodgeSent } : { ...base, dodgeSent };
+  const keepBufferedAim = !e.waiting && !!base.sent && e.actor === base.sent.by && base.now.kind === 'aim';
+  const lostBuffer = !e.actor && !e.buffer && base.now.kind !== 'none';
+  let next = base.now.kind === 'dodge' || lostBuffer || (e.actor !== base.actor && !keepBufferedAim)
+    ? { ...cleared(base), actor: e.actor, drawer: false, dodgeSent }
+    : { ...base, actor: e.actor, dodgeSent };
   // an aimed ability is the kit's as it is now; one that left the kit is put down
   if (next.now.kind === 'aim' || next.now.kind === 'reach') {
     const id = next.now.ability.id, a = (e.kit ?? []).find(x => x.id === id);
@@ -1272,7 +1306,7 @@ const tapped: ChoiceStep<'tap'> = (c, e) => {
 const doubled: ChoiceStep<'double'> = c => kept(c.taps.length ? { ...c, now: c.taps[0]!, taps: [] } : c);
 /** An ability from the hotbar: its reach and targets show (a self ability is aimed at once); the same again puts it down. */
 const picked: ChoiceStep<'pick'> = (c, e) => {
-  if (!e.scene.actor) return kept(c, { kind: 'offTurn' });
+  if (!e.scene.actor && !(e.scene.buffer && !c.held)) return kept(c, { kind: 'offTurn' });
   if ((c.now.kind === 'aim' || c.now.kind === 'reach') && c.now.ability.id === e.ability.id) return kept(cleared(c));
   return kept({ ...c, now: { kind: 'aim', ability: e.ability, at: null }, taps: [], drawer: false });
 };
@@ -1287,7 +1321,13 @@ const went: ChoiceStep<'go'> = (c, e) => {
   if (f.kind === 'dodge' && now.kind === 'dodge' && f.n === now.n && same(f.picked, now.to)) {
     return kept({ ...cleared(c), sent: null, dodgeSent: f.n }, { kind: 'dodge', to: f.picked });
   }
-  if (!by) return kept(c);
+  if (!by) {
+    const autoSelf = f.kind === 'aim' && (f.ability.aim === 'self' || (f.ability.aim === 'place' && f.ability.range === 0));
+    if (e.scene.buffer && !c.held && f.kind === 'aim' && f.aim && f.aim.ok && f.aim.send !== null && now.kind === 'aim' && f.ability === now.ability && (now.at ? same(f.aim.at, now.at) : autoSelf)) {
+      return kept(cleared(c), { kind: 'queue', ability: now.ability, aim: f.aim.send, at: f.aim.at });
+    }
+    return kept(c);
+  }
   if (f.kind === 'move' && f.path && now.kind === 'move' && same(f.path.to, now.to)) {
     return kept({ ...cleared(c), sent: { by, way: f.path.tiles } }, { kind: 'move', to: f.path.to, dash: f.path.dash });
   }

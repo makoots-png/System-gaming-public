@@ -1,18 +1,28 @@
 import { describe, expect, test } from 'bun:test';
-import { TURN_FREE, TURN_HOLD_EVENTS, TURN_HOLD_STATES, turnHoldStep } from '../src/core/combat/hold.ts';
-import type { TurnHold, TurnHoldEvent, TurnHoldEventKind, TurnHoldMoved, TurnHoldState } from '../src/core/combat/hold.ts';
+import { TURN_FREE, TURN_HOLD_EVENTS, TURN_HOLD_STATES, canBufferTurn, turnHoldStep } from '../src/core/combat/hold.ts';
+import type { TurnHold, TurnHoldEvent, TurnHoldEventKind, TurnHoldMoved, TurnHoldState, TurnPending, TurnQueued } from '../src/core/combat/hold.ts';
+import { abilityId, combatantId } from '../src/core/combat/ability-types.ts';
+import { place } from '../src/core/combat/space.ts';
+import { saveId } from '../src/core/ids.ts';
 import { HOLD_IDLE, holdProgress, holdStep } from '../src/core/hold.ts';
 import { LEDGER_HOLD_MS } from '../src/core/ledger-types.ts';
 
 const PICKING: TurnHold = { at: 'picking' };
 const SENT: TurnHold = { at: 'sent', from: 'doc-1', id: 'e-pass' };
 const STATES: Record<TurnHoldState, TurnHold> = { free: TURN_FREE, picking: PICKING, sent: SENT };
+const FREE_STEP: TurnPending = { kind: 'step', by: combatantId('h1'), to: place(2, 5), dash: false };
+const DASH_STEP: TurnPending = { kind: 'step', by: combatantId('h1'), to: place(2, 8), dash: true };
+const CAST_HINT: TurnPending = { kind: 'cast', by: combatantId('h1'), ability: abilityId('attack'), name: 'Strike', aim: combatantId('m1') };
+const QUEUED_STRIKE: TurnQueued = { hid: saveId('h', 1), ability: abilityId('attack'), name: 'Strike', aim: combatantId('m1'), via: 'turn' };
+const QUEUED_SECOND: TurnQueued = { hid: saveId('h', 1), ability: abilityId('blast'), name: 'Blast', aim: place(3, 5), via: 'turn' };
 
 /** One event of each kind, as the views raise them: the entry and the doc are the sent command's own. */
 const EVENTS: Record<TurnHoldEventKind, TurnHoldEvent> = {
   tap: { kind: 'tap', via: 'turn' },
   posted: { kind: 'posted', from: 'doc-2', id: 'e-cast' },
   unposted: { kind: 'unposted' },
+  queue: { kind: 'queue', queued: QUEUED_STRIKE },
+  unqueue: { kind: 'unqueue' },
   doc: { kind: 'doc', at: 'doc-9' },
   refused: { kind: 'refused', id: 'e-pass' },
   dropped: { kind: 'dropped', id: 'e-pass' },
@@ -28,17 +38,19 @@ const none = (hold: TurnHold): TurnHoldMoved => ({ hold, send: 'none' });
 const TABLE: Record<TurnHoldState, Record<TurnHoldEventKind, TurnHoldMoved>> = {
   free: {
     tap: { hold: PICKING, send: 'held' },
-    posted: none(TURN_FREE), unposted: none(TURN_FREE), doc: none(TURN_FREE), refused: none(TURN_FREE), dropped: none(TURN_FREE), left: none(TURN_FREE),
+    posted: none(TURN_FREE), unposted: none(TURN_FREE), queue: none(TURN_FREE), unqueue: none(TURN_FREE), doc: none(TURN_FREE), refused: none(TURN_FREE), dropped: none(TURN_FREE), left: none(TURN_FREE),
   },
   picking: {
     tap: none(PICKING),
     posted: none({ at: 'sent', from: 'doc-2', id: 'e-cast' }),
     unposted: none(TURN_FREE),
+    queue: none(PICKING), unqueue: none(PICKING),
     doc: none(PICKING), refused: none(PICKING), dropped: none(PICKING),
     left: none(TURN_FREE),
   },
   sent: {
     tap: none(SENT), posted: none(SENT), unposted: none(SENT),
+    queue: none(SENT), unqueue: none(SENT),
     doc: none(TURN_FREE), refused: none(TURN_FREE), dropped: none(TURN_FREE), left: none(TURN_FREE),
   },
 };
@@ -97,6 +109,77 @@ describe('a player\'s turn held on this phone', () => {
     const sent = turnHoldStep(tapped.hold, { kind: 'posted', from: 'doc-1', id: 'e-potion' });
     expect(sent).toEqual(none({ at: 'sent', from: 'doc-1', id: 'e-potion' }));
     expect(turnHoldStep(sent.hold, { kind: 'doc', at: 'doc-2' })).toEqual(none(TURN_FREE));
+  });
+
+  test('an optimistic pending hint rides from tap through posted and clears cleanly on doc, refused, dropped, or left', () => {
+    const tapped = turnHoldStep(TURN_FREE, { kind: 'tap', via: 'turn', pending: CAST_HINT });
+    expect(tapped).toEqual({ hold: { at: 'picking', pending: CAST_HINT }, send: 'held' });
+    const sent = turnHoldStep(tapped.hold, { kind: 'posted', from: 'doc-1', id: 'e-cast' });
+    expect(sent).toEqual({ hold: { at: 'sent', from: 'doc-1', id: 'e-cast', pending: CAST_HINT }, send: 'none' });
+    expect(canBufferTurn(sent.hold)).toBe(false);
+    // Cast is never bufferable
+    expect(turnHoldStep(sent.hold, { kind: 'queue', queued: QUEUED_STRIKE }).hold).toBe(sent.hold);
+    for (const ev of [
+      { kind: 'doc', at: 'doc-2' } as const,
+      { kind: 'refused', id: 'e-cast' } as const,
+      { kind: 'dropped', id: 'e-cast' } as const,
+      { kind: 'left' } as const,
+    ]) {
+      expect(turnHoldStep(sent.hold, ev)).toEqual(none(TURN_FREE));
+    }
+  });
+
+  test('1-slot buffer: only an in-flight free step buffers one cast, keeps at most one command in flight (SMX-views-5), flushes on confirming doc, and discards on refusal/drop/left', () => {
+    const tapStep = turnHoldStep(TURN_FREE, { kind: 'tap', via: 'turn', pending: FREE_STEP });
+    expect(tapStep.send).toBe('held');
+    const sentStep = turnHoldStep(tapStep.hold, { kind: 'posted', from: 'doc-1', id: 'e-step' }).hold;
+    expect(canBufferTurn(sentStep)).toBe(true);
+
+    // SMX-views-5: a direct tap while sent still sends nothing
+    expect(turnHoldStep(sentStep, { kind: 'tap', via: 'turn' })).toEqual(none(sentStep));
+
+    // Queueing one follow-up cast fills the 1-slot buffer without sending a second command in flight
+    const buffered = turnHoldStep(sentStep, { kind: 'queue', queued: QUEUED_STRIKE });
+    expect(buffered.send).toBe('none');
+    expect(buffered.flush).toBeUndefined();
+    expect(buffered.hold).toEqual({ at: 'sent', from: 'doc-1', id: 'e-step', pending: FREE_STEP, queued: QUEUED_STRIKE });
+    expect(canBufferTurn(buffered.hold)).toBe(false);
+
+    // A second queue while the 1-slot buffer is occupied is ignored (no overwrite, no second send)
+    expect(turnHoldStep(buffered.hold, { kind: 'queue', queued: QUEUED_SECOND }).hold).toBe(buffered.hold);
+    expect(turnHoldStep(buffered.hold, { kind: 'tap', via: 'turn' })).toEqual(none(buffered.hold));
+
+    // Unqueue clears the buffered cast and re-opens the 1-slot buffer
+    const cleared = turnHoldStep(buffered.hold, { kind: 'unqueue' });
+    expect(cleared.hold).toEqual(sentStep);
+    expect(canBufferTurn(cleared.hold)).toBe(true);
+
+    // Re-queue, ignore same-doc poll, then confirming doc frees hold and emits flush
+    const rebuffered = turnHoldStep(cleared.hold, { kind: 'queue', queued: QUEUED_STRIKE }).hold;
+    expect(turnHoldStep(rebuffered, { kind: 'doc', at: 'doc-1' })).toEqual(none(rebuffered));
+    const flushed = turnHoldStep(rebuffered, { kind: 'doc', at: 'doc-2' });
+    expect(flushed).toEqual({
+      hold: TURN_FREE,
+      send: 'none',
+      flush: { queued: QUEUED_STRIKE, by: FREE_STEP.by, to: FREE_STEP.to },
+    });
+
+    // Refused, dropped, and left discard both pending and queued with no flush
+    for (const ev of [
+      { kind: 'refused', id: 'e-step' } as const,
+      { kind: 'dropped', id: 'e-step' } as const,
+      { kind: 'left' } as const,
+    ]) {
+      const rolled = turnHoldStep(rebuffered, ev);
+      expect(rolled).toEqual(none(TURN_FREE));
+      expect(rolled.flush).toBeUndefined();
+    }
+
+    // A Dash step ends the turn, so it cannot buffer a follow-up cast
+    const tapDash = turnHoldStep(TURN_FREE, { kind: 'tap', via: 'turn', pending: DASH_STEP });
+    const sentDash = turnHoldStep(tapDash.hold, { kind: 'posted', from: 'doc-1', id: 'e-dash' }).hold;
+    expect(canBufferTurn(sentDash)).toBe(false);
+    expect(turnHoldStep(sentDash, { kind: 'queue', queued: QUEUED_STRIKE }).hold).toBe(sentDash);
   });
 });
 

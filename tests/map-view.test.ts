@@ -1230,3 +1230,53 @@ describe('multi-tile footprints on the map (unit 8b)', () => {
     expect(scene.anchor).toEqual(place(3.5, 3.5));
   });
 });
+
+describe('1-slot buffer aiming and optimistic pending hints on the map', () => {
+  const MAP = draw([
+    '..........',
+    '...@...g..',
+    '..........',
+  ], { stride: 3, dash: 6 });
+
+  test('while a free walk to (6,1) is in flight, picking Strike aims from (6,1), lets the player queue on g at (7,1), and preserves aim if the confirming doc keeps the turn', () => {
+    const buf = { by: id('@'), to: place(6, 1) };
+    const pending = { ghost: { by: id('@'), to: place(6, 1) }, target: null };
+    // Start with the free walk sent
+    const c0 = choose(NO_CHOICE, { kind: 'seen', actor: id('@'), kit: [STRIKE], waiting: false }).choice;
+    const pickedTile = choose(c0, { kind: 'tap', scene: mapScene({ bodies: MAP.bodies, grid: MAP.grid, currentId: id('@'), actor: id('@') }, c0.now, RULES), at: place(6, 1) }).choice;
+    const moved = choose(pickedTile, { kind: 'go', scene: mapScene({ bodies: MAP.bodies, grid: MAP.grid, currentId: id('@'), actor: id('@') }, pickedTile.now, RULES) });
+    expect(moved.fx).toEqual([{ kind: 'move', to: place(6, 1), dash: false }]);
+
+    // Now waiting on the GM with buffer active at (6, 1)
+    const waiting = choose(moved.choice, { kind: 'seen', actor: null, kit: [STRIKE], waiting: true, buffer: true }).choice;
+    const sWait = mapScene({ bodies: MAP.bodies, grid: MAP.grid, currentId: id('@'), actor: null, buffer: buf, pending, sent: waiting.sent }, waiting.now, RULES);
+    expect(sWait.buffer).toEqual(buf);
+    expect(sWait.pending).toEqual(pending);
+    expect(sWait.focus).toEqual({ kind: 'none' });
+
+    // Pick Strike while waiting: allowed in buffer mode; reach and targets are projected from (6, 1) so g at (7, 1) is hittable
+    const picked = choose(waiting, { kind: 'pick', scene: sWait, ability: STRIKE });
+    expect(picked.fx).toEqual([]);
+    expect(picked.choice.now).toEqual({ kind: 'aim', ability: STRIKE, at: null });
+    const sPick = mapScene({ bodies: MAP.bodies, grid: MAP.grid, currentId: id('@'), actor: null, buffer: buf, pending, sent: picked.choice.sent }, picked.choice.now, RULES);
+    expect(sPick.focus.kind === 'aim' && sPick.focus.targets).toEqual([id('g')]);
+
+    // Tap g at (7, 1) and confirm: emits `queue` (never `use`), keeps `sent` path intact
+    const aimed = choose(picked.choice, { kind: 'tap', scene: sPick, at: place(7, 1) }).choice;
+    const sAimed = mapScene({ bodies: MAP.bodies, grid: MAP.grid, currentId: id('@'), actor: null, buffer: buf, pending, sent: aimed.sent }, aimed.now, RULES);
+    expect(sAimed.focus.kind === 'aim' && sAimed.focus.aim?.ok).toBe(true);
+    const queued = choose(aimed, { kind: 'go', scene: sAimed });
+    expect(queued.fx).toEqual([{ kind: 'queue', ability: STRIKE, aim: id('g'), at: place(7, 1) }]);
+    expect(queued.choice.now).toEqual({ kind: 'none' });
+    expect(queued.choice.sent).toEqual(moved.choice.sent);
+
+    // If the confirming doc lands BEFORE the player tapped Queue, the in-progress aim stays open when the turn is still theirs
+    const kept = choose(aimed, { kind: 'seen', actor: id('@'), kit: [STRIKE], waiting: false, buffer: false });
+    expect(kept.choice.now).toEqual(aimed.now);
+    expect(kept.choice.actor).toBe(id('@'));
+
+    // If instead the turn moved on when the doc landed, the buffered aim clears cleanly
+    const lost = choose(aimed, { kind: 'seen', actor: null, kit: [STRIKE], waiting: false, buffer: false });
+    expect(lost.choice.now).toEqual({ kind: 'none' });
+  });
+});

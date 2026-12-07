@@ -9,11 +9,13 @@ import { toldStep } from '../core/use-told.ts';
 import { heardStep } from '../core/item-refs.ts';
 import { atHunter, both, isRefused, refuse } from '../core/save-step.ts';
 import { notifyHidden } from '../edge/notify.ts';
-import { aims, docCantAfford, docSpots } from '../core/combat/fight-view.ts';
-import { openGrid } from '../core/combat/space.ts';
+import { aims, docAimOk, docCantAfford, docSpots, readyIn } from '../core/combat/fight-view.ts';
+import { gridOfDoc } from '../core/combat/fight-doc.ts';
+import { HELD_WORDS } from '../core/combat/map-view.ts';
+import { openGrid, place } from '../core/combat/space.ts';
 import { hunterAbilities } from '../core/combat/rows.ts';
 import { useRoute } from '../core/protocol.ts';
-import { TURN_FREE, turnHoldStep } from '../core/combat/hold.ts';
+import { TURN_FREE, canBufferTurn, turnHoldStep } from '../core/combat/hold.ts';
 
 /** @type {import('../core/use-told.ts').UseTold} */
 const NOBODY = { kind: 'none' };
@@ -61,10 +63,40 @@ export function register(app) {
    * @type {import('../core/combat/hold.ts').TurnHold}
    */
   let hold = TURN_FREE;
-  /** The hold after `ev`, the screen redrawn when it moved; answers how a tapped command goes out. */
+  /**
+   * Fires a buffered follow-up cast once the free walk's confirming doc arrives, only when it is still this hunter's turn,
+   * no dodge prompt opened, the walk actually landed on `f.to`, and the ability is still legal and affordable.
+   * @param {import('../core/combat/hold.ts').TurnHoldFlush} f
+   */
+  function flushQueued(f) {
+    const q = f.queued, h = store.hunter(q.hid), t = tableOf(q.hid);
+    if (!h || !t || t.doc.dodge || t.doc.currentId !== t.me.id || t.me.id !== f.by) {
+      ui.news(HELD_WORDS.turn(q.name), 'warning');
+      return;
+    }
+    if ((t.doc.refused && t.doc.refused.id === t.me.id) || t.me.place.x !== f.to.x || t.me.place.y !== f.to.y) {
+      ui.news(HELD_WORDS.walk(q.name), 'warning');
+      return;
+    }
+    const R = app.rules(), a = hunterAbilities(h, R).find(x => x.id === q.ability);
+    if (!a || readyIn(t.doc.ready, a.id, t.doc.now, R) > 0) {
+      ui.news(HELD_WORDS.turn(q.name), 'warning');
+      return;
+    }
+    const cant = docCantAfford(t.doc, t.me, h.rank, app.api.hunter.sheet(h), a, R);
+    if (cant) { ui.news(cant, 'warning'); return; }
+    if (!docAimOk(docSpots(t.doc.rows), t.me.id, a, q.aim, gridOfDoc(t.doc.grid))) {
+      const targetRow = typeof q.aim === 'string' ? t.doc.rows.find(r => r.id === q.aim) : null;
+      ui.news(HELD_WORDS.reach(q.name, targetRow ? targetRow.name : 'the target'), 'warning');
+      return;
+    }
+    void app.api.uses.cast(q.hid, q.ability, q.aim, q.via);
+  }
+  /** The hold after `ev`, the screen redrawn when it moved; flushes any buffered cast released by a confirming doc. */
   const holdTo = ev => {
     const m = turnHoldStep(hold, ev);
     if (m.hold !== hold) { hold = m.hold; app.redraw(); }
+    if (m.flush) flushQueued(m.flush);
     return m.send;
   };
   app.on('sync:outbox', o => { if (o.at === 'refused' || o.at === 'dropped') holdTo({ kind: o.at, id: o.id }); });
@@ -88,8 +120,8 @@ export function register(app) {
     async report(hid, u) { return app.api.uses.told(hid, 'use-report', null, u); },
     onTable: hid => !!tableOf(hid),
     hold: () => hold,
-    async command(post, via = 'turn') {
-      const send = holdTo({ kind: 'tap', via });
+    async command(post, via = 'turn', pending) {
+      const send = holdTo(pending ? { kind: 'tap', via, pending } : { kind: 'tap', via });
       if (send === 'none') { ui.news('Waiting for the GM to process your last action.', 'warning'); return null; }
       /** @type {import('../core/api.ts').Posting | null} */
       let r = null;
@@ -99,6 +131,21 @@ export function register(app) {
         holdTo(r && r.ok === true && now ? { kind: 'posted', from: now.at, id: r.id } : { kind: 'unposted' });
       }
       return r;
+    },
+    queue(hid, abilityId, aim, via = 'turn') {
+      if (!canBufferTurn(hold)) { ui.news('Waiting for the GM to process your last action.', 'warning'); return false; }
+      const h = store.hunter(hid), t = tableOf(hid);
+      if (!h || !t || t.doc.dodge || t.doc.currentId !== t.me.id || t.me.id !== hold.pending.by) return false;
+      const R = app.rules(), a = hunterAbilities(h, R).find(x => x.id === abilityId);
+      if (!a || readyIn(t.doc.ready, a.id, t.doc.now, R) > 0) return false;
+      const cant = docCantAfford(t.doc, t.me, h.rank, app.api.hunter.sheet(h), a, R);
+      if (cant) { ui.news(cant, 'warning'); return false; }
+      const normAim = typeof aim === 'string' ? aim : place(aim.x, aim.y);
+      holdTo({ kind: 'queue', queued: { hid: h.id, ability: a.id, name: a.name, aim: normAim, via } });
+      return hold.at === 'sent' && !!hold.queued;
+    },
+    unqueue() {
+      holdTo({ kind: 'unqueue' });
     },
     cast(hid, abilityId, given, via = 'turn') {
       if (hold.at !== 'free') { ui.news('Waiting for the GM to process your last action.', 'warning'); return Promise.resolve(null); }
@@ -112,6 +159,13 @@ export function register(app) {
         const cant = docCantAfford(t0.doc, t0.me, h0.rank, app.api.hunter.sheet(h0), a0, app.rules());
         if (cant) { ui.news(cant, 'warning'); return Promise.resolve(null); }
       }
+      const knownAim = given !== undefined
+        ? (typeof given === 'string' ? given : place(given.x, given.y))
+        : a0.aim === 'self' ? t0.me.id
+          : a0.aim === 'place' && a0.range === 0 ? place(t0.me.place.x, t0.me.place.y)
+            : null;
+      /** @type {import('../core/combat/hold.ts').TurnPending | undefined} */
+      const pending = knownAim !== null ? { kind: 'cast', by: t0.me.id, ability: a0.id, name: a0.name, aim: knownAim } : undefined;
       return app.api.uses.command(async () => {
         const h = store.hunter(hid), t = turnOf(hid); if (!h || !t) return null;
         const a = hunterAbilities(h, app.rules()).find(x => x.id === abilityId); if (!a) return null;
@@ -137,7 +191,7 @@ export function register(app) {
         const at = turnOf(hid); if (!at) return null;
         const S = app.api.sync;
         return S.post(S.event('cast', { by: S.myKey(h.id), ability: a.id, aim, at: at.doc.now }));
-      }, via);
+      }, via, pending);
     },
   };
 

@@ -934,6 +934,11 @@ button,.tab,[role=button],[role=tab],summary,.m-press,a[data-to]{transition:tran
 .mp-turn-ring{position:absolute;inset:-4px;border-radius:inherit;border:2px solid var(--cyan);opacity:0;pointer-events:none;transform:scale(1)}
 .mp-turn-ring.pulse{animation:m-turn-ring calc(var(--t-slow) * 1.2) var(--ease-arrive) 1 forwards}
 @keyframes m-turn-ring{0%{transform:scale(1);opacity:.85}100%{transform:scale(1.48);opacity:0}}
+/* optimistic frame-1 destination ghost and target lock ring (static under reduced motion) */
+.mp-ghost-disc{animation:m-pending calc(var(--t-slow) * 3) var(--ease-sway) infinite alternate}
+.mp-pending-ring{animation:m-pending-ring calc(var(--t-slow) * 2.5) var(--ease-sway) infinite alternate}
+@keyframes m-pending{from{opacity:.82}to{opacity:.48}}
+@keyframes m-pending-ring{from{opacity:.95;transform:scale(1)}to{opacity:.58;transform:scale(1.06)}}
 /* ── end of Motion ── */
 
 @media (prefers-reduced-motion:reduce){

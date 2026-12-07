@@ -379,3 +379,95 @@ test('when the GM\'s fight refuses the walk of a walk and a Strike, the Strike i
   await expect(combat(player).locator('.tb-strip')).toHaveClass(/\btb-mine\b/);
   await expect(token(gm, kai)).toHaveClass(/\bnow\b/);
 });
+
+test('optimistic ghost and 1-slot buffer: Move shows a frame-1 ghost, queueing Strike during walk shows a queued target lock and fires automatically on confirmation (static under reduced motion)', async ({ device }) => {
+  const { gm, player } = await room(label => device(label, label === 'gm'
+    ? { viewport: PHONE, blockServiceWorker: true, allowConsole: [/ERR_INTERNET_DISCONNECTED|net::ERR|Failed to fetch/] }
+    : { viewport: PHONE }));
+  const { kai, rats } = await fight(gm, player, [{ x: 2, y: 6 }]);
+  await lowestDice(gm); await lowestDice(player);
+  const hp = (await fightRow(gm, MONSTER)).hp;
+  // Count posted cast events to prove at most one command is in flight while the walk is pending
+  await player.evaluate(() => {
+    const S = hunterApp.api.sync as any, orig = S.post.bind(S);
+    (window as any).__u5Posted = [] as string[];
+    S.post = (ev: any, o?: any) => { if (ev?.type) (window as any).__u5Posted.push(ev.type); return orig(ev, o); };
+  });
+
+  // Hold GM offline while player taps Move -> immediately picks Strike -> queues on the rat
+  await gm.context().setOffline(true);
+  await tapTile(player, 2, 5);
+  await expect(map(player).locator('[data-go]', { hasText: 'Move' })).toBeVisible();
+  await map(player).locator('[data-go]', { hasText: 'Move' }).tap();
+
+  // Frame-1 destination ghost appears at (2, 5) while Move waits
+  const ghost = map(player).locator(`.mp-ghost[data-ghost="${kai}"][data-gx="2"][data-gy="5"]`);
+  await expect(ghost).toHaveCount(1);
+
+  // Immediately pick Strike and aim at the rat from the projected destination (2, 5)
+  await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+  await tapTile(player, 2, 6);
+  const goBtn = map(player).locator('[data-confirm] [data-go]');
+  await expect(goBtn).toHaveText('Queue Strike');
+  await expect(goBtn).toBeEnabled();
+  await goBtn.tap();
+
+  // Queued target lock ring + plain queued bar show; still only 'step' has been posted (at most 1 command in flight)
+  const queuedRing = map(player).locator(`.mp-pending-tgt[data-pending-tgt="${rats[0]!}"][data-queued="true"]`);
+  await expect(queuedRing).toHaveCount(1);
+  await expect(queuedRing.locator('.mp-pending-tag')).toHaveText('Queued');
+  await expect(map(player).locator('[data-confirm] [data-words]')).toHaveText(`Queued: Strike on ${MONSTER}.`);
+  expect(await player.evaluate(() => (window as any).__u5Posted as string[])).toEqual(['step']);
+
+  // Under reduced motion, both ghost and ring are static (no pulse animation)
+  const reducedAnim = await player.evaluate(() => {
+    document.documentElement.dataset['motion'] = 'reduce';
+    const g = document.querySelector('#view-combat .mp-ghost-disc');
+    const r = document.querySelector('#view-combat .mp-pending-ring');
+    const res = { ghost: g ? getComputedStyle(g).animationName : null, ring: r ? getComputedStyle(r).animationName : null };
+    delete document.documentElement.dataset['motion'];
+    return res;
+  });
+  expect(reducedAnim).toEqual({ ghost: 'none', ring: 'none' });
+
+  // Bring GM back online: Move lands, queued Strike flushes automatically, ghost & pending ring clear
+  await gm.context().setOffline(false);
+  for (const p of [gm, player]) await expect.poll(() => placeOf(p, kai), { timeout: 15_000 }).toEqual([2, 5]);
+  await expect.poll(() => fightRow(gm, MONSTER).then(r => r.hp), { timeout: 15_000 }).toBeLessThan(hp);
+  await expect(map(player).locator('.mp-ghost')).toHaveCount(0);
+  await expect(map(player).locator('.mp-pending-tgt')).toHaveCount(0);
+  expect(await player.evaluate(() => (window as any).__u5Posted as string[])).toEqual(['step', 'cast']);
+});
+
+test('when a walk with a buffered Strike is refused by the GM, both the ghost and queued Strike roll back cleanly and the turn stays the player\'s', async ({ device }) => {
+  const { gm, player } = await room(label => device(label, label === 'gm'
+    ? { viewport: PHONE, blockServiceWorker: true, allowConsole: [/ERR_INTERNET_DISCONNECTED|net::ERR|Failed to fetch/] }
+    : { viewport: PHONE }));
+  const { kai, rats } = await fight(gm, player, [{ x: 2, y: 6 }, { x: 2, y: 5 }]);
+  // Hide the second rat on (2, 5) so the player does not see it and the GM refuses the walk
+  await gm.evaluate(id => hunterApp.store.update((d: any) => {
+    const r = d.fight.rows.find((x: any) => x.id === id);
+    r.statuses = [...r.statuses, { key: 'veil', def: { label: 'Veiled', desc: '', ops: [{ op: 'hidden', level: 5, start: 'anywhere', ends: { hurt: true, revealed: true, dealt: true } }] }, source: { id: null, tier: 0 }, until: null, since: d.fight.now, settledAt: d.fight.now }];
+  }, 'test-setup'), rats[1]!);
+  await expect(token(player, rats[1]!)).toHaveCount(0);
+  const hp = (await gm.evaluate(id => hunterApp.store.get().fight.rows.find((r: any) => r.id === id).life.hp, rats[0]!)) as number;
+
+  await gm.context().setOffline(true);
+  await tapTile(player, 2, 5);
+  await map(player).locator('[data-go]', { hasText: 'Move' }).tap();
+  await expect(map(player).locator('.mp-ghost')).toHaveCount(1);
+  await map(player).locator('[data-hot] .mp-hb', { hasText: 'Strike' }).tap();
+  await tapTile(player, 2, 6);
+  await map(player).locator('[data-confirm] [data-go]', { hasText: 'Queue Strike' }).tap();
+  await expect(map(player).locator('.mp-pending-tgt[data-queued="true"]')).toHaveCount(1);
+
+  // GM reconnects and refuses the walk: ghost + queued ring roll back cleanly, rat untouched, still YOUR TURN
+  await gm.context().setOffline(false);
+  await expect(map(player).locator('[data-news]')).toContainText(HELD_WORDS.walk('Strike'), { timeout: 15_000 });
+  await expect(map(player).locator('.mp-ghost')).toHaveCount(0);
+  await expect(map(player).locator('.mp-pending-tgt')).toHaveCount(0);
+  await expect(map(player).locator('[data-confirm]')).toBeHidden();
+  expect(await gm.evaluate(id => hunterApp.store.get().fight.rows.find((r: any) => r.id === id).life.hp, rats[0]!)).toBe(hp);
+  expect(await placeOf(gm, kai)).toEqual([2, 2]);
+  await expect(combat(player).locator('.tb-strip')).toHaveClass(/\btb-mine\b/);
+});

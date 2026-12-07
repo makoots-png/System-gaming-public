@@ -2,15 +2,24 @@
 // with one command posted from the doc at `doc-1` as outbox entry `e-1`, the docs `doc-1` and `doc-2`, and another
 // entry's refusal and drop.
 import { TURN_FREE, TURN_HOLD_STATES, turnHoldStep } from '../../src/core/combat/hold.ts';
-import type { TurnHold, TurnHoldEvent } from '../../src/core/combat/hold.ts';
+import type { TurnHold, TurnHoldEvent, TurnPending, TurnQueued } from '../../src/core/combat/hold.ts';
+import { abilityId, combatantId } from '../../src/core/combat/ability-types.ts';
+import { place } from '../../src/core/combat/space.ts';
+import { saveId } from '../../src/core/ids.ts';
 import { bfs, machine } from '../statecharts.ts';
+
+const FREE_STEP: TurnPending = { kind: 'step', by: combatantId('h1'), to: place(2, 5), dash: false };
+const QUEUED_STRIKE: TurnQueued = { hid: saveId('h', 1), ability: abilityId('attack'), name: 'Strike', aim: combatantId('m1'), via: 'turn' };
 
 /** Every event of the hold, the entry and the doc of the sent command and of another. */
 const WALK: readonly TurnHoldEvent[] = [
   { kind: 'tap', via: 'turn' },
+  { kind: 'tap', via: 'turn', pending: FREE_STEP },
   { kind: 'tap', via: 'bag' },
   { kind: 'posted', from: 'doc-1', id: 'e-1' },
   { kind: 'unposted' },
+  { kind: 'queue', queued: QUEUED_STRIKE },
+  { kind: 'unqueue' },
   { kind: 'doc', at: 'doc-1' },
   { kind: 'doc', at: 'doc-2' },
   { kind: 'refused', id: 'e-1' },
@@ -25,6 +34,8 @@ function step(e: TurnHoldEvent): string {
     case 'tap': return 'a step, a use, End turn or a Release is tapped (the table, the Skills panel or the Bag)';
     case 'posted': return 'the command goes to the outbox';
     case 'unposted': return 'nothing is posted (the window cancelled, nobody in reach, not the turn by then)';
+    case 'queue': return 'a follow-up cast is buffered behind an in-flight free walk (1-slot buffer)';
+    case 'unqueue': return 'a buffered follow-up cast is cleared';
     case 'doc': return 'a fight doc after it arrives (the GM\'s phone answered)';
     case 'refused': return 'the room refuses the command';
     case 'dropped': return 'a full outbox drops the command';

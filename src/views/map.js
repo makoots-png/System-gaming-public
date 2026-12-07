@@ -106,6 +106,14 @@ export function register(app) {
 .mp-drop{position:absolute;left:0;top:0;box-sizing:border-box;border-radius:8px;pointer-events:none;background:color-mix(in srgb,var(--cyan) 18%,transparent);border:2px dashed var(--cyan);box-shadow:0 0 10px color-mix(in srgb,var(--cyan) 35%,transparent)}
 .mp-drop.bad{background:color-mix(in srgb,var(--red) 22%,transparent);border-color:var(--red);box-shadow:0 0 10px color-mix(in srgb,var(--red) 35%,transparent)}
 .mp-drop[hidden]{display:none}
+.mp-pending{pointer-events:none}
+.mp-ghost{position:absolute;left:0;top:0;width:calc(var(--fw,1)*${TILE}px);height:calc(var(--fh,1)*${TILE}px);display:grid;place-items:center;pointer-events:none;z-index:${TOKEN_LABEL_BASE}}
+.mp-ghost-disc{width:calc(100% - 6px);height:calc(100% - 6px);border-radius:50%;display:grid;place-items:center;border:2px dashed var(--cyan);background:color-mix(in srgb,var(--cyan) 22%,transparent);box-shadow:0 0 12px color-mix(in srgb,var(--cyan) 40%,transparent);color:var(--ice);font:700 12px/1 var(--font-mono);opacity:.78}
+.mp-ghost-disc .ic{--ic:var(--icon-token);opacity:.88}
+.mp-pending-tgt{position:absolute;left:0;top:0;width:calc(var(--fw,1)*${TILE}px);height:calc(var(--fh,1)*${TILE}px);display:grid;place-items:center;pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + 1)}
+.mp-pending-ring{width:calc(100% + 2px);height:calc(100% + 2px);border-radius:50%;box-sizing:border-box;border:2.5px solid var(--warm);box-shadow:0 0 12px color-mix(in srgb,var(--warm) 65%,transparent)}
+.mp-pending-tgt.queued .mp-pending-ring{border-style:dashed;border-color:var(--gold);box-shadow:0 0 12px color-mix(in srgb,var(--gold) 65%,transparent)}
+.mp-pending-tag{position:absolute;left:50%;top:-12px;transform:translateX(-50%);padding:1px 5px;border-radius:3px;font:700 12px/14px var(--font-body);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;background:var(--gold);color:var(--ground);box-shadow:0 1px 4px rgba(0,0,0,.55)}
 .mp-tok{position:absolute;left:0;top:0;width:calc(var(--fw,1)*${TILE}px);height:calc(var(--fh,1)*${TILE}px);min-height:0;min-width:0;padding:0;border:none;background:none;display:grid;place-items:center;color:var(--ice)}
 .mp-tokens{isolation:isolate}
 .mp-disc{position:relative;z-index:var(--z,1);width:calc(100% - 6px);height:calc(100% - 6px);display:grid;place-items:center;border-radius:50%;background:var(--panel,#0a1a2e);font:700 12px/1 var(--font-mono);letter-spacing:.02em}
@@ -277,7 +285,7 @@ export function register(app) {
     el.innerHTML = `<div class="mp">
       ${src.order ? '<ol class="mp-order" aria-label="Turn order"></ol>' : ''}
       <div class="mp-stage"><div class="mp-frame" data-frame>
-        <div class="mp-world" data-world><div class="mp-ground"><div class="mp-floor"></div><div class="mp-layer" data-terrain></div><svg class="mp-walls" data-walls aria-hidden="true"></svg><svg class="mp-zones" data-zones aria-hidden="true"></svg><svg class="mp-fog" data-fog aria-hidden="true"></svg></div><div class="mp-layer" data-zlabels aria-hidden="true"></div><svg class="mp-shades" data-area aria-hidden="true"></svg><svg class="mp-ddots" data-ddots aria-hidden="true"></svg><svg class="mp-lines" data-lines aria-hidden="true"></svg><div class="mp-drop" data-drop hidden></div><div class="mp-layer mp-tokens" data-tokens></div><div class="mp-says" data-says></div><div class="mp-layer" data-fx></div></div>
+        <div class="mp-world" data-world><div class="mp-ground"><div class="mp-floor"></div><div class="mp-layer" data-terrain></div><svg class="mp-walls" data-walls aria-hidden="true"></svg><svg class="mp-zones" data-zones aria-hidden="true"></svg><svg class="mp-fog" data-fog aria-hidden="true"></svg></div><div class="mp-layer" data-zlabels aria-hidden="true"></div><svg class="mp-shades" data-area aria-hidden="true"></svg><svg class="mp-ddots" data-ddots aria-hidden="true"></svg><svg class="mp-lines" data-lines aria-hidden="true"></svg><div class="mp-drop" data-drop hidden></div><div class="mp-layer mp-tokens" data-tokens></div><div class="mp-layer mp-pending" data-pending aria-hidden="true"></div><div class="mp-says" data-says></div><div class="mp-layer" data-fx></div></div>
         <div class="mp-news" data-news role="status" aria-live="polite" hidden></div>
         <p class="mp-sending" data-sending hidden></p>
         <p class="mp-seenas" data-seenas hidden></p>
@@ -463,6 +471,7 @@ export function register(app) {
             if (blast) spreadAt(fx.at, blast.ring ? blast.ring.outer : blast.radius);
             break;
           }
+          case 'queue': if (src.queue) src.queue(fx.ability, fx.aim); break;
           case 'pass': if (src.pass) src.pass(); break;
           case 'dodge': if (src.dodge) src.dodge(fx.to); break;
           case 'along': along = { id: fx.id, tiles: fx.tiles }; break;
@@ -644,7 +653,7 @@ export function register(app) {
         case 'paint': brush = brush ? null : { terrain: 'wall', zone: null }; act({ kind: 'cancel' }); draw(); return;
         // a reaction on the hotbar arms, or disarms when it is the one armed; it is never aimed (kits design 8.4.2)
         case 'arm': { const k = src.kit(); if (k) src.arm(k.armed && k.armed.ability === arg ? null : /** @type {any} */ (arg)); redrawSoon(); return; }
-        case 'cancel': act({ kind: 'cancel' }); draw(); return;
+        case 'cancel': act({ kind: 'cancel' }); if (src.unqueue && scene && scene.pending && scene.pending.target && scene.pending.target.queued) src.unqueue(); draw(); return;
         case 'go': if (scene) { if (act({ kind: 'go', scene })) buzz('tick', { gm: app.isGM() }); } redrawSoon(); return;
         case 'more': act({ kind: 'more' }); draw(); return;
         case 'brush': { const [k, v] = arg.split(':'); brush = k === 'zone' ? { terrain: null, zone: v } : { terrain: v, zone: null }; draw(); return; }
@@ -662,7 +671,7 @@ export function register(app) {
       D().move(dtList, { kind: 'close' }, drawDetail);
       const k = src.kit(), a = k && k.list.find(x => x.id === id);
       if (!scene || !a) return;
-      if (scene.actor && k.cantAfford && k.cantAfford[id]) { toast(k.cantAfford[id]); return; }
+      if ((scene.actor || scene.buffer) && k.cantAfford && k.cantAfford[id]) { toast(k.cantAfford[id]); return; }
       if (a.aim === 'corpse') {
         if (!scene.actor) { src.offTurn(); return; }
         act({ kind: 'cancel' }); draw();
@@ -712,7 +721,8 @@ export function register(app) {
     const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y data-tip-t:tipT data-tip-l:tipL"><span class="mp-disc"><span class="mp-turn-ring" aria-hidden="true"></span><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-fig" aria-hidden="true"><span class="mp-strip"></span></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span><span class="mp-imp" aria-hidden="true"><i></i></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
     function tokDesc(t, f, figReady) {
       const aim = f.kind === 'aim' || f.kind === 'reach' ? f : null, inHit = aim && aim.aim && aim.aim.hit.includes(t.id), inRing = aim && aim.aim && aim.aim.ringed.includes(t.id);
-      const area = aim && aim.ability.aim === 'place', can = aim && !area && (aim.targets.includes(t.id) || (f.kind === 'reach' && f.target === t.id)), dim = aim && !area && !can && t.id !== scene.actor;
+      const actingId = scene.actor ?? (scene.buffer ? scene.buffer.by : null);
+      const area = aim && aim.ability.aim === 'place', can = aim && !area && (aim.targets.includes(t.id) || (f.kind === 'reach' && f.target === t.id)), dim = aim && !area && !can && t.id !== actingId;
       const mark = area && inHit ? 'Caught' : area && inRing ? 'Outer ring' : '', x = t.extras;
       const fw = t.foot ? t.foot.w : 1, fh = t.foot ? t.foot.h : 1, large = fw > 1 || fh > 1, sz = Math.max(fw, fh);
       const hp = t.ring.band ? t.ring.band : t.bars ? `HP ${t.bars.hp[0]} of ${t.bars.hp[1]}` : '';
@@ -939,6 +949,31 @@ export function register(app) {
         for (const [id, points] of ways) { const node = box.querySelector(`[data-zl="${CSS.escape(id)}"] span`); if (node) void motion.along(node, points); }
       }
     }
+    /** Optimistic frame-1 destination ghost and target lock ring while a player command waits for confirmation. */
+    function drawPending(waiting) {
+      const box = $('[data-pending]'), p = scene.pending;
+      let html = '';
+      if (p && p.ghost) {
+        const tk = scene.tokens.find(x => x.id === p.ghost.by);
+        if (tk && (tk.place.x !== p.ghost.to.x || tk.place.y !== p.ghost.to.y)) {
+          const fw = tk.foot ? tk.foot.w : 1, fh = tk.foot ? tk.foot.h : 1;
+          html += `<div class="mp-ghost" data-ghost="${esc(tk.id)}" data-gx="${p.ghost.to.x}" data-gy="${p.ghost.to.y}" style="transform:${pos(p.ghost.to.x, p.ghost.to.y)};--fw:${fw};--fh:${fh}"><span class="mp-ghost-disc">${tk.icon ? icon(tk.icon) : esc(tk.label)}</span></div>`;
+        }
+      }
+      const tgt = (p && p.target) || (waiting && choice.held && choice.held.at === 'sent' ? { aim: choice.held.target, name: choice.held.ability.name, queued: true } : null);
+      if (tgt) {
+        if (typeof tgt.aim === 'string') {
+          const tk = scene.tokens.find(x => x.id === tgt.aim);
+          if (tk) {
+            const fw = tk.foot ? tk.foot.w : 1, fh = tk.foot ? tk.foot.h : 1;
+            html += `<div class="mp-pending-tgt${tgt.queued ? ' queued' : ''}" data-pending-tgt="${esc(tk.id)}"${tgt.queued ? ' data-queued="true"' : ''} style="transform:${pos(tk.place.x, tk.place.y)};--fw:${fw};--fh:${fh}"><span class="mp-pending-ring"></span>${tgt.queued ? '<span class="mp-pending-tag">Queued</span>' : ''}</div>`;
+          }
+        } else {
+          html += `<div class="mp-pending-tgt${tgt.queued ? ' queued' : ''}" data-pending-at="${tgt.aim.x},${tgt.aim.y}"${tgt.queued ? ' data-queued="true"' : ''} style="transform:${pos(tgt.aim.x, tgt.aim.y)};--fw:1;--fh:1"><span class="mp-pending-ring"></span>${tgt.queued ? '<span class="mp-pending-tag">Queued</span>' : ''}</div>`;
+        }
+      }
+      if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+    }
     /** While this phone's last command waits for the GM's phone: a waiting mark (no number exists to show). */
     function drawSending(waiting) {
       const box = $('[data-sending]');
@@ -1007,10 +1042,11 @@ export function register(app) {
     function drawConfirm(f) {
       const box = $('[data-confirm]'), words = $('[data-words]'), cancelBtn = /** @type {HTMLButtonElement} */ ($('[data-cancel]')), goBtn = /** @type {HTMLButtonElement} */ ($('[data-go]'));
       const wasHidden = box.hidden;
-      let say = '', label = '', on = false, show = false;
+      let say = '', label = '', on = false, show = false, hideGo = false;
       if (f.kind === 'move' && f.path) { show = true; say = f.path.words; label = f.path.dash ? 'Dash' : 'Move'; on = true; }
       if (f.kind === 'aim') {
-        show = true; label = `Use ${f.ability.name}`;
+        const queueing = !scene.actor && !!scene.buffer;
+        show = true; label = queueing ? `Queue ${f.ability.name}` : `Use ${f.ability.name}`;
         const name = id => (scene.tokens.find(t => t.id === id) || { name: id }).name;
         if (!f.aim) say = f.ability.aim === 'place' ? 'Tap where it lands.' : f.targets.length ? 'Tap a target.' : 'Nobody in reach.';
         else {
@@ -1032,8 +1068,15 @@ export function register(app) {
         const tier = f.avoid === 'out' ? ' Clear of attack.' : f.avoid === 'ring' ? ' Outer ring (reduced damage).' : f.avoid === 'caught' ? ' Full hit.' : '';
         say = `${cost}${tier}`;
       }
+      if (!show && scene.pending && scene.pending.target && scene.pending.target.queued) {
+        show = true; hideGo = true;
+        const qt = scene.pending.target;
+        const tname = typeof qt.aim === 'string' ? (scene.tokens.find(t => t.id === qt.aim)?.name ?? '') : '';
+        say = tname ? `Queued: ${qt.name} on ${tname}.` : `Queued: ${qt.name}.`;
+      }
       box.hidden = !show;
       cancelBtn.hidden = f.kind === 'dodge';
+      goBtn.hidden = hideGo;
       if (words.textContent !== say) words.textContent = say;
       if (goBtn.textContent !== label) goBtn.textContent = label;
       goBtn.disabled = !on;
@@ -1110,7 +1153,7 @@ export function register(app) {
       // a new turn, a kit without the aimed ability, an open dodge prompt, or the answer to a sent move
       if (input.dodge && brush) brush = null;
       const turned = input.actor !== choice.actor, enteredDodge = !!input.dodge && (choice.now.kind !== 'dodge' || choice.now.n !== input.dodge.n), k = src.kit(), waiting = src.waiting();
-      act({ kind: 'seen', actor: input.actor, kit: k ? k.list : null, waiting, dodge: input.dodge ? { n: input.dodge.n, auto: input.dodge.auto } : null });
+      act({ kind: 'seen', actor: input.actor, kit: k ? k.list : null, waiting, buffer: !!input.buffer, dodge: input.dodge ? { n: input.dodge.n, auto: input.dodge.auto } : null });
       const said = src.said();
       const cues = freshUseCues(saidWas, said);
       for (const line of freshUses(saidWas, said)) say(line, 'info');
@@ -1126,7 +1169,7 @@ export function register(app) {
       const tone = f.kind === 'aim' || f.kind === 'reach' ? (scene.shades.find(x => x.tone !== 'move') || { tone: '' }).tone : '';
       if (world.dataset.tone !== tone) world.dataset.tone = tone;
       const gt = $('[data-grid]'); gt.setAttribute('aria-pressed', String(store.prefs().mapGrid));
-      drawTerrain(); drawZones(); drawFog(); drawArea(f); drawLines(); drawTokens(f, cues); drawOrder(); drawNow();
+      drawTerrain(); drawZones(); drawFog(); drawArea(f); drawLines(); drawTokens(f, cues); drawPending(waiting); drawOrder(); drawNow();
       const confirmOpened = drawConfirm(f);
       drawHotbar(); drawPaint(); drawSending(waiting); drawSeenAs(); drawLog();
       const dt = D().openIn(dtList);

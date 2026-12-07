@@ -648,10 +648,19 @@ export type UsesApi = {
   /**
    * A command of the turn tapped on any screen (a step, a use, End turn, a Release; `via` `bag` for a consumable's use),
    * the one way one goes out: `post` runs only when the hold lets it, under the hold for `turn` and `bag` alike
-   * (SMX-views-5.1), and the hold hears its answer. Answers the post's answer, or null when nothing was posted (the turn
-   * held, after a word to the player, or `post` sent nothing).
+   * (SMX-views-5.1), and the hold hears its answer. Optional `pending` carries optimistic frame-1 visual hints while in
+   * flight. Answers the post's answer, or null when nothing was posted (the turn held, after a word to the player, or
+   * `post` sent nothing).
    */
-  command(post: () => Posting | null | Promise<Posting | null>, via?: import('./combat/hold.ts').TurnHoldVia): Promise<Posting | null>;
+  command(post: () => Posting | null | Promise<Posting | null>, via?: import('./combat/hold.ts').TurnHoldVia, pending?: import('./combat/hold.ts').TurnPending): Promise<Posting | null>;
+  /**
+   * Buffers one follow-up cast in the 1-slot turn buffer while a free step waits for the GM's confirming doc. Fires
+   * automatically when the confirming doc keeps it the hunter's turn and the target is still valid; clears on refusal,
+   * drop, room change, turn end, or dodge prompt. Answers whether it was buffered.
+   */
+  queue(hid: string, abilityId: string, aim: CombatantId | Place, via?: import('./combat/hold.ts').TurnHoldVia): boolean;
+  /** Clears any buffered follow-up cast waiting behind an in-flight free step. */
+  unqueue(): void;
   /**
    * Hunter `hid` on a player's phone uses its ability `abilityId` in the GM's fight, through `command` with `via`: on its
    * turn, at a target `aims` lets it reach (picked in a window, or `aim` when the map picked it), with its own dice,
@@ -871,6 +880,10 @@ export type MapSource = {
   move(to: Place, dash: boolean): void;
   place: ((id: CombatantId, to: Place) => void) | null;
   use(a: Ability, aim: CombatantId | Place | null): void;
+  /** Buffers one follow-up cast in the 1-slot turn buffer while a free walk is in flight (player phone only). */
+  queue?: ((a: Ability, aim: CombatantId | Place) => void) | null;
+  /** Clears any buffered follow-up cast while a free walk is in flight (player phone only). */
+  unqueue?: (() => void) | null;
   /** The actor's holding channel goes off at its charge. */
   release(): void;
   /** The actor ends its turn from the hotbar: a player's phone sends a `pass`. Null where the bar has its own Next (the GM's). */
