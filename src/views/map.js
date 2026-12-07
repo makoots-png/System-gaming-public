@@ -812,10 +812,8 @@ export function register(app) {
         const turnRing = node.querySelector('.mp-turn-ring');
         if (turnRing) {
           if (w && !w.current && t.current) {
-            turnRing.classList.remove('pulse');
-            void turnRing.offsetWidth;
-            turnRing.classList.add('pulse');
-          } else if (!t.current) turnRing.classList.remove('pulse');
+            if (!turnRing.classList.contains('pulse')) turnRing.classList.add('pulse');
+          } else if (!t.current && turnRing.classList.contains('pulse')) turnRing.classList.remove('pulse');
         }
         was.set(t.id, { x: t.place.x, y: t.place.y, facing, hp, band: t.ring.band, shieldHp, staggered: !!(x.stagger && x.stagger.staggered), charge: ch ? ch.charge : null, chState: ch ? ch.state : null, reacted: x.reacted, current: t.current });
       });

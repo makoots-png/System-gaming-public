@@ -505,12 +505,6 @@ export function register(app) {
   const unmountMap = () => { if (mapView) { mapView.destroy(); mapView = null; } };
   /** @type {import('../core/api.ts').MapSource} */
   const mapSource = {
-    over: () => {
-      const e = encounter(); if (!e) return '';
-      const d = hudDesc(e, meHunter(e), false, true);
-      // the strip over the map keeps one height on every turn, so the turn is not part of this word. A dodge's line over the map is
-      return `${myDodge(e) ? 2 : otherDodge(e) ? 1 : 0}|${d.death ? 1 : 0}|${d.chips.split('class="chip').length - 1}|${d.mythic.length}`;
-    },
     input: () => {
       const e = encounter(); if (!e || e.ended !== false) return null;
       const me = meRow(e), ground = docGround(e), dg = myDodge(e) ? docDodge(e) : null;

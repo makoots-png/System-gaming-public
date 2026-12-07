@@ -482,35 +482,36 @@ html:has(.overlay.show) .toast-box,html:has(.ob-overlay) .toast-box,html:has(.in
   body #view-combat .panels:has([data-live]){bottom:calc(var(--nav-h) + var(--sab))}
   .view .dlg-actions{bottom:calc(var(--nav-h) + var(--sab))}
   .dlg-actions>button{flex:1 1 0}
-  /* Active phone Map fight: full-bleed map stage + flex column from body to .mp-frame with tightened chrome */
-  body:has(#view-combat:not([hidden]) .win[data-panel="table-hud"] > .panel-body[data-mode="map"]),
-  body:has(#view-combat:not([hidden]) .win.cmb-mapmode){
+  /* Active phone Map fight: full-bleed map stage + flex column from body to .mp-frame with tightened chrome.
+     Strict direct-child (>) :has() paths keep Blink from invalidating body/combat when tokens or hotbar mutate. */
+  body:has(> #main > #view-combat:not([hidden]) > .panels > .win[data-panel="table-hud"] > .panel-body[data-mode="map"]),
+  body:has(> #main > #view-combat:not([hidden]) > .view-main > .win.cmb-mapmode){
     display:flex;flex-direction:column;
     padding-top:calc(6px + var(--sat));
     padding-bottom:calc(var(--nav-h) + var(--sab) + 2px);
   }
-  body:has(#view-combat:not([hidden]) .win[data-panel="table-hud"] > .panel-body[data-mode="map"]) > .sys-head,
-  body:has(#view-combat:not([hidden]) .win.cmb-mapmode) > .sys-head{
+  body:has(> #main > #view-combat:not([hidden]) > .panels > .win[data-panel="table-hud"] > .panel-body[data-mode="map"]) > .sys-head,
+  body:has(> #main > #view-combat:not([hidden]) > .view-main > .win.cmb-mapmode) > .sys-head{
     width:100%;min-width:0;margin-bottom:6px;
   }
-  body:has(#view-combat:not([hidden]) .win[data-panel="table-hud"] > .panel-body[data-mode="map"]) > #main,
-  body:has(#view-combat:not([hidden]) .win.cmb-mapmode) > #main{
+  body:has(> #main > #view-combat:not([hidden]) > .panels > .win[data-panel="table-hud"] > .panel-body[data-mode="map"]) > #main,
+  body:has(> #main > #view-combat:not([hidden]) > .view-main > .win.cmb-mapmode) > #main{
     flex:1 1 auto;display:flex;flex-direction:column;width:100%;min-width:0;max-width:100%;min-height:0;
   }
-  body:has(#view-combat:not([hidden]) .win[data-panel="table-hud"] > .panel-body[data-mode="map"]) > .foot,
-  body:has(#view-combat:not([hidden]) .win.cmb-mapmode) > .foot{display:none}
-  #view-combat:not([hidden]):has(.win[data-panel="table-hud"] > .panel-body[data-mode="map"]),
-  #view-combat:not([hidden]):has(.win.cmb-mapmode){
+  body:has(> #main > #view-combat:not([hidden]) > .panels > .win[data-panel="table-hud"] > .panel-body[data-mode="map"]) > .foot,
+  body:has(> #main > #view-combat:not([hidden]) > .view-main > .win.cmb-mapmode) > .foot{display:none}
+  #view-combat:not([hidden]):has(> .panels > .win[data-panel="table-hud"] > .panel-body[data-mode="map"]),
+  #view-combat:not([hidden]):has(> .view-main > .win.cmb-mapmode){
     flex:1 1 auto;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:0;
   }
-  #view-combat:not([hidden]) .panels:has(.win[data-panel="table-hud"] > .panel-body[data-mode="map"]){
+  #view-combat:not([hidden]) > .panels:has(> .win[data-panel="table-hud"] > .panel-body[data-mode="map"]){
     flex:1 1 auto;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:0;margin-top:0;
   }
-  #view-combat:not([hidden]) .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]),
-  #view-combat:not([hidden]) .win[data-panel="table-hud"] > .panel-body[data-mode="map"]{
+  #view-combat:not([hidden]) > .panels > .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]),
+  #view-combat:not([hidden]) > .panels > .win[data-panel="table-hud"] > .panel-body[data-mode="map"]{
     flex:1 1 auto;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:0;margin-top:0;
   }
-  #view-combat:not([hidden]) .view-main:has(> .win.cmb-mapmode){
+  #view-combat:not([hidden]) > .view-main:has(> .win.cmb-mapmode){
     flex:1 1 auto;display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:0;margin-bottom:0;
   }
   #view-combat:not([hidden]) .win.cmb-mapmode{

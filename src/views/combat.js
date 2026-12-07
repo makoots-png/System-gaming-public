@@ -1202,13 +1202,13 @@ export function register(app) {
   .win:not(.cmb-mapmode) .cmb-npcauto:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,340px));gap:8px 18px;align-items:start}
   .win:not(.cmb-mapmode) .cmb-npcauto:not([hidden]) > .cmb-hint{grid-column:1/-1}
   /* Setup mode on map (!cmb-mapmode): keep 2-column setup layout with Add to the fight below */
-  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto}
+  .win.cmb-ck:not(.cmb-mapmode):has(> [data-main] > .cmb-main.map){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto}
   .win.cmb-ck:not(.cmb-mapmode) .cmb-main.map > [data-mapbox]{grid-column:1;grid-row:4 / span 4}
   .win.cmb-ck:not(.cmb-mapmode) .cmb-main.map > [data-cardbox]{grid-column:2;grid-row:4}
-  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map) .cmb-list{grid-column:2;grid-row:5}
-  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map) [data-loglbl]{grid-column:2;grid-row:6}
-  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map) [data-log]{grid-column:2;grid-row:7}
-  .win.cmb-ck:not(.cmb-mapmode):has(.cmb-main.map) [data-buildwrap]{grid-row:8}
+  .win.cmb-ck:not(.cmb-mapmode):has(> [data-main] > .cmb-main.map) .cmb-list{grid-column:2;grid-row:5}
+  .win.cmb-ck:not(.cmb-mapmode):has(> [data-main] > .cmb-main.map) [data-loglbl]{grid-column:2;grid-row:6}
+  .win.cmb-ck:not(.cmb-mapmode):has(> [data-main] > .cmb-main.map) [data-log]{grid-column:2;grid-row:7}
+  .win.cmb-ck:not(.cmb-mapmode):has(> [data-main] > .cmb-main.map) [data-buildwrap]{grid-row:8}
 
   /* Active desktop Map command table: 3 columns (Turn Order | Map | Inspector/Log) filling the viewport */
   .win.cmb-ck.cmb-mapmode{
@@ -1382,13 +1382,6 @@ export function register(app) {
    * @type {import('../core/api.ts').MapSource}
    */
   const mapSource = {
-    over: () => {
-      const f = fight();
-      if (!running(f)) return '';
-      const c = rowOf(f, f.currentId);
-      const group = c && isUp(c) ? autoGroupOf(c) : null;
-      return `${f.dodge ? `d:${f.dodge.n}` : ''}|a:${group ?? 0}`;
-    },
     input: () => {
       const f = fight(); if (!f || f.phase === 'ended') return null;
       const R = rules(), c = cur(), dg = running(f) ? fightDodge(f, R) : null;
