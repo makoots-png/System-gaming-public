@@ -96,7 +96,7 @@ function fixPrefs(value: unknown): Prefs {
     accent: oneOf<string>(p.accent, ACCENTS, 'cyan'),
     text: oneOf<number>(p.text, TEXT_SCALES, 1),
     motion: oneOf(p.motion, MOTIONS, 'os'),
-    haptics: p.haptics === true,
+    haptics: typeof p.haptics === 'boolean' ? p.haptics : true,
     usesSeen: typeof p.usesSeen === 'string' && !Number.isNaN(Date.parse(p.usesSeen)) ? p.usesSeen : '',
     fightView: oneOf(p.fightView, FIGHT_VIEWS, 'map'),
     mapGrid: p.mapGrid === true,

@@ -1,7 +1,7 @@
 // The motion system's rules that hold without a browser: a count lands on its value, the particle pool has a cap, the
 // tokens are the times the design names, and under reduced motion every move ends at once in its final state.
 import { afterEach, expect, test } from 'bun:test';
-import { BURSTS, POOL_CAP, burst, countAt, countTo, crossfade, enter, fillTo, makePool, parseTime, percent, sheetEnter, sheetLeave, sheetSnapBack, spreadOf, tumbleFaces } from '../src/views/motion.ts';
+import { BURSTS, DISC_CONTACT_MS, DISC_HITSTOP_MS, DISC_LUNGE_MS, POOL_CAP, burst, countAt, countTo, crossfade, enter, fillTo, impact, lunge, makePool, parseTime, percent, sheetEnter, sheetLeave, sheetSnapBack, spreadOf, tumbleFaces, vignette } from '../src/views/motion.ts';
 
 const css = await Bun.file(import.meta.dir + '/../public/app.css').text();
 const token = (name: string) => parseTime(new RegExp(`${name}:([^;]+);`).exec(css)?.[1] ?? '');
@@ -122,7 +122,72 @@ for (const choice of ['reduce', 'os'] as const) {
     await crossfade(fakeEl() as unknown as Element, () => { swapped++; return fakeEl() as unknown as Element; });
     expect(swapped).toBe(1);
     await burst('crit', { x: 10, y: 10 });
+    expect(lunge(fakeEl() as unknown as Element, { dx: 1, dy: 0 })).toBe(0);
+    await impact(fakeEl() as unknown as Element, { dx: 1, dy: 0 });
+    await vignette();
     expect(made).toEqual([]);
     expect(animated).toEqual([]);
   });
 }
+
+test('under full motion, disc lunge carries 140 ms lunge + 45 ms hitstop, impact flashes white then red with recoil, and vignette pools one node', async () => {
+  const calls: Array<{ id: string; frames: Keyframe[]; opts: KeyframeAnimationOptions }> = [];
+  const makeNode = (tag: string, children: Record<string, unknown> = {}) => {
+    const el: Record<string, unknown> = {
+      tagName: tag.toUpperCase(),
+      className: '',
+      isConnected: true,
+      hidden: false,
+      closest: () => null,
+      setAttribute: () => {},
+      appendChild: (c: Record<string, unknown>) => { c['isConnected'] = true; return c; },
+      querySelector: (s: string) => children[s] ?? null,
+      animate: (frames: Keyframe[], opts: KeyframeAnimationOptions) => {
+        const rec = { id: '', frames, opts };
+        const anim = {
+          get id() { return rec.id; },
+          set id(v: string) { rec.id = v; },
+          playState: 'finished',
+          cancel: () => {},
+          finished: Promise.resolve(),
+        };
+        calls.push(rec);
+        return anim;
+      },
+    };
+    return el;
+  };
+  let created = 0;
+  const body = makeNode('body');
+  g['document'] = {
+    documentElement: { dataset: { motion: 'full' } },
+    body,
+    createElement: (t: string) => { created++; return makeNode(t); },
+  };
+  g['matchMedia'] = () => ({ matches: false });
+  g['getComputedStyle'] = () => ({ getPropertyValue: (k: string) => (k === '--t-fast' ? '120ms' : k === '--t-base' ? '200ms' : k === '--t-slow' ? '320ms' : 'ease') });
+
+  const white = makeNode('i');
+  const imp = makeNode('span', { i: white });
+  const disc = makeNode('span', { '.mp-imp': imp });
+
+  const contact = lunge(disc as unknown as Element, { dx: 1, dy: 0 });
+  expect(contact).toBe(DISC_CONTACT_MS);
+  const lungeCall = calls.find(c => c.id === 'm-lunge');
+  expect(lungeCall).toBeDefined();
+  expect(lungeCall!.opts.duration).toBe(DISC_LUNGE_MS + DISC_HITSTOP_MS);
+  // Contact peak holds frozen across the 45 ms hitstop window
+  expect(lungeCall!.frames[1]!.transform).toBe(lungeCall!.frames[2]!.transform);
+  expect(Math.round(((lungeCall!.frames[2]!.offset as number) - (lungeCall!.frames[1]!.offset as number)) * (lungeCall!.opts.duration as number))).toBe(DISC_HITSTOP_MS);
+
+  await impact(disc as unknown as Element, { dx: 1, dy: 0 });
+  expect(calls.some(c => c.id === 'm-impact-recoil')).toBe(true);
+  expect(calls.some(c => c.id === 'm-impact-red')).toBe(true);
+  expect(calls.some(c => c.id === 'm-impact-white')).toBe(true);
+
+  await vignette();
+  const afterFirstVig = created;
+  await vignette();
+  expect(created, 'vignette reuses its single pooled node').toBe(afterFirstVig);
+  expect(calls.filter(c => c.id === 'm-vignette')).toHaveLength(2);
+});

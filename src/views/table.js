@@ -19,6 +19,7 @@ import { roundOf } from '../core/combat/timeline.ts';
 import { itemOfAbility } from '../core/registry/abilities.ts';
 import { TABLE_REFUSAL_WORDS } from '../core/combat/refusal-words.ts';
 import * as motion from './motion.ts';
+import { buzz } from './haptics.ts';
 import { bind, keyed } from './patch.ts';
 import { icon, sprite } from './icons.ts';
 import { statusIcon } from '../core/registry/icon-defaults.ts';
@@ -411,7 +412,7 @@ export function register(app) {
   document.addEventListener('visibilitychange', turnTitle);
   app.on('sync:docs', turnTitle);
 
-  const hud = { on: false, order: '', msg: '' };
+  const hud = { on: false, order: '', msg: '', hpKey: '', hpSeen: /** @type {number | null} */ (null) };
   app.registerPanel({
     id: 'table-hud', view: 'combat', order: 0, title: 'Fight',
     when: hudOn,
@@ -766,12 +767,21 @@ export function register(app) {
         // a threshold that went off in the GM's last command: each phone shows it once, by its count
         if (n.kind === 'burst') pendingBursts = [...n.ids];
         else if (n.kind === 'refused') ui.news(n.text ?? TABLE_REFUSAL_WORDS[n.reason], 'warning');
-        else if (n.kind === 'dodge') ui.news(n.ability ? `Dodge ${n.ability}. Pick a tile on the map.` : 'Dodge. Pick a tile on the map.', 'good');
+        else if (n.kind === 'dodge') { ui.news(n.ability ? `Dodge ${n.ability}. Pick a tile on the map.` : 'Dodge. Pick a tile on the map.', 'good'); buzz('turn'); }
         // A4: a toast, not a window: the HUD and the Status banner already say "Your turn" large, and a window would cover them.
         else if (n.kind === 'turn') { ui.news(`Your turn. Round ${roundIn(e)}.`, 'good'); app.emit('combat:turn', { hunterId: n.hid }); }
         else ui.news('The GM cleared the fight.', 'good');
       }
-    }
+      const me = e.ended === false ? meRow(e) : null, h = me ? meHunter(e) : null;
+      if (me && me.hp != null) {
+        const key = `${e.id}:${me.id}`;
+        if (hud.hpKey === key && hud.hpSeen !== null && me.hp < hud.hpSeen) {
+          const sheetHp = h ? int(app.api.hunter.sheet(h).hp) : me.hp;
+          if (me.hp < sheetHp) { buzz('hurt'); void motion.vignette(); }
+        }
+        hud.hpKey = key; hud.hpSeen = me.hp;
+      } else { hud.hpKey = ''; hud.hpSeen = null; }
+    } else { hud.hpKey = ''; hud.hpSeen = null; }
     const sig = e ? JSON.stringify(e.ended === true ? [e.id, e.active, e.ended] : [e.id, e.active, e.ended, e.now, e.currentId, e.rows, e.ready, e.grid, e.zones, e.armed, e.spent, e.reacts, e.left, e.burst, e.dodge, e.refused, e.log]) + inRoomPlayer() : '';
     if (sig !== lastDoc) { lastDoc = sig; if (inRoomPlayer() || hud.on) refresh(); }
   }

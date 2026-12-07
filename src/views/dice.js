@@ -6,6 +6,7 @@
 import { clearRolls, rolled } from '../core/session-log.ts';
 import { rules } from '../edge/rules.ts';
 import * as motion from './motion.ts';
+import { buzz } from './haptics.ts';
 import { STAT_KEYS, STAT_LABELS, STAT_SHORT } from '../core/stats.ts';
 import { rollFormula, trayRandom } from '../edge/roll.ts';
 import { naturalOf, parseFormula, printFormula, withEdge } from '../core/formula.ts';
@@ -131,6 +132,7 @@ export function register(app) {
       // a roll the log refused is still shown; it is not posted and calls no coin, both of which read the logged roll
       const logged = rolled({ id: res.id, at: new Date().toISOString(), hid: who ? who.id : null, who: who ? who.name : 'GM', kind, label: o.label || '', expr: clean, rolls, total, natural, crit: res.crit, fumble: res.fumble, adv: res.adv, dis: res.dis, check }, rules());
       if (ui.wrote('! Dice', store.apply('roll', rolledWith(logged, room, who ? who.id : null, clean)))) {
+        buzz(!app.isGM() && res.crit ? 'crit' : 'tick', { gm: app.isGM() });
         app.emit('roll', { roll: res });
         res.coin = !!who && app.api.coin.rolled({ hid: who.id, roll: res.id, kind, expr: clean, natural, label: o.label || clean });
       }

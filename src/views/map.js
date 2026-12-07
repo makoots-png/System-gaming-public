@@ -13,6 +13,7 @@ import { IDLE, MAX_ZOOM, gesture, zoomAbout } from '../core/combat/gesture.ts';
 import { BLANK, mapMount } from '../core/combat/map-mount.ts';
 import { place } from '../core/combat/space.ts';
 import * as motion from './motion.ts';
+import { buzz } from './haptics.ts';
 import { bind, keyed } from './patch.ts';
 import { icon, iconHref, sprite } from './icons.ts';
 import { isFigureMounted, playFigureAction, playFigureHurt, playFigureMove, syncFigure } from './figure.ts';
@@ -208,7 +209,7 @@ export function register(app) {
 .mp-vit{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px}
 .mp-vit[hidden]{display:none}
 .mp-vit span{display:flex;gap:4px;white-space:nowrap;overflow:hidden;color:var(--cyan-dim)}
-.mp-vit span b{color:var(--ice);font:600 12px/15px var(--font-mono)}
+.mp-vit span b{color:var(--ice);font:600 12px/15px var(--font-mono);font-variant-numeric:tabular-nums;flex:0 0 auto}
 .mp-vit .bar{height:5px}
 .mp-dock{position:relative;min-width:0;min-height:28px}
 .mp-paint{display:flex;gap:6px;flex-wrap:wrap;padding:4px 0}
@@ -230,7 +231,8 @@ export function register(app) {
 .mp-dt:empty{display:none}
 .mp-dt .dt{margin:0;padding:6px 10px;line-height:1.3;cursor:pointer;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));box-shadow:0 -8px 22px rgba(0,0,0,.6)}
 .mp-hb{flex:1 0 72px;width:72px;min-height:calc(var(--control-h) + 10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 6px;line-height:1.15;scroll-snap-align:start}
-.mp-slot{flex:1 0 104px;min-width:104px;min-height:calc(var(--control-h) + 10px);display:flex;align-items:stretch;scroll-snap-align:start}
+.mp-slots>.mp-hb{max-width:180px}
+.mp-slot{flex:1 0 104px;min-width:104px;max-width:220px;min-height:calc(var(--control-h) + 10px);display:flex;align-items:stretch;scroll-snap-align:start}
 .mp-slot .mp-hb{flex:1 1 auto;width:auto;min-width:60px;min-height:0;padding:3px 2px 3px 6px;scroll-snap-align:none;border-right:none}
 .mp-info{flex:0 0 32px;width:32px;min-width:32px;min-height:var(--control-h);padding:4px 4px 0 0;display:flex;align-items:flex-start;justify-content:flex-end;border-left:none;color:var(--cyan-dim)}
 .mp-info i{width:19px;height:19px;border-radius:50%;border:1px solid color-mix(in srgb,var(--cyan) 55%,transparent);display:grid;place-items:center;font:700 11px/1 var(--font-mono);font-style:normal;color:var(--cyan);background:color-mix(in srgb,var(--ground) 70%,transparent)}
@@ -258,6 +260,7 @@ export function register(app) {
 .mp-drawer ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .mp-drawer .mp-hb{flex:1 1 auto;width:auto;max-width:none;flex-direction:row;justify-content:space-between;min-height:var(--control-h)}
 .mp-drawer .mp-dinfo{flex:0 0 auto;min-width:var(--control-h);min-height:var(--control-h);padding:0;align-items:center;justify-content:center;border-left:1px solid var(--line)}
+@media (max-width:720px){.mp-now{flex-wrap:wrap;height:auto;min-height:28px;gap:3px 8px}.mp-now>b{flex:1 0 100%;max-width:100%}.mp-vit{flex:1 1 auto}}
 @media (pointer:coarse),(max-width:720px){.mp-slot{flex:1 0 110px;min-width:110px}.mp-info{flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:5px 5px 0 0}.mp-drawer .mp-dinfo{width:44px;min-width:44px;min-height:44px;padding:0}}
 @media (min-width:1100px){.mp-frame{height:min(70vh,640px)}}
 `);
@@ -642,7 +645,7 @@ export function register(app) {
         // a reaction on the hotbar arms, or disarms when it is the one armed; it is never aimed (kits design 8.4.2)
         case 'arm': { const k = src.kit(); if (k) src.arm(k.armed && k.armed.ability === arg ? null : /** @type {any} */ (arg)); redrawSoon(); return; }
         case 'cancel': act({ kind: 'cancel' }); draw(); return;
-        case 'go': if (scene) act({ kind: 'go', scene }); redrawSoon(); return;
+        case 'go': if (scene) { if (act({ kind: 'go', scene })) buzz('tick', { gm: app.isGM() }); } redrawSoon(); return;
         case 'more': act({ kind: 'more' }); draw(); return;
         case 'brush': { const [k, v] = arg.split(':'); brush = k === 'zone' ? { terrain: null, zone: v } : { terrain: v, zone: null }; draw(); return; }
         case 'release': if (scene && scene.actor) { src.release(); redrawSoon(); } else src.offTurn(); return;
@@ -706,7 +709,7 @@ export function register(app) {
     }
 
     // ── drawing ──
-    const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y data-tip-t:tipT data-tip-l:tipL"><span class="mp-disc"><span class="mp-turn-ring" aria-hidden="true"></span><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-fig" aria-hidden="true"><span class="mp-strip"></span></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
+    const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y data-tip-t:tipT data-tip-l:tipL"><span class="mp-disc"><span class="mp-turn-ring" aria-hidden="true"></span><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-fig" aria-hidden="true"><span class="mp-strip"></span></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span><span class="mp-imp" aria-hidden="true"><i></i></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
     function tokDesc(t, f, figReady) {
       const aim = f.kind === 'aim' || f.kind === 'reach' ? f : null, inHit = aim && aim.aim && aim.aim.hit.includes(t.id), inRing = aim && aim.aim && aim.aim.ringed.includes(t.id);
       const area = aim && aim.ability.aim === 'place', can = aim && !area && (aim.targets.includes(t.id) || (f.kind === 'reach' && f.target === t.id)), dim = aim && !area && !can && t.id !== scene.actor;
@@ -732,6 +735,7 @@ export function register(app) {
       for (const c of cues) cueBy.set(c.by, c);
       const facings = [];
       let contactMs = 0;
+      let attackDir = null;
       // pass 1: position, facing (toward aimed target on action, else movement, else persisted), figure mount, move and attack clips
       scene.tokens.forEach((t, i) => {
         const node = els[i], w = was.get(t.id), cue = cueBy.get(t.id) ?? null;
@@ -761,13 +765,23 @@ export function register(app) {
         syncFigure(node, { tokenId: t.id, figure: t.figure, color: t.figureColor, facing, down: t.down });
         if (moved && !cue) playFigureMove(node, moved);
         const dir = cue && cue.to ? { dx: cue.to.x + 0.5 - midX, dy: cue.to.y + 0.5 - midY } : null;
-        if (cue) contactMs = Math.max(contactMs, playFigureAction(node, cue.kind, dir));
+        if (cue) {
+          const figContact = playFigureAction(node, cue.kind, dir);
+          if (figContact > 0) contactMs = Math.max(contactMs, figContact);
+          else if (!node.classList.contains('fig')) {
+            const disc = node.querySelector('.mp-disc');
+            if (disc) contactMs = Math.max(contactMs, motion.lunge(disc, dir, { facing }));
+          }
+          if (dir) attackDir = dir;
+        }
       });
-      // pass 2: cosmetic impact feedback (rising numbers, target hurt, stagger shake/burst, channel/reaction bursts) synced to attacker contact
+      // pass 2: cosmetic impact feedback (rising numbers, target hurt/disc impact, stagger shake/burst, channel/reaction bursts) synced to attacker contact
       const atContact = (node, fn) => {
         if (contactMs > 0) void motion.wait(contactMs).then(() => { if (node.isConnected) fn(); });
         else fn();
       };
+      const myAttack = app.seat() === 'player' && cues.some(c => scene.tokens.some(tk => tk.id === c.by && tk.mine));
+      let playerHitBuzz = null;
       scene.tokens.forEach((t, i) => {
         const node = els[i], w = was.get(t.id), facing = facings[i];
         const hp = t.bars ? t.bars.hp[0] : null, x = t.extras, sh = x.shield, ch = x.channel;
@@ -779,17 +793,29 @@ export function register(app) {
         }
         const hpDelta = w && hp !== null && w.hp !== null && hp !== w.hp ? hp - w.hp : 0;
         const bandHit = !!(w && !hpDelta && t.ring.band && w.band && t.ring.band !== w.band);
+        const downNow = !!(w && t.down && !w.down);
         const stagBroke = !!(w && x.stagger && x.stagger.staggered && !w.staggered);
         if (hpDelta !== 0) {
           atContact(node, () => {
             rising(t, hpDelta);
-            if (hpDelta < 0 && !t.down) playFigureHurt(node);
+            if (hpDelta < 0) {
+              if (node.classList.contains('fig')) { if (!t.down) playFigureHurt(node); }
+              else { const disc = node.querySelector('.mp-disc'); if (disc) void motion.impact(disc, attackDir); }
+            }
           });
-        } else if (bandHit) {
+        } else if (bandHit || (downNow && t.side === 'foe')) {
           atContact(node, () => {
-            void motion.flash(node, 'red');
-            if (!t.down) playFigureHurt(node);
+            if (node.classList.contains('fig')) {
+              void motion.flash(node, 'red');
+              if (!t.down) playFigureHurt(node);
+            } else {
+              const disc = node.querySelector('.mp-disc');
+              if (disc) void motion.impact(disc, attackDir);
+            }
           });
+        }
+        if (myAttack && t.side === 'foe' && (hpDelta < 0 || bandHit || downNow)) {
+          playerHitBuzz = downNow ? 'crit' : (playerHitBuzz ?? 'hit');
         }
         // a stagger breaks: the disc shakes once and a burst plays (the button's own transform is its place); a channel grows:
         // its pips pulse; it breaks or goes off: they burst
@@ -815,8 +841,13 @@ export function register(app) {
             if (!turnRing.classList.contains('pulse')) turnRing.classList.add('pulse');
           } else if (!t.current && turnRing.classList.contains('pulse')) turnRing.classList.remove('pulse');
         }
-        was.set(t.id, { x: t.place.x, y: t.place.y, facing, hp, band: t.ring.band, shieldHp, staggered: !!(x.stagger && x.stagger.staggered), charge: ch ? ch.charge : null, chState: ch ? ch.state : null, reacted: x.reacted, current: t.current });
+        was.set(t.id, { x: t.place.x, y: t.place.y, facing, hp, band: t.ring.band, down: t.down, shieldHp, staggered: !!(x.stagger && x.stagger.staggered), charge: ch ? ch.charge : null, chState: ch ? ch.state : null, reacted: x.reacted, current: t.current });
       });
+      if (playerHitBuzz) {
+        const kind = playerHitBuzz;
+        if (contactMs > 0) void motion.wait(contactMs).then(() => { if (el.isConnected) buzz(kind); });
+        else buzz(kind);
+      }
       for (const id of [...was.keys()]) if (!scene.tokens.some(t => t.id === id)) was.delete(id);
       along = null;
     }

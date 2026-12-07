@@ -79,7 +79,7 @@ function play(
   frames: Frame[],
   speed: Speed,
   ease: Ease,
-  o: { fill?: FillMode; delay?: number; scale?: number; from?: Frame | null; iterations?: number; ms?: number; easing?: string } = {},
+  o: { fill?: FillMode; delay?: number; scale?: number; from?: Frame | null; iterations?: number; ms?: number; easing?: string; id?: string } = {},
 ): Move {
   if (reduced() || typeof el.animate !== 'function' || !seen(el)) return DONE;
   const at = o.from !== undefined ? o.from : now(el);
@@ -92,6 +92,7 @@ function play(
     delay: o.delay ?? 0,
     iterations: o.iterations ?? 1,
   });
+  if (o.id) a.id = o.id;
   running.set(el, a);
   return settle(a).then(() => { if (running.get(el) === a) running.delete(el); });
 }
@@ -549,6 +550,7 @@ export const landOn = (el: Element, side: 'heads' | 'tails'): Move => play(el, [
 
 // ── the layer: one fixed, untouchable layer over the page for what is drawn above an element (a flash, a burst) ──
 let layerEl: HTMLElement | null = null;
+let vigEl: HTMLElement | null = null;
 function layer(): HTMLElement {
   if (layerEl && layerEl.isConnected) return layerEl;
   layerEl = document.createElement('div');
@@ -556,6 +558,20 @@ function layer(): HTMLElement {
   layerEl.setAttribute('aria-hidden', 'true');
   document.body.appendChild(layerEl);
   return layerEl;
+}
+
+/** Brief crimson edge vignette on the pooled overlay layer when the player takes damage. Zero layout reads; off under reduced motion. */
+export function vignette(): Move {
+  if (reduced() || typeof document === 'undefined' || !document.body) return DONE;
+  if (!vigEl || !vigEl.isConnected) {
+    vigEl = document.createElement('i');
+    vigEl.className = 'm-vig';
+    layer().appendChild(vigEl);
+  }
+  return play(vigEl, [{ opacity: 0, offset: 0 }, { opacity: 0.92, offset: 0.14 }, { opacity: 0, offset: 1 }], 'slow', 'leave', {
+    from: null,
+    id: 'm-vignette',
+  });
 }
 
 /** A pale light over an element, gone in `--t-slow`: "this one just changed" (a card saved, a row updated). */
@@ -699,6 +715,116 @@ export const rise = (el: Element): Move => play(el, [
 ], 'slow', 'leave', { scale: 1.25, fill: 'forwards', from: null });
 /** A blast's ring opens from its centre to its size and fades where it landed. */
 export const spread = (el: Element): Move => play(el, [{ transform: 'scale(.15)', opacity: .9 }, { transform: 'scale(1)', opacity: 0 }], 'slow', 'arrive', { fill: 'forwards', from: null });
+
+/** Disc-token attack lunge motion duration (ms), excluding the contact hitstop freeze. */
+export const DISC_LUNGE_MS = 140;
+/** Visual hitstop hold at the apex of a disc-token attack lunge (ms, never blocks input). */
+export const DISC_HITSTOP_MS = 45;
+/** Contact delay (ms) when a disc lunge meets its target and triggers impact/rising numbers. */
+export const DISC_CONTACT_MS = 65;
+const DISC_LUNGE_PX = 11;
+const DISC_RECOIL_PX = 6;
+
+/**
+ * Directional lunge + 45 ms hitstop on a disc token's `.mp-disc` (compositor `transform` only, zero layout reads).
+ * Returns `DISC_CONTACT_MS` when the lunge starts, or `0` under reduced motion or when the token is not shown.
+ */
+export function lunge(
+  disc: Element,
+  toward: { readonly dx: number; readonly dy: number } | null,
+  o: { readonly facing?: 1 | -1 } = {},
+): number {
+  if (reduced() || typeof disc.animate !== 'function' || !seen(disc)) return 0;
+  const dx = toward ? toward.dx : (o.facing ?? 1);
+  const dy = toward ? toward.dy : 0;
+  const len = Math.hypot(dx, dy);
+  const ux = len > 0 ? dx / len : (o.facing ?? 1);
+  const uy = len > 0 ? dy / len : 0;
+  const lx = Math.round(ux * DISC_LUNGE_PX);
+  const ly = Math.round(uy * DISC_LUNGE_PX);
+  const total = DISC_LUNGE_MS + DISC_HITSTOP_MS;
+  const outAt = DISC_CONTACT_MS / total;
+  const holdAt = (DISC_CONTACT_MS + DISC_HITSTOP_MS) / total;
+  const peak = `translate(${lx}px,${ly}px) scale(1.12)`;
+  void play(
+    disc,
+    [
+      { transform: 'none', offset: 0 },
+      { transform: peak, offset: outAt },
+      { transform: peak, offset: holdAt },
+      { transform: 'none', offset: 1 },
+    ],
+    'base',
+    'arrive',
+    { ms: total, from: null, id: 'm-lunge' },
+  );
+  return DISC_CONTACT_MS;
+}
+
+/**
+ * 1-frame white -> crimson impact flash + directional hitstop recoil on a disc token's `.mp-disc`.
+ * Pure compositor `transform` + `opacity` with zero `getBoundingClientRect` and zero DOM allocation.
+ * No-ops immediately under reduced motion.
+ */
+export function impact(
+  disc: Element,
+  toward?: { readonly dx: number; readonly dy: number } | null,
+): Move {
+  if (reduced() || typeof disc.animate !== 'function' || !seen(disc)) return DONE;
+  const dx = toward ? toward.dx : -1;
+  const dy = toward ? toward.dy : 0;
+  const len = Math.hypot(dx, dy);
+  const rx = Math.round((len > 0 ? dx / len : -1) * DISC_RECOIL_PX);
+  const ry = Math.round((len > 0 ? dy / len : 0) * DISC_RECOIL_PX);
+  const recoil = `translate(${rx}px,${ry}px) scale(.92)`;
+  const moves: Move[] = [
+    play(
+      disc,
+      [
+        { transform: 'none', offset: 0 },
+        { transform: recoil, offset: 0.2 },
+        { transform: recoil, offset: 0.5 },
+        { transform: 'none', offset: 1 },
+      ],
+      'base',
+      'arrive',
+      { ms: 150, from: null, id: 'm-impact-recoil' },
+    ),
+  ];
+  const imp = disc.querySelector('.mp-imp');
+  if (imp) {
+    moves.push(
+      play(
+        imp,
+        [
+          { opacity: 0, offset: 0 },
+          { opacity: 0.78, offset: 0.16 },
+          { opacity: 0, offset: 1 },
+        ],
+        'base',
+        'leave',
+        { ms: 150, from: null, id: 'm-impact-red' },
+      ),
+    );
+    const white = imp.querySelector('i');
+    if (white) {
+      moves.push(
+        play(
+          white,
+          [
+            { opacity: 0.96, offset: 0 },
+            { opacity: 0.96, offset: 0.55 },
+            { opacity: 0, offset: 1 },
+          ],
+          'fast',
+          'leave',
+          { ms: 42, easing: 'linear', from: null, id: 'm-impact-white' },
+        ),
+      );
+    }
+  }
+  return Promise.all(moves).then(() => undefined);
+}
 
 /** One step-end keyframe on a horizontal figure strip (`translateX` only, never `background-position`). */
 export type FrameStep = { readonly transform: string; readonly offset: number; readonly easing?: string };

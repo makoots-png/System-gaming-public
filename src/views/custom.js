@@ -7,6 +7,7 @@ import { HUNTER_COLORS, ACCENTS, TEXT_SCALES, RANKS } from '../edge/rules.ts';
 import { cryptoRandom } from '../edge/roll.ts';
 import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
 import * as motion from './motion.ts';
+import { buzz, canVibrate } from './haptics.ts';
 import * as ui from './ui.js';
 import { oneOf } from '../core/one-of.ts';
 import { atHunter } from '../core/save-step.ts';
@@ -467,23 +468,26 @@ export function register(app) {
     if (p.accent !== 'hunter') for (const k of ['--acc-rgb', '--acc2-rgb', '--deep-rgb', '--deep2-rgb']) st.removeProperty(k);
     else { const rgb = hexRgb(colorOf(store.active())), m = f => rgb.map(v => Math.round(v * f)).join(','); st.setProperty('--acc-rgb', rgb.join(',')); st.setProperty('--acc2-rgb', m(0.85)); st.setProperty('--deep-rgb', m(0.3)); st.setProperty('--deep2-rgb', m(0.45)); }
     if (p.motion === 'os') delete root.dataset.motion; else root.dataset.motion = p.motion;
+    root.dataset.haptics = p.haptics ? 'on' : 'off';
     const sel = document.getElementById('hunter-sel'); if (sel) sel.style.borderColor = colorOf(store.active());
     const chip = document.getElementById('hunter-chip'); if (chip) chip.style.borderColor = colorOf(store.active());
   }
   const setPref = patch => { store.setPrefs(patch); applyPrefs(); app.emit('prefs'); };
-  const buzz = pat => { if (store.prefs().haptics && typeof navigator.vibrate === 'function') navigator.vibrate(pat); }; // a phone that refuses answers false, never throws
   applyPrefs();
   let hpSeen = null;
   store.subscribe(p => {
     if (p && p.reason === 'prefs') app.emit('prefs');
     applyPrefs();
     const h = store.active(), hp = app.api.hunter.sheet(h).hp, k = `${h.id}:${hp}`;
-    if (hpSeen && hpSeen.id === h.id && hp < hpSeen.hp) buzz(hp <= 0 ? [90, 50, 90] : 20);
+    if (!app.isGM() && !(p && p.replaced) && hpSeen && hpSeen.id === h.id && hp < hpSeen.hp) {
+      buzz('hurt');
+      void motion.vignette();
+    }
     if (!hpSeen || hpSeen.k !== k) hpSeen = { id: h.id, hp, k };
   });
-  app.on('levelup', () => buzz([30, 40, 30, 40, 70]));
-  app.on('quest:done', () => buzz(25));
-  app.on('combat:turn', p => { if (p && p.hunterId && store.hunter(p.hunterId)) buzz([20, 40, 20]); });
+  app.on('levelup', () => { if (!app.isGM()) buzz('crit'); });
+  app.on('quest:done', () => { if (!app.isGM()) buzz('hit'); });
+  app.on('combat:turn', p => { if (!app.isGM() && p && p.hunterId && store.hunter(p.hunterId)) buzz('turn'); });
 
   const seg = (key, opts, cur) => `<div class="seg" role="group" data-seg="${key}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join('')}</div>`;
   function displayUpdate(el) {
@@ -494,7 +498,7 @@ export function register(app) {
     el.querySelector('[data-motion]').innerHTML = seg('motion', [['os', 'Follow device'], ['reduce', 'Reduce'], ['full', 'Full']], p.motion);
   }
   function feedbackUpdate(el) {
-    const p = store.prefs(), canVib = typeof navigator.vibrate === 'function';
+    const p = store.prefs(), canVib = canVibrate();
     const hp = el.querySelector('[data-pf=haptics]'); hp.checked = p.haptics && canVib; hp.disabled = !canVib;
     el.querySelector('[data-novib]').hidden = canVib;
   }
@@ -520,12 +524,12 @@ export function register(app) {
     view: 'settings', id: 'settings-feedback', tab: 'sound', order: 20, title: 'Feedback',
     mount(el) {
       el.closest('.panel')?.setAttribute('data-set-block', 'feedback');
-      el.innerHTML = `<p class="cz-note">This setting stays on this device only.</p>
-        <label class="cz-check"><input type="checkbox" data-pf="haptics"><span>Vibrate on level up, your turn, quest completion, and damage</span></label>
+      el.innerHTML = `<p class="cz-note">This setting stays on this device only. Off when Motion is set to Reduce.</p>
+        <label class="cz-check"><input type="checkbox" data-pf="haptics"><span>Vibrate on hits, damage, your turn, level up, and quests</span></label>
         <p class="cz-note" data-novib hidden>This phone or browser cannot vibrate.</p>`;
       el.addEventListener('change', e => {
         const t = e.target; if (!t.dataset || t.dataset.pf !== 'haptics') return;
-        setPref({ haptics: t.checked }); if (t.checked) buzz(30);
+        setPref({ haptics: t.checked }); if (t.checked) buzz('tick');
       });
       app.on('prefs', () => { if (el.isConnected) feedbackUpdate(el); });
     },

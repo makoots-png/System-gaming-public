@@ -61,6 +61,7 @@ import { runsFight } from '../core/role.ts';
 import { defaultParty } from '../core/party.ts';
 import { postNews } from '../core/sync/connection.ts';
 import * as motion from './motion.ts';
+import { buzz } from './haptics.ts';
 import { bind, keyed, prepended } from './patch.ts';
 import { icon, sprite } from './icons.ts';
 import { statusIcon } from '../core/registry/icon-defaults.ts';
@@ -350,6 +351,11 @@ export function register(app) {
         if (!(r.armed && r.armed.spent && readyWas.has(r.id)) || seen(tok(r.id))) continue;
         const el = seen(card(r.id)) || at(r.id);
         if (el) motion.burst('stagger', el);
+      }
+      // solo player fight haptics only: GM phone never vibrates more than a tick
+      if (!app.isGM()) {
+        if (effects.some(fx => fx.type === 'crit' || fx.type === 'defeated')) buzz('crit');
+        else if (f && f.rows.some(r => r.side === 'foe' && hpWas.get(r.id) > rowHp(r))) buzz('hit');
       }
     });
   }

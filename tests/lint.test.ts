@@ -1538,7 +1538,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/room.js': { count: 2, why: 'one line of handles: the element, the root, the query, the frame a redraw waits for; the lobby\'s value (src/core/sync/lobby.ts, moved only by lobbyDo), its code check\'s pause timer and the hunter picked under Play as' },
     'src/views/room-pill.ts': { count: 1, why: 'the last seen docs/sheets sync stamps so the room pill mark pulses only when a sync lands a change' },
     'src/views/rulesref.js': { count: 1, why: 'a draw\'s count of the rows it showed' },
-    'src/views/motion.ts': { count: 16, why: 'the motion system\'s running moves, delegated touch-press guard, and sheet-drag wiring' },
+    'src/views/motion.ts': { count: 17, why: 'the motion system\'s running moves, pooled vignette handle, delegated touch-press guard, and sheet-drag wiring' },
     'src/views/patch.ts': { count: 4, why: 'the patch system\'s bindings' },
   };
   const closure = /^ {0,4}let\s/;
@@ -1743,7 +1743,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'ledger.js viewHandles': what.handle,
     'motion.ts tokens': 'the motion tokens read once from the page\'s CSS', 'motion.ts osReduce': what.handle,
     'motion.ts touchPressInstalled': 'whether the single delegated touch-press listener has been attached to document: ' + what.handle,
-    'motion.ts layerEl': what.handle, 'motion.ts bits': what.handle,
+    'motion.ts layerEl': what.handle, 'motion.ts vigEl': what.handle, 'motion.ts bits': what.handle,
     'onboard.js root': what.handle, 'onboard.js me': what.handle,
     'onboard.js at': 'the first-run window: its step, what the step\'s tap has under way and the ? guide (src/core/onboarding.ts), moved only by go',
     'quests.js wake': 'the one timer\'s id, set for nextWake (src/core/hunter/quests.ts)',
