@@ -89,7 +89,10 @@ export function register(app) {
     .tb-acts{display:flex;flex-direction:column;gap:6px;margin:8px 0}
     .tb-kact{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px}.tb-khint{font-size:13px;color:var(--muted)}
     @media (hover:none){.tb-khint{display:none}}
-    .tb-banner{margin:0;font-size:14px;color:var(--cyan);letter-spacing:.04em}
+    .win[data-panel="table-banner"]{padding:8px 10px}
+    .tb-banner{width:100%;min-height:44px;margin:0;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;font-size:14px;color:var(--cyan);letter-spacing:.04em;border-color:var(--border-2);background:var(--surf-2)}
+    .tb-banner-txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+    .tb-banner-go{flex:0 0 auto;font-size:13px;font-weight:700;letter-spacing:.06em;white-space:nowrap}
     .tb-death{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--life);padding:8px 10px;margin-bottom:8px}
     .tb-death .lw{font-size:13px}
     .tb-death span{font-size:14px;color:var(--ice)}
@@ -125,7 +128,7 @@ export function register(app) {
     .tb-dodge span{flex:1 1 180px;min-width:0;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
     .tb-dodge button{min-height:44px}
     .tb-wait{border:1px solid var(--line-bright);background:rgba(10,26,46,.65);padding:8px 10px;margin:0 0 8px;font-size:14px;color:var(--cyan-dim)}
-    .tb-banner.mine{font-family:var(--font-display);font-weight:700;font-size:calc(20px*var(--ts));letter-spacing:.14em;color:var(--ground);background:var(--cyan);padding:8px 12px;text-align:center}
+    .tb-banner.mine{font-family:var(--font-display);font-weight:700;font-size:calc(18px*var(--ts));letter-spacing:.1em;color:var(--ground);background:var(--cyan);border-color:var(--cyan);padding:10px 12px;text-align:left}
     .tb-feed{list-style:none;margin:0;padding:0;display:grid;gap:6px}
     .tb-feed li{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;overflow-wrap:anywhere}
     .tb-feed .tb-txt{flex:1 1 180px;min-width:0}
@@ -144,7 +147,7 @@ export function register(app) {
     .tb-sh-meta{font-size:13px;color:var(--cyan-dim);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
     .tb-mapwrap,.tb-mapcol{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:0;flex:1 1 auto}
     @media (min-width:1100px){
-      .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]){height:calc(100dvh - 138px);min-height:540px;display:flex;flex-direction:column}
+      .win[data-panel="table-hud"]:has(> .panel-body[data-mode="map"]){height:calc(100dvh - 178px);min-height:480px;display:flex;flex-direction:column}
       .win[data-panel="table-hud"] > .panel-body[data-mode="map"]{flex:1 1 auto;display:flex;flex-direction:column;min-width:0;min-height:0}
       .win[data-panel="table-hud"] > .panel-body[data-mode="map"] .tb-mapwrap{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:stretch}
       .win[data-panel="table-hud"] > .panel-body[data-mode="map"] .tb-mapwrap:has(> .tb-sheet:not([hidden])){grid-template-columns:minmax(0,1fr) 320px}
@@ -723,10 +726,16 @@ export function register(app) {
     when: () => inRoomPlayer() && !!document.querySelector('#view-combat [data-kit]'),
     run: () => { const b = document.querySelector('#view-combat [data-kit] button:not([disabled])'); if (b) b.focus(); } });
 
-  // one-line banner on Status
+  // one-line banner on Status (tapping jumps straight back to Fight)
   app.registerPanel({
     id: 'table-banner', view: 'status', order: 0,
     when: hudOn,
+    mount(el) {
+      el.addEventListener('click', e => {
+        const hit = e.target instanceof Element ? e.target.closest('[data-fight-jump]') : null;
+        if (hit) app.go('combat');
+      });
+    },
     update(el) {
       const e = encounter(); if (!e || e.ended === true) return;
       const c = curRow(e), dg = myDodge(e), oth = otherDodge(e), mine = !!dg || (!oth && !!(c && isMine(c)));
@@ -737,7 +746,7 @@ export function register(app) {
           : mine ? `▶ Your turn · Round ${roundIn(e)}` : `In a fight · Round ${roundIn(e)}${c ? ` · ${c.name}'s turn` : ''}`;
       if (el.dataset.t !== t) {
         const was = el.dataset.mine === '1'; el.dataset.t = t; el.dataset.mine = mine ? '1' : '';
-        el.innerHTML = `<p class="tb-banner${mine ? ' mine' : ''}" role="status">${esc(t)}</p>`;
+        el.innerHTML = `<button type="button" class="tb-banner${mine ? ' mine' : ''}" data-fight-jump><span class="tb-banner-txt">${esc(t)}</span><span class="tb-banner-go" aria-hidden="true">Fight ›</span></button>`;
         if (mine && !was && el.firstElementChild) motion.pop(el.firstElementChild);
       }
     },

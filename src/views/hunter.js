@@ -60,6 +60,7 @@ const FROM_BONUSES = ['armorPen', 'resistPen', 'armorPenFlat', 'resistPenFlat', 
 const CSS = `
 .id-read{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .id-read[hidden]{display:none}
+.id-read .emb-btn{min-height:var(--ctl-h)}
 .id-who{flex:1;min-width:0}
 .id-name{font-family:var(--font-display);font-weight:600;font-size:calc(20px*var(--ts));color:var(--ice);overflow-wrap:anywhere}
 .id-sub{font-size:calc(13px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere}
@@ -68,6 +69,9 @@ const CSS = `
 .id-done{flex:1 1 100%;display:flex;justify-content:flex-end}
 .id-done button{min-height:var(--ctl-h)}
 .hp-amt{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0 10px}.hp-amt .field{flex:1 1 120px;min-width:0}.hp-amt input{width:100%;min-height:var(--ctl-h)}.hp-amt button{min-height:var(--ctl-h);min-width:76px}.hp-amt-msg{flex:1 1 100%;margin:0;font-size:13px;color:var(--cyan-dim);min-height:0}.hp-amt-msg:empty{display:none}
+.bar-row.gm-held .bar-ctrl button,.hp-amt.gm-held input,.hp-amt.gm-held button{opacity:.48;border-style:dashed}
+.hp-held-note{margin:-4px 0 8px;font-size:13px;color:var(--cyan-dim)}
+.hp-held-note[hidden]{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);padding:0 0 0 10px;font-size:13px;color:var(--cyan)}
 .chip.warn-c{border-color:var(--red);color:#ff8a96}
@@ -642,6 +646,7 @@ export function register(app) {
           <div class="reeval-wrap"><div data-rank></div><div class="reeval" data-reeval hidden><span>Re-evaluation available</span><button type="button" class="primary" data-reeval-btn>Re-evaluate</button></div></div>
         </div>
         ${bar('hp', 'HP', stepBtns('hp', [-5, -1, 1, 5, 'full']))}
+        <p class="hp-held-note" data-hp-held hidden>The GM changes your HP during this fight.</p>
         <div class="hp-amt" data-hpamt-row>
           <label class="field"><span class="lbl">HP amount</span><input data-hpamt type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 or +5" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." aria-describedby="hp-amt-msg"></label>
           <button type="button" class="danger" data-hpdmg>Damage</button><button type="button" data-hpheal>Heal</button>
@@ -785,13 +790,16 @@ export function register(app) {
       motion.fillTo(row.querySelector('.bar'), max ? cur / max : 0, sameHunter ? {} : { from: max ? cur / max : 0 });
     };
     setBar('hp', d.hp, d.sheet.hpMax); setBar('mana', d.mana, d.sheet.manaMax); setBar('ft', h.fatigue, d.sheet.fatigueMax);
+    const held = fightOf({ hid: h.id }), gmHeld = !!held && held.at === 'gm';
+    for (const sel of ['[data-bar="hp"]', '[data-hpamt-row]', '[data-bar="mana"]', '[data-bar="ft"]']) q(sel)?.classList.toggle('gm-held', gmHeld);
+    q('[data-hp-held]').hidden = !gmHeld;
     const life = h.life, dead = life.at === 'dead';
     q('[data-death]').hidden = !dead;
     if (dead) {
       q('[data-life]').textContent = lifeWord({ kind: 'hunter', life });
       q('[data-revive]').hidden = !gm || !can(life, 'revive');
       q('[data-wayback]').textContent = `${WAYS_BACK} brings you back and removes every status.`;
-      q('[data-raise-line]').textContent = raiseLine(h, r, !!fightOf({ hid: h.id }));
+      q('[data-raise-line]').textContent = raiseLine(h, r, !!held);
       q('[data-raise]').hidden = !raiseOpen(h);
     }
     q('[data-rests-left]').textContent = restsLeftLine(h.restsTaken, r);

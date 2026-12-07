@@ -11,6 +11,9 @@ import { atSettings } from './core/save-step.ts';
 import { createHunter } from './core/save.ts';
 import { packPanels, panelDraw, panelDrawn, panelPlanFor } from './core/panel.ts';
 import { isReadOnlyWhy } from './core/store-life.ts';
+import { available } from './core/hunter/progress.ts';
+import { compareTimes } from './core/day.ts';
+import { gmWords } from './core/sync/word.ts';
 import { PANEL_DEFAULTS, VIEW_DEFAULTS } from './views/app.ts';
 import * as ui from './views/ui.js';
 import * as editGuard from './views/edit-guard.ts';
@@ -422,6 +425,7 @@ addEventListener('hashchange', route);
 
 // ── chrome: nav, header, banners ──
 let navSig = '';
+let navBadgeSig = '';
 let moreOpen = false;
 let moreTrigger = null;
 const moreBackdrop = ui.h('<div class="ui-sheet-backdrop" id="more-backdrop" hidden></div>');
@@ -552,12 +556,65 @@ moreSheet.addEventListener('click', e => {
   }
 });
 
+function navBadges() {
+  /** @type {Record<string, { kind: string; text: string; sr: string }>} */
+  const out = {};
+  const s = store.get(), r = role(), at = seat();
+  if (r === 'gm') {
+    const seen = store.prefs().usesSeen;
+    const uses = s.log.filter(l => l.kind === 'use' && compareTimes(l.at, seen) > 0).length;
+    const code = linkRoom();
+    const words = code ? gmWords(s, code).filter(w => w.state.is !== 'answered').length : 0;
+    const total = uses + words;
+    if (total > 0) out.gm = { kind: 'wait', text: total > 99 ? '99+' : String(total), sr: `${total} waiting` };
+  } else {
+    const pts = available(store.active(), rules());
+    if (pts > 0) out.status = { kind: 'pts', text: pts > 99 ? '99+' : String(pts), sr: `${pts} ability ${pts === 1 ? 'point' : 'points'} to spend` };
+    if (at === 'player') {
+      const e = app.api.sync.doc('fight');
+      if (e && e.ended === false && e.active) {
+        const keys = s.hunters.map(h => app.api.sync.myKey(h.id)).filter(Boolean);
+        const mine = row => !!row && !!row.key && keys.includes(row.key);
+        if (e.dodge && e.rows.some(row => row.id === e.dodge.who && mine(row))) {
+          out.combat = { kind: 'dodge', text: '', sr: 'Dodge now' };
+        } else if (!e.dodge && e.rows.some(row => row.id === e.currentId && mine(row))) {
+          out.combat = { kind: 'turn', text: '', sr: 'Your turn' };
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function renderNavBadges(force = false) {
+  const b = navBadges();
+  const sig = ['status', 'combat', 'gm'].map(k => (b[k] ? `${k}:${b[k].kind}:${b[k].text}` : '')).join('|');
+  if (!force && sig === navBadgeSig) return;
+  navBadgeSig = sig;
+  for (const nav of [$('nav-top'), $('nav-bottom')]) {
+    if (!nav) continue;
+    for (const a of nav.querySelectorAll('a.tab[href^="#/"]')) {
+      const id = (a.getAttribute('href') || '').slice(2);
+      const info = b[id] || null;
+      const badge = a.querySelector('[data-nav-badge]');
+      const sr = a.querySelector('[data-nav-sr]');
+      if (badge) {
+        badge.hidden = !info;
+        badge.dataset.navBadge = info ? info.kind : '';
+        badge.textContent = info ? info.text : '';
+      }
+      if (sr) sr.textContent = info ? `, ${info.sr}` : '';
+    }
+  }
+}
+
 function renderNav() {
   const vs = sortedViews();
   const ws = desktopWorkspaces();
   const sig = vs.map(v => v.id).join() + '|' + ws.map(w => w.id).join() + '|' + current + '|' + role();
-  if (sig === navSig) return; navSig = sig;
-  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="#/${ui.esc(w.id)}" ${w.covers.includes(current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(w.icon)}</span><span class="nl">${ui.esc(w.label)}</span></a>`).join('');
+  if (sig === navSig) { renderNavBadges(); return; }
+  navSig = sig;
+  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="#/${ui.esc(w.id)}" ${w.covers.includes(current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(w.icon)}</span><span class="nl">${ui.esc(w.label)}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`).join('');
   const subEl = $('nav-sub');
   if (subEl) {
     const activeWs = ws.find(w => w.sub && w.covers.includes(current));
@@ -574,9 +631,10 @@ function renderNav() {
   const moreActive = !main.some(v => bottomActive(v.id));
   const bottom = $('nav-bottom'), lit = () => bottom.querySelector('.tab[aria-current=page], .tab.on'), shown = bottom.offsetParent !== null;
   const was = shown && lit() ? lit().getBoundingClientRect() : null;
-  const bottomLink = v => `<a class="tab" href="#/${ui.esc(v.id)}" ${bottomActive(v.id) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(v.icon)}</span><span class="nl">${ui.esc(navLabel(v))}</span></a>`;
+  const bottomLink = v => `<a class="tab" href="#/${ui.esc(v.id)}" ${bottomActive(v.id) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(v.icon)}</span><span class="nl">${ui.esc(navLabel(v))}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`;
   bottom.innerHTML = main.map(bottomLink).join('') +
     `<button type="button" class="tab more${moreActive ? ' on' : ''}" id="more-btn" aria-haspopup="dialog" aria-controls="more-sheet" aria-expanded="${moreOpen}"><span class="ni" aria-hidden="true">≡</span><span class="nl">More</span></button>`;
+  renderNavBadges(true);
   const now = was && lit();
   if (now) motion.travel(was, now.getBoundingClientRect(), getComputedStyle(bottom).flexDirection === 'column' ? 'left' : 'top');
   if (moreOpen) renderMoreSheet();
@@ -676,7 +734,8 @@ store.subscribe(p => { app.emit('change', p); scheduleUpdate(); });
 // a player's rules follow the room's build doc and synced catalog (src/edge/rules.ts), which change with no save change: redraw when they move
 let ruled = rules();
 const rulesMoved = () => { const R = rules(); if (R !== ruled) { ruled = R; scheduleUpdate(); } };
-app.on('sync:docs', rulesMoved); app.on('sync:status', rulesMoved);
+app.on('sync:docs', () => { rulesMoved(); renderNavBadges(); });
+app.on('sync:status', () => { rulesMoved(); renderNavBadges(); });
 app.on('sync:catalog', () => { ruled = rules(); scheduleUpdate(); });
 app.on('layout', () => {
   if (moreOpen) setMoreOpen(false);

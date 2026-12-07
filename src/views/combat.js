@@ -1173,10 +1173,13 @@ export function register(app) {
 .win.cmb-mapmode .cmb-log{max-height:none}
 @media (max-width:720px){
   .win.cmb-mapmode .cmb-bar{gap:4px;margin-bottom:4px;align-items:center}
-  .win.cmb-mapmode .cmb-head{flex:1 1 0;min-width:0;margin-right:0;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .win.cmb-mapmode .cmb-head{flex:1 1 76px;min-width:76px;margin-right:0;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .win.cmb-mapmode .cmb-head small{font-size:12px;line-height:1.2;letter-spacing:0;color:var(--cyan);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .win.cmb-mapmode .cmb-bar:has([data-auto]) .cmb-head{flex:1 0 100%;display:flex;align-items:baseline;gap:8px}
+  .win.cmb-mapmode .cmb-bar:has([data-auto]) .cmb-head small{min-width:0}
+  .win.cmb-mapmode .cmb-bar:has([data-auto]) [data-next]{margin-left:auto}
   .win.cmb-mapmode .cmb-view>button{min-width:44px;padding:0 7px}
-  .win.cmb-mapmode [data-tools-open],.win.cmb-mapmode [data-next]{padding:0 8px;white-space:nowrap}
+  .win.cmb-mapmode [data-tools-open],.win.cmb-mapmode [data-next],.win.cmb-mapmode [data-auto]{padding:0 8px;white-space:nowrap}
 }
 @media (min-width:1100px){.win.cmb-mapmode .cmb-tools.open{left:auto;top:0;bottom:0;width:min(520px,100vw);max-height:none;border-top:none;border-left:1px solid var(--line-bright)}}
 .cmb-sheetbar,.cmb-rail-head,.cmb-rail-foot,.cmb-rail-r-head,.cmb-ret{display:none}

@@ -234,6 +234,13 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
 .eq-slot .sl{flex:0 0 82px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan-dim)}
 .eq-slot .nm{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}
 .eq-slot .nm.none{color:var(--muted);font-style:italic}
+.eq-empty-tog{display:none}
+@media (max-width:720px){
+  .inv-slots[data-show-empty="0"] .eq-slot.eq-empty{display:none}
+  .inv-slots:empty{display:none}
+  button.eq-empty-tog{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin:8px 0 0;border:1px dashed var(--border-2);color:var(--cyan-dim)}
+  button.eq-empty-tog[hidden]{display:none}
+}
 `);
 
   const chip = r => `<span class="rar rar-${esc(r)}">${esc(r)}</span>`;
@@ -250,8 +257,15 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
   app.registerPanel({
     view: 'status', id: 'equipment', tab: 'gear', order: 40, title: 'Gear',
     mount(el) {
-      el.innerHTML = '<p class="eq-cap" data-eqcap></p><div class="inv-slots" data-slots></div><p class="empty" data-eqsum></p>';
+      el.dataset.showEmpty = '0';
+      el.innerHTML = '<p class="eq-cap" data-eqcap></p><div class="inv-slots" data-slots data-show-empty="0"></div><button type="button" class="eq-empty-tog quiet" data-eq-empty-tog aria-expanded="false" hidden></button><p class="empty" data-eqsum></p>';
       el.addEventListener('click', e => {
+        const tog = e.target.closest('[data-eq-empty-tog]');
+        if (tog) {
+          el.dataset.showEmpty = el.dataset.showEmpty === '1' ? '0' : '1';
+          app.redraw();
+          return;
+        }
         const b = e.target.closest('[data-unequip]'); if (b) api.unequip(store.active().id, oneOf(b.dataset.unequip, SLOTS, null));
       });
     },
@@ -260,17 +274,26 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
       const capEl = el.querySelector('[data-eqcap]');
       capEl.textContent = `Equipped: ${count} of ${WEAR_LIMIT}`;
       capEl.classList.toggle('full', full);
-      el.querySelector('[data-slots]').innerHTML = SLOTS.map(s => {
+      let emptyCount = 0;
+      const slotsEl = el.querySelector('[data-slots]');
+      const showEmpty = el.dataset.showEmpty === '1';
+      slotsEl.dataset.showEmpty = showEmpty ? '1' : '0';
+      slotsEl.innerHTML = SLOTS.map(s => {
         const it = bag.find(i => i.id === worn[s]);
         if (!it && s === 'offhand' && blocker) {
           return `<div class="eq-slot locked" data-slot="offhand"><span class="sl">${esc(SLOT_LABELS[s])}</span>
             <span class="nm none">Held by ${esc(blocker.name)} (2H)</span>
             <button type="button" data-unequip="weapon" aria-label="Unequip ${esc(blocker.name)}">Unequip</button></div>`;
         }
-        return `<div class="eq-slot" data-slot="${esc(s)}"><span class="sl">${esc(SLOT_LABELS[s] || s)}</span>
+        if (!it) emptyCount++;
+        return `<div class="eq-slot${it ? '' : ' eq-empty'}" data-slot="${esc(s)}"><span class="sl">${esc(SLOT_LABELS[s] || s)}</span>
           ${it ? `<span class="nm">${esc(it.name)}<br><span class="meta note">${metaLine(it)}</span></span>${it.twoHanded ? '<span class="inv-qty">2H</span>' : ''}${chip(it.rar)}
             <button type="button" data-unequip="${esc(s)}" aria-label="Unequip ${esc(it.name)}">Unequip</button>` : `<span class="nm none">${full ? `Full (${WEAR_LIMIT} of ${WEAR_LIMIT})` : 'Empty'}</span>`}</div>`;
       }).join('');
+      const tog = el.querySelector('[data-eq-empty-tog]');
+      tog.hidden = emptyCount === 0;
+      tog.setAttribute('aria-expanded', String(showEmpty));
+      tog.textContent = `${showEmpty ? 'Hide' : 'Show'} ${emptyCount} empty ${emptyCount === 1 ? 'slot' : 'slots'}`;
       const { sheet } = app.api.hunter.sheet(h);
       el.querySelector('[data-eqsum]').textContent = `Gear weight ${fmt(sheet.weight)} of ${fmt(sheet.carry)} carry · Armor ${fmt(sheet.armor)} · Resist ${fmt(sheet.resist)}`;
     },
@@ -279,7 +302,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
   // Inventory panel (Items | Offers | Stash | Shop)
   let tab = 'items';
   app.registerPanel({
-    view: 'status', id: 'inventory', tab: 'gear', order: 50, title: 'Bag',
+    view: 'status', id: 'inventory', tab: 'gear', order: 41, title: 'Bag',
     mount(el) {
       el.innerHTML = `
         <div class="inv-gold"><span class="lbl">Gold</span><span class="g" data-gold>0</span><span class="inv-gold-acts"><button type="button" data-give-gold>Give gold</button><button type="button" class="gm-only" data-gold-adj hidden>Adjust gold</button></span></div>

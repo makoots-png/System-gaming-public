@@ -5,11 +5,11 @@ import { tapWords } from '../core/sync/taps.ts';
 import { starterStep } from './starter.js';
 import { atSettings, both } from '../core/save-step.ts';
 import { createShows, joinShows, onboardStep } from '../core/onboarding.ts';
-import { ownSeed } from '../core/starter.ts';
+import { STARTER_WORDS, ownSeed } from '../core/starter.ts';
 import { onboarded } from '../core/settings.ts';
 import { READ_ONLY } from '../core/store-life.ts';
 import { chooseMode } from '../core/role.ts';
-import { ABOUT, GM_SETUP_WORDS, TIPS, WELCOME_WORDS, WORLD_PRIMER, createdLine, nextSteps, showsPrimer } from '../core/first-run.ts';
+import { ABOUT, LOADED, ROOM_IS, TIPS, WELCOME_WORDS, WORLD_PRIMER, createdLine, nextSteps, showsPrimer } from '../core/first-run.ts';
 import { available } from '../core/hunter/progress.ts';
 import { enter } from './motion.ts';
 import { closeWindow, openWindow, trapTab } from './ui.js';
@@ -55,30 +55,18 @@ export function register(app) {
     .ob-win.ob-welcome .ob-kicker{font-family:var(--font-mono);font-size:calc(12px*var(--ts));letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);margin:0 0 8px}
     .ob-win.ob-welcome h2{font-size:clamp(24px,6.8vw,30px);letter-spacing:.02em;text-transform:none;text-shadow:none;line-height:1.15;margin:0 0 10px;color:var(--ice)}
     .ob-win.ob-welcome .ob-lead{color:var(--ice);font-size:calc(16px*var(--ts));line-height:1.45;margin:0 0 18px}
-    .ob-roles{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:10px}
-    .ob-roles li{display:flex;padding:0;border:0;background:none}
-    .ob-role-btn{width:100%;min-height:76px;padding:14px 16px;text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;border:1px solid var(--line);background:rgba(10,26,46,.62);color:var(--ice);cursor:pointer;text-transform:none;letter-spacing:0}
-    .ob-role-btn.primary{border-color:var(--line-bright);background:rgba(20,76,120,.38);box-shadow:0 0 18px rgba(63,192,255,.18)}
-    .ob-role-btn:hover,.ob-role-btn:focus-visible{border-color:var(--cyan);background:rgba(26,90,140,.46)}
-    .ob-roles strong{display:block;font-size:calc(15px*var(--ts));letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin-bottom:2px}
-    .ob-role-btn.primary strong{color:var(--cyan)}
-    .ob-roles span{display:block;color:var(--ice);font-size:calc(14px*var(--ts));line-height:1.35;font-weight:400}
-    .ob-gm-cards{display:grid;gap:10px;margin:0 0 12px}
-    .ob-gm-card{width:100%;min-height:64px;padding:12px 14px;text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;border:1px solid var(--line);background:rgba(10,26,46,.52);color:var(--ice);cursor:pointer;text-transform:none;letter-spacing:0}
-    .ob-gm-card[aria-pressed="true"]{border-color:var(--cyan);background:rgba(20,76,120,.38);box-shadow:0 0 14px rgba(63,192,255,.22)}
-    .ob-gm-card strong{display:block;font-size:calc(14px*var(--ts));letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
-    .ob-gm-card[aria-pressed="true"] strong{color:var(--cyan)}
-    .ob-gm-card span{display:block;font-size:calc(13px*var(--ts));line-height:1.35;color:var(--ice);font-weight:400}
-    .ob-gm-foot{display:flex;justify-content:center;gap:16px;margin-top:6px}
+    .ob-roles{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:10px}
+    .ob-roles li{padding:12px 14px;border:1px solid var(--line);background:rgba(10,26,46,.52)}
+    .ob-roles strong{display:block;font-size:calc(13px*var(--ts));letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-bottom:2px}
+    .ob-roles span{display:block;color:var(--ice);font-size:calc(14px*var(--ts));line-height:1.4}
     .ob-welcome-act{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:0}
     .ob-welcome-act .primary{width:100%;min-height:48px;font-size:calc(16px*var(--ts))}
     .ob-next{list-style:none;padding-left:0}.ob-next li{display:flex;gap:8px}.ob-next .ob-mark{flex:none;width:1.2em;color:var(--cyan-dim)}.ob-next [data-done] .ob-mark{color:var(--green)}
     .ob-help{display:block;margin-top:4px;font-size:13px;color:var(--cyan-dim)}
     .ob-skip{background:none;border:0;color:var(--cyan-dim);text-decoration:underline;min-height:44px;margin-top:6px;font-size:13px}
-    .ob-gm-foot .ob-skip{margin-top:0}
     @media (max-height:500px){.ob-chip{font-size:24px;margin-bottom:4px}}
-    @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.ob-overlay{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}.ob-win{padding:14px 20px 12px}.ob-win.ob-welcome{padding:16px 20px 12px}.ob-win h2{font-size:20px;margin-bottom:8px}.ob-win p{margin-bottom:8px}.ob-roles,.ob-gm-cards{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px}.ob-role-btn{min-height:60px;padding:10px 12px}.ob-act{margin-top:8px}}
-    @media (min-width:1100px){.ob-win.ob-welcome{width:min(640px,100%);padding:32px 30px 24px}.ob-roles,.ob-gm-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}`);
+    @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.ob-overlay{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}.ob-win{padding:14px 20px 12px}.ob-win.ob-welcome{padding:16px 20px 12px}.ob-win h2{font-size:20px;margin-bottom:8px}.ob-win p{margin-bottom:8px}.ob-roles{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}.ob-act{margin-top:8px}}
+    @media (min-width:1100px){.ob-win.ob-welcome{width:min(640px,100%);padding:32px 30px 24px}.ob-roles{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}`);
 
   /** The first-run window: one overlay on the window stack (ui.js), its content swapped per step. */
   let root = null, me = null;
@@ -94,8 +82,8 @@ export function register(app) {
     if (e.key === 'Tab') trapTab(e, root);
   }
   // one overlay, content swapped per step; focus goes to [data-focus] or the first button. `plain`: uses the calm
-  // front-door card style without System-window corner brackets. `opaque`: hides the seed app behind setup steps.
-  function step(html, { plain = false, opaque = true } = {}) {
+  // front-door card style without System-window corner brackets or dimmed app chrome showing through.
+  function step(html, { plain = false } = {}) {
     const fresh = !root;
     if (fresh) me = openWindow('onboard', () => {
       root = h('<div class="ob-overlay" role="presentation"></div>');
@@ -104,11 +92,13 @@ export function register(app) {
         if (!t) return;
         if (t.closest('[data-intro-solo]')) {
           if (at.at === 'quickstart') gotIt();
+          else if (at.at === 'campaignReady') later();
           app.api.intro.openSolo();
           return;
         }
         if (t.closest('[data-intro-table]')) {
           if (at.at === 'quickstart') gotIt();
+          else if (at.at === 'campaignReady') later();
           void app.api.intro.startTable();
         }
       });
@@ -119,7 +109,7 @@ export function register(app) {
     const winClass = plain ? 'ob-win ob-welcome' : 'ob-win';
     const corners = plain ? '' : '<span class="cb"></span>';
     root.innerHTML = `<div class="${winClass}" role="dialog" aria-modal="true" aria-labelledby="${id}">${corners}${html.replace('{id}', id)}</div>`;
-    root.classList.toggle('ob-welcome-bg', opaque);
+    root.classList.toggle('ob-welcome-bg', plain);
     me.win = root.firstElementChild;
     // each step's window rises as every window does; the backdrop fades in once
     void enter(root.firstElementChild);
@@ -145,16 +135,16 @@ export function register(app) {
     const change = t.marks ? (write ? both(write, atSettings(onboarded)) : atSettings(onboarded)) : write;
     if (change) {
       const r = store.apply(`onboard-${e.type}`, change);
-      if (!ui.wrote('System', r)) { const back = onboardStep(at, { type: 'refused' }); if (back) moved(back); return r; }
+      if (!ui.wrote('System', r)) { const back = onboardStep(at, { type: 'refused' }); if (back) moved(back, 'refused'); return r; }
     }
-    moved(t);
+    moved(t, e.type);
     return { ok: true };
   }
   /** Takes the transition: a new step draws its window, every state paints its tap's progress, then the effects run. */
-  function moved(t) {
+  function moved(t, event) {
     const was = at.at;
     at = t.to;
-    if (at.at !== was) DRAW[at.at]();
+    if (at.at !== was) DRAW[at.at](event);
     paint();
     for (const fx of t.fx) {
       if (fx.type === 'dropInvite') app.api.sync.dropInvite();
@@ -172,12 +162,9 @@ export function register(app) {
       if (v.busy) q('[data-err]').textContent = '';
       if (v.why) { q('[data-err]').textContent = why(v.why, invited()); q('[data-check]').textContent = ''; }
       if (v.tried && mo.className) { mo.textContent = 'Continue without a room'; mo.className = ''; q('.ob-act').appendChild(mo); }
-    } else if (at.at === 'gm') {
+    } else if (at.at === 'campaignReady') {
       const v = createShows(at.create), b = root.querySelector('[data-obcreate]');
       if (b) busy(b, v.busy);
-      for (const c of root.querySelectorAll('[data-gm-kind]')) c.disabled = v.busy;
-      const pg = root.querySelector('[data-pregens]');
-      if (pg) pg.disabled = v.busy;
       root.querySelector('[data-msg]').textContent = v.why ? why(v.why) : '';
     }
   }
@@ -190,6 +177,7 @@ export function register(app) {
   const skip = () => { if (go({ type: 'skip' }, owned('Hunter')).ok) offerJoin(); };
   const more = () => { go({ type: 'more' }); };
   const sheet = () => { if (go({ type: 'sheet' }).ok) app.go('status'); };
+  const later = () => { if (go({ type: 'later' }).ok) offerJoin(); };
   const gotIt = () => { go({ type: 'gotIt' }); };
 
   /** This phone's facts now for `role`'s next steps (src/core/first-run.ts): read, never stored. `rooms`: false hides the room steps. */
@@ -245,19 +233,26 @@ export function register(app) {
 
   function welcome() {
     const W = WELCOME_WORDS;
-    const inviteNote = invited() && app.api.sync.conn() !== 'off'
-      ? `<p class="ob-invite">You were invited to room <b>${esc(invited())}</b>. Choose <b>${esc(W.playerLabel)}</b> to join it.</p>`
-      : '';
     const w = step(`<div class="ob-kicker">${esc(W.kicker)}</div>
       <h2 id="{id}">${esc(W.title)}</h2>
-      <p class="ob-lead">${esc(W.lead)}</p>${inviteNote}
+      <p class="ob-lead">${esc(W.lead)}</p>
       <ul class="ob-roles">
-        <li><button type="button" class="ob-role-btn primary" data-focus data-player><strong>${esc(W.playerLabel)}</strong><span>${esc(W.playerLine)}</span></button></li>
-        <li><button type="button" class="ob-role-btn" data-gm><strong>${esc(W.gmLabel)}</strong><span>${esc(W.gmLine)}</span></button></li>
+        <li><strong>${esc(W.gmLabel)}</strong><span>${esc(W.gmLine)}</span></li>
+        <li><strong>${esc(W.playerLabel)}</strong><span>${esc(W.playerLine)}</span></li>
       </ul>
       <div class="ob-welcome-act">
+        <button type="button" class="primary" data-focus data-yes>${esc(W.start)}</button>
         <button type="button" class="ob-skip" data-skip>${esc(W.skip)}</button>
-      </div>`, { plain: true, opaque: true });
+      </div>`, { plain: true });
+    w.querySelector('[data-yes]').addEventListener('click', () => go({ type: 'accept' }));
+    w.querySelector('[data-skip]').addEventListener('click', skip);
+  }
+
+  function role() {
+    const w = step(`<div class="n-tag">! System</div><h2 id="{id}">Who are you?</h2>
+      <p>Choose how you will use the System on this device.</p>${invited() && app.api.sync.conn() !== 'off' ? `<p class="ob-invite">You were invited to room <b>${esc(invited())}</b>. Choose <b>I'm a Player</b> to join it.</p>` : ''}
+      <div class="ob-act"><button type="button" class="primary" data-focus data-player>I'm a Player</button><button type="button" data-gm>I'm the GM</button></div>
+      <button type="button" class="ob-skip" data-skip>Skip</button>`);
     w.querySelector('[data-player]').addEventListener('click', () => go({ type: 'player' }));
     w.querySelector('[data-gm]').addEventListener('click', () => go({ type: 'gm' }));
     w.querySelector('[data-skip]').addEventListener('click', skip);
@@ -339,54 +334,24 @@ export function register(app) {
   }
 
   function gm() {
-    const G = GM_SETUP_WORDS, sy = app.api.sync, offer = sy.conn() !== 'off' && !invited();
-    const w = step(`<div class="n-tag">! GM</div><h2 id="{id}">${esc(G.title)}</h2>
-      <div class="ob-gm-cards">
-        <button type="button" class="ob-gm-card" data-gm-kind="starter" aria-pressed="true"><strong>${esc(G.starterLabel)}</strong><span>${esc(G.starterLine)}</span></button>
-        <button type="button" class="ob-gm-card" data-gm-kind="blank" aria-pressed="false"><strong>${esc(G.blankLabel)}</strong><span>${esc(G.blankLine)}</span></button>
+    const w = step(`<div class="n-tag">! GM</div><h2 id="{id}">Run the game</h2>
+      <p>In GM mode, you can grant XP, edit stats freely, and use GM tools on this device. How do you want to start?</p>
+      <div class="ob-opt">
+        <label class="ob-check"><input type="checkbox" data-pregens checked aria-describedby="ob-pregens-help"><span>Include 4 sample hunters</span></label>
+        <small class="ob-help" id="ob-pregens-help">${esc(STARTER_WORDS.pregensHelp)}</small>
       </div>
-      <div class="ob-opt" data-pregens-wrap>
-        <label class="ob-check"><input type="checkbox" data-pregens><span>${esc(G.pregensLabel)}</span></label>
-      </div>
-      <p class="ob-err" role="status" data-msg></p>
-      <div class="ob-act">${offer
-        ? `<button type="button" class="primary" data-focus data-obcreate>${esc(G.createAndStart)}</button><button type="button" data-gmoffline>${esc(G.startOffline)}</button>`
-        : `<button type="button" class="primary" data-focus data-gmoffline>${esc(G.startCampaign)}</button>`}</div>
-      <div class="ob-gm-foot"><button type="button" class="ob-skip" data-back>Back</button><button type="button" class="ob-skip" data-skip>Skip</button></div>`, { opaque: true });
+      <div class="ob-act"><button type="button" class="primary" data-focus data-starter>Load starter campaign</button><button type="button" data-blank>Start blank</button></div>
+      <p class="ob-err" data-msg></p>
+      <div class="ob-act"><button type="button" data-back>Back</button></div>
+      <button type="button" class="ob-skip" data-skip>Skip</button>`);
     const q = s => w.querySelector(s);
-    const kindBtns = [...w.querySelectorAll('[data-gm-kind]')];
-    const pickedKind = () => kindBtns.find(b => b.getAttribute('aria-pressed') === 'true')?.dataset.gmKind === 'blank' ? 'blank' : 'starter';
-    for (const b of kindBtns) {
-      b.addEventListener('click', () => {
-        for (const other of kindBtns) other.setAttribute('aria-pressed', String(other === b));
-        q('[data-pregens-wrap]').hidden = b.dataset.gmKind !== 'starter';
-      });
-    }
-    const campaignStep = () => pickedKind() === 'starter'
-      ? starterStep(app, { includePregens: !!q('[data-pregens]').checked })
-      : both(owned('Hunter'), atSettings(st => chooseMode(st, 'gm')));
-    const createBtn = q('[data-obcreate]');
-    if (createBtn) createBtn.addEventListener('click', async () => {
-      if (!go({ type: 'create' }).ok) return;
-      try { await sy.create(); }
-      catch (e) { go({ type: 'createFailed', why: e && e.kind ? e.kind : 'net' }); return; }
-      const g = go({ type: 'created' }, campaignStep());
-      if (g.ok) app.go('room');
-      else if ('why' in g && g.why !== READ_ONLY && root) {
-        const msg = root.querySelector('[data-msg]');
-        if (msg) msg.textContent = 'Could not load the starter campaign. Choose Blank campaign instead.';
-      }
+    q('[data-starter]').addEventListener('click', () => {
+      // a read-only tab's refusal is told by go; any other is the starter pack's own
+      const includePregens = !!q('[data-pregens]').checked;
+      const g = go({ type: 'starter' }, starterStep(app, { includePregens }));
+      if ('why' in g && g.why !== READ_ONLY) q('[data-msg]').textContent = 'Could not load the starter campaign. Choose Start blank instead.';
     });
-    q('[data-gmoffline]').addEventListener('click', () => {
-      const k = pickedKind();
-      const g = go({ type: k }, campaignStep());
-      if (g.ok) {
-        if (invited() && sy.conn() !== 'off') offerJoin();
-        else app.go('gm');
-      } else if ('why' in g && g.why !== READ_ONLY) {
-        q('[data-msg]').textContent = 'Could not load the starter campaign. Choose Blank campaign instead.';
-      }
-    });
+    q('[data-blank]').addEventListener('click', () => { go({ type: 'blank' }, both(owned('Hunter'), atSettings(st => chooseMode(st, 'gm')))); });
     q('[data-back]').addEventListener('click', () => go({ type: 'back' }));
     q('[data-skip]').addEventListener('click', skip);
   }
@@ -413,6 +378,32 @@ export function register(app) {
     w.querySelector('[data-objoin]').addEventListener('click', () => { if (go({ type: 'join' }).ok) app.go('room'); });
   }
 
+  // the GM's first step after setup, offering the room. With no room server, or an invite to join, there is nothing to
+  // offer: it confirms the campaign and Continue ends setup.
+  function campaignReady(event) {
+    const sy = app.api.sync, offer = sy.conn() !== 'off' && !invited(), f = facts('gm', offer);
+    const loaded = (event === 'starter' ? LOADED.starter : LOADED.blank).split('\n');
+    const loadedHtml = loaded.length > 1
+      ? `<p>${esc(loaded[0])}</p><div class="ob-steps">${loaded.slice(1).map(l => `<p>${esc(l)}</p>`).join('')}</div>`
+      : `<p>${esc(loaded[0])}</p>`;
+    const w = step(`<div class="n-tag">! GM</div><h2 id="{id}">Campaign ready</h2>
+      ${loadedHtml}
+      ${primerHtml()}
+      ${offer ? `<p>${esc(ROOM_IS)}</p>` : ''}
+      <div data-role="gm" data-rooms="${offer ? 'yes' : 'no'}">${nextHtml(f)}</div>
+      <div class="ob-act">${offer ? '<button type="button" class="primary" data-focus data-obcreate>Create room</button><button type="button" data-oblater>Later</button>' : '<button type="button" class="primary" data-focus data-oblater>Continue</button>'}</div>
+      <p class="ob-err" role="status" data-msg></p>`);
+    w.querySelector('[data-oblater]').addEventListener('click', later);
+    // Later or Escape while the create is out cancels it, and its late answer is stale (onboarding.ts)
+    const b = w.querySelector('[data-obcreate]');
+    if (b) b.addEventListener('click', async () => {
+      if (!go({ type: 'create' }).ok) return;
+      try { await sy.create(); }
+      catch (e) { go({ type: 'createFailed', why: e && e.kind ? e.kind : 'net' }); return; }
+      if (go({ type: 'created' }).ok) app.go('room');
+    });
+  }
+
   // the ? guide: it opens over no other window, and gives the focus back to what had it (onboarding.ts `quickstart`)
   function quickstart() {
     const role = app.isGM() ? 'gm' : 'player';
@@ -421,15 +412,15 @@ export function register(app) {
       <div data-role="${role}">${nextHtml(facts(role))}</div>
       <div class="ob-h3">Tips</div><ol class="ob-tips">${TIPS[role].map(t => `<li>${esc(t)}</li>`).join('')}</ol>
       <div data-primer-slot></div>
-      <div class="ob-act"><button type="button" class="primary" data-focus data-ok>Close</button></div>`, { opaque: false });
+      <div class="ob-act"><button type="button" class="primary" data-focus data-ok>Close</button></div>`);
     syncPrimer();
     w.querySelector('[data-ok]').addEventListener('click', gotIt);
   }
 
   /** Each state's window; `shut` takes the window away. */
-  const DRAW = { shut: close, quickstart, welcome, invite, player, gm, hunterCreated };
-  /** What Escape does on each window: a setup step's Skip, the invite's other options, the confirmation's first way out, the guide's Close. */
-  const ESC = { shut: () => {}, quickstart: gotIt, welcome: skip, invite: more, player: skip, gm: skip, hunterCreated: sheet };
+  const DRAW = { shut: close, quickstart, welcome, role, invite, player, gm, hunterCreated, campaignReady };
+  /** What Escape does on each window: a setup step's Skip, the invite's other options, the confirmation's first way out, the guide's Got it. */
+  const ESC = { shut: () => {}, quickstart: gotIt, welcome: skip, role: skip, invite: more, player: skip, gm: skip, hunterCreated: sheet, campaignReady: later };
   app.api.onboard = { quickstart: () => { go({ type: 'help', back: document.activeElement }); } };
   app.on('ready', () => {
     if (!store.get().settings.onboarded && !store.readOnly) go({ type: 'start', invited: !!invited() && app.api.sync.conn() !== 'off' });

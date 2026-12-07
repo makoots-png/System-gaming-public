@@ -341,7 +341,12 @@ export function register(app) {
 .gm-wq-txt{margin:0;font-size:13px;color:var(--ice)}
 .gm-wq-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 .gm-wq-acts button{min-height:var(--ctl-h)}
-.gm-notify-bar{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
+.gm-notify-fold{border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1);padding:2px 12px}
+.gm-notify-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--cyan-dim);letter-spacing:.04em}
+.gm-notify-pill{font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+.gm-notify-pill[data-nst=granted]{color:var(--green)}
+.gm-notify-pill[data-nst=denied]{color:#ff8a96}
+.gm-notify-bar{display:flex;flex-direction:column;gap:4px;padding:6px 0 8px}
 .gm-notify-bar button{align-self:flex-start;min-height:var(--ctl-h)}
 .gm-uses-go{min-height:var(--ctl-h);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:4px 10px;font-size:13px}
 .gm-uses-n{min-width:22px;padding:1px 7px;border-radius:12px;background:var(--gold);color:#000;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}
@@ -366,7 +371,7 @@ export function register(app) {
 @media (min-width:1500px){.gm-cols.gm-c3{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-tog,.gm-hp button,.gm-x{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.gm-tabs{position:static}}
-@media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{grid-template-columns:1fr}}`);
+@media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-room-strip{padding:6px 10px;gap:6px 10px;margin-bottom:8px}.gm-actions{margin-bottom:8px}.gm-bar:has(.gm-wq[data-wq-empty="1"]):not(:has(.gm-notify-fold)){display:none}.gm-notify-fold{margin:0 0 10px}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;gap:10px;padding-bottom:4px;-webkit-overflow-scrolling:touch}.gm-cards>.gm-card{flex:0 0 min(292px,calc(100% - 24px));scroll-snap-align:start}.gm-cards>.gm-card:only-child,.gm-cards>.empty{flex:1 0 100%}}`);
 
   // ── section shell ──
   const section = (id, title, body, openDefault = false, hsum = false) => {
@@ -1619,7 +1624,13 @@ export function register(app) {
   // ── notifications (src/edge/notify.ts): a told use while this page is hidden ──
   const NOTIFY_WORDS = { granted: 'On. Notifications appear for player reward uses, messages, and coin calls while this page is hidden.', denied: 'Blocked in this browser\'s settings.',
     default: 'Off.', unsupported: "You can't get notifications in this browser." };
-  const renderNotify = () => { const st = notifyState(), e = $('#gm-notify-state'); if (e) e.textContent = NOTIFY_WORDS[st]; const b = $('#gm-notify'); if (b) b.hidden = st === 'unsupported'; };
+  const NOTIFY_PILL = { granted: 'On', denied: 'Blocked', default: 'Off', unsupported: 'Unavailable' };
+  const renderNotify = () => {
+    const st = notifyState(), e = $('#gm-notify-state'), b = $('#gm-notify'), pill = $('#gm-notify-pill');
+    if (e) e.textContent = NOTIFY_WORDS[st];
+    if (b) b.hidden = st === 'unsupported';
+    if (pill) { pill.textContent = NOTIFY_PILL[st]; pill.dataset.nst = st; }
+  };
   async function askNotify() { await askToNotify(); renderNotify(); }
 
   // ── Waiting queue: reported uses (oldest first) and unanswered player words (open trades stay out) ──
@@ -1631,6 +1642,7 @@ export function register(app) {
     if (!at) return;
     if (compareTimes(at, store.prefs().usesSeen) > 0) store.setPrefs({ usesSeen: at });
     renderWaitingQueue();
+    app.redraw();
   }
   function renderWaitingQueue() {
     const uses = unseenUseRows();
@@ -1677,7 +1689,7 @@ export function register(app) {
     app.setTab('gm', 'live');
     open.log = true; syncTabs(); applyOpen();
     $('#gm-l-kind').value = 'use'; renderLog();
-    store.setPrefs({ usesSeen: new Date().toISOString() }); renderWaitingQueue();
+    store.setPrefs({ usesSeen: new Date().toISOString() }); renderWaitingQueue(); app.redraw();
     const sec = root.querySelector('.gm-sec[data-sec="log"]'); if (sec) sec.scrollIntoView({ block: 'start' });
   }
 
@@ -1750,17 +1762,24 @@ export function register(app) {
       const roomStrip = livePane.querySelector('#gm-room-strip');
       const actions = livePane.querySelector('#gm-actions');
       const bar = livePane.querySelector('#gm-bar');
+      const notifyFold = livePane.querySelector('#gm-notify-fold');
       const secs = Object.fromEntries(LIVE_ORDER.map(id => [id, livePane.querySelector(`.gm-sec[data-sec="${id}"]`)]).filter(([, v]) => v));
       livePane.querySelector('.gm-cols')?.remove();
+      if (notifyFold) notifyFold.open = desk;
       if (!desk) {
         if (pill) livePane.appendChild(pill);
         if (ledgerLeads && secs.ledger) livePane.appendChild(secs.ledger);
         if (roomStrip) livePane.appendChild(roomStrip);
         if (bar) livePane.appendChild(bar);
         if (actions) livePane.appendChild(actions);
-        for (const id of LIVE_ORDER) if (!(ledgerLeads && id === 'ledger') && secs[id]) livePane.appendChild(secs[id]);
+        for (const id of LIVE_ORDER) {
+          if (ledgerLeads && id === 'ledger') continue;
+          if (secs[id]) livePane.appendChild(secs[id]);
+          if (id === 'party' && notifyFold) livePane.appendChild(notifyFold);
+        }
       } else {
         if (pill) livePane.appendChild(pill);
+        if (bar && notifyFold) bar.appendChild(notifyFold);
         const wrap = document.createElement('div'); wrap.className = 'gm-cols gm-live-cols';
         const left = document.createElement('div'); left.className = 'gm-col';
         if (ledgerLeads && secs.ledger) left.appendChild(secs.ledger);
@@ -1822,7 +1841,7 @@ export function register(app) {
         + `<div class="gm-wq-block" id="gm-wq-uses" hidden><div class="gm-wq-sub"><span class="lbl">Reported uses</span><button type="button" class="gm-uses-go" id="gm-uses-go">View in log <span class="gm-uses-n" id="gm-uses-n" hidden></span></button></div><ol class="gm-wq-list" id="gm-wq-use-list"></ol></div>`
         + `<div class="gm-wq-block" id="gm-wq-words" hidden><div class="gm-wq-sub"><span class="lbl">${esc(WORD_WORDS.gm.title)}</span><span class="gm-hsum" id="gm-hsum-words"></span></div><div id="gm-words"></div></div>`
         + `</section>`
-        + `<div class="gm-notify-bar"><button type="button" id="gm-notify">Turn on player notifications</button><span class="gm-msg" id="gm-notify-state" role="status"></span></div>`
+        + `<details class="gm-notify-fold" id="gm-notify-fold"><summary><span>Player notifications</span><span class="gm-notify-pill" id="gm-notify-pill">Off</span></summary><div class="gm-notify-bar"><button type="button" id="gm-notify">Turn on player notifications</button><span class="gm-msg" id="gm-notify-state" role="status"></span></div></details>`
         + `</div>`
         + [
           section('party', 'Party board', `<details class="gm-wfold" id="gm-wfold"><summary><span>Fudge on all hunters' rolls</span><span class="gm-wfold-sum" id="gm-wfold-sum"></span></summary><div class="gm-wtable" id="gm-weight" role="group" aria-label="Fudge on all hunters' rolls"></div></details><div class="gm-cards" id="gm-board" aria-live="polite"></div><div class="gm-msg" id="gm-board-msg" role="status"></div>`),

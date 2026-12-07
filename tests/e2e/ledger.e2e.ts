@@ -573,11 +573,14 @@ test('solo Ledger mission runs from setup (no sample hunters) through NPC Ally p
   const p1Dev = await device('aria-solo', { blockServiceWorker: true });
   const gm = gmDev.page, p1 = p1Dev.page;
 
-  // Solo GM setup: 4 sample hunters is unchecked by default so no sample hunters are created and only the 4 Ledger NPCs seed into library.npcs.
+  // Solo GM setup: uncheck Include 4 sample hunters so no sample hunters are created and only the 4 Ledger NPCs seed into library.npcs.
   await openApp(gm, '/');
-  await tapIfShown(gm, '.ob-overlay [data-gm]');
-  await expect(gm.locator('.ob-overlay [data-pregens]')).not.toBeChecked();
-  await tapIfShown(gm, '.ob-overlay [data-gmoffline]');
+  for (const step of ['[data-yes]', '[data-gm]']) await tapIfShown(gm, `.ob-overlay ${step}`);
+  await gm.locator('.ob-overlay [data-pregens]').uncheck();
+  await gm.locator('.ob-overlay [data-starter]').tap();
+  const ready = gm.locator('.ob-overlay', { has: gm.locator('h2', { hasText: 'Campaign ready' }) });
+  await expect(ready).toBeVisible();
+  await ready.locator('[data-oblater]').tap();
   await expect(gm.locator('.ob-overlay')).toHaveCount(0);
   await dismissAll(gm);
 

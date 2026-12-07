@@ -1,39 +1,27 @@
 // first-run.ts: what a new person is told once, in one place. What the site is (`ABOUT`), what a room is (`ROOM_IS`),
 // each role's way to one (`ROOM_PATH`), the world read-aloud primer (`WORLD_PRIMER`), what loaded (`LOADED`), the ?
-// guide's tips (`TIPS`), and the next steps after setup (`nextSteps`). The Front Door, GM setup, Hunter created
-// (src/views/onboard.js), the Room view (src/views/room.js) and the ? guide all read these, so their words cannot
+// guide's tips (`TIPS`), and the next steps after setup (`nextSteps`). The Welcome window, Hunter created and Campaign
+// ready (src/views/onboard.js), the Room view (src/views/room.js) and the ? guide all read these, so their words cannot
 // drift apart. Pure: the view reads the facts from this phone and passes them in.
 import type { RoomCode } from './ids.ts';
 import type { Role, Seat } from './role.ts';
 import type { Rules } from './rules.ts';
 import { LEDGER_WORDS } from './ledger-copy.ts';
-import { STARTER_GATE, STARTER_NEXT } from './starter.ts';
+import { STARTER_GATE, STARTER_NEXT, STARTER_UNSPENT_HUNTER } from './starter.ts';
 
 export const ABOUT = 'A tabletop RPG companion for The Hunter System. The GM runs gates, fights, and stories while you track your hunter, quests, and dice on your phone.';
 
-/** First-load Front Door copy (src/views/onboard.js `welcome`): plain explanation with clickable role cards. */
+/** First-load welcome screen copy (src/views/onboard.js `welcome`): plain explanation before any lore or role choice. */
 export const WELCOME_WORDS = {
   kicker: 'Tabletop RPG companion',
   title: 'The Hunter System',
-  lead: 'Choose your role in this tabletop RPG.',
-  playerLabel: 'Play as a Hunter',
-  playerLine: 'Build your hunter and roll on your phone.',
-  gmLabel: 'Run a Game (GM)',
-  gmLine: 'Create a room and run gates on your phone.',
+  lead: 'A companion app for The Hunter System tabletop RPG.',
+  gmLabel: 'GM',
+  gmLine: 'Run gates, fights, and stories from your phone.',
+  playerLabel: 'Players',
+  playerLine: 'Track your hunter, quests, and dice on your phone.',
+  start: 'Get started',
   skip: 'Skip for now',
-} as const;
-
-/** Concise GM setup copy (src/views/onboard.js `gm`). */
-export const GM_SETUP_WORDS = {
-  title: 'Start your table',
-  starterLabel: 'Starter campaign',
-  starterLine: 'The Ledger gate and 4 allies.',
-  blankLabel: 'Blank campaign',
-  blankLine: 'Start empty with no gates.',
-  pregensLabel: 'Add 4 sample hunters (solo testing)',
-  createAndStart: 'Create room and start',
-  startOffline: 'Start offline',
-  startCampaign: 'Start campaign',
 } as const;
 
 export const ROOM_IS = 'A room connects the GM\'s phone to the players\' phones so the GM can see hunters, send quests and rewards, and run shared fights and gates.';
@@ -76,9 +64,15 @@ export const showsPrimer = (seat: Seat, roomRules: Pick<Rules, 'primer'> | null)
 /** Hunter created's line: the hunter, and its job when it has one. */
 export const createdLine = (name: string, job: string): string => `Your hunter ${name}${job ? ` (${job})` : ''} is ready.`;
 
-/** Campaign ready summary lines: concise confirmation of what the GM's choice loaded. */
+/** Campaign ready's line: what the GM's choice loaded. */
 export const LOADED: Readonly<Record<'starter' | 'blank', string>> = {
-  starter: `Session 1 is ready: ${LEDGER_WORDS.gmSectionTitle} at ${STARTER_GATE.name}. ${STARTER_NEXT}`,
+  starter: [
+    `Session 1 is ready: ${LEDGER_WORDS.gmSectionTitle} at ${STARTER_GATE.name}.`,
+    '1. Create a room and share the code, link, or QR code.',
+    `2. Let each player make a hunter and join the room (or spend ${STARTER_UNSPENT_HUNTER}'s 12 points if testing alone).`,
+    '3. Open Read aloud: World primer below and read it to the table (4 minutes).',
+    `4. ${STARTER_NEXT}`,
+  ].join('\n'),
   blank: 'A blank campaign is ready for your own hunters, gates, and quests.',
 };
 
