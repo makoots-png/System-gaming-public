@@ -4,6 +4,7 @@
 import { iconDef, iconsOf, isIconKey } from '../core/registry/icons.ts';
 import { SLOTS, SLOT_LABELS } from '../core/registry/items.ts';
 import { HUNTER_COLORS, ACCENTS, TEXT_SCALES, RANKS } from '../edge/rules.ts';
+import { cryptoRandom } from '../edge/roll.ts';
 import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
 import * as motion from './motion.ts';
 import * as ui from './ui.js';
@@ -12,13 +13,20 @@ import { atHunter } from '../core/save-step.ts';
 import { withBadge, withFigure } from '../core/hunter/identity.ts';
 import { hunterFigure } from '../core/combat/row-figure.ts';
 import {
+  FIGURE_LABELS,
   FIGURE_SHEETS,
   FIGURE_THUMB_SIZE,
   HUNTER_FIGURE_LABELS,
+  figureCanRecolor,
   figureThumbOffset,
+  figuresForFootprint,
   isHunterFigureId,
+  isSpritePngId,
+  resolveFigureClip,
 } from '../core/registry/sprites/figure-sheet.ts';
+import { MONSTER_FIGURE_COLORS, isMonsterFigureColor } from '../core/registry/sprites/palettes.ts';
 import { PNG_HUNTER_WARDROBE } from '../core/registry/sprites/png-manifest.ts';
+import { HUNTER_LOOK_PRESETS, randomHunterLook, randomMonsterLook } from '../core/registry/sprites/presets.ts';
 import { LOADOUT_WORDS, fits, loadoutCap, overwriteLoadout, removeLoadout, renameLoadout, saveLoadout, swapLoadout } from '../core/hunter/loadouts.ts';
 import { keystoneSwitched, roomRulesOf } from '../core/hunter/build.ts';
 import { KEYSTONE_SWITCH_WORDS, SPRITE_CREDIT, spriteCreditLine } from '../core/rules-text.ts';
@@ -27,7 +35,10 @@ const { esc } = ui;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const RANK_C = { E: '#9fb6c9', D: '#59e6a8', C: '#4dd8ff', B: '#4d8cff', A: '#c79bff', S: '#ffc94d' }; // = --rank-* in app.css
-const COLOR_NAMES = { '#4dd8ff': 'Cyan', '#59e6a8': 'Mint', '#ffc94d': 'Gold', '#ff6b3d': 'Orange', '#ff4d5e': 'Red', '#c79bff': 'Purple', '#4d8cff': 'Blue', '#ff7ad9': 'Pink', '#dff3ff': 'Ice white', '#9fb6c9': 'Silver' };
+const COLOR_NAMES = {
+  '#9e222a': 'Blood crimson', '#6a6463': 'Charred ash',
+  '#4dd8ff': 'Cyan', '#59e6a8': 'Mint', '#ffc94d': 'Gold', '#ff6b3d': 'Orange', '#ff4d5e': 'Red', '#c79bff': 'Purple', '#4d8cff': 'Blue', '#ff7ad9': 'Pink', '#dff3ff': 'Ice white', '#9fb6c9': 'Silver',
+};
 const hexRgb = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16));
 const TOUCH = '@media (pointer:coarse),(max-width:720px)'; // = the app.css touch-sizing block: 44px targets only there
 
@@ -38,21 +49,19 @@ const STYLE = `
 .cz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px;margin:6px 0 12px}
 .cz-grid button{min-height:48px;min-width:44px;padding:0;display:flex;align-items:center;justify-content:center}
 .cz-grid button[aria-pressed=true],.cz-auto[aria-pressed=true],.cz-fig-btn[aria-pressed=true]{border-color:var(--cyan);background:rgba(77,216,255,.18)}
-.cz-pick{text-align:left}
-.sys-window:has(.cz-pick){overflow-x:hidden}
-.sys-window:has(.cz-pick)::before{top:0;left:0}
-.sys-window:has(.cz-pick)::after{top:0;right:0}
-.sys-window:has(.cz-pick) .cb::before{bottom:0;left:0}
-.sys-window:has(.cz-pick) .cb::after{bottom:0;right:0}
 .cz-sw{display:block;width:26px;height:26px;border-radius:50%;background:var(--sw);border:1px solid rgba(255,255,255,.3)}.cz-sw[data-accent]{background:rgb(var(--acc-rgb))}
-.cz-prev{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2)}
-.cz-fig-prev{position:relative;flex:none;width:72px;height:72px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(77,216,255,.28);background:radial-gradient(circle at 50% 72%,rgba(77,216,255,.16),rgba(4,7,15,.72) 68%)}
+.cz-fig-prev{position:relative;flex:none;width:72px;height:72px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(77,216,255,.28);background:radial-gradient(circle at 50% 72%,rgba(77,216,255,.16),rgba(4,7,15,.72) 68%);cursor:pointer}
+.cz-fig-prev[data-fig-disc="1"]{display:flex;align-items:center;justify-content:center;cursor:default}
+.cz-prev-disc{display:none;color:var(--cyan-dim);font-size:12px;text-align:center;padding:4px}
+.cz-fig-prev[data-fig-disc="1"] .cz-prev-disc{display:block}
 .cz-fig-strip,.cz-tstrip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
 .cz-prev-side{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
 .cz-prev-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
 .cz-prev-name{font-size:14px;color:var(--ice);letter-spacing:.04em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cz-auto{width:100%;min-height:44px;margin:6px 0 8px;padding:6px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
 .cz-auto small{color:var(--muted);font-weight:400}
+.cz-auto-row{display:flex;gap:6px;margin:6px 0 8px}
+.cz-auto-row .cz-auto{margin:0;flex:1 1 0}
 .cz-fig-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 12px}
 .cz-fig-btn{min-height:52px;min-width:44px;padding:4px 0;display:flex;align-items:center;justify-content:center}
 .cz-thumb{position:relative;display:block;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden}
@@ -92,7 +101,12 @@ export function register(app) {
     const inner = e ? `<path d="${iconDef(e).path}"/>` : `<text x="12" y="17" text-anchor="middle">${esc(ch.toUpperCase())}</text>`;
     return `<span class="hb${size ? ' hb-' + size : ''}" style="--hc:${colorOf(h)}" aria-hidden="true"><svg viewBox="0 0 24 24">${inner}</svg></span>`;
   };
-  const pick = { e: '', c: '', f: '', hid: null, gen: 0 }; // the open identity picker
+  const pick = {
+    mode: 'hunter', e: '', c: '', f: '', hid: null, gen: 0,
+    mName: '', mFoot: null, mAuto: null, mAllowAuto: false,
+    undo: [],
+  }; // the open identity / monster sprite picker
+  const UNDO_MAX = 20;
   const creditLink = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.text)}</a>`;
   const spriteCreditHtml = () =>
     spriteCreditLine()
@@ -100,10 +114,51 @@ export function register(app) {
       .replace(SPRITE_CREDIT.cc.text, creditLink(SPRITE_CREDIT.cc))
       .replace(SPRITE_CREDIT.credits.text, creditLink(SPRITE_CREDIT.credits));
   const autoFigureOf = h => hunterFigure({ ...(isObj(h) ? h : {}), figure: '' });
-  const resolvedPickFigure = h => (isHunterFigureId(pick.f) ? pick.f : autoFigureOf(h));
-  const paintPreview = (box, strip) => {
+  const resolvedPickFigure = h => {
+    if (pick.mode === 'monster') {
+      if (pick.f === 'icon') return null;
+      if (isSpritePngId(pick.f)) return pick.f;
+      return isSpritePngId(pick.mAuto) ? pick.mAuto : null;
+    }
+    return isHunterFigureId(pick.f) ? pick.f : autoFigureOf(h);
+  };
+  const previewLabelOf = (h, resolvedFig) => {
+    if (pick.mode === 'monster') {
+      if (pick.f === 'icon') return 'Icon disc';
+      if (isSpritePngId(pick.f)) return FIGURE_LABELS[pick.f];
+      return resolvedFig ? `Auto (${FIGURE_LABELS[resolvedFig]})` : 'Auto (Icon disc)';
+    }
+    return pick.f ? HUNTER_FIGURE_LABELS[resolvedFig] : `Auto (${HUNTER_FIGURE_LABELS[resolvedFig]})`;
+  };
+  const pushUndo = () => {
+    pick.undo.push({ f: pick.f, c: pick.c, e: pick.e });
+    if (pick.undo.length > UNDO_MAX) pick.undo.splice(0, pick.undo.length - UNDO_MAX);
+  };
+  const startIdleClip = (el, strip) => {
+    const idle = strip.sheet.clips.idle;
+    if (idle && idle.cells.length >= 2 && !motion.reduced()) {
+      void motion.frames(el, idle.cells, idle.holds, { cellW: strip.cellW, loop: true });
+    } else {
+      motion.stop(el);
+    }
+  };
+  const paintPreview = (box, strip, gen, playAction) => {
     const el = box.querySelector('[data-cz-prev-fig]');
     if (!el) return;
+    if (!strip) {
+      motion.stop(el);
+      el.style.backgroundImage = '';
+      el.style.width = '0px';
+      el.style.height = '0px';
+      box.dataset.figId = '';
+      box.dataset.figColor = '';
+      box.dataset.figDisc = '1';
+      return;
+    }
+    delete box.dataset.figDisc;
+    const off = figureThumbOffset(strip.sheet, 72);
+    el.style.left = `${off.left}px`;
+    el.style.top = `${off.top}px`;
     el.style.width = `${strip.stripW}px`;
     el.style.height = `${strip.stripH}px`;
     el.style.backgroundImage = `url("${strip.url}")`;
@@ -111,11 +166,13 @@ export function register(app) {
     el.style.transform = 'translateX(0px)';
     box.dataset.figId = strip.id;
     box.dataset.figColor = strip.color;
-    const idle = strip.sheet.clips.idle;
-    if (idle && idle.cells.length >= 2 && !motion.reduced()) {
-      void motion.frames(el, idle.cells, idle.holds, { cellW: strip.cellW, loop: true });
+    const act = playAction ? resolveFigureClip(strip.sheet, 'slash') : null;
+    if (act && act.clip.cells.length >= 2 && !motion.reduced()) {
+      void motion.frames(el, act.clip.cells, act.clip.holds, { cellW: strip.cellW, loop: false }).then(() => {
+        if (pick.gen === gen && el.isConnected) startIdleClip(el, strip);
+      });
     } else {
-      motion.stop(el);
+      startIdleClip(el, strip);
     }
   };
   const paintThumb = (el, strip) => {
@@ -126,88 +183,241 @@ export function register(app) {
     el.dataset.figColor = strip.color;
     el.dataset.figReady = '1';
   };
-  const hydratePicker = root => {
+  const hydratePicker = (root, opts = {}) => {
     if (!root) return;
+    const recolorThumbs = opts.recolorThumbs !== false;
+    const playAction = Boolean(opts.playAction);
     pick.gen += 1;
     const gen = pick.gen;
-    const h = store.hunter(pick.hid);
-    const color = pick.c || null;
+    const h = pick.mode === 'hunter' ? store.hunter(pick.hid) : null;
+    const figId = resolvedPickFigure(h);
+    const color = figId && figureCanRecolor(figId) ? (pick.c || null) : null;
     const prevBox = root.querySelector('[data-cz-prev-box]');
     if (prevBox) {
-      const figId = resolvedPickFigure(h);
-      const hit = peekSpriteStrip(figId, color);
-      if (hit) paintPreview(prevBox, hit);
-      else void loadSpriteStrip(figId, color).then(strip => { if (strip && pick.gen === gen && prevBox.isConnected) paintPreview(prevBox, strip); });
+      if (!figId) {
+        paintPreview(prevBox, null, gen, false);
+      } else {
+        const hit = peekSpriteStrip(figId, color);
+        if (hit) paintPreview(prevBox, hit, gen, playAction);
+        else void loadSpriteStrip(figId, color).then(strip => { if (strip && pick.gen === gen && prevBox.isConnected) paintPreview(prevBox, strip, gen, playAction); });
+      }
     }
-    for (const el of root.querySelectorAll('[data-cz-thumb]')) {
-      const id = el.dataset.czThumb;
-      if (!isHunterFigureId(id)) continue;
-      const hit = peekSpriteStrip(id, color);
-      if (hit) paintThumb(el, hit);
-      else void loadSpriteStrip(id, color).then(strip => { if (strip && pick.gen === gen && el.isConnected) paintThumb(el, strip); });
+    if (recolorThumbs) {
+      for (const el of root.querySelectorAll('[data-cz-thumb]')) {
+        const id = el.dataset.czThumb;
+        if (!isSpritePngId(id)) continue;
+        const c = figureCanRecolor(id) ? (pick.c || null) : null;
+        const hit = peekSpriteStrip(id, c);
+        if (hit) paintThumb(el, hit);
+        else void loadSpriteStrip(id, c).then(strip => { if (strip && pick.gen === gen && el.isConnected) paintThumb(el, strip); });
+      }
     }
   };
-  const pickerHtml = () => {
-    const h = store.hunter(pick.hid);
-    const rank = h ? h.rank : 'E';
-    const autoFig = autoFigureOf(h);
+  const canRandomizeMonster = () => {
+    const figs = figuresForFootprint(pick.mFoot);
+    return figs.length > 1 || (figs.length === 1 && figureCanRecolor(figs[0]));
+  };
+  const syncPickerDom = (root, opts = {}) => {
+    if (!root) return;
+    const h = pick.mode === 'hunter' ? store.hunter(pick.hid) : null;
     const resolvedFig = resolvedPickFigure(h);
-    const prevLabel = pick.f ? HUNTER_FIGURE_LABELS[resolvedFig] : `Auto (${HUNTER_FIGURE_LABELS[resolvedFig]})`;
-    return `<div class="cz-pick">
-      <div class="cz-prev" data-czprev>
-        <span class="cz-fig-prev" data-cz-prev-box aria-hidden="true"><span class="cz-fig-strip" data-cz-prev-fig></span></span>
-        <div class="cz-prev-side">
-          ${badge({ ...(h || {}), emblem: pick.e, color: pick.c })}
-          <div class="cz-prev-meta"><strong class="cz-prev-name" data-cz-prev-name>${esc(prevLabel)}</strong><span class="cz-note">Shown to your party and the GM.</span></div>
+    const nameEl = root.querySelector('[data-cz-prev-name]');
+    if (nameEl) nameEl.textContent = previewLabelOf(h, resolvedFig);
+    if (pick.mode === 'hunter') {
+      const badgeWrap = root.querySelector('[data-cz-prev-badge]');
+      if (badgeWrap) badgeWrap.innerHTML = badge({ ...(h || {}), emblem: pick.e, color: pick.c });
+      const hc = colorOf({ ...(h || {}), color: pick.c });
+      for (const emb of root.querySelectorAll('.cz-grid[aria-label="Emblem"] .hb')) emb.style.setProperty('--hc', hc);
+      for (const b of root.querySelectorAll('[data-preset]')) {
+        const p = HUNTER_LOOK_PRESETS.find(x => x.id === b.dataset.preset);
+        b.setAttribute('aria-pressed', String(Boolean(p && p.figure === pick.f && p.color === pick.c && p.emblem === pick.e)));
+      }
+      for (const b of root.querySelectorAll('[data-pe]')) b.setAttribute('aria-pressed', String(b.dataset.pe === pick.e));
+    } else {
+      const canCol = Boolean(resolvedFig && figureCanRecolor(resolvedFig));
+      const fixedNote = root.querySelector('[data-cz-fixed-note]');
+      if (fixedNote) fixedNote.hidden = !resolvedFig || canCol;
+      const colSec = root.querySelector('[data-cz-color-sec]');
+      if (colSec) colSec.hidden = !canCol;
+    }
+    for (const b of root.querySelectorAll('[data-pf]')) b.setAttribute('aria-pressed', String(b.dataset.pf === pick.f));
+    for (const b of root.querySelectorAll('[data-pc]')) b.setAttribute('aria-pressed', String(b.dataset.pc === pick.c));
+    const undoBtn = root.querySelector('[data-cz-undo]');
+    if (undoBtn) undoBtn.disabled = pick.undo.length === 0;
+    const actBtn = root.querySelector('[data-cz-action]');
+    if (actBtn) {
+      const act = resolvedFig ? resolveFigureClip(FIGURE_SHEETS[resolvedFig], 'slash') : null;
+      actBtn.disabled = !act || act.clip.cells.length < 2;
+    }
+    const randBtn = root.querySelector('[data-cz-rand]');
+    if (randBtn && pick.mode === 'monster') randBtn.disabled = !canRandomizeMonster();
+    hydratePicker(root, opts);
+  };
+  const pickerHtml = () => {
+    const isMonster = pick.mode === 'monster';
+    const h = isMonster ? null : store.hunter(pick.hid);
+    const rank = h ? h.rank : 'E';
+    const autoFig = isMonster ? (isSpritePngId(pick.mAuto) ? pick.mAuto : null) : autoFigureOf(h);
+    const resolvedFig = resolvedPickFigure(h);
+    const prevLabel = previewLabelOf(h, resolvedFig);
+    const actClip = resolvedFig ? resolveFigureClip(FIGURE_SHEETS[resolvedFig], 'slash') : null;
+    const actDisabled = !actClip || actClip.clip.cells.length < 2;
+    const figs = isMonster ? figuresForFootprint(pick.mFoot) : PNG_HUNTER_WARDROBE;
+    const canColor = !isMonster || Boolean(resolvedFig && figureCanRecolor(resolvedFig));
+    const palette = isMonster ? MONSTER_FIGURE_COLORS : HUNTER_COLORS;
+    const footTag = isMonster && pick.mFoot && (pick.mFoot.w > 1 || pick.mFoot.h > 1) ? `${pick.mFoot.w}×${pick.mFoot.h}` : '1×1';
+    const presetsHtml = isMonster ? '' : `<div class="lbl">Presets</div>
+      <div class="cz-presets" role="group" aria-label="Style presets">
+        ${HUNTER_LOOK_PRESETS.map(p => `<button type="button" class="cz-preset" data-preset="${p.id}" aria-pressed="${p.figure === pick.f && p.color === pick.c && p.emblem === pick.e}"><span class="cz-pdot" style="--sw:${p.color}" aria-hidden="true"></span><span>${esc(p.label)}</span></button>`).join('')}
+      </div>`;
+    const autoControls = isMonster
+      ? `<div class="cz-auto-row">
+          ${pick.mAllowAuto ? `<button type="button" class="cz-auto" data-pf="" aria-pressed="${pick.f === ''}"><span>Auto</span><small>${esc(autoFig ? FIGURE_LABELS[autoFig] : 'Icon disc')}</small></button>` : ''}
+          <button type="button" class="cz-auto" data-pf="icon" aria-pressed="${pick.f === 'icon'}"><span>Icon disc</span><small>No sprite</small></button>
+        </div>`
+      : `<button type="button" class="cz-auto" data-pf="" aria-pressed="${!pick.f}"><span>Auto (class)</span><small>${esc(HUNTER_FIGURE_LABELS[autoFig])}</small></button>`;
+    const figureGrid = figs.length
+      ? `<div class="cz-fig-grid" role="group" aria-label="Figure">
+          ${figs.map(id => {
+            const off = figureThumbOffset(FIGURE_SHEETS[id], FIGURE_THUMB_SIZE);
+            const lbl = FIGURE_LABELS[id];
+            return `<button type="button" class="cz-fig-btn" data-pf="${id}" aria-pressed="${pick.f === id}" aria-label="${esc(lbl)}" title="${esc(lbl)}"><span class="cz-thumb"><span class="cz-tstrip" data-cz-thumb="${id}" style="left:${off.left}px;top:${off.top}px"></span></span></button>`;
+          }).join('')}
+        </div>`
+      : `<p class="cz-note">No sprite matches ${footTag} size. Uses the icon disc.</p>`;
+    const colorSec = `<div data-cz-color-sec${canColor ? '' : ' hidden'}>
+        <div class="lbl">Color</div>
+        <div class="cz-grid" role="group" aria-label="Color">
+          <button type="button" data-pc="" aria-pressed="${!pick.c}" aria-label="${isMonster ? 'Default color' : 'Rank color'}"><span class="cz-sw" style="--sw:${isMonster ? '#9e222a' : (RANK_C[rank] || RANK_C.E)}"></span></button>
+          ${palette.map(c => `<button type="button" data-pc="${c}" aria-pressed="${pick.c === c}" aria-label="Color ${COLOR_NAMES[c] || c}"><span class="cz-sw" style="--sw:${c}"></span></button>`).join('')}
         </div>
       </div>
-      <div class="lbl">Figure</div>
-      <button type="button" class="cz-auto" data-pf="" aria-pressed="${!pick.f}"><span>Auto (class)</span><small>${esc(HUNTER_FIGURE_LABELS[autoFig])}</small></button>
-      <div class="cz-fig-grid" role="group" aria-label="Figure">
-        ${PNG_HUNTER_WARDROBE.map(id => {
-          const off = figureThumbOffset(FIGURE_SHEETS[id], FIGURE_THUMB_SIZE);
-          const lbl = HUNTER_FIGURE_LABELS[id];
-          return `<button type="button" class="cz-fig-btn" data-pf="${id}" aria-pressed="${pick.f === id}" aria-label="${esc(lbl)}" title="${esc(lbl)}"><span class="cz-thumb"><span class="cz-tstrip" data-cz-thumb="${id}" style="left:${off.left}px;top:${off.top}px"></span></span></button>`;
-        }).join('')}
-      </div>
-      <div class="lbl">Color</div>
-      <div class="cz-grid" role="group" aria-label="Color">
-        <button type="button" data-pc="" aria-pressed="${!pick.c}" aria-label="Rank color"><span class="cz-sw" style="--sw:${RANK_C[rank] || RANK_C.E}"></span></button>
-        ${HUNTER_COLORS.map(c => `<button type="button" data-pc="${c}" aria-pressed="${pick.c === c}" aria-label="Color ${COLOR_NAMES[c] || c}"><span class="cz-sw" style="--sw:${c}"></span></button>`).join('')}
-      </div>
-      <div class="lbl">Emblem</div>
+      ${isMonster ? `<p class="cz-note" data-cz-fixed-note${!resolvedFig || canColor ? ' hidden' : ''}>Fixed palette (cannot be recolored).</p>` : ''}`;
+    const emblemSec = isMonster ? '' : `<div class="lbl">Emblem</div>
       <div class="cz-grid" role="group" aria-label="Emblem">
         <button type="button" data-pe="" aria-pressed="${!pick.e}" aria-label="Initial">${badge({ ...(h || {}), emblem: '', color: pick.c }, 'sm')}</button>
         ${iconsOf('emblem').map(k => `<button type="button" data-pe="${k}" aria-pressed="${pick.e === k}" aria-label="${esc(iconDef(k).label)}">${badge({ emblem: k, color: pick.c, rank }, 'sm')}</button>`).join('')}
+      </div>`;
+    return `<div class="cz-pick" data-cz-mode="${pick.mode}">
+      <div class="cz-prev-col">
+        <div class="cz-prev" data-czprev>
+          <span class="cz-fig-prev" data-cz-prev-box aria-hidden="true"><span class="cz-fig-strip" data-cz-prev-fig></span><span class="cz-prev-disc">Icon disc</span></span>
+          <div class="cz-prev-side">
+            ${isMonster ? '' : `<span data-cz-prev-badge>${badge({ ...(h || {}), emblem: pick.e, color: pick.c })}</span>`}
+            <div class="cz-prev-meta"><strong class="cz-prev-name" data-cz-prev-name>${esc(prevLabel)}</strong><span class="cz-note">${isMonster ? `${esc(pick.mName || 'Monster')} · ${footTag}` : 'Shown to your party and the GM.'}</span></div>
+          </div>
+        </div>
+        <div class="cz-prev-tools">
+          <button type="button" class="quiet" data-cz-action aria-label="Play attack animation"${actDisabled ? ' disabled' : ''}>Action</button>
+          <button type="button" class="quiet" data-cz-rand aria-label="Randomize sprite and color"${isMonster && !canRandomizeMonster() ? ' disabled' : ''}>Randomize</button>
+          <button type="button" class="quiet" data-cz-undo${pick.undo.length ? '' : ' disabled'}>Undo</button>
+        </div>
       </div>
-      <p class="cz-credit" data-cz-credit>${spriteCreditHtml()}</p></div>`;
+      <div class="cz-body">
+        ${presetsHtml}
+        <div class="lbl">Figure</div>
+        ${autoControls}
+        ${figureGrid}
+        ${colorSec}
+        ${emblemSec}
+        <p class="cz-credit" data-cz-credit>${spriteCreditHtml()}</p>
+      </div>
+    </div>`;
   };
   document.addEventListener('click', e => {
-    const b = e.target.closest('.cz-pick [data-pf],.cz-pick [data-pe],.cz-pick [data-pc]'); if (!b) return;
+    const root = e.target.closest('.cz-pick'); if (!root) return;
+    if (e.target.closest('[data-cz-action],[data-cz-prev-box]')) {
+      hydratePicker(root, { recolorThumbs: false, playAction: true });
+      return;
+    }
+    if (e.target.closest('[data-cz-undo]')) {
+      const prev = pick.undo.pop(); if (!prev) return;
+      const colorChanged = prev.c !== pick.c;
+      Object.assign(pick, prev);
+      syncPickerDom(root, { recolorThumbs: colorChanged });
+      return;
+    }
+    if (e.target.closest('[data-cz-rand]')) {
+      const next = pick.mode === 'monster'
+        ? randomMonsterLook({ figure: pick.f, color: pick.c }, pick.mFoot, cryptoRandom(), cryptoRandom())
+        : randomHunterLook({ figure: pick.f, color: pick.c }, cryptoRandom(), cryptoRandom());
+      if (!next) return;
+      pushUndo();
+      const colorChanged = next.color !== pick.c;
+      pick.f = next.figure;
+      pick.c = next.color;
+      syncPickerDom(root, { recolorThumbs: colorChanged });
+      return;
+    }
+    const presetBtn = e.target.closest('[data-preset]');
+    if (presetBtn && pick.mode === 'hunter') {
+      const p = HUNTER_LOOK_PRESETS.find(x => x.id === presetBtn.dataset.preset); if (!p) return;
+      pushUndo();
+      const colorChanged = p.color !== pick.c;
+      pick.f = p.figure;
+      pick.c = p.color;
+      pick.e = p.emblem;
+      syncPickerDom(root, { recolorThumbs: colorChanged });
+      return;
+    }
+    const b = e.target.closest('[data-pf],[data-pe],[data-pc]'); if (!b) return;
     const kind = 'pf' in b.dataset ? 'f' : 'pe' in b.dataset ? 'e' : 'c';
     const val = kind === 'f' ? b.dataset.pf : kind === 'e' ? b.dataset.pe : b.dataset.pc;
+    if (pick[kind] === val) return;
+    pushUndo();
+    const prevColor = pick.c;
     pick[kind] = val;
-    const root = b.closest('.cz-pick'), host = root && root.parentElement;
-    if (!root || !host) return;
-    root.outerHTML = pickerHtml();
-    const fresh = host.querySelector('.cz-pick');
-    hydratePicker(fresh);
-    const again = fresh && fresh.querySelector(`[data-p${kind}="${CSS.escape(val)}"]`); if (again) again.focus();
+    if (pick.mode === 'monster' && kind === 'f') {
+      const res = resolvedPickFigure(null);
+      if (!res || !figureCanRecolor(res)) pick.c = '';
+    }
+    syncPickerDom(root, { recolorThumbs: kind === 'c' || pick.c !== prevColor });
   });
+  /** Shared monster sprite picker helper (exposed on `identity.pickMonsterSprite` in U3). */
+  const pickMonsterSprite = async opts => {
+    const foot = opts.foot && (opts.foot.w > 1 || opts.foot.h > 1) ? opts.foot : null;
+    const allowAuto = Boolean(opts.allowAuto);
+    const startFig = opts.figure === 'icon' ? 'icon' : isSpritePngId(opts.figure) ? opts.figure : (allowAuto ? '' : 'icon');
+    const startAuto = isSpritePngId(opts.autoFigure) ? opts.autoFigure : null;
+    const resolved = startFig === 'icon' ? null : isSpritePngId(startFig) ? startFig : startAuto;
+    const startCol = resolved && figureCanRecolor(resolved) && isMonsterFigureColor(opts.color) ? opts.color : '';
+    Object.assign(pick, {
+      mode: 'monster', e: '', c: startCol, f: startFig, hid: null,
+      mName: String(opts.name || 'Monster'), mFoot: foot, mAuto: startAuto, mAllowAuto: allowAuto,
+      undo: [],
+    });
+    const v = await ui.system({
+      tag: '! Monster', title: 'Map sprite', kind: 'info', size: 'form', html: pickerHtml(),
+      drawn: win => hydratePicker(win.querySelector('.cz-pick'), { recolorThumbs: true }),
+      actions: [{ label: 'Cancel', value: false, cancel: true }, { label: 'Save', value: true, primary: true }],
+    });
+    pick.gen += 1;
+    if (v !== true) return null;
+    const finalRes = resolvedPickFigure(null);
+    const finalFig = pick.f === 'icon' ? /** @type {const} */ ('icon') : isSpritePngId(pick.f) ? pick.f : /** @type {const} */ ('');
+    return {
+      figure: finalFig,
+      color: finalRes && figureCanRecolor(finalRes) && isMonsterFigureColor(pick.c) ? pick.c : '',
+    };
+  };
   A().identity = {
     badge,
     async edit(hid) {
       const h = store.hunter(hid); if (!h) return false;
-      Object.assign(pick, { e: h.emblem, c: h.color, f: isHunterFigureId(h.figure) ? h.figure : '', hid });
+      Object.assign(pick, {
+        mode: 'hunter', e: h.emblem, c: h.color, f: isHunterFigureId(h.figure) ? h.figure : '', hid,
+        mName: '', mFoot: null, mAuto: null, mAllowAuto: false, undo: [],
+      });
       const v = await ui.system({
         tag: '! Hunter', title: 'Appearance', kind: 'info', size: 'form', html: pickerHtml(),
-        drawn: win => hydratePicker(win.querySelector('.cz-pick')),
+        drawn: win => hydratePicker(win.querySelector('.cz-pick'), { recolorThumbs: true }),
         actions: [{ label: 'Cancel', value: false, cancel: true }, { label: 'Save', value: true, primary: true }],
       });
       pick.gen += 1;
       if (v !== true || !store.hunter(hid)) return false;
       return ui.wrote('! Hunter', store.apply('identity', atHunter(hid, x => withFigure(withBadge(x, pick.e, pick.c), pick.f))));
     },
+    pickMonsterSprite,
   };
 
   // ── device prefs (store.prefs: own key; nothing here touches the save) ───────

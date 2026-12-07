@@ -51,6 +51,8 @@ import { usesGates } from './uses.ts';
 import { mythicStart } from './mythic.ts';
 import { extractBonusOf } from './extraction.ts';
 import { monsterFigure } from './row-figure.ts';
+import { figureCanRecolor, type SpritePngId } from '../registry/sprites/figure-sheet.ts';
+import { isMonsterFigureColor } from '../registry/sprites/palettes.ts';
 import { MAX_ABILITIES, MAX_STATUSES, NAME_MAX } from './fight-types.ts';
 import type { NewRow } from './fight-types.ts';
 
@@ -93,6 +95,10 @@ export type RowMonster = {
   readonly type?: string;
   /** The picture a GM picked for it (`Monster.icon`); absent: its default (icon-defaults.ts `monsterIcon`). */
   readonly icon?: IconKey;
+  /** The PNG map figure a GM picked for it (`Monster.figure`); `'icon'` forces the disc; absent means Auto. */
+  readonly figure?: SpritePngId | 'icon';
+  /** The accent color hex from `MONSTER_FIGURE_COLORS` (`Monster.figureColor`); absent means default ramp. */
+  readonly figureColor?: string;
   /** Tile footprint on the map (`Monster.foot`); absent means 1x1. */
   readonly foot?: Foot;
   /** Its seed's tweak (derive.ts `Tweak`), an absent part as `NO_TWEAK` has it; only a solo run's fight sets `dealt`. */
@@ -342,7 +348,8 @@ export function monsterRows(m: RowMonster, ids: readonly CombatantId[], R: RowRu
   const script = R.fight.mythic.scripts ? monsterScript(m) : null, first = script === null ? null : mythicScriptOf(script).phases[0];
   const seeded = tweakOfMonster(m.tweak), tweak = script === null ? seeded : { ...seeded, hp: seeded.hp * mythicScriptOf(script).hp };
   const figure = monsterFigure(m);
-  const origin: Origin = { kind: 'monster', name: cut(m.name), rank: m.rank, archetype: m.archetype, monsterKind: m.kind, tweak, ...(m.type ? { type: m.type.slice(0, TYPE_MAX) } : {}), ...(m.icon ? { icon: m.icon } : {}), ...(figure ? { figure } : {}) };
+  const figureColor = figure && figureCanRecolor(figure) && isMonsterFigureColor(m.figureColor) ? m.figureColor : undefined;
+  const origin: Origin = { kind: 'monster', name: cut(m.name), rank: m.rank, archetype: m.archetype, monsterKind: m.kind, tweak, ...(m.type ? { type: m.type.slice(0, TYPE_MAX) } : {}), ...(m.icon ? { icon: m.icon } : {}), ...(figure ? { figure } : {}), ...(figureColor ? { figureColor } : {}) };
   const bar = staggerOf({ rank: m.rank, archetype: m.archetype, kind: m.kind, tweak }, R);
   const tier = rankIdx(m.rank), stagger = bar && first ? { ...bar, max: bar.max * first.bar } : bar;
   const abilities = distinct([ARCHETYPE_ATTACKS[m.archetype](R), ...m.abilities], R);

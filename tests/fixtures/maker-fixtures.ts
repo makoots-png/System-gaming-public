@@ -436,6 +436,8 @@ export const WORST_MONSTER_MYTHIC: Monster = {
     ],
     loot: { gold: 1200, items: [LOOT_SHARD] },
     icon: 'skull',
+    figure: 'enemy-igris',
+    figureColor: '#c79bff',
   }), 'WORST_MONSTER_MYTHIC'),
   id: saveId('m', 910),
 };
@@ -455,6 +457,9 @@ export const WORST_MONSTER_BOSS: Monster = {
     statuses: [{ key: statusKey('poisoned'), rounds: 3 }],
     loot: { gold: 450, items: [] },
     icon: 'claw',
+    foot: { w: 2, h: 2 },
+    figure: 'enemy-giant',
+    figureColor: '#9e222a',
   }), 'WORST_MONSTER_BOSS'),
   id: saveId('m', 911),
 };

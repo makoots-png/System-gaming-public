@@ -1300,7 +1300,7 @@ describe('the fight doc', () => {
     const worstMonster = (i: number, extra: readonly ReturnType<typeof ksEntry>[] = []) => ({
       ...GOBLIN_ROW, id: id(i), name: 'n'.repeat(60), place: { x: 63, y: 63 }, foot: { w: 3, h: 3 }, at: 1234567, speed: 123.45, band: 'critical',
       statuses: baseStatuses(i, extra), shield: 99999, shieldLeft: 12.3, icon: LONGEST_ICON,
-      figure: 'enemy-demon-knight' as const, figureColor: null,
+      figure: 'enemy-demon-knight' as const, figureColor: '#9e222a',
       channel: { ability: 'a'.repeat(40), name: 'c'.repeat(60), charge: 99, max: 99, state: 'holding', factor: 99999.99 }, taunt: { by: 'm-31', left: 12.3 },
       intent: { name: 'i'.repeat(60), target: { x: 63, y: 63 }, reveal: { lines: many(4, () => 'l'.repeat(80)), radius: 63, outer: 63 } },
       stagger: { fill: 12345, max: 99999, staggered: 1.5 }, suggest: 'm-31',
@@ -1394,6 +1394,28 @@ describe('the fight doc', () => {
       expect(ksDefs).toHaveLength(DOC_ROWS * 4);
       expect(ksDefs.every(Boolean)).toBe(true);
     }
+  });
+
+  test('fight row figureColor accepts monster palette colors (Blood Crimson, Charred Ash, hunter colors) and nulls unknown strings', () => {
+    const doc = {
+      ...LIVE,
+      rows: [
+        { ...GOBLIN_ROW, id: 'm1', place: { x: 2, y: 2 }, figure: 'enemy-igris' as const, figureColor: '#9e222a' },
+        { ...GOBLIN_ROW, id: 'm2', place: { x: 3, y: 2 }, figure: 'enemy-giant' as const, foot: { w: 2, h: 2 }, figureColor: '#6a6463' },
+        { ...GOBLIN_ROW, id: 'm3', place: { x: 6, y: 2 }, figure: 'hunter-assassin' as const, figureColor: '#4dd8ff' },
+      ],
+    };
+    const wire = copy(fightWire(doc as never)) as Raw;
+    const read = DOCS.fight(wire) as Raw;
+    expect(read.rows.map((r: Raw) => [r.figure, r.figureColor])).toEqual([
+      ['enemy-igris', '#9e222a'],
+      ['enemy-giant', '#6a6463'],
+      ['hunter-assassin', '#4dd8ff'],
+    ]);
+    const badWire = copy(wire) as Raw;
+    badWire.rows[0].fc = '#123456';
+    const readBad = DOCS.fight(badWire) as Raw;
+    expect(readBad.rows[0].figureColor).toBeNull();
   });
 
   test('fight row footprint wire field fp round-trips when large, omits 1x1, and refuses malformed tuples', () => {

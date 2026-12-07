@@ -11,12 +11,17 @@ import { SEEDS } from '../registry/monsters.ts';
 import {
   PNG_CLASS_DEFAULTS,
   PNG_SEED_TABLE,
-  PNG_SPRITE_BY_ID,
   PNG_TYPE_TABLE,
-  type PngEnemyDocId,
   type PngHunterWardrobeId,
 } from '../registry/sprites/png-manifest.ts';
-import { isEnemyFigureId, isHunterFigureId, type SpritePngId } from '../registry/sprites/figure-sheet.ts';
+import {
+  figureCanRecolor,
+  figureFitsFootprint,
+  isHunterFigureId,
+  isSpritePngId,
+  type SpritePngId,
+} from '../registry/sprites/figure-sheet.ts';
+import { isMonsterFigureColor } from '../registry/sprites/palettes.ts';
 import type { SpriteFootprint } from '../registry/sprites/types.ts';
 import { HUNTER_COLORS } from '../rules.ts';
 import type { Body } from './effect-ops.ts';
@@ -58,6 +63,8 @@ export function hunterFigure(h: FigureHolder): PngHunterWardrobeId {
 
 /**
  * Resolves a monster's PNG figure id at row creation (`rows.ts:monsterRows`):
+ * - Explicit `m.figure === 'icon'`: null (forces the SVG disc).
+ * - Explicit footprint-matching `SpritePngId`: wins even when `m.icon` is set.
  * - Seeded monster (by `seed:<slug>` id, or matching built-in seed name when no GM icon is picked): `PNG_SEED_TABLE`
  *   entry (`'icon'` -> null).
  * - Non-seed custom monster with a GM-picked icon: null (keeps the disc).
@@ -68,7 +75,11 @@ export function monsterFigure(m: {
   readonly name: string;
   readonly type?: string;
   readonly icon?: IconKey;
-}): PngEnemyDocId | null {
+  readonly figure?: SpritePngId | 'icon';
+  readonly foot?: SpriteFootprint;
+}): SpritePngId | null {
+  if (m.figure === 'icon') return null;
+  if (isSpritePngId(m.figure) && figureFitsFootprint(m.figure, m.foot)) return m.figure;
   const idSlug = typeof m.id === 'string' && m.id.startsWith('seed:') ? m.id.slice('seed:'.length) : null;
   const slug = idSlug ?? (!m.icon ? SEED_SLUG_BY_NAME.get(m.name.trim().toLowerCase()) ?? null : null);
   if (slug && Object.hasOwn(PNG_SEED_TABLE, slug)) {
@@ -84,15 +95,11 @@ export function monsterFigure(m: {
   return null;
 }
 
-function fitsFootprint(id: SpritePngId, foot: SpriteFootprint): boolean {
-  const doc = PNG_SPRITE_BY_ID[id];
-  return Boolean(doc && doc.footprint.w === foot.w && doc.footprint.h === foot.h);
-}
-
 /**
- * A fight row's map figure and optional team color:
+ * A fight row's map figure and optional team/accent color:
  * - Shadows, summons, and NPCs (`kind: 'hunter'` with monster origin): null in Cut 1.
- * - Monsters: `origin.figure` when set and its document footprint matches the row's own `foot` (absent means 1x1).
+ * - Monsters: `origin.figure` when set and its document footprint matches the row's own `foot` (absent means 1x1),
+ *   with `origin.figureColor` when the figure supports recoloring and the color is in `MONSTER_FIGURE_COLORS`.
  * - Hunters: `hunterFigure(hunter)` and valid `HUNTER_COLORS` color (or null for default rank/System color); null when
  *   the hunter's sheet is not on this phone or footprint does not match.
  */
@@ -105,12 +112,13 @@ export function rowFigure(
   if (b.origin.kind === 'monster') {
     if (b.kind !== 'monster') return null;
     const id = b.origin.figure;
-    if (!isEnemyFigureId(id) || !fitsFootprint(id, foot)) return null;
-    return { figure: id, color: null };
+    if (!isSpritePngId(id) || !figureFitsFootprint(id, foot)) return null;
+    const color = figureCanRecolor(id) && isMonsterFigureColor(b.origin.figureColor) ? b.origin.figureColor : null;
+    return { figure: id, color };
   }
   if (b.kind !== 'hunter' || !hunter) return null;
   const id = hunterFigure(hunter);
-  if (!fitsFootprint(id, foot)) return null;
+  if (!figureFitsFootprint(id, foot)) return null;
   const color = typeof hunter.color === 'string' && HUNTER_COLORS.includes(hunter.color) ? hunter.color : null;
   return { figure: id, color };
 }

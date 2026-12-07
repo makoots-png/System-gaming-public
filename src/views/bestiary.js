@@ -20,6 +20,17 @@ import { newMonster } from '../core/save.ts';
 import { codexDoc as codexDocOf, codexFromRoom, codexKey, mergeMonsters, monsterOfKind, playerShelf, recordDefeat as recordDefeatStep, recordKeyOf, recordOf, removeMonster, saveMonster as monsterSaved } from '../core/bestiary.ts';
 import { runsFight } from '../core/role.ts';
 import { monsterIcon } from '../core/registry/icon-defaults.ts';
+import { monsterFigure } from '../core/combat/row-figure.ts';
+import {
+  FIGURE_LABELS,
+  FIGURE_SHEETS,
+  FIGURE_THUMB_SIZE,
+  figureCanRecolor,
+  figureFitsFootprint,
+  figureThumbOffset,
+  isSpritePngId,
+} from '../core/registry/sprites/figure-sheet.ts';
+import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
 import { mythicCodexLines } from '../core/rules-text.ts';
 import { mythicScriptOf } from '../core/registry/mythics.ts';
 import * as motion from './motion.ts';
@@ -169,6 +180,12 @@ export function register(app) {
 .bst-form textarea{width:100%;min-height:80px}
 .enm-win{max-width:560px;width:100%}
 .enm-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.enm-sprite{display:flex;align-items:center;gap:10px;padding:8px 10px;margin:6px 0 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2)}
+.enm-sthumb{position:relative;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden;border:1px solid var(--border-1);border-radius:var(--radius-2);background:rgba(4,7,15,.65);display:flex;align-items:center;justify-content:center;color:var(--cyan-dim);font-size:12px}
+.enm-sstrip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
+.enm-smeta{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ice)}
+.enm-sdot{width:12px;height:12px;border-radius:50%;background:var(--sw);border:1px solid rgba(255,255,255,.35);flex:none}
+.enm-sprite button{flex:none;min-height:44px}
 .enm-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .enm-list li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;border:1px solid var(--line);background:rgba(10,26,46,.55);padding:6px 8px}
 .enm-list .nm{flex:1 1 120px;min-width:0;font-weight:600;overflow-wrap:anywhere}
@@ -277,6 +294,14 @@ export function register(app) {
     const own = custom().some(x => x.id === m.id), builtIn = !own && seeds().some(x => x.id === m.id);
     const start = parseMonster(m);
     let rank = start.rank, archetype = start.archetype, kind = start.kind;
+    const look = {
+      foot: start.foot ? { w: start.foot.w, h: start.foot.h } : null,
+      figure: start.figure || '',
+      color: start.figureColor || '',
+      gen: 0,
+    };
+    const sizeKeyOf = f => (!f ? '1x1' : f.w === 2 && f.h === 2 ? '2x2' : f.w === 3 && f.h === 3 ? '3x3' : '');
+    const footOfSize = k => (k === '2x2' ? { w: 2, h: 2 } : k === '3x3' ? { w: 3, h: 3 } : null);
     const abilities = start.abilities.map(a => ({ ...a })), statuses = start.statuses.map(st => ({ ...st })), items = start.loot.items.map(i => ({ ...i }));
     return M.open({
       tag: '! Bestiary', title: own ? 'Edit monster' : builtIn ? `Edit copy of ${m.name}` : 'New monster', save: 'Save monster', cls: 'enm',
@@ -284,6 +309,10 @@ export function register(app) {
         el.innerHTML = `
           ${ui.field('Name', `<input type="text" id="enm-name" maxlength="60" autocomplete="off" placeholder="e.g. Ice Warden" value="${esc(own || m.id ? start.name : '')}">`)}
           <div data-icon></div>
+          <div class="lbl">Map size</div>
+          ${M.chips('size', [['1x1', '1×1'], ['2x2', '2×2'], ['3x3', '3×3']], sizeKeyOf(look.foot), { label: 'Map size' })}
+          <div class="lbl">Map sprite</div>
+          <div class="enm-sprite" data-enm-sprite></div>
           <div class="lbl">Rank</div>
           ${M.chips('rank', RANKS.map(r => [r, r]), rank, { label: 'Rank' })}
           <div class="lbl">Archetype</div>
@@ -348,6 +377,9 @@ export function register(app) {
           // a blank XP is the rule's for its rank, kind and traits (left out: monsterXp), so a change of the XP table reaches it
           ...($('#enm-xp').value.trim() === '' ? {} : { xp: int($('#enm-xp').value, 0, B.xp, 0) }), extractable: /** @type {string[]} */ (M.picked(el, 'flags')).includes('extractable'), desc: $('#enm-desc').value.slice(0, B.desc),
           statuses: statuses.map(st => ({ ...st })), loot: { gold: int($('#enm-gold').value, 0, B.gold, 0), items: items.map(i => ({ ...i })) },
+          ...(look.foot ? { foot: { w: look.foot.w, h: look.foot.h } } : {}),
+          ...(look.figure ? { figure: look.figure } : {}),
+          ...(look.color ? { figureColor: look.color } : {}),
           ...(kind === 'mythic' ? { script: start.script || 'plain' } : {}),
         });
         /** The body the rank, archetype, kind, HP factor and traits make, shown as the GM picks them; and the rule's XP a blank field takes. */
@@ -359,8 +391,80 @@ export function register(app) {
         lists(); derived();
         // the Icon row (icons design 6): its default is read from the type typed and the archetype picked
         const iconRow = iconField($('[data-icon]'), shell.el, { thing: 'monster', pick: start.icon || null, subject: () => ({ thing: 'monster', monster: { type: $('#enm-type').value, archetype } }) });
+        const autoFigureNow = () => {
+          const auto = monsterFigure({
+            id: own ? m.id : builtIn ? m.id : null,
+            name: $('#enm-name').value.trim() || start.name,
+            type: $('#enm-type').value.trim(),
+            icon: iconRow.pick() || undefined,
+            foot: look.foot || undefined,
+          });
+          return auto && figureFitsFootprint(auto, look.foot) ? auto : null;
+        };
+        const paintSpriteRow = () => {
+          const box = $('[data-enm-sprite]'); if (!box) return;
+          look.gen += 1;
+          const gen = look.gen;
+          const autoFig = autoFigureNow();
+          const resFig = look.figure === 'icon' ? null : isSpritePngId(look.figure) ? look.figure : autoFig;
+          const lbl = look.figure === 'icon'
+            ? 'Icon disc'
+            : isSpritePngId(look.figure)
+              ? FIGURE_LABELS[look.figure]
+              : resFig
+                ? `Auto (${FIGURE_LABELS[resFig]})`
+                : 'Auto (Icon disc)';
+          const col = resFig && figureCanRecolor(resFig) && look.color ? look.color : '';
+          const off = resFig ? figureThumbOffset(FIGURE_SHEETS[resFig], FIGURE_THUMB_SIZE) : null;
+          box.innerHTML = `<span class="enm-sthumb" data-enm-sthumb>${resFig && off ? `<span class="enm-sstrip" data-enm-sstrip style="left:${off.left}px;top:${off.top}px"></span>` : 'Disc'}</span>
+            <span class="enm-smeta">${col ? `<span class="enm-sdot" style="--sw:${col}" aria-hidden="true"></span>` : ''}<span>${esc(lbl)}</span></span>
+            <button type="button" class="quiet" data-pick-sprite>Change</button>`;
+          if (resFig) {
+            const paint = strip => {
+              const st = box.querySelector('[data-enm-sstrip]'); if (!st) return;
+              st.style.width = `${strip.stripW}px`;
+              st.style.height = `${strip.stripH}px`;
+              st.style.backgroundImage = `url("${strip.url}")`;
+              st.style.backgroundSize = `${strip.stripW}px ${strip.stripH}px`;
+              st.dataset.figId = strip.id;
+              st.dataset.figColor = strip.color;
+            };
+            const hit = peekSpriteStrip(resFig, col || null);
+            if (hit) paint(hit);
+            else void loadSpriteStrip(resFig, col || null).then(strip => { if (strip && look.gen === gen && box.isConnected) paint(strip); });
+          }
+        };
+        paintSpriteRow();
         el.addEventListener('click', e => {
           const t = e.target.closest('button'); if (!t) return;
+          if (t.hasAttribute('data-pick-sprite')) {
+            void app.api.identity.pickMonsterSprite({
+              name: $('#enm-name').value.trim() || start.name || 'Monster',
+              foot: look.foot,
+              figure: /** @type {import('../core/registry/sprites/figure-sheet.ts').SpritePngId | 'icon' | ''} */ (look.figure),
+              color: look.color,
+              autoFigure: autoFigureNow(),
+              allowAuto: true,
+            }).then(picked => {
+              if (!picked) return;
+              look.figure = picked.figure;
+              look.color = picked.color;
+              paintSpriteRow();
+              shell.changed();
+            });
+            return;
+          }
+          if (t.closest('[data-chips="size"]')) {
+            const nextFoot = footOfSize(M.picked(el, 'size'));
+            look.foot = nextFoot;
+            if (isSpritePngId(look.figure) && !figureFitsFootprint(look.figure, look.foot)) {
+              look.figure = '';
+              look.color = '';
+            }
+            paintSpriteRow();
+            shell.changed();
+            return;
+          }
           if (t.closest('[data-chips="rank"]')) { rank = oneOf(M.picked(el, 'rank'), RANKS, rank); lists(); }
           else if (t.closest('[data-chips="archetype"]')) archetype = oneOf(M.picked(el, 'archetype'), ARCHETYPE_LIST, archetype);
           else if (t.closest('[data-chips="kind"]')) kind = oneOf(M.picked(el, 'kind'), MONSTER_KINDS, kind);
@@ -380,6 +484,7 @@ export function register(app) {
         el.addEventListener('input', e => {
           const t = e.target;
           if (t.id === 'enm-hp') derived();
+          if (t.id === 'enm-name' || t.id === 'enm-type') paintSpriteRow();
           if (t.dataset.rounds !== undefined) { const st = statuses[Number(t.dataset.rounds)]; if (st) st.rounds = t.value.trim() === '' ? null : int(t.value, 1, B.rounds, 1); }
           if (t.dataset.stacks !== undefined) {
             // a starting count (kits design 5.1, "Starts with 3 Pain"): 1 or empty is none, the rest within the def's cap

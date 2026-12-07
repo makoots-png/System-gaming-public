@@ -27,6 +27,9 @@ import type { BuiltInStatus } from './statuses.ts';
 import { oneOf } from '../one-of.ts';
 import { isIconKey } from './icons.ts';
 import type { IconKey } from './icons.ts';
+import { figureCanRecolor, figureFitsFootprint, isSpritePngId } from './sprites/figure-sheet.ts';
+import type { SpritePngId } from './sprites/figure-sheet.ts';
+import { isMonsterFigureColor } from './sprites/palettes.ts';
 import { extractableOf } from './monster-types.ts';
 import { isMythicScriptId, PLAIN } from './mythics.ts';
 import type { MythicScriptId } from './mythics.ts';
@@ -56,6 +59,10 @@ export type Monster = {
   xp?: number;
   /** The picture a GM picked, any key of the registry; absent, the default (icon-defaults.ts `monsterIcon`: its type's, else its archetype's). */
   icon?: IconKey;
+  /** The PNG map figure picked by the GM, or `'icon'` to force the SVG disc; absent means Auto (seed/icon/type order). */
+  figure?: SpritePngId | 'icon';
+  /** The accent color hex from `MONSTER_FIGURE_COLORS` when the figure supports recoloring; absent means its default ramp. */
+  figureColor?: string;
   /** Tile footprint on the map (whole numbers 1 to 4; absent means 1x1). */
   foot?: Foot;
   extractable: boolean; desc: string; statuses: StartStatus[]; loot: Loot;
@@ -352,6 +359,18 @@ export function parseMonster(v: unknown): MonsterTemplate | null {
   if (isIconKey(v.icon)) out.icon = v.icon;
   const foot = footOf(v.foot);
   if (foot) out.foot = foot;
+  if (v.figure === 'icon') {
+    out.figure = 'icon';
+  } else if (isSpritePngId(v.figure) && figureFitsFootprint(v.figure, foot)) {
+    out.figure = v.figure;
+  }
+  if (
+    isMonsterFigureColor(v.figureColor) &&
+    out.figure !== 'icon' &&
+    (!out.figure || figureCanRecolor(out.figure))
+  ) {
+    out.figureColor = v.figureColor;
+  }
   if (kind === 'mythic') out.script = isMythicScriptId(v.script) ? v.script : PLAIN;
   if (v.auto === true) out.auto = true;
   if (v.placeholder === true) out.placeholder = true;

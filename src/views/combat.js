@@ -1496,6 +1496,7 @@ export function register(app) {
       <div class="slot cmb-fz" data-part="fudgeBox"></div>
       <div class="slot cmb-adj" data-part="adjustRollBox"></div>
       <div class="cmb-line"><span class="slot" data-part="lifeAct"></span>
+        <span class="slot" data-part="spriteAct"></span>
         <span class="slot" data-part="extract"></span>
         <button type="button" class="danger" data-fk="remove" data-remove data-attr="aria-label:removeLabel">Remove</button></div>`}
     </div>`;
@@ -1585,6 +1586,7 @@ export function register(app) {
         + A().detail.panel('gm-card', `${r.id}|${s.key}`, () => ({ kind: 'status', key: s.key, label: s.def.label, def: s.def, tier: s.source.tier, ...(s.stacks ? { stacks: s.stacks } : {}), left: s.rounds }))).join('') || '<span class="empty">No statuses.</span>',
       fx: glance.map(([l, L]) => `<li><b>${esc(l)}</b>: ${esc(L.join(', '))}</li>`).join(''), noFx: !glance.length,
       lifeAct: lifeActHtml(r),
+      spriteAct: r.kind === 'monster' && r.origin.kind === 'monster' && can(f, 'setLook') ? '<button type="button" data-fk="sprite" data-sprite>Sprite</button>' : '',
       extract: [
         ...extractors.map(x => `<button type="button" data-fk="extract-${esc(x.row.id)}" data-extract="${esc(x.row.id)}">${extractors.length > 1 ? `Extract shadow (${esc(x.h.name)})` : 'Extract shadow'}</button>`),
         ...bloodExtractors.map(x => `<button type="button" data-fk="extract-blood-${esc(x.row.id)}" data-extract-blood="${esc(x.row.id)}">${bloodExtractors.length > 1 ? `${esc(x.label)} (${esc(x.h.name)})` : esc(x.label)}</button>`),
@@ -2013,6 +2015,24 @@ export function register(app) {
         return;
       }
       if (b.hasAttribute('data-cforge')) return addStatus(r);
+      if (b.hasAttribute('data-sprite')) {
+        if (r.kind !== 'monster' || r.origin.kind !== 'monster' || !can(f, 'setLook')) return;
+        const curFig = r.origin.figure || 'icon';
+        const curCol = r.origin.figureColor || '';
+        void A().identity.pickMonsterSprite({
+          name: r.name,
+          foot: r.foot || null,
+          figure: curFig,
+          color: curCol,
+          allowAuto: false,
+        }).then(picked => {
+          if (!picked) return;
+          const nextFig = picked.figure === 'icon' || !picked.figure ? null : picked.figure;
+          const nextCol = nextFig && picked.color ? picked.color : null;
+          send({ type: 'setLook', id: r.id, figure: nextFig, color: nextCol });
+        });
+        return;
+      }
       if (b.hasAttribute('data-defeat')) { adjust(r, { hp: -cardOf(f, r, rules()).hpMax }); return; }
       if (b.hasAttribute('data-revive')) { revive(r); return; }
       if (b.hasAttribute('data-remove')) {
@@ -2466,6 +2486,7 @@ export function register(app) {
     update() { render(); },
   });
   app.on('layout', () => { if (root) render(); });
+  app.on('sync:sheets', () => { if (root && root.isConnected && !root.closest('[hidden]')) render(); });
   // a toggle of the Build drawer: one to other than what the screen wants is the GM's hand, for this fight (map-mount.ts
   // `buildDrawer`)
   document.addEventListener('toggle', ev => {

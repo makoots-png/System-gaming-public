@@ -449,6 +449,36 @@ html:has(.overlay.show) .toast-box,html:has(.ob-overlay) .toast-box,html:has(.in
 .dlg-actions{position:sticky;bottom:0;z-index:2;display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:10px;padding:10px 0;background:var(--surf-2);border-top:1px solid var(--border-1)}
 .sys-window .dlg-actions{background:var(--panel-solid)}
 
+/* ── Sprite picker layout (src/views/custom.js) ── */
+.sys-window:has(> .sys-html > .cz-pick){overflow-x:hidden;scroll-padding-top:164px;scroll-padding-bottom:76px}
+.sys-window:has(> .sys-html > .cz-pick)::before{top:0;left:0}
+.sys-window:has(> .sys-html > .cz-pick)::after{top:0;right:0}
+.sys-window:has(> .sys-html > .cz-pick) .cb::before{bottom:0;left:0}
+.sys-window:has(> .sys-html > .cz-pick) .cb::after{bottom:0;right:0}
+.cz-pick{display:flex;flex-direction:column;gap:8px;text-align:left}
+.cz-prev-col{position:sticky;top:-26px;z-index:2;padding:6px 0 8px;background:var(--panel-solid);border-bottom:1px solid var(--border-1)}
+.cz-prev{display:flex;align-items:center;gap:12px;margin:0;padding:8px 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2)}
+.cz-prev-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cz-prev-tools button{flex:1 1 0;min-height:36px;padding:4px 8px;font-size:var(--fs-13)}
+.cz-presets{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.cz-preset{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:4px 10px;font-size:var(--fs-13)}
+.cz-preset[aria-pressed=true]{border-color:var(--cyan);background:rgba(77,216,255,.18)}
+.cz-pdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--sw);border:1px solid rgba(255,255,255,.35);flex:none}
+.cz-body{min-width:0}
+@media (pointer:coarse),(max-width:720px){
+  .cz-prev-tools button,.cz-preset{min-height:44px}
+}
+@media (min-width:1100px){
+  .sys-window:has(> .sys-html > .cz-pick){width:min(680px,calc(100vw - 48px));scroll-padding-top:24px}
+  .cz-pick{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:start}
+  .cz-prev-col{top:0;padding:0;background:transparent;border-bottom:0}
+  .cz-prev{flex-direction:column;align-items:center;text-align:center;gap:10px;padding:12px 10px}
+  .cz-prev-side{flex-direction:column;align-items:center;gap:6px;width:100%}
+  .cz-prev-meta{align-items:center}
+  .cz-prev-tools{flex-direction:column}
+  .cz-prev-tools button{width:100%;flex:none}
+}
+
 @media (max-width:720px){
   body{padding:calc(12px + var(--sat)) calc(12px + var(--sar)) calc(var(--nav-h) + var(--sab) + 28px) calc(12px + var(--sal))}
   html{scroll-padding-bottom:calc(var(--nav-h) + var(--sab) + 12px)}

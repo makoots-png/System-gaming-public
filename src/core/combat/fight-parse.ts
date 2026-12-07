@@ -9,7 +9,8 @@ import { RANKS } from '../rules.ts';
 import type { Rules } from '../rules.ts';
 import { oneOf } from '../one-of.ts';
 import { isIconKey } from '../registry/icons.ts';
-import { isEnemyFigureId } from '../registry/sprites/figure-sheet.ts';
+import { figureCanRecolor, isSpritePngId } from '../registry/sprites/figure-sheet.ts';
+import { isMonsterFigureColor } from '../registry/sprites/palettes.ts';
 import type { NpcSkill } from '../registry/npcs.ts';
 import { STAT_KEYS } from '../stats.ts';
 import { SHEET_LABELS } from '../hunter/derive.ts';
@@ -739,7 +740,9 @@ function originOf(v: unknown, R: Rules): Origin | null {
     const rank = oneOf(v.rank, RANKS, null), archetype = oneOf(v.archetype, ARCHETYPE_LIST, null), monsterKind = oneOf(v.monsterKind, MONSTER_KINDS(R), null);
     const tweak = tweakOf(v.tweak, R), name = text(v.name, NAME_MAX);
     const type = typeof v.type === 'string' && v.type ? v.type.slice(0, TYPE_MAX) : null;
-    return name !== null && rank && archetype && monsterKind && tweak ? { kind: 'monster', name, rank, archetype, monsterKind, tweak, ...(type ? { type } : {}), ...(isIconKey(v.icon) ? { icon: v.icon } : {}), ...(isEnemyFigureId(v.figure) ? { figure: v.figure } : {}) } : null;
+    const figure = isSpritePngId(v.figure) ? v.figure : null;
+    const figureColor = figure && figureCanRecolor(figure) && isMonsterFigureColor(v.figureColor) ? v.figureColor : null;
+    return name !== null && rank && archetype && monsterKind && tweak ? { kind: 'monster', name, rank, archetype, monsterKind, tweak, ...(type ? { type } : {}), ...(isIconKey(v.icon) ? { icon: v.icon } : {}), ...(figure ? { figure } : {}), ...(figureColor ? { figureColor } : {}) } : null;
   }
   if (v.kind !== 'hunter' || !isObj(v.build) || !isObj(v.build.stats) || !isObj(v.build.perks)) return null;
   const b = v.build, statsIn = b.stats as Rec, perksIn = b.perks as Rec;

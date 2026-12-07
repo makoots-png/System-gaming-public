@@ -42,26 +42,33 @@ import { fightId, parseDeviceId, parseSheetKey, saveId } from '../src/core/ids.t
 import { DOCS, DOC_MAX } from '../src/core/protocol.ts';
 import { seedMonsters, statBlock } from '../src/core/registry/monsters.ts';
 import {
+  ENEMY_FIGURE_LABELS,
   FIGURE_CHEVRON_ABOVE_HEAD,
   FIGURE_CONTACT_CAP_MS,
   FIGURE_FEET_Y,
   FIGURE_HITSTOP_MS,
+  FIGURE_LABELS,
   FIGURE_SHEETS,
   FIGURE_THUMB_SIZE,
   FIGURE_TILE,
   FIGURE_TOP_PAD,
   HUNTER_FIGURE_LABELS,
   clipForAbility,
+  figureCanRecolor,
+  figureFitsFootprint,
   figureSheetById,
   figureSheetOf,
   figureThumbOffset,
+  figuresForFootprint,
   isEnemyFigureId,
   isHunterFigureId,
   isSpritePngId,
   resolveFigureClip,
 } from '../src/core/registry/sprites/figure-sheet.ts';
-import { PNG_CLASS_DEFAULTS, PNG_HUNTER_WARDROBE, PNG_SPRITE_BY_ID } from '../src/core/registry/sprites/png-manifest.ts';
-import { recolorPngRgba } from '../src/core/registry/sprites/palettes.ts';
+import { PNG_CLASS_DEFAULTS, PNG_ENEMY_IDS, PNG_HUNTER_WARDROBE, PNG_SPRITE_BY_ID } from '../src/core/registry/sprites/png-manifest.ts';
+import { MONSTER_FIGURE_COLORS, isFigureColor, isMonsterFigureColor, recolorPngRgba } from '../src/core/registry/sprites/palettes.ts';
+import { HUNTER_LOOK_PRESETS, randomHunterLook, randomMonsterLook } from '../src/core/registry/sprites/presets.ts';
+import { isIconKey } from '../src/core/registry/icons.ts';
 import { HUNTER_COLORS, RULES } from '../src/core/rules.ts';
 import { newSave, parseSaveValue } from '../src/core/save.ts';
 import {
@@ -1036,5 +1043,136 @@ describe('Unit 10: failed-load latch with stepped backoff, online clear, and sin
       console.warn = origWarn;
       clearSpriteCache();
     }
+  });
+});
+
+describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence, setLook, and stripKey', () => {
+  test('MONSTER_FIGURE_COLORS has 12 closed hexes, figure helpers match all 15 PNG docs, and presets are valid', () => {
+    expect(MONSTER_FIGURE_COLORS).toHaveLength(12);
+    expect(MONSTER_FIGURE_COLORS[0]).toBe('#9e222a');
+    expect(MONSTER_FIGURE_COLORS[1]).toBe('#6a6463');
+    for (const c of HUNTER_COLORS) expect(isMonsterFigureColor(c)).toBe(true);
+    expect(isFigureColor('#9e222a')).toBe(true);
+    expect(isFigureColor('#123456')).toBe(false);
+
+    expect(figuresForFootprint(null)).toHaveLength(13);
+    expect(figuresForFootprint({ w: 2, h: 2 })).toEqual(['enemy-giant']);
+    expect(figuresForFootprint({ w: 3, h: 3 })).toEqual(['enemy-kamish']);
+    expect(figuresForFootprint({ w: 4, h: 4 })).toEqual([]);
+    expect(figureCanRecolor('enemy-igris')).toBe(true);
+    expect(figureCanRecolor('enemy-giant')).toBe(true);
+    expect(figureCanRecolor('hunter-assassin')).toBe(true);
+    expect(figureCanRecolor('enemy-kamish')).toBe(false);
+    expect(figureCanRecolor('enemy-flayed-ghost')).toBe(false);
+    expect(figureCanRecolor('enemy-beru')).toBe(false);
+    expect(Object.keys(ENEMY_FIGURE_LABELS)).toHaveLength(PNG_ENEMY_IDS.length);
+    expect(Object.keys(FIGURE_LABELS)).toHaveLength(15);
+
+    expect(HUNTER_LOOK_PRESETS).toHaveLength(6);
+    for (const p of HUNTER_LOOK_PRESETS) {
+      expect(isHunterFigureId(p.figure)).toBe(true);
+      expect(HUNTER_COLORS.includes(p.color)).toBe(true);
+      expect(isIconKey(p.emblem)).toBe(true);
+    }
+
+    const r1 = randomHunterLook({ figure: 'hunter-assassin', color: '#4dd8ff' }, 0, 0);
+    expect(r1.figure === 'hunter-assassin' && r1.color === '#4dd8ff').toBe(false);
+    const rm1 = randomMonsterLook({ figure: 'enemy-giant', color: '#9e222a' }, { w: 2, h: 2 }, 0, 0);
+    expect(rm1?.figure).toBe('enemy-giant');
+    expect(rm1?.color).not.toBe('#9e222a');
+    expect(randomMonsterLook({ figure: 'enemy-kamish', color: '' }, { w: 3, h: 3 }, 0, 0)).toEqual({ figure: 'enemy-kamish', color: '' });
+    expect(randomMonsterLook({ figure: '', color: '' }, { w: 4, h: 4 }, 0, 0)).toBeNull();
+  });
+
+  test('recolorPngRgba overrides enemy-ramp when accentHex is passed and preserves default horror ramp when omitted', async () => {
+    const igris = PNG_SPRITE_BY_ID['enemy-igris']!;
+    const disk = await decodePngDisk(readFileSync(join(PNG_REPO_ROOT, 'public', igris.files[0]!)));
+    const defaultRecolor = recolorPngRgba(disk.rgba, igris.draw, igris.accent);
+    const bloodRecolor = recolorPngRgba(disk.rgba, igris.draw, igris.accent, '#9e222a');
+    const cyanRecolor = recolorPngRgba(disk.rgba, igris.draw, igris.accent, '#4dd8ff');
+    expect(bloodRecolor).toEqual(defaultRecolor);
+    expect(cyanRecolor).not.toEqual(defaultRecolor);
+
+    // Fixed-palette enemies ignore accentHex completely.
+    const ghost = PNG_SPRITE_BY_ID['enemy-flayed-ghost']!;
+    const ghostDisk = await decodePngDisk(readFileSync(join(PNG_REPO_ROOT, 'public', ghost.files[0]!)));
+    const gDef = recolorPngRgba(ghostDisk.rgba, ghost.draw, ghost.accent);
+    const gCyan = recolorPngRgba(ghostDisk.rgba, ghost.draw, ghost.accent, '#4dd8ff');
+    expect(gCyan).toEqual(gDef);
+  });
+
+  test('stripKey separates recolored enemy-ramp variants and keeps fixed-palette enemies keyed once', () => {
+    expect(stripKey('enemy-igris', null)).toEqual({ key: 'enemy-igris|', color: '' });
+    expect(stripKey('enemy-igris', '#4dd8ff')).toEqual({ key: 'enemy-igris|#4dd8ff', color: '#4dd8ff' });
+    expect(stripKey('enemy-giant', '#ff4d5e')).toEqual({ key: 'enemy-giant|#ff4d5e', color: '#ff4d5e' });
+    expect(stripKey('enemy-kamish', '#4dd8ff')).toEqual({ key: 'enemy-kamish|', color: '' });
+    expect(stripKey('enemy-flayed-ghost', '#4dd8ff')).toEqual({ key: 'enemy-flayed-ghost|', color: '' });
+    expect(stripKey('enemy-beru', '#4dd8ff')).toEqual({ key: 'enemy-beru|', color: '' });
+  });
+
+  test('monsterFigure honors explicit SpritePngId over icon, icon forces null, and monsterRows/rowFigure/parseFight carry figureColor', () => {
+    expect(monsterFigure({ name: 'Cultist', icon: 'skull', figure: 'hunter-assassin' })).toBe('hunter-assassin');
+    expect(monsterFigure({ id: 'seed:igris', name: 'Igris', figure: 'icon' })).toBeNull();
+    expect(monsterFigure({ name: 'BigBoy', foot: { w: 2, h: 2 }, figure: 'enemy-igris' })).toBeNull();
+    expect(monsterFigure({ name: 'BigBoy', foot: { w: 2, h: 2 }, figure: 'enemy-giant' })).toBe('enemy-giant');
+
+    const custom = { ...statBlock(RULES, 'C'), name: 'Crimson Cultist', icon: 'skull' as const, figure: 'hunter-necromancer' as const, figureColor: '#ff4d5e' };
+    const [mRow] = monsterRows(custom, [combatantId('m1')], RULES);
+    expect(mRow!.origin.kind === 'monster' && mRow!.origin.figure).toBe('hunter-necromancer');
+    expect(mRow!.origin.kind === 'monster' && mRow!.origin.figureColor).toBe('#ff4d5e');
+
+    const hRow = hunterRow(newHunter(RULES), combatantId('h1'), RULES);
+    const added = reduce(null, { type: 'add', fightId: fightId('f-look'), rows: [hRow, mRow!], openings: [] }, { rules: RULES }).fight!;
+    expect(rowFigure(added.rows[1]!, null)).toEqual({ figure: 'hunter-necromancer', color: '#ff4d5e' });
+
+    const reparsed = parseFight(JSON.parse(JSON.stringify(added)), RULES)!;
+    expect(reparsed.rows[1]!.origin).toMatchObject({ figure: 'hunter-necromancer', figureColor: '#ff4d5e' });
+  });
+
+  test('setLook updates monster sprite and color in setup and running, refuses invalid/mismatched/non-monster/ended', () => {
+    const hRow = hunterRow(newHunter(RULES), combatantId('h1'), RULES);
+    const [m1] = monsterRows(seedBySlug('goblin'), [combatantId('m1')], RULES);
+    const [troll] = monsterRows(seedBySlug('gate-troll'), [combatantId('m2')], RULES);
+    const setup = reduce(null, { type: 'add', fightId: fightId('f-setlook'), rows: [hRow, m1!, troll!], openings: [] }, { rules: RULES }).fight!;
+
+    const refOf = (f: typeof setup | typeof started | typeof ended, cmd: Parameters<typeof reduce>[1]) => {
+      const res = reduce(f, cmd, { rules: RULES });
+      const ref = res.effects.find(e => e.type === 'refused');
+      return ref && ref.type === 'refused' ? ref.reason : null;
+    };
+
+    // Setup: valid 1x1 hunter figure + color on Goblin.
+    const r1 = reduce(setup, { type: 'setLook', id: combatantId('m1'), figure: 'hunter-assassin', color: '#c79bff' }, { rules: RULES });
+    expect(r1.effects).toEqual([]);
+    expect(r1.fight!.log).toHaveLength(setup.log.length);
+    expect(rowFigure(r1.fight!.rows[1]!, null)).toEqual({ figure: 'hunter-assassin', color: '#c79bff' });
+    // Repeating identical setLook returns same reference.
+    expect(reduce(r1.fight!, { type: 'setLook', id: combatantId('m1'), figure: 'hunter-assassin', color: '#c79bff' }, { rules: RULES }).fight).toBe(r1.fight);
+
+    // Switch back to icon disc (figure: null, color: null).
+    const rDisc = reduce(r1.fight!, { type: 'setLook', id: combatantId('m1'), figure: null, color: null }, { rules: RULES });
+    expect(rowFigure(rDisc.fight!.rows[1]!, null)).toBeNull();
+
+    // Refusals: unknown, non-monster, footprint mismatch, fixed-palette color, bad color, color without figure.
+    expect(refOf(setup, { type: 'setLook', id: combatantId('missing'), figure: 'enemy-igris', color: null })).toBe('unknown');
+    expect(refOf(setup, { type: 'setLook', id: combatantId('h1'), figure: 'hunter-assassin', color: null })).toBe('notMonster');
+    expect(refOf(setup, { type: 'setLook', id: combatantId('m1'), figure: 'enemy-giant', color: null })).toBe('lookValue');
+    expect(refOf(setup, { type: 'setLook', id: combatantId('m2'), figure: 'enemy-igris', color: null })).toBe('lookValue');
+    expect(refOf(setup, { type: 'setLook', id: combatantId('m1'), figure: 'enemy-flayed-ghost', color: '#4dd8ff' })).toBe('lookValue');
+    expect(refOf(setup, { type: 'setLook', id: combatantId('m1'), figure: 'enemy-igris', color: '#123456' })).toBe('lookValue');
+    expect(refOf(setup, { type: 'setLook', id: combatantId('m1'), figure: null, color: '#4dd8ff' })).toBe('lookValue');
+
+    // Running: 2x2 troll recolor works, footprint stays 2x2; ended refuses notNow.
+    const started = reduce(r1.fight!, {
+      type: 'start',
+      openings: [{ id: combatantId('h1'), d20: 20, tie: 0 }, { id: combatantId('m1'), d20: 10, tie: 0 }, { id: combatantId('m2'), d20: 5, tie: 0 }],
+    }, { rules: RULES }).fight!;
+    const r2 = reduce(started, { type: 'setLook', id: combatantId('m2'), figure: 'enemy-giant', color: '#4dd8ff' }, { rules: RULES });
+    expect(r2.effects).toEqual([]);
+    expect(r2.fight!.rows[2]!.foot).toEqual({ w: 2, h: 2 });
+    expect(rowFigure(r2.fight!.rows[2]!, null)).toEqual({ figure: 'enemy-giant', color: '#4dd8ff' });
+
+    const ended = reduce(r2.fight!, { type: 'end' }, { rules: RULES }).fight!;
+    expect(refOf(ended, { type: 'setLook', id: combatantId('m2'), figure: 'enemy-giant', color: '#9e222a' })).toBe('notNow');
   });
 });

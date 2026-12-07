@@ -41,7 +41,8 @@ import type { SoloFight } from './gates/solo.ts';
 import type { ExtractKind, ExtractRoll } from './combat/roll-adjust.ts';
 import type { MapInput, SaidLog, ViewAs } from './combat/map-view.ts';
 import type { Ability, AbilityId, AbilityKind, CombatantId } from './combat/ability-types.ts';
-import type { Place } from './combat/space.ts';
+import type { Foot, Place } from './combat/space.ts';
+import type { SpritePngId } from './registry/sprites/figure-sheet.ts';
 import type { Tick } from './combat/timeline.ts';
 import type { BattleMap } from './registry/maps.ts';
 import type { Terrain } from './combat/space.ts';
@@ -351,10 +352,27 @@ export type HunterApi = {
   removeCondition(hid: string, key: string): Applied;
 };
 
+/** What the GM picked in the shared monster sprite modal (`identity.pickMonsterSprite`). */
+export type MonsterSpritePick = {
+  /** Selected figure: a footprint-matching PNG figure id, `'icon'` for the SVG disc, or `''` for Auto. */
+  readonly figure: SpritePngId | 'icon' | '';
+  /** Selected accent color hex from `MONSTER_FIGURE_COLORS`, or `''` for the figure's default ramp. */
+  readonly color: string;
+};
+
 export type IdentityApi = {
   /** The hunter's emblem in its colour, as HTML. Any part may be missing (a picker preview, a sheet not yet sent). */
   badge(h: Partial<Pick<Hunter, 'name' | 'emblem' | 'color' | 'rank'>>, size?: string): string;
   edit(hid: string): Promise<boolean>;
+  /** Opens the shared sprite picker for a monster (Bestiary maker or GM fight card); answers the pick on Save, or null on Cancel. */
+  pickMonsterSprite(opts: {
+    readonly name: string;
+    readonly foot?: Foot | null;
+    readonly figure: SpritePngId | 'icon' | '';
+    readonly color: string;
+    readonly autoFigure?: SpritePngId | null;
+    readonly allowAuto?: boolean;
+  }): Promise<MonsterSpritePick | null>;
 };
 
 

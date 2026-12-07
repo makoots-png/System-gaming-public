@@ -149,10 +149,15 @@ async function bakeStripCanvas(sheet: FigureSheet, frames: readonly Uint8Array[]
   return URL.createObjectURL(blob);
 }
 
-/** Canonical cache key (`docId|color`); non-team documents ignore color so they bake once. */
+/** Canonical cache key (`docId|color`); fixed-palette documents ignore color so they bake once. */
 export function stripKey(id: SpritePngId, color?: string | null): { readonly key: string; readonly color: string } {
   const doc = PNG_SPRITE_BY_ID[id];
-  const colorKey = doc && doc.accent.kind === 'team' ? (color || DEFAULT_SPRITE_LOOK.accentHex) : '';
+  const colorKey =
+    doc && doc.accent.kind === 'team'
+      ? (color || DEFAULT_SPRITE_LOOK.accentHex)
+      : doc && doc.accent.kind === 'enemy-ramp'
+        ? (color || '')
+        : '';
   return { key: `${id}|${colorKey}`, color: colorKey };
 }
 
@@ -249,7 +254,7 @@ export function loadSpriteStrip(
         if (frame.width !== p.w || frame.height !== p.h) {
           throw new Error(`sprite size mismatch for ${doc.files[i]}: got ${frame.width}x${frame.height}, expected ${p.w}x${p.h}`);
         }
-        recolored.push(recolorPngRgba(frame.rgba, doc.draw, doc.accent, colorKey || DEFAULT_SPRITE_LOOK.accentHex));
+        recolored.push(recolorPngRgba(frame.rgba, doc.draw, doc.accent, colorKey || undefined));
       }
       const url = await (env?.bake ?? bakeStripCanvas)(sheet, recolored);
       const strip: BakedStrip = {

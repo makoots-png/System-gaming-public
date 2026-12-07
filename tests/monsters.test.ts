@@ -449,6 +449,30 @@ group('a monster\'s footprint (unit 8a-2)', () => {
     }
   });
 
+  test('parseMonster validates figure (footprint-matched or icon) and figureColor (closed palette, recolorable figures only)', () => {
+    expect(parseMonster({ name: 'Knight', figure: 'enemy-igris', figureColor: '#9e222a' })).toMatchObject({
+      figure: 'enemy-igris', figureColor: '#9e222a',
+    });
+    expect(parseMonster({ name: 'Cultist', figure: 'hunter-assassin', figureColor: '#4dd8ff' })).toMatchObject({
+      figure: 'hunter-assassin', figureColor: '#4dd8ff',
+    });
+    expect(parseMonster({ name: 'Giant', foot: { w: 2, h: 2 }, figure: 'enemy-giant', figureColor: '#6a6463' })).toMatchObject({
+      foot: { w: 2, h: 2 }, figure: 'enemy-giant', figureColor: '#6a6463',
+    });
+    expect(parseMonster({ name: 'Dragon', foot: { w: 3, h: 3 }, figure: 'enemy-kamish', figureColor: '#ff4d5e' })).toMatchObject({
+      foot: { w: 3, h: 3 }, figure: 'enemy-kamish',
+    });
+    expect(parseMonster({ name: 'Dragon', foot: { w: 3, h: 3 }, figure: 'enemy-kamish', figureColor: '#ff4d5e' })).not.toHaveProperty('figureColor');
+    expect(parseMonster({ name: 'Ghost', figure: 'enemy-flayed-ghost', figureColor: '#4dd8ff' })).not.toHaveProperty('figureColor');
+    expect(parseMonster({ name: 'Goblin', figure: 'icon', figureColor: '#4dd8ff' })).toMatchObject({ figure: 'icon' });
+    expect(parseMonster({ name: 'Goblin', figure: 'icon', figureColor: '#4dd8ff' })).not.toHaveProperty('figureColor');
+    // Footprint mismatch and invalid values drop cleanly.
+    expect(parseMonster({ name: 'SmallGiant', figure: 'enemy-giant' })).not.toHaveProperty('figure');
+    expect(parseMonster({ name: 'BigIgris', foot: { w: 2, h: 2 }, figure: 'enemy-igris' })).not.toHaveProperty('figure');
+    expect(parseMonster({ name: 'Bad', figure: 'not-a-sprite', figureColor: '#123456' })).not.toHaveProperty('figure');
+    expect(parseMonster({ name: 'Bad', figure: 'enemy-igris', figureColor: '#123456' })).not.toHaveProperty('figureColor');
+  });
+
   test('the three large seeds carry their footprints and all other 31 seeds have none (unit 8a-3)', () => {
     expect(seed('gate-troll').foot).toEqual({ w: 2, h: 2 });
     expect(seed('giant').foot).toEqual({ w: 2, h: 2 });

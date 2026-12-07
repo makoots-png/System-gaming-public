@@ -17,6 +17,7 @@ import {
   type SpriteAnchor,
   type SpriteBounds,
   type SpriteClipName,
+  type SpriteFootprint,
   type SpritePngClip,
   type SpritePngDoc,
 } from './types.ts';
@@ -71,6 +72,44 @@ export const HUNTER_FIGURE_LABELS: Readonly<Record<PngHunterWardrobeId, string>>
   'hunter-necromancer-female': 'Necromancer 2',
   'hunter-shocktrooper': 'Shocktrooper',
 };
+
+/** Plain labels for the 7 PNG enemy figures in the GM bestiary and fight sprite pickers. */
+export const ENEMY_FIGURE_LABELS: Readonly<Record<PngEnemyDocId, string>> = {
+  'enemy-nightgaunt': 'Nightgaunt',
+  'enemy-igris': 'Death Knight',
+  'enemy-demon-knight': 'Demon Knight',
+  'enemy-giant': 'Giant',
+  'enemy-kamish': 'Bone Dragon',
+  'enemy-flayed-ghost': 'Flayed Ghost',
+  'enemy-beru': 'Shadow Ant',
+};
+
+/** Plain labels for all 15 PNG-backed map figures (hunters and enemies). */
+export const FIGURE_LABELS: Readonly<Record<SpritePngId, string>> = {
+  ...HUNTER_FIGURE_LABELS,
+  ...ENEMY_FIGURE_LABELS,
+};
+
+const UNIT_FOOTPRINT: SpriteFootprint = { w: 1, h: 1 };
+
+/** Returns true when PNG figure `id` matches tile footprint `foot` (absent means 1x1). */
+export function figureFitsFootprint(id: SpritePngId, foot?: SpriteFootprint | null): boolean {
+  const f = foot ?? UNIT_FOOTPRINT;
+  const doc = PNG_SPRITE_BY_ID[id];
+  return Boolean(doc && doc.footprint.w === f.w && doc.footprint.h === f.h);
+}
+
+/** Returns true when PNG figure `id` supports draw-time accent recoloring (`team` or `enemy-ramp`). */
+export function figureCanRecolor(id: SpritePngId): boolean {
+  const doc = PNG_SPRITE_BY_ID[id];
+  return Boolean(doc && doc.accent.kind !== 'none');
+}
+
+/** Returns all PNG figures (enemies first, then hunters) whose footprint matches `foot` (absent means 1x1). */
+export function figuresForFootprint(foot?: SpriteFootprint | null): readonly SpritePngId[] {
+  const all: readonly SpritePngId[] = [...PNG_ENEMY_IDS, ...PNG_HUNTER_WARDROBE];
+  return all.filter(id => figureFitsFootprint(id, foot));
+}
 
 /** Horizontal placement of one source PNG frame inside the document's uniform strip cell. */
 export type FigurePlacement = {

@@ -15,6 +15,7 @@ import type { ExtractKind, ExtractRoll } from './roll-adjust.ts';
 import type { Answer, MythicRefusal } from './mythic.ts';
 import type { AnswerOutcome, OmenKey } from './mythic-types.ts';
 import type { NpcSkill } from '../registry/npcs.ts';
+import type { SpritePngId } from '../registry/sprites/figure-sheet.ts';
 
 // ── the fight ──
 /** The fight's own states. No fight is `null`. */
@@ -258,6 +259,12 @@ export type Command =
    */
   | { readonly type: 'setNpcSkill'; readonly id: CombatantId; readonly skill: NpcSkill }
   /**
+   * The GM sets monster `id`'s map figure and optional accent color (`null` figure draws the icon disc; `null` color
+   * uses the figure's default ramp). Allowed in setup and running (outside dodging). Refuses non-monsters,
+   * footprint-mismatched figures, unknown ids, or invalid/unsupported colors. No time passes and nothing is logged.
+   */
+  | { readonly type: 'setLook'; readonly id: CombatantId; readonly figure: SpritePngId | null; readonly color: string | null }
+  /**
    * The GM's hand on mythic `by`'s script (notes-11-keystones.md, design B.4, "The GM's hand"): `drop`, the omen standing
    * is dropped and nothing lands; `next`, it enters its next phase now, its HP brought down to that phase's start. Both
    * are the events its turns raise (mythic.ts `MythicEvent`), logged; no time passes.
@@ -320,7 +327,9 @@ export type Refusal = UseRefusal
   /** A `setNpcSkill` command on a row that is not an NPC. */
   | 'notNpc'
   /** A `setNpcSkill` command whose skill is not a whole number from 1 to 5. */
-  | 'npcSkillValue';
+  | 'npcSkillValue'
+  /** A `setLook` command with an unknown figure id, a footprint mismatch, or an invalid/unsupported color. */
+  | 'lookValue';
 // `extra` (a second extra action in a round, kits design 8.6.1) is a use's refusal, in `UseRefusal`.
 
 export type Effect =

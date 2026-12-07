@@ -16,7 +16,7 @@ import type { Tick } from './timeline.ts';
 import { isUp, rowHp } from './row-hp.ts';
 import { applyStatus, modified, removeStatus, statusOn, statusShield, withMoved, withStatuses, withThreat } from './effect-ops.ts';
 import { atTier } from './op-amount.ts';
-import type { Body, MonsterRow, Status, StatusKey } from './effect-ops.ts';
+import type { Body, MonsterRow, Origin, Status, StatusKey } from './effect-ops.ts';
 import { actionTime, diceFor, landUse, leftZone, placeOf, ready, resolve } from './resolve.ts';
 import { alive, drainWords, landedWords, putBy, stealthAfter } from './land.ts';
 import type { DodgeAsked, DodgePick, Resolved, Rolls } from './resolve.ts';
@@ -40,7 +40,8 @@ import { summonRow } from './rows.ts';
 import { crowded } from './summons.ts';
 import { canRiseFor, riseBonus, riseDc, risenRow, risePassed, riseState, riseStep } from './rise.ts';
 import { FORCED_FACES, line, useLog, MAX_ROWS, MAX_STATUSES, pendingKey, shadowFieldCap } from './fight-types.ts';
-import { clipForAbility } from '../registry/sprites/figure-sheet.ts';
+import { clipForAbility, figureCanRecolor, figureFitsFootprint, isSpritePngId } from '../registry/sprites/figure-sheet.ts';
+import { isMonsterFigureColor } from '../registry/sprites/palettes.ts';
 import { NPC_SKILLS } from '../registry/npcs.ts';
 import { partyHeadcount, partyScaleFactor, scaleTweak } from './party-scale.ts';
 import { forcesRead, fudgeStep, NO_FUDGE } from './fudge.ts';
@@ -1071,25 +1072,52 @@ function setNpcSkill<F extends Setup | Running>(f: F, cmd: Extract<Command, { ty
   return done(withRow(f, { ...u, npc: { ...u.npc, skill: cmd.skill } }), []);
 }
 
+/**
+ * The GM's mid-fight map sprite customization for monster `id`: updates `origin.figure` and `origin.figureColor`
+ * silently with no time passed and no log line. Allowed in setup and running (outside dodging). Locks `row.foot`
+ * so changing a sprite can never overlap walls or other tokens. Setting the same look leaves `f` unchanged.
+ */
+function setLook<F extends Setup | Running>(f: F, cmd: Extract<Command, { type: 'setLook' }>, _ctx: Ctx): Result {
+  const u = rowOf(f, cmd.id);
+  if (!u) return refused(f, 'unknown');
+  if (u.kind !== 'monster' || u.origin.kind !== 'monster') return refused(f, 'notMonster');
+  if (cmd.figure !== null) {
+    if (!isSpritePngId(cmd.figure) || !figureFitsFootprint(cmd.figure, u.foot)) return refused(f, 'lookValue');
+  }
+  if (cmd.color !== null) {
+    if (!cmd.figure || !figureCanRecolor(cmd.figure) || !isMonsterFigureColor(cmd.color)) return refused(f, 'lookValue');
+  }
+  const curFig = u.origin.figure ?? null;
+  const curCol = u.origin.figureColor ?? null;
+  if (curFig === cmd.figure && curCol === cmd.color) return done(f, []);
+  const { figure: _prevFig, figureColor: _prevCol, ...restOrigin } = u.origin;
+  const origin: Origin = {
+    ...restOrigin,
+    ...(cmd.figure ? { figure: cmd.figure } : {}),
+    ...(cmd.color ? { figureColor: cmd.color } : {}),
+  };
+  return done(withRow(f, { ...u, origin }), []);
+}
+
 // ── the table ──
 const ACTING: Row<'running'> = {
   add: addTo, remove: removeRunning, start: null, act, move, endTurn, release, setIntent, reveal, place: placeRow, adjust, refill, revive, status, settle: settleDue,
-  paint, zoneAdd, zoneRemove, resize, arm, extract, adjustRoll, fudge, setNpcSkill, mythic, dodge: null, end: (f, _cmd, ctx) => end(f, ctx), clear: () => done(null, []),
+  paint, zoneAdd, zoneRemove, resize, arm, extract, adjustRoll, fudge, setNpcSkill, setLook, mythic, dodge: null, end: (f, _cmd, ctx) => end(f, ctx), clear: () => done(null, []),
 };
 const DODGING: Row<'running'> = {
   add: null, remove: null, start: null, act: null, move: null, endTurn: null, release: null, setIntent: null, reveal: null, place: null, adjust: null, refill: null,
-  revive: null, status: null, settle: null, paint: null, zoneAdd: null, zoneRemove: null, resize: null, arm: null, extract: null, adjustRoll: null, fudge: null, setNpcSkill: null, mythic: null,
+  revive: null, status: null, settle: null, paint: null, zoneAdd: null, zoneRemove: null, resize: null, arm: null, extract: null, adjustRoll: null, fudge: null, setNpcSkill: null, setLook: null, mythic: null,
   dodge: pickDodge, end: (f, _cmd, ctx) => end(f, ctx), clear: () => done(null, []),
 };
 const TABLE: { readonly [S in Exclude<FightState, 'running'>]: Row<S> } & { readonly running: { readonly [S in RunningState['at']]: Row<'running'> } } = {
   none: {
     add: create, remove: null, start: null, act: null, move: null, endTurn: null, release: null, setIntent: null, reveal: null, place: null, adjust: null, refill: null,
-    revive: null, status: null, settle: null, paint: null, zoneAdd: null, zoneRemove: null, resize: null, arm: null, extract: null, adjustRoll: null, fudge: null, setNpcSkill: null, mythic: null, dodge: null, end: null, clear: null,
+    revive: null, status: null, settle: null, paint: null, zoneAdd: null, zoneRemove: null, resize: null, arm: null, extract: null, adjustRoll: null, fudge: null, setNpcSkill: null, setLook: null, mythic: null, dodge: null, end: null, clear: null,
   },
   setup: {
     add: addTo, remove: removeInSetup, start, act: null, move: null, endTurn: null, release: null, setIntent, reveal, place: placeRow, adjust, refill, revive, status,
     // a mythic's script starts when the fight does, so the GM's hand on it waits for the start
-    settle: null, paint, zoneAdd, zoneRemove, resize, arm, extract, adjustRoll, fudge, setNpcSkill, mythic: null, dodge: null, end: (f, _cmd, ctx) => end(f, ctx), clear: () => done(null, []),
+    settle: null, paint, zoneAdd, zoneRemove, resize, arm, extract, adjustRoll, fudge, setNpcSkill, setLook, mythic: null, dodge: null, end: (f, _cmd, ctx) => end(f, ctx), clear: () => done(null, []),
   },
   // a running fight's four states (`runningState`): a hunter picks its dodge tile, its turn's actor acts, the fight owes dice first, or a mythic lands its omen
   running: {
@@ -1106,7 +1134,7 @@ const TABLE: { readonly [S in Exclude<FightState, 'running'>]: Row<S> } & { read
   // extract a shadow from a fallen monster. It holds no weight to set: the GM's fudge ended with the fight.
   ended: {
     add: null, remove: null, start: null, act: null, move: null, endTurn: null, release: null, setIntent: null, reveal: null, place: null, adjust: null, refill: null,
-    revive: null, status: null, settle: null, paint: null, zoneAdd: null, zoneRemove: null, resize: null, arm: null, extract, adjustRoll, fudge: null, setNpcSkill: null, mythic: null, dodge: null, end: null, clear: () => done(null, []),
+    revive: null, status: null, settle: null, paint: null, zoneAdd: null, zoneRemove: null, resize: null, arm: null, extract, adjustRoll, fudge: null, setNpcSkill: null, setLook: null, mythic: null, dodge: null, end: null, clear: () => done(null, []),
   },
 };
 

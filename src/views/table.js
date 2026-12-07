@@ -139,7 +139,8 @@ export function register(app) {
     .tb-x .bar{flex:1 1 80px;height:6px}.bar-stagger{--bar-c:var(--gold)}.tb-x.stagger b{color:var(--gold)}
     .tb-sheet{border:1px solid var(--border-2);border-radius:var(--radius-1);background:var(--surf-2);padding:8px 12px;display:flex;flex-direction:column;gap:4px;font-variant-numeric:tabular-nums}
     .tb-sheet h3{margin:0;font-family:var(--font-display);font-size:16px;color:var(--ice);display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-    .tb-sheet h3 button{margin-left:auto}
+    .tb-sh-acts{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
+    @media (pointer:coarse),(max-width:720px){.tb-sh-acts button{min-height:44px}}
     .tb-sh-meta{font-size:13px;color:var(--cyan-dim);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
     .tb-mapwrap,.tb-mapcol{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:0;flex:1 1 auto}
     @media (min-width:1100px){
@@ -434,6 +435,7 @@ export function register(app) {
         const fv = ev.target.closest('[data-fview]');
         if (fv) { store.setPrefs({ fightView: fv.dataset.fview === 'map' ? 'map' : 'list' }); cardId = null; paintHud(el); return; }
         if (ev.target.closest('[data-tbsheetx]')) { cardId = null; paintHud(el); return; }
+        if (ev.target.closest('[data-tb-appear]')) { const h = meHunter(encounter()); if (h) void app.api.identity.edit(h.id); return; }
         if (ev.target.closest('[data-pass]')) { pass(); return; }
         const ab = ev.target.closest('[data-arm]');
         if (ab) { const e = encounter(), h = meHunter(e), now = armedOf(e), aid = ab.dataset.arm ?? null; if (h) armTo(e, h, now && now.ability === aid ? null : aid); paintHud(el); return; }
@@ -582,7 +584,8 @@ export function register(app) {
     if (!r) { if (!box.hidden) { box.hidden = true; box.innerHTML = ''; box.dataset.sig = ''; } return; }
     const word = lifeWord(r), hp = r.hp != null ? `HP ${r.hp} / ${r.hpMax}` : (word ? '' : BAND_LABEL[r.band]);
     const line = [hp && esc(hp), word && `<span class="lw" data-life-at="${r.life.at}">${esc(word)}</span>`, r.id === e.currentId && 'Their turn'].filter(Boolean).join(' · ');
-    const html = `<h3>${r.icon ? icon(r.icon) : ''}${esc(r.name)}${isMine(r) ? '<span class="tb-you">YOU</span>' : ''}<button type="button" class="quiet" data-tbsheetx>Close</button></h3>
+    const mine = isMine(r);
+    const html = `<h3>${r.icon ? icon(r.icon) : ''}${esc(r.name)}${mine ? '<span class="tb-you">YOU</span>' : ''}<span class="tb-sh-acts">${mine ? '<button type="button" class="quiet" data-tb-appear>Appearance</button>' : ''}<button type="button" class="quiet" data-tbsheetx>Close</button></span></h3>
       <div class="tb-sh-meta">${line}</div>${extrasHtml(e, r)}
       ${r.statuses.length ? chipRow('tok-chips', r.id, r.statuses, `${r.name}'s statuses`) : '<div class="tb-conds">No statuses.</div>'}`;
     if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; countStacks(box); }

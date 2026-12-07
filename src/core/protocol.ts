@@ -35,7 +35,7 @@ import { parseCapDisplayStrict } from './hunter/progress.ts';
 import type { CapDisplay } from './hunter/progress.ts';
 import { BUNDLE_NAME, newRewards, parseRewards, parseWords } from './rewards.ts';
 import type { SystemWords } from './rewards.ts';
-import { HUNTER_COLORS, RANKS, RULES, SOLO_BOUNDS, domainOf } from './rules.ts';
+import { RANKS, RULES, SOLO_BOUNDS, domainOf } from './rules.ts';
 import type { Rules } from './rules.ts';
 import { parseFact } from './hunter/facts.ts';
 import type { Fact } from './hunter/facts.ts';
@@ -50,6 +50,7 @@ import { isIconKey } from './registry/icons.ts';
 import type { IconKey } from './registry/icons.ts';
 import { isSpritePngId } from './registry/sprites/figure-sheet.ts';
 import type { SpritePngId } from './registry/sprites/figure-sheet.ts';
+import { isFigureColor } from './registry/sprites/palettes.ts';
 import type { ChainJobName, ClassName, ClassRarity, UniqueClassName } from './registry/jobs.ts';
 import { parseDamageTypes } from './combat/damage-type.ts';
 import type { DamageTypeMap } from './combat/damage-type.ts';
@@ -1214,6 +1215,11 @@ export type { Band, DocDodge, DocRefusal, FightDoc, FightDocRow, TableRefusal } 
  * Multi-tile footprints (sprite footprints unit 8b): each large row carries `fp` (`,"fp":[3,3]`, 11 bytes, omitted for
  * 1x1 rows), adding 286 bytes across 26 monster rows (48,652 built-in / 56,349 full defs table, 539 to spare under
  * 56,888) and 330 bytes across 30 enemy rows (52,813 / 60,510, still under `DOC_MAX`).
+ * Monster sprite customization (sprites-custom U1): recolored monsters also carry `fc` (15 bytes, e.g. `"#9e222a"`),
+ * adding 390 bytes across 26 monster rows (49,042 built-in / 56,739 full defs table, 149 to spare under 56,888) and
+ * 450 bytes across 30 enemy rows (53,263 / 60,960, 3,040 under `DOC_MAX`). A 1x1 monster using the longest hunter id
+ * (`"hunter-necromancer-female"`, +7 bytes over `"enemy-demon-knight"`) omits `fp` (-11 bytes), so the combined
+ * worst-case row remains strictly larger than any reachable monster row.
  */
 export const DOC_MAX = 64000;
 /**
@@ -1480,8 +1486,8 @@ function docStanding(v: unknown): DocStanding | null {
 const iconOrNull = (v: unknown): IconKey | null => (isIconKey(v) ? v : null);
 /** A PNG figure id this build knows, or null: an unknown id is no error, the token draws its disc. */
 const figureOrNull = (v: unknown): SpritePngId | null => (isSpritePngId(v) ? v : null);
-/** A hunter team color from `HUNTER_COLORS`, or null for the default palette. */
-const figureColorOrNull = (v: unknown): string | null => (typeof v === 'string' && HUNTER_COLORS.includes(v) ? v : null);
+/** A map figure accent color from `MONSTER_FIGURE_COLORS` (which includes `HUNTER_COLORS`), or null for the default palette. */
+const figureColorOrNull = (v: unknown): string | null => (isFigureColor(v) ? v : null);
 /**
  * One row of the fight doc, by the wire's names (fight-doc.ts `rowWire`). Players never get a monster's HP; a hunter's or
  * shadow's is never past its maximum.

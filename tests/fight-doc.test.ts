@@ -338,6 +338,31 @@ describe('the party\'s view: a fog of war (design 5.3)', () => {
     expect(doc(two).rows.map(r => r.id)).toEqual(['Kai', 'Mira', 'Ghoul']);
   });
 
+  test('setLook on a hidden monster never leaks its figure or color and leaves the party fightDoc byte-identical', () => {
+    const [ghoul] = monsterRows({ ...seedMonsters(RULES)[0]!, name: 'Ghoul' }, [id('Ghoul')], RULES);
+    const f0 = play(
+      { type: 'add', fightId: fightId('f-fog-look'), rows: [row('Kai', 'party', { place: place(1, 1) }), { ...ghoul!, place: place(8, 1) }], openings: [], grid, fog },
+      start(['Kai', 20], ['Ghoul', 10]),
+    );
+    const docBefore = doc(f0);
+    const wireBefore = JSON.stringify(fightWire(docBefore));
+    expect(docBefore.rows.map(r => r.id)).toEqual(['Kai']);
+
+    const r1 = reduce(f0, { type: 'setLook', id: id('Ghoul'), figure: 'enemy-igris', color: '#ff4d5e' }, ctx);
+    expect(r1.effects).toEqual([]);
+    const f1 = r1.fight!;
+    const docAfter = doc(f1);
+    const wireAfter = JSON.stringify(fightWire(docAfter));
+    expect(wireAfter).toBe(wireBefore);
+    expect(wireAfter).not.toContain('enemy-igris');
+    expect(wireAfter).not.toContain('#ff4d5e');
+
+    // Once Kai steps to the gap at (5, 4) and sees the Ghoul, the customized look appears in the party doc.
+    const fSeen = reduce(f1, { type: 'place', id: id('Kai'), to: place(5, 4) }, ctx).fight!;
+    const docSeen = doc(fSeen);
+    expect(rowIn(docSeen, 'Ghoul')).toMatchObject({ figure: 'enemy-igris', figureColor: '#ff4d5e' });
+  });
+
   test('with no fog the doc carries every row and an open arena sends no tiles at all', () => {
     const plain = play(add(row('Kai', 'party'), row('Ghoul', 'foe')));
     expect(doc(plain).grid).toEqual({ w: RULES.fight.grid.w, h: RULES.fight.grid.h, tiles: null, lit: null });

@@ -1,5 +1,6 @@
 // palettes.ts: swappable hunter color ramps and summon/shadow tint resolution.
 // Pure core module: turns a sprite palette + customization look into concrete hex colors.
+import { HUNTER_COLORS } from '../../rules.ts';
 import {
   WESNOTH_TEAM_COLORS,
   type SpriteEnemyRampId,
@@ -212,6 +213,24 @@ export const SPRITE_ENEMY_RAMPS: Readonly<Record<SpriteEnemyRampId, SpriteRamp>>
   'charred-ash': ['#222022', '#363234', '#4e494a', '#6a6463', '#8a8480', '#aca6a0'],
 };
 
+/** Closed 12-color monster figure accent palette: Blood Crimson, Charred Ash, and the 10 hunter colors. */
+export const MONSTER_FIGURE_COLORS: readonly string[] = ['#9e222a', '#6a6463', ...HUNTER_COLORS];
+
+const MONSTER_FIGURE_COLOR_SET: ReadonlySet<string> = new Set(MONSTER_FIGURE_COLORS);
+
+/** Returns true when `v` is one of the 12 closed monster figure accent hexes. */
+export const isMonsterFigureColor = (v: unknown): v is string =>
+  typeof v === 'string' && MONSTER_FIGURE_COLOR_SET.has(v);
+
+/** Returns true when `v` is any closed map figure accent color (hunter or monster palette). */
+export const isFigureColor = (v: unknown): v is string => isMonsterFigureColor(v);
+
+function rampForHex(hex: string): SpriteRamp {
+  if (hex === '#9e222a') return SPRITE_ENEMY_RAMPS['blood-crimson'];
+  if (hex === '#6a6463') return SPRITE_ENEMY_RAMPS['charred-ash'];
+  return accentRampOf(hex);
+}
+
 function packRgb(r: number, g: number, b: number): number {
   return ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff);
 }
@@ -243,14 +262,17 @@ export function recolorPngRgba(
   rgba: Uint8Array,
   draw: SpritePngDrawOptions,
   accent: SpritePngAccent,
-  accentHex: string = DEFAULT_SPRITE_LOOK.accentHex,
+  accentHex?: string,
 ): Uint8Array {
   const out = new Uint8Array(rgba.length);
   const lookup =
     accent.kind === 'team'
-      ? buildTeamColorLookup(accentRampOf(accentHex), accent.overrides)
+      ? buildTeamColorLookup(rampForHex(accentHex || DEFAULT_SPRITE_LOOK.accentHex), accent.overrides)
       : accent.kind === 'enemy-ramp'
-        ? buildTeamColorLookup(SPRITE_ENEMY_RAMPS[accent.ramp], accent.overrides)
+        ? buildTeamColorLookup(
+            accentHex ? rampForHex(accentHex) : SPRITE_ENEMY_RAMPS[accent.ramp],
+            accent.overrides,
+          )
         : null;
 
   for (let i = 0; i < rgba.length; i += 4) {
