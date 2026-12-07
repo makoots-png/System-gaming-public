@@ -216,8 +216,10 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
 @media (max-width:720px){
   ul.inv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .inv-card{padding:8px}
-  .inv-card .acts{gap:4px}
-  .inv-card .acts button{padding:4px 8px;letter-spacing:.02em;min-width:0}
+  .inv-card button.i-name{min-width:var(--ctl-h)}
+  .inv-card .acts{gap:8px}
+  .inv-card .acts button{padding:4px 8px;letter-spacing:.02em;min-width:var(--ctl-h);min-height:var(--ctl-h);max-width:100%}
+  .inv-card .acts button:not(.icon-btn){flex:1 0 auto}
 }
 @media (min-width:1100px){
   ul.inv-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}

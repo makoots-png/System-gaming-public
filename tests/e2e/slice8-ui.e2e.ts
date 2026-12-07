@@ -50,12 +50,32 @@ test('compact visual grids at 360 px and 1280 px for Bestiary, Inventory, and Ti
     await statusTab(page, 'gear');
     const inv360 = await page.evaluate(() => {
       const cards = [...document.querySelectorAll('[data-panel="inventory"] [data-list] .inv-card')].slice(0, 2).map(el => el.getBoundingClientRect());
+      const actBtns = [...document.querySelectorAll('[data-panel="inventory"] .inv-card .acts button')].map(b => b.getBoundingClientRect()).filter(r => r.width > 0);
       return {
         sameRow: cards.length === 2 && Math.abs(cards[0]!.top - cards[1]!.top) <= 2 && cards[1]!.left >= cards[0]!.right - 1,
+        minBtnW: Math.min(...actBtns.map(r => Math.round(r.width))),
+        minBtnH: Math.min(...actBtns.map(r => Math.round(r.height))),
         overflow: document.documentElement.scrollWidth - window.innerWidth,
       };
     });
-    expect(inv360).toEqual({ sameRow: true, overflow: 0 });
+    expect(inv360.sameRow).toBe(true);
+    expect(inv360.minBtnW, 'Bag action buttons >= 44 px wide at 360 px').toBeGreaterThanOrEqual(44);
+    expect(inv360.minBtnH, 'Bag action buttons >= 44 px tall at 360 px').toBeGreaterThanOrEqual(44);
+    expect(inv360.overflow).toBe(0);
+
+    await page.locator('[data-panel="inventory"] [data-tab="shop"]').tap();
+    const shop360 = await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('[data-panel="inventory"] [data-shoplist] .inv-card .acts button')].map(b => b.getBoundingClientRect()).filter(r => r.width > 0);
+      return {
+        minBtnW: Math.min(...btns.map(r => Math.round(r.width))),
+        minBtnH: Math.min(...btns.map(r => Math.round(r.height))),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    expect(shop360.minBtnW, 'Shop action buttons >= 44 px wide at 360 px').toBeGreaterThanOrEqual(44);
+    expect(shop360.minBtnH, 'Shop action buttons >= 44 px tall at 360 px').toBeGreaterThanOrEqual(44);
+    expect(shop360.overflow).toBe(0);
+    await page.locator('[data-panel="inventory"] [data-tab="items"]').tap();
 
     const invCard = page.locator('[data-panel="inventory"] [data-list] .inv-card').first();
     const invClosedW = (await invCard.boundingBox())!.width;
