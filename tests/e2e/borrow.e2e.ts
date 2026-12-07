@@ -7,7 +7,7 @@ import { RULES } from '../../src/core/rules.ts';
 import { BORROW_WORDS, BUY_WORDS, borrowConfirm, shopCreditLine } from '../../src/core/hunter/inventory.ts';
 import { RAISE_TITLE, debtChip, debtLine, debtPaidLine, debtXpClearedLine, debtXpLine, raiseOffer, raiseOwes } from '../../src/core/hunter/revive-standing.ts';
 import { borrowLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, gateByName } from './helpers.ts';
 
 const HUNTER = 'Mira Loan';
 const confirmWin = (page: Page) => page.locator('.sys-overlay.show', { hasText: BORROW_WORDS.title });
@@ -144,6 +144,7 @@ test('a hunter can borrow in the shop up to the rank cap with plain confirmation
 
     // Second clear: 100 gold -> pays last 7 debt (4 proportional burn, 89 kept), full 40 XP applied.
     await gm.evaluate(() => hunterApp.api.gates.spawn({ rank: 'E', name: 'Loan Crypt' }));
+    await answerWindow(player, 'A GATE HAS APPEARED');
     await clearPreset('Loan Crypt', 100, 40);
     const rw2 = player.locator('.sys-overlay.show', { hasText: 'REWARD RECEIVED' });
     await expect(rw2).toBeVisible({ timeout: 15_000 });

@@ -264,9 +264,19 @@ test('GM-paced room intro syncs across players, late join, reload, close/rejoin,
     await expect(gm2.locator(OVERLAY)).toBeVisible({ timeout: 20_000 });
     await expect(gm2.locator('[data-intro-count]')).toHaveText('6 / 16', { timeout: 15_000 });
 
-    // Simultaneous Next taps from both GM tabs while showing Card 6 both send absolute Card 7 (last write wins)
+    // Simultaneous Next taps from both GM tabs while showing Card 6 both send absolute Card 7 (last write wins).
+    // Hold gm's poll while both taps fire so instant SSE sync from gm2 does not advance gm to Card 7 before its tap lands.
     await gm.waitForTimeout(480);
+    let releaseGmPoll!: () => void;
+    const holdGmPoll = new Promise<void>(resolve => { releaseGmPoll = resolve; });
+    const gmPoll = (u: URL) => u.pathname === `/api/rooms/${code}` && u.search.length > 0;
+    await gm.route(gmPoll, async route => {
+      if (route.request().method() === 'GET') await holdGmPoll;
+      await route.continue();
+    });
     await Promise.all([gm.locator('[data-intro-next]').click(), gm2.locator('[data-intro-next]').click()]);
+    releaseGmPoll();
+    await gm.unroute(gmPoll);
     await expect(gm2.locator('[data-intro-count]')).toHaveText('7 / 16', { timeout: 15_000 });
     await expect(gm.locator('[data-intro-count]')).toHaveText('7 / 16', { timeout: 15_000 });
     await expect(p1.locator('[data-intro-stage]')).toHaveAttribute('data-intro-card', '7', { timeout: 15_000 });
@@ -558,7 +568,7 @@ test('overlapping GM poll started while PUT _intro is in flight and delivered af
     putInFlight = false;
   });
 
-  await gm.route(`**/api/rooms/${code}?*`, async route => {
+  await gm.route(u => u.pathname === `/api/rooms/${code}` && u.search.length > 0, async route => {
     if (!putInFlight || staleGetCaptured || route.request().method() !== 'GET') {
       await route.continue();
       return;

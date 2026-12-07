@@ -693,7 +693,9 @@ test.describe('Unit 6: action cue, facing flip, hitstop, contact delay, target h
 
     // Enable full motion on the player phone and open the player's battle map (table.js inside #view-combat).
     await player.evaluate(() => {
-      (window as any).hunterApp.store.setPrefs({ motion: 'full' });
+      const app = (window as any).hunterApp;
+      app.store.setPrefs({ motion: 'full' });
+      app.store.update(() => {}, 'prefs');
     });
     await go(player, 'combat');
     const pMap = player.locator('#view-combat [data-mapbox]');

@@ -732,7 +732,7 @@ test('GM in a room waits for this stretch\'s first poll before arming, respects 
     }
     await route.continue();
   });
-  await gm.route(`**/api/rooms/${code}?*`, async route => {
+  await gm.route(u => u.pathname === `/api/rooms/${code}` && u.search.length > 0, async route => {
     if (route.request().method() !== 'GET') return route.continue();
     if (pollMode === 'hold') await firstPollGate;
     const res = await route.fetch();

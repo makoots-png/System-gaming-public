@@ -1230,9 +1230,13 @@ export function register(app) {
     }
 
     if (state && offerUi.seenId !== state.doc.id) {
-      offerUi.seenId = state.doc.id;
-      offerUi.notice = '';
-      if (!state.myPicked && !offerWin) openOfferModal('player');
+      if (!state.myPicked && !offerWin && ui.modalOpen()) {
+        // Hold auto-open while a System window or other modal is open/queued so the class offer does not bury it.
+      } else {
+        offerUi.seenId = state.doc.id;
+        offerUi.notice = '';
+        if (!state.myPicked && !offerWin) openOfferModal('player');
+      }
     }
 
     if (offerWin) {
@@ -1345,6 +1349,10 @@ export function register(app) {
 
   app.on('sync:room', () => {
     reconcileOfferUi();
+  });
+
+  ui.onModal(open => {
+    if (!open) queueMicrotask(reconcileOfferUi);
   });
 
   app.on('sync:outbox', msg => {

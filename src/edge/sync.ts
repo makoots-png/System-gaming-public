@@ -395,7 +395,7 @@ export function register(app: SyncHost): void {
     }
     syncStream();
     if (link.at === 'live' && link.next === 'timer' && stream && stream.gen === link.gen && stream.pending && !timers.has('wake') && document.visibilityState !== 'hidden') {
-      fireWake();
+      timers.set('wake', setTimeout(() => { timers.delete('wake'); fireWake(); }, WAKE_DEBOUNCE_MS));
     }
   }
   function track(gen: Gen): AbortController {
@@ -1240,6 +1240,11 @@ export function register(app: SyncHost): void {
     if (!want) return 'unsent';
     const have = view().docs[name]?.data as DocOf<K> | undefined;
     if (have && sameDoc(name, want, have)) return 'unsent';
+    // A second GM device with an empty unique-class registry must not overwrite another GM device's holders doc on poll.
+    if (name === 'holders' && have && view().docs.holders?.from !== deviceId()) {
+      const hHave = have as DocOf<'holders'>, hWant = want as DocOf<'holders'>;
+      if (hHave.registryId !== hWant.registryId && Object.keys(hWant.held).length === 0) return 'unsent';
+    }
     let put = await putDoc(name, data, gen);
     const short = put === 'tooBig' ? shorter(data) : null;
     if (short !== null) {
@@ -1370,7 +1375,7 @@ export function register(app: SyncHost): void {
         case 'put': void putCatalogNow(fx.ifRev); break;
         case 'saveSent': {
           const id = store.get().library.catalogId;
-          if (id && markCatalogSent({ id, rev: fx.rev, hash: fx.hash })) void maybeLinkCatalog();
+          if (id && markCatalogSent({ id, rev: fx.rev, hash: fx.hash })) void maybeLinkCatalog(true);
           break;
         }
         case 'adoptTheirs': {
@@ -1382,7 +1387,7 @@ export function register(app: SyncHost): void {
             return catalogSentStep({ id, rev: fx.serverRev, hash })(adopted);
           });
           if (ui.wrote('Workshop', done)) {
-            void maybeLinkCatalog();
+            void maybeLinkCatalog(true);
             ui.toast('Workshop', CATALOG_CONFLICT_WORDS.adoptedToast, { kind: 'info' });
           }
           break;
@@ -1458,13 +1463,13 @@ export function register(app: SyncHost): void {
     else catPubDo({ type: 'changed' });
   }
   /** Links the current live GM room to this phone's published catalog (`PUT /api/rooms/:code/catalog`). */
-  async function maybeLinkCatalog(): Promise<void> {
+  async function maybeLinkCatalog(force = false): Promise<void> {
     const gm = gmRoom();
     if (!gm || store.readOnly) return;
     const catId = store.get().library.catalogId, sent = sy().catalogSent;
     if (!catId || !sent || sent.id !== catId || sent.rev < 1) return;
     const gen = link.gen;
-    if (shown.gen !== gen || shown.catalog?.id === catId) return;
+    if (shown.gen !== gen || shown.catalog?.id === catId || (!force && shown.catalog !== null)) return;
     if (catLinkGen === gen) return;
     const catKey = (sy().catalogKeys ?? {})[catId] ?? null;
     if (!catKey) return;

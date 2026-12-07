@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { RAISE_CHIPS, RAISE_TITLE, debtChip, debtLine, debtPaidLine, debtPreviewLine, debtXpClearedLine, debtXpLine, raiseLine, raiseOffer, raiseOwes, raisedSaid } from '../../src/core/hunter/revive-standing.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, chooseList, gateByName, statusTab } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, chooseList, gateByName, statusTab } from './helpers.ts';
 
 const HUNTER = 'Kai Test', MONSTER = 'Cave Rat';
 const combat = (page: Page) => page.locator('#view-combat');
@@ -232,6 +232,7 @@ test('gate clear gold splits three ways for System revive debt, XP is cut while 
   }), { timeout: 15_000 }).toEqual({ share: 0.5, burn: 0.25, xp: 0.25 });
 
   const g2 = await gm.evaluate(() => hunterApp.api.gates.spawn({ rank: 'E', name: 'Debt Crypt' })!.id as string);
+  await answerWindow(player, 'A GATE HAS APPEARED');
   await go(gm, 'gates');
   const gcard2 = gm.locator(`#view-gates .gate[data-id="${g2}"]`);
   await gcard2.locator('[data-act=preset]').tap();
@@ -256,9 +257,6 @@ test('gate clear gold splits three ways for System revive debt, XP is cut while 
   const finalKept = 2000 - rem - finalBurn;
   const finalPaid = { total: 2000, paid: rem, burn: finalBurn, kept: finalKept, left: 0 };
 
-  await expect(player.locator('.sys-overlay.show')).toBeVisible({ timeout: 15_000 });
-  const gateAlert = player.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
-  if (await gateAlert.isVisible()) await gateAlert.locator('.sys-actions button').first().tap();
   await expect(rewardWin).toBeVisible({ timeout: 15_000 });
   await expect(rewardWin).toContainText(debtPaidLine(finalPaid)!);
   await expect(rewardWin).toContainText(debtXpClearedLine(60));
