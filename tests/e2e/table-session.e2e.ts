@@ -100,10 +100,10 @@ test('a GM runs a fight with a status on a player\'s hunter and both phones show
     await gmSelect(gm, HUNTER);
     await gmApplyStatus(gm, 'poisoned');
     await expect(gmCard(gm).locator('.cmb-conds')).toContainText('Poisoned');
-    await playerIsTold(player, /^! Status\s*Poisoned:/);
+    await playerIsTold(player, /^Status\s*Poisoned:/);
     await expect(sheetChip(player, 'Poisoned')).toContainText('Poisoned');
     await gmApplyStatus(gm, 'slowed', true);
-    await playerIsTold(player, /^! Status\s*Slowed:/);
+    await playerIsTold(player, /^Status\s*Slowed:/);
     await expect(sheetChip(player, 'Slowed')).toContainText('Slowed');
     await expect(sheetHp(player)).toHaveText(String(startHp));
   });
@@ -285,7 +285,7 @@ test('a status the GM puts on a remote hunter in a fight shows the same scaled n
   });
 
   await test.step('the player\'s phone shows the same 4d10 in its toast and on the Burning chip', async () => {
-    await playerIsTold(player, new RegExp(`^! Status\\s*Burning: ${atB}`));
+    await playerIsTold(player, new RegExp(`^Status\\s*Burning: ${atB}`));
     await sheetChip(player, 'Burning').locator('[data-dt-key]').tap();
     await expect(player.locator('#view-status [data-chips] .dt')).toContainText(atB);
   });
