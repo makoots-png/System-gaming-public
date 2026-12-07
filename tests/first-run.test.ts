@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ABOUT, GM_SETUP_WORDS, LOADED, PRIMER_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER, createdLine, nextSteps, showsPrimer } from '../src/core/first-run.ts';
+import { ABOUT, AWAKENING_WORDS, BUILDER_WORDS, GM_SETUP_WORDS, LOADED, PRIMER_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER, createdLine, nextSteps, showsPrimer } from '../src/core/first-run.ts';
 import type { FirstRunFacts } from '../src/core/first-run.ts';
 import { LEDGER_WORDS } from '../src/core/ledger-copy.ts';
 import { EMPTY_SEAT_NAME, emptySeatStory } from '../src/core/empty-seat.ts';
@@ -116,8 +116,12 @@ describe('the sentences a new person reads', () => {
     expect(WELCOME_WORDS.lead).toContain('tabletop RPG');
     expect(WELCOME_WORDS.gmLine).toContain('phone');
     expect(WELCOME_WORDS.playerLine).toContain('phone');
-    for (const s of [...Object.values(WELCOME_WORDS), ...Object.values(GM_SETUP_WORDS)]) {
+    for (const s of [...Object.values(WELCOME_WORDS), ...Object.values(GM_SETUP_WORDS), ...Object.values(BUILDER_WORDS)]) {
       expect(s).not.toMatch(/[—!;]/);
+    }
+    expect(AWAKENING_WORDS.tag).toBe('! Awakening');
+    for (const [k, s] of Object.entries(AWAKENING_WORDS)) {
+      if (k !== 'tag') expect(s).not.toMatch(/[—!;]/);
     }
     const gmModalWords = [
       GM_SETUP_WORDS.title, GM_SETUP_WORDS.starterLabel, GM_SETUP_WORDS.starterLine,
@@ -217,7 +221,7 @@ describe('the sentences a new person reads', () => {
     expect(TIPS.gm.some(t => /create a room/.test(t))).toBe(true);
     expect(TIPS.gm.some(t => /GM -> Stories/.test(t))).toBe(true);
     expect(TIPS.player.some(t => /join your GM's room/.test(t))).toBe(true);
-    for (const t of [...TIPS.gm, ...TIPS.player, ...Object.values(LOADED), ...Object.values(PRIMER_WORDS), ...Object.values(WELCOME_WORDS), ...Object.values(GM_SETUP_WORDS), ABOUT, ROOM_IS, ...WORLD_PRIMER]) {
+    for (const t of [...TIPS.gm, ...TIPS.player, ...Object.values(LOADED), ...Object.values(PRIMER_WORDS), ...Object.values(WELCOME_WORDS), ...Object.values(GM_SETUP_WORDS), ...Object.values(BUILDER_WORDS), ABOUT, ROOM_IS, ...WORLD_PRIMER]) {
       expect(t).not.toMatch(/open a room|run a room/i);
       expect(t).not.toMatch(/[—!;]/);
     }

@@ -13,10 +13,10 @@ function label(s: At): string | readonly string[] {
     case 'shut': return 'No window';
     case 'quickstart': return 'How it works (the ? guide)';
     case 'welcome': return 'Front Door (Hunter or GM)';
-    case 'invite': return ['Join a room (invite link)', { fresh: 'Join', checking: 'Checking the room', failed: 'No room: Try again', retrying: 'Checking again' }[s.join.is]];
-    case 'player': return ['Name your hunter', s.begin === 'ready' ? 'Begin' : 'Checking the room code'];
+    case 'invite': return ['Join the room (Template or Scratch)', { fresh: 'Awaken and join', checking: 'Checking the room', failed: 'No room: Try again', retrying: 'Checking again' }[s.join.is]];
+    case 'player': return ['Build your hunter (Template or Scratch)', s.begin === 'ready' ? 'Awaken' : 'Checking the room code'];
     case 'gm': return ['Start your table (starter or blank)', { idle: 'Create room and start or Start offline', creating: 'Creating the room', failed: 'Create failed: why, try again' }[s.create.is]];
-    case 'hunterCreated': return 'Hunter created (next steps, onboarded)';
+    case 'hunterCreated': return 'Awakened (System card and next steps, onboarded)';
   }
 }
 
