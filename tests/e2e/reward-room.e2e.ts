@@ -155,7 +155,7 @@ test('an award the GM gives while the GM\'s phone is offline waits on the GM\'s 
     await gm.fill('#gm-xp', '25');
     await gm.locator('#gm-targets label', { hasText: HUNTER }).tap();
     await gm.locator('#gm-award-go').tap();
-    await expect(gm.locator('#gm-award-msg')).toHaveText(`Saved. ${HUNTER} will get it once the room server confirms it.`);
+    await expect(gm.locator('#gm-award-msg')).toHaveText(`Saved. ${HUNTER} will get it once the room confirms it.`);
     expect(await waiting()).toBe(1);
     expect(await xp()).toEqual(before);
   });

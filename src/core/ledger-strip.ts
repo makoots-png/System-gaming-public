@@ -273,7 +273,7 @@ function seatSourceViewOf(seats: LedgerSeatsResult): StripSeatSourceView {
       from: 'phone',
       readyLine: `${LEDGER_WORDS.gmReadySeatsLabel}: ${seats.names.join(', ')}.`,
       chip: STRIP_WORDS.seatChipPhone,
-      notice: 'These are hunters on this phone. Wait until Ready seats names each player\'s hunter before you tap Start The Ledger, or start now to test on this phone.',
+      notice: 'These are hunters on this phone. Wait until Ready seats names each player\'s hunter before you tap Start The Ledger, or start now with the hunters on this phone.',
     };
   }
   return {

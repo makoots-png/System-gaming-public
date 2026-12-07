@@ -157,12 +157,12 @@ export function register(app) {
 .bst-tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--line);padding:1px 6px;color:var(--cyan-dim)}
 .bst-tag.boss{color:var(--rank-s);border-color:rgba(255,201,77,.5)}
 .bst-tag.elite{color:var(--rank-a);border-color:rgba(199,155,255,.5)}
-.bst-vit{display:flex;flex-wrap:wrap;gap:4px;text-align:center}
-.bst-vit div{flex:1 0 auto;border:1px solid var(--border-1);border-radius:4px;padding:4px 5px;min-width:0}
-.bst-st div{border:1px solid var(--border-1);border-radius:4px;padding:4px 2px;min-width:0}
+.bst-vit{display:flex;flex-wrap:wrap;gap:6px 10px;text-align:center;border-top:1px solid var(--line-hair);padding-top:6px}
+.bst-vit div{flex:1 0 auto;padding:2px 4px;min-width:0}
+.bst-st div{padding:2px;min-width:0}
 .bst-vit b,.bst-st b{display:block;font-family:var(--font-mono);color:var(--ice);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .bst-vit span,.bst-st span{font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);text-transform:uppercase;white-space:nowrap}
-.bst-st{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;text-align:center}
+.bst-st{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;text-align:center;border-top:1px solid var(--line-hair);padding-top:6px}
 .bst-st b{font-size:14px}.bst-st small{display:block;font-size:12px;color:var(--cyan)}
 .bst-card ul{margin:0;padding-left:18px;font-size:13px}.bst-card li{margin:2px 0}.bst-notes{color:var(--muted)}
 .enm-derived{margin:0;font-family:var(--font-mono);font-size:14px;color:var(--ice);font-variant-numeric:tabular-nums}
@@ -247,7 +247,7 @@ export function register(app) {
   const sizeText = m => (!m.synthetic && m.foot && (m.foot.w > 1 || m.foot.h > 1) ? `Takes ${m.foot.w}x${m.foot.h} tiles on the map.` : '');
   const card = (m, gm, canAdd) => {
     const n = counts.get(m.id) || 1, id = esc(m.id), rec = recFor(m), i = m.synthetic ? m.info : infoOf(m);
-    const badge = !rec ? (gm ? '<span class="bst-tag">Not encountered</span>' : '') : `<span class="bst-tag cdx">Defeated ${rec.kills} time${rec.kills === 1 ? '' : 's'} · first seen ${esc(dateOf(rec.firstAt))}</span>`;
+    const badge = !rec ? '' : `<span class="bst-tag cdx">Defeated ${rec.kills} time${rec.kills === 1 ? '' : 's'} · first seen ${esc(dateOf(rec.firstAt))}</span>`;
     const kind = m.kind || 'normal';
     // a card of the room's codex has no type or archetype to work a default from: it draws the picture its entry carries, or none (an entry from before the field)
     const pic = m.synthetic ? i.icon : monsterIcon(m);

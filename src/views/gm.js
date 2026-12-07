@@ -232,6 +232,7 @@ export function register(app) {
 .gm-turn-pill{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:4px;background:rgba(77,216,255,.16);border:1px solid var(--cyan);color:var(--cyan);white-space:nowrap}
 .gm-card-bars{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .gm-cbar{flex:1 1 100px;min-width:0}
+.gm-cbar .bar{border:0;height:8px}
 .gm-cbar .bar-head{margin-bottom:2px}
 .gm-cbar .bar-nums{font-size:12px;font-variant-numeric:tabular-nums}
 .gm-ft-pill{font-size:12px;font-family:var(--font-mono);font-variant-numeric:tabular-nums;padding:1px 6px;border:1px solid var(--border-1);border-radius:4px;color:var(--purple);white-space:nowrap}
@@ -246,26 +247,27 @@ export function register(app) {
 .gm-sh-title h2{margin:0;font-size:16px;font-weight:700;color:var(--ice);text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
 .gm-sh-sub{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .gm-sh-body{display:flex;flex-direction:column;gap:12px;min-width:0}
-.gm-ins-fight{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-1);font-size:12px;color:var(--ice)}
-.gm-ins-ctrl{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-1);min-width:0}
+.gm-ins-fight{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0 6px 10px;border-left:2px solid var(--cyan);background:var(--surf-1);font-size:12px;color:var(--ice)}
+.gm-ins-ctrl{display:flex;flex-direction:column;gap:6px;padding:10px 0 0;border-top:1px solid var(--border-1);min-width:0}
 .gm-ins-ctrl input[type=text],.gm-ins-ctrl select{width:100%;box-sizing:border-box}
-.gm-ifudge{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:4px 10px;margin-top:4px}
+.gm-ifudge{border-top:1px solid var(--line-hair);padding:4px 0 0;margin-top:4px}
 .gm-ifudge>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--cyan-dim)}
 .gm-ifudge[open]>summary{margin-bottom:6px}
-.gm-ins-snap{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-1);min-width:0}
+.gm-ins-snap{display:flex;flex-direction:column;gap:8px;padding:10px 0 0;border-top:1px solid var(--border-1);min-width:0}
 .gm-ins-snap-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
 .gm-ins-tabs{display:flex;gap:6px;width:100%}
 .gm-ins-tabs>button{flex:1 1 0;min-height:var(--ctl-h);padding:4px 8px}
 .gm-ins-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.gm-ins-stat{display:flex;flex-direction:column;align-items:center;padding:6px 4px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);font-variant-numeric:tabular-nums;min-width:0}
+.gm-ins-stat{display:flex;flex-direction:column;align-items:center;padding:6px 4px;border-radius:var(--radius-2);background:var(--surf-1);font-variant-numeric:tabular-nums;min-width:0}
 .gm-ins-stat .st-k{font-size:12px;letter-spacing:.1em;color:var(--cyan-dim)}
 .gm-ins-stat .st-v{font-family:var(--font-display);font-weight:700;font-size:16px;color:var(--ice)}
 .gm-ins-stat .st-m{font-family:var(--font-mono);font-size:12px;color:var(--cyan)}
 .gm-ins-kv{display:flex;flex-wrap:wrap;gap:6px}
-.gm-ins-pill{font-size:12px;font-family:var(--font-mono);font-variant-numeric:tabular-nums;padding:3px 8px;border:1px solid var(--border-1);border-radius:4px;background:var(--surf-2);color:var(--ice)}
-.gm-ins-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
-.gm-ins-list li{padding:5px 8px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);font-size:13px;overflow-wrap:anywhere}
-.gm-ins-note{margin:0;padding:8px 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);font-size:13px;color:var(--ice);white-space:pre-wrap;overflow-wrap:anywhere}
+.gm-ins-pill{font-size:12px;font-family:var(--font-mono);font-variant-numeric:tabular-nums;padding:3px 8px;border-radius:4px;background:var(--surf-1);color:var(--ice)}
+.gm-ins-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.gm-ins-list li{padding:6px 2px;border-bottom:1px solid var(--line-hair);font-size:13px;overflow-wrap:anywhere}
+.gm-ins-list li:last-child{border-bottom:0}
+.gm-ins-note{margin:0;padding:8px 10px;border-radius:var(--radius-2);background:var(--surf-1);font-size:13px;color:var(--ice);white-space:pre-wrap;overflow-wrap:anywhere}
 .gm-chron{width:100%;min-height:var(--ctl-h);margin:6px 0 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .gm-switch{margin:0 0 14px}.gm-switch .seg{margin:6px 0}.gm-switch .seg button{min-height:var(--ctl-h);min-width:72px}
 .gm-dt{margin:0 0 14px;display:flex;flex-direction:column;gap:8px}
@@ -303,8 +305,8 @@ export function register(app) {
 .gm-pw-what{color:var(--cyan);font-size:13px}
 .gm-pw-lines{font-size:13px;margin:4px 0 6px}
 .dlg-actions .gm-msg{flex:1 1 0;min-width:0;margin:0;align-self:center}
-.gm-prev{position:relative;margin:8px 0 12px;padding:18px 16px;text-align:center;border:1px solid var(--line-bright);background:var(--panel-solid);box-shadow:0 0 24px rgba(63,192,255,.35)}
-.gm-prev .n-tag{font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:var(--cyan);margin-bottom:8px;overflow-wrap:anywhere}
+.gm-prev{position:relative;margin:8px 0 12px;padding:18px 16px;text-align:center;border:1px solid var(--border-3);border-radius:var(--radius-1);background:var(--panel-solid)}
+.gm-prev .n-tag{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan);margin-bottom:8px;overflow-wrap:anywhere}
 .gm-prev .n-big{margin:0 0 8px;font-family:var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--ice)}
 .gm-prev.k-warning,.gm-prev.k-penalty{border-color:var(--red)}.gm-prev.k-warning .n-big,.gm-prev.k-penalty .n-big{color:#ff8a96}
 .gm-prev.k-levelup{border-color:var(--gold)}.gm-prev.k-levelup .n-big{color:var(--gold)}
@@ -890,7 +892,7 @@ export function register(app) {
     const tw = S().tableWeight, after = weightStep(tw, e);
     if (after === tw) return;
     const events = weighEvents(weighsFor(tw, after, remotes().map(r => r.key)));
-    if (gmWrite('gm-weight', s => weighed(s, e), events, []) && tap && events.length && !goesNow()) say('#gm-board-msg', 'Saved. Players\' phones will get the fudge once the room server confirms it.');
+    if (gmWrite('gm-weight', s => weighed(s, e), events, []) && tap && events.length && !goesNow()) say('#gm-board-msg', 'Saved. Players\' phones will get the fudge once the room confirms it.');
   }
   const weighTap = e => weigh(e, true);
   /** The players' hunters this phone has sent their weight to since each joined the room (table-weight.ts `WeightsTold`). */
@@ -908,7 +910,7 @@ export function register(app) {
   }
 
   // the GM tab's room strip: state at a glance; the Room view (#/room) has the QR, link and the player list
-  const MARK = { live: '● Live', connecting: '○ Connecting', reconnecting: '! Reconnecting' };
+  const MARK = { connecting: '○ Connecting', reconnecting: '! Reconnecting' };
   function renderRoom() {
     const box = $('#gm-room'); if (!box) return;
     const sy = A().sync, st = sy.status(), cn = sy.conn();
@@ -924,7 +926,7 @@ export function register(app) {
       const n = !rs.length ? '' : unk ? `${rs.length} player${rs.length === 1 ? '' : 's'}` : `${on} online${away ? `, ${away} away` : ''}`;
       const primerOn = app.rules().primer.on;
       html = `<div class="gm-rm-row"><b class="gm-rm-code" data-gmroomcode><span>${esc(code.slice(0, 3))}</span><span>${esc(code.slice(3))}</span></b>${MARK[cn] ? `<span class="gm-rm-st" data-conn="${esc(cn)}">${MARK[cn]}</span>` : ''}<span class="gm-rm-n" data-gmcount>${esc(n)}</span>
-        <div class="gm-rm-acts"><button type="button" data-gmprimer>${esc(primerOn ? PRIMER_WORDS.hide : PRIMER_WORDS.show)}</button><button type="button" class="${rs.length ? '' : 'primary'}" data-gminvite>Invite</button></div></div>${rs.length ? '' : '<p class="gm-rm-hint">No players yet. Tap Invite to share the QR code or join link.</p>'}`;
+        <div class="gm-rm-acts"><button type="button" data-gmprimer>${esc(primerOn ? PRIMER_WORDS.hide : PRIMER_WORDS.show)}</button><button type="button" class="${rs.length ? '' : 'primary'}" data-gminvite>Invite</button></div></div>${rs.length ? '' : '<p class="gm-rm-hint">No players yet.</p>'}`;
     }
     if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
   }
@@ -991,7 +993,7 @@ export function register(app) {
   /** Why `sync.post` posted nothing (`noRoom`, `notEvent`), or null when it posted. */
   const whyNot = r => ('why' in r ? r.why : null);
   /** Why a message was not posted, for the line under the form. */
-  const notPosted = (r, who) => (whyNot(r) === 'noRoom' ? `${who}. Create a room with the room button at the top to reach players' phones.` : `${who}. The room server rejected this message.`);
+  const notPosted = (r, who) => (whyNot(r) === 'noRoom' ? `${who}. Create a room with the room button at the top to reach players' phones.` : `${who}. The room rejected this message.`);
   const remoteName = key => sheetName(remotes(), key, 'hunter');
   /** A remote hunter's row in this phone's fight: it holds the hunter's HP and statuses until the fight ends, so the board's edit goes to it. */
   const fightRowOf = key => { const at = A().hunter.fightOf({ key }); return at && at.at === 'row' ? at.cid : null; };
@@ -1003,7 +1005,7 @@ export function register(app) {
     const p = postable('hp', { to: [key], hp: n, reason: 'GM' }), hp = `${n < 0 ? '−' : '+'}${Math.abs(n)} HP`;
     if (!p.ev) return say('#gm-board-msg', notPosted(p, `Not sent to ${name}`), true);
     if (!gmWrite('gm-hp', null, [p.ev], [line('system', `${n < 0 ? 'Damage' : 'Heal'} ${Math.abs(n)}`, name)])) return;
-    say('#gm-board-msg', goesNow() ? `Sent ${hp} to ${name}.` : `Saved. ${name} will get ${hp} once the room server confirms it.`);
+    say('#gm-board-msg', goesNow() ? `Sent ${hp} to ${name}.` : `Saved. ${name} will get ${hp} once the room confirms it.`);
   }
   /**
    * Revive of a player's dead hunter. One this phone's fight holds is revived there (the fight's `life` command), and its
@@ -1015,7 +1017,7 @@ export function register(app) {
     const p = postable('revive', { to: [key] });
     if (!p.ev) return say('#gm-board-msg', notPosted(p, `Not sent to ${name}`), true);
     if (!gmWrite('gm-revive', null, [p.ev], [line('system', 'Revive', name)])) return;
-    say('#gm-board-msg', goesNow() ? `Sent Revive to ${name}.` : `Saved. ${name} will be revived once the room server confirms it.`);
+    say('#gm-board-msg', goesNow() ? `Sent Revive to ${name}.` : `Saved. ${name} will be revived once the room confirms it.`);
   }
   /** Sets or hides a player hunter's display-only level cap chip through the room `capSet` event. */
   function sendCap(key, cap) {
@@ -1034,7 +1036,7 @@ export function register(app) {
     }
     const r = roomPost('status', { to: [key], ...(a ? { add: [a] } : { remove: [change.remove] }) });
     if (!r.ok) return say('#gm-board-msg', notPosted(r, `Not sent to ${name}`), true);
-    say('#gm-board-msg', goesNow() ? `${verb(name)}.` : `Saved. The status change for ${name} will sync once the room server confirms it.`);
+    say('#gm-board-msg', goesNow() ? `${verb(name)}.` : `Saved. The status change for ${name} will sync once the room confirms it.`);
   }
   async function addRemoteStatus(key) {
     const name = remoteName(key);
@@ -1180,7 +1182,7 @@ export function register(app) {
     const awards = [{ to: free, rewards: wireBase }, { to: held, rewards: rest }].filter(a => a.to.length && (bundle || !isEmptyReward(a.rewards)))
       .map(a => ({ to: a.to, p: w ? postableEvent(pendingAwardEvent(w, a.rewards)) : postable('award', { ...a, ...(bundle ? { bundle } : {}) }) }));
     const lost = remote.filter(k => awards.some(a => !a.p.ev && a.to.includes(k))), posted = remote.filter(k => !lost.includes(k));
-    const failed = !lost.length ? '' : awards.some(a => a.p.why === 'noRoom') ? `${andList(lost.map(remoteName))} need${lost.length === 1 ? 's' : ''} a room. Create or reopen one with the room button at the top.` : `Not sent to ${andList(lost.map(remoteName))}. The room server rejected this award.`;
+    const failed = !lost.length ? '' : awards.some(a => a.p.why === 'noRoom') ? `${andList(lost.map(remoteName))} need${lost.length === 1 ? 's' : ''} a room. Create or reopen one with the room button at the top.` : `Not sent to ${andList(lost.map(remoteName))}. The room rejected this award.`;
     const deal = sendDeals(form, lost.length);
     if (isRefused(deal)) { say(msg, `${failed} Nothing was sent, and the loot is still saved.`, true); return false; }
     // a waiting reward is approved only with its award: one the room would not take stays waiting, never lost
@@ -1236,7 +1238,7 @@ export function register(app) {
       : (jobOnly && remoteHeldKeys.size ? posted.filter(k => !remoteHeldKeys.has(k)).map(remoteName) : away);
     const hereReached = jobOnly ? out.granted.filter(({ g }) => g.job !== null).map(({ hid }) => nameOf(hid)) : here;
     const sentTo = names => (names.length ? (earned ? PENDING_WORDS.approved(andList(names)) : `${bundle ? `Gave ${bundle.name} to` : 'Sent to'} ${andList(names)}.`) : '');
-    const waiting = awayReached.length && !goesNow() ? `Saved. ${andList(awayReached)} will get it once the room server confirms it.` : '';
+    const waiting = awayReached.length && !goesNow() ? `Saved. ${andList(awayReached)} will get it once the room confirms it.` : '';
     const allNotes = [waiting ? sentTo(hereReached) : sentTo([...hereReached, ...awayReached]), waiting, failed, ...localRefusalNotes, ...remoteHeldNotes, ...refusalNotes].filter(Boolean);
     say(msg, allNotes.join(' '), !!lost.length || refusalNotes.length > 0 || localRefusalNotes.length > 0 || remoteHeldNotes.length > 0);
     return !out.keepPending;
@@ -1396,8 +1398,8 @@ export function register(app) {
     const p = postable('system', { ...b, ...(only ? { to: remote } : {}) }), whom = only ? `${remote.length} selected hunter${remote.length === 1 ? '' : 's'}` : `room ${room()}`;
     if (!gmWrite('gm-broadcast', null, p.ev ? [p.ev] : [], said)) return;
     shown();
-    if (!p.ev) say('#gm-b-msg', p.why === 'noRoom' ? 'Shown here. To reach players\' phones, create a room with the room button at the top.' : 'Shown here. The room server rejected this broadcast.', p.why !== 'noRoom');
-    else say('#gm-b-msg', goesNow() ? (only ? `Sent to ${whom}.` : `Shown here and sent to ${whom}.`) : `Shown here and saved. It will go to ${whom} once the room server confirms it.`);
+    if (!p.ev) say('#gm-b-msg', p.why === 'noRoom' ? 'Shown here. To reach players\' phones, create a room with the room button at the top.' : 'Shown here. The room rejected this broadcast.', p.why !== 'noRoom');
+    else say('#gm-b-msg', goesNow() ? (only ? `Sent to ${whom}.` : `Shown here and sent to ${whom}.`) : `Shown here and saved. It will go to ${whom} once the room confirms it.`);
   }
 
   // ── issue quest ──
@@ -1414,7 +1416,7 @@ export function register(app) {
     if (local.length) { const ids = A().quests.issue(local, partial); msg = Array.isArray(ids) && ids.length ? `Issued to ${local.length} hunter${local.length === 1 ? '' : 's'}.` : 'Could not issue the quest. Try again.'; }
     if (remote.length) {
       const r = roomPost('quest', { to: remote, quest });
-      msg += !r.ok ? (whyNot(r) === 'noRoom' ? ' Create or reopen a room to send quests to players on other phones.' : ' The room server rejected this quest.') : goesNow() ? ` Sent to ${remote.length} player${remote.length === 1 ? '' : 's'} in the room.` : ` Saved. ${remote.length} player${remote.length === 1 ? '' : 's'} in the room will get it once the room server confirms it.`;
+      msg += !r.ok ? (whyNot(r) === 'noRoom' ? ' Create or reopen a room to send quests to players on other phones.' : ' The room rejected this quest.') : goesNow() ? ` Sent to ${remote.length} player${remote.length === 1 ? '' : 's'} in the room.` : ` Saved. ${remote.length} player${remote.length === 1 ? '' : 's'} in the room will get it once the room confirms it.`;
     }
     say('#gm-q-msg', msg.trim());
   }
@@ -1623,11 +1625,15 @@ export function register(app) {
 
   // ── notifications (src/edge/notify.ts): a told use while this page is hidden ──
   const NOTIFY_WORDS = { granted: 'On. Notifications appear for player reward uses, messages, and coin calls while this page is hidden.', denied: 'Blocked in this browser\'s settings.',
-    default: 'Off.', unsupported: "You can't get notifications in this browser." };
+    default: '', unsupported: 'Notifications are unavailable on this device.' };
   const NOTIFY_PILL = { granted: 'On', denied: 'Blocked', default: 'Off', unsupported: 'Unavailable' };
   const renderNotify = () => {
     const st = notifyState(), e = $('#gm-notify-state'), b = $('#gm-notify'), pill = $('#gm-notify-pill');
-    if (e) e.textContent = NOTIFY_WORDS[st];
+    if (e) {
+      e.textContent = NOTIFY_WORDS[st];
+      e.hidden = !NOTIFY_WORDS[st];
+      e.classList.toggle('bad', st === 'denied' || st === 'unsupported');
+    }
     if (b) b.hidden = st === 'unsupported';
     if (pill) { pill.textContent = NOTIFY_PILL[st]; pill.dataset.nst = st; }
   };

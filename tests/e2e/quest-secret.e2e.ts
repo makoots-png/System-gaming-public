@@ -35,7 +35,7 @@ test('the GM gives Mira a secret quest: Mira sees it marked Secret, Brakk\'s pho
   await test.step('with Brakk unpicked, Issue quest sends it to Mira alone', async () => {
     await gm.locator('#gm-q-targets label', { hasText: 'Brakk (player phone)' }).tap();
     await gm.locator('#gm-q-go').tap();
-    await expect(gm.locator('#gm-q-msg')).toHaveText(/^(Sent to 1 player in the room\.|Saved\. 1 player in the room will get it once the room server confirms it\.)$/);
+    await expect(gm.locator('#gm-q-msg')).toHaveText(/^(Sent to 1 player in the room\.|Saved\. 1 player in the room will get it once the room confirms it\.)$/);
   });
 
   await test.step('Mira\'s phone opens the quest with the Secret line, and her quest card shows the Secret chip and says only she and the GM see it', async () => {
