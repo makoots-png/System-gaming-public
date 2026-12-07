@@ -1529,6 +1529,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/classes.js': { count: 3, why: 'the last DOCS.holders/classOffer snapshot drawn (holdersSig), the live class-offer window while open (offerWin), and ephemeral class-offer modal UI state (offerUi: auto-open id, pending pick, inline notice, GM local pick, last room)' },
     'src/views/custom.js': { count: 1, why: 'the HP last felt, so a buzz follows only a change' },
     'src/views/intro.js': { count: 2, why: 'the intro player state (src/core/intro.ts) and its open overlay / focus-restore refs' },
+    'src/views/tutorial-gate.js': { count: 1, why: 'active ephemeral Practice Gate UI session (src/core/tutorial-gate.ts state plus open coach bar or mini-arena window refs)' },
     'src/views/inventory.js': { count: 1, why: 'the bag\'s tab on screen' },
     'src/views/journal.js': { count: 1, why: 'the Journal view\'s active shelf, open card id, root handle, and last drawn markup (view)' },
     'src/views/ledger.js': { count: 8, why: 'ephemeral touch-clause ink feedback (inkPage, inkNotice), GM reading method toggle (gmMethod), immediate player completion state before next poll (localDone), active press-and-hold controller (hold), strip rail auto-center step (lastStep), primer disclosure open state (primerOpen), and mounted DOM/timer/markup handles (viewHandles)' },
@@ -1765,6 +1766,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'table.js feedEl': what.handle, 'table.js feedSig': what.drawn, 'table.js feedOpen': what.shown,
     'takeover.js open': what.handle,
     'tooltip.ts tip': what.handle,
+    'tutorial-gate.js session': 'active ephemeral Practice Gate UI session (src/core/tutorial-gate.ts state machine plus open coach bar or mini-arena window handles)',
     'ui.js actx': what.handle, 'ui.js windows': 'the windows on screen, waiting and going: the one value of src/core/windows.ts, moved only by `move`',
     'ui.js made': 'the count of windows made, for their ids',
   };

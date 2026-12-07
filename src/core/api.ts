@@ -1043,6 +1043,14 @@ export type CardsApi = {
   paint(box: HTMLElement): string;
 };
 
+/** The optional 3-beat Practice Gate interactive warmup (src/views/tutorial-gate.js). */
+export type TutorialGateApi = {
+  /** Opens the 3-beat Practice Gate for the active hunter (no-op if disabled, in a fight, or already done). */
+  start(): boolean;
+  /** Whether the active hunter can enter the Practice Gate right now. */
+  available(): boolean;
+};
+
 /** Every `app.api` name and the type of what its module registers. */
 export type AppApi = {
   award: AwardApi;
@@ -1080,6 +1088,7 @@ export type AppApi = {
   stories: StoriesApi;
   sync: SyncApi;
   trade: TradeApi;
+  tutorialGate: TutorialGateApi;
   uses: UsesApi;
   words: WordsApi;
 };

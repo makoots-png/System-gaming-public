@@ -35,6 +35,7 @@ import {
 } from '../core/registry/sprites/figure-sheet.ts';
 import { HUNTER_LOOK_PRESETS, randomHunterLook } from '../core/registry/sprites/presets.ts';
 import { STAT_KEYS } from '../core/stats.ts';
+import { TUTORIAL_WORDS } from '../core/tutorial-gate.ts';
 import { cryptoRandom } from '../edge/roll.ts';
 import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
 import * as motion from './motion.ts';
@@ -153,6 +154,10 @@ export function register(app) {
     .ob-rank-stamp{display:inline-block;padding:2px 10px;border:1px solid var(--gold);font-family:var(--font-mono);font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
     .ob-awake-id{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:var(--ice)}
     .ob-awake-kit{font-size:13px;color:var(--cyan-dim);margin:0}
+    .ob-awake-reward{font-size:13px;color:var(--gold);margin:0 0 8px}
+    .ob-qs-practice{margin:10px 0;padding:10px 12px;border:1px solid var(--line-bright);background:rgba(10,26,46,.52);text-align:left;display:flex;flex-direction:column;gap:6px}
+    .ob-qs-practice p{margin:0;font-size:13px;color:var(--gold)}
+    .ob-qs-practice button{min-height:44px;width:100%}
     @media (max-height:500px){.ob-chip{font-size:24px;margin-bottom:4px}}
     @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.ob-overlay{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}.ob-win{padding:14px 20px 12px}.ob-win.ob-welcome{padding:16px 20px 12px}.ob-win h2{font-size:20px;margin-bottom:8px}.ob-win p{margin-bottom:8px}.ob-roles,.ob-gm-cards{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px}.ob-role-btn{min-height:60px;padding:10px 12px}.ob-act{margin-top:8px}.ob-tpl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media (min-width:1100px){.ob-win.ob-welcome{width:min(640px,100%);padding:32px 30px 24px}.ob-win.ob-builder{width:min(760px,100%);padding:24px 26px 20px}.ob-roles,.ob-gm-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.ob-tpl-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ob-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}`);
@@ -790,6 +795,11 @@ export function register(app) {
     const AW = AWAKENING_WORDS, h = store.active(), R = app.rules(), f = facts('player');
     const sh = hunterSheet(h, R).sheet;
     const badgeHtml = app.api.identity.badge({ name: h.name, emblem: h.emblem, color: h.color, rank: h.rank });
+    const canPractice = app.api.tutorialGate.available();
+    const rewardLine = canPractice ? `<p class="ob-awake-reward">${esc(TUTORIAL_WORDS.offerReward)}</p>` : '';
+    const actsHtml = canPractice
+      ? `<button type="button" class="primary" data-focus data-ob-practice>${esc(TUTORIAL_WORDS.offerCta)}</button><button type="button" data-obsheet>${esc(AW.openSheet)}</button><button type="button" data-objoin${mayJoin(f) ? '' : ' hidden'}>${esc(AW.joinRoom)}</button>`
+      : `<button type="button" class="primary" data-focus data-obsheet>${esc(AW.openSheet)}</button><button type="button" data-objoin${mayJoin(f) ? '' : ' hidden'}>${esc(AW.joinRoom)}</button>`;
     const w = step(`<div class="n-tag">${esc(AW.tag)}</div><h2 id="{id}">${esc(AW.title)}</h2>
       <div class="ob-awake-hero" data-ob-awakened>
         <span class="ob-rank-stamp">${esc(AW.rankBadge)}</span>
@@ -799,8 +809,11 @@ export function register(app) {
       </div>
       <p>${esc(createdLine(h.name, h.job))}</p>
       <div data-role="player">${nextHtml(f)}</div>
-      <div class="ob-act"><button type="button" class="primary" data-focus data-obsheet>${esc(AW.openSheet)}</button><button type="button" data-objoin${mayJoin(f) ? '' : ' hidden'}>${esc(AW.joinRoom)}</button></div>`, { opaque: true });
+      ${rewardLine}
+      <div class="ob-act">${actsHtml}</div>`, { opaque: true });
     paintHeroSprite(w.querySelector('[data-ob-awake-box]'), hunterFigure(h), h.color, true, () => w.isConnected);
+    const practiceBtn = w.querySelector('[data-ob-practice]');
+    if (practiceBtn) practiceBtn.addEventListener('click', () => { sheet(); app.api.tutorialGate.start(); });
     w.querySelector('[data-obsheet]').addEventListener('click', sheet);
     w.querySelector('[data-objoin]').addEventListener('click', () => { if (go({ type: 'join' }).ok) app.go('room'); });
   }
@@ -808,13 +821,20 @@ export function register(app) {
   // the ? guide: it opens over no other window, and gives the focus back to what had it (onboarding.ts `quickstart`)
   function quickstart() {
     const role = app.isGM() ? 'gm' : 'player';
+    const canPractice = role === 'player' && app.api.tutorialGate.available();
+    const practiceHtml = canPractice
+      ? `<div class="ob-qs-practice" data-qs-practice><p>${esc(TUTORIAL_WORDS.offerReward)}</p><button type="button" class="primary" data-quickstart-practice>${esc(TUTORIAL_WORDS.offerCta)}</button></div>`
+      : '';
     const w = step(`<div class="n-tag">! Quick start</div><h2 id="{id}">How it works</h2>
       <p>${esc(ABOUT)}</p>
       <div data-role="${role}">${nextHtml(facts(role))}</div>
       <div class="ob-h3">Tips</div><ol class="ob-tips">${TIPS[role].map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+      ${practiceHtml}
       <div data-primer-slot></div>
       <div class="ob-act"><button type="button" class="primary" data-focus data-ok>Close</button></div>`, { opaque: false });
     syncPrimer();
+    const replayBtn = w.querySelector('[data-quickstart-practice]');
+    if (replayBtn) replayBtn.addEventListener('click', () => { gotIt(); app.api.tutorialGate.start(); });
     w.querySelector('[data-ok]').addEventListener('click', gotIt);
   }
 
