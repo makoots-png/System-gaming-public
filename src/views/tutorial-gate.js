@@ -49,29 +49,31 @@ export function register(app) {
   ui.css('tutorial-gate', `
     .tg-card{display:flex;flex-direction:column;gap:8px}
     .tg-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-    .tg-card-tag{font-family:var(--font-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan)}
+    .tg-card-tag{font-size:14px;font-weight:700;color:var(--ice)}
     .tg-card-reward{font-size:13px;color:var(--gold);margin:0}
     .tg-card-copy{font-size:14px;line-height:1.4;color:var(--ice);margin:0}
     .tg-card-acts{display:flex;flex-wrap:wrap;gap:8px}
     .tg-card-acts button{min-height:44px;flex:1 1 130px}
-    .tg-coach{position:fixed;left:calc(12px + var(--sal));right:calc(12px + var(--sar));bottom:calc(74px + var(--sab));z-index:65;margin:0 auto;max-width:540px;padding:12px 14px;border:1px solid var(--cyan);background:var(--panel-solid);box-shadow:0 10px 32px rgba(0,0,0,.65),0 0 18px rgba(77,216,255,.32);display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
+    .tg-coach{position:fixed;left:calc(12px + var(--sal));right:calc(12px + var(--sar));bottom:calc(74px + var(--sab));z-index:65;margin:0 auto;max-width:540px;padding:12px 14px;border:1px solid var(--cyan);background:var(--panel-solid);box-shadow:0 10px 32px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
     @media (min-width:1100px){.tg-coach{bottom:20px}}
-    .tg-coach-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-    .tg-step-pill{font-family:var(--font-mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
+    .tg-coach-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+    .tg-title-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;min-width:0}
+    .tg-title-row strong{font-size:15px;font-weight:700;color:var(--ice)}
+    .tg-step{font-family:var(--font-mono);font-size:12px;color:var(--cyan-dim);white-space:nowrap}
     .tg-skip-btn{min-height:44px;padding:6px 12px;font-size:13px;background:none;border:1px solid var(--line);color:var(--cyan-dim);flex:none;white-space:nowrap}
     .tg-coach-line{margin:0;font-size:14px;line-height:1.4;color:var(--ice)}
     .tg-coach-acts{display:flex;flex-wrap:wrap;gap:8px}
     .tg-coach-acts button{min-height:44px;flex:1 1 140px}
     .tg-hl{outline:2px solid var(--cyan) !important;outline-offset:2px;box-shadow:0 0 0 4px rgba(77,216,255,.28) !important}
     .tg-overlay,.tg-gone{position:fixed;inset:0;z-index:95;background:rgba(2,6,12,.94);display:flex;align-items:center;justify-content:center;padding:calc(12px + var(--sat)) calc(12px + var(--sar)) calc(12px + var(--sab)) calc(12px + var(--sal));overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-    .tg-win{position:relative;background:var(--panel-solid);border:1px solid var(--line-bright);box-shadow:0 0 36px rgba(63,192,255,.42),inset 0 0 30px rgba(20,80,130,.28);padding:16px;width:min(540px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;margin:auto}
-    .tg-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+    .tg-win{position:relative;background:var(--panel-solid);border:1px solid var(--border-2);box-shadow:0 12px 36px rgba(0,0,0,.62);padding:16px;width:min(540px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;margin:auto}
+    .tg-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
     .tg-top > div{flex:1 1 auto;min-width:0}
-    .tg-top h2{margin:0;font-size:18px;letter-spacing:.08em;text-transform:uppercase;color:var(--ice)}
-    .tg-arena{display:grid;grid-template-columns:repeat(${PRACTICE_GRID.w},minmax(0,1fr));gap:4px;padding:8px;border:1px solid var(--line-bright);background:radial-gradient(circle at 50% 40%,rgba(24,78,128,.36),rgba(5,12,24,.94) 76%)}
-    .tg-cell{position:relative;aspect-ratio:1/1;min-height:52px;border:1px solid rgba(77,216,255,.16);background:rgba(8,22,40,.52);display:flex;align-items:center;justify-content:center;overflow:hidden}
-    .tg-cell.ally{border-color:rgba(77,216,255,.55);background:rgba(20,66,110,.36)}
-    .tg-cell.foe{border-color:rgba(255,95,95,.55);background:rgba(110,24,36,.32)}
+    .tg-top h2{margin:0;font-size:18px;font-weight:700;letter-spacing:0;color:var(--ice)}
+    .tg-arena{display:grid;grid-template-columns:repeat(${PRACTICE_GRID.w},minmax(0,1fr));gap:1px;padding:1px;border:1px solid var(--border-1);background:var(--border-1)}
+    .tg-cell{position:relative;aspect-ratio:1/1;min-height:52px;background:var(--ground);display:flex;align-items:center;justify-content:center;overflow:hidden}
+    .tg-cell.ally{background:rgba(20,66,110,.55);outline:2px solid rgba(77,216,255,.65);outline-offset:-2px}
+    .tg-cell.foe{background:rgba(110,24,36,.48);outline:2px solid rgba(255,95,95,.65);outline-offset:-2px}
     .tg-cell.dead{opacity:.42;filter:grayscale(.7)}
     .tg-sprite-box{position:relative;width:52px;height:52px;overflow:hidden;pointer-events:none}
     .tg-sprite-strip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated}
@@ -82,7 +84,7 @@ export function register(app) {
     .tg-pop.heal{background:rgba(22,126,74,.92);color:#fff}
     .tg-pop.blk{background:rgba(26,96,154,.92);color:#fff}
     .tg-bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-    .tg-bar-card{padding:8px;border:1px solid var(--line);background:rgba(10,26,46,.58);display:flex;flex-direction:column;gap:4px;min-width:0}
+    .tg-bar-card{padding:8px 10px;background:var(--surf-1);border-radius:var(--r-sm,6px);display:flex;flex-direction:column;gap:4px;min-width:0}
     .tg-bar-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:13px;color:var(--ice)}
     .tg-bar-top strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .tg-bar-top span{font-family:var(--font-mono);font-size:12px;color:var(--cyan-dim);white-space:nowrap}
@@ -232,7 +234,7 @@ export function register(app) {
       document.body.appendChild(session.coach);
     }
     session.coach.innerHTML = `<div class="tg-coach-head">
-      <span class="tg-step-pill">${esc(TUTORIAL_WORDS.title)} · 1 / 3</span>
+      <div class="tg-title-row"><strong>${esc(TUTORIAL_WORDS.title)}</strong><span class="tg-step">Step 1 of 3</span></div>
       <button type="button" class="tg-skip-btn" data-tg-skip>${esc(TUTORIAL_WORDS.skip)}</button>
     </div>
     <p class="tg-coach-line">${esc(TUTORIAL_WORDS.step1Prompt(st.stat, st.dc))}</p>
@@ -274,7 +276,7 @@ export function register(app) {
       if (st.beat === 'strike' && attack) {
         if (st.role === 'tanker' && !st.shielded && support) {
           return {
-            stepBadge: '2 / 3',
+            stepBadge: 'Step 2 of 3',
             promptLine: TUTORIAL_WORDS.step2TankShield,
             actsHtml: `<button type="button" class="primary" data-focus data-tg-act="${esc(support.id)}">Cast ${esc(support.name)}</button>
               <button type="button" data-tg-act="${esc(attack.id)}">Use ${esc(attack.name)}</button>`,
@@ -282,7 +284,7 @@ export function register(app) {
           };
         }
         return {
-          stepBadge: '2 / 3',
+          stepBadge: 'Step 2 of 3',
           promptLine: TUTORIAL_WORDS.step2Attack(attack.name),
           actsHtml: `<button type="button" class="primary" data-focus data-tg-act="${esc(attack.id)}">Use ${esc(attack.name)}</button>`,
           rewardHtml: '',
@@ -292,7 +294,7 @@ export function register(app) {
         if (!st.healed) {
           if (st.role === 'healer' && support) {
             return {
-              stepBadge: '3 / 3',
+              stepBadge: 'Step 3 of 3',
               promptLine: TUTORIAL_WORDS.step3HealAura,
               actsHtml: `<button type="button" class="primary" data-focus data-tg-heal="skill">Cast ${esc(support.name)}</button>
                 <button type="button" data-tg-heal="potion">Practice Potion (free)</button>`,
@@ -300,24 +302,24 @@ export function register(app) {
             };
           }
           return {
-            stepBadge: '3 / 3',
+            stepBadge: 'Step 3 of 3',
             promptLine: TUTORIAL_WORDS.step3HealPotion,
             actsHtml: '<button type="button" class="primary" data-focus data-tg-heal="potion">Practice Potion (free)</button>',
             rewardHtml: '',
           };
         }
         return {
-          stepBadge: '3 / 3',
+          stepBadge: 'Step 3 of 3',
           promptLine: TUTORIAL_WORDS.step3Finish(attack.name),
           actsHtml: `<button type="button" class="primary" data-focus data-tg-act="${esc(attack.id)}">Finish with ${esc(attack.name)}</button>`,
           rewardHtml: '',
         };
       }
       return {
-        stepBadge: 'Cleared',
+        stepBadge: '',
         promptLine: TUTORIAL_WORDS.clearedLine,
         actsHtml: `<button type="button" class="primary" data-focus data-tg-claim${session.claimBusy ? ' disabled' : ''}>${esc(TUTORIAL_WORDS.claimCta)}</button>`,
-        rewardHtml: `<div class="tg-reward-box" data-tg-reward><strong>${esc(TUTORIAL_WORDS.clearedTitle)}</strong>${esc(TUTORIAL_WORDS.rewardSummary)}</div>`,
+        rewardHtml: `<div class="tg-reward-box" data-tg-reward><strong>Reward</strong>${esc(TUTORIAL_WORDS.rewardSummary)}</div>`,
       };
     };
     const { stepBadge, promptLine, actsHtml, rewardHtml } = beatView();
@@ -355,9 +357,9 @@ export function register(app) {
     const id = 'tg-' + st.beat;
     session.root.innerHTML = `<div class="tg-win" role="dialog" aria-modal="true" aria-labelledby="${id}" data-tg-beat="${esc(st.beat)}">
       <div class="tg-top">
-        <div>
-          <span class="tg-step-pill">${esc(TUTORIAL_WORDS.title)} · ${esc(stepBadge)}</span>
+        <div class="tg-title-row">
           <h2 id="${id}">${esc(st.beat === 'claim' ? TUTORIAL_WORDS.clearedTitle : TUTORIAL_WORDS.title)}</h2>
+          ${stepBadge ? `<span class="tg-step">${esc(stepBadge)}</span>` : ''}
         </div>
         <button type="button" class="tg-skip-btn" data-tg-skip>${esc(TUTORIAL_WORDS.skip)}</button>
       </div>
@@ -531,7 +533,7 @@ export function register(app) {
     mount(el) {
       el.innerHTML = `<div class="tg-card" data-tg-offer>
         <div class="tg-card-head">
-          <span class="tg-card-tag">${esc(TUTORIAL_WORDS.title)}</span>
+          <strong class="tg-card-tag">${esc(TUTORIAL_WORDS.title)}</strong>
           <span class="tg-card-reward">${esc(TUTORIAL_WORDS.offerReward)}</span>
         </div>
         <p class="tg-card-copy">Optional 3-step warmup: roll a check, strike a Stray Goblin, and heal up.</p>
