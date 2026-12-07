@@ -387,7 +387,7 @@ export const PENDING_WORDS = {
   notify: (name: string): string => `${name} earned a reward that needs your approval.`,
   approved: (name: string): string => `Approved reward for ${name}.`,
   approvedAll: (n: number): string => `Approved ${n} reward${n === 1 ? '' : 's'}.`,
-  approvedAllSaved: (n: number): string => `Approved ${n} reward${n === 1 ? '' : 's'}. Players will get them once the room server confirms them.`,
+  approvedAllSaved: (n: number): string => `Approved ${n} reward${n === 1 ? '' : 's'}. Players will get them once the room confirms them.`,
   approvedAllPartial: (done: number, left: number): string => `Approved ${done} reward${done === 1 ? '' : 's'}. ${left} remain pending until your phone sends the queued room messages.`,
   refused: (name: string): string => `Refused reward for ${name}.`,
   logTitle: 'Pending reward',

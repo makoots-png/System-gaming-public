@@ -431,7 +431,7 @@ export const GUILD_WORDS = {
     (g ? `Assigned ${name} to ${guildDisplayName(g)} (${GUILD_STANDING_LABELS[g.standing]}).` : `Set ${name} to unsigned.`),
   sentRemote: (name: string, g: GuildMembership | null, now: boolean): string => {
     const what = g ? `${guildDisplayName(g)} (${GUILD_STANDING_LABELS[g.standing]})` : 'unsigned';
-    return now ? `Updated ${name}'s guild to ${what}.` : `Saved. ${name}'s phone will update to ${what} once the room server confirms it.`;
+    return now ? `Updated ${name}'s guild to ${what}.` : `Saved. ${name}'s phone will update to ${what} once the room confirms it.`;
   },
   playerToast: (g: GuildMembership | null): string =>
     (g ? `The GM assigned you to ${guildDisplayName(g)} (${GUILD_STANDING_LABELS[g.standing]}).` : 'The GM removed you from your guild. You are now unsigned.'),

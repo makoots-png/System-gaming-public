@@ -53,7 +53,7 @@ export function postNews(posted: PostAnswer, conn: Connection): PostNews {
   return GOES[conn] ? 'sent' : 'waits';
 }
 /** The words after a use reported to the GM was posted (`uses.told`'s `sent`): going now, or waiting for the room. */
-export const reportWords = (conn: Connection): string => (postNews({ ok: true }, conn) === 'sent' ? 'Sent to the GM.' : conn === 'waiting' ? 'Saved. The GM gets it once the room server confirms it.' : 'Saved. The GM gets it when your phone reconnects to the room server.');
+export const reportWords = (conn: Connection): string => (postNews({ ok: true }, conn) === 'sent' ? 'Sent to the GM.' : conn === 'waiting' ? 'Saved. The GM gets it once the room confirms it.' : 'Saved. The GM gets it when your phone reconnects to the room.');
 
 // ── GM roster presence age and formatting ──
 /** Whether a player on the GM's roster polled recently, is away, or has no presence data from the server. */
@@ -88,7 +88,7 @@ export function rosterStatus(state: RosterState, ageMs: number | null): string {
   const age = presenceAge(ageMs);
   if (state === 'away') return !age || age.unit === 'now' ? 'away' : `away ${ageWords(age)}`;
   if (!age) return '';
-  return age.unit === 'now' ? 'last sync a moment ago' : `last sync ${ageWords(age)} ago`;
+  return age.unit === 'now' ? 'last seen a moment ago' : `last seen ${ageWords(age)} ago`;
 }
 
 /** Stable DOM cache key for the Room view's roster: changes only when drawn fields or age buckets change. */

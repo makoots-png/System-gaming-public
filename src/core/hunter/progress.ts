@@ -410,8 +410,8 @@ export const CAP_DISPLAY_WORDS = {
   updated: (name: string, chip: string | null): string => (chip ? `Set ${name} to ${chip}.` : `Hid the cap display for ${name}.`),
   sent: (name: string, chip: string | null): string => (chip ? `Sent ${chip} to ${name}.` : `Sent hidden cap display to ${name}.`),
   savedSync: (name: string, chip: string | null): string => (chip
-    ? `Saved. ${name} will get ${chip} once the room server confirms it.`
-    : `Saved. ${name}'s cap display will hide once the room server confirms it.`),
+    ? `Saved. ${name} will get ${chip} once the room confirms it.`
+    : `Saved. ${name}'s cap display will hide once the room confirms it.`),
 } as const;
 
 /**

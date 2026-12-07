@@ -66,7 +66,7 @@ test('a boon redeemed while the player\'s phone is offline waits on the phone, a
     await statusTab(player, 'build');
     await player.locator('[data-panel="titles"] [data-redeem]').tap();
     await answerWindow(player, 'Redeem Free resurrection?', 'Redeem');
-    await expect(player.locator('#toasts .toast', { hasText: 'Saved. The GM will be notified that you used Free resurrection when your phone reconnects to the room server.' })).toBeVisible();
+    await expect(player.locator('#toasts .toast', { hasText: 'Saved. The GM will be notified that you used Free resurrection when your phone reconnects to the room.' })).toBeVisible();
     expect(await waiting()).toBe(1);
     expect(await useLines(gm)).toEqual([]);
   });

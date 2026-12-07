@@ -818,10 +818,10 @@ test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboard
     await gm.setViewportSize(SMALL_PHONE);
     const s360Scaled = await gm.evaluate(() => ({
       lbl: parseFloat(getComputedStyle(document.querySelector('#view-rules .lbl')!).fontSize),
-      footSmall: parseFloat(getComputedStyle(document.querySelector('.foot small')!).fontSize),
+      toc: parseFloat(getComputedStyle(document.querySelector('#view-rules .rr-toc a')!).fontSize),
     }));
     expect(s360Scaled.lbl).toBeCloseTo(15.6, 1);
-    expect(s360Scaled.footSmall).toBeCloseTo(15.6, 1);
+    expect(s360Scaled.toc).toBeCloseTo(15.6, 1);
     await gm.evaluate(() => { delete document.documentElement.dataset.ts; });
   });
 });

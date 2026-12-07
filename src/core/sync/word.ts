@@ -198,13 +198,13 @@ export const unseenWords = (s: Pick<Save, 'settings'>, room: RoomCode): number =
 /** Every line the player and the GM read of a word (notes-5-trade.md section 7). */
 export const WORD_WORDS = {
   title: 'Word to the GM',
-  privacy: 'Only the GM sees these. The room server stores them.',
+  privacy: 'Only the GM sees these.',
   field: 'Your word to the GM',
   send: 'Send to the GM',
   none: 'Nothing sent yet.',
   you: (time: string): string => `You, ${time}`,
   gmAt: (time: string): string => `GM, ${time}`,
-  shown: { waiting: 'Waiting for the room server.', lost: 'This word did not reach the room server.', landed: 'Sent.', answered: '', read: '' } satisfies { readonly [S in MineShown]: string },
+  shown: { waiting: 'Waiting for the room.', lost: 'This word did not reach the room.', landed: 'Sent.', answered: '', read: '' } satisfies { readonly [S in MineShown]: string },
   refusals: {
     'no-room': 'Join a room to send a word to the GM.', empty: 'Write something first.', 'no-hunter': 'This hunter is no longer on this phone.',
     'not-played': 'Only the hunter you play in this room can send a word.',

@@ -30,7 +30,7 @@ const STYLE = `
 .rm-sub,.rm-hint{font-size:13px;color:var(--muted)}.rm-is{margin:0;line-height:1.45}
 .rm-state{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.06em}
 .rm-mark{flex:none;width:11px;height:11px;border-radius:50%;box-sizing:border-box}
-[data-conn=live] .rm-mark{background:var(--cyan);box-shadow:0 0 6px var(--cyan)}[data-conn=connecting] .rm-mark,[data-conn=joining] .rm-mark,[data-conn=creating] .rm-mark{border:2px solid var(--cyan)}
+[data-conn=connecting] .rm-mark,[data-conn=joining] .rm-mark,[data-conn=creating] .rm-mark{border:2px solid var(--cyan)}
 [data-conn=reconnecting] .rm-mark,[data-conn=notSent] .rm-mark,[data-conn=sheetTooBig] .rm-mark,[data-conn=locked] .rm-mark{border-radius:0;width:0;height:0;border:6px solid transparent;border-bottom:10px solid #ff9d4d;border-top:0}
 [data-conn=reconnecting],[data-conn=notSent],[data-conn=sheetTooBig],[data-conn=locked]{color:#ff9d4d}
 .rm-codeline{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0}
@@ -45,7 +45,7 @@ const STYLE = `
 .rm-p{border-bottom:1px solid rgba(27,74,110,.5);padding:8px 0}
 .rm-p:last-child{border-bottom:0}
 .rm-prow{display:flex;align-items:center;gap:10px;min-height:56px}
-.rm-fig{position:relative;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden;border:1px solid rgba(77,216,255,.28);background:radial-gradient(circle at 50% 72%,rgba(77,216,255,.16),rgba(4,7,15,.8) 70%)}
+.rm-fig{position:relative;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden;border:1px solid var(--border-1);background:var(--surf-2)}
 .rm-fig-strip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
 .rm-pi{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .rm-phead{display:flex;align-items:center;gap:6px;min-width:0}
@@ -97,9 +97,9 @@ export function register(app) {
   const open = new Set();
   // the room card's state line and connection line, by conn() (src/core/sync/connection.ts)
   const STATE = {
-    live: ['Live', 'Live.'], connecting: ['Connecting', 'Connecting to the room.'], reconnecting: ['Reconnecting', 'Reconnecting. Waiting for the room server to respond.'],
-    notSent: ['Live', 'Live. Your latest sheet has not been saved to the room server yet.'], sheetTooBig: ['Live', 'Live. Your sheet is too large for the room, so the GM cannot see your changes.'], locked: ['Live', 'Live. Your hunter is claimed by another device.'],
-    tooBig: ['Live', 'Live. The fight is too large to share with players.'], waiting: ['Live', 'Live. Sending your changes to the room server.'],
+    live: ['Live', 'Live.'], connecting: ['Connecting', 'Connecting to the room.'], reconnecting: ['Reconnecting', 'Reconnecting. Waiting for the room to respond.'],
+    notSent: ['Live', 'Live. Your latest sheet has not reached the room yet.'], sheetTooBig: ['Live', 'Live. Your sheet is too large for the room, so the GM cannot see your changes.'], locked: ['Live', 'Live. Your hunter is claimed by another device.'],
+    tooBig: ['Live', 'Live. The fight is too large to share with players.'], waiting: ['Live', 'Live. Sending your changes to the room.'],
     joining: ['Switching rooms', 'Joining another room.'], creating: ['Creating a room', 'Creating a new room.'],
   };
   const set = (n, t) => { if (n.textContent !== t) n.textContent = t; };
@@ -115,7 +115,7 @@ export function register(app) {
   const flash = (b, t) => { if (!b.dataset.lbl) b.dataset.lbl = b.textContent; b.textContent = t; clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = b.dataset.lbl; }, 2000); };
   const setCode = (n, c) => { if (n.dataset.c === c) return; n.dataset.c = c; n.innerHTML = c ? `<span>${esc(c.slice(0, 3))}</span><span>${esc(c.slice(3))}</span>` : ''; };
   // a code checked as it is typed says what a failed join for it would (src/core/sync/taps.ts)
-  const chk = (r, code) => !r ? ['', 'Checking...'] : !r.ok ? ['bad', `✗ ${tapWords('net', code)}`] : !r.exists ? ['bad', `✗ ${tapWords('notfound', code)}`] : r.gm ? ['ok', '✓ You are the GM of this room. You will rejoin as GM.'] : ['ok', '✓ Room found.'];
+  const chk = (r, code) => !r ? ['', 'Checking...'] : !r.ok ? ['bad', tapWords('net', code)] : !r.exists ? ['bad', tapWords('notfound', code)] : r.gm ? ['ok', 'You are the GM of this room. You will rejoin as GM.'] : ['ok', 'Room found.'];
   const upper = (n, v) => { if (n.value === v) return; const a = n.selectionStart, e = n.selectionEnd, same = v.length === n.value.length; n.value = v; if (same && a != null) n.setSelectionRange(a, e); }; // keeps the caret when a letter is upper-cased mid-code
   const ERRS = ['err', 'lerr', 'cerr', 'gerr', 'kerr', 'ierr'], clearErrs = () => { for (const k of ERRS) q[k].textContent = ''; };
   const ago = ms => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? `${s} sec ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} hr ago`; };
@@ -168,7 +168,7 @@ export function register(app) {
         <p class="rm-state" role="status" data-state><span class="rm-mark" aria-hidden="true"></span><span data-statetxt></span></p>
         <div class="rm-codeline"><div class="rm-code" data-roomcode></div><button type="button" data-copycode>Copy code</button></div>
         <div data-pahost="c"></div>
-        <div class="rm-sec" data-invitebox><h3>Invite players</h3><p class="rm-sub">Players can join with this code, the link, or the QR code.</p><div data-sharehost="g"></div></div>
+        <div class="rm-sec" data-invitebox><h3>Invite players</h3><p class="rm-sub">Share the code, link, or QR code.</p><div data-sharehost="g"></div></div>
       </section>
     </div>
     <div class="rm-r">
@@ -209,7 +209,6 @@ export function register(app) {
   <label class="field" data-newf hidden><span class="lbl">New hunter name</span><input type="text" data-newname maxlength="60" autocomplete="off" placeholder="Your hunter's name"></label>
   <div class="rm-share" data-sharebox>
     <button type="button" class="rm-qr" data-qr aria-label="Enlarge QR code" hidden></button>
-    <p class="rm-hint">Players scan this or open the link.</p>
     <div class="rm-btns"><button type="button" data-qrfull hidden>Show QR full-screen</button><button type="button" data-share hidden>Share invite</button><button type="button" class="primary" data-copyinvite>Copy link</button></div>
     <p class="rm-link" data-link></p><p class="rm-hint" data-local hidden>This link points to this device (localhost). A phone cannot open it. Open the app by its network address instead.</p>
   </div>
@@ -220,7 +219,6 @@ export function register(app) {
     const $ = s => m.querySelector(s); q = new Proxy({}, { get: (c, k) => { const n = String(k); return c[n] || (c[n] = $(n.includes('_') ? `[data-${n.split('_')[0]}="${n.split('_')[1]}"]` : `[data-${n}]`)); } });
     on();
     const p = Y().invite(); if (p) lobbyDo({ type: 'asked', code: p }); // an invite comes only with the page's address, before the view is drawn
-    setInterval(() => { if (vis() && q.card && !q.card.hidden) { const d = Y().detail(); set(q.ago, d.lastOk ? `Last sync ${ago(d.lastOk)}.` : 'No sync yet.'); } }, 1000);
     window.addEventListener('resize', sched);
   }
 
@@ -344,7 +342,7 @@ export function register(app) {
         const maxH = parseFloat(getComputedStyle(win).maxHeight) || innerHeight - 32, room = Math.min(box.clientWidth, maxH - (win.scrollHeight - px0) - 8, 560), px = s * Math.max(2, Math.floor(room / s));
         sv.setAttribute('width', px); sv.setAttribute('height', px);
       };
-      ui.system({ tag: '! System', title: `ROOM ${Y().room() || ''}`, size: 'form', html: `<div class="rm-sys-qr">${sized(svg, px0)}</div>`, actions: [{ label: 'Close', value: null, cancel: true, primary: true }], drawn });
+      ui.system({ title: `Room ${Y().room() || ''}`, size: 'form', html: `<div class="rm-sys-qr">${sized(svg, px0)}</div>`, actions: [{ label: 'Close', value: null, cancel: true, primary: true }], drawn });
     };
     q.qr.addEventListener('click', openQrFull);
     q.qrfull.addEventListener('click', openQrFull);
@@ -381,7 +379,7 @@ export function register(app) {
     app.on('sync:room', e => { clearErrs(); lobbyDo({ type: 'room', code: e.to }); sched(); });
     app.on('sync:sheets', sched); app.on('sync:docs', sched); app.on('change', sched);
   }
-  const whyNot = c => (c.why === 'offline' ? 'could not reach the server. Check your connection and try again' : c.why === 'refused' ? `the room server rejected it (${c.reason})` : 'the server returned an error. Try again');
+  const whyNot = c => (c.why === 'offline' ? 'could not reach the room. Check your connection and try again' : c.why === 'refused' ? `the room rejected it (${c.reason})` : 'the room returned an error. Try again');
   /** A GM's tap on a seat action; the lobby sends it once, in the room it was tapped in. */
   function seat(act, key) {
     const r = act === 'allow' ? Y().recentKicks().find(x => x.key === key) : Y().roster().find(x => x.key === key);
@@ -460,6 +458,7 @@ export function register(app) {
   function card(c, code, gm) {
     const A = Y(), d = A.detail();
     q.card.dataset.gm = gm ? '1' : '0';
+    q.state.hidden = c === 'live';
     q.state.dataset.conn = c; set(q.statetxt, (STATE[c] || STATE.reconnecting)[0]);
     setCode(q.roomcode, code);
     q.gmtablebar.hidden = !gm;
@@ -468,7 +467,9 @@ export function register(app) {
     place(q.roomsbox, q.roomshost_c);
     // connection
     waitLine(q.conntext, WAITING.has(c), (STATE[c] || STATE.reconnecting)[1]);
-    set(q.ago, d.lastOk ? `Last sync ${ago(d.lastOk)}.` : 'No sync yet.');
+    const showAgo = c !== 'live' && !!d.lastOk;
+    q.ago.hidden = !showAgo;
+    set(q.ago, showAgo ? `Last connected ${ago(d.lastOk)}.` : '');
     q.retry.hidden = !(c === 'reconnecting' || c === 'unreachable' || c === 'notSent');
     q.card.querySelector('[data-cl=off]').hidden = d.online; q.card.querySelector('[data-cl=kept]').hidden = c !== 'reconnecting';
     q.card.querySelector('[data-cl=unsent]').hidden = !d.unsent; q.card.querySelector('[data-cl=locked]').hidden = !d.locked;

@@ -38,10 +38,10 @@ describe('rosterStatus', () => {
     expect(rosterStatus('away', 3 * 86400_000)).toBe('away 3 d');
 
     expect(rosterStatus('unknown', null)).toBe('');
-    expect(rosterStatus('unknown', 10_000)).toBe('last sync a moment ago');
-    expect(rosterStatus('unknown', 60_000)).toBe('last sync 1 min ago');
-    expect(rosterStatus('unknown', 3600_000)).toBe('last sync 1 h ago');
-    expect(rosterStatus('unknown', 86400_000)).toBe('last sync 1 d ago');
+    expect(rosterStatus('unknown', 10_000)).toBe('last seen a moment ago');
+    expect(rosterStatus('unknown', 60_000)).toBe('last seen 1 min ago');
+    expect(rosterStatus('unknown', 3600_000)).toBe('last seen 1 h ago');
+    expect(rosterStatus('unknown', 86400_000)).toBe('last seen 1 d ago');
   });
 });
 

@@ -114,7 +114,7 @@ export function register(app) {
       if (t.kind !== 'post' || !u) return { ok: true, sent: false };
       const sy = app.api.sync;
       sy.flush();
-      if (sy.status() !== 'connected') ui.toast('Sync', `Saved. The GM will be notified that you used ${u.name} when your phone reconnects to the room server.`, { kind: 'info' });
+      if (sy.status() !== 'connected') ui.toast('Room', `Saved. The GM will be notified that you used ${u.name} when your phone reconnects to the room.`, { kind: 'info' });
       return { ok: true, sent: true };
     },
     async report(hid, u) { return app.api.uses.told(hid, 'use-report', null, u); },
