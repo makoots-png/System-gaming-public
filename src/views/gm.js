@@ -493,11 +493,6 @@ export function register(app) {
     </div>`);
     sheet.inert = true;
     document.body.append(backdrop, sheet);
-    motion.bindSheetDrag(sheet, {
-      handle: '.ui-sheet-head',
-      enabled: () => activeSheet !== null && !sheet.hidden && !sheet.classList.contains('m-leaving'),
-      onDismiss: () => closeSheet(),
-    });
     wireDifficultyLive(sheet, () => app.rules());
     backdrop.addEventListener('pointerdown', () => closeSheet());
     sheet.addEventListener('click', e => {
@@ -571,7 +566,7 @@ export function register(app) {
     if (sheet) {
       sheet.inert = true;
       sheet.removeAttribute('data-gm-sheet');
-      if (!sheet.hidden) void motion.sheetLeave(sheet);
+      if (!sheet.hidden) void motion.hide(sheet);
     }
     if (backdrop) backdrop.hidden = true;
     if (!fromUi) ui.sheet('gmSheet', false, () => {});
@@ -596,9 +591,9 @@ export function register(app) {
     if (kind === 'bcast') renderPreview();
     sheet.inert = false;
     if (backdrop) backdrop.hidden = false;
-    if (!wasOpen || sheet.hidden || sheet.classList.contains('m-leaving')) {
+    if (sheet.hidden) {
       sheet.hidden = false;
-      void motion.sheetEnter(sheet);
+      void motion.enter(sheet);
     }
     sheet.scrollTop = 0;
     const closeBtn = sheet.querySelector('[data-gm-sh-close]');
@@ -619,9 +614,9 @@ export function register(app) {
     if (!activeSheet) return;
     sheet.inert = false;
     if (backdrop) backdrop.hidden = false;
-    if (!wasOpen || sheet.hidden || sheet.classList.contains('m-leaving')) {
+    if (sheet.hidden) {
       sheet.hidden = false;
-      void motion.sheetEnter(sheet);
+      void motion.enter(sheet);
     }
     if (!wasOpen) {
       const closeBtn = sheet.querySelector('[data-gm-sh-close]');

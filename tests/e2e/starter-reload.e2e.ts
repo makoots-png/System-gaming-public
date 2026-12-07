@@ -29,10 +29,7 @@ import { STORY_WORDS } from '../../src/core/story/run.ts';
 
 async function onboardBlankGM(page: Page): Promise<void> {
   await openApp(page);
-  for (const step of ['[data-yes]', '[data-gm]', '[data-blank]']) await tapIfShown(page, `.ob-overlay ${step}`);
-  const ready = page.locator('.ob-overlay', { has: page.locator('h2', { hasText: 'Campaign ready' }) });
-  await expect(ready).toBeVisible();
-  await ready.locator('[data-oblater]').tap();
+  for (const step of ['[data-gm]', '[data-gm-kind="blank"]', '[data-gmoffline]']) await tapIfShown(page, `.ob-overlay ${step}`);
   await expect(page.locator('.ob-overlay')).toHaveCount(0);
   await dismissAll(page);
 }

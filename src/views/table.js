@@ -163,7 +163,7 @@ export function register(app) {
       #view-combat:has(> .view-main .cmb-mapmode) .tb-fwrap:not(.open) .tb-flist{display:none}
       #view-combat:has(> .view-main .cmb-mapmode) .tb-fwrap.open .tb-flist{margin-top:6px}
     }
-    @media (max-width:1099px){.tb-sheet{position:fixed;left:0;right:0;bottom:0;max-height:48dvh;overflow-y:auto;overscroll-behavior:contain;z-index:41;border-bottom:0;border-radius:12px 12px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.55);padding:8px calc(12px + var(--sar)) 10px calc(12px + var(--sal))}.tb-sheet::before{content:"";display:block;width:36px;height:4px;border-radius:999px;background:var(--border-2);margin:0 auto 4px}.tb-sheet h3{touch-action:none}}
+    @media (max-width:1099px){.tb-sheet{position:fixed;left:0;right:0;bottom:0;max-height:48dvh;overflow-y:auto;overscroll-behavior:contain;z-index:30;border-bottom:0;border-radius:12px 12px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.55);padding:8px calc(12px + var(--sar)) 10px calc(12px + var(--sal))}}
     @media (max-width:720px){.tb-sheet{bottom:calc(var(--nav-h) + var(--sab))}}
     @media (max-width:1099px){
       #view-combat .panels:has([data-live]){order:2}
@@ -580,27 +580,8 @@ export function register(app) {
   /** A token's card over the map: its name, its HP or band, its statuses. */
   function drawSheet(box, e) {
     const r = cardId && !e.ended ? e.rows.find(x => x.id === cardId) : null;
-    const narrow = NARROW.matches;
-    ui.sheet('tokenCard', !!r && narrow, shutCard);
-    motion.bindSheetDrag(box, {
-      handle: 'h3',
-      enabled: () => NARROW.matches && !box.hidden && !box.classList.contains('m-leaving'),
-      onDismiss: shutCard,
-    });
-    if (!r) {
-      if (!box.hidden && !box.classList.contains('m-leaving')) {
-        box.inert = true;
-        if (narrow) {
-          void motion.sheetLeave(box, { onDone: () => { if (!cardId) { box.innerHTML = ''; box.dataset.sig = ''; } } });
-        } else {
-          motion.stop(box);
-          box.classList.remove('m-leaving');
-          box.hidden = true; box.innerHTML = ''; box.dataset.sig = '';
-        }
-      }
-      return;
-    }
-    const wasClosed = box.hidden || box.classList.contains('m-leaving');
+    ui.sheet('tokenCard', !!r && NARROW.matches, shutCard);
+    if (!r) { if (!box.hidden) { box.hidden = true; box.innerHTML = ''; box.dataset.sig = ''; } return; }
     const word = lifeWord(r), hp = r.hp != null ? `HP ${r.hp} / ${r.hpMax}` : (word ? '' : BAND_LABEL[r.band]);
     const line = [hp && esc(hp), word && `<span class="lw" data-life-at="${r.life.at}">${esc(word)}</span>`, r.id === e.currentId && 'Their turn'].filter(Boolean).join(' · ');
     const mine = isMine(r);
@@ -608,10 +589,7 @@ export function register(app) {
       <div class="tb-sh-meta">${line}</div>${extrasHtml(e, r)}
       ${r.statuses.length ? chipRow('tok-chips', r.id, r.statuses, `${r.name}'s statuses`) : '<div class="tb-conds">No statuses.</div>'}`;
     if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; countStacks(box); }
-    box.inert = false;
     box.hidden = false;
-    if (wasClosed && narrow) void motion.sheetEnter(box);
-    else box.classList.remove('m-leaving');
   }
   /**
    * What a row shows of design 4 on a player's phone: its shield and rounds left, a monster's stagger bar (and

@@ -242,11 +242,6 @@ export function register(app) {
     view.sheet.inert = true;
     view.sheetBody = view.sheet.querySelector('[data-jr-sheet-body]');
     document.body.append(view.sheetBackdrop, view.sheet);
-    motion.bindSheetDrag(view.sheet, {
-      handle: '.ui-sheet-head',
-      enabled: () => !app.layout.desktop() && view.sheetOpen,
-      onDismiss: () => setSheetOpen(false),
-    });
     view.sheetBackdrop.addEventListener('pointerdown', () => setSheetOpen(false));
     view.sheet.addEventListener('click', e => {
       const b = /** @type {Element | null} */ (e.target)?.closest?.('button');
@@ -275,11 +270,11 @@ export function register(app) {
       view.sheetHtml = '';
       renderView();
       view.sheet.hidden = false;
-      void motion.sheetEnter(view.sheet);
+      void motion.enter(view.sheet);
       const first = /** @type {HTMLElement | null} */ (view.sheet.querySelector('.jr-shelf[aria-selected="true"], .jr-shelf, [data-jr-close]')) || view.sheet;
       first.focus({ preventScroll: true });
     } else if (view.sheet && !view.sheet.hidden) {
-      void motion.sheetLeave(view.sheet);
+      void motion.hide(view.sheet);
     }
     if (!open && wasInside) {
       const back = (view.sheetTrigger && view.sheetTrigger.isConnected ? view.sheetTrigger : null)

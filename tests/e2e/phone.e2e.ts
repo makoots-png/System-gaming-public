@@ -69,7 +69,7 @@ test('a GM on a laptop opens a room; an iPhone joins by the invite link and an A
   const gm = (await device('gm', { mouse: true, viewport: { width: 1280, height: 800 } })).page;
   const iphone = (await device('iphone')).page, android = (await device('android', { viewport: { width: 360, height: 780 }, userAgent: ANDROID_UA })).page;
   await openApp(gm);
-  for (const step of ['[data-yes]', '[data-gm]', '[data-starter]', '[data-oblater]']) {
+  for (const step of ['[data-gm]', '[data-gmoffline]']) {
     const b = gm.locator(`.ob-overlay ${step}`);
     if (await b.isVisible()) await b.click();
   }

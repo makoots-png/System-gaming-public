@@ -1,9 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openApp, openQuickstart, activeHunter, noonDate, ROOM_CODE } from './helpers.ts';
-import { ABOUT, LOADED, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
-import { LEDGER_WORDS } from '../../src/core/ledger-copy.ts';
-import { EMPTY_SEAT_NAME } from '../../src/core/empty-seat.ts';
-import { PREGENS, STARTER_GATE, STARTER_UNSPENT_HUNTER } from '../../src/core/starter.ts';
+import { ABOUT, GM_SETUP_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
+import { PREGENS, STARTER_GATE } from '../../src/core/starter.ts';
 import { TAKEOVER_WORDS } from '../../src/core/store-life.ts';
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
@@ -33,7 +31,6 @@ async function openInvite(page: Page, code: string): Promise<void> {
 }
 
 async function toPlayerStep(page: Page): Promise<void> {
-  await page.locator(`${OB} [data-yes]`).tap();
   await page.locator(`${OB} [data-player]`).tap();
 }
 
@@ -51,9 +48,9 @@ test('opening an invite link shows a one-field join window and joins the room wi
   const { gm, code } = await gmWithRoom(device);
   const phone = (await device('phone')).page;
 
-  await test.step('the window shows the code, finds the room and has no welcome question', async () => {
+  await test.step('the window shows the code, finds the room and has no role picker', async () => {
     await openInvite(phone, code);
-    await expect(phone.locator(`${OB} [data-yes]`)).toHaveCount(0);
+    await expect(phone.locator(`${OB} [data-player]`)).toHaveCount(0);
     await expect(phone.locator(`${OB} [data-check]`)).toContainText(/found/i);
   });
 
@@ -92,9 +89,8 @@ test('an invite link to a room that does not exist says so, keeps the name, and 
     expect(await rawSave(phone)).toBe(before);
   });
 
-  await test.step('continuing without a room reaches the welcome window and a solo hunter can be made', async () => {
+  await test.step('continuing without a room reaches the Front Door and a solo hunter can be made', async () => {
     await phone.locator(`${OB} [data-obmore]`).tap();
-    await phone.locator(`${OB} [data-yes]`).tap();
     await phone.locator(`${OB} [data-player]`).tap();
     await expect(phone.locator(`${OB} [data-room]`)).toHaveValue('');
     await phone.locator(`${OB} [data-name]`).fill('Solo');
@@ -163,7 +159,7 @@ test('backing out of an invite through other options leaves the player outside t
     await expect(phone.locator(`${OB} [data-room]`)).toHaveValue(code);
   });
 
-  await test.step('Back returns to the role question and the invite is still mentioned', async () => {
+  await test.step('Back returns to the Front Door and the invite is still mentioned', async () => {
     await phone.locator(`${OB} [data-back]`).tap();
     await expect(phone.locator(`${OB} .ob-invite`)).toContainText(code);
     await phone.locator(`${OB} [data-player]`).tap();
@@ -209,15 +205,16 @@ test('a GM who left a room can open it again from the GM tab and the players are
   });
 });
 
-test('the Welcome screen explains the app and fits on a small phone without scrolling', async ({ device }) => {
+test('the Front Door explains the app with clickable role cards and fits on a small phone without scrolling', async ({ device }) => {
   const phone = (await device('phone', { viewport: { width: 360, height: 640 } })).page;
   await openApp(phone);
   const win = await windowTitled(phone, WELCOME_WORDS.title);
   await expect(win).toContainText(WELCOME_WORDS.kicker);
   await expect(win).toContainText(WELCOME_WORDS.lead);
-  await expect(win).toContainText(WELCOME_WORDS.gmLine);
-  await expect(win).toContainText(WELCOME_WORDS.playerLine);
-  await expect(win.locator('[data-yes]')).toHaveText(WELCOME_WORDS.start);
+  await expect(win.locator('[data-player]')).toContainText(WELCOME_WORDS.playerLabel);
+  await expect(win.locator('[data-player]')).toContainText(WELCOME_WORDS.playerLine);
+  await expect(win.locator('[data-gm]')).toContainText(WELCOME_WORDS.gmLabel);
+  await expect(win.locator('[data-gm]')).toContainText(WELCOME_WORDS.gmLine);
   await expect(win.locator('[data-skip]')).toHaveText(WELCOME_WORDS.skip);
   await expect(win.locator('[data-no]')).toHaveCount(0);
   await expect(phone.locator(`${OB} .ob-about`)).toHaveCount(0);
@@ -225,10 +222,10 @@ test('the Welcome screen explains the app and fits on a small phone without scro
   expect(dialog && dialog.y + dialog.height <= 640).toBe(true);
   expect(await phone.locator(OB).evaluate(o => o.scrollHeight <= o.clientHeight)).toBe(true);
 
-  await test.step('tapping Get started moves to the role step', async () => {
-    await phone.locator(`${OB} [data-yes]`).tap();
-    await windowTitled(phone, 'Who are you?');
-    await expect(phone.locator(`${OB}.ob-welcome-bg`)).toHaveCount(0);
+  await test.step('tapping Play as a Hunter moves directly to Name your hunter with the opaque backdrop kept', async () => {
+    await phone.locator(`${OB} [data-player]`).tap();
+    await windowTitled(phone, 'Name your hunter');
+    await expect(phone.locator(`${OB}.ob-welcome-bg`)).toHaveCount(1);
   });
 });
 
@@ -271,24 +268,16 @@ test('a player who typed the GM\'s room code sees the join step done with the co
   await expect(win.locator('[data-objoin]')).toBeHidden();
 });
 
-test('a new GM sees Campaign ready, taps Create room and lands on the room\'s invite with its code, QR code and link', async ({ device }) => {
+test('a new GM taps Run a Game, creates a room in one modal, lands on Room with code, QR, link, and Open GM Table', async ({ device }) => {
   const gm = (await device('gm')).page;
   await openApp(gm);
-  for (const b of ['[data-yes]', '[data-gm]', '[data-starter]']) await gm.locator(`${OB} ${b}`).tap();
+  await gm.locator(`${OB} [data-gm]`).tap();
 
-  const win = await windowTitled(gm, 'Campaign ready');
-  await expect(win).toContainText(LOADED.starter.split('\n')[0]!);
-  await expect(win).not.toContainText(EMPTY_SEAT_NAME);
-  await expect(win).toContainText(STARTER_UNSPENT_HUNTER);
-  await expect(win).toContainText('Read aloud: World primer');
-  await expect(win).toContainText(LEDGER_WORDS.gmSectionTitle);
-  await expect(win).toContainText(LEDGER_WORDS.gmStartButton);
-  await expect(win).not.toContainText('Start a story');
-  await expect(win).toContainText(ROOM_IS);
-  expect(await nextOf(gm)).toEqual([
-    { text: 'Create a room.', done: false },
-    { text: 'Invite your players. Share the room code, link, or QR code.', done: false },
-  ]);
+  const win = await windowTitled(gm, GM_SETUP_WORDS.title);
+  await expect(win.locator('[data-gm-kind="starter"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(win.locator('[data-pregens]')).not.toBeChecked();
+  const modalWords = ((await win.locator('[role="dialog"]').innerText()).trim().split(/\s+/)).length;
+  expect(modalWords).toBeLessThanOrEqual(35);
   await win.locator('[data-obcreate]').tap();
 
   await expect(gm.locator(OB)).toHaveCount(0);
@@ -297,6 +286,12 @@ test('a new GM sees Campaign ready, taps Create room and lands on the room\'s in
   await expect(gm.locator('#view-room [data-qr]')).toBeVisible();
   const code = (await gm.evaluate(() => hunterApp.api.sync.room())) as string;
   await expect(gm.locator('#view-room [data-link]')).toContainText(`room=${code}`);
+  await expect(gm.locator('#view-room [data-gmjoined]')).toHaveText('0 players joined');
+  const openTable = gm.locator('#view-room [data-opentable]');
+  await expect(openTable).toHaveText('Open GM Table');
+  await openTable.tap();
+  await expect(gm).toHaveURL(/#\/gm$/);
+  await expect(gm.locator('#view-gm')).toBeVisible();
 });
 
 test('the ? guide lists this role\'s next steps and tips only: a player\'s, then a GM\'s', async ({ device }) => {
@@ -390,11 +385,11 @@ test('in a tab that cannot save, opening an invite link shows the blocking takeo
 });
 
 /**
- * A GM on Campaign ready whose Create room the server has answered, but whose answer reaches the phone only once
- * `release` is called. `made` is the code of the room the server made; `answered` settles once the answer was handed on
- * (or refused, the page having dropped the request).
+ * A GM on Start your table whose Create room and start the server has answered, but whose answer reaches the phone
+ * only once `release` is called. `made` is the code of the room the server made; `answered` settles once the answer
+ * was handed on (or refused, the page having dropped the request).
  */
-async function campaignReadyWithHeldCreate(device: (label: string, o?: object) => Promise<{ page: Page }>) {
+async function gmSetupWithHeldCreate(device: (label: string, o?: object) => Promise<{ page: Page }>) {
   const gm = (await device('gm', { blockServiceWorker: true })).page;
   let release = () => {}, madeIt = (_: string) => {}, handedOn = () => {};
   const held = new Promise<void>(r => { release = r; }), made = new Promise<string>(r => { madeIt = r; }), answered = new Promise<void>(r => { handedOn = r; });
@@ -406,29 +401,29 @@ async function campaignReadyWithHeldCreate(device: (label: string, o?: object) =
     try { await route.fulfill({ response: answer }); } finally { handedOn(); }
   });
   await openApp(gm);
-  for (const b of ['[data-yes]', '[data-gm]', '[data-starter]']) await gm.locator(`${OB} ${b}`).tap();
-  const win = await windowTitled(gm, 'Campaign ready');
+  await gm.locator(`${OB} [data-gm]`).tap();
+  const win = await windowTitled(gm, GM_SETUP_WORDS.title);
   await win.locator('[data-obcreate]').tap();
   await expect(win.locator('[data-obcreate]')).toHaveAttribute('aria-busy', 'true');
   return { gm, release, made, answered };
 }
 
-test('a GM who taps Later while Create room is under way closes the window and stays on the page when the create answers', async ({ device }) => {
-  const { gm, release } = await campaignReadyWithHeldCreate(device);
-  const url = gm.url();
-  await gm.locator(`${OB} [data-oblater]`).tap();
+test('a GM who taps Start offline while Create room and start is under way closes the window and stays on the GM table when the create answers', async ({ device }) => {
+  const { gm, release } = await gmSetupWithHeldCreate(device);
+  await gm.locator(`${OB} [data-gmoffline]`).tap();
   await expect(gm.locator(OB)).toHaveCount(0);
+  await expect(gm).toHaveURL(/#\/gm$/);
   release();
   await expect.poll(() => gm.evaluate(() => hunterApp.api.sync.detail().conn)).not.toBe('creating');
-  expect(gm.url()).toBe(url);
+  await expect(gm).toHaveURL(/#\/gm$/);
   await expect(gm.locator('#view-room')).toBeHidden();
   await expect(gm.locator(OB)).toHaveCount(0);
 });
 
-test('a GM who taps Later while Create room is under way is in no room once the server answers, and keeps nothing of the room it made', async ({ device }) => {
-  const { gm, release, made, answered } = await campaignReadyWithHeldCreate(device);
+test('a GM who taps Start offline while Create room and start is under way is in no room once the server answers, and keeps nothing of the room it made', async ({ device }) => {
+  const { gm, release, made, answered } = await gmSetupWithHeldCreate(device);
   const code = await made;
-  await gm.locator(`${OB} [data-oblater]`).tap();
+  await gm.locator(`${OB} [data-gmoffline]`).tap();
   release();
   await answered;
   await expect.poll(() => gm.evaluate(() => hunterApp.api.sync.detail().conn)).not.toBe('creating');
@@ -446,25 +441,20 @@ test('the quick start guide closes with Escape and gives the focus back to the M
   await expect(phone.locator('#more-btn')).toBeFocused();
 });
 
-test('GM setup includes 4 sample hunters by default and lets a live table uncheck them before loading the starter campaign', async ({ device }) => {
+test('GM setup leaves 4 sample hunters unchecked by default so a live table starts clean, and lets solo testers opt in', async ({ device }) => {
   const gm = (await device('gm', { viewport: { width: 360, height: 640 } })).page;
   await openApp(gm);
-  await gm.locator(`${OB} [data-yes]`).tap();
   await gm.locator(`${OB} [data-gm]`).tap();
-  const win = await windowTitled(gm, 'Run the game');
+  const win = await windowTitled(gm, GM_SETUP_WORDS.title);
 
-  const toggle = win.getByRole('checkbox', { name: 'Include 4 sample hunters' });
-  await expect(toggle).toBeChecked();
+  const toggle = win.getByRole('checkbox', { name: GM_SETUP_WORDS.pregensLabel });
+  await expect(toggle).not.toBeChecked();
   const labelBox = await win.locator('label.ob-check').boundingBox();
   expect(labelBox && labelBox.height >= 44).toBe(true);
 
-  await win.locator('label.ob-check').tap();
-  await expect(toggle).not.toBeChecked();
-  await win.locator('[data-starter]').tap();
-
-  const ready = await windowTitled(gm, 'Campaign ready');
-  await ready.locator('[data-oblater]').tap();
+  await win.locator('[data-gmoffline]').tap();
   await expect(gm.locator(OB)).toHaveCount(0);
+  await expect(gm).toHaveURL(/#\/gm$/);
 
   const state = await gm.evaluate(() => {
     const s = hunterApp.store.get();
@@ -484,33 +474,22 @@ test('GM setup includes 4 sample hunters by default and lets a live table unchec
   expect(state.stories).toEqual([]);
 });
 
-test('Read aloud: World primer is collapsible inside Campaign ready and the ? Quick Start guide', async ({ device }) => {
+test('Read aloud: World primer is collapsible inside the ? Quick Start guide', async ({ device }) => {
   const gm = (await device('gm', { viewport: { width: 360, height: 640 } })).page;
   await openApp(gm);
-  for (const b of ['[data-yes]', '[data-gm]', '[data-starter]']) await gm.locator(`${OB} ${b}`).tap();
+  await gm.locator(`${OB} [data-gm]`).tap();
+  await gm.locator(`${OB} [data-gmoffline]`).tap();
+  await expect(gm.locator(OB)).toHaveCount(0);
 
-  await test.step('Campaign ready renders the primer collapsed by default and opens it on tap', async () => {
-    const ready = await windowTitled(gm, 'Campaign ready');
-    const drawer = ready.locator('[data-primer]');
-    const summary = drawer.locator('summary');
-    await expect(summary).toHaveText('Read aloud: World primer');
-    await expect(drawer).not.toHaveAttribute('open', '');
-    const box = await summary.boundingBox();
-    expect(box && box.height >= 44).toBe(true);
-    await summary.tap();
-    await expect(drawer).toHaveAttribute('open', '');
-    for (const para of WORLD_PRIMER) await expect(drawer).toContainText(para);
-    await ready.locator('[data-oblater]').tap();
-    await expect(gm.locator(OB)).toHaveCount(0);
-  });
-
-  await test.step('? Quick Start also renders the primer collapsed by default and opens it on tap', async () => {
+  await test.step('? Quick Start renders the primer collapsed by default and opens it on tap', async () => {
     await openQuickstart(gm);
     const guide = await windowTitled(gm, 'How it works');
     const drawer = guide.locator('[data-primer]');
     const summary = drawer.locator('summary');
     await expect(summary).toHaveText('Read aloud: World primer');
     await expect(drawer).not.toHaveAttribute('open', '');
+    const box = await summary.boundingBox();
+    expect(box && box.height >= 44).toBe(true);
     await summary.tap();
     await expect(drawer).toHaveAttribute('open', '');
     for (const para of WORLD_PRIMER) await expect(drawer).toContainText(para);
