@@ -25,6 +25,7 @@ import { mythicScriptOf } from '../core/registry/mythics.ts';
 import * as motion from './motion.ts';
 import { icon, sprite } from './icons.ts';
 import { iconField } from './maker.js';
+import { editToggleHtml } from './edit-guard.ts';
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -134,12 +135,14 @@ export function register(app) {
 .bst-filter .grow{flex:1 1 160px;min-width:0}.bst-filter .md{flex:0 0 110px;min-width:0}
 .bst-filter .field,.bst-gen .field{width:100%}
 .bst-count{font-size:12px;color:var(--muted);margin:0 0 8px}
-.bst-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.bst-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;align-items:start}
+.bst-grid>.empty{grid-column:1/-1}
 .bst-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:12px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.bst-card:has(.bst-more[open]){grid-column:1/-1}
 .bst-card.boss{border-color:rgba(255,201,77,.45)}
 .bst-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.bst-h .bst-ic{--ic:var(--icon-list);color:var(--cyan)}
-.bst-h .nm{font-family:var(--font-display);font-weight:700;font-size:17px;color:var(--ice);flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.bst-h .bst-ic{--ic:var(--icon-list);color:var(--cyan);flex:0 0 auto}
+.bst-h .nm{font-family:var(--font-display);font-weight:700;font-size:17px;color:var(--ice);flex:1 1 110px;min-width:0;overflow-wrap:anywhere}
 .bst-tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--line);padding:1px 6px;color:var(--cyan-dim)}
 .bst-tag.boss{color:var(--rank-s);border-color:rgba(255,201,77,.5)}
 .bst-tag.elite{color:var(--rank-a);border-color:rgba(199,155,255,.5)}
@@ -157,6 +160,10 @@ export function register(app) {
 .bst-desc{font-size:13px;color:var(--muted);margin:0}
 .bst-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-top:auto}
 .bst-acts .cnt{flex:0 0 64px}.bst-acts .cnt input{width:100%}
+.bst-more{border-top:1px solid var(--border-1);padding-top:4px}
+.bst-more summary{min-height:var(--ctl-h);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--cyan)}
+.bst-more-body{display:flex;flex-direction:column;gap:8px;padding-top:6px}
+.bst-gm-acts{display:flex;flex-wrap:wrap;gap:6px;padding-top:4px}
 .bst-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
 .bst-form .wide{grid-column:1/-1}.bst-form .chk{flex-direction:row;align-items:center;gap:8px;min-height:40px}
 .bst-form textarea{width:100%;min-height:80px}
@@ -172,9 +179,20 @@ export function register(app) {
 .bst-gen{margin:0 0 14px}
 .bst-fight{margin:6px 0 2px;font-size:14px;color:var(--ice);overflow-wrap:anywhere}.bst-phases{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
 .bst-enc{flex-direction:row;align-items:center;gap:8px;min-height:40px}.bst-tag.cdx{color:var(--rarity-ok,#59e6a8);border-color:rgba(89,230,168,.5)}
-@media (max-width:720px){.bst-grid{grid-template-columns:minmax(0,1fr)}.bst-st{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:720px){
+  .bst-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .bst-card{padding:8px;gap:6px}
+  .bst-h{gap:6px}
+  .bst-h .nm{font-size:15px;flex:1 1 70px}
+  .bst-vit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .bst-vit div:last-child:nth-child(odd){grid-column:1/-1}
+  .bst-acts .cnt{flex:0 0 54px}
+  .bst-acts [data-addc]{flex:1 1 100%}
+  .bst-st{grid-template-columns:repeat(3,1fr)}
+}
 @media (pointer:coarse),(max-width:720px){.bst-form .chk{min-height:44px}label.field[style*="min-height:40px"]{min-height:44px!important}}
 @media (min-width:1100px){
+  .bst-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
   .bst-filter{gap:8px 10px;margin-bottom:10px}
   .bst-filter .grow{flex:1 1 220px;max-width:340px}
   .bst-filter .md{flex:0 0 120px}
@@ -185,7 +203,7 @@ export function register(app) {
   .bst-gen .sm{flex:0 0 116px}
 }
 @media (min-width:1500px){
-  .bst-grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+  .bst-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 }
 `);
 
@@ -218,21 +236,22 @@ export function register(app) {
     const pic = m.synthetic ? i.icon : monsterIcon(m);
     const size = sizeText(m);
     const attacks = m.synthetic ? i.abilities.map(a => `<li>${esc(a)}</li>`) : attacksOf(m).map(a => `<li><b>${esc(a.name)}</b> · ${esc(abilityLines(a, m.rank).slice(0, 1).join(''))}</li>`);
+    const moreParts = [
+      attacks.length ? `<ul class="bst-ab">${attacks.join('')}</ul>` : '',
+      !m.synthetic && m.notes.length ? `<ul class="bst-notes">${m.notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '',
+      m.synthetic ? '' : `<div class="bst-meta"><span class="${m.extractable ? 'y' : 'n'}">${m.extractable ? 'Can extract shadow' : 'Cannot extract shadow'}</span></div>`,
+      m.desc ? `<p class="bst-desc">${esc(m.desc)}</p>` : '',
+      size ? `<p class="bst-desc">${esc(size)}</p>` : '',
+      scriptLines(m),
+      gm ? `<div class="bst-gm-acts"><button type="button" data-edit="${id}" aria-label="Edit ${esc(m.name)}">Edit</button><button type="button" data-dup="${id}" aria-label="Duplicate ${esc(m.name)}">Duplicate</button>${m.custom ? `<button type="button" data-merge="${id}" aria-label="Merge ${esc(m.name)} into another entry">Merge</button><button type="button" class="danger" data-del="${id}" data-edit-del aria-label="${m.auto ? 'Remove' : 'Delete'} ${esc(m.name)}">${m.auto ? 'Remove' : 'Delete'}</button>` : ''}</div>` : '',
+    ].filter(Boolean).join('');
     return `<article class="bst-card${kind === 'boss' ? ' boss' : ''}" data-mid="${id}" aria-label="${esc(m.name)} stat block">
       <div class="bst-h">${pic ? icon(pic, 'bst-ic') : ''}${ui.rankBadge(m.rank)}<span class="nm">${esc(m.name)}</span>${kind !== 'normal' ? `<span class="bst-tag ${kind}">${KIND_LABEL[kind]}</span>` : ''}${m.auto ? '<span class="bst-tag">Auto-added</span>' : m.custom ? '<span class="bst-tag">Custom</span>' : ''}${badge}</div>
       ${m.type || !m.synthetic ? `<div class="lbl">${esc([m.type, m.synthetic ? '' : ARCH_LABEL[m.archetype], m.synthetic ? '' : traitWords(m)].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="bst-vit"><div><span>HP</span><b>${ui.fmt(i.hpMax)}</b></div><div><span>Armor</span><b>${esc(i.armor)}</b></div><div><span>Resist</span><b>${esc(i.resist)}</b></div><div><span>Speed</span><b>${esc(i.speed)}</b></div>${m.synthetic ? '' : `<div><span>XP</span><b>${ui.fmt(monsterXp(m, app.rules()))}</b></div>`}</div>
-      ${attacks.length ? `<ul class="bst-ab">${attacks.join('')}</ul>` : ''}
-      ${!m.synthetic && m.notes.length ? `<ul class="bst-notes">${m.notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${m.synthetic ? '' : `<div class="bst-meta"><span class="${m.extractable ? 'y' : 'n'}">${m.extractable ? 'Can extract shadow' : 'Cannot extract shadow'}</span></div>`}
-      ${m.desc ? `<p class="bst-desc">${esc(m.desc)}</p>` : ''}
-      ${size ? `<p class="bst-desc">${esc(size)}</p>` : ''}
-      ${scriptLines(m)}
-      <div class="bst-acts">
-        ${m.synthetic || !canAdd ? '' : `<span class="cnt">${ui.field('Count', `<input type="number" min="1" max="${MONSTER_BOUNDS.copies}" value="${n}" data-count="${id}" aria-label="Count of ${esc(m.name)} to add">`)}</span>
-        <button type="button" class="primary" data-addc="${id}">Add to fight ×${n}</button>`}
-        ${gm ? `<button type="button" data-edit="${id}" aria-label="Edit ${esc(m.name)}">Edit</button><button type="button" data-dup="${id}" aria-label="Duplicate ${esc(m.name)}">Duplicate</button>${m.custom ? `<button type="button" data-merge="${id}" aria-label="Merge ${esc(m.name)} into another entry">Merge</button><button type="button" class="danger" data-del="${id}" aria-label="${m.auto ? 'Remove' : 'Delete'} ${esc(m.name)}">${m.auto ? 'Remove' : 'Delete'}</button>` : ''}` : ''}
-      </div></article>`;
+      ${m.synthetic || !canAdd ? '' : `<div class="bst-acts"><span class="cnt">${ui.field('Count', `<input type="number" min="1" max="${MONSTER_BOUNDS.copies}" value="${n}" data-count="${id}" aria-label="Count of ${esc(m.name)} to add">`)}</span>
+        <button type="button" class="primary" data-addc="${id}">Add to fight ×${n}</button></div>`}
+      ${moreParts ? `<details class="bst-more"><summary>Details</summary><div class="bst-more-body">${moreParts}</div></details>` : ''}</article>`;
   };
 
   // ── the enemy maker (on maker.js's shell) ──
@@ -411,7 +430,7 @@ export function register(app) {
           <span class="md">${ui.field('Rank', `<select data-rank><option value="">All</option>${RANKS.map(r => `<option>${r}</option>`).join('')}</select>`)}</span>
           <span class="md">${ui.field('Type', '<select data-type><option value="">All</option></select>')}</span>
           <label class="field chk bst-enc" data-gmenc hidden><input type="checkbox" data-enc> <span>Encountered only</span></label>
-          <span data-gmnew hidden><button type="button" class="primary" data-new>New monster</button></span>
+          <span data-gmnew hidden>${editToggleHtml()} <button type="button" class="primary" data-new>New monster</button></span>
         </div>
         <div data-gen hidden></div>
         <div data-editor></div>

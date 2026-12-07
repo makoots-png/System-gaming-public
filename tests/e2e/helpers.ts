@@ -584,3 +584,11 @@ export async function switchToPlayerMode(page: Page): Promise<void> {
 export async function setupDoc(player: Page, name: string, place: { x: number; y: number }): Promise<void> {
   await expect.poll(() => player.evaluate(n => (hunterApp.api.sync.doc('fight') as any)?.rows.find((r: any) => r.name === n)?.place ?? null, name)).toEqual(place);
 }
+
+/** Reveals guarded delete controls by tapping the local Edit toggle (inside `scope`, or the first visible toggle on the page). */
+export async function enableEditMode(page: Page, scope?: Locator): Promise<void> {
+  const btn = (scope ?? page).locator('button[data-edit-mode]:visible').first();
+  await expect(btn).toBeVisible();
+  if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.tap();
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+}

@@ -9,6 +9,7 @@ import { DIFFICULTY_WORDS, difficultyFactor, effectiveBossLevel, effectiveGateLe
 import { PARTY_SCALE_WORDS, gateNpcHeadcountRows, partyHeadcount, scaleMonsterForParty, scaleNpcForParty } from '../core/gates/party-scale.ts';
 import { defaultParty } from '../core/party.ts';
 import { bossDifficultyHtml, difficultySliderHtml, readEditDifficultyEvents, wireDifficultyLive } from './difficulty-control.js';
+import { editToggleHtml } from './edit-guard.ts';
 import { RANKS } from '../core/save.ts';
 import { cryptoRandom } from '../edge/roll.ts';
 import { clearCrystalFor, settleClear, settleClearPreset, shareEach } from '../core/gates/pay.ts';
@@ -610,7 +611,7 @@ export function register(app) {
         <div class="gt-top"><div class="gt-day" id="gt-day" aria-live="polite"></div>
           <div class="gt-gm" data-gm><button type="button" data-act="day" data-n="-1" aria-label="Go back one day">◀ −1 day</button>
             <button type="button" data-act="day" data-n="1" aria-label="Advance one day">+1 day ▶</button>
-            <button type="button" data-act="day-n">Advance days…</button></div></div>
+            <button type="button" data-act="day-n">Advance days…</button>${editToggleHtml()}</div></div>
         <div class="gt-switch" data-gm><span class="lbl">${esc(SOLO_WORDS.switch)}</span>
           <div class="seg" role="group" aria-label="${esc(SOLO_WORDS.switch)}"><button type="button" data-act="solo-on">On</button><button type="button" data-act="solo-off">Off</button></div>
           ${ui.field(SOLO_WORDS.every, `<select name="solohours" data-solohours>${opts([2, 4, 6, 8, 12, 24].map(n => [String(n), `${n} hours`]))}</select>`)}</div>
@@ -674,7 +675,7 @@ export function register(app) {
           can(g, 'clear') ? '<button type="button" data-act="clear" class="primary">Clear gate</button>' : '',
           '<button type="button" data-act="edit">Edit</button>',
           can(g, 'close') ? '<button type="button" data-act="close">Close gate</button>' : '',
-          '<button type="button" data-act="delete" class="danger">Delete</button>',
+          '<button type="button" data-act="delete" class="danger" data-edit-del>Delete</button>',
         ].join('');
         const pLine = gm && g.preset.at !== 'none' ? `<div class="gt-notes" data-preset-summary>${esc(PRESET_WORDS.summary(g.preset, g.preset.at === 'paid', ui.fmt))}</div>` : '';
         const paidList = gm && g.preset.at === 'paid' && g.preset.items.some(i => i.checked)

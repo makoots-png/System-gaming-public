@@ -10,6 +10,7 @@ import { isCustomItemDefId, parseItemDefId } from '../core/ids.ts';
 import { itemAbilityId } from '../core/registry/abilities.ts';
 import { itemIcon } from '../core/registry/icon-defaults.ts';
 import { icon, sprite } from './icons.ts';
+import { editToggleHtml } from './edit-guard.ts';
 import { BAG_EDIT_WORDS, BORROW_WORDS, GEAR_WORDS, SHOP_CLOSED, addGold, bagEdit, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, handLockedBy, heldItem, putItem, removeItem, removeShopItem, sell, sellable, sellPrice as sellPriceOf, sellTotal, shopCreditLine, shopOpen, stackOf, unequip, wearMove, wearPlan, withShop, wornCount, wornOf, writeShopItem } from '../core/hunter/inventory.ts';
 import { CRYSTAL_BUYERS, CRYSTAL_WORDS, addCrystal, buyerRate, buyerStatus, defaultBuyer, sellCrystalStep, sellPlan } from '../core/hunter/crystal.ts';
 import { stepTime } from '../core/day.ts';
@@ -197,19 +198,33 @@ export function register(app) {
 .cx-preview.bad{color:#ff8a96}
 .inv-tabs{margin-bottom:10px}
 .inv-bar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
-.inv-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:9px 12px;display:flex;flex-direction:column;gap:6px}
-.inv-card .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.inv-card .inv-ic{--ic:var(--icon-bag)}
-.inv-card .i-name{flex:1 1 140px;min-width:0;overflow-wrap:anywhere;font-weight:600}
+ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;align-items:stretch}
+.inv-grid>.empty{grid-column:1/-1}
+.inv-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.inv-card:has(.dt){grid-column:1/-1}
+.inv-card .top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.inv-card .inv-ic{--ic:var(--icon-bag);flex:0 0 auto}
+.inv-card .i-name{flex:1 1 80px;min-width:0;overflow-wrap:anywhere;font-weight:600}
 .inv-card button.i-name{min-height:var(--ctl-h);border:0;background:none;padding:0;text-align:left;color:inherit;font:inherit;font-weight:600}
-.inv-card .meta{font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
+.inv-card .meta{font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.inv-card:has(.dt) .meta{display:block;-webkit-line-clamp:unset;overflow:visible}
 .inv-slots{display:flex;flex-direction:column;gap:8px}
-.inv-card .acts{display:flex;gap:6px;flex-wrap:wrap}
+.inv-card .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
 .inv-card .acts button.eq-blocked{opacity:.65}
 .inv-card.eq{border-color:var(--border-2)}
 .inv-qty{font-family:var(--font-mono);font-size:13px;color:var(--ice);font-variant-numeric:tabular-nums}
-/* at 360 a row's five controls (Use or Equip, Edit, Sell, Give and the remove mark) keep one line */
-@media (max-width:400px){.inv-card{padding:9px 10px}.inv-card .acts{gap:4px}.inv-card .acts button{padding:4px 8px;letter-spacing:.02em}}
+@media (max-width:720px){
+  ul.inv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .inv-card{padding:8px}
+  .inv-card .acts{gap:4px}
+  .inv-card .acts button{padding:4px 8px;letter-spacing:.02em;min-width:0}
+}
+@media (min-width:1100px){
+  ul.inv-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+}
+@media (min-width:1500px){
+  ul.inv-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+}
 .eq-cap{margin:0 0 8px;font-family:var(--font-mono);font-size:13px;letter-spacing:.06em;color:var(--cyan-dim);font-variant-numeric:tabular-nums}
 .eq-cap.full{color:var(--gold)}
 .eq-slot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:8px 12px}
@@ -275,8 +290,8 @@ export function register(app) {
           <button type="button" role="tab" data-tab="shop" aria-selected="false">Shop</button>
         </div>
         <div data-pane="items">
-          <div class="inv-bar">${ui.field('Filter by type', `<select name="filter"><option value="all">All types</option>${ITEM_TYPES.map(t => `<option value="${t}">${cap(t)}</option>`).join('')}</select>`)}</div>
-          <ul class="plain" data-list></ul>
+          <div class="inv-bar">${ui.field('Filter by type', `<select name="filter"><option value="all">All types</option>${ITEM_TYPES.map(t => `<option value="${t}">${cap(t)}</option>`).join('')}</select>`)}${editToggleHtml()}</div>
+          <ul class="plain inv-grid" data-list></ul>
           <form class="add-row" data-form>
             <span class="grow">${ui.field('Item name', '<input type="text" name="name" maxlength="60" placeholder="e.g. Iron Dagger" autocomplete="off">')}</span>
             <span class="md">${ui.field('Rarity', `<select name="rar">${TIERS.map(t => `<option value="${t}">${cap(t)}</option>`).join('')}</select>`)}</span>
@@ -288,11 +303,11 @@ export function register(app) {
         <div data-pane="shop" hidden>
           <div class="inv-bar">
             ${ui.field('Filter by rank', `<select name="shop-rank"><option value="all">All ranks</option>${RANKS.map(r => `<option value="${r}">Rank ${r}</option>`).join('')}</select>`)}
-            <button type="button" class="gm-only" data-shop-add hidden>Add shop item</button><button type="button" class="gm-only" data-shop-reset hidden>Reset shop</button>
+            <button type="button" class="gm-only" data-shop-add hidden>Add shop item</button><button type="button" class="gm-only" data-shop-reset data-edit-del hidden>Reset shop</button>${editToggleHtml('gm-only', 'data-shop-edit-toggle hidden')}
           </div>
           <p class="empty" role="note" data-shop-closed hidden></p>
           <p class="note" data-shop-credit hidden></p>
-          <ul class="plain" data-shoplist></ul>
+          <ul class="plain inv-grid" data-shoplist></ul>
         </div>
         <div class="inv-bar"><button type="button" data-additem>New item…</button></div>`;
       const $q = s => el.querySelector(s);
@@ -498,7 +513,7 @@ export function register(app) {
       el.querySelector('[data-additem]').hidden = tab === 'offers' || tab === 'stash';
       const waiting = app.api.trade.waiting(h.id);
       el.querySelector('[data-tab="offers"]').textContent = waiting ? `Offers (${waiting})` : 'Offers';
-      el.querySelectorAll('.gm-only').forEach(b => { b.hidden = !gm || (b.hasAttribute('data-shop-add') || b.hasAttribute('data-shop-reset') ? tab !== 'shop' : false); });
+      el.querySelectorAll('.gm-only').forEach(b => { b.hidden = !gm || (b.hasAttribute('data-shop-add') || b.hasAttribute('data-shop-reset') || b.hasAttribute('data-shop-edit-toggle') ? tab !== 'shop' : false); });
       const R = rules(), bag = bagOf(h, R), equippedIds = new Set(Object.values(wornOf(h, R)).filter(Boolean)), own = store.get().library.catalogId;
       const filter = el.querySelector('[name=filter]').value;
       if (tab === 'items') {
@@ -517,7 +532,7 @@ export function register(app) {
               ${edits ? `<button type="button" data-edit-item="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">Edit</button>` : ''}
               ${sellable(i) && open ? `<button type="button" data-sell="${esc(i.id)}" aria-label="Sell ${esc(i.name)}">Sell ${fmt(sellPrice(i))}g</button>` : ''}
               ${eq ? '' : `<button type="button" data-give="${esc(i.id)}" aria-label="Give ${esc(i.name)}">Give</button>`}
-              <button type="button" class="icon-btn danger" data-del="${esc(i.id)}" aria-label="Remove item ${esc(i.name)}">&times;</button>
+              <button type="button" class="icon-btn danger" data-del="${esc(i.id)}" data-edit-del aria-label="Remove item ${esc(i.name)}">&times;</button>
             </div></li>`;
         }).join('') : `<li class="empty">${bag.length ? 'No items of that type.' : 'Your bag is empty.'}</li>`;
       } else if (tab === 'offers') app.api.trade.offers(el.querySelector('[data-offers]'), h.id);
@@ -539,7 +554,7 @@ export function register(app) {
           return `<li class="inv-card" data-shopitem="${esc(t.name)}"><div class="top">${pic(t)}${nameBtn('inv-shop', String(n), t)}${chip(t.rar)}<span class="inv-qty">${fmt(price)} g</span></div>
             ${itemDetail('inv-shop', String(n), t)}${metaLine(t) ? `<div class="meta">${metaLine(t)}</div>` : ''}
             <div class="acts">${open ? `<button type="button" data-buy="${n}" aria-label="${aria}"${blocked ? ' aria-disabled="true"' : ''}>${esc(label)}</button>` : ''}
-              ${gm ? `<button type="button" data-shop-edit="${n}" aria-label="Edit shop item ${esc(t.name)}">Edit</button><button type="button" class="icon-btn danger" data-shop-del="${n}" aria-label="Remove ${esc(t.name)} from shop">&times;</button>` : ''}</div></li>`;
+              ${gm ? `<button type="button" data-shop-edit="${n}" aria-label="Edit shop item ${esc(t.name)}">Edit</button><button type="button" class="icon-btn danger" data-shop-del="${n}" data-edit-del aria-label="Remove ${esc(t.name)} from shop">&times;</button>` : ''}</div></li>`;
         }).join('') || `<li class="empty">${shopAll.length ? 'No shop items of that rank.' : 'The shop is empty.'}</li>`;
       }
   }

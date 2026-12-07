@@ -56,6 +56,7 @@ import { STARTER_WORDS, starterGate } from '../core/starter.ts';
 import { LEDGER_WORDS } from '../core/ledger-copy.ts';
 import { ledgerOpenAtMount } from '../core/ledger.ts';
 import { loadStarterCampaign } from './starter.js';
+import { statusTipAttrs } from './tooltip.ts';
 
 /** The Make row on the GM Prep tab: a kind the Workshop makes and its button. */
 const MAKE = [['status', 'Status'], ['item', 'Item'], ['skill', 'Skill'], ['monster', 'Monster'], ['bundle', 'Bundle']];
@@ -377,9 +378,25 @@ export function register(app) {
   const opt = (v, l = v) => `<option value="${esc(v)}">${esc(l)}</option>`;
 
   // ── party board ──
+  /** Last drawn fill fraction per GM board/inspector bar (`card:${hid}:${cls}` or `ins:${hid}:${cls}`), so drops play the ghost trail. */
+  const gmBarFills = new Map();
+  const paintBars = box => {
+    if (!box) return;
+    for (const bar of box.querySelectorAll('[data-gmbar]')) {
+      const k = bar.dataset.gmbar, f = Number(bar.dataset.f);
+      if (!k) continue;
+      const prev = gmBarFills.get(k);
+      gmBarFills.set(k, f);
+      if (prev !== undefined && prev !== f) void motion.fillTo(bar, f, { from: prev });
+    }
+  };
   // a condition carries its def (a SheetStatus): its label is the one the hunter's own sheet shows
   const condLabel = c => String(c.def.label).slice(0, 40);
-  const barHtml = (cls, label, v, m, compact = false) => `<div class="${compact ? 'gm-cbar' : 'bar-row'}"><div class="bar-head"><span class="lbl">${label}</span><span class="bar-nums">${esc(ui.fmt(v))} / ${esc(ui.fmt(m))}</span></div><div class="bar bar-${cls}" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${esc(m)}" aria-valuenow="${esc(v)}">${motion.fillMarkup(m > 0 ? v / m : 0)}</div></div>`;
+  const condTip = c => statusTipAttrs({ kind: 'status', key: c.key, label: condLabel(c), def: c.def || null, tier: c.source ? c.source.tier : null, ...(c.stacks ? { stacks: c.stacks } : {}), left: c.rounds ?? null }, app.rules(), esc);
+  const barHtml = (cls, label, v, m, compact = false, key = '') => {
+    const f = m > 0 ? Math.min(1, Math.max(0, v / m)) : 0;
+    return `<div class="${compact ? 'gm-cbar' : 'bar-row'}"><div class="bar-head"><span class="lbl">${label}</span><span class="bar-nums">${esc(ui.fmt(v))} / ${esc(ui.fmt(m))}</span></div><div class="bar bar-${cls}"${key ? ` data-gmbar="${esc(key)}" data-f="${f}"` : ''} role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${esc(m)}" aria-valuenow="${esc(v)}">${motion.fillMarkup(f)}</div></div>`;
+  };
   const fightDocRowOf = wkey => {
     const doc = A().sync.doc('fight');
     return doc && doc.active ? { doc, row: doc.rows.find(r => r.key === wkey) || null } : { doc: null, row: null };
@@ -409,7 +426,7 @@ export function register(app) {
     const fudgeParts = [w.total !== 0 ? `Fudge ${signed(w.total)}` : '', w.force !== null ? `Next d20: ${w.force}` : ''].filter(Boolean);
     const fudgeChip = fudgeParts.length ? `<span class="gm-chip gm-fudge-chip" data-fudge-chip>${esc(fudgeParts.join(' · '))}</span>` : '';
     const conds = (Array.isArray(h.conditions) ? h.conditions : []).filter(c => c && typeof c.key === 'string');
-    const condHtml = conds.slice(0, 3).map(c => `<span class="gm-chip">${esc(condLabel(c))}${c.rounds ? ` (${esc(int(c.rounds))})` : ''}</span>`).join('')
+    const condHtml = conds.slice(0, 3).map(c => `<span class="gm-chip"${condTip(c)}>${esc(condLabel(c))}${c.rounds ? ` (${esc(int(c.rounds))})` : ''}</span>`).join('')
       + (conds.length > 3 ? `<span class="gm-chip">+${conds.length - 3}</span>` : '');
     const chips = `${drawn}${ladder}${debt}${guild}${capChip}${dailyChip}${pen}${fudgeChip}${condHtml}`;
     const hid = esc(remote ? key : h.id);
@@ -420,7 +437,7 @@ export function register(app) {
           <span class="gm-card-who"><span class="gm-card-name">${esc(h.name)}</span><span class="gm-card-sub">Lv ${esc(int(h.level) || 1)}${h.job ? ` · ${esc(h.job)}` : ''}${remote ? ' · player phone' : ''}</span></span>
           <span class="gm-card-end">${presDot}${activeTurn ? '<span class="gm-turn-pill">Active turn</span>' : ''}<span class="gm-card-chev" aria-hidden="true">Inspect ›</span></span>
         </div>
-        <div class="gm-card-bars">${barHtml('hp', 'HP', v.hp, v.hpMax, true)}${barHtml('mana', 'Mana', v.mana, v.manaMax, true)}${ft > 0 ? `<span class="gm-ft-pill">FT ${esc(ui.fmt(ft))}/${esc(ui.fmt(v.fatigueMax))}</span>` : ''}</div>
+        <div class="gm-card-bars">${barHtml('hp', 'HP', v.hp, v.hpMax, true, `card:${hid}:hp`)}${barHtml('mana', 'Mana', v.mana, v.manaMax, true, `card:${hid}:mana`)}${ft > 0 ? `<span class="gm-ft-pill">FT ${esc(ui.fmt(ft))}/${esc(ui.fmt(v.fatigueMax))}</span>` : ''}</div>
         ${chips ? `<div class="gm-chips">${chips}</div>` : ''}
       </button>
     </article>`;
@@ -712,8 +729,8 @@ export function register(app) {
     const revive = life && can(life, 'revive') ? `<button type="button" class="primary" data-grevive aria-label="Revive ${esc(h.name)}">Revive</button>` : '';
     const cond = drawn + (Array.isArray(h.conditions) ? h.conditions : []).filter(c => c && typeof c.key === 'string')
       .map(c => remote
-        ? `<span class="gm-chip rm">${esc(condLabel(c))}${c.rounds ? ` · ${esc(int(c.rounds))} round${int(c.rounds) === 1 ? '' : 's'}` : ''}<button type="button" class="gm-x" data-rmstatus="${esc(c.key)}" aria-label="Remove ${esc(condLabel(c))} from ${esc(h.name)}">✕</button></span>`
-        : `<span class="gm-chip">${esc(condLabel(c))}${c.rounds ? ` (${esc(int(c.rounds))})` : ''}</span>`).join('');
+        ? `<span class="gm-chip rm"${condTip(c)}>${esc(condLabel(c))}${c.rounds ? ` · ${esc(int(c.rounds))} round${int(c.rounds) === 1 ? '' : 's'}` : ''}<button type="button" class="gm-x" data-rmstatus="${esc(c.key)}" aria-label="Remove ${esc(condLabel(c))} from ${esc(h.name)}">✕</button></span>`
+        : `<span class="gm-chip"${condTip(c)}>${esc(condLabel(c))}${c.rounds ? ` (${esc(int(c.rounds))})` : ''}</span>`).join('');
     const dailies = (h.quests || []).filter(q => q && q.kind === 'daily'), dailyDone = dailies.filter(q => q.status === 'done').length;
     const dailyChip = dailies.length ? `<span class="gm-chip${dailyDone === dailies.length ? ' ok' : ''}">Daily ${dailyDone}/${dailies.length}</span>` : '';
     const pen = h.penalty ? `<span class="gm-chip pen">Penalty${h.penalty.days ? ` (${esc(int(h.penalty.days))} day${int(h.penalty.days) === 1 ? '' : 's'})` : ''}</span>` : '';
@@ -726,7 +743,7 @@ export function register(app) {
 
     const bodyHtml = `${fightHtml}
       <div class="gm-ins-ctrl${remote ? ' remote' : ''}" data-hid="${esc(hid)}">
-        ${barHtml('hp', 'HP', v.hp, v.hpMax)}${barHtml('mana', 'Mana', v.mana, v.manaMax)}${barHtml('ft', 'Fatigue', ft, v.fatigueMax)}
+        ${barHtml('hp', 'HP', v.hp, v.hpMax, false, `ins:${hid}:hp`)}${barHtml('mana', 'Mana', v.mana, v.manaMax, false, `ins:${hid}:mana`)}${barHtml('ft', 'Fatigue', ft, v.fatigueMax, false, `ins:${hid}:ft`)}
         <div class="gm-chips">${capChip}${ladder}${debt}${guild}${dailyChip}${pen}${cond}</div>
         <div class="gm-hp" role="group" aria-label="Quick HP for ${esc(h.name)}">
           <span class="lbl gm-hp-lbl">Quick HP</span>
@@ -757,6 +774,7 @@ export function register(app) {
       const keep = ae instanceof HTMLInputElement && ae.matches('[data-gmamt]') && bodyEl.contains(ae) ? { v: ae.value, at: ae.selectionStart } : null;
       bodyEl.dataset.sig = bodyHtml;
       bodyEl.innerHTML = bodyHtml;
+      paintBars(bodyEl);
       if (keep) { const inp = bodyEl.querySelector('[data-gmamt]'); if (inp instanceof HTMLInputElement) { inp.value = keep.v; inp.focus(); inp.setSelectionRange(keep.at, keep.at); } }
     }
   }
@@ -911,7 +929,7 @@ export function register(app) {
     const cards = s.hunters.map(h => cardHtml(h, false, '', roster)).concat(rs.map(r => cardHtml(r.data, true, r.key, roster)));
     const html = cards.join('') || '<p class="empty">No hunters yet.</p>';
     const b = $('#gm-board');
-    if (b && b.dataset.sig !== html) { b.dataset.sig = html; b.innerHTML = html; }
+    if (b && b.dataset.sig !== html) { b.dataset.sig = html; b.innerHTML = html; paintBars(b); }
     renderSheet();
   }
   /**

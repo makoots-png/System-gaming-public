@@ -4,7 +4,7 @@
 import { mkdir } from 'node:fs/promises';
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, type Page } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, enableEditMode, type Page } from './helpers.ts';
 
 const V4 = 'hunter-system-v5';
 const SHOT_DIR = process.env.E2E_SHOT_DIR || '';
@@ -97,6 +97,8 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
     const card = page.locator('#view-gates .gate[data-id]', { hasText: 'Goblin Den' });
     await expect(card).toBeVisible();
 
+    await expect(card.locator('[data-act="delete"]')).toBeHidden();
+    await enableEditMode(page, page.locator('#view-gates'));
     await card.locator('[data-act="delete"]').tap();
     await expectVariant1(page, viewport.width);
     const win = page.locator('.sys-overlay.show .sys-window.sys-warn');
@@ -143,6 +145,8 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
     await statusTab(page, 'build');
 
     const row = page.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' });
+    await expect(row.locator('[data-pdel]')).toBeHidden();
+    await enableEditMode(page, page.locator('#view-status [data-panel="party"]'));
     await row.locator('[data-pdel]').tap();
     await expectVariant1(page, viewport.width);
     const win = page.locator('.sys-overlay.show .sys-window.sys-warn');

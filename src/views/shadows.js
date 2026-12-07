@@ -17,6 +17,7 @@ import { classExtractOf } from '../core/registry/class-powers.ts';
 import { STAT_LABELS } from '../core/stats.ts';
 import { monsterId } from '../core/gates/gate.ts';
 import { atHunter, isRefused } from '../core/save-step.ts';
+import { editToggleHtml } from './edit-guard.ts';
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -262,6 +263,7 @@ export function register(app) {
 .sh-card h3{margin:0;font-size:16px;overflow-wrap:anywhere}
 .sh-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted)}
 .sh-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+body:not([data-edit-mode="on"]) .sh-row:has(> [data-edit-del]:only-child){display:none}
 .sh-row .grow{flex:1 1 120px}
 .sh-card textarea{width:100%;min-height:56px;resize:vertical}
 .sh-adj{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);text-align:left}
@@ -291,9 +293,9 @@ export function register(app) {
       <div class="sh-meta">${ui.rankBadge(s.rank)}<span>${esc(s.grade)}</span><span>${esc(s.archetype ? s.archetype[0].toUpperCase() + s.archetype.slice(1) : '')}</span><span>HP ${int(s.hp)} / ${hpMaxOf(s)}</span><span>Summon ${summonCost(s)} mana</span></div>
       <div class="sh-row"><button type="button" class="${on(s) ? '' : 'primary'}" data-act="summon" aria-pressed="${on(s)}"${!on(s) && !can(h, s.id, { kind: 'summon' }) ? ' disabled title="Cannot summon at 0 HP. Tap Heal to full first."' : ''}>${on(s) ? 'Unsummon' : 'Summon'}</button>
         <button type="button" data-act="rename">Rename</button><button type="button" data-act="heal">Heal to full</button></div>
-      <div class="sh-row"><button type="button" class="danger grow" data-act="release">Release</button></div>
+      <div class="sh-row"><button type="button" class="danger grow" data-act="release" data-edit-del>Release</button></div>
       <label class="field"><span class="lbl">Notes</span><textarea data-notes maxlength="500">${esc(s.notes)}</textarea></label></li>`).join('');
-    return `<div class="sh-bar"><span class="sh-cap${used >= c ? ' full' : ''}" aria-label="Army capacity">${used} / ${c}</span><span>Summoned: ${summoned.length} · Mana spent to summon: ${total} · Current mana: ${int(A().hunter.sheet(h).mana)}</span></div>
+    return `<div class="sh-bar"><span class="sh-cap${used >= c ? ' full' : ''}" aria-label="Army capacity">${used} / ${c}</span><span>Summoned: ${summoned.length} · Mana spent to summon: ${total} · Current mana: ${int(A().hunter.sheet(h).mana)}</span>${used ? editToggleHtml() : ''}</div>
       ${used ? `<ul class="sh-grid" aria-label="Shadow army">${cards}</ul>` : '<p class="empty">No shadows yet. Defeat a monster in a fight, then tap Extract shadow.</p>'}`;
   }
 

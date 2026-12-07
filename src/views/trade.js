@@ -19,6 +19,7 @@ import { oneOf } from '../core/one-of.ts';
 import { bagOf, heldItem } from '../core/hunter/inventory.ts';
 import { refGrant } from '../core/registry/item-book.ts';
 import { heardStep } from '../core/item-refs.ts';
+import { editToggleHtml } from './edit-guard.ts';
 
 const W = TRADE_WORDS, SW = STASH_WORDS;
 /** A stash line's name with its count: "Healing Potion × 3". */
@@ -43,6 +44,7 @@ export function register(app) {
 .tr-to>button[aria-checked=true] small{color:var(--ground)}
 .tr-ask summary{min-height:var(--ctl-h);display:flex;align-items:center;cursor:pointer;color:var(--cyan)}
 .tr-ask[open]>div{display:flex;flex-direction:column;gap:8px;padding:0 0 4px}
+.tr-stash-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .tr-hint{margin:0;font-size:13px;color:var(--cyan-dim)}
 .tr-offers{margin-bottom:10px}
 .tr-offers h3{margin:12px 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan-dim)}
@@ -311,8 +313,8 @@ export function register(app) {
   /** The GM's party stash: its gold and lines, each with Remove (the GM's hand edit). */
   function gmStashHtml() {
     const st = store.get().stash;
-    const lines = stashLines(st).map(i => `<li class="tr-offer" data-stash-line="${esc(i.id)}"><span>${esc(lineName(i))}</span><button type="button" class="danger" data-tr-remove="${esc(i.id)}" aria-label="${esc(`${SW.remove}: ${lineName(i)}`)}">${esc(SW.remove)}</button></li>`).join('');
-    return `<div class="lbl">${esc(SW.title)}</div><p class="tr-hint" data-tr-stashgold>${esc(SW.gold(st.gold))}</p><ul class="plain tr-offers" data-tr-list="gm-stash">${lines || `<li class="empty">${esc(SW.empty)}</li>`}</ul>`;
+    const lines = stashLines(st).map(i => `<li class="tr-offer" data-stash-line="${esc(i.id)}"><span>${esc(lineName(i))}</span><button type="button" class="danger" data-tr-remove="${esc(i.id)}" data-edit-del aria-label="${esc(`${SW.remove}: ${lineName(i)}`)}">${esc(SW.remove)}</button></li>`).join('');
+    return `<div class="tr-stash-head"><span class="lbl">${esc(SW.title)}</span>${lines ? editToggleHtml() : ''}</div><p class="tr-hint" data-tr-stashgold>${esc(SW.gold(st.gold))}</p><ul class="plain tr-offers" data-tr-list="gm-stash">${lines || `<li class="empty">${esc(SW.empty)}</li>`}</ul>`;
   }
   /** Remove of stash line `id`, held under Undo, then the line leaves the stash with a log line. */
   function removeLine(id) {

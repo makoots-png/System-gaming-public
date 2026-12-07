@@ -2,6 +2,7 @@
 // & GM class offer modal/banner, and GM room logging for classSwap/classNode/classPick. Every save mutation delegates to
 // src/core/hunter/classes.ts, class-holders.ts, or class-offer.ts; every sentence comes from core.
 import { parseClassNodeId, parseSaveId } from '../core/ids.ts';
+import { editToggleHtml } from './edit-guard.ts';
 import { oneOf } from '../core/one-of.ts';
 import { CLASS_SIGNATURES } from '../core/registry/class-powers.ts';
 import { CLASS_LOCKER_CAP, classTreeOf } from '../core/registry/class-trees.ts';
@@ -544,7 +545,7 @@ export function register(app) {
 
     const vesselsHtml = vm.vessels
       ? `<div class="cls-vessels" data-cls-vessels>
-          <div class="cls-head"><span class="r-name">${esc(W.vesselsHeading(vm.vessels.count, vm.vessels.cap))}</span></div>
+          <div class="cls-head"><span class="r-name">${esc(W.vesselsHeading(vm.vessels.count, vm.vessels.cap))}</span>${vm.vessels.items.length ? editToggleHtml() : ''}</div>
           <p class="cls-meta">${esc(W.vesselsHint(vm.vessels.className))}</p>
           ${vm.vessels.count > 0 ? `<p class="cls-meta" data-cls-vessels-bonus>${esc(W.vesselsBonusLine(vm.vessels.bonus, vm.vessels.totalPower))}</p>` : ''}
           ${vm.vessels.items.length
@@ -552,7 +553,7 @@ export function register(app) {
                 <div class="cls-row-main">
                   <div class="cls-head"><span class="r-name">${esc(v.name)}</span><span class="cls-badges">${ui.rankBadge(v.rank)}${v.kind !== 'normal' ? `<span class="cls-tag">${esc(v.kind)}</span>` : ''}<span class="cls-tag">Power ${v.power}</span></span></div>
                 </div>
-                <div class="cls-row-acts"><button type="button" class="danger" data-cls-vessel-del="${v.index}" aria-label="Remove ${esc(v.name)} Crimson Vessel">${esc(W.vesselRemoveAction)}</button></div>
+                <div class="cls-row-acts"><button type="button" class="danger" data-cls-vessel-del="${v.index}" data-edit-del aria-label="Remove ${esc(v.name)} Crimson Vessel">${esc(W.vesselRemoveAction)}</button></div>
               </li>`).join('')}</ul>`
             : `<p class="empty" data-cls-vessels-empty>${esc(W.vesselsEmpty)}</p>`}
         </div>`

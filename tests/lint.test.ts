@@ -1452,6 +1452,7 @@ test('a view waits on a timer only where this list names it with its reason', as
     'src/views/takeover.js': { count: 1, why: 'a backup download\'s URL revoked' },
     'src/views/combat.js': { count: 1, why: 'one named timer (`NPC_AUTO_MS`) playing the current NPC\'s turn automatically while `autoDue` holds, the GM switch is on, and the tab is visible' },
     'src/views/ledger.js': { count: 3, why: 'GM verdict deadline timer (`ledgerChoiceDueMs`), press-and-hold completion timer (`LEDGER_HOLD_MS`), and verdict countdown tick updating readout, bar, color stage, 0:15 stall line, and 0:00 lockout in place' },
+    'src/views/tooltip.ts': { count: 1, why: 'desktop hover tooltip open delay (`HOVER_DELAY_MS`, 180 ms), cancelled on leave, press, scroll, Escape, or route change' },
   };
   const timer = /\bset(Timeout|Interval)\(/g;
   const old: Line = { file: 'src/views/quests.js', line: 0, text: '  setInterval(checkDaily, 60000);' };
@@ -1510,6 +1511,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/uses.js': { count: 1, why: 'the turn held from a command\'s tap on any screen (src/core/combat/hold.ts, moved only by turnHoldStep through holdTo)' },
     'src/views/table.js': { count: 6, why: 'a player\'s fight HUD: the tab\'s title, the open card, the doc drawn last, the bursts to draw, the GM\'s Table feed and its handle' },
     'src/views/dice.js': { count: 4, why: 'the last typed rolls, the quick check\'s DC (src/core/dc-pick.ts, moved only by dcPickStep), the view\'s handle, whether the tray is open' },
+    'src/views/edit-guard.ts': { count: 1, why: 'whether destructive delete controls are currently revealed in this tab (ephemeral, resets off on route change)' },
     'src/views/ui.js': { count: 5, why: 'the audio context, a style element and the toast box (locals of two functions), the windows (src/core/windows.ts, moved only by `move`), the count of windows made, for their ids' },
     'src/views/reward-editor.js': { count: 4, why: 'the reward editor\'s rows, the numbers typed and the line it says, and a draw\'s locals (body, head)' },
     'src/views/hunter.js': { count: 6, why: 'the hunter and level the sheet drew last, the title being edited and the hunter it was for, the hunter the System raise window last opened for, the active hunter\'s last life state for the alive-to-dead Status tab switch, and locals of two functions (grantWrite\'s out, confirmAllocation\'s done)' },
@@ -1520,6 +1522,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/kit-parts.js': { count: 2, why: 'the count of blocks made, for their ids; a threshold\'s and an end\'s effects editors, drawn when first ticked' },
     'src/views/onboard.js': { count: 2, why: 'first-run setup\'s window and its step (its steps are core onboarding.ts)' },
     'src/views/takeover.js': { count: 1, why: 'the blocking takeover window\'s open handle and cause while shown (read-only or stuck update)' },
+    'src/views/tooltip.ts': { count: 1, why: 'the single fixed tooltip element, current anchor, hover delay timer, and app handle' },
     'src/views/skills.js': { count: 2, why: 'the skill maker\'s type and kind on screen' },
     'src/views/coin.js': { count: 1, why: 'the GM\'s window for the coin calls: the call it asks and the calls put off (src/core/coin.ts CoinPrompt, moved only by coinPromptStep); lost on a reload by design' },
     'src/views/classes.js': { count: 3, why: 'the last DOCS.holders/classOffer snapshot drawn (holdersSig), the live class-offer window while open (offerWin), and ephemeral class-offer modal UI state (offerUi: auto-open id, pending pick, inline notice, GM local pick, last room)' },
@@ -1713,6 +1716,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'custom.js hpSeen': 'the HP last felt, so a buzz follows only a change',
     'dice.js recent': 'the last typed rolls, kept with store.device',
     'dice.js viewInst': what.handle, 'dice.js sheetInst': what.handle, 'dice.js drawerInst': what.handle, 'dice.js isOpen': what.shown,
+    'edit-guard.ts on': 'whether destructive delete controls are revealed on screen: ' + what.shown,
     'forge.js A': 'the app, set by register for the module\'s helpers',
     'gates.js merged': 'the room\'s world doc this GM phone merged last',
     'gates.js runPhase': 'this phone\'s solo run from the tap on Enter alone until its window closes (src/core/gates/solo-run.ts, one machine, moved only by `runMoved`); page memory, as nothing of a run is stored before its one write',
@@ -1755,6 +1759,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'table.js feed': 'the GM\'s Table feed, kept in this tab with store.device',
     'table.js feedEl': what.handle, 'table.js feedSig': what.drawn, 'table.js feedOpen': what.shown,
     'takeover.js open': what.handle,
+    'tooltip.ts tip': what.handle,
     'ui.js actx': what.handle, 'ui.js windows': 'the windows on screen, waiting and going: the one value of src/core/windows.ts, moved only by `move`',
     'ui.js made': 'the count of windows made, for their ids',
   };
@@ -1805,6 +1810,7 @@ test('every Map, Set, list or object a view keeps for the page is named here wit
     'figure.ts mounted': 'mounted figure strip state per token element (loaded key, clip, facing, down, generation): ' + what.drawn,
     'quests.js telling': 'the windows of quests the System completed, asked for and not answered yet, by hunter and quest (told when answered): ' + what.shown,
     'gm.js pickers': 'the hunters ticked in the Award, Broadcast, and Quest sheets (independent Sets): ' + what.shown,
+    'gm.js gmBarFills': 'the last drawn HP/Mana/Fatigue bar fractions on GM Live slim cards and the Hunter Inspector, so drops animate the ghost trail: ' + what.drawn,
     'motion.ts running': 'the animation running on each element: ' + what.handle,
     'motion.ts marks': 'where each element was drawn before a layout change, for the move animation: ' + what.drawn,
     'motion.ts counting': 'the number an element is counting up to: ' + what.drawn,
@@ -4316,7 +4322,6 @@ test('width media breakpoints stay on 720, 721/1099, 1100 and 1500 (existing non
     'public/app.css max-width:430px': 1,
     'src/views/combat.js min-width:900px': 3,
     'src/views/combat.js max-width:899px': 4,
-    'src/views/inventory.js max-width:400px': 1,
     'src/views/maker.js max-width:600px': 1,
     'src/views/map.js min-width:900px': 2,
     'src/views/npc-maker.js min-width:460px': 1,

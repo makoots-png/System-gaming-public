@@ -3,7 +3,7 @@
 // them and lists the stash in "Trades and stash" with Remove, held under Undo. Driven through the UI; the store sets up and reads.
 import type { Page } from '@playwright/test';
 import { STASH_WORDS } from '../../src/core/trade/stash.ts';
-import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, adhoc } from './helpers.ts';
+import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, adhoc, enableEditMode } from './helpers.ts';
 
 type Table = { gm: Page; mira: Page; eldrin: Page; gmCtx: import('@playwright/test').BrowserContext };
 const CUT = [/Failed to load resource: net::ERR_(FAILED|INTERNET_DISCONNECTED)/];
@@ -79,6 +79,8 @@ test('Mira puts two potions in the stash and Eldrin takes one', async ({ device 
   await test.step('the GM\'s section lists the stash and its head counts it', async () => {
     const sec = await gmSection(gm);
     await expect(sec.locator('[data-tr-list="gm-stash"] .tr-offer')).toHaveCount(1);
+    await expect(sec.getByRole('button', { name: 'Remove: Healing Potion × 2' })).toBeHidden();
+    await enableEditMode(gm, sec);
     await expect(sec.getByRole('button', { name: 'Remove: Healing Potion × 2' })).toBeVisible();
     await expect(gm.locator('#gm-hsum-trade')).toHaveText(STASH_WORDS.summary(1));
   });
@@ -148,6 +150,8 @@ test('the GM removes a line, held under Undo first', async ({ device }) => {
   const held = gm.locator('#toasts .toast', { hasText: 'You removed Healing Potion × 2 from the stash.' });
 
   await test.step('Undo keeps the line', async () => {
+    await expect(sec.getByRole('button', { name: 'Remove: Healing Potion × 2' })).toBeHidden();
+    await enableEditMode(gm, sec);
     await sec.getByRole('button', { name: 'Remove: Healing Potion × 2' }).tap();
     await held.getByRole('button', { name: 'Undo' }).tap();
     await expect(held).toHaveCount(0);

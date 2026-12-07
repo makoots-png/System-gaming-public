@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, gmSection, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, gmSection, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, enableEditMode, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -780,7 +780,10 @@ test('a player sees no Delete on the Penalty Zone quest that holds their penalty
     expect(await penaltyWindows(page)).toEqual([expect.stringContaining(name)]);
     await go(page, 'status');
     await expect(penalizedChip(page)).toHaveCount(1);
-    await (await penaltyCards(page, 'active')).locator('[data-del]').tap();
+    const penCard = await penaltyCards(page, 'active');
+    await expect(penCard.locator('[data-del]')).toBeHidden();
+    await enableEditMode(page, page.locator('#view-quests'));
+    await penCard.locator('[data-del]').tap();
     await expect(windowTitle(page)).toHaveText('Delete quest?');
     await expect(topWindow(page)).toContainText(`Deleting it clears ${name}'s penalty.`);
     await topWindow(page).locator('.sys-actions button', { hasText: 'Delete' }).tap();

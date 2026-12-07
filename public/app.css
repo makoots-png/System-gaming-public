@@ -252,6 +252,16 @@ button.primary{background:var(--cyan);border-color:var(--cyan);color:var(--groun
 button.danger{background:transparent;border-color:var(--red);color:#ff6b79}
 button.danger.primary{background:var(--red);border-color:var(--red);color:var(--ground);font-weight:700}
 button.quiet{background:transparent;border-color:transparent;color:#8fb6db}
+/* Edit mode guard: hide destructive delete controls during live play until Edit is toggled on */
+body:not([data-edit-mode="on"]) [data-edit-del]{display:none!important}
+button.edit-toggle{min-height:var(--ctl-h);padding:6px 10px}
+button.edit-toggle[aria-pressed="true"]{background:var(--surf-3);border-color:var(--cyan);color:var(--cyan)}
+/* Desktop hover and keyboard focus tooltips (src/views/tooltip.ts) */
+.ui-tip{position:fixed;z-index:75;pointer-events:none;max-width:280px;background:var(--surf-3);border:1px solid var(--border-3);border-radius:var(--radius-2);padding:8px 10px;color:var(--ice);font-size:var(--fs-13);line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.ui-tip[hidden]{display:none}
+.ui-tip-t{font-weight:700;color:var(--cyan);margin-bottom:2px}
+.ui-tip-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;color:var(--ice)}
+.ui-tip-l li{overflow-wrap:anywhere}
 @media (hover:hover){
   button:hover:where(:not(:disabled)){background:#1b3559;border-color:var(--cyan);color:var(--ice);box-shadow:none}
   button.primary:hover:where(:not(:disabled)){background:var(--cyan);border-color:var(--cyan);color:var(--ground);box-shadow:none}
@@ -768,8 +778,8 @@ button,.tab,[role=button],.m-press{transition:transform var(--t-fast) var(--ease
 :is(button,.tab,[role=button],.m-press):active:not(:disabled){transform:scale(.97);transition-duration:0s}
 /* a number that counts keeps its width */
 .m-num{font-variant-numeric:tabular-nums}
-/* a loss's pale trail, behind a bar's fill */
-.m-trail{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(var(--f,0));background:var(--bar-c,var(--cyan));opacity:.4}
+/* a loss's pale ghost trail, behind a bar's fill */
+.m-trail{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(var(--f,0));background:color-mix(in srgb,var(--ice) 85%,var(--bar-c,var(--cyan)));opacity:.55}
 /* a window or toast on its way out: drawn, never in the way */
 .overlay.m-leaving{display:flex;pointer-events:none}
 .m-leaving{pointer-events:none}
@@ -793,11 +803,17 @@ button,.tab,[role=button],.m-press{transition:transform var(--t-fast) var(--ease
 .intro-stage .intro-standin.is-loaded .intro-art-img{animation:m-intro-drift calc(var(--t-breath) * 5) var(--ease-sway) infinite alternate;will-change:transform}
 .intro-stage.m-crossfade .intro-standin.is-loaded .intro-art-img,.m-crossfade .intro-art-img{animation:none}
 @keyframes m-intro-drift{from{transform:scale(1) translate3d(0,0,0)}to{transform:scale(1.055) translate3d(0,-1.5%,0)}}
+/* single-pulse active turn ring on a battle map token (runs once on turn arrival, never loops) */
+.mp-turn-ring{position:absolute;inset:-4px;border-radius:inherit;border:2px solid var(--cyan);opacity:0;pointer-events:none;transform:scale(1)}
+.mp-turn-ring.pulse{animation:m-turn-ring calc(var(--t-slow) * 1.2) var(--ease-arrive) 1 forwards}
+@keyframes m-turn-ring{0%{transform:scale(1);opacity:.85}100%{transform:scale(1.48);opacity:0}}
 /* ── end of Motion ── */
 
 @media (prefers-reduced-motion:reduce){
   :root:not([data-motion=full]) *{animation:none!important;transition:none!important}
+  :root:not([data-motion=full]) .mp-turn-ring{display:none}
   :root:not([data-motion=full]) .sys-window{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--panel-solid)}
 }
 :root[data-motion=reduce] *{animation:none!important;transition:none!important}
+:root[data-motion=reduce] .mp-turn-ring{display:none}
 :root[data-motion=reduce] .sys-window{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--panel-solid)}

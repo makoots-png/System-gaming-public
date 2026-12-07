@@ -22,6 +22,7 @@ import * as motion from './motion.ts';
 import { bind, keyed } from './patch.ts';
 import { icon, sprite } from './icons.ts';
 import { statusIcon } from '../core/registry/icon-defaults.ts';
+import { statusTipAttrs } from './tooltip.ts';
 
 const FEED_MAX = 20;
 const BANDS = { healthy: 100, wounded: 70, bloodied: 45, critical: 20, down: 0 };
@@ -185,7 +186,8 @@ export function register(app) {
       const key = s.key, def = s.def || (Object.hasOwn(R.conditions, key) ? R.conditions[key] : null), name = def ? def.label : s.label || key;
       const left = s.left !== undefined ? s.left : s.rounds, n = s.stacks;
       const ends = !!(def && def.end), when = left != null ? ` · ${ends ? 'in ' : ''}${left} round${left === 1 ? '' : 's'}` : '';
-      return `<span class="chip${n ? ' stk' : ''}" data-chip="${esc(key)}"${def && def.color ? ` style="border-color:${esc(def.color)}"` : ''}><button type="button" class="c-info"${D().control(list, key)}><span class="c-ic">${icon(statusIcon(key, def || { ops: [] }))}</span>${esc(name)}${n ? ` <b class="c-n" data-stacks="${n}" data-sk="${esc(`${rowKey}:${key}`)}">${n}</b>` : ''}${esc(when)}</button></span>`
+      const tip = statusTipAttrs({ kind: 'status', key, label: name, def, tier: s.source ? s.source.tier : s.tier ?? null, ...(n ? { stacks: n } : {}), left: left ?? null }, R, esc);
+      return `<span class="chip${n ? ' stk' : ''}" data-chip="${esc(key)}"${def && def.color ? ` style="border-color:${esc(def.color)}"` : ''}><button type="button" class="c-info"${D().control(list, key)}${tip}><span class="c-ic">${icon(statusIcon(key, def || { ops: [] }))}</span>${esc(name)}${n ? ` <b class="c-n" data-stacks="${n}" data-sk="${esc(`${rowKey}:${key}`)}">${n}</b>` : ''}${esc(when)}</button></span>`
         + D().panel(list, key, () => ({ kind: 'status', key, label: name, def, tier: s.source ? s.source.tier : s.tier ?? null, ...(n ? { stacks: n } : {}), left: left ?? null }));
     }).join('')}</div>`;
   }
@@ -634,7 +636,14 @@ export function register(app) {
     if (onMap) {
       const mineWasOn = !!el.querySelector('.tb-mine,.tb-dodge'), d = hudDesc(e, h, false, true), first = el.firstElementChild;
       if (first) {
+        const prevCur = first instanceof HTMLElement ? first.dataset.cur || '' : '';
+        const nextCur = 'currentId' in e && e.currentId ? e.currentId : '';
         bind(first, { strip: stripHtml(e), mine: d.mine, mythic: d.mythic, death: d.death, chips: d.chips });
+        if (first instanceof HTMLElement) first.dataset.cur = nextCur;
+        if (prevCur && nextCur && prevCur !== nextCur) {
+          const nowLi = first.querySelector('.tb-order li.now');
+          if (nowLi) void motion.pop(nowLi);
+        }
         countStacks(first);
       }
       if (mapView) mapView.draw();

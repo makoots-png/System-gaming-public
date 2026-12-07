@@ -5,7 +5,7 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
@@ -807,7 +807,10 @@ test('each control on the sheet and the one that undoes it leave the hunter as i
         await statusTab(p, 'build');
         const grant = p.locator('#view-status [data-grant-title]').first(), name = (await grant.getAttribute('aria-label'))!.replace(/^Grant title /, '');
         await grant.tap();
-        await p.locator(`#view-status [aria-label="Delete title ${name}"]`).tap();
+        const delTitle = p.locator(`#view-status [aria-label="Delete title ${name}"]`);
+        await expect(delTitle).toBeHidden();
+        await enableEditMode(p, p.locator('#view-status [data-panel="titles"]'));
+        await delTitle.tap();
         await answerWindow(p, 'Delete title?', 'Delete');
         // but for what the System remembers: the title given stays a fact of the chronicle (notes-1-feats.md 1.5)
         await expect.poll(async () => ({ ...await hunter(p), chronicle: before.chronicle }), 'a title granted, then deleted').toEqual(before);
@@ -831,7 +834,10 @@ test('removing a worn amulet that raised max HP brings HP down to the new maximu
   const hp = () => p.evaluate(() => { const h = hunterApp.store.active(); return { stored: h.life.hp, max: hunterApp.api.hunter.sheet(h).sheet.hpMax }; });
   const worn = await hp();
   await statusTab(p, 'gear');
-  await p.locator(`#view-status [data-del="${id}"]`).tap();
+  const delItem = p.locator(`#view-status [data-del="${id}"]`);
+  await expect(delItem).toBeHidden();
+  await enableEditMode(p, p.locator('#view-status [data-panel="inventory"]'));
+  await delItem.tap();
   await answerWindow(p, 'Remove item?', 'Remove');
   await expect.poll(hp).toEqual({ stored: worn.max - 20, max: worn.max - 20 });
 });

@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc, enableEditMode } from './helpers.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WAYS_BACK } from '../../src/core/hunter/vitals.ts';
 import type { Locator } from '@playwright/test';
@@ -159,6 +159,8 @@ test('Delete hunter is in the Party panel, asks for the name and takes a backup 
   const row = player.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' });
   const backups0 = await player.evaluate(() => hunterApp.store.backups().length);
 
+  await expect(row.locator('[data-pdel]')).toBeHidden();
+  await enableEditMode(player, player.locator('#view-status [data-panel="party"]'));
   await row.locator('[data-pdel]').tap();
   const win = player.locator('.sys-overlay.show');
   await expect(win).toContainText('Delete Spare Test?');
@@ -184,6 +186,7 @@ test('Delete hunter with no room left for its backup says so and deletes only wh
   const row = () => player.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' });
   const win = player.locator('.sys-overlay.show');
   const askDelete = async () => {
+    await enableEditMode(player, player.locator('#view-status [data-panel="party"]'));
     await row().locator('[data-pdel]').tap();
     await expect(win).toContainText('Delete Spare Test?');
     await win.locator('input').fill('Spare Test');
@@ -953,7 +956,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
   });
 }
 
-test('on 360 and 390 px phones the Bag\'s four tabs and an item\'s row with Give keep one line each, and every control is at least 44 px tall', async ({ device }) => {
+test('on 360 and 390 px phones the Bag\'s four tabs keep one line, items render in a 2-column grid with >=44 px controls, and there is no sideways scroll', async ({ device }) => {
   for (const viewport of [SMALL_PHONE, PHONE]) {
     const player = (await device(`player ${viewport.width}`, { viewport })).page;
     await onboardPlayer(player, 'Mira Test');
@@ -965,13 +968,25 @@ test('on 360 and 390 px phones the Bag\'s four tabs and an item\'s row with Give
     await statusTab(player, 'gear');
     const bag = player.locator('[data-panel="inventory"]');
     await expect(bag.getByRole('button', { name: 'Give Iron Shield' })).toBeVisible();
-    const lines = await bag.evaluate(el => [el.querySelector('[role=tablist]')!, ...el.querySelectorAll('.inv-card .acts')].map(row => {
-      const boxes = [...row.querySelectorAll('button')].map(b => b.getBoundingClientRect());
-      return { lines: new Set(boxes.map(b => Math.round(b.top))).size, least: Math.min(...boxes.map(b => b.height)) };
-    }));
-    expect(lines.length, `${viewport.width}: the tabs and two rows`).toBe(3);
-    for (const l of lines) expect(l, `${viewport.width}: one line of 44 px controls`).toEqual({ lines: 1, least: expect.any(Number) });
-    expect(Math.min(...lines.map(l => l.least)), `${viewport.width}: every control 44 px`).toBeGreaterThanOrEqual(44);
+    const metrics = await bag.evaluate(el => {
+      const tabBoxes = [...el.querySelectorAll('[role=tablist] button')].map(b => b.getBoundingClientRect());
+      const cards = [...el.querySelectorAll('[data-list] .inv-card')].map(c => c.getBoundingClientRect());
+      const actBtns = [...el.querySelectorAll('.inv-card .acts button')].map(b => b.getBoundingClientRect()).filter(b => b.width > 0);
+      return {
+        tabLines: new Set(tabBoxes.map(b => Math.round(b.top))).size,
+        tabLeast: Math.min(...tabBoxes.map(b => b.height)),
+        cardCount: cards.length,
+        sameRow: cards.length === 2 && Math.abs(cards[0]!.top - cards[1]!.top) <= 2 && cards[1]!.left >= cards[0]!.right - 1,
+        actLeast: Math.min(...actBtns.map(b => b.height)),
+        actInside: actBtns.every(b => b.left >= 0 && b.right <= innerWidth + 0.5),
+      };
+    });
+    expect(metrics.tabLines, `${viewport.width}: tabs stay on one line`).toBe(1);
+    expect(metrics.tabLeast, `${viewport.width}: tabs >= 44 px`).toBeGreaterThanOrEqual(44);
+    expect(metrics.cardCount, `${viewport.width}: two items shown`).toBe(2);
+    expect(metrics.sameRow, `${viewport.width}: two items share one 2-column row`).toBe(true);
+    expect(metrics.actLeast, `${viewport.width}: every visible action button >= 44 px`).toBeGreaterThanOrEqual(44);
+    expect(metrics.actInside, `${viewport.width}: every action button inside viewport`).toBe(true);
     expect(await player.evaluate(() => document.documentElement.scrollWidth), `${viewport.width}: no sideways scroll`).toBe(viewport.width);
   }
 });
@@ -1037,6 +1052,8 @@ test('on a 390 px phone a player\'s Stash tab and the GM\'s stash list fit the w
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
   const sec = gm.locator('#gm-trade');
   await expect(sec.locator('[data-tr-list="gm-stash"] .tr-offer')).toHaveCount(2);
+  await expect(sec.locator('[data-tr-list="gm-stash"] [data-tr-remove]').first()).toBeHidden();
+  await enableEditMode(gm, sec);
   expect(await rows(sec, 'gm-stash'), 'the GM\'s lines').toEqual([fits, fits]);
   expect(await gm.evaluate(() => document.documentElement.scrollWidth), 'no sideways scroll on the GM\'s phone').toBe(PHONE.width);
 });

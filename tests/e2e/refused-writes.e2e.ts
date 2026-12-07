@@ -5,7 +5,7 @@
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
 import { NOT_SAVED, TAKEOVER_WORDS } from '../../src/core/store-life.ts';
-import { test, expect, openApp, onboardPlayer, dismissAll, go, statusTab, save, noonDate, type Page } from './helpers.ts';
+import { test, expect, openApp, onboardPlayer, dismissAll, go, statusTab, save, noonDate, enableEditMode, type Page } from './helpers.ts';
 
 const V4 = 'hunter-system-v5';
 const seedEnv = () => ({ now: noonDate(), newDeviceId: () => parseDeviceId('d-e2e-readonly')!, newDeviceToken: () => 'test-device-token-0123456789abcd' });
@@ -75,6 +75,8 @@ test('a player who deletes their last hunter and cancels the new one\'s name kee
   await dismissAll(page, 4);
   await statusTab(page, 'build');
   const row = page.locator('#view-status [data-panel="party"] li', { hasText: 'Mira Test' });
+  await expect(row.locator('[data-pdel]')).toBeHidden();
+  await enableEditMode(page, page.locator('#view-status [data-panel="party"]'));
   await row.locator('[data-pdel]').tap();
   const win = page.locator('.sys-overlay.show');
   await expect(win).toContainText('Delete Mira Test?');

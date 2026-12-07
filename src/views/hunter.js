@@ -28,6 +28,8 @@ import { setCrystal } from '../core/hunter/crystal.ts';
 import { GUILD_WORDS, guildSheetLine } from '../core/hunter/guild.ts';
 import { removeHunter } from '../core/party.ts';
 import { logLine, logged } from '../core/session-log.ts';
+import { editToggleHtml } from './edit-guard.ts';
+import { statusTipAttrs } from './tooltip.ts';
 import { removeBundle, saveBundle } from '../core/rewards.ts';
 import { DIED_WORDS, WAYS_BACK, can, fatigueNews, hpOf, lifeNews, manaOf } from '../core/hunter/vitals.ts';
 import { lifeWord } from '../core/combat/row-life.ts';
@@ -144,6 +146,11 @@ button.dv{display:block;width:100%;min-height:var(--ctl-h);color:inherit;font:in
 .row-li .r-acts{display:flex;gap:6px;flex-wrap:wrap}
 .row-li .t-powers{list-style:none;margin:4px 0 0;padding:0 0 0 8px;border-left:2px solid var(--line);font-size:13px;color:var(--muted)}
 .row-li.on .t-powers{border-left-color:var(--gold);color:var(--ice)}
+ul.title-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:10px;align-items:stretch}
+.title-grid>.empty{grid-column:1/-1}
+.title-grid>.row-li{flex-direction:column;align-items:stretch;margin-bottom:0;min-width:0;padding:10px}
+.title-grid>.row-li .r-main{flex:1 1 auto}
+.title-grid>.row-li .r-acts{margin-top:auto}
 .tag-on{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);border:1px solid rgba(255,201,77,.5);padding:1px 7px}
 .t-form{border:1px solid var(--line);padding:10px;margin-top:10px;display:grid;gap:8px}
 .t-form[hidden]{display:none}
@@ -159,7 +166,12 @@ button.dv{display:block;width:100%;min-height:var(--ctl-h);color:inherit;font:in
 .af-pv{list-style:none;margin:0;padding:0;font-size:14px}
 .af-pv li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(27,74,110,.5)}
 .af-pv .up{color:var(--green)}
-@media (max-width:720px){.row-li .r-acts button{flex:1 0 auto}}
+@media (max-width:720px){
+  .row-li .r-acts button{flex:1 0 auto}
+  ul.title-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .title-grid>.row-li{padding:8px}
+}
+@media (min-width:1500px){ul.title-grid{grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px}}
 @media (pointer:coarse),(max-width:720px){.chip,.chip button{min-height:44px}.chip button{min-width:44px}}
 `;
 
@@ -800,7 +812,8 @@ export function register(app) {
     if (chipsWere) for (const [key, c] of chipsWere) if (!chips.some(x => x.key === key)) motion.fadeOff(c);
     setHTML(chipBox, chips.length ? chips.map(({ c, key, rm }) => {
       const def = c.def, rd = c.rounds != null ? ` \u00b7 ${c.rounds} round${c.rounds === 1 ? '' : 's'}` : '', n = 'stacks' in c ? c.stacks : undefined;
-      return `<span class="chip${isStateChip(key) ? ' warn-c' : ''}" data-chip="${esc(key)}"${def.color ? ` style="border-color:${esc(def.color)}"` : ''}><button type="button" class="c-info"${app.api.detail.control('sheet-chips', key)}><span class="c-ic"${def.color ? ` style="color:${esc(def.color)}"` : ''}>${icon(statusIcon(key, def))}</span>${esc(def.label)}${n ? ` ×${n}` : ''}${rd}</button>${rm ? `<button type="button" data-cond-del="${esc(key)}" aria-label="Remove status ${esc(def.label)}">&times;</button>` : '<span class="c-end"></span>'}</span>`
+      const tip = statusTipAttrs({ kind: 'status', key, label: def.label, def, tier: c.source ? c.source.tier : null, ...(n ? { stacks: n } : {}), left: c.rounds ?? null }, r, esc);
+      return `<span class="chip${isStateChip(key) ? ' warn-c' : ''}" data-chip="${esc(key)}"${def.color ? ` style="border-color:${esc(def.color)}"` : ''}><button type="button" class="c-info"${app.api.detail.control('sheet-chips', key)}${tip}><span class="c-ic"${def.color ? ` style="color:${esc(def.color)}"` : ''}>${icon(statusIcon(key, def))}</span>${esc(def.label)}${n ? ` ×${n}` : ''}${rd}</button>${rm ? `<button type="button" data-cond-del="${esc(key)}" aria-label="Remove status ${esc(def.label)}">&times;</button>` : '<span class="c-end"></span>'}</span>`
         + app.api.detail.panel('sheet-chips', key, () => ({ kind: 'status', key, label: def.label, def, tier: c.source ? c.source.tier : null, ...(n ? { stacks: n } : {}), left: c.rounds ?? null }));
     }).join('') : '<span class="empty">No statuses.</span>');
     if (chipsWere) for (const c of chipBox.querySelectorAll('[data-chip]')) if (!chipsWere.has(c.dataset.chip)) motion.pop(c);
@@ -1130,10 +1143,10 @@ export function register(app) {
   app.registerPanel({
     view: 'status', id: 'titles', tab: 'build', order: 20, title: 'Titles',
     mount(el) {
-      el.innerHTML = `<ul class="plain" data-tlist></ul>
-        <div data-boonwrap hidden><div class="lbl dv-sub">Boons</div><ul class="plain" data-boons aria-label="Boons"></ul></div>
-        <div data-seedwrap><div class="lbl dv-sub">Available titles</div><ul class="plain" data-tseed></ul></div>
-        <div class="bar-ctrl" data-tgm hidden><button type="button" data-tadd>Add title</button></div>
+      el.innerHTML = `<ul class="plain title-grid" data-tlist></ul>
+        <div data-boonwrap hidden><div class="lbl dv-sub">Boons</div><ul class="plain title-grid" data-boons aria-label="Boons"></ul></div>
+        <div data-seedwrap><div class="lbl dv-sub">Available titles</div><ul class="plain title-grid" data-tseed></ul></div>
+        <div class="bar-ctrl" data-tgm hidden><button type="button" data-tadd>Add title</button>${editToggleHtml()}</div>
         <form class="t-form" data-tform hidden>
           ${ui.field('Title name', `<input type="text" name="tname" maxlength="${REWARD_BOUNDS.title}" autocomplete="off" required>`)}
           ${ui.field('Description', `<input type="text" name="tdesc" maxlength="${REWARD_BOUNDS.titleDesc}" autocomplete="off">`)}
@@ -1189,12 +1202,12 @@ export function register(app) {
           <div class="r-main"><div class="r-name">${esc(t.name)} ${t.id === h.titleId ? '<span class="tag-on">Active</span>' : ''}</div>
           <div class="r-sub">${esc(bonusText(t.bonus))}${t.desc ? ` &middot; ${esc(t.desc)}` : ''}</div>${powers(t)}</div>
           <div class="r-acts"><button type="button" data-tset="${esc(t.id)}">${t.id === h.titleId ? 'Deactivate' : 'Set active'}</button>
-          ${gm ? `<button type="button" data-tedit="${esc(t.id)}" aria-label="Edit title ${esc(t.name)}">Edit</button><button type="button" class="danger" data-tdel="${esc(t.id)}" aria-label="Delete title ${esc(t.name)}">&times;</button>` : ''}</div></li>`).join('')
+          ${gm ? `<button type="button" data-tedit="${esc(t.id)}" aria-label="Edit title ${esc(t.name)}">Edit</button><button type="button" class="danger" data-tdel="${esc(t.id)}" data-edit-del aria-label="Delete title ${esc(t.name)}">&times;</button>` : ''}</div></li>`).join('')
         : '<li class="empty">No titles earned yet.</li>');
       el.querySelector('[data-boonwrap]').hidden = !h.boons.length;
       setHTML(el.querySelector('[data-boons]'), h.boons.map(b => `<li class="row-li" data-boon="${esc(b.id)}">
           <div class="r-main"><div class="r-name">${esc(b.name)}</div>${b.text ? `<div class="r-sub">${esc(b.text)}</div>` : ''}</div>
-          <div class="r-acts"><button type="button" data-redeem="${esc(b.id)}" aria-label="Redeem ${esc(b.name)}">Redeem</button>${gm ? `<button type="button" class="danger" data-boondel="${esc(b.id)}" aria-label="Remove boon ${esc(b.name)}">&times;</button>` : ''}</div></li>`).join(''));
+          <div class="r-acts"><button type="button" data-redeem="${esc(b.id)}" aria-label="Redeem ${esc(b.name)}">Redeem</button>${gm ? `<button type="button" class="danger" data-boondel="${esc(b.id)}" data-edit-del aria-label="Remove boon ${esc(b.name)}">&times;</button>` : ''}</div></li>`).join(''));
       const seeds = rules().titles.filter(s => !h.titles.some(t => t.seedKey === s.key) && (gm || !s.gmOnly));
       el.querySelector('[data-seedwrap]').hidden = !gm || !seeds.length;
       setHTML(el.querySelector('[data-tseed]'), seeds.map(s => `<li class="row-li"><div class="r-main"><div class="r-name">${esc(s.name)}${s.gmOnly ? ' <span class="tag-on">GM award</span>' : ''}</div>
@@ -1209,7 +1222,7 @@ export function register(app) {
   app.registerPanel({
     view: 'status', id: 'party', tab: 'build', order: 30, title: 'Party',
     mount(el) {
-      el.innerHTML = `<ul class="plain" data-plist></ul><div class="bar-ctrl"><button type="button" class="primary" data-padd>Add hunter</button></div>`;
+      el.innerHTML = `<ul class="plain" data-plist></ul><div class="bar-ctrl"><button type="button" class="primary" data-padd>Add hunter</button>${editToggleHtml()}</div>`;
       el.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
         const d = b.dataset, hs = store.get().hunters;
@@ -1235,7 +1248,7 @@ export function register(app) {
         <div class="r-sub">Lv. ${esc(h.level)} &middot; ${ui.rankBadge(h.rank)} ${h.job ? ` &middot; ${esc(h.job)}` : ''}</div></div>
         <div class="r-acts">${h.id === act ? '' : `<button type="button" data-pset="${esc(h.id)}">Switch</button>`}
         <button type="button" data-pren="${esc(h.id)}" aria-label="Rename ${esc(h.name)}">Rename</button>
-        <button type="button" class="danger" data-pdel="${esc(h.id)}" aria-label="Delete ${esc(h.name)}" title="Delete ${esc(h.name)}">Delete</button></div></li>`).join(''));
+        <button type="button" class="danger" data-pdel="${esc(h.id)}" data-edit-del aria-label="Delete ${esc(h.name)}" title="Delete ${esc(h.name)}">Delete</button></div></li>`).join(''));
     },
   });
 

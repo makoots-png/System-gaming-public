@@ -494,8 +494,8 @@ export function fillTo(bar: Element, fraction: number, o: { trail?: boolean; fro
     trail.style.setProperty('--f', String(f));
   } else if (trail) trail.style.setProperty('--f', String(f));
   if (was === undefined || was === f) return DONE;
-  const moves = [play(fill, [{ transform: `scaleX(${was})` }, { transform: `scaleX(${f})` }], f < was ? 'base' : 'slow', 'arrive', { from: fillAt })];
-  if (trail && f < was) moves.push(play(trail, [{ transform: `scaleX(${was})` }, { transform: `scaleX(${was})`, offset: .35 }, { transform: `scaleX(${f})` }], 'slow', 'leave', { scale: 1.6, from: trailAt }));
+  const moves = [play(fill, [{ transform: `scaleX(${was})` }, { transform: `scaleX(${f})` }], f < was ? 'base' : 'slow', 'arrive', { scale: f < was ? 1.3 : 1, from: fillAt })];
+  if (trail && f < was) moves.push(play(trail, [{ transform: `scaleX(${was})` }, { transform: `scaleX(${was})`, offset: .35 }, { transform: `scaleX(${f})` }], 'slow', 'leave', { scale: 1.3, from: trailAt }));
   return Promise.all(moves).then(() => undefined);
 }
 

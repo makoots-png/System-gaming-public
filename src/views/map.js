@@ -16,6 +16,7 @@ import * as motion from './motion.ts';
 import { bind, keyed } from './patch.ts';
 import { icon, iconHref, sprite } from './icons.ts';
 import { isFigureMounted, playFigureAction, playFigureHurt, playFigureMove, syncFigure } from './figure.ts';
+import { hideTooltip, tokenTipData } from './tooltip.ts';
 
 /** Pixels in a tile at zoom 1: a thumb's width at the zoom a fight opens at. */
 const TILE = 40;
@@ -560,6 +561,8 @@ export function register(app) {
         }
       }
       frame.classList.toggle('panning', g.kind === 'pan');
+      frame.classList.toggle('busy', g.kind !== 'idle');
+      if (g.kind !== 'idle') hideTooltip();
     }
     // every press on the map or its controls is one gesture: a control acts at the lift on it, never on the browser's
     // click, which Chrome does not send for a tap right after a touch pan
@@ -675,13 +678,14 @@ export function register(app) {
     }
 
     // ── drawing ──
-    const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y"><span class="mp-disc"><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-fig" aria-hidden="true"><span class="mp-strip"></span></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
+    const tokTemplate = () => ui.h(`<button type="button" class="mp-tok" data-attr="class:cls aria-label:label data-tok:id data-x:x data-y:y data-tip-t:tipT data-tip-l:tipL"><span class="mp-disc"><span class="mp-turn-ring" aria-hidden="true"></span><span class="mp-shield" data-attr="style:shield hidden:noShield"></span><span class="mp-ring" data-attr="style:ring"></span><span class="mp-stag" data-attr="style:stag hidden:noStag"></span><span class="mp-fig" aria-hidden="true"><span class="mp-strip"></span></span><span class="mp-lbl" data-text="lbl" data-attr="hidden:hasIcon"></span><svg class="ic mp-ic" aria-hidden="true" focusable="false" data-attr="hidden:noIcon"><use data-attr="href:href"></use></svg><b class="mp-pk" data-text="letter" data-attr="hidden:noLetter" aria-hidden="true"></b><i class="mp-dot" data-attr="hidden:noDot"></i><span class="mp-taunt" data-attr="hidden:noTaunt" aria-hidden="true">!</span><span class="slot" data-part="pips"></span><span class="mp-sum" data-attr="hidden:noSum" data-text="sum" aria-hidden="true"></span></span><span data-attr="class:nameCls hidden:noName" data-text="name"></span><span data-attr="class:markCls hidden:noMark" data-text="mark"></span></button>`);
     function tokDesc(t, f, figReady) {
       const aim = f.kind === 'aim' || f.kind === 'reach' ? f : null, inHit = aim && aim.aim && aim.aim.hit.includes(t.id), inRing = aim && aim.aim && aim.aim.ringed.includes(t.id);
       const area = aim && aim.ability.aim === 'place', can = aim && !area && (aim.targets.includes(t.id) || (f.kind === 'reach' && f.target === t.id)), dim = aim && !area && !can && t.id !== scene.actor;
       const mark = area && inHit ? 'Caught' : area && inRing ? 'Outer ring' : '', x = t.extras;
       const fw = t.foot ? t.foot.w : 1, fh = t.foot ? t.foot.h : 1, large = fw > 1 || fh > 1, sz = Math.max(fw, fh);
       const hp = t.ring.band ? t.ring.band : t.bars ? `HP ${t.bars.hp[0]} of ${t.bars.hp[1]}` : '';
+      const tip = tokenTipData(t);
       return {
         id: t.id, x: t.place.x, y: t.place.y, lbl: t.label, hasIcon: !!t.icon, noIcon: !t.icon, href: t.icon ? iconHref(t.icon) : null, letter: t.letter ?? '', noLetter: !t.letter, name: t.plate ? t.plate.text : '', noName: !t.plate, nameCls: t.plate ? `mp-name ${t.plate.side}${t.plate.span === 3 ? ' wide' : ''}` : 'mp-name', noDot: !t.statuses, ring: `--f:${t.ring.share.toFixed(3)}`,
         noSum: !(t.summon && t.summon.left !== null), sum: t.summon && t.summon.left !== null ? String(Math.ceil(t.summon.left)) : '',
@@ -691,6 +695,7 @@ export function register(app) {
         pips: x.channel ? `<span class="mp-pips${x.channel.state === 'broken' ? ' broken' : ''}" style="--n:${x.channel.max}">${Array.from({ length: x.channel.max }, (_, i) => `<i style="--i:${i}"${i < x.channel.charge ? ' class="on"' : ''}></i>`).join('')}</span>` : '',
         cls: `mp-tok ${t.side}${large ? ` large size-${sz}` : ''}${figReady ? ' fig' : ''}${t.summon ? ' summon' : ''}${t.hidden ? ' hidden' : ''}${t.current ? ' now' : ''}${t.down ? ' down' : ''}${t.mine ? ' mine' : ''}${can ? ' tgt' : ''}${dim ? ' dim' : ''}${inHit ? ' hit' : inRing ? ' ring' : ''}${x.stagger && x.stagger.staggered ? ' staggered' : ''}${mark ? ' marked' : ''}`,
         label: `${t.name}, ${hp}${t.hidden ? (t.side === 'foe' ? ', unseen by the party' : ', unseen by its foes') : ''}${t.word ? `, ${t.word}` : ''}${t.current ? ', their turn' : ''}${t.statuses ? ', has statuses' : ''}${x.shield !== null ? ', shielded' : ''}${x.stagger && x.stagger.staggered ? ', staggered' : ''}${x.channel ? `, channeling ${x.channel.charge} of ${x.channel.max}` : ''}${x.taunted ? ', taunted' : ''}${t.summon ? `, ${t.summon.owner ? `${t.summon.owner}'s ` : ''}summon${t.summon.left !== null ? `, ${t.summon.left} round${t.summon.left === 1 ? '' : 's'} left` : ''}` : ''}${x.reacted ? ', reacted' : ''}`,
+        tipT: tip.title, tipL: tip.lines.length ? tip.lines.join('\n') : null,
       };
     }
     function drawTokens(f, cues) {
@@ -775,7 +780,16 @@ export function register(app) {
         else if (w && !ch && w.chState) atContact(node, () => { void motion.burst('channel', node); });
         // an armed reaction fires: the disc pops and a tight ring of sparks plays (an earned moment, kits design 8.4)
         if (w && x.reacted && !w.reacted) atContact(node, () => { void motion.pop(node.querySelector('.mp-disc')); void motion.burst('stagger', node); });
-        was.set(t.id, { x: t.place.x, y: t.place.y, facing, hp, band: t.ring.band, shieldHp, staggered: !!(x.stagger && x.stagger.staggered), charge: ch ? ch.charge : null, chState: ch ? ch.state : null, reacted: x.reacted });
+        // single-pulse cyan ring on the active turn token when the turn arrives (never loops, silent on initial draw)
+        const turnRing = node.querySelector('.mp-turn-ring');
+        if (turnRing) {
+          if (w && !w.current && t.current) {
+            turnRing.classList.remove('pulse');
+            void turnRing.offsetWidth;
+            turnRing.classList.add('pulse');
+          } else if (!t.current) turnRing.classList.remove('pulse');
+        }
+        was.set(t.id, { x: t.place.x, y: t.place.y, facing, hp, band: t.ring.band, shieldHp, staggered: !!(x.stagger && x.stagger.staggered), charge: ch ? ch.charge : null, chState: ch ? ch.state : null, reacted: x.reacted, current: t.current });
       });
       for (const id of [...was.keys()]) if (!scene.tokens.some(t => t.id === id)) was.delete(id);
       along = null;
@@ -923,12 +937,15 @@ export function register(app) {
     function drawOrder() {
       if (!src.order) return;
       const list = src.order(), box = $('.mp-order');
+      const prevCur = box.dataset.cur || '', nextCur = list[0] ? String(list[0].id) : '';
       const els = keyed(box, list.map((o, i) => `${i}`), orderTemplate);
       // a staggered monster's turn is pushed back: it stands later in the line, marked; each name after its token's picture
       list.forEach((o, i) => {
         const tk = scene.tokens.find(t => t.id === o.id), st = !!(tk && tk.extras.stagger && tk.extras.stagger.staggered), ic = tk ? tk.icon : null;
         bind(els[i], { cls: `${i === 0 ? 'now' : ''}${st ? ' stag' : ''}`.trim() || null, text: st ? `${o.name} (staggered)` : o.name, noIcon: !ic, href: ic ? iconHref(ic) : null });
       });
+      box.dataset.cur = nextCur;
+      if (prevCur && nextCur && prevCur !== nextCur && els[0]) void motion.pop(els[0]);
     }
     function drawConfirm(f) {
       const box = $('[data-confirm]'), words = $('[data-words]'), cancelBtn = /** @type {HTMLButtonElement} */ ($('[data-cancel]')), goBtn = /** @type {HTMLButtonElement} */ ($('[data-go]'));

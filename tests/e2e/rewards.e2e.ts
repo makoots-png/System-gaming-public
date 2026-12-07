@@ -3,7 +3,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { titleLine } from '../../src/core/registry/item-budget.ts';
 import { REPLACES_WORDS, WORN_WORDS } from '../../src/core/rewards.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, activeHunter, answerWindow, startGoblinDenFight, chooseList, fightRow, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, activeHunter, answerWindow, startGoblinDenFight, chooseList, fightRow, enableEditMode, type Page } from './helpers.ts';
 
 /** A GM and a player in one room, the player's card on the GM's party board. Answers both pages and the player's sheet key. */
 async function room(device: (label: string) => Promise<{ page: Page }>): Promise<{ gm: Page; player: Page; key: string }> {
@@ -160,6 +160,8 @@ test('a GM takes a boon back from a hunter on this phone: the Boons block goes, 
   await statusTab(gm, 'build');
   const titles = gm.locator('[data-panel="titles"]');
   await expect(titles.locator('[data-boons] li')).toHaveCount(1);
+  await expect(titles.locator('[data-boondel]')).toBeHidden();
+  await enableEditMode(gm, titles);
   await titles.locator('[data-boondel]').tap();
   await answerWindow(gm, 'Remove boon?', 'Remove');
   await expect(titles.locator('[data-boonwrap]')).toBeHidden();

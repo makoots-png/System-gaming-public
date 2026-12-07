@@ -23,6 +23,7 @@ import { postNews } from '../core/sync/connection.ts';
 import { COUNTED_WORDS, FAIL_WORDS, KIND_LABEL, questFields, questFieldsCss } from './quest-fields.js';
 import { oneOf } from '../core/one-of.ts';
 import { questGateNavCss, questGateNavHtml } from './quest-gate-nav.ts';
+import { editToggleHtml } from './edit-guard.ts';
 
 const TABS = [['active', 'Active'], ['done', 'Completed'], ['failed', 'Failed']];
 const TAB_KEYS = /** @type {const} */ (['active', 'done', 'failed']);
@@ -402,7 +403,7 @@ export function register(app) {
         ${q.status === 'failed' && !q.chainId ? `<button type="button" data-reopen="${id}">Reopen</button>` : ''}
         ${lock ? '' : `<button type="button" data-edit="${id}">Edit</button>`}
         ${gm ? `<button type="button" data-issue="${id}">Issue to…</button>` : ''}
-        ${del ? `<button type="button" class="danger" data-del="${id}" aria-label="Delete quest ${esc(q.title)}">Delete</button>` : ''}
+        ${del ? `<button type="button" class="danger" data-del="${id}" data-edit-del aria-label="Delete quest ${esc(q.title)}">Delete</button>` : ''}
       </div></li>`;
   };
 
@@ -538,7 +539,7 @@ export function register(app) {
       const c = sh && sh.data.jobChain;
       if (c && c.status === 'failed' && isChainJob(c.job)) {
         rows.push(`<li class="failed"><span><span class="who">${esc(r.name)}</span> · Job Change failed: ${esc(c.job)}, step ${esc(c.step)} of 3</span>
-          <span class="qa"><button type="button" data-rchain="${esc(r.key)}" data-kind="reissue" data-job="${esc(c.job)}">Reissue</button><button type="button" class="danger" data-rchain="${esc(r.key)}" data-kind="abandon" data-job="${esc(c.job)}">Abandon</button></span></li>`);
+          <span class="qa"><button type="button" data-rchain="${esc(r.key)}" data-kind="reissue" data-job="${esc(c.job)}">Reissue</button><button type="button" class="danger" data-rchain="${esc(r.key)}" data-kind="abandon" data-job="${esc(c.job)}" data-edit-del>Abandon</button></span></li>`);
       }
     }
     const show = app.isGM() && remotes().length > 0;
@@ -555,7 +556,7 @@ export function register(app) {
       el.innerHTML = `<section class="win"><span class="cb"></span>${questGateNavHtml('quests')}<h2>Quest Log</h2>
         <div class="warn" data-warn hidden role="status"></div>
         <div class="q-top"><div class="q-tabs seg" role="tablist" aria-label="Quest lists" data-tabs></div>
-          <span><button type="button" data-chain hidden>Issue Job Change Quest</button> <button type="button" class="primary" data-new>+ New quest</button></span></div>
+          <span>${editToggleHtml()} <button type="button" data-chain hidden>Issue Job Change Quest</button> <button type="button" class="primary" data-new>+ New quest</button></span></div>
         <div class="qc failed" data-jobchain hidden></div>
         <p class="q-reset" data-countdown hidden></p>
         <ul class="plain" data-list></ul>
@@ -644,7 +645,7 @@ export function register(app) {
       failedBox.hidden = !canReissue(chain);
       failedBox.innerHTML = canReissue(chain) ? `<div class="qc-head"><span class="qk k-job">Job Change</span><h3 class="qc-title">Job Change failed: ${esc(chain.job)}, step ${esc(chain.step)} of 3</h3><span class="qc-st">Failed</span></div>
         <p class="qc-desc">${gm ? 'Reissue the step to let the hunter try again, or abandon the Job Change.' : 'The GM can reissue it.'}</p>
-        ${gm ? '<div class="qa"><button type="button" class="primary" data-reissue>Reissue</button><button type="button" class="danger" data-abandon>Abandon</button></div>' : ''}` : '';
+        ${gm ? '<div class="qa"><button type="button" class="primary" data-reissue>Reissue</button><button type="button" class="danger" data-abandon data-edit-del>Abandon</button></div>' : ''}` : '';
       el.querySelector('[data-countdown]').hidden = !(tab === 'active' && sets.active.some(q => q.kind === 'daily'));
       // the form opened for another hunter or role closes (quest-form.ts `seen`)
       formMoved(el, { type: 'seen', role: gm ? 'gm' : 'player', hid: h.id });

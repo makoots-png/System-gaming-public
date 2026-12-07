@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, gmAction, inspectHunter, activeHunter, chooseList, gmRoomHeaders, roomHeaders, type Page } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, gmAction, inspectHunter, activeHunter, chooseList, gmRoomHeaders, roomHeaders, enableEditMode, type Page } from './helpers.ts';
 
 const roomView = '#view-room';
 const removedWindow = (page: Page) => page.locator('.sys-overlay.show', { hasText: 'Removed from room' });
@@ -719,7 +719,11 @@ test('a player whose hunter is locked to another device deletes it, and the GM s
 
   await test.step('the player deletes Kai Test, and the GM sees Mia Test well before the locked sheet\'s 30 s retry', async () => {
     await statusTab(player, 'build');
-    await player.locator('#view-status [data-panel="party"] li', { hasText: 'Kai Test' }).locator('[data-pdel]').tap();
+    const partyPanel = player.locator('#view-status [data-panel="party"]');
+    const pdel = partyPanel.locator('li', { hasText: 'Kai Test' }).locator('[data-pdel]');
+    await expect(pdel).toBeHidden();
+    await enableEditMode(player, partyPanel);
+    await pdel.tap();
     const win = player.locator('.sys-overlay.show');
     await expect(win).toContainText('Delete Kai Test?');
     await win.locator('input').fill('Kai Test');

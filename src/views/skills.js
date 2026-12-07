@@ -25,6 +25,7 @@ import { atHunter, atLibrary, both } from '../core/save-step.ts';
 import { useWords } from '../core/hunter/use.ts';
 import { reportWords } from '../core/sync/connection.ts';
 import { tooLarge } from '../core/size.ts';
+import { editToggleHtml } from './edit-guard.ts';
 
 const BONUS_LABEL = { ...BONUS_LABELS, hpMax: 'Max HP', manaMax: 'Max mana' };
 const KINDS = /** @type {const} */ (['strike', 'shot', 'blast', 'curse', 'support']);
@@ -287,7 +288,7 @@ export function register(app) {
         ${s.type === 'active' ? `<button type="button" data-use="${esc(s.id)}" aria-label="Use ${esc(s.name)}">Use</button>` : ''}
         <button type="button" data-lvup="${esc(s.id)}"${max ? ' disabled' : ''} aria-label="Level up ${esc(s.name)}">Level up</button>
         <button type="button" data-edit="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">Edit</button>
-        <button type="button" class="icon-btn danger" data-del="${esc(s.id)}" aria-label="Remove skill ${esc(s.name)}">&times;</button>
+        <button type="button" class="icon-btn danger" data-del="${esc(s.id)}" data-edit-del aria-label="Remove skill ${esc(s.name)}">&times;</button>
       </div></li>`;
   };
   const cards = () => { const list = store.active().skills; return list.length ? list.map(card).join('') : '<li class="empty">No skills yet.</li>'; };
@@ -304,7 +305,7 @@ export function register(app) {
     view: 'status', id: 'skills', tab: 'gear', order: 42, title: 'Skills',
     mount(el) {
       el.innerHTML = `<ul class="plain" data-list></ul>
-        <div class="sk-bar"><button type="button" class="primary" data-new>Add skill</button><button type="button" data-seeds>Add from list</button></div>`;
+        <div class="sk-bar"><button type="button" class="primary" data-new>Add skill</button><button type="button" data-seeds>Add from list</button>${editToggleHtml()}</div>`;
       app.api.detail.wire(el, () => { el.querySelector('[data-list]').innerHTML = cards(); });
       el.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
