@@ -1,5 +1,5 @@
 import { test, expect, PHONE } from './helpers.ts';
-import { WELCOME_WORDS } from '../../src/core/first-run.ts';
+import { BUILDER_WORDS, WELCOME_WORDS } from '../../src/core/first-run.ts';
 
 test('first load explains what the app is, removes Window active, captures a phone screenshot, and opens role setup directly', async ({ device }) => {
   const { page } = await device('fresh', { viewport: PHONE, blockServiceWorker: true });
@@ -27,6 +27,6 @@ test('first load explains what the app is, removes Window active, captures a pho
   await page.screenshot({ path: process.env.FIRST_LOAD_SHOT || 'test-results/first-load.png' });
 
   await dialog.locator('[data-player]').tap();
-  await expect(dialog.locator('h2')).toHaveText('Name your hunter');
+  await expect(dialog.locator('h2')).toHaveText(BUILDER_WORDS.titleDirect);
   await expect(page.locator('.ob-overlay.ob-welcome-bg')).toHaveCount(1);
 });
