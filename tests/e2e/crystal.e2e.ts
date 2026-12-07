@@ -142,10 +142,11 @@ test('a dead hunter opens the shop and reads that it is closed, with the ways ba
   await onboardPlayer(page, 'Mira');
   await dismissAll(page);
   await holding(page, { at: 'dead' }, 0, 100000);
-  await page.evaluate(() => hunterApp.store.update((d: any) => {
-    const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
-    h.items.push({ kind: 'ref', id: hunterApp.store.id('i'), defId: hunterApp.api.inventory.choices().builtIn.find((i: any) => i.name === 'Health Potion (E)').defId, qty: 1 });
-  }, 'test-setup'));
+  await page.evaluate(() => {
+    const h = hunterApp.store.active();
+    const defId = hunterApp.api.inventory.choices().builtIn.find((i: any) => i.name === 'Health Potion (E)').defId;
+    hunterApp.api.inventory.addItem(h.id, { kind: 'ref', defId, qty: 1 });
+  });
   await statusTab(page, 'gear');
   await expect(page.locator('#view-status [data-item]').filter({ hasText: 'Health Potion (E)' }), 'a potion, which a living hunter can sell').toBeVisible();
   await expect(page.locator('#view-status [data-sell]')).toHaveCount(0);
