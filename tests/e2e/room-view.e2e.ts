@@ -1,4 +1,5 @@
 import { test, expect, onboardGM, onboardPlayer, openApp, go, dismissAll, answerWindow, roomHeaders, ROOM_CODE, type Device } from './helpers.ts';
+import { TUTORIAL_RULE_WORDS } from '../../src/core/rules.ts';
 import type { Page } from '@playwright/test';
 
 const V = '#view-room ';
@@ -521,4 +522,77 @@ test('a code typed just before Create room is never asked of the server once the
   await gm.unroute(/\/api\/rooms$/);
   await expect(gm.locator(V + '[data-roomcode]')).toHaveText(ROOM_CODE);
   expect(peeks).toEqual([]);
+});
+
+test('GM sees live sprite Arrival Cards, Show QR full-screen, Start with N players, and Practice Gate toggle, while players see zero GM-only controls', async ({ device }) => {
+  const gm = (await device('gm', { blockServiceWorker: true })).page;
+  const p1 = (await device('p1', { blockServiceWorker: true })).page;
+  const p2 = (await device('p2', { blockServiceWorker: true })).page;
+  const code = await gmCreatesRoomInView(gm);
+
+  await test.step('explicit Show QR full-screen button opens and closes the enlarged QR modal', async () => {
+    const qrBtn = gm.locator(V + '[data-qrfull]');
+    await expect(qrBtn).toBeVisible();
+    await expect(qrBtn).toHaveText('Show QR full-screen');
+    const box = await qrBtn.boundingBox();
+    expect(box && box.height >= 44 && box.width >= 44).toBe(true);
+    await qrBtn.tap();
+    await expect(gm.locator('.sys-overlay.show .rm-sys-qr svg')).toBeVisible();
+    await gm.locator('.sys-overlay.show button').first().tap();
+    await expect(gm.locator('.sys-overlay.show')).toHaveCount(0);
+  });
+
+  await test.step('friends arriving from templates render Wesnoth sprite Arrival Cards and update Start with N players', async () => {
+    await expect(gm.locator(V + '[data-opentable]')).toHaveText('Open GM Table');
+    await onboardPlayer(p1, 'Jae Arrival', code, { mode: 'template', template: 'assassin' });
+    await expect.poll(() => roomOf(p1)).toBe(code);
+    await expect(gm.locator(V + '[data-gmjoined]')).toHaveText('1 player joined');
+    await expect(gm.locator(V + '[data-opentable]')).toHaveText('Start with 1 player');
+
+    const card1 = gm.locator(V + '[data-roster] [data-arrival]').first();
+    await expect(card1).toContainText('Jae Arrival');
+    await expect(card1).toContainText('Assassin');
+    await expect(card1.locator('.rm-chip')).toHaveText('Ready');
+    await expect(card1.locator('[data-rm-fig]')).toHaveAttribute('data-rm-baked', 'hunter-assassin');
+
+    await onboardPlayer(p2, 'Kira Arrival', code, { mode: 'template', template: 'ranger' });
+    await expect.poll(() => roomOf(p2)).toBe(code);
+    await expect(gm.locator(V + '[data-gmjoined]')).toHaveText('2 players joined');
+    await expect(gm.locator(V + '[data-opentable]')).toHaveText('Start with 2 players');
+    await expect(gm.locator(V + '[data-roster] [data-arrival]')).toHaveCount(2);
+
+    // Updating a player's tutorial state to done updates their Arrival Card live to Practice done.
+    await p1.evaluate(() => {
+      hunterApp.store.update((d: any) => { d.hunters[0].tutorial = 'done'; }, 'test-tutorial-done');
+    });
+    const jaeCard = gm.locator(V + '[data-roster] [data-arrival]', { hasText: 'Jae Arrival' });
+    await expect(jaeCard.locator('.rm-chip')).toHaveText('Practice done', { timeout: 20_000 });
+  });
+
+  await test.step('GM toggles the Practice Gate room rule and players receive it live', async () => {
+    const toggle = gm.locator(V + '[data-tutorialtoggle]');
+    await expect(gm.locator(V + '[data-tutorialstate]')).toHaveText(TUTORIAL_RULE_WORDS.onState);
+    await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOff);
+    await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.doc('rules')?.tutorial.on ?? null), { timeout: 20_000 }).toBe(true);
+
+    await toggle.tap();
+    await expect(gm.locator(V + '[data-tutorialstate]')).toHaveText(TUTORIAL_RULE_WORDS.offState);
+    await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOn);
+    await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.doc('rules')?.tutorial.on ?? null), { timeout: 20_000 }).toBe(false);
+
+    await toggle.tap();
+    await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOff);
+    await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.doc('rules')?.tutorial.on ?? null), { timeout: 20_000 }).toBe(true);
+  });
+
+  await test.step('player Room view hides every GM-only control, including Show QR full-screen', async () => {
+    await openRoomView(p1);
+    await expect(p1.locator(V + '[data-roomcode]')).toBeVisible();
+    for (const sel of ['[data-gmtablebar]', '[data-opentable]', '[data-who]', '[data-tutorialbox]', '[data-primerbox]', '[data-tools]', '[data-gmkey]', '[data-qrfull]']) {
+      await expect(p1.locator(V + sel), `${sel} hidden on player screen`).toBeHidden();
+    }
+    await p1.locator(V + '[data-invitedet] summary').tap();
+    await expect(p1.locator(V + '[data-copyinvite]')).toBeVisible();
+    await expect(p1.locator(V + '[data-qrfull]'), 'Show QR full-screen stays hidden inside Invite a friend').toBeHidden();
+  });
 });

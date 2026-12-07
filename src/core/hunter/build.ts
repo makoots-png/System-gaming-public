@@ -38,6 +38,7 @@ export function withRoomRules(R: Rules, room: RoomRules | null): Rules {
     feats: { ...R.feats, ...room.feats },
     trade: { ...R.trade, ...room.trade },
     primer: { ...R.primer, ...room.primer },
+    tutorial: { ...R.tutorial, ...room.tutorial },
     fight: { ...R.fight, ...fightOver(R, room) },
     shadow: { ...R.shadow, summonMp: room.shadow.summonMp },
     rarities: { ...R.rarities, ...eachRarity(r => ({ ...R.rarities[r], rank: room.rarities[r].rank })) },
@@ -70,6 +71,7 @@ export const roomRulesOf = (R: Rules): RoomRules => ({
   feats: { on: R.feats.on },
   trade: { on: R.trade.on },
   primer: { on: R.primer.on },
+  tutorial: { on: R.tutorial.on },
   mythic: { scripts: R.fight.mythic.scripts },
   keystone: {
     on: R.fight.keystone.on,

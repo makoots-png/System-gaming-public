@@ -92,11 +92,11 @@ import { LIMITS, NO_DEVICE, SEQ_MAX, VITAL_MAX, claimId, fill, idNumber, int, is
 import type { ParseEnv, Rec, RepairRun } from './repair.ts';
 import { atSync } from './save-step.ts';
 import {
-  QUEST_KINDS, QUEST_SOURCES, QUEST_STATUSES, SHADOW_GRADES, fixGmLocalUniques, fixHunter, fixRefs, hunterExample, jobOf, newBoon, newEquipped, newHunter, newLoadout,
+  QUEST_KINDS, QUEST_SOURCES, QUEST_STATUSES, SHADOW_GRADES, TUTORIAL_STATES, fixGmLocalUniques, fixHunter, fixRefs, hunterExample, jobOf, newBoon, newEquipped, newHunter, newLoadout,
   newQuest, newShadow, newStats, newTitle, parseSheetHunter, questState,
 } from './hunter/hunter.ts';
 import type {
-  Boon, Condition, Daily, Hunter, Loadout, Objective, Quest, QuestKind, QuestSource, QuestState, QuestStatus, RankBy, Shadow, ShadowGrade, Title,
+  Boon, Condition, Daily, Hunter, Loadout, Objective, Quest, QuestKind, QuestSource, QuestState, QuestStatus, RankBy, Shadow, ShadowGrade, Title, TutorialState,
 } from './hunter/hunter.ts';
 export { rulesOf };
 export type { Rules };
@@ -128,10 +128,10 @@ export type { LedgerRun };
 export type { CapDisplay };
 /** A hunter and what it holds (quests, titles, boons, shadows, loadouts), its defaults and its repair: src/core/hunter/hunter.ts. */
 export {
-  QUEST_KINDS, QUEST_SOURCES, QUEST_STATUSES, SHADOW_GRADES, jobOf, newBoon, newEquipped, newHunter, newLoadout, newQuest, newShadow, newStats,
+  QUEST_KINDS, QUEST_SOURCES, QUEST_STATUSES, SHADOW_GRADES, TUTORIAL_STATES, jobOf, newBoon, newEquipped, newHunter, newLoadout, newQuest, newShadow, newStats,
   newTitle, parseSheetHunter, questState,
 };
-export type { Boon, Condition, Daily, Hunter, Loadout, Objective, Quest, QuestKind, QuestSource, QuestState, QuestStatus, RankBy, Shadow, ShadowGrade, Title };
+export type { Boon, Condition, Daily, Hunter, Loadout, Objective, Quest, QuestKind, QuestSource, QuestState, QuestStatus, RankBy, Shadow, ShadowGrade, Title, TutorialState };
 /** What a reward may hold and its one reader: src/core/rewards.ts. */
 export { newRewards };
 export type { RewardBundle, Rewards };

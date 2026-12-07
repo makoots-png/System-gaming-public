@@ -5,7 +5,7 @@ import { LIMITS, newHunter, newSave } from '../src/core/save.ts';
 import type { Hunter, Save } from '../src/core/save.ts';
 import { parseItemDef } from '../src/core/registry/item-book.ts';
 import type { HeldItem } from '../src/core/registry/item-book.ts';
-import { RULES, primerRuleSet, rulesOf } from '../src/core/rules.ts';
+import { RULES, primerRuleSet, rulesOf, tutorialRuleSet } from '../src/core/rules.ts';
 import type { Rules } from '../src/core/rules.ts';
 import { priceOf, valueOf, RARITIES } from '../src/core/registry/items.ts';
 import { FULL_HEAL } from '../src/core/combat/effect-ops.ts';
@@ -58,6 +58,18 @@ describe('the GM\'s room switches', () => {
     const ownOn = rulesOf({ primer: { on: true } });
     expect(withRoomRules(ownOn, roomRulesOf(rulesOf({}))).primer.on, 'locked room overrides own true').toBe(false);
     expect(withRoomRules(ownOn, null).primer.on, 'out of the room: own rules').toBe(true);
+  });
+  test('tutorialRuleSet flips only tutorial.on, keeps other overrides, and players follow the GM\'s room switch', () => {
+    const save = { rulesOverrides: { logCap: 50, trade: { on: false } }, other: 1 };
+    const off = tutorialRuleSet(save, false);
+    expect(off).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, tutorial: { on: false } }, other: 1 });
+    expect(tutorialRuleSet(off, true)).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, tutorial: { on: true } }, other: 1 });
+    expect(RULES.tutorial.on, 'default is on').toBe(true);
+    expect(roomRulesOf(rulesOf({ tutorial: { on: false } })).tutorial).toEqual({ on: false });
+    expect(withRoomRules(rulesOf({}), roomRulesOf(rulesOf({ tutorial: { on: false } }))).tutorial.on).toBe(false);
+    const ownOff = rulesOf({ tutorial: { on: false } });
+    expect(withRoomRules(ownOff, roomRulesOf(rulesOf({}))).tutorial.on, 'room on overrides own false').toBe(true);
+    expect(withRoomRules(ownOff, null).tutorial.on, 'out of the room: own rules').toBe(false);
   });
 });
 

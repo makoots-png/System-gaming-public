@@ -5,7 +5,10 @@ import { tapWords } from '../core/sync/taps.ts';
 import * as motion from './motion.ts';
 import { qrSvg } from '../core/qr.js';
 import { PRIMER_WORDS, ROOM_IS, ROOM_PATH } from '../core/first-run.ts';
-import { primerRuleSet } from '../core/rules.ts';
+import { TUTORIAL_RULE_WORDS, primerRuleSet, tutorialRuleSet } from '../core/rules.ts';
+import { hunterFigure } from '../core/combat/row-figure.ts';
+import { FIGURE_SHEETS, FIGURE_THUMB_SIZE, figureThumbOffset } from '../core/registry/sprites/figure-sheet.ts';
+import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
 import { LOBBY_START, checkAnswer, checkAsking, lobbyStep, seatBusy } from '../core/sync/lobby.ts';
 import { rosterSignature, rosterStatus } from '../core/sync/connection.ts';
 import { LEDGER_WORDS } from '../core/ledger-copy.ts';
@@ -39,12 +42,21 @@ const STYLE = `
 .rm-btns{display:flex;gap:8px;flex-wrap:wrap;width:100%}.rm-btns button{flex:1 1 120px}
 .rm-link{font-family:var(--font-mono);font-size:13px;word-break:break-all;user-select:text;margin:0!important}
 .rm-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.rm-p{border-bottom:1px solid rgba(27,74,110,.5)}
-.rm-prow{display:flex;align-items:center;gap:10px;min-height:52px}
-.rm-pi{flex:1;min-width:0;display:flex;flex-direction:column}.rm-pi b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rm-pi small{color:var(--muted);font-size:12px}
+.rm-p{border-bottom:1px solid rgba(27,74,110,.5);padding:8px 0}
+.rm-p:last-child{border-bottom:0}
+.rm-prow{display:flex;align-items:center;gap:10px;min-height:56px}
+.rm-fig{position:relative;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden;border:1px solid rgba(77,216,255,.28);background:radial-gradient(circle at 50% 72%,rgba(77,216,255,.16),rgba(4,7,15,.8) 70%)}
+.rm-fig-strip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
+.rm-pi{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.rm-phead{display:flex;align-items:center;gap:6px;min-width:0}
+.rm-pi b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-pi small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rm-chip{display:inline-flex;align-items:center;padding:1px 7px;border:1px solid rgba(77,216,255,.32);background:rgba(10,26,46,.65);color:var(--cyan);font-size:12px;line-height:1.35}
+.rm-chip[data-tut=done]{border-color:rgba(89,230,168,.45);color:var(--green)}
 .rm-pm{flex:none;width:10px;height:10px;border-radius:50%;box-sizing:border-box}
 .rm-pm[data-st=online]{background:var(--green)}.rm-pm[data-st=away]{border:2px solid var(--muted)}.rm-pm[data-st=unknown]{border-radius:0;height:2px;background:var(--muted)}
-.rm-pact{display:flex;flex-direction:column;gap:8px;padding:0 0 10px}
+.rm-pact{display:flex;flex-direction:column;gap:8px;padding:8px 0 4px}
 .rm-kick{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
 .rm-gr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:52px}.rm-gr .rm-mono{flex:1 1 7ch;font-size:18px}
 #view-room details.win>summary{cursor:pointer;color:var(--cyan);display:flex;align-items:center}
@@ -172,6 +184,10 @@ export function register(app) {
         <p class="rm-sub" data-primerstate></p>
         <button type="button" class="rm-wide" data-primertoggle></button>
       </section>
+      <section class="win" data-tutorialbox hidden><span class="cb"></span><h2>${esc(TUTORIAL_RULE_WORDS.title)}</h2>
+        <p class="rm-sub" data-tutorialstate></p>
+        <button type="button" class="rm-wide" data-tutorialtoggle></button>
+      </section>
       <section class="win" data-wordsec hidden><span class="cb"></span><h2>Word to the GM</h2><div data-words></div></section>
       <section class="win" data-conncard><span class="cb"></span><h2>Connection</h2>
         <p data-conntext></p><p class="rm-sub" data-ago></p>
@@ -194,7 +210,7 @@ export function register(app) {
   <div class="rm-share" data-sharebox>
     <button type="button" class="rm-qr" data-qr aria-label="Enlarge QR code" hidden></button>
     <p class="rm-hint">Players scan this or open the link.</p>
-    <div class="rm-btns"><button type="button" data-share hidden>Share invite</button><button type="button" class="primary" data-copyinvite>Copy link</button></div>
+    <div class="rm-btns"><button type="button" data-qrfull hidden>Show QR full-screen</button><button type="button" data-share hidden>Share invite</button><button type="button" class="primary" data-copyinvite>Copy link</button></div>
     <p class="rm-link" data-link></p><p class="rm-hint" data-local hidden>This link points to this device (localhost). A phone cannot open it. Open the app by its network address instead.</p>
   </div>
   <div class="rm-sec" data-roomsbox><h3>Your rooms</h3><ul class="rm-list" data-gmlist></ul><div class="sys-err" role="alert" data-gerr></div></div>`;
@@ -319,7 +335,7 @@ export function register(app) {
       try { await navigator.share({ title: 'The Hunter System', text: 'Join my room', url: Y().inviteLink() }); }
       catch (x) { if (!(x instanceof DOMException && x.name === 'AbortError')) flash(b, 'Use Copy link'); } // AbortError: the share sheet was closed, nothing to say
     });
-    q.qr.addEventListener('click', () => {
+    const openQrFull = () => {
       const link = Y().inviteLink(), svg = qrSvg(link, { quiet: 4 }); if (!svg) return;
       const s = +/viewBox="0 0 (\d+)/.exec(svg)[1], px0 = s * 2;
       // once the window is on the page, grow the code to what it can hold without scrolling: its width, and its height limit less everything else in it
@@ -329,7 +345,9 @@ export function register(app) {
         sv.setAttribute('width', px); sv.setAttribute('height', px);
       };
       ui.system({ tag: '! System', title: `ROOM ${Y().room() || ''}`, size: 'form', html: `<div class="rm-sys-qr">${sized(svg, px0)}</div>`, actions: [{ label: 'Close', value: null, cancel: true, primary: true }], drawn });
-    });
+    };
+    q.qr.addEventListener('click', openQrFull);
+    q.qrfull.addEventListener('click', openQrFull);
     q.retry.addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; try { await Y().retry(); } finally { b.disabled = false; render(); } });
     q.showkey.addEventListener('click', e => { const i = q.gmkey, on = i.type !== 'text'; i.type = on ? 'text' : 'password'; e.currentTarget.textContent = on ? 'Hide' : 'Show'; e.currentTarget.setAttribute('aria-pressed', String(on)); });
     q.copykey.addEventListener('click', async e => {
@@ -345,6 +363,10 @@ export function register(app) {
     q.primertoggle.addEventListener('click', () => {
       if (app.seat() !== 'gm') return;
       ui.wrote('Room', store.apply('gm-rules', s => primerRuleSet(s, !app.rules().primer.on)));
+    });
+    q.tutorialtoggle.addEventListener('click', () => {
+      if (app.seat() !== 'gm') return;
+      ui.wrote('Room', store.apply('gm-rules', s => tutorialRuleSet(s, !app.rules().tutorial.on)));
     });
     // roster actions
     el.addEventListener('click', e => {
@@ -441,7 +463,7 @@ export function register(app) {
     q.state.dataset.conn = c; set(q.statetxt, (STATE[c] || STATE.reconnecting)[0]);
     setCode(q.roomcode, code);
     q.gmtablebar.hidden = !gm;
-    q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.primerbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
+    q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.primerbox.hidden = !gm; q.tutorialbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
     place(q.sharebox, gm ? q.sharehost_g : q.sharehost_p);
     place(q.roomsbox, q.roomshost_c);
     // connection
@@ -453,21 +475,53 @@ export function register(app) {
     // share
     const link = A.inviteLink();
     set(q.link, link); q.local.hidden = !/^(localhost|127\.|\[::1\])/.test(location.hostname); q.share.hidden = !navigator.share;
-    drawQr(link);
+    drawQr(link, gm);
     // a player's word to the GM (src/views/words.js): the section shows while this phone plays a hunter in the room
     q.wordsec.hidden = gm; if (!gm) { app.api.words.player(q.words); q.wordsec.hidden = q.words.hidden; }
     if (!gm) return;
-    // roster
+    // roster: live Hunter Arrival Cards read from remoteSheets() with zero extra network calls
     const rs = A.roster(), on = rs.filter(r => r.state === 'online').length, away = rs.filter(r => r.state === 'away').length;
+    const byKey = new Map(A.remoteSheets().map(s => [String(s.key), s.data]));
     set(q.gmjoined, `${rs.length} ${rs.length === 1 ? 'player' : 'players'} joined`);
+    set(q.opentable, rs.length === 0 ? 'Open GM Table' : `Start with ${rs.length} ${rs.length === 1 ? 'player' : 'players'}`);
     for (const k of [...open]) if (!rs.some(r => r.key === k)) open.delete(k);
     set(q.count, !rs.length ? 'No players yet. Share the code or the link.' : rs.some(r => r.state !== 'unknown') ? `${rs.length} here: ${on} online${away ? `, ${away} away` : ''}` : `${rs.length} here`);
     // a key whose seat action is out has its buttons wait (src/core/sync/lobby.ts `seatBusy`)
     const isBusy = k => seatBusy(lobbyNow.seats, k, code), waits = k => (isBusy(k) ? ' disabled aria-busy="true"' : '');
-    const sig = rosterSignature(rs, open, isBusy);
+    const extraSig = rs.map(r => {
+      const sh = byKey.get(r.key);
+      return sh ? `${hunterFigure(sh)}\0${sh.color}\0${sh.emblem}\0${sh.rank}\0${sh.tutorial}` : '';
+    }).join('\n');
+    const sig = rosterSignature(rs, open, isBusy) + '\x02' + extraSig;
     if (q.roster.dataset.sig !== sig) {
       q.roster.dataset.sig = sig;
-      q.roster.innerHTML = rs.map(r => { const o = open.has(r.key), st = rosterStatus(r.state, r.seenMs); return `<li class="rm-p"><div class="rm-prow"><span class="rm-pm" data-st="${r.state}" aria-hidden="true"></span><div class="rm-pi"><b>${esc(r.name)}</b><small>Lv ${esc(r.level)}${r.job ? ' · ' + esc(r.job) : ''}${st ? ' · ' + esc(st) : ''}</small></div><button type="button" data-manage="${esc(r.key)}" aria-expanded="${o}" aria-label="Manage ${esc(r.name)}">Manage</button></div>${o ? `<div class="rm-pact"><button type="button" class="danger" data-gmkick="${esc(r.key)}"${waits(r.key)}>Remove from room</button><button type="button" data-gmrelease="${esc(r.key)}"${waits(r.key)}>Release to a new device</button></div>` : ''}</li>`; }).join('');
+      q.roster.innerHTML = rs.map(r => {
+        const o = open.has(r.key), st = rosterStatus(r.state, r.seenMs), sh = byKey.get(r.key) || null;
+        const figId = hunterFigure(sh || { job: r.job || null, figure: '', classes: {} });
+        const col = sh ? sh.color : '';
+        const off = figureThumbOffset(FIGURE_SHEETS[figId], FIGURE_THUMB_SIZE);
+        const badgeHtml = app.api.identity.badge(sh || { name: r.name, rank: 'E' }, 'sm');
+        const tutDone = sh && sh.tutorial === 'done';
+        return `<li class="rm-p" data-arrival="${esc(r.key)}"><div class="rm-prow"><span class="rm-fig" aria-hidden="true"><span class="rm-fig-strip" data-rm-fig="${esc(figId)}" data-rm-col="${esc(col)}" style="left:${off.left}px;top:${off.top}px"></span></span><div class="rm-pi"><div class="rm-phead"><span class="rm-pm" data-st="${r.state}" aria-hidden="true"></span>${badgeHtml}<b>${esc(r.name)}</b></div><small>Lv ${esc(r.level)}${r.job ? ' · ' + esc(r.job) : ''}${st ? ' · ' + esc(st) : ''}</small><div class="rm-chips"><span class="rm-chip" data-tut="${tutDone ? 'done' : 'ready'}">${tutDone ? 'Practice done' : 'Ready'}</span></div></div><button type="button" data-manage="${esc(r.key)}" aria-expanded="${o}" aria-label="Manage ${esc(r.name)}">Manage</button></div>${o ? `<div class="rm-pact"><button type="button" class="danger" data-gmkick="${esc(r.key)}"${waits(r.key)}>Remove from room</button><button type="button" data-gmrelease="${esc(r.key)}"${waits(r.key)}>Release to a new device</button></div>` : ''}</li>`;
+      }).join('');
+      for (const stripEl of q.roster.querySelectorAll('[data-rm-fig]')) {
+        const figId = stripEl.dataset.rmFig, col = stripEl.dataset.rmCol || '';
+        const apply = strip => {
+          if (!strip || !stripEl.isConnected) return;
+          stripEl.style.width = `${strip.stripW}px`;
+          stripEl.style.height = `${strip.stripH}px`;
+          stripEl.style.backgroundImage = `url("${strip.url}")`;
+          stripEl.style.backgroundSize = `${strip.stripW}px ${strip.stripH}px`;
+          stripEl.dataset.rmBaked = strip.id;
+          const idle = strip.sheet.clips.idle;
+          if (idle && idle.cells.length > 1 && !motion.reduced()) {
+            void motion.frames(stripEl, idle.cells, idle.holds, { cellW: strip.cellW, loop: true });
+          }
+        };
+        const hit = peekSpriteStrip(figId, col);
+        if (hit) apply(hit);
+        else void loadSpriteStrip(figId, col).then(apply);
+      }
     }
     const ks = A.recentKicks().filter(k => !rs.some(r => r.key === k.key)), ksig = JSON.stringify(ks) + '|' + ks.map(k => waits(k.key)).join();
     q.kickbox.hidden = !ks.length;
@@ -480,13 +534,17 @@ export function register(app) {
     const primerOn = app.rules().primer.on;
     set(q.primerstate, primerOn ? PRIMER_WORDS.shown : PRIMER_WORDS.hidden);
     set(q.primertoggle, primerOn ? PRIMER_WORDS.hide : PRIMER_WORDS.show);
+    // Practice Gate room rule
+    const tutorialOn = app.rules().tutorial.on;
+    set(q.tutorialstate, tutorialOn ? TUTORIAL_RULE_WORDS.onState : TUTORIAL_RULE_WORDS.offState);
+    set(q.tutorialtoggle, tutorialOn ? TUTORIAL_RULE_WORDS.turnOff : TUTORIAL_RULE_WORDS.turnOn);
     // GM tools
     const key = sy().gmKey; q.keyrow.hidden = !key; if (key && q.gmkey.value !== key) q.gmkey.value = key;
     roomsRows(A.gmRooms().filter(r => !r.current));
   }
-  function drawQr(link) {
+  function drawQr(link, gm) {
     const svg = link ? qrSvg(link, { quiet: 4 }) : null;
-    q.qr.hidden = !svg; if (!svg) return;
+    q.qr.hidden = !svg; q.qrfull.hidden = !gm || !svg; if (!svg) return;
     const s = +/viewBox="0 0 (\d+)/.exec(svg)[1], max = innerHeight < 500 ? 190 : 240, px = s * Math.max(1, Math.floor(max / s)), sig = link + px;
     if (q.qr.dataset.sig === sig) return; q.qr.dataset.sig = sig; q.qr.innerHTML = sized(svg, px);
   }

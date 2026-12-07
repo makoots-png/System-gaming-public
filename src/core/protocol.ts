@@ -1256,6 +1256,8 @@ export type RoomRules = {
   trade: { on: boolean };
   /** The GM's primer switch (`RULES.primer`): a doc without it reads as off (locked for players). */
   primer: { on: boolean };
+  /** The GM's Practice Gate switch (`RULES.tutorial`): a doc without it reads as on. */
+  tutorial: { on: boolean };
   /** The GM's mythic switch (`RULES.fight.mythic.scripts`): a doc without it reads as off, so a room from before scripts plays none. */
   mythic: { scripts: boolean };
   /** The GM's keystone switch and thresholds (`RULES.fight.keystone`): a doc without it reads as off with shipped shares and ranks. */
@@ -1961,6 +1963,7 @@ function roomRulesDoc(o: Rec): RoomRules {
     feats: { on: bool(own(obj(own(o, 'feats')), 'on')) },
     trade: { on: bool(own(obj(own(o, 'trade')), 'on')) },
     primer: { on: opt(own(o, 'primer'), v => bool(own(obj(v), 'on')), false) },
+    tutorial: { on: opt(own(o, 'tutorial'), v => bool(own(obj(v), 'on')), true) },
     mythic: { scripts: bool(own(obj(own(o, 'mythic')), 'scripts')) },
     keystone: roomKeystone(own(o, 'keystone')),
     damageTypes: roomDamageTypes(own(o, 'damageTypes')),

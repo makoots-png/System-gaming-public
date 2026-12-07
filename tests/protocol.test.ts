@@ -1618,6 +1618,37 @@ describe('the other room docs', () => {
     expect(withRoomRules(gmOn, rules).primer.on, 'a locked room keeps the player\'s primer locked').toBe(false);
   });
 
+  test('the room carries the Practice Gate tutorial switch: absent defaults to on, invalid is refused, and a player\'s rules follow the GM\'s', () => {
+    const rules = roomRulesOf(RULES);
+    expect(rules.tutorial, 'the shipped Practice Gate switch is on').toEqual({ on: true });
+    const off = { ...rules, tutorial: { on: false } };
+    expect(DOCS.rules(copy(rules))!.tutorial).toEqual({ on: true });
+    expect(DOCS.rules(copy(off))!.tutorial).toEqual({ on: false });
+
+    const { tutorial: _none, ...older } = rules;
+    expect(DOCS.rules(copy(older))!.tutorial, 'an old room doc without tutorial defaults to on').toEqual({ on: true });
+    for (const bad of [{ on: 'yes' }, { on: 1 }, {}, null, true, 'on']) {
+      expect(DOCS.rules(copy({ ...rules, tutorial: bad })), JSON.stringify(bad)).toBeNull();
+    }
+
+    const gmOff: Rules = { ...RULES, tutorial: { on: false } };
+    expect(roomRulesOf(gmOff).tutorial).toEqual({ on: false });
+    expect(withRoomRules(RULES, off).tutorial.on, 'a room with Practice Gate off turns the player\'s off').toBe(false);
+    expect(withRoomRules(gmOff, rules).tutorial.on, 'a room with Practice Gate on turns the player\'s on').toBe(true);
+  });
+
+  test('Hunter.tutorial round-trips through room sheet protocol parsing and defaults absent fields to new', () => {
+    const key = 'd-dev1:h1' as SheetKey;
+    for (const state of ['new', 'skipped', 'done'] as const) {
+      const parsed = parseSheet(key, { hunter: { ...newHunter(RULES), id: 'h1', tutorial: state } });
+      expect(parsed && 'hunter' in parsed ? parsed.hunter.tutorial : null).toBe(state);
+    }
+    const raw = copy(newHunter(RULES)) as Record<string, unknown>;
+    delete raw.tutorial;
+    const legacy = parseSheet(key, { hunter: raw });
+    expect(legacy && 'hunter' in legacy ? legacy.hunter.tutorial : null).toBe('new');
+  });
+
   describe('the room\'s rules carry the economy, each number read in its rule\'s domain', () => {
     const doc = roomRulesOf(RULES);
     /** The doc with `patch` over it, through JSON as the wire carries it: a field set to undefined is not there. */
@@ -1627,7 +1658,7 @@ describe('the other room docs', () => {
 
     test('the shipped economy comes through as it went', () => {
       expect(DOCS.rules(copy(doc))).toEqual(doc);
-      expect(Object.keys(doc).sort()).toEqual(['borrowCapPrices', 'classSwapPrices', 'classTreeDepthMult', 'classTreeRarityMult', 'crystal', 'damageTypes', 'elixirPrices', 'feats', 'gateParty', 'gradeStep', 'guilds', 'keystone', 'loot', 'mythic', 'priceBase', 'primer', 'rarities', 'respecPrices', 'reviveDebtBurn', 'reviveDebtPrices', 'reviveDebtShare', 'reviveDebtXpRate', 'reviveLevelShare', 'revivePrices', 'saleShare', 'shadow', 'shareCap', 'solo', 'trade', 'usedUpShare']);
+      expect(Object.keys(doc).sort()).toEqual(['borrowCapPrices', 'classSwapPrices', 'classTreeDepthMult', 'classTreeRarityMult', 'crystal', 'damageTypes', 'elixirPrices', 'feats', 'gateParty', 'gradeStep', 'guilds', 'keystone', 'loot', 'mythic', 'priceBase', 'primer', 'rarities', 'respecPrices', 'reviveDebtBurn', 'reviveDebtPrices', 'reviveDebtShare', 'reviveDebtXpRate', 'reviveLevelShare', 'revivePrices', 'saleShare', 'shadow', 'shareCap', 'solo', 'trade', 'tutorial', 'usedUpShare']);
     });
 
     test('a rule number past its domain is read at the domain\'s end, and a whole rule whole', () => {

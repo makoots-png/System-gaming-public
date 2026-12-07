@@ -2,7 +2,7 @@
 // in one table and forgotten in another fails, and so does a column that stops rising with rank.
 import { describe, expect, test } from 'bun:test';
 import { parseOverrides } from '../src/core/overrides.ts';
-import { canExtract, rewardJobs, BONUS_HUNDREDTHS, BONUS_KEYS, BONUS_LABELS, RANKS, RULES, rulesOf, TIERS, featsSwitched, resetRuleNumbers, tradeRuleSet, resetTable, saveRuleNumbers, writeTable, xpToNext } from '../src/core/rules.ts';
+import { canExtract, rewardJobs, BONUS_HUNDREDTHS, BONUS_KEYS, BONUS_LABELS, RANKS, RULES, rulesOf, TIERS, featsSwitched, resetRuleNumbers, tradeRuleSet, tutorialRuleSet, resetTable, saveRuleNumbers, writeTable, xpToNext } from '../src/core/rules.ts';
 import { packRange, rollGate } from '../src/core/gates/spawn.ts';
 import { RANKS as SAVE_RANKS, RARITIES, SLOTS } from '../src/core/save.ts';
 import { JOB_NAMES, RARE_CLASS_NAMES, UNIQUE_CLASS_NAMES } from '../src/core/registry/jobs.ts';
@@ -365,6 +365,15 @@ describe('the GM\'s edits of the overrides', () => {
     expect(rulesOf(off.rulesOverrides).trade.on, 'the rules read the switch off').toBe(false);
     expect(rulesOf(tradeRuleSet(off, true).rulesOverrides).trade.on).toBe(true);
     expect(RULES.trade.on, 'trading is on until the GM turns it off').toBe(true);
+    expect(parseOverrides(off.rulesOverrides).refused, 'the rules editor reads what the switch wrote').toEqual([]);
+  });
+  test('the GM\'s switch for Practice Gate turns it off and on, and keeps every other override', () => {
+    const save = { rulesOverrides: { gmTables: { loot: ['x'] }, xpPerLevel: 120 }, other: 1 };
+    const off = tutorialRuleSet(save, false);
+    expect(off).toEqual({ rulesOverrides: { gmTables: { loot: ['x'] }, xpPerLevel: 120, tutorial: { on: false } }, other: 1 });
+    expect(rulesOf(off.rulesOverrides).tutorial.on, 'the rules read the switch off').toBe(false);
+    expect(rulesOf(tutorialRuleSet(off, true).rulesOverrides).tutorial.on).toBe(true);
+    expect(RULES.tutorial.on, 'Practice Gate is on until the GM turns it off').toBe(true);
     expect(parseOverrides(off.rulesOverrides).refused, 'the rules editor reads what the switch wrote').toEqual([]);
   });
 });

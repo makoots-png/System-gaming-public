@@ -139,6 +139,14 @@ describe('an override of a list rule', () => {
     expect(bad.refused.map(r => [r.path, r.reason])).toEqual([['primer.on', 'boolean'], ['primer.extra', 'unknown']]);
     expect(rulesOf(bad.overrides).primer.on).toBe(false);
   });
+  test('the Practice Gate tutorial switch defaults to on and accepts only true or false', () => {
+    expect(RULES.tutorial.on).toBe(true);
+    expect(parseOverrides({ tutorial: { on: false } })).toEqual({ overrides: { tutorial: { on: false } }, refused: [] });
+    expect(rulesOf(parseOverrides({ tutorial: { on: false } }).overrides).tutorial.on).toBe(false);
+    const bad = parseOverrides({ tutorial: { on: 'no', extra: 1 } });
+    expect(bad.refused.map(r => [r.path, r.reason])).toEqual([['tutorial.on', 'boolean'], ['tutorial.extra', 'unknown']]);
+    expect(rulesOf(bad.overrides).tutorial.on).toBe(true);
+  });
 
   test('the difficulty curve lists require 10 entries in their domains and scalars respect their bounds', () => {
     const ok = parseOverrides({

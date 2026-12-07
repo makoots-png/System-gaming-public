@@ -443,6 +443,9 @@ const SPEC = {
   // world primer (first-run.ts, views/onboard.js): `on` is the GM's switch that unlocks the world primer drawer for
   // players in a room. Off by default; the GM and solo mode (no room) always see it. The room's `rules` doc carries it.
   primer: { on: false },
+  // Practice Gate tutorial (views/room.js): `on` is the GM's switch for the optional Practice Gate warmup for players
+  // in a room. On by default; the room's `rules` doc carries it to players.
+  tutorial: { on: true },
   // The reworked fight's numbers (docs/agent-handoff/rw/design.md; scripts/rw-paper.ts prints the tables they make).
   // src/core/stats.ts, src/core/hunter/derive.ts, combat/timeline.ts and combat/space.ts read them. Each comment is the
   // reason for the value; the last words of each rule are the reason for its domain.
@@ -1163,6 +1166,19 @@ export const primerRuleSet = <S extends { readonly rulesOverrides: unknown }>(sa
   const ov = recOf(save.rulesOverrides);
   return { ...save, rulesOverrides: { ...ov, primer: { ...recOf(ov.primer), on } } };
 };
+/** The save with the GM's Practice Gate switch (`tutorial.on`) set to `on`, the other overrides kept: turns the optional Practice Gate on or off for players in a room. */
+export const tutorialRuleSet = <S extends { readonly rulesOverrides: unknown }>(save: S, on: boolean): S => {
+  const ov = recOf(save.rulesOverrides);
+  return { ...save, rulesOverrides: { ...ov, tutorial: { ...recOf(ov.tutorial), on } } };
+};
+/** GM-facing copy for the Practice Gate room rule switch on the Room view. */
+export const TUTORIAL_RULE_WORDS = {
+  title: 'Practice Gate',
+  onState: 'New players in this room can run the optional Practice Gate.',
+  offState: 'The Practice Gate is off for players in this room.',
+  turnOff: 'Turn off Practice Gate',
+  turnOn: 'Turn on Practice Gate',
+} as const;
 /** Every rule number back to its default; the GM's roll tables are kept. */
 export const resetRuleNumbers = (ov: Overrides): Overrides => ('gmTables' in ov ? { gmTables: ov.gmTables } : {});
 /**

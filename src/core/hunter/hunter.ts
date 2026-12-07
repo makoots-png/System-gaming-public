@@ -123,6 +123,9 @@ export type Daily = { streak: number; lastCompleteKey: DayKey | null; lastChecke
 /** Who set a hunter's rank: its level (`level`: at the start, or by Re-evaluate) or the GM by hand (`gm`). record.ts `rankStep` writes it. */
 export const RANK_BY = ['level', 'gm'] as const;
 export type RankBy = (typeof RANK_BY)[number];
+/** Practice Gate tutorial progress for a hunter: `'new'` (not started), `'skipped'`, or `'done'`. */
+export const TUTORIAL_STATES = ['new', 'skipped', 'done'] as const;
+export type TutorialState = (typeof TUTORIAL_STATES)[number];
 /**
  * A hunter. Its sheet (max HP, mana, speed, armor and the rest) is worked out from these fields by
  * src/core/hunter/sheet.ts `hunterSheet`. `hpAdj` and `manaAdj` are the GM's edits of max HP and max mana.
@@ -160,6 +163,8 @@ export type Hunter = Progress & Vitals & {
   chronicle: Chronicle;
   /** Cards the GM has sent this hunter (src/core/journal.ts): bounded at 300, kept off the room sheet push. Only journal.ts changes it. */
   journal: JournalEntry[];
+  /** Practice Gate status for this hunter (`'new'`, `'skipped'`, or `'done'`). Defaults to `'new'` on new hunters and pre-upgrade saves. */
+  tutorial: TutorialState;
   /** The hunter a new install starts with (`starterHunter`), until first-run setup replaces it or makes it the player's (src/core/starter.ts). */
   seed?: true;
 };
@@ -187,7 +192,7 @@ export const newHunter = (R: Rules = BASE_RULES): Hunter => {
     gold: 0, crystal: 0, guild: null, stats, hpAdj: 0, manaAdj: 0, conditions: [], titleId: null, titles: [],
     quests: [], skills: [], items: [], equipped: newEquipped(), shadows: [],
     daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: null }, penalty: null, jobChain: null, notes: '', updatedAt: '',
-    emblem: '', color: '', figure: '', loadouts: [], boons: [], restsTaken: 0, reviveLeft: 'free', debt: 0, solo: newSolo(), chronicle: newChronicle(), journal: [],
+    emblem: '', color: '', figure: '', loadouts: [], boons: [], restsTaken: 0, reviveLeft: 'free', debt: 0, solo: newSolo(), chronicle: newChronicle(), journal: [], tutorial: 'new',
   };
   return Object.assign(h, newVitals(hunterSheet(h, R).sheet));
 };
@@ -316,6 +321,7 @@ export function fixHunter(saveRun: RepairRun, h: Hunter): void {
   h.solo = parseSolo(h.solo);
   h.chronicle = parseChronicle(h.chronicle);
   h.journal = parseJournal(h.journal);
+  h.tutorial = oneOf(h.tutorial, TUTORIAL_STATES, 'new');
   // Looks: an unknown emblem, color or figure means "automatic". A lowered loadoutCap keeps saved sets. A loadout's slots are references: `fixRefs` reads them.
   if (!isIconKey(h.emblem)) h.emblem = '';
   if (!HUNTER_COLORS.includes(h.color)) h.color = '';

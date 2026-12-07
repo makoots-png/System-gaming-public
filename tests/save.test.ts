@@ -1270,3 +1270,28 @@ describe('creating a hunter purely inside a save step (createHunter, makeHunter)
     expect(makeHunter(base, 'x'.repeat(80), RULES, NOW).hunter.name).toHaveLength(60);
   });
 });
+
+describe('Hunter.tutorial state persists and repairs safely', () => {
+  test('new hunters and legacy saves without a tutorial field default to new, valid states round-trip, and junk repairs to new', () => {
+    expect(newHunter(RULES).tutorial).toBe('new');
+
+    const legacy = samplePlayer('Old Save');
+    const rawHunter = copy(legacy.hunters[0]) as Raw;
+    delete rawHunter.tutorial;
+    expect(onlyHunter(parseRaw({ ...copy(legacy), hunters: [rawHunter] })).tutorial, 'legacy save defaults to not started').toBe('new');
+    expect(parseSheetHunter(rawHunter)?.tutorial, 'legacy pushed sheet defaults to not started').toBe('new');
+
+    for (const state of ['new', 'skipped', 'done'] as const) {
+      const s = parseRaw(withHunter({ tutorial: state }));
+      expect(onlyHunter(s).tutorial).toBe(state);
+      const roundTripped = parseRaw(exportedSave(s, false));
+      expect(onlyHunter(roundTripped).tutorial).toBe(state);
+      expect(parseSheetHunter(copy(onlyHunter(s)))?.tutorial).toBe(state);
+    }
+
+    for (const bad of ['bogus', '', 42, true, null, {}]) {
+      expect(onlyHunter(parseRaw(withHunter({ tutorial: bad }))).tutorial, JSON.stringify(bad)).toBe('new');
+      expect(parseSheetHunter({ ...newHunter(RULES), id: 'h1', tutorial: bad })?.tutorial, JSON.stringify(bad)).toBe('new');
+    }
+  });
+});
