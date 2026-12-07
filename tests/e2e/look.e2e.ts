@@ -107,7 +107,7 @@ test('on a 360 px phone a Poisoned, Penalized hunter sees both condition chips o
     const shownIds = () => player.locator('#view-status [data-panel]').evaluateAll(ps => ps.map(p => (p as HTMLElement).dataset.panel!));
     expect(await shownIds()).toEqual(['status-window', 'derived']);
     await statusTab(player, 'gear');
-    expect(await shownIds()).toEqual(['equipment', 'inventory', 'skills', 'loadouts']);
+    expect(await shownIds()).toEqual(['equipment', 'skills', 'loadouts', 'inventory']);
     await statusTab(player, 'build');
     expect(await shownIds()).toEqual(['attributes', 'classes', 'titles', 'chronicle', 'party']);
     await statusTab(player, 'live');

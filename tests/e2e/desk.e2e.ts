@@ -341,7 +341,7 @@ test('at 1280 and 1920 Status splits into Live, Gear, and Build with per-tab 2 a
     );
     expect(await directIds()).toEqual(['attributes', 'build', 'classes', 'titles', 'chronicle', 'party', 'gm-edit']);
     await statusTab(gm, 'gear');
-    expect(await directIds()).toEqual(['equipment', 'inventory', 'skills', 'loadouts']);
+    expect(await directIds()).toEqual(['equipment', 'skills', 'loadouts', 'inventory']);
     await statusTab(gm, 'live');
     expect(await directIds()).toEqual(['status-window', 'derived']);
   });

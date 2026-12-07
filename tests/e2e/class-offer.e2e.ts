@@ -15,9 +15,7 @@ async function openGmSection(gm: Page, id: string): Promise<void> {
 
 async function onboardBlankGM(page: Page): Promise<void> {
   await openApp(page);
-  for (const step of ['[data-yes]', '[data-gm]', '[data-blank]']) await tapIfShown(page, `.ob-overlay ${step}`);
-  const ready = page.locator('.ob-overlay', { has: page.locator('h2', { hasText: 'Campaign ready' }) });
-  if (await ready.isVisible().catch(() => false)) await ready.locator('[data-oblater]').tap();
+  for (const step of ['[data-gm]', '[data-gm-kind="blank"]', '[data-gmoffline]']) await tapIfShown(page, `.ob-overlay ${step}`);
   await expect(page.locator('.ob-overlay')).toHaveCount(0);
   await page.waitForTimeout(300);
   await dismissAll(page);
@@ -275,7 +273,10 @@ test('a pick the GM undoes or refuses takes the player off Claiming: a grant rel
     let putDocs!: () => void;
     const docsHeld = new Promise<void>(resolve => { putDocs = resolve; });
     const docPattern = new RegExp(`/api/rooms/${code}/sheets/_(holders|classOffer)`);
-    await gm.route(docPattern, async route => { await docsHeld; await route.continue(); });
+    const heldDocs = new Set<unknown>();
+    const docDone = (r: unknown) => { heldDocs.delete(r); };
+    gm.on('requestfinished', docDone); gm.on('requestfailed', docDone);
+    await gm.route(docPattern, async route => { heldDocs.add(route.request()); await docsHeld; await route.continue(); });
 
     await m.locator('[data-co-pick="Hemomancer"]').tap();
     await expect(m.locator('[data-co-picking="Hemomancer"]')).toHaveText(OFFER_WORDS.pickingAction('Hemomancer'));
@@ -319,7 +320,15 @@ test('a pick the GM undoes or refuses takes the player off Claiming: a grant rel
     }, miraHid);
     putDocs();
     await gm.unroute(docPattern);
+    // the held grant and release reach the room, then Mira reads the room once after them, so no stale grant
+    // is still on its way to her phone when the next step holds her polls
+    await expect.poll(() => heldDocs.size, { timeout: 20_000 }).toBe(0);
+    gm.off('requestfinished', docDone); gm.off('requestfailed', docDone);
+    const roomRead = (r: { url(): string; request(): { method(): string } }) => r.url().includes(`/api/rooms/${code}?`) && r.request().method() === 'GET';
+    await mira.waitForResponse(roomRead, { timeout: 20_000 });
+    await mira.waitForResponse(roomRead, { timeout: 20_000 });
     await expect(m.locator('[data-co-pick="Hemomancer"]')).toBeEnabled({ timeout: 20_000 });
+    await expect(m.locator('[data-co-pick="Seraph"]')).toBeEnabled();
     expect(await mira.evaluate(() => Object.hasOwn(hunterApp.store.active().classes, 'Hemomancer'))).toBe(false);
   });
 

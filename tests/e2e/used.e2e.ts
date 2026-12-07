@@ -236,8 +236,6 @@ test('a GM who allowed notifications gets one for a boon a player redeems while 
   await test.step('the GM taps the notify button and the GM view says notifications are on', async () => {
     const toggle = gm.locator('[data-tog="log"]');
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
-    const fold = gm.locator('#gm-notify-fold');
-    if (await fold.isVisible() && (await fold.getAttribute('open')) === null) await fold.locator('summary').tap();
     await gm.locator('#gm-notify').tap();
     await expect(gm.locator('#gm-notify-state')).toContainText('On.');
     await gm.evaluate(() => navigator.serviceWorker.ready);

@@ -1058,6 +1058,9 @@ export function register(app) {
   }
 
   /** Redraws the live class-offer window body in place (preserving scroll position). */
+  // a redraw that would draw the same markup (a sync tick with no change) leaves the DOM alone, so a button under a
+  // finger is not swapped for a copy mid-tap (the tap would land on a detached node and be lost)
+  const paintOffer = (win, html) => { if (offerWin.drawn === html) return; offerWin.drawn = html; win.innerHTML = html; };
   function drawOfferModal() {
     if (!offerWin) return;
     const win = offerWin.el.querySelector('.co-win');
@@ -1081,7 +1084,7 @@ export function register(app) {
         ? `<div class="co-notice" data-co-all-taken>${esc(OFFER_WORDS.allTakenNotice)}</div>`
         : '';
       const cardOpts = { myPicked: vm.myPicked, canPickLocal: false, gmHolderNameOf: () => null };
-      win.innerHTML = `<span class="cb"></span>
+      paintOffer(win, `<span class="cb"></span>
         <div class="n-tag">${esc(OFFER_WORDS.tag)}</div>
         <h2 class="n-big co-title" id="co-modal-title">${esc(OFFER_WORDS.title)}</h2>
         ${stampsHtml}
@@ -1094,7 +1097,7 @@ export function register(app) {
         </div>
         <div class="co-actions">
           <button type="button" class="primary" data-co-dismiss>${esc(vm.myPicked || vm.allTaken ? 'Done' : 'Later')}</button>
-        </div>`;
+        </div>`);
     } else {
       const s = store.get();
       const offer = s.classOffer;
@@ -1132,7 +1135,7 @@ export function register(app) {
         canPickLocal: !!selectedLocal,
         gmHolderNameOf: cls => holderOf(s, cls)?.name ?? null,
       };
-      win.innerHTML = `<span class="cb"></span>
+      paintOffer(win, `<span class="cb"></span>
         <div class="n-tag">${esc(OFFER_WORDS.tag)}</div>
         <h2 class="n-big co-title" id="co-modal-title">${esc(OFFER_WORDS.gmOfferTitle)} (${esc(vm.openCount)}/${esc(vm.totalCount)} open)</h2>
         <div class="co-mid">
@@ -1146,7 +1149,7 @@ export function register(app) {
         <div class="co-actions">
           <button type="button" class="danger" data-co-close-offer>${esc(OFFER_WORDS.gmCloseButton)}</button>
           <button type="button" class="primary" data-co-dismiss>Done</button>
-        </div>`;
+        </div>`);
     }
 
     const nextMid = win.querySelector('.co-mid');
@@ -1172,7 +1175,7 @@ export function register(app) {
         else if (e.key === 'Tab') trapTab(e, winEl);
       },
     );
-    offerWin = { win, el, kind, trigger };
+    offerWin = { win, el, kind, trigger, drawn: '' };
     el.addEventListener('click', e => {
       if (e.target === el) { closeOfferModal(); return; }
       const b = e.target.closest('button');

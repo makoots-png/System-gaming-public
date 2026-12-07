@@ -55,6 +55,8 @@ const STYLE = `
 #view-room input[type=password]{font-family:var(--font-body);font-size:16px;color:var(--ice);background:rgba(6,14,26,.9);border:1px solid var(--edge);padding:6px 9px;min-width:0}
 #view-room input[type=password]:focus{outline:none;border-color:var(--cyan)}
 .rm-sys-qr{display:flex;justify-content:center}
+.rm-tablebar-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rm-joined{font-size:14px;font-weight:600;color:var(--ice)}
 @media (max-height:500px){.sys-window:has(.rm-sys-qr) .n-tag{display:none}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px),(pointer:coarse),(max-width:720px){#view-room button,#view-room summary,#view-room select,#view-room input{min-height:44px;min-width:44px}#view-room select,#view-room input{font-size:16px}#view-room input[data-code]{font-size:20px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.rm-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}.rm-l{width:300px}}
@@ -147,6 +149,9 @@ export function register(app) {
   </div>
   <div class="rm-card" data-card hidden>
     <div class="rm-l">
+      <section class="win rm-tablebar" data-gmtablebar hidden><span class="cb"></span>
+        <div class="rm-tablebar-row"><span class="rm-joined" data-gmjoined></span><button type="button" class="primary" data-opentable>Open GM Table</button></div>
+      </section>
       <section class="win"><span class="cb"></span><h2>Room</h2>
         <p class="rm-state" role="status" data-state><span class="rm-mark" aria-hidden="true"></span><span data-statetxt></span></p>
         <div class="rm-codeline"><div class="rm-code" data-roomcode></div><button type="button" data-copycode>Copy code</button></div>
@@ -332,6 +337,7 @@ export function register(app) {
       try { await navigator.clipboard.writeText(k); flash(e.currentTarget, 'Copied'); } catch { q.gmkey.type = 'text'; q.gmkey.select(); flash(e.currentTarget, 'Select and copy'); } // the browser refused the clipboard: the key is shown and selected
     });
     q.leave.addEventListener('click', () => { Y().leave(); window.scrollTo(0, 0); });
+    q.opentable.addEventListener('click', () => { app.go('gm'); });
     q.roomledger.addEventListener('click', () => {
       if (app.seat() !== 'gm') return;
       app.api.ledger.start({ focus: true });
@@ -434,6 +440,7 @@ export function register(app) {
     q.card.dataset.gm = gm ? '1' : '0';
     q.state.dataset.conn = c; set(q.statetxt, (STATE[c] || STATE.reconnecting)[0]);
     setCode(q.roomcode, code);
+    q.gmtablebar.hidden = !gm;
     q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.primerbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
     place(q.sharebox, gm ? q.sharehost_g : q.sharehost_p);
     place(q.roomsbox, q.roomshost_c);
@@ -452,6 +459,7 @@ export function register(app) {
     if (!gm) return;
     // roster
     const rs = A.roster(), on = rs.filter(r => r.state === 'online').length, away = rs.filter(r => r.state === 'away').length;
+    set(q.gmjoined, `${rs.length} ${rs.length === 1 ? 'player' : 'players'} joined`);
     for (const k of [...open]) if (!rs.some(r => r.key === k)) open.delete(k);
     set(q.count, !rs.length ? 'No players yet. Share the code or the link.' : rs.some(r => r.state !== 'unknown') ? `${rs.length} here: ${on} online${away ? `, ${away} away` : ''}` : `${rs.length} here`);
     // a key whose seat action is out has its buttons wait (src/core/sync/lobby.ts `seatBusy`)

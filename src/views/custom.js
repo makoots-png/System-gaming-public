@@ -79,10 +79,8 @@ const STYLE = `
 .lo-pv{list-style:none;margin:0;padding:0;font-size:14px}.lo-pv li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line-hair)}
 .lo-pv .bad{color:#ff8a96}
 .cz-grid [data-pc=""] .cz-sw{border:2px dashed var(--ice)}
-.emb-btn{color:var(--ice);border-color:var(--edge);display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 6px;flex:0 0 auto;white-space:nowrap}
-.emb-btn [data-emb]{display:inline-flex;align-items:center;flex:none}
-.id-del .emb-btn{margin-right:auto}
-${TOUCH}{.lo-acts button,.lo-row .lo-chip,.emb-btn,.sys-actions button{min-height:44px}
+.id-del .emb-btn{margin-right:auto;color:var(--ice);border-color:var(--edge);display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 6px}
+${TOUCH}{.lo-acts button,.lo-row .lo-chip,.id-del .emb-btn,.sys-actions button{min-height:44px}
   .lo-row .lo-more{min-width:44px;min-height:44px}.cz-check{min-height:44px}}
 @media (min-width:1100px){
   #view-settings [data-set-block="display"] .seg{max-width:440px}

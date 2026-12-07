@@ -60,7 +60,7 @@ const STYLE = `
 .qo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
 .qo-l{font-size:14px;overflow-wrap:anywhere}
 .qo-c{display:flex;gap:4px;align-items:center;justify-content:flex-end}
-.qo-c button{min-height:var(--ctl-h);min-width:var(--ctl-h);padding:0 8px}
+.qo-c button{padding:0 8px}
 .qo-c .qo-v{font-family:var(--font-mono);min-width:72px;font-variant-numeric:tabular-nums}
 .qo-bar{grid-column:1/-1;height:6px;background:var(--surf-0);border:1px solid var(--border-1);border-radius:4px;overflow:hidden}
 .qo-bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(var(--f,0));background:var(--cyan)}
