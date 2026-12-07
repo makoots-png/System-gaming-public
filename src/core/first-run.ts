@@ -13,7 +13,6 @@ export const ABOUT = 'A tabletop RPG companion for The Hunter System. The GM run
 
 /** First-load Front Door copy (src/views/onboard.js `welcome`): plain explanation with clickable role cards. */
 export const WELCOME_WORDS = {
-  kicker: 'Tabletop RPG companion',
   title: 'The Hunter System',
   lead: 'Choose your role in this tabletop RPG.',
   playerLabel: 'Play as a Hunter',
@@ -30,7 +29,7 @@ export const GM_SETUP_WORDS = {
   starterLine: 'The Ledger gate and 4 allies.',
   blankLabel: 'Blank campaign',
   blankLine: 'Start empty with no gates.',
-  pregensLabel: 'Add 4 sample hunters (solo testing)',
+  pregensLabel: 'Add 4 sample hunters',
   createAndStart: 'Create room and start',
   startOffline: 'Start offline',
   startCampaign: 'Start campaign',
@@ -129,7 +128,7 @@ export const TIPS: Readonly<Record<Role, readonly string[]>> = {
     'Use the Status tab to spend ability points, track HP and mana, and equip gear.',
     'Complete your daily quest each day, or you get a penalty.',
     'Tap the room button at the top to join your GM\'s room with its code, or open the GM\'s invite link.',
-    'Everything saves in this browser. Open More for Quick start guide any time.',
+    'Your hunter saves on this device. Open More for Quick start guide any time.',
   ],
 };
 

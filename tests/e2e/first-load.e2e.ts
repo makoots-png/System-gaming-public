@@ -11,7 +11,6 @@ test('first load explains what the app is, removes Window active, captures a pho
   await expect(dialog).toBeVisible();
 
   await expect(dialog.locator('h2')).toHaveText(WELCOME_WORDS.title);
-  await expect(dialog).toContainText(WELCOME_WORDS.kicker);
   await expect(dialog).toContainText(WELCOME_WORDS.lead);
   await expect(dialog.locator('[data-player]')).toContainText(WELCOME_WORDS.playerLabel);
   await expect(dialog.locator('[data-player]')).toContainText(WELCOME_WORDS.playerLine);

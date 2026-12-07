@@ -214,7 +214,6 @@ test('the Front Door explains the app with clickable role cards and fits on a sm
   const phone = (await device('phone', { viewport: { width: 360, height: 640 } })).page;
   await openApp(phone);
   const win = await windowTitled(phone, WELCOME_WORDS.title);
-  await expect(win).toContainText(WELCOME_WORDS.kicker);
   await expect(win).toContainText(WELCOME_WORDS.lead);
   await expect(win.locator('[data-player]')).toContainText(WELCOME_WORDS.playerLabel);
   await expect(win.locator('[data-player]')).toContainText(WELCOME_WORDS.playerLine);
@@ -244,7 +243,7 @@ test('a new player who builds a hunter sees Awakened with next steps, and Open m
   await phone.locator(`${OB} [data-go]`).tap();
 
   const win = await windowTitled(phone, AWAKENING_WORDS.title);
-  await expect(win).toContainText('Your hunter Nova Reed (Fighter) is ready.');
+  await expect(win.locator('[data-ob-awakened]')).toContainText('Nova Reed · Fighter');
   const steps = await nextOf(phone);
   expect(steps.map(s => s.done)).toEqual([true, false]);
   expect(steps[0]!.text).toMatch(/^Done: Ability points spent\. Each level gives \d+ more\.$/);

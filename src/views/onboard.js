@@ -9,7 +9,7 @@ import { ownSeed } from '../core/starter.ts';
 import { onboarded } from '../core/settings.ts';
 import { READ_ONLY } from '../core/store-life.ts';
 import { chooseMode } from '../core/role.ts';
-import { ABOUT, AWAKENING_WORDS, BUILDER_WORDS, GM_SETUP_WORDS, TIPS, WELCOME_WORDS, WORLD_PRIMER, createdLine, nextSteps, showsPrimer } from '../core/first-run.ts';
+import { ABOUT, AWAKENING_WORDS, BUILDER_WORDS, GM_SETUP_WORDS, TIPS, WELCOME_WORDS, WORLD_PRIMER, nextSteps, showsPrimer } from '../core/first-run.ts';
 import { available } from '../core/hunter/progress.ts';
 import { bagOf } from '../core/hunter/inventory.ts';
 import { hunterSheet } from '../core/hunter/sheet.ts';
@@ -47,10 +47,13 @@ export function register(app) {
   const { esc, h } = ui;
 
   ui.css('onboard', `.ob-overlay,.ob-gone{position:fixed;inset:0;z-index:70;background:rgba(2,6,12,.96);display:flex;align-items:center;justify-content:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-    .ob-win{position:relative;background:var(--panel-solid);border:1px solid var(--line-bright);box-shadow:0 0 40px rgba(63,192,255,.5), inset 0 0 40px rgba(20,80,130,.3);padding:26px 22px 22px;width:min(520px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;text-align:center;margin:auto}
-    .ob-win h2{font-size:24px;letter-spacing:.1em;text-transform:uppercase;margin:0 0 12px;color:var(--ice);text-shadow:0 0 18px rgba(77,216,255,.7)}
+    .ob-win{position:relative;background:var(--panel-solid);border:1px solid var(--border-2);border-radius:var(--radius-1);box-shadow:0 12px 36px rgba(0,0,0,.62);padding:24px 22px 20px;width:min(520px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;text-align:center;margin:auto}
+    .ob-win.ob-system{border-color:var(--border-3)}
+    .ob-win.ob-qs{text-align:left}
+    .ob-win h2{font-size:22px;letter-spacing:-.01em;text-transform:none;margin:0 0 12px;color:var(--ice)}
+    .ob-win.ob-system h2{font-size:26px;letter-spacing:.12em;text-transform:uppercase}
     .ob-win p{color:var(--cyan-dim);margin:0 0 14px;font-size:15px;line-height:1.45}
-    .ob-win .n-tag{font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:var(--cyan);margin-bottom:10px}
+    .ob-win .n-tag{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan);margin-bottom:10px}
     .ob-act{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
     .ob-act button{min-height:46px;min-width:120px;flex:1 1 120px}
     .ob-opt{text-align:left;margin:0 0 12px}
@@ -77,22 +80,21 @@ export function register(app) {
     .ob-err{color:var(--red);min-height:1.2em;font-size:13px}
     .ob-chip{display:flex;gap:14px;justify-content:center;margin:0 0 10px;font-family:var(--font-mono);font-size:32px;letter-spacing:.2em;color:var(--gold);line-height:1.1}
     .ob-chk{min-height:1.2em;margin:0 0 10px;font-size:13px;color:var(--cyan-dim)}.ob-form .ob-chk{margin:0}
-    .ob-overlay.ob-welcome-bg,.ob-gone.ob-welcome-bg{background:radial-gradient(640px 420px at 50% 0%, rgba(var(--acc-rgb),.14), transparent 70%), var(--ground)}
-    .ob-win.ob-welcome{text-align:left;padding:28px 22px 20px;border:1px solid var(--line);box-shadow:0 18px 48px rgba(0,0,0,.55)}
-    .ob-win.ob-welcome .ob-kicker{font-family:var(--font-mono);font-size:calc(12px*var(--ts));letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);margin:0 0 8px}
-    .ob-win.ob-welcome h2{font-size:clamp(24px,6.8vw,30px);letter-spacing:.02em;text-transform:none;text-shadow:none;line-height:1.15;margin:0 0 10px;color:var(--ice)}
+    .ob-overlay.ob-welcome-bg,.ob-gone.ob-welcome-bg{background:var(--ground)}
+    .ob-win.ob-welcome{text-align:left;padding:28px 22px 20px;border:1px solid var(--border-2);box-shadow:0 12px 36px rgba(0,0,0,.62)}
+    .ob-win.ob-welcome h2{font-size:clamp(24px,6.8vw,30px);letter-spacing:-.01em;text-transform:none;line-height:1.15;margin:0 0 10px;color:var(--ice)}
     .ob-win.ob-welcome .ob-lead{color:var(--ice);font-size:calc(16px*var(--ts));line-height:1.45;margin:0 0 18px}
     .ob-roles{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:10px}
     .ob-roles li{display:flex;padding:0;border:0;background:none}
     .ob-role-btn{width:100%;min-height:76px;padding:14px 16px;text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;border:1px solid var(--line);background:rgba(10,26,46,.62);color:var(--ice);cursor:pointer;text-transform:none;letter-spacing:0}
-    .ob-role-btn.primary{border-color:var(--line-bright);background:rgba(20,76,120,.38);box-shadow:0 0 18px rgba(63,192,255,.18)}
+    .ob-role-btn.primary{border-color:var(--cyan);background:rgba(20,76,120,.38)}
     .ob-role-btn:hover,.ob-role-btn:focus-visible{border-color:var(--cyan);background:rgba(26,90,140,.46)}
     .ob-roles strong{display:block;font-size:calc(15px*var(--ts));letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin-bottom:2px}
     .ob-role-btn.primary strong{color:var(--cyan)}
     .ob-roles span{display:block;color:var(--ice);font-size:calc(14px*var(--ts));line-height:1.35;font-weight:400}
     .ob-gm-cards{display:grid;gap:10px;margin:0 0 12px}
     .ob-gm-card{width:100%;min-height:64px;padding:12px 14px;text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;border:1px solid var(--line);background:rgba(10,26,46,.52);color:var(--ice);cursor:pointer;text-transform:none;letter-spacing:0}
-    .ob-gm-card[aria-pressed="true"]{border-color:var(--cyan);background:rgba(20,76,120,.38);box-shadow:0 0 14px rgba(63,192,255,.22)}
+    .ob-gm-card[aria-pressed="true"]{border-color:var(--cyan);background:rgba(20,76,120,.38)}
     .ob-gm-card strong{display:block;font-size:calc(14px*var(--ts));letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
     .ob-gm-card[aria-pressed="true"] strong{color:var(--cyan)}
     .ob-gm-card span{display:block;font-size:calc(13px*var(--ts));line-height:1.35;color:var(--ice);font-weight:400}
@@ -111,9 +113,9 @@ export function register(app) {
     .ob-invbar .ob-chk{margin:0;min-height:0;font-size:13px}
     .ob-mode-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 12px}
     .ob-mode-seg button{min-height:44px;padding:8px 10px;border:1px solid var(--line);background:rgba(10,26,46,.52);color:var(--ice);font-size:14px;font-weight:600;text-transform:none;letter-spacing:0}
-    .ob-mode-seg button[aria-selected="true"]{border-color:var(--cyan);background:rgba(20,76,120,.42);color:var(--cyan);box-shadow:0 0 12px rgba(63,192,255,.2)}
-    .ob-hero{display:flex;align-items:flex-start;gap:12px;padding:10px;border:1px solid var(--line);background:rgba(6,16,30,.72);margin:0 0 12px}
-    .ob-fig-box{position:relative;flex:none;width:72px;height:72px;overflow:hidden;border:1px solid rgba(77,216,255,.32);background:radial-gradient(circle at 50% 72%,rgba(77,216,255,.18),rgba(4,7,15,.8) 68%);cursor:pointer;padding:0}
+    .ob-mode-seg button[aria-selected="true"]{border-color:var(--cyan);background:rgba(20,76,120,.42);color:var(--cyan)}
+    .ob-hero{display:flex;align-items:flex-start;gap:12px;padding:0 0 12px;border-bottom:1px solid var(--border-1);margin:0 0 12px}
+    .ob-fig-box{position:relative;flex:none;width:72px;height:72px;overflow:hidden;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);cursor:pointer;padding:0}
     .ob-fig-strip,.ob-tpl-strip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
     .ob-hero-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
     .ob-hero-top{display:flex;align-items:center;gap:8px;min-width:0}
@@ -129,7 +131,7 @@ export function register(app) {
     .ob-roll-btn{flex:none;min-height:44px;padding:0 12px;font-size:13px;white-space:nowrap}
     .ob-tpl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
     .ob-tpl-card{display:flex;align-items:center;gap:8px;min-height:66px;padding:8px;text-align:left;border:1px solid var(--line);background:rgba(10,26,46,.52);color:var(--ice);text-transform:none;letter-spacing:0}
-    .ob-tpl-card[aria-pressed="true"]{border-color:var(--cyan);background:rgba(20,76,120,.42);box-shadow:0 0 14px rgba(63,192,255,.22)}
+    .ob-tpl-card[aria-pressed="true"]{border-color:var(--cyan);background:rgba(20,76,120,.42)}
     .ob-tpl-thumb{position:relative;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden}
     .ob-tpl-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
     .ob-tpl-info strong{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--gold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -150,7 +152,7 @@ export function register(app) {
     .ob-stat-meta small{font-size:12px;color:var(--cyan-dim)}
     .ob-stat-ctl{display:flex;gap:4px;flex:none}
     .ob-st-btn{min-width:44px;min-height:44px;padding:0 8px;font-size:13px;font-family:var(--font-mono)}
-    .ob-awake-hero{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;margin:0 0 12px;border:1px solid var(--line-bright);background:radial-gradient(circle at 50% 25%,rgba(77,216,255,.16),rgba(6,16,30,.75) 75%)}
+    .ob-awake-hero{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;margin:0 0 12px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2)}
     .ob-rank-stamp{display:inline-block;padding:2px 10px;border:1px solid var(--gold);font-family:var(--font-mono);font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
     .ob-awake-id{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:var(--ice)}
     .ob-awake-kit{font-size:13px;color:var(--cyan-dim);margin:0}
@@ -177,7 +179,7 @@ export function register(app) {
   }
   // one overlay, content swapped per step; focus goes to [data-focus] or the first button. `plain`: uses the calm
   // front-door card style without System-window corner brackets. `opaque`: hides the seed app behind setup steps.
-  function step(html, { plain = false, opaque = true, wide = false } = {}) {
+  function step(html, { plain = false, opaque = true, wide = false, system = false, qs = false } = {}) {
     const fresh = !root;
     if (fresh) me = openWindow('onboard', () => {
       root = h('<div class="ob-overlay" role="presentation"></div>');
@@ -198,8 +200,8 @@ export function register(app) {
       return { root, win: null };
     }, key);
     const id = 'ob' + Math.random().toString(36).slice(2, 7);
-    const winClass = plain ? 'ob-win ob-welcome' : wide ? 'ob-win ob-builder' : 'ob-win';
-    const corners = plain ? '' : '<span class="cb"></span>';
+    const winClass = plain ? 'ob-win ob-welcome' : wide ? 'ob-win ob-builder' : system ? 'ob-win ob-system' : qs ? 'ob-win ob-qs' : 'ob-win';
+    const corners = system ? '<span class="cb"></span>' : '';
     root.innerHTML = `<div class="${winClass}" role="dialog" aria-modal="true" aria-labelledby="${id}">${corners}${html.replace('{id}', id)}</div>`;
     root.classList.toggle('ob-welcome-bg', opaque);
     me.win = root.firstElementChild;
@@ -283,7 +285,12 @@ export function register(app) {
   }
   /** The next steps as list items: a done step says so in words for a screen reader and with a mark for the eye. */
   const stepsHtml = f => nextSteps(f, app.rules()).map(s => `<li data-k="${s.key}"${s.done ? ' data-done' : ''}><span class="ob-mark" aria-hidden="true">${s.done ? '✓' : '○'}</span><span>${s.done ? '<span class="sr-only">Done: </span>' : ''}${esc(s.words)}</span></li>`).join('');
-  const nextHtml = f => { const li = stepsHtml(f); return li ? `<div class="ob-h3">Next steps</div><ol class="ob-tips ob-next" data-obnext>${li}</ol>` : ''; };
+  const nextHtml = (f, hideWhenAllDone = false) => {
+    const steps = nextSteps(f, app.rules());
+    if (!steps.length) return '';
+    const allDone = hideWhenAllDone && steps.every(s => s.done);
+    return `<div data-obnext-wrap${allDone ? ' hidden' : ''}><div class="ob-h3">Next steps</div><ol class="ob-tips ob-next" data-obnext${hideWhenAllDone ? ' data-hide-done="1"' : ''}>${stepsHtml(f)}</ol></div>`;
+  };
   /** Whether Hunter created still offers Join a room: the join step is listed, not done and not under way. */
   const mayJoin = f => f.rooms && f.room === null && f.joining === null;
   // the open window's next steps and primer drawer follow the room as it changes
@@ -292,6 +299,8 @@ export function register(app) {
     if (list) {
       const f = facts(list.closest('[data-role]').dataset.role, list.closest('[data-rooms]') ? list.closest('[data-rooms]').dataset.rooms === 'yes' : undefined);
       const li = stepsHtml(f); if (list.innerHTML !== li) list.innerHTML = li;
+      const wrap = list.closest('[data-obnext-wrap]');
+      if (wrap && list.dataset.hideDone === '1') wrap.hidden = nextSteps(f, app.rules()).every(s => s.done);
       const j = root.querySelector('[data-objoin]'); if (j) j.hidden = !mayJoin(f);
     }
     syncPrimer();
@@ -330,8 +339,7 @@ export function register(app) {
     const inviteNote = invited() && app.api.sync.conn() !== 'off'
       ? `<p class="ob-invite">You were invited to room <b>${esc(invited())}</b>. Choose <b>${esc(W.playerLabel)}</b> to join it.</p>`
       : '';
-    const w = step(`<div class="ob-kicker">${esc(W.kicker)}</div>
-      <h2 id="{id}">${esc(W.title)}</h2>
+    const w = step(`<h2 id="{id}">${esc(W.title)}</h2>
       <p class="ob-lead">${esc(W.lead)}</p>${inviteNote}
       <ul class="ob-roles">
         <li><button type="button" class="ob-role-btn primary" data-focus data-player><strong>${esc(W.playerLabel)}</strong><span>${esc(W.playerLine)}</span></button></li>
@@ -449,8 +457,7 @@ export function register(app) {
       ? `<div class="ob-act"><button type="button" class="primary" data-go>${esc(B.awakenJoin)}</button></div><button type="button" class="ob-skip" data-obmore>${esc(B.otherOptions)}</button>`
       : `<div class="ob-act"><button type="button" data-back>Back</button><button type="button" class="primary" data-go>${esc(B.awakenSolo)}</button></div><button type="button" class="ob-skip" data-skip>Skip</button>`;
 
-    const w = step(`<div class="n-tag">${isInvite ? '! Invitation' : '! Hunter'}</div>
-      <h2 id="{id}">${esc(isInvite ? B.titleInvite : B.titleDirect)}</h2>${invBar}
+    const w = step(`<h2 id="{id}">${esc(isInvite ? B.titleInvite : B.titleDirect)}</h2>${invBar}
       <div class="ob-mode-seg" role="tablist" aria-label="Build method">
         <button type="button" role="tab" data-ob-mode="template" aria-selected="true">${esc(B.tabTemplate)}</button>
         <button type="button" role="tab" data-ob-mode="scratch" aria-selected="false">${esc(B.tabScratch)}</button>
@@ -728,7 +735,7 @@ export function register(app) {
 
   function gm() {
     const G = GM_SETUP_WORDS, sy = app.api.sync, offer = sy.conn() !== 'off' && !invited();
-    const w = step(`<div class="n-tag">! GM</div><h2 id="{id}">${esc(G.title)}</h2>
+    const w = step(`<h2 id="{id}">${esc(G.title)}</h2>
       <div class="ob-gm-cards">
         <button type="button" class="ob-gm-card" data-gm-kind="starter" aria-pressed="true"><strong>${esc(G.starterLabel)}</strong><span>${esc(G.starterLine)}</span></button>
         <button type="button" class="ob-gm-card" data-gm-kind="blank" aria-pressed="false"><strong>${esc(G.blankLabel)}</strong><span>${esc(G.blankLine)}</span></button>
@@ -807,10 +814,9 @@ export function register(app) {
         <div class="ob-awake-id">${badgeHtml}<span>${esc(h.name)}${h.job ? ` · ${esc(h.job)}` : ''}</span></div>
         <p class="ob-awake-kit">${esc(combatReadout(h, sh, R))}</p>
       </div>
-      <p>${esc(createdLine(h.name, h.job))}</p>
       <div data-role="player">${nextHtml(f)}</div>
       ${rewardLine}
-      <div class="ob-act">${actsHtml}</div>`, { opaque: true });
+      <div class="ob-act">${actsHtml}</div>`, { opaque: true, system: true });
     paintHeroSprite(w.querySelector('[data-ob-awake-box]'), hunterFigure(h), h.color, true, () => w.isConnected);
     const practiceBtn = w.querySelector('[data-ob-practice]');
     if (practiceBtn) practiceBtn.addEventListener('click', () => { sheet(); app.api.tutorialGate.start(); });
@@ -825,13 +831,13 @@ export function register(app) {
     const practiceHtml = canPractice
       ? `<div class="ob-qs-practice" data-qs-practice><p>${esc(TUTORIAL_WORDS.offerReward)}</p><button type="button" class="primary" data-quickstart-practice>${esc(TUTORIAL_WORDS.offerCta)}</button></div>`
       : '';
-    const w = step(`<div class="n-tag">! Quick start</div><h2 id="{id}">How it works</h2>
+    const w = step(`<h2 id="{id}">How it works</h2>
       <p>${esc(ABOUT)}</p>
-      <div data-role="${role}">${nextHtml(facts(role))}</div>
+      <div data-role="${role}">${nextHtml(facts(role), true)}</div>
       <div class="ob-h3">Tips</div><ol class="ob-tips">${TIPS[role].map(t => `<li>${esc(t)}</li>`).join('')}</ol>
       ${practiceHtml}
       <div data-primer-slot></div>
-      <div class="ob-act"><button type="button" class="primary" data-focus data-ok>Close</button></div>`, { opaque: false });
+      <div class="ob-act"><button type="button" class="primary" data-focus data-ok>Close</button></div>`, { opaque: false, qs: true });
     syncPrimer();
     const replayBtn = w.querySelector('[data-quickstart-practice]');
     if (replayBtn) replayBtn.addEventListener('click', () => { gotIt(); app.api.tutorialGate.start(); });
