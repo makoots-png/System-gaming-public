@@ -414,6 +414,46 @@ export function register(app) {
       color: finalRes && figureCanRecolor(finalRes) && isMonsterFigureColor(pick.c) ? pick.c : '',
     };
   };
+  /** Opens the picker over an active onboarding overlay (`openWindow('maker')`) so it does not queue behind onboard. */
+  const openLookOverOnboard = () => new Promise(resolve => {
+    const trigger = document.activeElement;
+    const uid = 'czw' + Math.random().toString(36).slice(2, 7);
+    const el = ui.h(`<div class="overlay sys-overlay show" style="z-index:95">
+      <div class="sys-window k-info dlg-form" role="dialog" aria-modal="true" aria-labelledby="${uid}-t">
+        <span class="cb"></span>
+        <div class="n-tag">! Hunter</div>
+        <h2 class="n-big sys-title" id="${uid}-t">Appearance</h2>
+        <div class="sys-html">${pickerHtml()}</div>
+        <div class="sys-actions dlg-actions">
+          <button type="button" data-cancel>Cancel</button>
+          <button type="button" class="primary" data-save>Save</button>
+        </div>
+      </div></div>`);
+    const win = el.firstElementChild;
+    const state = { done: false };
+    const finish = value => {
+      if (state.done) return;
+      state.done = true;
+      ui.closeWindow(handle);
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+      resolve(value);
+    };
+    const handle = ui.openWindow('maker', () => {
+      document.body.appendChild(el);
+      void motion.enter(el, 'fade');
+      if (win) void motion.enter(win);
+      return { root: el, win };
+    }, e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+      else if (e.key === 'Tab') ui.trapTab(e, el);
+    });
+    el.addEventListener('click', e => { if (e.target === el) finish(false); });
+    el.querySelector('[data-cancel]')?.addEventListener('click', () => finish(false));
+    el.querySelector('[data-save]')?.addEventListener('click', () => finish(true));
+    if (win) hydratePicker(win.querySelector('.cz-pick'), { recolorThumbs: true });
+    const firstBtn = el.querySelector('[data-save]');
+    if (firstBtn instanceof HTMLElement) firstBtn.focus();
+  });
   /** Pre-save reusable hunter Appearance picker (exposed on `identity.pickLook`). */
   const pickLook = async (initial = {}) => {
     const init = isObj(initial) ? initial : {};
@@ -427,11 +467,13 @@ export function register(app) {
       mName: '', mFoot: null, mAuto: null, mAllowAuto: false,
       undo: [],
     });
-    const v = await ui.system({
-      tag: '! Hunter', title: 'Appearance', kind: 'info', size: 'form', html: pickerHtml(),
-      drawn: win => hydratePicker(win.querySelector('.cz-pick'), { recolorThumbs: true }),
-      actions: [{ label: 'Cancel', value: false, cancel: true }, { label: 'Save', value: true, primary: true }],
-    });
+    const v = document.querySelector('.ob-overlay')
+      ? await openLookOverOnboard()
+      : await ui.system({
+        tag: '! Hunter', title: 'Appearance', kind: 'info', size: 'form', html: pickerHtml(),
+        drawn: win => hydratePicker(win.querySelector('.cz-pick'), { recolorThumbs: true }),
+        actions: [{ label: 'Cancel', value: false, cancel: true }, { label: 'Save', value: true, primary: true }],
+      });
     pick.gen += 1;
     if (v !== true) return null;
     return {

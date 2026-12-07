@@ -14,10 +14,11 @@ import type { TapKind } from './sync/taps.ts';
 export const ONBOARD_STEPS = ['shut', 'quickstart', 'welcome', 'invite', 'player', 'gm', 'hunterCreated'] as const;
 /**
  * `shut`: no window (before setup, after it, between reads of the ? guide). `quickstart`: the ? guide. `welcome`: the
- * Front Door explaining the app with clickable Player and GM role cards (or Skip for now). `invite`: join the room of
- * the invite link with a name. `player`: name the hunter, a job, a room code. `gm`: choose starter or blank campaign,
- * optionally add 4 sample hunters, and either create a room or start offline. `hunterCreated`: the player's
- * confirmation and next steps.
+ * Front Door explaining the app with clickable Player and GM role cards (or Skip for now). `invite`: unified Template
+ * or Scratch hunter builder opened from an invite link with the room code pinned. `player`: unified Template or Scratch
+ * hunter builder opened from the Front Door with optional room code. `gm`: choose starter or blank campaign,
+ * optionally add 4 sample hunters, and either create a room or start offline. `hunterCreated`: the player's System
+ * Awakening card and next steps.
  */
 export type OnboardStep = (typeof ONBOARD_STEPS)[number];
 
@@ -33,7 +34,7 @@ export type OnboardingJoin =
   | { readonly is: 'checking' }
   | { readonly is: 'failed'; readonly why: OnboardingMiss }
   | { readonly is: 'retrying'; readonly why: OnboardingMiss };
-/** Name your hunter's Begin: `ready`, or `checking` the typed room code before it begins. */
+/** Build your hunter's Awaken tap: `ready`, or `checking` the typed room code before it begins. */
 export type OnboardingBegin = 'ready' | 'checking';
 /** GM setup's Create room and start. `idle`: not tapped (or offline). `creating`: the create is out. `failed`: it failed (`why`). */
 export type OnboardingCreate =

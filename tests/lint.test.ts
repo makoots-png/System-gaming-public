@@ -653,7 +653,7 @@ test('the map view imports no rule module but the scene\'s: it draws src/core/co
   // (map-mount.ts); `place` makes a tile from a tap.
   const allowed: Record<string, readonly string[]> = {
     'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose', 'freshUses', 'freshUseCues', 'logWords', 'tokenDepth', 'TOKEN_LABEL_BASE', 'TOKEN_LIFT_Z', 'tapTile', 'dropPlace', 'canDropAt'],
-    'src/core/combat/gesture.ts': ['IDLE', 'MAX_ZOOM', 'clampView', 'gesture', 'glideStart', 'glideStep', 'panBounds', 'panClampOf', 'zoomAbout'],
+    'src/core/combat/gesture.ts': ['IDLE', 'MAX_ZOOM', 'gesture', 'zoomAbout'],
     'src/core/combat/map-mount.ts': ['BLANK', 'mapMount'],
     'src/core/combat/space.ts': ['place'],
   };
@@ -1504,7 +1504,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
   // a view keeps the one value it feeds and the UI values no rule reads. A `let` at the top of a module, of `register` or
   // of a component's `mount` (four spaces in or less) is counted, and each file's count is what it holds.
   const named: Record<string, { count: number; why: string }> = {
-    'src/views/map.js': { count: 18, why: 'the count of maps mounted, for each one\'s detail list (mounts); the three machines\' values (choice, g, life: map-mount.ts holds what was framed and the words over the frame), the scene and what the last frame drew (areaSig, along, draws, zonesWas, far, seen, and the fight\'s log as last read, saidWas, so a use is said once), the resize waiting for a frame (sized), the frame\'s place and size under a finger (box), the pan inertial glide / edge spring-back rAF (glide), the hold timer, the paint brush, the news lines\' timer; the open detail is detail.js\'s' },
+    'src/views/map.js': { count: 17, why: 'the count of maps mounted, for each one\'s detail list (mounts); the three machines\' values (choice, g, life: map-mount.ts holds what was framed and the words over the frame), the scene and what the last frame drew (areaSig, along, draws, zonesWas, far, seen, and the fight\'s log as last read, saidWas, so a use is said once), the resize waiting for a frame (sized), the frame\'s place under a finger, the hold timer, the paint brush, the news lines\' timer; the open detail is detail.js\'s' },
     'src/views/maker.js': { count: 16, why: 'the makers\' window stack and form (body, me, draft, previewEl), the formula field (ticks, type, gapOn, text, kind), an effect row\'s amount and value, the field\'s end editor (zendFx), the ability form\'s kind, the Icon row\'s machine (picker, src/core/icon-pick.ts, moved only by iconPickStep) and its window while up (sheetWin)' },
     'src/views/combat.js': { count: 10, why: 'the GM\'s fight screen: the side marked surprised, the one automatic NPC turn timer (`npcAutoTimer`), the doc\'s last refusal and burst, what is open over the map (over), the root and the map\'s handle, and locals of three functions (aim twice, actions); the odds\' run is odds-box.js\'s' },
     'src/views/gm.js': { count: 9, why: 'the root, the open GM sheet union (activeSheet), the Award editor\'s and Issue quest\'s handles, the reward the Award form opens with, and locals of a tool\'s form (n, msg, text, parsed)' },

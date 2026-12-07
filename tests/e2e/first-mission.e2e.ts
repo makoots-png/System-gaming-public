@@ -132,6 +132,11 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
   });
 
   await test.step('Beat 1: GM copies The Empty Seat from Workshop, starts Chapter 1 (Seat Assigned), and Kira Sol receives 2 Health Potions (E) and Thursday\'s Gate', async () => {
+    const potionsBefore = await p1.evaluate(() => {
+      const h = hunterApp.store.active();
+      const pot = hunterApp.api.inventory.bag(h).find((i: any) => i.name === 'Health Potion (E)');
+      return pot ? pot.qty : 0;
+    });
     await copyExampleStory(gm, EMPTY_SEAT_NAME);
     await go(gm, 'gm');
     await openGmSection(gm, 'stories');
@@ -151,7 +156,7 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
         potions: pot ? pot.qty : 0,
         quests: h.quests.filter((q: any) => q.kind !== 'daily').map((q: any) => q.title),
       };
-    }), { timeout: 20_000 }).toEqual({ potions: 2, quests: ["Thursday's Gate"] });
+    }), { timeout: 20_000 }).toEqual({ potions: potionsBefore + 2, quests: ["Thursday's Gate"] });
   });
 
   await test.step('Beat 2: GM marks Tidewall Cannery Gate raiding, opens Chapter 2, and clears Wave 1 with neither Clear modal nor class offer', async () => {
