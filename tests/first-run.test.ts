@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ABOUT, LOADED, PRIMER_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER, createdLine, nextSteps, showsPrimer } from '../src/core/first-run.ts';
+import { ABOUT, GM_SETUP_WORDS, LOADED, PRIMER_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER, createdLine, nextSteps, showsPrimer } from '../src/core/first-run.ts';
 import type { FirstRunFacts } from '../src/core/first-run.ts';
 import { LEDGER_WORDS } from '../src/core/ledger-copy.ts';
 import { EMPTY_SEAT_NAME, emptySeatStory } from '../src/core/empty-seat.ts';
@@ -111,14 +111,20 @@ describe('the sentences a new person reads', () => {
     expect(ABOUT).not.toMatch(/[—!;]/);
   });
 
-  test('WELCOME_WORDS explains the tabletop RPG companion and phone roles in plain words', () => {
+  test('WELCOME_WORDS and GM_SETUP_WORDS stay concise and plain with no em dash, semicolon, or exclamation mark', () => {
     expect(WELCOME_WORDS.title).toBe('The Hunter System');
     expect(WELCOME_WORDS.lead).toContain('tabletop RPG');
     expect(WELCOME_WORDS.gmLine).toContain('phone');
     expect(WELCOME_WORDS.playerLine).toContain('phone');
-    for (const s of Object.values(WELCOME_WORDS)) {
+    for (const s of [...Object.values(WELCOME_WORDS), ...Object.values(GM_SETUP_WORDS)]) {
       expect(s).not.toMatch(/[—!;]/);
     }
+    const gmModalWords = [
+      GM_SETUP_WORDS.title, GM_SETUP_WORDS.starterLabel, GM_SETUP_WORDS.starterLine,
+      GM_SETUP_WORDS.blankLabel, GM_SETUP_WORDS.blankLine, GM_SETUP_WORDS.pregensLabel,
+      GM_SETUP_WORDS.createAndStart, GM_SETUP_WORDS.startOffline,
+    ].join(' ').trim().split(/\s+/).length;
+    expect(gmModalWords).toBeLessThanOrEqual(35);
   });
 
   const oneSentence = { ROOM_IS, 'ROOM_PATH.gm': ROOM_PATH.gm, 'ROOM_PATH.player': ROOM_PATH.player };
@@ -140,13 +146,11 @@ describe('the sentences a new person reads', () => {
     expect(createdLine('Nova Reed', 'Ranger')).toBe('Your hunter Nova Reed (Ranger) is ready.');
   });
 
-  test('LOADED.starter names The Ledger, Tidewall Cannery Gate, Tessa Corbin, and the primer, and never The Empty Seat or Start a story', () => {
+  test('LOADED.starter names The Ledger and Tidewall Cannery Gate, and never The Empty Seat or Start a story', () => {
     expect(LOADED.starter).toContain(LEDGER_WORDS.gmSectionTitle);
     expect(LOADED.starter).toContain(LEDGER_WORDS.gmReadySeatsLabel);
     expect(LOADED.starter).toContain(LEDGER_WORDS.gmStartButton);
     expect(LOADED.starter).toContain(STARTER_GATE.name);
-    expect(LOADED.starter).toContain(STARTER_UNSPENT_HUNTER);
-    expect(LOADED.starter).toContain('Read aloud: World primer');
     expect(LOADED.starter).toContain(STARTER_NEXT);
     expect(LOADED.starter).not.toContain(EMPTY_SEAT_NAME);
     expect(LOADED.starter).not.toContain('Start a story');
@@ -167,8 +171,9 @@ describe('the sentences a new person reads', () => {
   });
 
   test('every button and drawer label named in onboarding copy and Empty Seat GM notes exists in live UI source', async () => {
-    const [onboardSrc, gatesSrc, combatSrc, ledgerCopySrc, classOfferSrc, rulesTextSrc] = await Promise.all([
+    const [onboardSrc, firstRunSrc, gatesSrc, combatSrc, ledgerCopySrc, classOfferSrc, rulesTextSrc] = await Promise.all([
       Bun.file(`${ROOT}/src/views/onboard.js`).text(),
+      Bun.file(`${ROOT}/src/core/first-run.ts`).text(),
       Bun.file(`${ROOT}/src/views/gates.js`).text(),
       Bun.file(`${ROOT}/src/views/combat.js`).text(),
       Bun.file(`${ROOT}/src/core/ledger-copy.ts`).text(),
@@ -187,7 +192,7 @@ describe('the sentences a new person reads', () => {
     ].join('\n');
 
     const checks: readonly { readonly label: string; readonly referencedIn: string; readonly uiSource: string; readonly uiFile: string }[] = [
-      { label: 'Read aloud: World primer', referencedIn: LOADED.starter, uiSource: onboardSrc, uiFile: 'src/views/onboard.js' },
+      { label: 'Read aloud: World primer', referencedIn: onboardSrc, uiSource: onboardSrc, uiFile: 'src/views/onboard.js' },
       { label: LEDGER_WORDS.gmSectionTitle, referencedIn: LOADED.starter, uiSource: ledgerCopySrc, uiFile: 'src/core/ledger-copy.ts' },
       { label: LEDGER_WORDS.gmReadySeatsLabel, referencedIn: LOADED.starter, uiSource: ledgerCopySrc, uiFile: 'src/core/ledger-copy.ts' },
       { label: LEDGER_WORDS.gmStartButton, referencedIn: LOADED.starter, uiSource: ledgerCopySrc, uiFile: 'src/core/ledger-copy.ts' },
@@ -198,8 +203,9 @@ describe('the sentences a new person reads', () => {
       { label: 'Lift cap and offer classes', referencedIn: notes, uiSource: classOfferSrc, uiFile: 'src/core/hunter/class-offer.ts' },
       { label: 'Close offer', referencedIn: notes, uiSource: classOfferSrc, uiFile: 'src/core/hunter/class-offer.ts' },
       { label: 'Clear gate', referencedIn: notes, uiSource: gatesSrc, uiFile: 'src/views/gates.js' },
-      { label: 'Start blank', referencedIn: onboardSrc, uiSource: onboardSrc, uiFile: 'src/views/onboard.js' },
-      { label: 'Create room', referencedIn: onboardSrc, uiSource: onboardSrc, uiFile: 'src/views/onboard.js' },
+      { label: GM_SETUP_WORDS.blankLabel, referencedIn: onboardSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
+      { label: GM_SETUP_WORDS.createAndStart, referencedIn: firstRunSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
+      { label: GM_SETUP_WORDS.startOffline, referencedIn: firstRunSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
     ];
     for (const c of checks) {
       expect(c.referencedIn, `expected copy to reference "${c.label}"`).toContain(c.label);
@@ -211,7 +217,7 @@ describe('the sentences a new person reads', () => {
     expect(TIPS.gm.some(t => /create a room/.test(t))).toBe(true);
     expect(TIPS.gm.some(t => /GM -> Stories/.test(t))).toBe(true);
     expect(TIPS.player.some(t => /join your GM's room/.test(t))).toBe(true);
-    for (const t of [...TIPS.gm, ...TIPS.player, ...Object.values(LOADED), ...Object.values(PRIMER_WORDS), ABOUT, ROOM_IS, ...WORLD_PRIMER]) {
+    for (const t of [...TIPS.gm, ...TIPS.player, ...Object.values(LOADED), ...Object.values(PRIMER_WORDS), ...Object.values(WELCOME_WORDS), ...Object.values(GM_SETUP_WORDS), ABOUT, ROOM_IS, ...WORLD_PRIMER]) {
       expect(t).not.toMatch(/open a room|run a room/i);
       expect(t).not.toMatch(/[—!;]/);
     }
