@@ -9,7 +9,7 @@
 // arithmetic is tiles to pixels and back. Tokens are buttons in one transformed layer, the shaded tiles a layer under
 // them; both update in place (src/views/patch.ts) and every move is one of src/views/motion.ts.
 import { NO_CHOICE, TOKEN_LABEL_BASE, TOKEN_LIFT_Z, canDropAt, choose, dropPlace, freshUseCues, freshUses, hotbar, logWords, mapScene, tapTile, tokenDepth } from '../core/combat/map-view.ts';
-import { IDLE, MAX_ZOOM, gesture, zoomAbout } from '../core/combat/gesture.ts';
+import { IDLE, MAX_ZOOM, clampView, gesture, glideStart, glideStep, panBounds, panClampOf, zoomAbout } from '../core/combat/gesture.ts';
 import { BLANK, mapMount } from '../core/combat/map-mount.ts';
 import { place } from '../core/combat/space.ts';
 import * as motion from './motion.ts';
@@ -349,6 +349,7 @@ export function register(app) {
      */
     function fit(fw = frame.clientWidth, fh = frame.clientHeight) {
       if (!scene || !fw || !fh) return;
+      stopGlide();
       motion.stop(world);
       const b = scene.frame, topPx = Math.max(EDGE * TILE, scene.topMargin ?? EDGE * TILE);
       const topExtra = b.y0 <= 1 ? topPx - EDGE * TILE : 0;
@@ -378,6 +379,7 @@ export function register(app) {
     /** Centers the frame on token `id` at the current zoom, clamped to `fit()`'s edge bounds, with eased pan. */
     function panTo(id) {
       if (!scene) return;
+      stopGlide();
       const t = scene.tokens.find(x => x.id === id);
       const fw = seen.fw || frame.clientWidth, fh = seen.fh || frame.clientHeight;
       if (!t || !fw || !fh) return;
@@ -429,6 +431,7 @@ export function register(app) {
       for (const fx of r.fx) {
         switch (fx.kind) {
           case 'forget':
+            stopGlide();
             clearTimeout(holdTimer); holdTimer = 0; g = IDLE; frame.classList.remove('panning'); hideDrop();
             choice = NO_CHOICE; brush = null; along = null; areaSig = ''; saidWas = null; unsay();
             was.clear(); zonesWas = []; edges.clear();
@@ -441,6 +444,7 @@ export function register(app) {
           // at the frame's size as last framed: reading it here would lay the page out in the middle of the redraw
           case 'refit': fit(seen.fw, seen.fh); break;
           case 'stop':
+            stopGlide();
             frameSeen.disconnect(); el.removeEventListener('map:hover', onMapHover); el.removeEventListener('map:pan', onMapPan);
             cancelAnimationFrame(sized); sized = 0;
             cutSeen.disconnect(); off(); clearTimeout(holdTimer); holdTimer = 0; clearTimeout(newsTimer); newsTimer = 0;
@@ -506,11 +510,54 @@ export function register(app) {
     // ── the gesture: core's `gesture` says what a finger did on the map or a control, this carries it out ──
     /** @type {import('../core/combat/gesture.ts').Gesture} */
     let g = IDLE;
-    /** The frame's place on the page, read when a gesture's first finger touches: the frame does not move under a finger (touch-action none). */
-    let box = { left: 0, top: 0 };
+    /** The frame's place and size on the page, read when a gesture's first finger touches: the frame does not move under a finger (touch-action none). */
+    let box = { left: 0, top: 0, width: 0, height: 0 };
+    /**
+     * The pan inertial glide or edge spring-back running on rAF, or null when settled.
+     * @type {{ raf: number; state: import('../core/combat/gesture.ts').GlideState; bounds: import('../core/combat/gesture.ts').PanBounds; last: number } | null}
+     */
+    let glide = null;
     let holdTimer = 0;
     /** The GM's paint mode during a fight: the brush (a terrain, or a zone on the ground to spread), null when off. */
     let brush = null;
+    /** Frame and world pixel metrics from cached `box` / `seen` (zero layout reads). */
+    function extentOf(fw = box.width || seen.fw, fh = box.height || seen.fh) {
+      if (!scene || !fw || !fh) return null;
+      const edge = EDGE * TILE, topEdge = Math.max(edge, scene.topMargin ?? edge);
+      return { fw, fh, worldW: scene.w * TILE, worldH: scene.h * TILE, edge, topEdge };
+    }
+    /** Cancels any running pan glide or edge spring-back on the current frame with zero jump. */
+    function stopGlide() {
+      if (!glide) return;
+      cancelAnimationFrame(glide.raf);
+      glide = null;
+    }
+    /** Starts a damped inertial pan glide or edge spring-back on rAF (transform only); hard-clamps with no glide under reduced motion. */
+    function startGlide(vx, vy) {
+      stopGlide();
+      const ext = extentOf();
+      if (!ext) return;
+      const bounds = panBounds(ext, view.s);
+      const st = glideStart(view, vx, vy, bounds, motion.reduced());
+      if (st.done) {
+        if (st.x !== view.x || st.y !== view.y) { view.x = st.x; view.y = st.y; apply(); }
+        return;
+      }
+      const run = { raf: 0, state: st, bounds, last: performance.now() };
+      glide = run;
+      const tick = now => {
+        if (glide !== run) return;
+        const dt = now - run.last;
+        run.last = now;
+        run.state = glideStep(run.state, dt, run.bounds);
+        view.x = run.state.x;
+        view.y = run.state.y;
+        apply();
+        if (run.state.done) { glide = null; return; }
+        run.raf = requestAnimationFrame(tick);
+      };
+      run.raf = requestAnimationFrame(tick);
+    }
     const ptOf = ev => ({ x: ev.clientX - box.left, y: ev.clientY - box.top });
     const worldPtOf = pt => ({ x: (pt.x - view.x) / view.s, y: (pt.y - view.y) / view.s });
     const tokFoot = id => scene?.tokens.find(t => t.id === id)?.foot;
@@ -565,7 +612,8 @@ export function register(app) {
           case 'capture': try { (g.kind === 'press' ? el : frame).setPointerCapture(fx.id); } catch { /* the pointer is already gone: its cancel follows */ } break;
           case 'timer': clearTimeout(holdTimer); holdTimer = setTimeout(() => { holdTimer = 0; feed({ kind: 'hold' }); }, fx.ms); break;
           case 'untimer': clearTimeout(holdTimer); holdTimer = 0; break;
-          case 'view': motion.stop(world); Object.assign(view, fx.view); apply(); break;
+          case 'view': stopGlide(); motion.stop(world); Object.assign(view, fx.view); apply(); break;
+          case 'glide': startGlide(fx.vx, fx.vy); break;
           case 'lift': {
             const t = tokEl(fx.tok);
             if (t) {
@@ -609,13 +657,17 @@ export function register(app) {
       if (ev.button !== 0) return; // a secondary button is the page's (its menu)
       const control = controlOf(ev.target, false);
       if (!control && !(ev.target instanceof Element && frame.contains(ev.target))) return;
+      stopGlide();
       if (g.kind === 'idle') box = frame.getBoundingClientRect();
       const at = ptOf(ev), tok = control ? null : tokenAt(ev);
       const cb = control ? /** @type {any} */ (/** @type {Element} */ (ev.target).closest('button, [data-mapdt]')) : null, cr = cb ? cb.getBoundingClientRect() : null;
       const press = control
         ? { on: 'control', control, area: { x0: Math.min(cr.left - box.left, at.x), y0: Math.min(cr.top - box.top, at.y), x1: Math.max(cr.right - box.left, at.x), y1: Math.max(cr.bottom - box.top, at.y) }, off: !!cb.disabled, hold: control.startsWith('ab:') || control.startsWith('arm:') ? motion.ms('hold') : null }
         : { on: 'map', mode: scene && scene.focus.kind === 'dodge' ? 'look' : brush ? 'paint' : src.place ? 'arrange' : 'look', target: tok ? targetOf(tok, tileOf(at)) : { tok: null, tile: tileOf(at) } };
-      feed({ kind: 'down', id: ev.pointerId, t: ev.timeStamp, at, view: { ...view }, press: /** @type {any} */ (press) });
+      const coarse = ev.pointerType === 'touch' ? true : ev.pointerType === 'mouse' || ev.pointerType === 'pen' ? false : undefined;
+      const ext = control ? null : extentOf();
+      const clamp = ext ? panClampOf(ext, view.s, motion.reduced()) : undefined;
+      feed({ kind: 'down', id: ev.pointerId, t: ev.timeStamp, at, view: { ...view }, press: /** @type {any} */ (press), ...(coarse !== undefined ? { coarse } : {}), ...(clamp ? { clamp } : {}) });
     });
     el.addEventListener('pointermove', ev => { if (g.kind !== 'idle') { const at = ptOf(ev); feed({ kind: 'move', id: ev.pointerId, t: ev.timeStamp, at, tile: tileOf(at) }); } });
     el.addEventListener('pointerup', ev => {
@@ -638,9 +690,12 @@ export function register(app) {
     frame.addEventListener('dblclick', () => { if (act({ kind: 'double' })) draw(); fit(); });
     frame.addEventListener('wheel', /** @param {WheelEvent} ev */ ev => {
       ev.preventDefault();
+      stopGlide();
       motion.stop(world);
       const r = frame.getBoundingClientRect();
-      Object.assign(view, zoomAbout(view, { x: ev.clientX - r.left, y: ev.clientY - r.top }, view.s * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)));
+      const zoomed = zoomAbout(view, { x: ev.clientX - r.left, y: ev.clientY - r.top }, view.s * (ev.deltaY < 0 ? 1.1 : 1 / 1.1));
+      const ext = extentOf(r.width, r.height);
+      Object.assign(view, ext ? clampView(zoomed, panBounds(ext, zoomed.s)) : zoomed);
       apply();
     }, { passive: false });
 
