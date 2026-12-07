@@ -4569,3 +4569,140 @@ test('sprite document footprints match monster seeds and keep type-table documen
     expect(doc!.footprint, `type-table doc ${entry} for ${type} must be 1x1`).toEqual(ONE);
   }
 });
+
+// ── UI smells regression guards (U1–U7) ──
+
+async function uiStyleLines(): Promise<Line[]> {
+  const pubNames = (await readdir(`${ROOT}/public`, { recursive: true }))
+    .filter(n => /\.(css|html)$/.test(n))
+    .sort();
+  const pubLines: Line[] = [];
+  for (const name of pubNames) {
+    const text = await Bun.file(`${ROOT}/public/${name}`).text();
+    text.split('\n').forEach((line, i) => pubLines.push({ file: `public/${name}`, line: i + 1, text: line }));
+  }
+  return [...pubLines, ...(await sourceLines('src'))];
+}
+
+test('no backdrop-filter blur in public/ or src/', async () => {
+  const blur = /\b(?:-webkit-)?backdrop-filter\s*:\s*(?!none\b)/i;
+  expect(blur.test('.win{backdrop-filter:blur(8px)}'), 'catches backdrop-filter blur').toBe(true);
+  expect(blur.test('.win{-webkit-backdrop-filter:blur(12px)}'), 'catches webkit backdrop-filter blur').toBe(true);
+  expect(blur.test('.win{backdrop-filter:none}'), 'allows explicit none').toBe(false);
+  const hits = (await uiStyleLines()).filter(({ text }) => !isComment(text) && blur.test(text));
+  expect(report(hits), 'use matte solid surfaces (--surf-0..2, --panel-solid) instead of backdrop-filter blur').toEqual([]);
+});
+
+// Motivated gameplay/tactical radial-gradients only (map dot grid, rough terrain pattern, large boss disc, hit vignette).
+const RADIAL_GRADIENT_COUNTS: Readonly<Record<string, number>> = {
+  'public/app.css': 1,        // .m-vig combat hit damage vignette
+  'src/views/map.js': 4,      // .mp-frame::after edge vignette, .mp-floor dot grid, .mp-t.rough dots, large boss disc
+  'src/views/map-maker.js': 1, // .mpm-c.rough terrain brush swatch
+};
+test('no ambient body, overlay, or modal radial-gradient backdrops in public/ or src/', async () => {
+  const pat = /radial-gradient\s*\(/gi;
+  expect(('body{background:radial-gradient(circle,#123,#000)}'.match(pat) ?? []).length, 'catches ambient radial-gradient').toBe(1);
+  expect(('body{background:var(--ground)}'.match(pat) ?? []).length, 'allows flat ground').toBe(0);
+  const counts: Record<string, number> = {};
+  const extra: Line[] = [];
+  for (const line of await uiStyleLines()) {
+    if (isComment(line.text)) continue;
+    const n = (line.text.match(pat) ?? []).length;
+    if (!n) continue;
+    counts[line.file] = (counts[line.file] ?? 0) + n;
+    if (!(line.file in RADIAL_GRADIENT_COUNTS)) extra.push(line);
+  }
+  expect(report(extra), 'use flat surfaces (--ground, --surf-1, --surf-2) instead of ambient radial-gradient backdrops').toEqual([]);
+  const over = Object.entries(counts)
+    .filter(([file, n]) => n > (RADIAL_GRADIENT_COUNTS[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} radial-gradient( calls, ${RADIAL_GRADIENT_COUNTS[file] ?? 0} permitted`);
+  expect(over, 'do not add new radial-gradient backdrops').toEqual([]);
+});
+
+test('no color emoji or unguarded emoji-prone dingbats in controls, headings, or UI copy', async () => {
+  // Bans Supplementary Plane color emojis and decorative warning/star/sparkle dingbats everywhere in non-comment UI source,
+  // and ensures emoji-prone monochrome nav glyphs (⚔ ⚒ ☠ ⚙ ⌨) only appear inside src/app.js (which appends \uFE0E via glyph())
+  // or registerView icon:'...' metadata routed through src/app.js glyph().
+  const banned = /[\u{1F300}-\u{1FAFF}\u26A0\u2728\u2B50\u2605]/u;
+  const unguardedNav = /[\u2694\u2692\u2620\u2699\u2328](?!\uFE0E)/u;
+  const iconMeta = /\bicon\s*:\s*['"][\u2694\u2692\u2620\u2699\u2328]['"]/u;
+
+  expect(banned.test('🚀 Fast performance'), 'catches color emoji').toBe(true);
+  expect(banned.test('⚠ Daily quest incomplete'), 'catches decorative warning emoji').toBe(true);
+  expect(banned.test('<span>★ Boss</span>'), 'catches decorative star').toBe(true);
+  expect(unguardedNav.test('<h2>⚔ Fight</h2>'), 'catches unguarded dingbat').toBe(true);
+  expect(unguardedNav.test('<h2>⚔\uFE0E Fight</h2>'), 'allows FE0E-guarded text glyph').toBe(false);
+
+  const hits: Line[] = [];
+  for (const line of await uiStyleLines()) {
+    if (isComment(line.text)) continue;
+    if (banned.test(line.text)) {
+      hits.push(line);
+      continue;
+    }
+    if (unguardedNav.test(line.text)) {
+      if (line.file === 'src/app.js') continue; // TEXT_GLYPHS + nav definitions pass through glyph() which appends \uFE0E
+      if (iconMeta.test(line.text)) continue;   // view icon metadata rendered through src/app.js glyph()
+      hits.push(line);
+    }
+  }
+  expect(report(hits), 'keep controls and headings free of color emojis and decorative dingbats; guard monochrome nav glyphs with \\uFE0E via src/app.js glyph()').toEqual([]);
+});
+
+// Colored >=28px box-shadow halos are permitted ONLY for the full-screen read-aloud intro stand-in (3 lines) and hit damage vignette (1 line).
+const HALO_28_COUNTS: Readonly<Record<string, number>> = {
+  'public/app.css': 4, // .intro-standin (3 accent fallbacks) + .m-vig combat damage vignette
+};
+test('no .3em toast tags and no >=28px colored glow halos outside intro and damage vignettes', async () => {
+  const splitLayers = (val: string): string[] => {
+    const out: string[] = [];
+    let depth = 0, cur = '';
+    for (const ch of val) {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      if (ch === ',' && depth === 0) { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur);
+    return out;
+  };
+  const isColoredHalo28 = (layer: string): boolean => {
+    let noFn = layer;
+    while (/[a-zA-Z-]+\([^()]*\)/.test(noFn)) noFn = noFn.replace(/[a-zA-Z-]+\([^()]*\)/g, '');
+    const lens = [...noFn.matchAll(/(?<![.\w-])(-?\d+(?:\.\d+)?)(?:px)?\b/g)].map(m => Number(m[1]));
+    if (lens.length < 3 || (lens[2] ?? 0) < 28) return false;
+    const rgb = layer.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    if (rgb && Number(rgb[1]) <= 35 && Number(rgb[2]) <= 35 && Number(rgb[3]) <= 35) return false;
+    return true;
+  };
+  const hasHalo28 = (line: string): boolean => {
+    for (const m of line.matchAll(/box-shadow\s*:([^;}\n`]+)/gi)) {
+      if (splitLayers(m[1]!).some(isColoredHalo28)) return true;
+    }
+    return false;
+  };
+  const wideToastTag = /\.toast[^{}\n]*\{[^}\n]*\bletter-spacing\s*:\s*(?:0?\.2[5-9]|0?\.[3-9]|[1-9]\d*(?:\.\d+)?)em\b/i;
+
+  expect(wideToastTag.test('.toast .t-tag{letter-spacing:.3em}'), 'catches .3em toast tag').toBe(true);
+  expect(wideToastTag.test('.toast .t-tag{letter-spacing:.04em}'), 'allows tight toast tag').toBe(false);
+  expect(hasHalo28('.ob-win{box-shadow:0 0 40px rgba(63,192,255,.45)}'), 'catches 40px cyan halo').toBe(true);
+  expect(hasHalo28('.tg-win{box-shadow:0 0 36px rgba(63,192,255,.42)}'), 'catches 36px cyan halo').toBe(true);
+  expect(hasHalo28('.ob-win{box-shadow:0 12px 36px rgba(0,0,0,.62)}'), 'allows neutral dark elevation drop shadow').toBe(false);
+
+  const toastHits: Line[] = [];
+  const haloCounts: Record<string, number> = {};
+  const haloExtra: Line[] = [];
+  for (const line of await uiStyleLines()) {
+    if (isComment(line.text)) continue;
+    if (wideToastTag.test(line.text)) toastHits.push(line);
+    if (hasHalo28(line.text)) {
+      haloCounts[line.file] = (haloCounts[line.file] ?? 0) + 1;
+      if (!(line.file in HALO_28_COUNTS)) haloExtra.push(line);
+    }
+  }
+  expect(report(toastHits), 'keep .toast tag letter-spacing compact (<= .06em) so 360px toasts never crush their body text').toEqual([]);
+  expect(report(haloExtra), 'use crisp 1-2px colored borders and matte dark elevation (rgba(0,0,0,...)) instead of >=28px colored glow halos').toEqual([]);
+  const over = Object.entries(haloCounts)
+    .filter(([file, n]) => n > (HALO_28_COUNTS[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} >=28px colored box-shadow halos, ${HALO_28_COUNTS[file] ?? 0} permitted`);
+  expect(over, 'do not add new >=28px colored glow halos').toEqual([]);
+});
