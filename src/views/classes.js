@@ -1058,12 +1058,16 @@ export function register(app) {
   }
 
   /** Redraws the live class-offer window body in place (preserving scroll position). */
+  // the window's last drawn markup: a redraw that would draw the same (a sync tick with no change) leaves the DOM alone,
+  // so a button under a finger is not swapped for a copy mid-tap (the tap would land on a detached node and be lost)
+  const offerDrawn = new WeakMap();
   function drawOfferModal() {
     if (!offerWin) return;
     const win = offerWin.el.querySelector('.co-win');
     if (!win) return;
     const prevMid = win.querySelector('.co-mid');
     const scrollTop = prevMid ? prevMid.scrollTop : 0;
+    let html = '';
 
     if (offerWin.kind === 'player') {
       const state = playerOfferState();
@@ -1081,7 +1085,7 @@ export function register(app) {
         ? `<div class="co-notice" data-co-all-taken>${esc(OFFER_WORDS.allTakenNotice)}</div>`
         : '';
       const cardOpts = { myPicked: vm.myPicked, canPickLocal: false, gmHolderNameOf: () => null };
-      win.innerHTML = `<span class="cb"></span>
+      html = `<span class="cb"></span>
         <div class="n-tag">${esc(OFFER_WORDS.tag)}</div>
         <h2 class="n-big co-title" id="co-modal-title">${esc(OFFER_WORDS.title)}</h2>
         ${stampsHtml}
@@ -1132,7 +1136,7 @@ export function register(app) {
         canPickLocal: !!selectedLocal,
         gmHolderNameOf: cls => holderOf(s, cls)?.name ?? null,
       };
-      win.innerHTML = `<span class="cb"></span>
+      html = `<span class="cb"></span>
         <div class="n-tag">${esc(OFFER_WORDS.tag)}</div>
         <h2 class="n-big co-title" id="co-modal-title">${esc(OFFER_WORDS.gmOfferTitle)} (${esc(vm.openCount)}/${esc(vm.totalCount)} open)</h2>
         <div class="co-mid">
@@ -1149,6 +1153,9 @@ export function register(app) {
         </div>`;
     }
 
+    if (offerDrawn.get(win) === html) return;
+    offerDrawn.set(win, html);
+    win.innerHTML = html;
     const nextMid = win.querySelector('.co-mid');
     if (nextMid && scrollTop > 0) nextMid.scrollTop = scrollTop;
   }
