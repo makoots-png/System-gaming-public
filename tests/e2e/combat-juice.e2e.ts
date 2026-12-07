@@ -24,7 +24,6 @@ function installJuiceProbe() {
   const w = window as any;
   const vibes: unknown[] = [];
   const anims: Array<{ id: string; cls: string; duration: number; frames: Keyframe[] }> = [];
-  const longTasks: number[] = [];
 
   Object.defineProperty(navigator, 'vibrate', {
     configurable: true,
@@ -58,20 +57,12 @@ function installJuiceProbe() {
     return a;
   };
 
-  try {
-    new PerformanceObserver(list => {
-      for (const e of list.getEntries()) longTasks.push(e.duration);
-    }).observe({ type: 'longtask', buffered: true });
-  } catch { /* optional */ }
-
   w.__juice = {
     vibes,
     anims,
-    longTasks,
     reset() {
       vibes.length = 0;
       anims.length = 0;
-      longTasks.length = 0;
     },
   };
 }
@@ -214,11 +205,7 @@ for (const cfg of [
       expect(slotW).toBeGreaterThanOrEqual(104);
     }
 
-    // Zero long tasks on both GM and player pages
-    const gmLt = await gm.evaluate(() => (window as any).__juice.longTasks.length);
-    const plLt = await player.evaluate(() => (window as any).__juice.longTasks.length);
-    expect(gmLt).toBe(0);
-    expect(plLt).toBe(0);
+    // Long-task budgets live in feel.e2e.ts (CPU time, one worker); wall-clock long tasks here only measured how busy the machine was.
 
     // Settings haptics toggle is on by default, persists off across reload, and suppresses vibration
     await go(player, 'status');
