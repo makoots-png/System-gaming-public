@@ -1538,7 +1538,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/room.js': { count: 2, why: 'one line of handles: the element, the root, the query, the frame a redraw waits for; the lobby\'s value (src/core/sync/lobby.ts, moved only by lobbyDo), its code check\'s pause timer and the hunter picked under Play as' },
     'src/views/room-pill.ts': { count: 1, why: 'the last seen docs/sheets sync stamps so the room pill mark pulses only when a sync lands a change' },
     'src/views/rulesref.js': { count: 1, why: 'a draw\'s count of the rows it showed' },
-    'src/views/motion.ts': { count: 8, why: 'the motion system\'s running moves' },
+    'src/views/motion.ts': { count: 16, why: 'the motion system\'s running moves, delegated touch-press guard, and sheet-drag wiring' },
     'src/views/patch.ts': { count: 4, why: 'the patch system\'s bindings' },
   };
   const closure = /^ {0,4}let\s/;
@@ -1742,6 +1742,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'ledger.js primerOpen': what.shown,
     'ledger.js viewHandles': what.handle,
     'motion.ts tokens': 'the motion tokens read once from the page\'s CSS', 'motion.ts osReduce': what.handle,
+    'motion.ts touchPressInstalled': 'whether the single delegated touch-press listener has been attached to document: ' + what.handle,
     'motion.ts layerEl': what.handle, 'motion.ts bits': what.handle,
     'onboard.js root': what.handle, 'onboard.js me': what.handle,
     'onboard.js at': 'the first-run window: its step, what the step\'s tap has under way and the ? guide (src/core/onboarding.ts), moved only by go',
@@ -1816,6 +1817,8 @@ test('every Map, Set, list or object a view keeps for the page is named here wit
     'gm.js pickers': 'the hunters ticked in the Award, Broadcast, and Quest sheets (independent Sets): ' + what.shown,
     'gm.js gmBarFills': 'the last drawn HP/Mana/Fatigue bar fractions on GM Live slim cards and the Hunter Inspector, so drops animate the ghost trail: ' + what.drawn,
     'motion.ts running': 'the animation running on each element: ' + what.handle,
+    'motion.ts dragOffsets': 'release translateY offset handed from bindSheetDrag to sheetLeave so dismissal continues without a jump: ' + what.handle,
+    'motion.ts sheetDrags': 'sheets already wired with bindSheetDrag so listeners are attached once per element: ' + what.handle,
     'motion.ts marks': 'where each element was drawn before a layout change, for the move animation: ' + what.drawn,
     'motion.ts counting': 'the number an element is counting up to: ' + what.drawn,
     'motion.ts lastShown': 'the number last shown under a key, so a change counts from it: ' + what.drawn,

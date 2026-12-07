@@ -111,7 +111,7 @@ export const test = base.extend<Fixtures>({
           localStorage.setItem('__seeded', '1');
         }, options.seed);
       }
-      await ctx.addInitScript(() => { (window as any).__tl = []; addEventListener('touchstart', (e: TouchEvent) => { const t = e.target as Element | null; (window as any).__tl.push({ ts: Math.round(performance.now()), c: e.cancelable, h: location.hash, sy: scrollY, tgt: t && t.outerHTML ? t.outerHTML.slice(0, 160) : '', open: [...document.querySelectorAll('.sys-overlay.show,.ob-overlay,[data-co-modal]')].map(x => x.className).join('|') }); }, { capture: true, passive: true }); });
+      if (testInfo.file.includes('class-offer')) await ctx.addInitScript(() => { const w = window as any; w.__tl = []; const d = (el: any) => el ? `${el.tagName}${el.id ? '#' + el.id : ''}[${Object.keys(el.dataset || {}).join(',')}].${String(el.className || '').slice(0, 40)}` : 'null'; addEventListener('touchstart', (e: TouchEvent) => { const p = e.touches[0]; const hit = p ? document.elementFromPoint(p.clientX, p.clientY) : null; w.__tl.push({ ts: Math.round(e.timeStamp), c: e.cancelable, h: location.hash, tgt: d(e.target), hit: d(hit), hitp: d(hit && hit.parentElement), x: p && Math.round(p.clientX), y: p && Math.round(p.clientY) }); }, { capture: true, passive: true }); });
       const page = await ctx.newPage();
       const errors: string[] = [];
       page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
@@ -123,7 +123,7 @@ export const test = base.extend<Fixtures>({
       made.push({ device, allow });
       return device;
     });
-    for (const { device } of made) if (device.errors.some(e => e.includes('touchstart'))) device.errors.push('DIAG ' + JSON.stringify(await device.page.evaluate(() => (window as any).__tl.filter((x: any) => !x.c).concat((window as any).__tl.slice(-4)))));
+    for (const { device } of made) if (device.errors.some(e => e.includes('touchstart'))) device.errors.push('DIAG ' + JSON.stringify(await device.page.evaluate(() => (window as any).__tl ?? [])));
     const unexpected = made.flatMap(({ device, allow }) => device.errors.filter(e => !allow.some(re => re.test(e))).map(e => `${device.label}: ${e}`));
     for (const { device } of made) await device.ctx.close();
     if (testInfo.status !== testInfo.expectedStatus) {
