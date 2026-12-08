@@ -1,4 +1,4 @@
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, gmAction, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, openHpAdjust, gmAction, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
 
 /** The day of room `code`'s world doc, as the server holds it. */
 const worldDay = async (page: Page, code: string): Promise<number | null> =>
@@ -35,6 +35,7 @@ test('a GM and a player in one room see each other\'s changes', async ({ device 
   await test.step('a change on the player sheet reaches the GM card', async () => {
     await go(player, 'status');
     const before = await activeHunter(player);
+    await openHpAdjust(player);
     await player.locator('#view-status [data-hp="-5"]').first().tap();
     await editIdentity(player, 'job', 'Mage');
     await expect(kaiCard).toContainText(`${before.hp - 5} / ${before.derived.hpMax}`);

@@ -218,3 +218,45 @@ test('live room: Inspector reads remoteSheets without extra sends, Waiting takes
     await gm.keyboard.press('Escape');
   });
 });
+
+test('GM header dropdown keeps untouched Hunter when alone in a room, hides it when real players join, and keeps played local hunters', async ({ device }) => {
+  const gm = (await device('gm-hdr', { viewport: SMALL_PHONE })).page;
+  const p1 = (await device('p1-hdr', { viewport: SMALL_PHONE })).page;
+  await onboardGM(gm, '/', { includePregens: false });
+  const code = await createRoom(gm);
+  await go(gm, 'gm');
+
+  // No players yet: untouched Hunter stays in the header dropdown
+  await expect(gm.locator('#hunter-chip')).toBeVisible();
+  await expect(gm.locator('#hunter-sel option')).toHaveText(['Hunter', '+ New hunter']);
+
+  // A real player joins: untouched Hunter disappears from the header without being deleted from the save
+  await onboardPlayer(p1, 'Sora Header', code);
+  await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await dismissAll(p1, 4);
+  await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Sora Header' })).toHaveCount(1, { timeout: 20_000 });
+  await expect(gm.locator('#hunter-chip')).toBeHidden();
+  expect(await gm.evaluate(() => ({
+    saved: hunterApp.store.get().hunters.map((h: any) => h.name),
+    active: hunterApp.store.active().name,
+  }))).toEqual({ saved: ['Hunter'], active: 'Hunter' });
+
+  // Adding a played local hunter brings the header dropdown back without untouched Hunter and with a valid selection
+  await gm.evaluate(() => {
+    const s = hunterApp.store;
+    s.update((d: any) => {
+      const added = hunterApp.api.hunter.sheet(s.active());
+      void added;
+    }, 'noop');
+    const created = hunterApp.store.apply('new-local', (d: any) => {
+      const h = { ...d.hunters[0], id: s.id('h'), name: 'Dolan Local', gold: 25 };
+      return { ...d, hunters: [...d.hunters, h] };
+    });
+    if (!created.ok) throw new Error('failed to add local hunter');
+  });
+  await expect(gm.locator('#hunter-chip')).toBeVisible();
+  await expect(gm.locator('#hunter-sel option')).toHaveText(['Dolan Local', '+ New hunter']);
+  const selVal = await gm.locator('#hunter-sel').inputValue();
+  expect(selVal).not.toBe('');
+  expect(await gm.locator('#hunter-sel option:checked').textContent()).toBe('Dolan Local');
+});

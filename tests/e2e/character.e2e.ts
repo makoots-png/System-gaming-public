@@ -5,11 +5,12 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, gmSection, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
 async function hpTo0(p: Page): Promise<void> {
+  await openHpAdjust(p);
   for (let i = 0; i < 40 && (await activeHunter(p)).hp > 0; i++) await p.locator('#view-status [data-hp="-5"]').first().tap();
   await expect.poll(async () => (await activeHunter(p)).hp).toBe(0);
 }
@@ -103,6 +104,7 @@ test('At 0 HP the hunter is dead: the chip says the same word as the death panel
   });
 
   await test.step('a heal of 1 leaves the hunter dead at 0 HP', async () => {
+    await openHpAdjust(p);
     await p.locator('#view-status [data-hp="1"]').first().tap();
     await expect(p.locator('#view-status [data-bar="hp"] [data-cur]')).toHaveText('0');
     await expect(lifeWord(p)).toHaveText('Dead');
@@ -433,6 +435,7 @@ test('A hunter at 0 HP is dead, a heal and a rest do not raise them, and the GM 
 
   await test.step('healing 5 leaves the hunter dead at 0 HP, and a rest is refused with the ways back', async () => {
     const said = await recordToasts(p);
+    await openHpAdjust(p);
     await p.locator('#view-status [data-hp="5"]').first().tap();
     await p.locator('#view-status [data-rest]').tap();
     await expect.poll(said).toContain(restRefusalWords(RULES).cannot);
@@ -562,6 +565,7 @@ test('Worn and used items do what their effects say: a rare potion heals its rar
   const card = (name: string) => p.locator('#view-status [data-panel="inventory"] .inv-card', { hasText: name });
   const now = () => p.evaluate(() => { const x = hunterApp.api.hunter.sheet(hunterApp.store.active()); return { hp: x.hp as number, hpMax: x.sheet.hpMax as number, str: x.stats.str as number }; });
   await go(p, 'status');
+  await openHpAdjust(p);
   for (let i = 0; i < 3; i++) await p.locator('#view-status [data-hp="-5"]').first().tap();
   const start = await now();
   expect(start.hp).toBe(start.hpMax - 15);
@@ -840,4 +844,29 @@ test('removing a worn amulet that raised max HP brings HP down to the new maximu
   await delItem.tap();
   await answerWindow(p, 'Remove item?', 'Remove');
   await expect.poll(hp).toEqual({ stored: worn.max - 20, max: worn.max - 20 });
+});
+
+test('Status Live tucks HP steppers and manual amount behind Adjust HP with one-tap reveal and Escape close', async ({ device }) => {
+  const p = (await device('hp-toggle')).page;
+  await onboardPlayer(p, 'Sora Toggle');
+  await dismissAll(p, 4);
+  await go(p, 'status');
+  const tog = p.locator('#view-status [data-hp-toggle]');
+  const box = p.locator('#view-status [data-hp-adjust]');
+  await expect(tog).toHaveAttribute('aria-expanded', 'false');
+  await expect(tog).toHaveAttribute('aria-controls', 'hp-adjust-box');
+  await expect(box).toBeHidden();
+  await expect(p.locator('#view-status [data-hp="-5"]')).toBeHidden();
+
+  await tog.tap();
+  await expect(tog).toHaveAttribute('aria-expanded', 'true');
+  await expect(box).toBeVisible();
+  await expect(p.locator('#view-status [data-hp="-5"]')).toBeVisible();
+  await expect(p.locator('#view-status [data-hp="full"]')).toBeVisible();
+  await expect(p.locator('#view-status [data-hpamt]')).toBeFocused();
+
+  await p.keyboard.press('Escape');
+  await expect(box).toBeHidden();
+  await expect(tog).toHaveAttribute('aria-expanded', 'false');
+  await expect(tog).toBeFocused();
 });

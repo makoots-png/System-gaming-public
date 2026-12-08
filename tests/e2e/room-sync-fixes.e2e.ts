@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, gmAction, inspectHunter, activeHunter, chooseList, gmRoomHeaders, roomHeaders, enableEditMode, type Page } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, openHpAdjust, gmAction, inspectHunter, activeHunter, chooseList, gmRoomHeaders, roomHeaders, enableEditMode, type Page } from './helpers.ts';
 
 const roomView = '#view-room';
 const removedWindow = (page: Page) => page.locator('.sys-overlay.show', { hasText: 'Removed from room' });
@@ -399,6 +399,7 @@ test('changes made while a phone is offline arrive after it reconnects, in both 
     await go(player, 'status');
     start = await activeHunter(player);
     const before = start;
+    await openHpAdjust(player);
     await player.locator('#view-status [data-hp="-5"]').first().tap();
     await go(player, 'room');
     await expect(player.locator(`${roomView} [data-cl="off"]`)).toBeVisible();
@@ -476,6 +477,7 @@ test('a sheet the server refuses as too large shows as too big while the room st
     await player.route(u => u.pathname.startsWith(`/api/rooms/${code}/sheets/`), route => route.request().method() === 'PUT'
       ? route.fulfill({ status: 413, contentType: 'application/json', body: '{"error":"too large"}' }) : route.continue());
     await go(player, 'status');
+    await openHpAdjust(player);
     await player.locator('#view-status [data-hp="-5"]').first().tap();
   });
 
@@ -624,6 +626,7 @@ test('a player\'s dead hunter is revived by the GM from the GM\'s phone and stan
 
   await test.step('the player falls to 0 HP: the hunter is Dead', async () => {
     await go(player, 'status');
+    await openHpAdjust(player);
     for (let i = 0; i < 40 && (await activeHunter(player)).hp > 0; i++) await player.locator('#view-status [data-hp="-5"]').first().tap();
     await expect(hp).toHaveText('0');
     await expect(panel.locator('[data-life]')).toHaveText('Dead');
@@ -710,6 +713,7 @@ test('a player whose hunter is locked to another device deletes it, and the GM s
     await player.route(sheets, route => (route.request().method() === 'PUT'
       ? route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"not your sheet"}' }) : route.continue()));
     await go(player, 'status');
+    await openHpAdjust(player);
     await player.locator('#view-status [data-hp="-5"]').first().tap();
     await answerWindow(player, 'Hunter locked to another device');
     await player.unroute(sheets);

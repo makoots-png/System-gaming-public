@@ -1,4 +1,4 @@
-import { test, expect, openApp, onboardPlayer, dismissAll, editIdentity, go, activeHunter, type Page, type BrowserContext } from './helpers.ts';
+import { test, expect, openApp, onboardPlayer, dismissAll, editIdentity, go, openHpAdjust, activeHunter, type Page, type BrowserContext } from './helpers.ts';
 
 async function installedAndControlling(page: Page): Promise<void> {
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -56,6 +56,7 @@ test('a change made offline is still there after another offline reload', async 
   await go(page, 'status');
   await editIdentity(page, 'job', 'Night Mage');
   const before = await activeHunter(page);
+  await openHpAdjust(page);
   await page.locator('#view-status [data-hp="-5"]').first().tap();
   await expect.poll(async () => (await activeHunter(page)).hp).toBe(before.hp - 5);
   await reloadOffline(page, ctx);

@@ -8,7 +8,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { OUTBOX_MAX, OUTBOX_WORDS } from '../../src/core/sync/outbox.ts';
 import { TABLE_REFUSAL_WORDS } from '../../src/core/combat/refusal-words.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, inspectHunter, answerWindow, fightRow, openFeed, chooseList, openApp, type DeviceOptions, setupDoc, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, inspectHunter, answerWindow, fightRow, openFeed, chooseList, openApp, type DeviceOptions, setupDoc, adhoc } from './helpers.ts';
 import type { ItemGrant } from '../../src/core/registry/item-book.ts';
 
 const HUNTER = 'Kai Test', MONSTER = 'Cave Rat';
@@ -247,6 +247,7 @@ test.fixme('a player who died while the GM\'s phone was away stays dead when the
   await gm.context().setOffline(true);
   await expect.poll(() => gm.evaluate(() => hunterApp.api.sync.status())).toBe('offline');
   await go(player, 'status');
+  await openHpAdjust(player);
   await player.locator('#view-status [data-hpamt]').fill('999');
   await player.locator('#view-status [data-hpdmg]').tap();
   await expect.poll(() => player.evaluate(() => hunterApp.store.active().life)).toEqual(dead);
@@ -267,6 +268,7 @@ test('a player\'s −5 on their own sheet during the GM\'s fight is turned down 
   await fight(gm, player, { x: 2, y: 10 });
   const kai = await fightRow(gm, HUNTER);
   await go(player, 'status');
+  await openHpAdjust(player);
   await player.locator('#view-status [data-hp="-5"]').first().tap();
   await expect(player.locator('.toast', { hasText: 'During the GM\'s fight, the GM changes your HP' })).toBeVisible();
   expect(await player.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).hp)).toBe(kai.hp);

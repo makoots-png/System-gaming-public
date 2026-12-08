@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { shareEach } from '../../src/core/gates/pay.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { NO_PEN, afterDefence } from '../../src/core/combat/land.ts';
-import { test, expect, setupGoblinDenGM, go, startGoblinDenFight, answerWindow, openApp, fightRow, PHONE, SMALL_PHONE, LANDSCAPE, chooseList, addLibraryItem } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, openHpAdjust, startGoblinDenFight, answerWindow, openApp, fightRow, PHONE, SMALL_PHONE, LANDSCAPE, chooseList, addLibraryItem } from './helpers.ts';
 
 const combat = (page: Page) => page.locator('#view-combat');
 const currentRow = (page: Page) => combat(page).locator('.cmb-row.cur .cmb-nm');
@@ -148,6 +148,7 @@ test('a GM\'s −5 on a fighting hunter\'s own sheet takes 5 from the fight\'s c
 
   await test.step('the GM taps −5 on the hunter\'s sheet and the fight\'s card shows 5 less', async () => {
     await go(page, 'status');
+    await openHpAdjust(page);
     await page.locator('#view-status [data-hp="-5"]').first().tap();
     await expect.poll(async () => (await fightRow(page, name)).hp).toBe(before.hp - 5);
     await go(page, 'combat');

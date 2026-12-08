@@ -231,17 +231,19 @@ export function register(app) {
 .mp-confirm button{flex:0 0 auto}
 .mp-confirm [data-go]{max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mp-hot{display:flex;gap:6px;padding:2px 0;min-width:0}
-.mp-hot[hidden],.mp-confirm[hidden],.mp-paint[hidden],.mp-drawer[hidden]{display:none}
-.mp-slots{flex:1 1 0;min-width:0;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
-.mp-passbox{display:contents}
+.mp-hot[hidden],.mp-confirm[hidden],.mp-paint[hidden],.mp-drawer[hidden],.mp-quick[hidden],.mp-passbox[hidden]{display:none}
+.mp-slots{flex:0 1 auto;min-width:0;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+.mp-quick{flex:0 0 auto;display:flex}
+.mp-passbox{display:flex;flex:0 0 auto;margin-left:auto}
 .mp-slots.cut{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
 .mp-hot,.mp-drawer{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mp-dt{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:min(320px,52dvh);overflow-y:auto}
 .mp-dt:empty{display:none}
 .mp-dt .dt{margin:0;padding:6px 10px;line-height:1.3;cursor:pointer;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));box-shadow:0 -8px 22px rgba(0,0,0,.6)}
 .mp-hb{flex:1 0 72px;width:72px;min-height:calc(var(--control-h) + 12px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 6px;line-height:1.15;scroll-snap-align:start}
-.mp-slots>.mp-hb{max-width:180px}
-.mp-slot{flex:1 0 112px;min-width:112px;max-width:220px;min-height:calc(var(--control-h) + 12px);display:flex;align-items:stretch;scroll-snap-align:start}
+.mp-slots>.mp-hb{flex:0 0 140px;max-width:180px}
+.mp-slot{flex:1 0 180px;width:220px;min-width:112px;max-width:220px;min-height:calc(var(--control-h) + 12px);display:flex;align-items:stretch;scroll-snap-align:start}
+.mp-quick>.mp-slot{flex:0 0 auto;width:220px}
 .mp-slot .mp-hb{flex:1 1 auto;width:auto;min-width:60px;min-height:0;padding:3px 2px 3px 5px;scroll-snap-align:none;border-right:none}
 .mp-info{flex:0 0 32px;width:32px;min-width:32px;min-height:var(--control-h);padding:4px 4px 0 0;display:flex;align-items:flex-start;justify-content:flex-end;border-left:none;color:var(--cyan-dim)}
 .mp-info i{width:19px;height:19px;border-radius:50%;border:1px solid color-mix(in srgb,var(--cyan) 55%,transparent);display:grid;place-items:center;font:700 11px/1 var(--font-mono);font-style:normal;color:var(--cyan);background:color-mix(in srgb,var(--ground) 70%,transparent)}
@@ -270,7 +272,8 @@ export function register(app) {
 .mp-drawer .mp-hb{flex:1 1 auto;width:auto;max-width:none;flex-direction:row;justify-content:space-between;min-height:var(--control-h)}
 .mp-drawer .mp-dinfo{flex:0 0 auto;min-width:var(--control-h);min-height:var(--control-h);padding:0;align-items:center;justify-content:center;border-left:1px solid var(--line)}
 @media (max-width:720px){.mp-now{flex-wrap:wrap;height:auto;min-height:28px;gap:3px 8px}.mp-now>b{flex:1 0 100%;max-width:100%}.mp-vit{flex:1 1 auto}}
-@media (pointer:coarse),(max-width:720px){.mp-hot,.mp-slots{gap:4px}.mp-hb.pass{flex:0 0 64px;width:64px;padding:3px 4px}.mp-slot{flex:1 0 120px;min-width:120px}.mp-slot .mp-hb{min-width:76px;padding:3px 2px 3px 4px}.mp-info{flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:4px 4px 0 0}.mp-drawer .mp-dinfo{width:44px;min-width:44px;min-height:44px;padding:0}}
+@media (pointer:coarse),(max-width:720px){.mp-hot,.mp-slots{gap:4px}.mp-hb.pass{flex:0 0 64px;width:64px;padding:3px 4px}.mp-slot{flex:1 0 120px;width:auto;min-width:120px}.mp-slot .mp-hb{min-width:76px;padding:3px 2px 3px 4px}.mp-info{flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:4px 4px 0 0}.mp-drawer .mp-dinfo{width:44px;min-width:44px;min-height:44px;padding:0}}
+@media (max-width:720px){.mp-slots{flex:1 1 0}.mp-slots>.mp-hb{flex:1 0 72px}.mp-quick>.mp-slot{width:124px;min-width:120px}.mp-passbox{margin-left:0}.mp-low.has-quick{min-height:calc(var(--control-h)*2 + 20px)}.mp-hot.has-quick{flex-wrap:wrap}.mp-hot.has-quick .mp-slots{flex:1 0 100%;max-width:100%}.mp-hot.has-quick .mp-quick{flex:1 1 0;min-width:0}.mp-hot.has-quick .mp-quick .mp-slot{flex:1 1 auto;width:auto;min-width:0;max-width:none;min-height:44px}.mp-hot.has-quick .mp-quick .mp-hb{flex-direction:row;justify-content:flex-start;gap:6px;padding:4px 8px;min-height:44px}.mp-hot.has-quick .mp-quick .mp-hb span{flex:1 1 auto;text-align:left}.mp-hot.has-quick .mp-quick .mp-hb small{flex:0 0 auto;margin-left:auto}.mp-hot.has-quick .mp-quick .mp-info{align-items:center;justify-content:center;padding:0;min-height:44px}.mp-hot.has-quick .mp-hb.pass{flex:0 0 76px;width:76px;min-height:44px;padding:3px 4px}}
 @media (min-width:1100px){.mp-frame{height:min(70vh,640px)}}
 `);
 
@@ -296,7 +299,7 @@ export function register(app) {
       <div class="mp-paint seg" data-paint role="group" aria-label="Terrain and field brush" hidden></div>
       <div class="mp-dock"><div class="mp-now" data-now role="group" aria-label="HP, mana and fatigue"></div>
       <div class="mp-dt" data-mapdt></div></div>
-      <div class="mp-low"><div class="mp-hot" data-hot role="toolbar" aria-label="Abilities"><div class="mp-slots" data-slots></div><div class="mp-passbox" data-passbox></div></div>
+      <div class="mp-low" data-low><div class="mp-hot" data-hot role="toolbar" aria-label="Abilities"><div class="mp-slots" data-slots></div><div class="mp-quick" data-quick hidden></div><div class="mp-passbox" data-passbox hidden></div></div>
       <div class="mp-confirm" data-confirm hidden><p data-words role="status"></p><button type="button" data-cancel>Cancel</button><button type="button" class="primary" data-go></button></div></div>
       <div class="mp-drawer" data-drawer hidden></div>
     </div>`;
@@ -306,7 +309,7 @@ export function register(app) {
     const frame = $('[data-frame]'), world = $('[data-world]'), dropBox = $('[data-drop]'), tokensBox = $('[data-tokens]'), areaBox = /** @type {any} */ (el.querySelector('[data-area]')), fx = $('[data-fx]');
     const terrainBox = $('[data-terrain]'), wallsSvg = /** @type {any} */ (el.querySelector('[data-walls]')), zonesSvg = /** @type {any} */ (el.querySelector('[data-zones]')), zlabelsBox = $('[data-zlabels]'), fogSvg = /** @type {any} */ (el.querySelector('[data-fog]')), dotsSvg = /** @type {any} */ (el.querySelector('[data-ddots]')), linesSvg = /** @type {any} */ (el.querySelector('[data-lines]')), saysBox = $('[data-says]'), pendingBox = $('[data-pending]');
     const sendingBox = $('[data-sending]'), seenAsBox = $('[data-seenas]'), gridTog = $('[data-grid]'), paintTog = /** @type {any} */ (el.querySelector('[data-painttog]')), logTog = el.querySelector('[data-logtog]'), mapLogBox = $('[data-maplog]'), paintBar = $('[data-paint]'), nowBox = $('[data-now]'), mapDtBox = $('[data-mapdt]'), orderBox = el.querySelector('.mp-order');
-    const hotBar = $('[data-hot]'), slotsBox = $('[data-slots]'), passBox = $('[data-passbox]'), drawerBox = $('[data-drawer]');
+    const lowBox = $('[data-low]'), hotBar = $('[data-hot]'), slotsBox = $('[data-slots]'), quickBox = $('[data-quick]'), passBox = $('[data-passbox]'), drawerBox = $('[data-drawer]');
     const confirmBox = $('[data-confirm]'), confirmWords = $('[data-words]'), cancelBtn = /** @type {HTMLButtonElement} */ ($('[data-cancel]')), goBtn = /** @type {HTMLButtonElement} */ ($('[data-go]'));
     /** The pan and zoom: the world's offset in the frame in pixels, and its scale. */
     const view = { x: 0, y: 0, s: 1 };
@@ -1186,20 +1189,33 @@ export function register(app) {
       // while a choice's bar takes the hotbar's row (drawConfirm), the hotbar is off the page: Cancel puts the choice down
       const hideBar = !k || !confirmBox.hidden;
       if (bar.hidden !== hideBar) bar.hidden = hideBar;
-      if (!k) { keyed(hot, [], hbTemplate); keyed(passBox, [], hbTemplate); if (!dr.hidden) dr.hidden = true; return; }
+      if (!k) {
+        keyed(hot, [], hbTemplate); keyed(quickBox, [], slotTemplate); keyed(passBox, [], hbTemplate);
+        if (!quickBox.hidden) quickBox.hidden = true;
+        if (!passBox.hidden) passBox.hidden = true;
+        lowBox.classList.remove('has-quick'); hotBar.classList.remove('has-quick');
+        if (!dr.hidden) dr.hidden = true;
+        return;
+      }
       const h = hotbar(k.list, k.readyAt, k.now, k.costCut, store.prefs().pins[k.pinKey] ?? null, app.rules(), { armed: k.armed ?? null, left: k.left ?? {}, itemOf: k.itemOf, answers: k.answers ?? {}, hpMax: k.hpMax, cantAfford: k.cantAfford });
       const btn = s => { const d = slotDesc(s); return `<button type="button" class="${d.cls}"${d.ab ? ` data-ab="${esc(d.ab)}"` : ''}${d.arm ? ` data-arm="${esc(d.arm)}"` : ''}${d.unaffordable ? ' data-unaffordable="true"' : ''} aria-pressed="${d.pressed}"${d.wait ? ' disabled' : ''} aria-label="${esc(d.label)}">${icon(s.icon)}<span>${esc(d.name)}</span><small>${esc(d.small)}</small>${d.ans ? `<small class="ans">${esc(d.ans)}</small>` : ''}</button>`; };
       const ch = k.channel, quickItem = h.more.find(s => s.item), slots = [
         ...(ch ? [['release', hbDesc({ cls: 'mp-hb release', release: true, label: `Release ${ch.name}: charge ${ch.charge} of ${ch.max}, ${ch.factor} times its power`, name: `Release ${ch.name}`, small: `${ch.charge} of ${ch.max} · ×${ch.factor}` })]] : []),
         ...h.bar.map(s => [`ab:${s.id}`, slotDesc(s)]),
-        ...(quickItem ? [[`ab:${quickItem.id}`, slotDesc(quickItem)]] : []),
         ...(h.more.length || h.bar.length > 1 ? [['more', hbDesc({ more: true, expanded: String(choice.drawer), name: 'More', small: String(h.more.length) })]] : []),
       ];
       const els = keyed(hot, slots.map(([key]) => key), key => (key.startsWith('ab:') ? slotTemplate() : hbTemplate()));
       slots.forEach(([, d], i) => bind(els[i], d));
+      const quick = quickItem ? [[`ab:${quickItem.id}`, slotDesc(quickItem)]] : [];
+      const quickRow = !!quickItem && (h.bar.length > 1 || !!ch);
+      keyed(quickBox, quick.map(([key]) => key), slotTemplate).forEach((node, i) => bind(node, quick[i][1]));
+      if (quickBox.hidden !== !quickItem) quickBox.hidden = !quickItem;
+      lowBox.classList.toggle('has-quick', quickRow);
+      hotBar.classList.toggle('has-quick', quickRow);
       // End turn, the turn's one constant, sits at the bar's end outside the scroll, so it is always whole
       const pass = src.pass && scene && scene.actor ? [hbDesc({ cls: 'mp-hb pass', pass: true, name: 'End turn', small: 'Pass' })] : [];
       keyed(passBox, pass.map(() => 'pass'), hbTemplate).forEach((b, i) => bind(b, pass[i]));
+      if (passBox.hidden !== !pass.length) passBox.hidden = !pass.length;
       const sig = slots.map(([key]) => key).join();
       if (hot.dataset.sig !== sig) { hot.dataset.sig = sig; cutSeen.disconnect(); if (hot.lastElementChild) cutSeen.observe(hot.lastElementChild); }
       const pinned = h.bar.filter(s => s.pinned), full = h.full;

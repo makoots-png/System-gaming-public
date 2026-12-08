@@ -68,7 +68,8 @@ const CSS = `
 .id-name{font-family:var(--font-display);font-weight:600;font-size:calc(20px*var(--ts));color:var(--ice);overflow-wrap:anywhere}
 .id-sub{font-size:calc(13px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere}
 .id-guild{font-size:calc(12px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere;margin-top:2px}
-.id-guild[hidden],.hp-amt[hidden]{display:none}
+.id-guild[hidden],.hp-adjust[hidden],.hp-amt[hidden]{display:none}
+.hp-adjust .bar-ctrl{margin-top:6px}
 .hp-head-r{display:inline-flex;align-items:center;gap:8px}
 .hp-adj-tog{min-height:var(--ctl-h);padding:0 8px;font-size:calc(12px*var(--ts))}
 .id-read [data-idedit]{min-height:var(--ctl-h)}
@@ -76,7 +77,7 @@ const CSS = `
 .id-done button{min-height:var(--ctl-h)}
 .hp-amt{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0 10px}.hp-amt .field{flex:1 1 120px;min-width:0}.hp-amt input{width:100%;min-height:var(--ctl-h)}.hp-amt button{min-height:var(--ctl-h);min-width:76px}.hp-amt-msg{flex:1 1 100%;margin:0;font-size:13px;color:var(--cyan-dim);min-height:0}.hp-amt-msg:empty{display:none}
 .bar-row.gm-held .bar-ctrl button,.hp-amt.gm-held input,.hp-amt.gm-held button{opacity:.48;border-style:dashed}
-.hp-held-note{margin:-4px 0 8px;font-size:13px;color:var(--cyan-dim)}
+.hp-held-note{margin:4px 0 8px;font-size:13px;color:var(--cyan-dim)}
 .hp-held-note[hidden]{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 .chips:empty{display:none}
@@ -629,9 +630,9 @@ export function register(app) {
   const bonusText = b => { const o = BONUS_KEYS.filter(k => b && Number(b[k])).map(k => `${sgn(Number(b[k]))} ${BONUS_LABELS[k]}`); return o.length ? o.join(', ') : 'No bonus'; };
   const stepBtns = (attr, vals) => vals.map(v => v === 'full' ? `<button type="button" data-${attr}="full">Full</button>` : v === 'none' ? `<button type="button" data-${attr}="none">None</button>`
     : `<button type="button" data-${attr}="${v}" aria-label="${v < 0 ? 'Decrease' : 'Increase'} by ${Math.abs(v)}">${v < 0 ? '&minus;' : '+'}${Math.abs(v)}</button>`).join('');
-  const bar = (key, label, ctl, extra = '') => `<div class="bar-row" data-bar="${key}">
+  const bar = (key, label, ctl, extra = '', after = '') => `<div class="bar-row" data-bar="${key}">
       <div class="bar-head"><span class="lbl">${label}</span><span class="hp-head-r"><span class="bar-nums"><span data-cur>0</span> / <span data-maxtxt>0</span>${key === 'ft' ? '' : `<button type="button" class="linkish" data-edit="${key}" aria-label="Edit max ${label}" hidden>0</button>`}</span>${extra}</span></div>
-      <div class="bar bar-${key}"><i></i></div><div class="bar-ctrl">${ctl}</div></div>`;
+      <div class="bar bar-${key}"><i></i></div>${ctl ? `<div class="bar-ctrl">${ctl}</div>` : ''}${after}</div>`;
 
   // ═══ Panel: Status Window ═══
   app.registerPanel({
@@ -657,13 +658,16 @@ export function register(app) {
           </div>
           <div class="reeval-wrap"><div data-rank></div><div class="reeval" data-reeval hidden><span>Re-evaluation available</span><button type="button" class="primary" data-reeval-btn>Re-evaluate</button></div></div>
         </div>
-        ${bar('hp', 'HP', stepBtns('hp', [-5, -1, 1, 5, 'full']), '<button type="button" class="quiet hp-adj-tog" data-hp-toggle aria-expanded="false">Adjust HP</button>')}
+        ${bar('hp', 'HP', '', '<button type="button" class="quiet hp-adj-tog" data-hp-toggle aria-expanded="false" aria-controls="hp-adjust-box">Adjust HP</button>', `
+          <div class="hp-adjust" id="hp-adjust-box" data-hp-adjust hidden>
+            <div class="bar-ctrl">${stepBtns('hp', [-5, -1, 1, 5, 'full'])}</div>
+            <div class="hp-amt" data-hpamt-row>
+              <label class="field"><span class="lbl">HP amount</span><input data-hpamt type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 or +5" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." aria-describedby="hp-amt-msg"></label>
+              <button type="button" class="danger" data-hpdmg>Damage</button><button type="button" data-hpheal>Heal</button>
+              <p class="hp-amt-msg" id="hp-amt-msg" data-hpmsg role="status" aria-live="polite"></p>
+            </div>
+          </div>`)}
         <p class="hp-held-note" data-hp-held hidden>The GM changes your HP during this fight.</p>
-        <div class="hp-amt" data-hpamt-row hidden>
-          <label class="field"><span class="lbl">HP amount</span><input data-hpamt type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 or +5" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." aria-describedby="hp-amt-msg"></label>
-          <button type="button" class="danger" data-hpdmg>Damage</button><button type="button" data-hpheal>Heal</button>
-          <p class="hp-amt-msg" id="hp-amt-msg" data-hpmsg role="status" aria-live="polite"></p>
-        </div>
         <div class="death" data-death hidden>
           <b data-life></b>
           <button type="button" class="primary" data-revive hidden>Revive</button>
@@ -701,7 +705,13 @@ export function register(app) {
         diedToast(w);
         inp.value = ''; inp.focus();
       };
-      el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-hpamt]')) { e.preventDefault(); if (api.amountFromKey(e, e.target.value)) applyHpAmt(e.shiftKey); } });
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && e.target.matches('[data-hpamt]')) { e.preventDefault(); if (api.amountFromKey(e, e.target.value)) applyHpAmt(e.shiftKey); return; }
+        if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('[data-hp-adjust]')) {
+          const box = el.querySelector('[data-hp-adjust]'), tog = el.querySelector('[data-hp-toggle]');
+          if (box && !box.hidden) { e.preventDefault(); box.hidden = true; tog?.setAttribute('aria-expanded', 'false'); tog?.focus(); }
+        }
+      });
       el.querySelector('[data-hpdmg]').addEventListener('click', () => applyHpAmt(false));
       el.querySelector('[data-hpheal]').addEventListener('click', () => applyHpAmt(true));
       app.api.detail.wire(el, () => update(el));
@@ -713,9 +723,9 @@ export function register(app) {
         if ('emblem' in d) return app.api.identity.edit(h.id);
         if ('idedit' in d || 'iddone' in d) return showIdForm(el, 'idedit' in d);
         if ('hpToggle' in d) {
-          const row = el.querySelector('[data-hpamt-row]');
-          const open = row.hidden;
-          row.hidden = !open;
+          const box = el.querySelector('[data-hp-adjust]');
+          const open = box.hidden;
+          box.hidden = !open;
           b.setAttribute('aria-expanded', String(open));
           if (open) el.querySelector('[data-hpamt]')?.focus();
           return;

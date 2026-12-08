@@ -10,6 +10,7 @@ import {
   go,
   gmTab,
   statusTab,
+  openHpAdjust,
   SMALL_PHONE,
   LAPTOP,
   adhoc,
@@ -171,6 +172,7 @@ test('U4 live room at 360px: nav badges, Status fight jump + dimmed HP + emblem 
     expect(Math.round((await jumpBtn.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
     await expect(player.locator('#view-status [data-bar="hp"]')).toHaveClass(/\bgm-held\b/);
     await expect(player.locator('#view-status [data-hp-held]')).toBeVisible();
+    await openHpAdjust(player);
     await player.locator('#view-status [data-hp="-5"]').tap();
     await expect(player.locator('#toasts .toast', { hasText: 'During the GM\'s fight' })).toBeVisible();
 

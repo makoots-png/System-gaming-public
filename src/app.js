@@ -9,6 +9,7 @@ import * as sprites from './edge/sprites.ts';
 import { chooseMode, roleOf, seatOf } from './core/role.ts';
 import { atSettings } from './core/save-step.ts';
 import { createHunter } from './core/save.ts';
+import { visibleLocalHunters } from './core/party.ts';
 import { packPanels, panelDraw, panelDrawn, panelPlanFor } from './core/panel.ts';
 import { isReadOnlyWhy } from './core/store-life.ts';
 import { available } from './core/hunter/progress.ts';
@@ -653,21 +654,27 @@ document.addEventListener('click', e => {
 let hdrSig = '';
 function renderHeader() {
   const s = store.get(), hs = s.hunters, act = store.active();
-  const sel = $('hunter-sel');
-  const sig = hs.map(h => h.id + h.name).join('|');
+  const at = seat(), gm = role() === 'gm', inRoom = at !== 'alone';
+  const hasRemotes = at === 'gm' && app.api.sync.remoteSheets().length > 0;
+  const shown = visibleLocalHunters(hs, { hasRemotes, R: rules() });
+  const chip = $('hunter-chip'), sel = $('hunter-sel');
+  if (chip) chip.hidden = hasRemotes && shown.length === 0;
+  const list = shown.length ? shown : hs;
+  const picked = list.find(h => h.id === act.id) || list[0];
+  const sig = list.map(h => h.id + h.name).join('|');
   if (sig !== hdrSig) {
     hdrSig = sig;
-    sel.innerHTML = hs.map(h => `<option value="${ui.esc(h.id)}">${ui.esc(h.name)}</option>`).join('') + '<option value="__new">+ New hunter</option>';
+    sel.innerHTML = list.map(h => `<option value="${ui.esc(h.id)}">${ui.esc(h.name)}</option>`).join('') + '<option value="__new">+ New hunter</option>';
   }
-  if (sel.value !== act.id) sel.value = act.id;
+  if (picked && sel.value !== picked.id) sel.value = picked.id;
   const rankEl = $('hunter-rank');
-  if (rankEl) {
-    const rk = act.rank || 'E';
+  if (rankEl && picked) {
+    const rk = picked.rank || 'E';
     if (rankEl.textContent !== rk) rankEl.textContent = rk;
     const cls = `hc-rank rank-${rk}`;
     if (rankEl.className !== cls) rankEl.className = cls;
   }
-  const at = seat(), gm = role() === 'gm', inRoom = at !== 'alone', pill = $('mode-pill');
+  const pill = $('mode-pill');
   pill.hidden = at === 'player';
   if (pill.textContent !== (gm ? 'GM' : 'PLAYER')) pill.textContent = gm ? 'GM' : 'PLAYER'; // a write of the same text still lays the header out again
   pill.classList.toggle('gm', gm);
@@ -740,7 +747,8 @@ store.subscribe(p => { app.emit('change', p); scheduleUpdate(); });
 let ruled = rules();
 const rulesMoved = () => { const R = rules(); if (R !== ruled) { ruled = R; scheduleUpdate(); } };
 app.on('sync:docs', () => { rulesMoved(); renderNavBadges(); });
-app.on('sync:status', () => { rulesMoved(); renderNavBadges(); });
+app.on('sync:sheets', () => renderHeader());
+app.on('sync:status', () => { rulesMoved(); renderHeader(); renderNavBadges(); });
 app.on('sync:catalog', () => { ruled = rules(); scheduleUpdate(); });
 app.on('layout', () => {
   if (moreOpen) setMoreOpen(false);

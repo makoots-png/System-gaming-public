@@ -91,6 +91,37 @@ for (const [width, height] of [[360, 640], [390, 844]] as const) {
   });
 }
 
+test('on a 360 px phone with two abilities and a Health Potion, the potion button is visible, unclipped, readable, and at least 44 px', async ({ device }) => {
+  const { gm, player } = await room(label => device(label, label === 'player' ? { viewport: { width: 360, height: 640 } } : {}));
+  const fester = abilityOf('curse', { id: abilityId('fester'), name: 'Fester' }, RULES);
+  await player.evaluate(a => {
+    const s = hunterApp.store;
+    s.update(() => { s.active().skills.push({ id: s.id('s'), name: 'Fester', type: 'active', level: 1, label: null, desc: '', ability: a }); }, 'test-setup');
+    const pot = hunterApp.api.inventory.shop().find((i: any) => i.name === 'Health Potion (E)');
+    hunterApp.api.inventory.addItem(s.active().id, pot.grant);
+  }, fester);
+  await expect.poll(() => gm.evaluate(() => (hunterApp.api.sync.remoteSheets() as any[]).some(r => r.data.skills.some((k: any) => k.name === 'Fester') && hunterApp.api.inventory.bag(r.data).some((i: any) => i.name === 'Health Potion (E)')))).toBe(true);
+  await fight(gm, player, [{ x: 6, y: 3 }]);
+  await player.evaluate(() => scrollTo(0, 0));
+  const hot = map(player).locator('[data-hot]');
+  const potBtn = hot.locator('.mp-hb', { hasText: 'Health Potion (E)' });
+  await expect(potBtn).toBeVisible();
+  await expect(potBtn).toContainText('1 left');
+  const box = (await potBtn.boundingBox())!, nav = (await player.locator('.nav-bottom').boundingBox())!;
+  expect(box.width, 'potion button tap width is at least 44 px').toBeGreaterThanOrEqual(44);
+  expect(box.height, 'potion button tap height is at least 44 px').toBeGreaterThanOrEqual(44);
+  expect(box.x >= 0 && box.x + box.width <= 360, 'potion button is unclipped within the 360 px viewport').toBe(true);
+  expect(box.y + box.height, 'potion button ends above the bottom bar').toBeLessThanOrEqual(nav.y);
+  // Not clipped inside a horizontal scroll container
+  const clipped = await potBtn.evaluate(el => {
+    const sc = el.closest('[data-slots]');
+    if (!sc) return false;
+    const r = el.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+    return r.left < sr.left - 1 || r.right > sr.right + 1;
+  });
+  expect(clipped, 'potion button is not clipped by horizontal hotbar scroll').toBe(false);
+});
+
 test('the GM and the player see the same tokens on the map, the player\'s own marked as theirs', async ({ device }) => {
   const { gm, player } = await room(device);
   const { kai, rats } = await fight(gm, player, [{ x: 2, y: 4 }]);

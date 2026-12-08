@@ -381,6 +381,13 @@ export async function statusTab(page: Page, tab: StatusTab): Promise<void> {
   await expect(btn).toHaveAttribute('aria-selected', 'true');
 }
 
+/** Open the Status Live `Adjust HP` panel if it is collapsed (reveals `-5/-1/+1/+5/Full` and manual amount). */
+export async function openHpAdjust(page: Page): Promise<void> {
+  const tog = page.locator('#view-status [data-hp-toggle]');
+  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();
+  await expect(page.locator('#view-status [data-hp-adjust]')).toBeVisible();
+}
+
 export type GmTab = 'live' | 'prep';
 export type GmActionKind = 'award' | 'bcast' | 'quest' | 'gate';
 const GM_PREP_SECS = new Set(['cheat', 'stories', 'classes', 'tables', 'rules']);
