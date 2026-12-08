@@ -191,7 +191,7 @@ export function register(app) {
 .gm-sh-pane[hidden]{display:none}
 .gm-sheet input[type=text],.gm-sheet input[type=number],.gm-sheet select,.gm-sheet textarea{width:100%;box-sizing:border-box}
 .gm-sheet textarea{font-family:var(--font-mono);font-size:13px;resize:vertical;min-height:90px}
-.gm-sheet .ui-sheet-foot{position:sticky;bottom:0;z-index:2;margin:12px calc(-16px - var(--sar)) 0 calc(-16px - var(--sal));padding:10px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));background:var(--surf-2);border-top:1px solid var(--border-1)}
+.gm-sheet .ui-sheet-foot{position:sticky;bottom:0;z-index:2;margin:12px 0 0;padding:10px 0 calc(12px + var(--sab));background:var(--surf-2);border-top:1px solid var(--border-1)}
 .gm-sheet .ui-sheet-foot .gm-msg{flex:1 1 0;min-width:0;margin:0;align-self:center;text-align:left}
 .gm-sheet .ui-sheet-foot button{min-height:var(--ctl-h);flex:0 0 auto}
 .gm-story-pill{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;padding:6px 12px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-1);font-size:13px;color:var(--ice)}
