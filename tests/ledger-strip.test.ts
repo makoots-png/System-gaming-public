@@ -515,10 +515,10 @@ describe('Session 1 strip (ledger-strip.ts & ledger-hooks.ts)', () => {
     expect(missingWaveLine).not.toContain('Brine Goblin Scrapper');
   });
 
-  test('open-at-mount rule opens while a run is active or Tidewall is to be cleared, otherwise collapses', () => {
+  test('open-at-mount rule opens only while a Ledger run is active, keeping unstarted Mission 1 collapsed so Party board leads', () => {
     const sStarter = baseSaveWithStarter();
     const gate = starterGate(sStarter)!;
-    expect(ledgerOpenAtMount(null, gate)).toBe(true);
+    expect(ledgerOpenAtMount(null, gate)).toBe(false);
 
     const sBlank = newSave(GM_DEV);
     expect(starterGate(sBlank)).toBeNull();
@@ -527,7 +527,7 @@ describe('Session 1 strip (ledger-strip.ts & ledger-hooks.ts)', () => {
     const started = startLedger(sBlank, { at: AT, room: null, R: RULES, seats: [{ key: P1_KEY, name: 'Hunter' }] }).save;
     expect(ledgerOpenAtMount(started.ledger, null)).toBe(true);
 
-    // Cleared Tidewall gate no longer counts as to-be-cleared
+    // Cleared Tidewall gate with no run also stays collapsed
     const clearedGate = parseGate({ ...newGate(), id: saveId('g', 1), name: STARTER_GATE.name, status: 'cleared' })!;
     const sCleared: Save = { ...sBlank, gates: [clearedGate] };
     expect(starterGate(sCleared)).toBeNull();

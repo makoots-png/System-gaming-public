@@ -130,13 +130,13 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await onboardPlayer(p1, 'Aria', code);
   await onboardPlayer(p2, 'Bram', code);
 
-  // Strip leads Live on the GM tab, mounts open while Tidewall is still to be cleared, and current pill is visible without scrolling.
+  // Unstarted Ledger mounts collapsed so Party board leads above the fold; one tap opens the strip and starting the run promotes it to lead Live.
   await go(gm, 'gm');
-  await gm.evaluate(() => scrollTo(0, 0)); // createRoom tapped the Room section lower on the page; the check is about the strip at the top
-  const firstChildSec = await gm.locator('#view-gm [data-gm-pane="live"] > :not([hidden])').first().getAttribute('data-sec');
-  expect(firstChildSec).toBe('ledger');
-  await expect(gm.locator('[data-tog="ledger"]')).toHaveAttribute('aria-expanded', 'true');
+  await gm.evaluate(() => scrollTo(0, 0));
+  await expect(gm.locator('[data-tog="ledger"]')).toHaveAttribute('aria-expanded', 'false');
+  await openGmLedgerSection(gm);
   await expect(gm.locator('#gm-ledger [data-ldg-step="primer"]')).toHaveAttribute('aria-current', 'step');
+  await gm.locator('#gm-ledger [data-ldg-step="primer"]').scrollIntoViewIfNeeded();
   await expect(gm.locator('#gm-ledger [data-ldg-step="primer"]')).toBeInViewport();
 
   // Opening Read aloud: World primer marks Step 1 done and advances highlight to 2. Start.
@@ -152,6 +152,8 @@ test('2-player Ledger mission runs Cannery, Hall, Isolation, Double-Sign, Dark R
   await gm.locator('#gm-ledger [data-ldg-start]').tap();
   await expect(gm.locator('#gm-ledger [data-ldg-gm-phase="cannery"]')).toBeVisible();
   await expect(gm.locator('#gm-ledger [data-ldg-step="flags"]')).toHaveAttribute('aria-current', 'step');
+  const firstChildSec = await gm.locator('#view-gm [data-gm-pane="live"] > :not([hidden])').first().getAttribute('data-sec');
+  expect(firstChildSec).toBe('ledger');
 
   // Hook drawer: tick Hook 1, reload GM page, and confirm tick survives reload (device-local only).
   const hooksDetails = gm.locator('#gm-ledger [data-ldg-hooks]');

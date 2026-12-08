@@ -816,7 +816,7 @@ export function register(app) {
         <div class="ob-awake-id">${badgeHtml}<span>${esc(h.name)}${h.job ? ` · ${esc(h.job)}` : ''}</span></div>
         <p class="ob-awake-kit">${esc(combatReadout(h, sh, R))}</p>
       </div>
-      <div data-role="player">${nextHtml(f)}</div>
+      <div data-role="player">${nextHtml(f, true)}</div>
       ${rewardLine}
       <div class="ob-act">${actsHtml}</div>`, { opaque: true, system: true });
     paintHeroSprite(w.querySelector('[data-ob-awake-box]'), hunterFigure(h), h.color, true, () => w.isConnected);

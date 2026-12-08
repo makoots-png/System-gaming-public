@@ -110,3 +110,15 @@ export function defaultParty<
   const keptHunters = opts.inRoom ? hunters.filter(h => !untouched(h, opts.R)) : [...hunters];
   return { hunters: keptHunters, remotes: keptRemotes };
 }
+
+/**
+ * Local hunters shown in GM lists (Party board, Award/Broadcast/Quest pickers, and Start fight):
+ * while remote players are in the room (`hasRemotes: true`), hides any untouched local placeholder on the GM's
+ * phone (`untouched(h, R)`). Played local hunters stay shown, and with no remote players all local hunters stay shown.
+ */
+export function visibleLocalHunters<H extends Hunter>(
+  hunters: readonly H[],
+  opts: { readonly hasRemotes: boolean; readonly R: Rules },
+): H[] {
+  return opts.hasRemotes ? hunters.filter(h => !untouched(h, opts.R)) : [...hunters];
+}

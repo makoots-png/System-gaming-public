@@ -119,11 +119,16 @@ export function toast(tag, msg, opts = {}) {
   const was = held ? [...toasts.values()].find(k => k.held && k.held.key === held.key) : null;
   const write = hold ? heldStep(was && was.held ? was.held.write : NOT_HELD, { type: 'pick', at: Date.now(), ms: hold.ms }) : null;
   if (hold && !write) return null;
-  if (key) { // e.g. {key:'xp', amount:10, fmt:n=>`+${n} XP acquired.`}
+  if (key) { // e.g. {key:'xp', amount:10, fmt:n=>`+${n} XP acquired.`} or plain dedupe {key:'gm-award-sent'}
     const prev = [...toasts.keys()].find(t => t.dataset.key === key);
-    if (prev && opts.amount !== undefined) {
-      const total = Number(prev.dataset.amount) + opts.amount; prev.dataset.amount = String(total);
-      const msgEl = prev.querySelector('.t-msg'); if (msgEl) msgEl.textContent = opts.fmt ? opts.fmt(total) : msg;
+    if (prev) {
+      const msgEl = prev.querySelector('.t-msg');
+      if (opts.amount !== undefined) {
+        const total = Number(prev.dataset.amount) + opts.amount; prev.dataset.amount = String(total);
+        if (msgEl) msgEl.textContent = opts.fmt ? opts.fmt(total) : msg;
+      } else if (msgEl) {
+        msgEl.textContent = msg;
+      }
       const kept = toasts.get(prev);
       if (kept) { clearTimeout(kept.timer); kept.timer = setTimeout(() => ended(prev, { type: 'due' }), TOAST_MS); }
       return prev;

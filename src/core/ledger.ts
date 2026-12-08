@@ -143,11 +143,11 @@ export function ledgerSeatsOf(
 }
 
 /**
- * Whether the GM tab's Session 1 strip opens by default at mount: open while a Ledger run is active,
- * or while there is no run and Tidewall Cannery Gate is still to be cleared; otherwise collapsed.
+ * Whether the GM tab's Session 1 strip opens and leads Live at mount: open while a Ledger run is active,
+ * otherwise collapsed so the Party board and Live actions lead above the fold.
  */
-export function ledgerOpenAtMount(run: LedgerRun | null, gate: { readonly id: string } | null): boolean {
-  return Boolean(run || gate);
+export function ledgerOpenAtMount(run: LedgerRun | null, _gate: { readonly id: string } | null): boolean {
+  return Boolean(run);
 }
 
 /** Per-hunter path result derived from `pathOf` (exact 5-step PART 2 order). */

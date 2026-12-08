@@ -2,7 +2,7 @@
 // Extends the existing room doc (`DOCS.ledger`), sealed events (`ledgerForm`, `ledgerStance`),
 // class offer (`openClassOffer`), and title system (`giveTitle`). Sole save writer: `src/core/ledger.ts`.
 import { stepTime } from '../core/day.ts';
-import { PRIMER_WORDS, WORLD_PRIMER } from '../core/first-run.ts';
+import { WORLD_PRIMER } from '../core/first-run.ts';
 import { HOLD_IDLE, holdProgress, holdStep } from '../core/hold.ts';
 import { putItem } from '../core/hunter/inventory.ts';
 import { capDisplayLevel } from '../core/hunter/progress.ts';
@@ -877,20 +877,15 @@ export function register(app) {
     </div>`;
   }
 
-  function gmStepBody(s, run, strip, inRoom, roomsOn, primerOn) {
+  function gmStepBody(s, run, strip, inRoom, roomsOn) {
     if (!run) {
       const primerActs = [
         inRoom
           ? `<button type="button" data-ldg-intro-table>${esc(STRIP_WORDS.showPicturesButton)}</button>`
           : `<button type="button" data-ldg-intro-solo>${esc(STRIP_WORDS.playIntroButton)}</button>`,
-        ...(inRoom
-          ? [
-              `<button type="button" data-gmprimer>${esc(primerOn ? PRIMER_WORDS.hide : PRIMER_WORDS.show)}</button>`,
-              `<button type="button" data-gminvite>${esc(STRIP_WORDS.invitePlayersButton)}</button>`,
-            ]
-          : roomsOn
-            ? [`<button type="button" data-gmcreate>${esc(STRIP_WORDS.createRoomButton)}</button>`]
-            : []),
+        ...(!inRoom && roomsOn
+          ? [`<button type="button" data-gmcreate>${esc(STRIP_WORDS.createRoomButton)}</button>`]
+          : []),
       ].join('');
       const seatNotice = strip.currentStep === 'primer'
         ? `<p class="ldg-note" data-ldg-seat-note>${esc(strip.seatSource.notice)}</p>`
@@ -1201,7 +1196,7 @@ export function register(app) {
 
     const desktop = Boolean(app.layout?.desktop?.());
     const drawerOpen = mem.open !== null ? mem.open : desktop;
-    const { stepHtml, canDefer } = gmStepBody(s, run, strip, inRoom, roomsOn, primerOn);
+    const { stepHtml, canDefer } = gmStepBody(s, run, strip, inRoom, roomsOn);
 
     const fullHtml = `<div class="ldg-strip" data-ldg-strip>
       ${railHtml(strip)}

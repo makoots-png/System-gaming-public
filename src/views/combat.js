@@ -58,7 +58,7 @@ import { itemAbilityId, itemOfAbility } from '../core/registry/abilities.ts';
 import { newRewards } from '../core/rewards.ts';
 import { oneOf } from '../core/one-of.ts';
 import { runsFight } from '../core/role.ts';
-import { defaultParty } from '../core/party.ts';
+import { defaultParty, visibleLocalHunters } from '../core/party.ts';
 import { postNews } from '../core/sync/connection.ts';
 import * as motion from './motion.ts';
 import { buzz } from './haptics.ts';
@@ -866,8 +866,9 @@ export function register(app) {
     const wavesHtml = o.waves && o.waves.length
       ? `<fieldset class="cmb-party" data-wave-pick><legend>Fight wave</legend>${o.waves.map(w => `<label class="cmb-chk"><input type="radio" name="wave" value="${esc(w.id)}"${w.id === initialWave ? ' checked' : ''}> <span>${esc(w.label)}</span></label>`).join('')}</fieldset>`
       : '';
+    const shownHs = visibleLocalHunters(hs, { hasRemotes: rs.length > 0, R });
     const partyItems = [
-      ...hs.map(h => `<label class="cmb-chk"><input type="checkbox" name="hid" value="${esc(h.id)}"${defHids.has(h.id) ? ' checked' : ''}> <span>${esc(h.name)}</span></label>`),
+      ...shownHs.map(h => `<label class="cmb-chk"><input type="checkbox" name="hid" value="${esc(h.id)}"${defHids.has(h.id) ? ' checked' : ''}> <span>${esc(h.name)}</span></label>`),
       ...rs.map(r => `<label class="cmb-chk"><input type="checkbox" name="rkey" value="${esc(r.key)}"${defRkeys.has(r.key) ? ' checked' : ''}> <span>${esc(r.data.name)}</span></label>`),
     ].join('');
     const alliesHtml = allies.length
@@ -1109,8 +1110,12 @@ export function register(app) {
 .cmb-build legend{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan-dim);padding:0 6px}
 .cmb-log{list-style:none;margin:0;padding:0;max-height:240px;overflow-y:auto;font-size:13px;display:flex;flex-direction:column;gap:3px}
 .cmb-log li{color:var(--cyan-dim);overflow-wrap:anywhere;border-bottom:1px solid rgba(27,74,110,.4);padding:2px 0}
-.cmb-chk{display:flex;align-items:center;gap:8px;min-height:40px;font-size:13px}
-.cmb-chk input{width:20px;height:20px}
+.cmb-party{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:6px 12px;border:1px solid var(--border-1);border-radius:var(--radius-2);margin:0 0 10px;padding:8px 10px;min-width:0}
+.cmb-party legend{padding:0 6px;font-size:12px;color:var(--cyan-dim)}
+.cmb-party[data-wave-pick]{grid-template-columns:1fr}
+.cmb-chk,.cmb-party label.cmb-chk,.cmbd-win label.cmb-chk{display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;font-size:13px;margin:0}
+.cmb-chk input,.cmb-party label.cmb-chk input,.cmbd-win label.cmb-chk input{width:20px;height:20px;flex:0 0 auto;margin:0}
+.cmb-chk span{min-width:0;overflow-wrap:anywhere}
 .cmb-ab{min-height:40px;min-width:44px;padding:4px 10px;font-family:var(--font-mono);border-color:var(--cyan);color:var(--cyan)}
 .cmb-ab.cant-afford{opacity:.6;border-style:dashed}
 .cmb-qerr{color:var(--red);font-size:13px;margin:6px 0 0}
@@ -1173,7 +1178,7 @@ export function register(app) {
 .cmb-npcauto{display:flex;flex-direction:column;gap:8px}.cmb-npcauto[hidden]{display:none}.cmb-npcauto .seg>button{min-width:0}
 .cmb-autorow{display:flex;flex-direction:column;gap:4px;min-width:0}
 .cmb-autorow .seg>button{min-height:var(--control-h);min-width:0}
-.cmb-autopick{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cmb-party.cmb-autopick{display:flex;flex-direction:column;gap:8px;min-width:0}
 .cmb-autopick .cmb-hint,.cmb-npcauto .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-adj{display:flex;flex-direction:column;gap:4px}.cmb-adj-box{display:flex;flex-direction:column;gap:6px}.cmb-adj .cmb-step{flex-wrap:wrap;justify-content:space-between;width:100%}.cmb-adj .cmb-step .lbl{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}.cmb-adj .cmb-step-btns{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}.cmb-adj-in{width:4.5em;min-height:var(--control-h);padding:4px 6px;text-align:center;font-family:var(--font-mono);color:var(--ice)}.cmb-adj .seg>button{min-width:0}.cmb-adj .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-eyes{display:flex;flex-direction:column;gap:4px}.cmb-eyes .seg>button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

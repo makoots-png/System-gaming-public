@@ -197,6 +197,8 @@ test('live room: Inspector reads remoteSheets without extra sends, Waiting takes
     await gm.fill('#gm-gold', '50');
     await gm.locator('#gm-award-go').click();
     await expect(gm.locator('#gm-award-msg')).toHaveText('Sent to Mira.');
+    await expect(gm.locator('#gm-sheet')).toBeHidden();
+    await expect(gm.locator('#gm-sheet-backdrop')).toBeHidden();
 
     await gmAction(gm, 'bcast');
     await gm.locator('#gm-b-to-sel').check();

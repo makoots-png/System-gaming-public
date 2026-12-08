@@ -24,7 +24,7 @@ import { giveShelf } from './give-shelf.js';
 import { LOG_KINDS } from '../core/save.ts';
 import { questOffer } from '../core/hunter/quests.ts';
 import { SECRET_WORDS, questReaches } from '../core/hunter/quest-secret.ts';
-import { pickables, sheetName } from '../core/party.ts';
+import { pickables, sheetName, visibleLocalHunters } from '../core/party.ts';
 import { tapWords } from '../core/sync/taps.ts';
 import { damageTypeSet, featsSwitched, primerRuleSet, resetRuleNumbers, resetTable, saveRuleNumbers, writeTable } from '../core/rules.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
@@ -191,7 +191,7 @@ export function register(app) {
 .gm-sh-pane[hidden]{display:none}
 .gm-sheet input[type=text],.gm-sheet input[type=number],.gm-sheet select,.gm-sheet textarea{width:100%;box-sizing:border-box}
 .gm-sheet textarea{font-family:var(--font-mono);font-size:13px;resize:vertical;min-height:90px}
-.gm-sheet .ui-sheet-foot{margin:12px 0 calc(-12px - var(--sab));padding:10px 0 calc(10px + var(--sab))}
+.gm-sheet .ui-sheet-foot{position:sticky;bottom:0;z-index:2;margin:12px calc(-16px - var(--sar)) 0 calc(-16px - var(--sal));padding:10px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));background:var(--surf-2);border-top:1px solid var(--border-1)}
 .gm-sheet .ui-sheet-foot .gm-msg{flex:1 1 0;min-width:0;margin:0;align-self:center;text-align:left}
 .gm-sheet .ui-sheet-foot button{min-height:var(--ctl-h);flex:0 0 auto}
 .gm-story-pill{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;padding:6px 12px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-1);font-size:13px;color:var(--ice)}
@@ -241,12 +241,12 @@ export function register(app) {
 .gm-wfold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--cyan-dim);letter-spacing:.04em}
 .gm-wfold[open]>summary{margin-bottom:6px}
 .gm-wfold-sum{color:var(--gold);font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums}
-.gm-sheet.ui-sheet{display:flex;flex-direction:column;gap:8px}
+.gm-sheet.ui-sheet{display:flex;flex-direction:column;gap:8px;padding-bottom:0}
 .gm-sheet.ui-sheet[hidden]{display:none}
 .gm-sh-title{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
 .gm-sh-title h2{margin:0;font-size:16px;font-weight:700;color:var(--ice);text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
 .gm-sh-sub{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
-.gm-sh-body{display:flex;flex-direction:column;gap:12px;min-width:0}
+.gm-sh-body{display:flex;flex-direction:column;gap:12px;min-width:0;padding-bottom:calc(12px + var(--sab))}
 .gm-ins-fight{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0 6px 10px;border-left:2px solid var(--cyan);background:var(--surf-1);font-size:12px;color:var(--ice)}
 .gm-ins-ctrl{display:flex;flex-direction:column;gap:6px;padding:10px 0 0;border-top:1px solid var(--border-1);min-width:0}
 .gm-ins-ctrl input[type=text],.gm-ins-ctrl select{width:100%;box-sizing:border-box}
@@ -321,9 +321,9 @@ export function register(app) {
 .gm-log .lt{display:block;margin-top:2px}.gm-log .lx{display:block;color:var(--ice);margin-top:2px}
 .gm-make{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}
 .gm-make-h{display:flex;align-items:center;justify-content:space-between}.gm-make-h button{min-height:var(--ctl-h)}
-.gm-make-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.gm-make-row button{min-height:var(--ctl-h);padding:6px 4px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (min-width:1100px){.gm-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.gm-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);padding:0 14px}.gm-prep-top{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 18px}.gm-prep-top .gm-make{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0}.gm-make-h{justify-content:flex-start;gap:8px}.gm-make-h button{min-height:var(--ctl-h)}.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}.gm-make-row button{min-height:var(--ctl-h);padding:4px 12px;font-size:inherit}.gm-wq[data-wq-empty="1"]{display:flex}.gm-notify-bar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px}.gm-notify-bar #gm-notify-state{margin:0;min-height:0}}
+.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}
+.gm-make-row button{flex:1 1 calc(33.333% - 6px);min-width:0;min-height:var(--ctl-h);padding:6px 10px;font-size:14px;white-space:nowrap}
+@media (min-width:1100px){.gm-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.gm-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);padding:0 14px}.gm-prep-top{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 18px}.gm-prep-top .gm-make{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0}.gm-make-h{justify-content:flex-start;gap:8px}.gm-make-h button{min-height:var(--ctl-h)}.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}.gm-make-row button{flex:0 0 auto;min-height:var(--ctl-h);padding:4px 12px;font-size:inherit}.gm-wq[data-wq-empty="1"]{display:flex}.gm-notify-bar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px}.gm-notify-bar #gm-notify-state{margin:0;min-height:0}}
 .gm-bar{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;min-width:0}
 .gm-wq{display:flex;flex-direction:column;gap:10px;padding:10px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1);min-width:0}
 .gm-wq[data-wq-empty="1"]{display:none}
@@ -373,7 +373,7 @@ export function register(app) {
 @media (min-width:1500px){.gm-cols.gm-c3{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-tog,.gm-hp button,.gm-x{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.gm-tabs{position:static}}
-@media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-room-strip{padding:6px 10px;gap:6px 10px;margin-bottom:8px}.gm-actions{margin-bottom:8px}.gm-bar:has(.gm-wq[data-wq-empty="1"]):not(:has(.gm-notify-fold)){display:none}.gm-notify-fold{margin:0 0 10px}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;gap:10px;padding-bottom:4px;-webkit-overflow-scrolling:touch}.gm-cards>.gm-card{flex:0 0 min(292px,calc(100% - 24px));scroll-snap-align:start}.gm-cards>.gm-card:only-child,.gm-cards>.empty{flex:1 0 100%}}`);
+@media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-sheet.ui-sheet{padding-bottom:0}.gm-sheet .ui-sheet-foot{padding-bottom:12px}.gm-room-strip{padding:6px 10px;gap:6px 10px;margin-bottom:8px}.gm-actions{margin-bottom:8px}.gm-bar:has(.gm-wq[data-wq-empty="1"]):not(:has(.gm-notify-fold)){display:none}.gm-notify-fold{margin:0 0 10px}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;gap:10px;padding-bottom:4px;-webkit-overflow-scrolling:touch}.gm-cards>.gm-card{flex:0 0 min(292px,calc(100% - 24px));scroll-snap-align:start}.gm-cards>.gm-card:only-child,.gm-cards>.empty{flex:1 0 100%}}`);
 
   // ── section shell ──
   const section = (id, title, body, openDefault = false, hsum = false) => {
@@ -599,7 +599,7 @@ export function register(app) {
     if (titleEl && titleEl.dataset.sig !== titleHtml) { titleEl.dataset.sig = titleHtml; titleEl.innerHTML = titleHtml; }
     sheet.setAttribute('aria-label', title);
     renderTargets();
-    if (kind === 'award') { showTie(); if (editor) editor.refresh(); }
+    if (kind === 'award') { say('#gm-award-msg', ''); showTie(); if (editor) editor.refresh(); }
     if (kind === 'bcast') renderPreview();
     sheet.inert = false;
     if (backdrop) backdrop.hidden = false;
@@ -938,17 +938,22 @@ export function register(app) {
     const wsum = $('#gm-wfold-sum');
     if (wsum) wsum.textContent = S().tableWeight.hunters ? `Fudge ${signed(S().tableWeight.hunters)}` : '';
     const s = S(), rs = remotes(), roster = A().sync.roster();
-    const cards = s.hunters.map(h => cardHtml(h, false, '', roster)).concat(rs.map(r => cardHtml(r.data, true, r.key, roster)));
+    const shownLocal = visibleLocalHunters(s.hunters, { hasRemotes: rs.length > 0, R: app.rules() });
+    const cards = shownLocal.map(h => cardHtml(h, false, '', roster)).concat(rs.map(r => cardHtml(r.data, true, r.key, roster)));
     const html = cards.join('') || '<p class="empty">No hunters yet.</p>';
     const b = $('#gm-board');
     if (b && b.dataset.sig !== html) { b.dataset.sig = html; b.innerHTML = html; paintBars(b); }
     renderSheet();
   }
   /**
-   * The hunters the GM may pick: this phone's, then the players' sheets. Each is a hunter reference (src/core/ids.ts
-   * `HunterRef`) and the id its checkbox carries: a hunter id or a sheet key, which never look alike (a sheet key holds a ':').
+   * The hunters the GM may pick: this phone's (skipping an untouched placeholder while room players are present),
+   * then the players' sheets. Each is a hunter reference (src/core/ids.ts `HunterRef`) and the id its checkbox carries:
+   * a hunter id or a sheet key, which never look alike (a sheet key holds a ':').
    */
-  const targetList = () => pickables(S().hunters, remotes());
+  const targetList = () => {
+    const rs = remotes();
+    return pickables(visibleLocalHunters(S().hunters, { hasRemotes: rs.length > 0, R: app.rules() }), rs);
+  };
   function renderTargetPicker(kind, boxId, allId, sumId, items) {
     const set = pickers[kind];
     for (const k of [...set]) if (!items.some(i => i.id === k)) set.delete(k);
@@ -1149,6 +1154,7 @@ export function register(app) {
       if (editor.blocked()) return say('#gm-award-msg', UNFINISHED_ROWS, true);
       const tied = awardDraft;
       holdGive(g.to, editor.value(), g.given, '#gm-award-msg', () => { if (awardDraft === tied) draft({ type: 'sent' }); });
+      closeSheet();
       return;
     }
     const w = waitingOf(), { local, remote } = w ? recipient(w) : pickedFor('award');
@@ -1156,7 +1162,18 @@ export function register(app) {
     if (editor.blocked()) return say('#gm-award-msg', UNFINISHED_ROWS, true);
     const rw = editor.value();
     if (isEmptyReward(rw)) return say('#gm-award-msg', 'Add something to the reward: XP, gold, ability points, or an item, skill, title, boon, or status.', true);
-    if (sendAward(local, remote, rw, null, '#gm-award-msg', awardDraft)) draft({ type: 'sent' });
+    if (sendAward(local, remote, rw, null, '#gm-award-msg', awardDraft)) {
+      draft({ type: 'sent' });
+      const msgEl = $('#gm-award-msg');
+      if (!msgEl?.classList.contains('bad')) {
+        const sentMsg = msgEl?.textContent || '';
+        closeSheet();
+        if (sentMsg) {
+          say('#gm-board-msg', sentMsg);
+          ui.toast('GM', sentMsg, { kind: 'info', key: 'gm-award-sent' });
+        }
+      }
+    }
   }
   /** Who a waiting reward is for, as Send award takes it: this phone's hunter by id, a player's by sheet key. */
   const recipient = w => { const hid = localHunter(S(), w); return hid ? { local: [hid], remote: [] } : { local: [], remote: [w.to] }; };
@@ -2033,7 +2050,13 @@ export function register(app) {
     if (ev.type !== 'rewardAsk' || app.seat() !== 'gm' || !code) return;
     const p = ev.payload, log = { at: new Date().toISOString(), cap: app.rules().logCap };
     if (!A().sync.once(p.eid, s => pendingHeard(s, p, code, log))) return;
-    ui.toast('GM', PENDING_WORDS.notify(p.name || 'A hunter'), { kind: 'info' });
+    const who = p.name || 'A hunter';
+    ui.toast('GM', PENDING_WORDS.notify(who), {
+      kind: 'info',
+      key: `rewardAsk:${p.by || who}`,
+      amount: 1,
+      fmt: n => (n > 1 ? `${who} earned ${n} rewards that need your approval.` : PENDING_WORDS.notify(who)),
+    });
   });
   // a player's roll reached the Table feed: one that shows the forced face spends the force the GM set on that hunter's
   // next roll, and the spend goes to the player's phone like any change (table-weight.ts `showsForced`)

@@ -1,4 +1,4 @@
-import { pickables, pickedRef, sheetName } from '../src/core/party.ts';
+import { pickables, pickedRef, sheetName, visibleLocalHunters } from '../src/core/party.ts';
 import { TAP_KINDS, tapWords } from '../src/core/sync/taps.ts';
 import { parseSheetKey } from '../src/core/ids.ts';
 import { describe, expect, test } from 'bun:test';
@@ -181,6 +181,13 @@ describe('the hunters a picker offers', () => {
   test('a player\'s name is the sheet\'s; a key with no sheet says the words it is given', () => {
     expect(sheetName(sheets, key, 'a player')).toBe('Kai');
     expect(sheetName(sheets, 'd-p9:h1', 'a player')).toBe('a player');
+  });
+  test('visibleLocalHunters hides untouched seed placeholders when remote players are in the room, keeps played local hunters, and keeps all local hunters when no remotes exist', () => {
+    const seed = { ...newHunter(RULES), id: hid('h1'), name: 'Hunter' };
+    const playedLocal = { ...newHunter(RULES), id: hid('h2'), name: 'Dolan', job: 'Tanker' };
+    expect(visibleLocalHunters([seed], { hasRemotes: true, R: RULES })).toEqual([]);
+    expect(visibleLocalHunters([seed, playedLocal], { hasRemotes: true, R: RULES }).map(h => h.name)).toEqual(['Dolan']);
+    expect(visibleLocalHunters([seed], { hasRemotes: false, R: RULES }).map(h => h.name)).toEqual(['Hunter']);
   });
 });
 

@@ -269,6 +269,7 @@ test('a player who typed the GM\'s room code sees the join step done with the co
   const win = await windowTitled(phone, AWAKENING_WORDS.title);
   await expect(win.locator('[data-obnext] [data-k=join] > span:last-child')).toHaveText(`Done: In room ${code}.`);
   await expect(win.locator('[data-obnext] [data-k=join]')).toHaveAttribute('data-done', '');
+  await expect(win.locator('[data-obnext-wrap]')).toBeHidden();
   await expect(win.locator('[data-objoin]')).toBeHidden();
 });
 
