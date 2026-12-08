@@ -6,7 +6,7 @@ import { RULES } from '../../src/core/rules.ts';
 import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { test, expect, setupGoblinDenGM, go, fightRow, answerWindow, chooseList, startGoblinDenFight } from './helpers.ts';
-import { BRAKK, HUNTER, MONSTER, combat, fight, fightNow, map, placeOf, room, tapTile, tileAt, token } from './battle-map-helpers.ts';
+import { BRAKK, HUNTER, MONSTER, combat, fight, fightNow, lowestDice, map, placeOf, room, tapTile, tileAt, token } from './battle-map-helpers.ts';
 
 test('a player who taps the Fight tab as the GM\'s fight arrives is on the Fight tab', async ({ device }) => {
   const { gm, player } = await room(device);
@@ -182,6 +182,113 @@ test('the player\'s map keeps one place and size on their turn and on a foe\'s, 
   await expect(strip.locator('small')).toHaveText(`${MONSTER}'s turn (healthy).`);
   await player.evaluate(() => scrollTo(0, 0));
   expect(await frame.boundingBox(), 'the map\'s box on the foe\'s turn is the one on the player\'s').toEqual(mine);
+});
+
+for (const [width, height] of [[360, 640], [390, 844]] as const) {
+  test(`on a ${width} by ${height} phone with a potion, the map frame keeps one box across hotbar, drawer, confirm and Use on both phones`, async ({ device }) => {
+    const { gm, player } = await room(label => device(label, { viewport: { width, height } }));
+    const { rats } = await fight(gm, player, [{ x: 2, y: 3 }, { x: 4, y: 3 }]);
+    const fester = abilityOf('curse', { id: abilityId('venom-bite'), name: 'Venomous Bite' }, RULES);
+    await gm.evaluate(([ratId, ab]) => {
+      hunterApp.store.update((d: any) => {
+        const r = d.fight.rows.find((x: any) => x.id === ratId);
+        r.abilities.push(ab);
+      }, 'test-setup');
+    }, [rats[0]!, fester] as const);
+    await lowestDice(gm); await lowestDice(player);
+    // Verify the starter has a Health Potion (E) surfaced on the hotbar
+    await expect(map(player).locator('[data-hot] .mp-hb', { hasText: 'Health Potion (E)' })).toBeVisible();
+
+    const pFrame = map(player).locator('[data-frame]');
+    await player.evaluate(() => scrollTo(0, 0));
+    const pBefore = (await pFrame.boundingBox())!;
+    if (width === 390 && height === 844) {
+      expect(pBefore.height, 'the player map is at least 560 px tall at 390x844 with a potion').toBeGreaterThanOrEqual(560);
+    }
+
+    // Drawer open keeps the same frame box
+    await map(player).locator('[data-more]').tap();
+    await expect(map(player).locator('[data-drawer]')).toBeVisible();
+    expect(await pFrame.boundingBox(), 'player frame unchanged with More drawer open').toEqual(pBefore);
+    await map(player).locator('[data-more]').tap();
+    await expect(map(player).locator('[data-drawer]')).toBeHidden();
+
+    // Confirm bar open keeps the same frame box
+    const ratHpOf = () => gm.evaluate(id => hunterApp.store.get().fight.rows.find((r: any) => r.id === id).life.hp as number, rats[0]!);
+    const ratHp = await ratHpOf();
+    await map(player).locator('[data-hot] .mp-hb').first().tap();
+    await tapTile(player, 2, 3);
+    await expect(map(player).locator('[data-confirm]')).toBeVisible();
+    expect(await pFrame.boundingBox(), 'player frame unchanged while confirm bar shows').toEqual(pBefore);
+
+    // After Use (turn passes to the rat), the frame box is still identical
+    await map(player).locator('[data-go]').tap();
+    await expect.poll(ratHpOf).toBeLessThan(ratHp);
+    await expect(map(player).locator('[data-confirm]')).toBeHidden();
+    await expect(token(gm, rats[0]!)).toHaveClass(/\bnow\b/);
+    await player.evaluate(() => scrollTo(0, 0));
+    expect(await pFrame.boundingBox(), 'player frame unchanged after Use').toEqual(pBefore);
+
+    // Same for the GM's phone: 2-line monster hotbar -> drawer -> confirm -> Use -> next monster's turn
+    const gFrame = map(gm).locator('[data-frame]');
+    await expect(map(gm).locator('[data-hot] .mp-hb', { hasText: 'Venomous Bite' })).toBeVisible();
+    await gm.evaluate(() => scrollTo(0, 0));
+    const gBefore = (await gFrame.boundingBox())!;
+
+    await map(gm).locator('[data-more]').tap();
+    await expect(map(gm).locator('[data-drawer]')).toBeVisible();
+    expect(await gFrame.boundingBox(), 'GM frame unchanged with More drawer open').toEqual(gBefore);
+    await map(gm).locator('[data-more]').tap();
+    await expect(map(gm).locator('[data-drawer]')).toBeHidden();
+
+    const kaiHp = (await fightRow(gm, HUNTER)).hp;
+    await map(gm).locator('[data-hot] .mp-hb').first().tap();
+    await tapTile(gm, 2, 2);
+    await expect(map(gm).locator('[data-confirm]')).toBeVisible();
+    expect(await gFrame.boundingBox(), 'GM frame unchanged while confirm bar shows').toEqual(gBefore);
+
+    await map(gm).locator('[data-go]').tap();
+    await expect.poll(() => fightRow(gm, HUNTER).then(r => r.hp)).toBeLessThan(kaiHp);
+    await expect(map(gm).locator('[data-confirm]')).toBeHidden();
+    await expect(token(gm, rats[1]!)).toHaveClass(/\bnow\b/);
+    await gm.evaluate(() => scrollTo(0, 0));
+    expect(await gFrame.boundingBox(), 'GM frame unchanged after Use').toEqual(gBefore);
+  });
+}
+
+test('on a 360 by 640 phone with two abilities and a potion (has-quick), the map frame keeps one box across hotbar, drawer, confirm and Use', async ({ device }) => {
+  const { gm, player } = await room(label => device(label, label === 'player' ? { viewport: { width: 360, height: 640 } } : {}));
+  const fester = abilityOf('curse', { id: abilityId('fester'), name: 'Fester' }, RULES);
+  await player.evaluate(a => {
+    const s = hunterApp.store;
+    s.update(() => { s.active().skills.push({ id: s.id('s'), name: 'Fester', type: 'active', level: 1, label: null, desc: '', ability: a }); }, 'test-setup');
+  }, fester);
+  await expect.poll(() => gm.evaluate(() => (hunterApp.api.sync.remoteSheets() as any[]).some(r => r.data.skills.some((k: any) => k.name === 'Fester')))).toBe(true);
+  await fight(gm, player, [{ x: 2, y: 3 }]);
+  await lowestDice(gm); await lowestDice(player);
+  await expect(map(player).locator('[data-low]')).toHaveClass(/\bhas-quick\b/);
+
+  const pFrame = map(player).locator('[data-frame]');
+  await player.evaluate(() => scrollTo(0, 0));
+  const before = (await pFrame.boundingBox())!;
+
+  await map(player).locator('[data-more]').tap();
+  await expect(map(player).locator('[data-drawer]')).toBeVisible();
+  expect(await pFrame.boundingBox(), 'has-quick frame unchanged with More drawer open').toEqual(before);
+  await map(player).locator('[data-more]').tap();
+  await expect(map(player).locator('[data-drawer]')).toBeHidden();
+
+  const ratHp = (await fightRow(gm, MONSTER)).hp;
+  await map(player).locator('[data-hot] .mp-hb').first().tap();
+  await tapTile(player, 2, 3);
+  await expect(map(player).locator('[data-confirm]')).toBeVisible();
+  expect(await pFrame.boundingBox(), 'has-quick frame unchanged while confirm bar shows').toEqual(before);
+
+  await map(player).locator('[data-go]').tap();
+  await expect.poll(() => fightRow(gm, MONSTER).then(r => r.hp)).toBeLessThan(ratHp);
+  await expect(map(player).locator('[data-confirm]')).toBeHidden();
+  await player.evaluate(() => scrollTo(0, 0));
+  expect(await pFrame.boundingBox(), 'has-quick frame unchanged after Use').toEqual(before);
 });
 
 test('a walk that ends on screen leaves the map\'s view where it was', async ({ device }) => {

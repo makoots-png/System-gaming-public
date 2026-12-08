@@ -225,12 +225,13 @@ export function register(app) {
 /* the hotbar's row, one height whether the hotbar shows or not; while a choice stands its words, Cancel and Move or Use
    take the row in the hotbar's place, so they never cover the map's bottom tiles nor the numbers above */
 .mp-low{position:relative;min-width:0;min-height:calc(var(--control-h) + 20px)}
-.mp-low:has([data-hot][hidden]):has([data-confirm][hidden]){min-height:0}
+.mp-low:has(> [data-hot][hidden]):has(> [data-confirm][hidden]){min-height:0}
+.mp-low:has(> [data-confirm]:not([hidden])) > .mp-hot{visibility:hidden;pointer-events:none}
 .mp-confirm{position:absolute;inset:0;z-index:6;display:flex;gap:8px;align-items:center;padding:6px 8px;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));border:1px solid var(--line-bright);box-shadow:0 -6px 18px rgba(0,0,0,.45)}
 .mp-confirm p{margin:0;flex:1 1 0;min-width:0;font-size:13px;line-height:1.3;color:var(--ice)}
 .mp-confirm button{flex:0 0 auto}
 .mp-confirm [data-go]{max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mp-hot{display:flex;gap:6px;padding:2px 0;min-width:0}
+.mp-hot{display:flex;gap:6px;padding:0;min-width:0}
 .mp-hot[hidden],.mp-confirm[hidden],.mp-paint[hidden],.mp-drawer[hidden],.mp-quick[hidden],.mp-passbox[hidden]{display:none}
 .mp-slots{flex:0 1 auto;min-width:0;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
 .mp-quick{flex:0 0 auto;display:flex}
@@ -240,11 +241,11 @@ export function register(app) {
 .mp-dt{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:min(320px,52dvh);overflow-y:auto}
 .mp-dt:empty{display:none}
 .mp-dt .dt{margin:0;padding:6px 10px;line-height:1.3;cursor:pointer;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));box-shadow:0 -8px 22px rgba(0,0,0,.6)}
-.mp-hb{flex:1 0 72px;width:72px;min-height:calc(var(--control-h) + 12px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 6px;line-height:1.15;scroll-snap-align:start}
+.mp-hb{flex:1 0 72px;width:72px;min-height:calc(var(--control-h) + 12px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px 6px;line-height:1.15;scroll-snap-align:start}
 .mp-slots>.mp-hb{flex:0 0 140px;max-width:180px}
 .mp-slot{flex:1 0 180px;width:220px;min-width:112px;max-width:220px;min-height:calc(var(--control-h) + 12px);display:flex;align-items:stretch;scroll-snap-align:start}
 .mp-quick>.mp-slot{flex:0 0 auto;width:220px}
-.mp-slot .mp-hb{flex:1 1 auto;width:auto;min-width:60px;min-height:0;padding:3px 2px 3px 5px;scroll-snap-align:none;border-right:none}
+.mp-slot .mp-hb{flex:1 1 auto;width:auto;min-width:60px;min-height:0;padding:2px 2px 2px 5px;scroll-snap-align:none;border-right:none}
 .mp-info{flex:0 0 32px;width:32px;min-width:32px;min-height:var(--control-h);padding:4px 4px 0 0;display:flex;align-items:flex-start;justify-content:flex-end;border-left:none;color:var(--cyan-dim)}
 .mp-info i{width:19px;height:19px;border-radius:50%;border:1px solid color-mix(in srgb,var(--cyan) 55%,transparent);display:grid;place-items:center;font:700 11px/1 var(--font-mono);font-style:normal;color:var(--cyan);background:color-mix(in srgb,var(--ground) 70%,transparent)}
 .mp-info[aria-expanded=true]{border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 14%,transparent)}
@@ -254,7 +255,7 @@ export function register(app) {
 .mp-slot.spent .mp-info{opacity:.85}
 .mp-hb span{max-width:100%;font-size:12px;line-height:1.15;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;text-align:center;overflow-wrap:anywhere}
 .mp-hb .ic{--ic:var(--icon-slot)}
-.mp-hb small{font-size:12px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-hb small{font-size:12px;line-height:1.15;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mp-hb[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:var(--ground);box-shadow:0 0 14px color-mix(in srgb,var(--cyan) 55%,transparent)}
 .mp-hb[aria-pressed=true] small{color:inherit}
 .mp-hb:disabled small{color:var(--gold)}
@@ -266,14 +267,14 @@ export function register(app) {
 .mp-hb.react.spent{opacity:.6}
 .mp-sum{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;padding:0 3px;border-radius:9px;background:var(--purple);color:var(--ground);font:700 12px/18px var(--font-body);text-align:center}
 .mp-tok.summon .mp-disc{border-style:dashed}
-.mp-drawer{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);padding:8px}
+.mp-drawer{position:absolute;left:0;right:0;bottom:calc(100% + 4px);z-index:4;max-height:min(320px,50dvh);overflow-y:auto;display:flex;flex-direction:column;gap:6px;border:1px solid var(--line-bright);padding:8px;background:color-mix(in srgb,var(--ground) 96%,var(--panel-solid,#0a1a2e));box-shadow:0 -8px 22px rgba(0,0,0,.6)}
 .mp-drawer li{display:flex;gap:6px;align-items:center}
 .mp-drawer ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .mp-drawer .mp-hb{flex:1 1 auto;width:auto;max-width:none;flex-direction:row;justify-content:space-between;min-height:var(--control-h)}
 .mp-drawer .mp-dinfo{flex:0 0 auto;min-width:var(--control-h);min-height:var(--control-h);padding:0;align-items:center;justify-content:center;border-left:1px solid var(--line)}
 @media (max-width:720px){.mp-now{flex-wrap:wrap;height:auto;min-height:28px;gap:3px 8px}.mp-now>b{flex:1 0 100%;max-width:100%}.mp-vit{flex:1 1 auto}}
-@media (pointer:coarse),(max-width:720px){.mp-hot,.mp-slots{gap:4px}.mp-hb.pass{flex:0 0 64px;width:64px;padding:3px 4px}.mp-slot{flex:1 0 120px;width:auto;min-width:120px}.mp-slot .mp-hb{min-width:76px;padding:3px 2px 3px 4px}.mp-info{flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:4px 4px 0 0}.mp-drawer .mp-dinfo{width:44px;min-width:44px;min-height:44px;padding:0}}
-@media (max-width:720px){.mp-slots{flex:1 1 0}.mp-slots>.mp-hb{flex:1 0 72px}.mp-quick>.mp-slot{width:124px;min-width:120px}.mp-passbox{margin-left:0}.mp-low.has-quick{min-height:calc(var(--control-h)*2 + 20px)}.mp-hot.has-quick{flex-wrap:wrap}.mp-hot.has-quick .mp-slots{flex:1 0 100%;max-width:100%}.mp-hot.has-quick .mp-quick{flex:1 1 0;min-width:0}.mp-hot.has-quick .mp-quick .mp-slot{flex:1 1 auto;width:auto;min-width:0;max-width:none;min-height:44px}.mp-hot.has-quick .mp-quick .mp-hb{flex-direction:row;justify-content:flex-start;gap:6px;padding:4px 8px;min-height:44px}.mp-hot.has-quick .mp-quick .mp-hb span{flex:1 1 auto;text-align:left}.mp-hot.has-quick .mp-quick .mp-hb small{flex:0 0 auto;margin-left:auto}.mp-hot.has-quick .mp-quick .mp-info{align-items:center;justify-content:center;padding:0;min-height:44px}.mp-hot.has-quick .mp-hb.pass{flex:0 0 76px;width:76px;min-height:44px;padding:3px 4px}}
+@media (pointer:coarse),(max-width:720px){.mp-hot,.mp-slots{gap:4px}.mp-hb.pass{flex:0 0 64px;width:64px;padding:2px 4px}.mp-slot{flex:1 0 120px;width:auto;min-width:120px}.mp-slot .mp-hb{min-width:76px;padding:2px 2px 2px 4px}.mp-info{flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:4px 4px 0 0}.mp-drawer .mp-dinfo{width:44px;min-width:44px;min-height:44px;padding:0}}
+@media (max-width:720px){.mp-low{min-height:calc(var(--icon-slot) + 3.5*var(--fs-12) + 8px)}.mp-slots{flex:1 1 0}.mp-slot,.mp-slots>.mp-hb,.mp-hb.pass{min-height:calc(var(--icon-slot) + 3.5*var(--fs-12) + 8px)}.mp-slots>.mp-hb{flex:1 0 72px}.mp-quick>.mp-slot{width:124px;min-width:120px}.mp-passbox{margin-left:0}.mp-hot.has-quick{flex-wrap:wrap}.mp-hot.has-quick .mp-slots{flex:1 0 100%;max-width:100%}.mp-hot.has-quick .mp-quick{flex:1 1 0;min-width:0}.mp-hot.has-quick .mp-quick .mp-slot{flex:1 1 auto;width:auto;min-width:0;max-width:none;min-height:44px}.mp-hot.has-quick .mp-quick .mp-hb{flex-direction:row;justify-content:flex-start;gap:6px;padding:4px 8px;min-height:44px}.mp-hot.has-quick .mp-quick .mp-hb span{flex:1 1 auto;text-align:left}.mp-hot.has-quick .mp-quick .mp-hb small{flex:0 0 auto;margin-left:auto}.mp-hot.has-quick .mp-quick .mp-info{align-items:center;justify-content:center;padding:0;min-height:44px}.mp-hot.has-quick .mp-hb.pass{flex:0 0 76px;width:76px;min-height:44px;padding:2px 4px}}
 @media (min-width:1100px){.mp-frame{height:min(70vh,640px)}}
 `);
 
@@ -300,8 +301,8 @@ export function register(app) {
       <div class="mp-dock"><div class="mp-now" data-now role="group" aria-label="HP, mana and fatigue"></div>
       <div class="mp-dt" data-mapdt></div></div>
       <div class="mp-low" data-low><div class="mp-hot" data-hot role="toolbar" aria-label="Abilities"><div class="mp-slots" data-slots></div><div class="mp-quick" data-quick hidden></div><div class="mp-passbox" data-passbox hidden></div></div>
-      <div class="mp-confirm" data-confirm hidden><p data-words role="status"></p><button type="button" data-cancel>Cancel</button><button type="button" class="primary" data-go></button></div></div>
-      <div class="mp-drawer" data-drawer hidden></div>
+      <div class="mp-confirm" data-confirm hidden><p data-words role="status"></p><button type="button" data-cancel>Cancel</button><button type="button" class="primary" data-go></button></div>
+      <div class="mp-drawer" data-drawer hidden></div></div>
     </div>`;
     const $ = s => /** @type {HTMLElement} */ (el.querySelector(s));
     /** This map's list in app.api.detail: its open detail is its own. */
@@ -1186,9 +1187,11 @@ export function register(app) {
     };
     function drawHotbar(kit) {
       const k = scene && scene.focus.kind === 'dodge' ? null : (kit !== undefined ? kit : src.kit()), bar = hotBar, hot = slotsBox, dr = drawerBox;
-      // while a choice's bar takes the hotbar's row (drawConfirm), the hotbar is off the page: Cancel puts the choice down
-      const hideBar = !k || !confirmBox.hidden;
+      // while a choice's bar takes the hotbar's row (drawConfirm), keep the hotbar in layout (hidden visually + inert) so
+      // .mp-low holds its exact height and .mp-frame never resizes or drops a pan; hide it from layout only when there is no kit
+      const hideBar = !k, underConfirm = !!k && !confirmBox.hidden;
       if (bar.hidden !== hideBar) bar.hidden = hideBar;
+      if (bar.inert !== underConfirm) bar.inert = underConfirm;
       if (!k) {
         keyed(hot, [], hbTemplate); keyed(quickBox, [], slotTemplate); keyed(passBox, [], hbTemplate);
         if (!quickBox.hidden) quickBox.hidden = true;

@@ -166,10 +166,14 @@ test('right after a pan with a finger, a tap on Use sends the use once', async (
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   for (let i = 1; i <= 4; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 15 * i, y }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => world.evaluate(w => (w as HTMLElement).style.transform), { message: 'the pan moved the world before tapping Use' }).not.toBe(before);
+  const panned = await world.evaluate(w => (w as HTMLElement).style.transform);
   // Chrome sends no click for a tap this soon after a pan (measured about 60 ms after it); Use acts at the finger's lift
   await map(player).locator('[data-go]').tap();
-  await expect.poll(() => world.evaluate(w => (w as HTMLElement).style.transform)).not.toBe(before);
   await expect.poll(() => fightRow(gm, MONSTER).then(r => r.hp)).toBeLessThan(hp);
+  await expect(map(player).locator('[data-confirm]')).toBeHidden();
+  await player.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await world.evaluate(w => (w as HTMLElement).style.transform), 'the pan survived Use and was not reset to fit').toBe(panned);
   const uses = await gm.evaluate(name => (hunterApp.store.get().fight.log as { text: string }[]).filter(l => l.text.includes(name)).length, ATTACK);
   expect(uses).toBe(1);
 });
