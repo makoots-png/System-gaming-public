@@ -37,6 +37,7 @@ export type SkillDef =
   | { name: string; type: 'passive'; desc: string; bonus: SkillBonus };
 
 const MENDING_AURA: SkillDef = { name: 'Mending Aura', type: 'active', desc: 'For three rounds, you and every ally near you heal each round. The area moves with you.' };
+const RADIANT_BOLT: SkillDef = { name: 'Radiant Bolt', type: 'active', desc: 'Fire a bolt of light at one foe in range. Scales with Presence.' };
 
 // Restated by docs/agent-handoff/rw/m2-plan.md section 3.5: a passive's old bonus maps by the stat map (an old AC of N is
 // Vitality 2N); an active's MP cost, dice and cooldown are its ability's now.
@@ -52,6 +53,7 @@ export const SKILL_SEEDS: readonly SkillDef[] = [
   { name: 'Shadow Exchange', type: 'active', desc: 'Swap places with one of your shadows.' },
   { name: 'Arise', type: 'active', desc: 'Raise a defeated monster as one of your shadows.' },
   MENDING_AURA,
+  RADIANT_BOLT,
 ];
 
 /** The skills the starter campaign's hunters begin with (src/core/starter.ts). */
@@ -63,6 +65,7 @@ export const STARTER_SKILLS = {
   arcBolt: { name: 'Arc Bolt', type: 'active', desc: 'Fire a bolt of mana at one foe in range.' },
   manaSense: { name: 'Mana Sense', type: 'passive', desc: 'You can sense mana near you, which lets you find hidden gates.', bonus: {} },
   mendingAura: MENDING_AURA,
+  radiantBolt: RADIANT_BOLT,
 } as const satisfies Record<string, SkillDef>;
 
 /** A built-in skill as a hunter holds it (no id yet): level 1, no label, an active one with its ability under `R`. */

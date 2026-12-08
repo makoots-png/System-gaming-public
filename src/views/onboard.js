@@ -398,9 +398,11 @@ export function register(app) {
     const bag = bagOf(h, R);
     const weapon = h.equipped.weapon ? bag.find(i => i.id === h.equipped.weapon) : null;
     const offhand = h.equipped.offhand ? bag.find(i => i.id === h.equipped.offhand) : null;
+    const chest = h.equipped.chest ? bag.find(i => i.id === h.equipped.chest) : null;
     if (weapon) parts.push(weapon.dice ? `${weapon.name} (${weapon.dice})` : weapon.name);
     else if (offhand) parts.push(offhand.name);
-    if (h.skills[0]) parts.push(h.skills[0].name);
+    else if (chest) parts.push(chest.name);
+    if (h.skills.length) parts.push(h.skills.map(s => s.name).join(', '));
     return parts.join(' · ');
   }
 
@@ -434,7 +436,7 @@ export function register(app) {
       const gearLbl = t.items[0] ? t.items[0].name : '';
       return `<button type="button" class="ob-tpl-card" data-tpl="${t.id}" aria-pressed="${t.id === form.templateId}">
         <span class="ob-tpl-thumb"><span class="ob-tpl-strip" data-ob-tpl-thumb="${t.id}" style="left:${off.left}px;top:${off.top}px"></span></span>
-        <span class="ob-tpl-info"><strong>${esc(t.job)}</strong><span>${esc(t.role)}</span><span class="ob-tpl-kit">${esc(t.skill.name)} · ${esc(gearLbl)}</span></span>
+        <span class="ob-tpl-info"><strong>${esc(t.job)}</strong><span>${esc(t.role)}</span><span class="ob-tpl-kit">${esc(t.skills[0].name)} · ${esc(gearLbl)}</span></span>
       </button>`;
     }).join('');
     const scratchJobsHtml = [

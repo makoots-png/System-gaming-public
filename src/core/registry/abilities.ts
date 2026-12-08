@@ -20,6 +20,7 @@ import type { Op, StatusDef, UseOp } from '../combat/effect-ops.ts';
 import { itemSource } from '../effects.ts';
 import { RANKS } from '../rules.ts';
 import type { Rules } from '../rules.ts';
+import type { StatKey } from '../stats.ts';
 import type { Archetype } from '../hunter/derive.ts';
 import type { ItemId } from '../ids.ts';
 import type { BuiltInStatus } from './statuses.ts';
@@ -58,6 +59,8 @@ type Differs = {
   readonly feet?: number;
   /** Uses finesse power (`max(phys, agi finesse)`) instead of physical power alone. */
   readonly finesse?: boolean;
+  /** Scales with this stat in place of the kind's default stat (e.g. Presence `pre` reads `sup`). */
+  readonly scale?: StatKey;
 };
 /** Fields an ability sets past its kind's, as `abilityOf` takes them. */
 type Fields = Pick<AbilityInput, 'desc' | 'aim' | 'shape' | 'range' | 'delivery' | 'effect' | 'ops' | 'zone' | 'move'>;
@@ -93,7 +96,8 @@ function withFinesse(f: Formula): Formula {
  */
 function built(kind: AbilityKind, id: string, name: string, d: Differs, R: KindRules, set: Fields = {}): Ability {
   const k = kindDefaults(kind, R), pace = d.pace ?? KINDS[kind].pace;
-  const ticks = defaultTicks(kind, d.type);
+  const baseTicks = defaultTicks(kind, d.type);
+  const ticks = d.scale === undefined ? baseTicks : { ...baseTicks, scale: d.scale };
   const own = recommended(kind, ticks, R).formula;
   const parsed = d.dice === undefined ? null : parseFormula(d.dice, R);
   const dice = parsed?.ok ? withDice(own, parsed.formula) : own;
@@ -180,6 +184,8 @@ const SKILLS = {
     ops: [{ op: 'applyStatus', key: statusKey('marked'), def: R.conditions.marked, duration: tick(2 * R.fight.round) }],
   }),
   'Arc Bolt': R => built('curse', 'arc-bolt', 'Arc Bolt', { dice: '2d6' }, R),
+  // A Healer's Presence-scaled ranged attack (`1d8 + sup`), keeping Mage's Power-scaled `2d6 + mag` Arc Bolt distinct.
+  'Radiant Bolt': R => built('curse', 'radiant-bolt', 'Radiant Bolt', { scale: 'pre' }, R),
   // An aura around its user (design 4.8): Regenerating's heal a round, at the user's rank, for 3 rounds, to the user and
   // every ally within the rules' aura radius; it moves with the user and ends when the user goes down.
   'Mending Aura': R => built('support', 'mending-aura', 'Mending Aura', { cooldown: 4 }, R, {

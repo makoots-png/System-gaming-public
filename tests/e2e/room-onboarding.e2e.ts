@@ -69,7 +69,7 @@ test('opening an invite link shows a one-field join window and joins the room wi
       const h = hunterApp.store.active();
       return { job: h.job, items: h.items.length, skills: h.skills.length };
     });
-    expect(kit).toEqual({ job: 'Fighter', items: 2, skills: 1 });
+    expect(kit).toEqual({ job: 'Fighter', items: 3, skills: 1 });
   });
 
   await test.step('the GM party board shows the player', async () => {

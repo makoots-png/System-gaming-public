@@ -68,7 +68,7 @@ import { pendingHeard, rewardSeatOf, selfPay } from '../hunter/pending.ts';
 import type { RewardSeat } from '../hunter/pending.ts';
 import { stashCanHold, stashDeposit } from '../trade/stash.ts';
 import { isActivePreset, partitionPresetItems, payGatePreset } from './preset.ts';
-import { effectiveBossLevel, effectiveGateLevel, scaleRowMonster } from './difficulty.ts';
+import { DEFAULT_DIFFICULTY, effectiveBossLevel, effectiveGateLevel, scaleRowMonster } from './difficulty.ts';
 import { gateFoeScale, gateNpcHeadcountRows, partyHeadcount, scaleMonsterForParty, scaleNpcForParty, scaleRowNpc } from './party-scale.ts';
 import type { EventBody, EventId, EventStamp, RoomCode, RoomEvent, SheetKey, SoloDoc, SoloDocLine, SoloRefused, SoloRunPayload, WorldDoc } from '../protocol.ts';
 import { atOutbox, post } from '../sync/outbox.ts';
@@ -210,8 +210,8 @@ export type ReadyCtx = {
   readonly room?: { readonly targets: readonly SoloTarget[]; readonly waiting: readonly GateId[] } | null;
 };
 
-const roster = (list: readonly GateMonster[], bossId: MonsterId | null, find: (id: MonsterId) => Monster | null): SoloTarget['monsters'] => {
-  const out: { id: MonsterId; monster: Monster; count: number }[] = [];
+const roster = (list: readonly GateMonster[], bossId: MonsterId | null, find: (id: MonsterId) => RowMonster | null): SoloTarget['monsters'] => {
+  const out: { id: MonsterId; monster: RowMonster; count: number }[] = [];
   for (const m of list) { const x = find(m.monsterId); if (x) out.push({ id: m.monsterId, monster: x, count: m.count }); }
   const boss = bossId ? find(bossId) : null;
   if (boss && bossId) out.push({ id: bossId, monster: boss, count: 1 });
@@ -241,7 +241,10 @@ export function soloReady(
     const g = h.solo.gates.find(x => x.id === gate.id);
     if (!g) return refuse('gone');
     if (Date.parse(g.closesAt) <= c.nowMs) return refuse('closed');
-    const monsters = roster(g.monsters, null, id => seeds.find(m => m.id === id) ?? null);
+    const monsters = roster(g.monsters, null, id => {
+      const m = seeds.find(x => x.id === id) ?? null;
+      return m ? scaleMonsterForParty(m, { difficulty: DEFAULT_DIFFICULTY }, 'pack', 1, c.R) : null;
+    });
     return monsters.length ? { h, target: { gate, name: g.name, rank: g.rank, boss: false, monsters, statuses: {} } } : refuse('empty');
   }
   if (c.route !== 'local') {

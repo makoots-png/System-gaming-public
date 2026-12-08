@@ -25,7 +25,8 @@ import { isHunterFigureId } from '../src/core/registry/sprites/figure-sheet.ts';
 import { HUNTER_COLORS, RULES } from '../src/core/rules.ts';
 import { freshSave, makeHunter, repairSave } from '../src/core/save.ts';
 import { STAT_KEYS } from '../src/core/stats.ts';
-import { parseDeviceId } from '../src/core/ids.ts';
+import { isDamage } from '../src/core/combat/damage-type.ts';
+import { builtInItemId, parseDeviceId } from '../src/core/ids.ts';
 
 const ENV = {
   now: new Date('2026-12-07T12:00:00Z'),
@@ -52,14 +53,32 @@ describe('starter templates registry', () => {
       expect(isIconKey(t.look.emblem)).toBe(true);
       expect(iconDef(t.look.emblem).group).toBe('emblem');
 
-      expect(t.items).toHaveLength(2);
+      const expectedItems = t.id === 'tanker' ? 2 : 3;
+      expect(t.items).toHaveLength(expectedItems);
       for (const item of t.items) {
         expect(BUILT_IN_ITEMS.has(item.defId)).toBe(true);
       }
+      // Every starter template wears armor or a shield (non-Tankers get Hunter's Leather; Tanker wears Tower Shield).
+      const hasArmorOrShield = t.items.some(i => i.type === 'armor');
+      expect(hasArmorOrShield, `${t.job} wears armor or shield`).toBe(true);
+      if (t.id !== 'tanker') {
+        expect(t.items.some(i => i.defId === builtInItemId('hunters-leather')), `${t.job} wears Hunter's Leather`).toBe(true);
+      }
 
-      const sk = skillOf(t.skill, RULES);
-      expect(sk.type).toBe('active');
-      if (sk.type === 'active') expect(sk.ability).not.toBeNull();
+      expect(t.skills.length).toBeGreaterThanOrEqual(1);
+      for (const def of t.skills) {
+        const sk = skillOf(def, RULES);
+        expect(sk.type).toBe('active');
+        if (sk.type === 'active') expect(sk.ability).not.toBeNull();
+      }
+      // Every starter template has an offensive action (equipped weapon, damaging skill, or Tanker melee strike).
+      const hasOffense = t.items.some(i => i.type === 'weapon')
+        || t.skills.some(d => {
+          const sk = skillOf(d, RULES);
+          return sk.type === 'active' && isDamage(sk.ability?.effect?.type);
+        })
+        || t.id === 'tanker';
+      expect(hasOffense, `${t.job} has an offensive action`).toBe(true);
 
       const totalPts = STAT_KEYS.reduce((n, k) => n + (t.stats[k] ?? 0), 0);
       expect(totalPts).toBe(RULES.fight.creationPoints);
@@ -123,19 +142,22 @@ describe('applyStarterTemplate (atomic first-hunter build)', () => {
       expect(spentTotal(h)).toBe(RULES.fight.creationPoints);
       expect(h.pending).toEqual({});
 
-      // 2 starter items + wearable auto-equipped
-      expect(h.items).toHaveLength(2);
+      // Starter items + wearable auto-equipped
+      expect(h.items).toHaveLength(tpl.items.length);
       const bag = bagOf(h, RULES);
       expect(bag.map(i => i.name)).toEqual(tpl.items.map(i => i.name));
       const wearableCount = tpl.items.filter(i => 'slot' in i).length;
       const equippedCount = Object.values(h.equipped).filter(Boolean).length;
       expect(equippedCount).toBe(wearableCount);
+      if (tpl.id !== 'tanker') expect(h.equipped.chest).toBeTruthy();
 
-      // 1 active skill
-      expect(h.skills).toHaveLength(1);
-      expect(h.skills[0]!.name).toBe(tpl.skill.name);
-      expect(h.skills[0]!.type).toBe('active');
-      if (h.skills[0]!.type === 'active') expect(h.skills[0]!.ability).not.toBeNull();
+      // Active starter skill(s)
+      expect(h.skills).toHaveLength(tpl.skills.length);
+      expect(h.skills.map(s => s.name)).toEqual(tpl.skills.map(s => s.name));
+      for (const s of h.skills) {
+        expect(s.type).toBe('active');
+        if (s.type === 'active') expect(s.ability).not.toBeNull();
+      }
 
       // Vitals refilled to derived maxes
       const sh = hunterSheet(h, RULES).sheet;
@@ -150,8 +172,8 @@ describe('applyStarterTemplate (atomic first-hunter build)', () => {
 
       const repaired = repairSave(JSON.parse(JSON.stringify(next)), ENV);
       expect(repaired.hunters[0]!.name).toBe(h.name);
-      expect(repaired.hunters[0]!.items).toHaveLength(2);
-      expect(repaired.hunters[0]!.skills).toHaveLength(1);
+      expect(repaired.hunters[0]!.items).toHaveLength(tpl.items.length);
+      expect(repaired.hunters[0]!.skills).toHaveLength(tpl.skills.length);
       expect(repaired.hunters[0]!.figure).toBe(tpl.look.figure);
     });
   }
@@ -202,8 +224,9 @@ describe('applyScratchHunter (parity kit + custom allocation)', () => {
     expect(h.figure).toBe('hunter-assassin-female');
     expect(h.color).toBe('#ffc94d');
     expect(h.emblem).toBe('flame');
-    expect(bagOf(h, RULES).map(i => i.name)).toEqual(['Hunting Bow', 'Health Potion (E)']);
+    expect(bagOf(h, RULES).map(i => i.name)).toEqual(['Hunting Bow', "Hunter's Leather", 'Health Potion (E)']);
     expect(h.equipped.weapon).toBeTruthy();
+    expect(h.equipped.chest).toBeTruthy();
     expect(h.skills.map(s => s.name)).toEqual(['Marked Shot']);
   });
 
@@ -257,7 +280,8 @@ describe('previewStarterHunter and pure hunter-level builders', () => {
     const created = makeHunter({ seq: base.seq, settings: base.settings }, 'Temp', RULES, ENV.now);
     const builtTpl = buildStarterHunter(created.hunter, created.seq, { name: 'Aria', templateId: 'healer' }, RULES);
     expect(builtTpl.hunter.job).toBe('Healer');
-    expect(builtTpl.hunter.skills[0]!.name).toBe('Mending Aura');
+    expect(builtTpl.hunter.skills.map(s => s.name)).toEqual(['Mending Aura', 'Radiant Bolt']);
+    expect(builtTpl.hunter.equipped.chest).toBeTruthy();
     expect(builtTpl.seq).toBeGreaterThan(created.seq);
 
     const builtScr = buildScratchHunter(created.hunter, created.seq, { name: 'Bram', job: 'Fighter', stats: { str: 4 } }, RULES);

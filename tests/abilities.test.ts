@@ -232,12 +232,13 @@ describe('each entry as plan section 3.5 and 3.3 restate it', () => {
     expect([ex.kind, ex.aim, ex.range, ex.effect, ex.move, ex.cost.cooldown]).toEqual(['support', 'ally', 12, null, { kind: 'swap', only: 'shadow' }, 3 * round]);
   });
 
-  test('Shield Wall shields for 25% of user max HP; Marked Shot is a finesse shot of 1d10 that marks for 2 rounds; Arc Bolt is a curse of 2d6', () => {
-    const [wall, mark, bolt] = [skill('Shield Wall'), skill('Marked Shot'), skill('Arc Bolt')];
+  test('Shield Wall shields for 25% of user max HP; Marked Shot is a finesse shot of 1d10 that marks for 2 rounds; Arc Bolt is a curse of 2d6; Radiant Bolt is a Presence-scaled curse of 1d8 + sup', () => {
+    const [wall, mark, bolt, radiant] = [skill('Shield Wall'), skill('Marked Shot'), skill('Arc Bolt'), skill('Radiant Bolt')];
     expect([wall.kind, wall.effect?.type, text(wall), (wall.effect?.by === 'hand')]).toEqual(['support', 'shield', '0.25 * hpMax', true]);
     expect([mark.kind, text(mark), mark.cost.cooldown]).toEqual(['shot', '0.7 * (1d10 + finesse)', 2 * round]);
     expect(mark.ops).toEqual([{ op: 'applyStatus', key: statusKey('marked'), def: CONDITIONS.marked, duration: tick(2 * round) }]);
     expect([bolt.kind, text(bolt), bolt.cost.cooldown]).toEqual(['curse', '2d6 + mag', 0]);
+    expect([radiant.kind, radiant.effect?.type, text(radiant), radiant.effect?.by, radiant.cost.cooldown]).toEqual(['curse', 'arcane', '1d8 + sup', 'rule', 0]);
   });
 
   test('a brute strikes, a skirmisher shoots and a caster curses, each with its kind\'s own formula', () => {

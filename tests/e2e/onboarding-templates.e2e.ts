@@ -92,7 +92,7 @@ for (const cfg of [
       expect(snap).toEqual({
         name: rolledName,
         job: 'Assassin',
-        items: 2,
+        items: 3,
         equippedWeapon: true,
         skills: ['Dagger Rush'],
         spent: 12,
@@ -174,7 +174,7 @@ for (const cfg of [
         pow: 14,
         ctl: 14,
         vit: 14,
-        items: 2,
+        items: 3,
         skills: ['Arc Bolt'],
         figure: 'hunter-assassin-female',
         color: '#ffc94d',

@@ -41,8 +41,9 @@ import { nextWake } from '../src/core/hunter/quests.ts';
 import { dayKey } from '../src/core/day.ts';
 import { SHOP_ITEMS, parseItem } from '../src/core/registry/items.ts';
 import { gatePreset } from '../src/core/gates/preset.ts';
-import { difficultyFactor, withDifficulty } from '../src/core/gates/difficulty.ts';
-import { gateFoeScale } from '../src/core/gates/party-scale.ts';
+import { DEFAULT_DIFFICULTY, difficultyFactor, withDifficulty } from '../src/core/gates/difficulty.ts';
+import { gateFoeScale, partyScaleFactor, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
+import { STARTER_TEMPLATES, buildStarterHunter } from '../src/core/hunter/templates.ts';
 import { newNpc, npcTierPreset, npcXp } from '../src/core/registry/npcs.ts';
 import { builtInItemId, fightId, presetLineId } from '../src/core/ids.ts';
 import { bagOf, putItem } from '../src/core/hunter/inventory.ts';
@@ -395,10 +396,11 @@ describe('the run is one play of the engine', () => {
 
 describe('a solo run\'s foes are harder than the table\'s by the rule (RULES.solo.autoHarder)', () => {
   const GOBLIN = seedMonsters(RULES).find(m => m.id === goblin)!, FOE = combatantId('solo-m0-0'), GRID = openGrid(RULES.fight.grid.w, RULES.fight.grid.h);
+  const SCALED_GOBLIN = scaleMonsterForParty(GOBLIN, { difficulty: DEFAULT_DIFFICULTY }, 'pack', 1, RULES);
   const withHarder = (n: number): Rules => ({ ...RULES, solo: { ...RULES.solo, autoHarder: n } });
-  /** Mira against `count` goblins as the GM's fight at the table makes it: the hunter's row and the monster's rows, by the reducer's `add`. */
+  /** Mira against `count` goblins at 1-player party scale as a solo table fight makes it, by the reducer's `add`. */
   const tableFight = (h: Hunter, count: number) => reduce(null, { type: 'add', fightId: fightId('solo'), openings: [],
-    rows: [hunterRow(h, ME, RULES), ...monsterRows(GOBLIN, Array.from({ length: count }, (_, k) => combatantId(`solo-m0-${k}`)), RULES)] }, { rules: RULES }).fight!;
+    rows: [hunterRow(h, ME, RULES), ...monsterRows(SCALED_GOBLIN, Array.from({ length: count }, (_, k) => combatantId(`solo-m0-${k}`)), RULES)] }, { rules: RULES }).fight!;
   const row = (rows: readonly Body[], id: CombatantId): Body => rows.find(b => b.id === id)!;
   /** The hit of `foe`'s attack on `target` before the target's defence, every die at its mean and no crit. */
   const hitOf = (foe: Body, target: Body): number => {
@@ -408,7 +410,18 @@ describe('a solo run\'s foes are harder than the table\'s by the rule (RULES.sol
     return r.outcomes[0]!.raw;
   };
 
-  test('a solo run\'s foe has the square root of the rule times the HP and deals it times the damage of the same foe at the table', () => {
+  test('personal gates apply partyScaleFactor(1) matching world gates opened to solo runs', () => {
+    const s = alone();
+    const pReady = ok(soloReady(s, H1, PERSONAL, ctx()));
+    const wReady = ok(soloReady(s, H1, WORLD, ctx()));
+    const scale1 = partyScaleFactor(1, GOBLIN.kind, GOBLIN.rank, RULES);
+    expect(pReady.target.monsters[0]!.monster.tweak.hp).toBeCloseTo(scale1.hp, 5);
+    expect(pReady.target.monsters[0]!.monster.tweak.dealt).toBeCloseTo(scale1.dealt, 5);
+    expect(pReady.target.monsters[0]!.monster.tweak.hp).toBeCloseTo(wReady.target.monsters[0]!.monster.tweak.hp ?? 1, 5);
+    expect(pReady.target.monsters[0]!.monster.tweak.dealt).toBeCloseTo(wReady.target.monsters[0]!.monster.tweak.dealt ?? 1, 5);
+  });
+
+  test('a solo run\'s foe has the square root of the rule times the HP and deals it times the damage of the same 1-player scaled foe', () => {
     const each = Math.sqrt(RULES.solo.autoHarder), s = alone();
     const ready = ok(soloReady(s, H1, PERSONAL, ctx())), solo = soloFight(ready.h, ready.target, RULES)!.fight, table = tableFight(ready.h, 1);
     const hp = rowHp(row(table.rows, FOE));
@@ -421,7 +434,7 @@ describe('a solo run\'s foes are harder than the table\'s by the rule (RULES.sol
     expect(row(solo.rows, FOE).stagger, 'its stagger bar is the table\'s').toEqual(row(table.rows, FOE).stagger);
   });
 
-  test('at autoHarder 1 a solo fight is the table\'s fight', () => {
+  test('at autoHarder 1 a solo fight is the 1-player scaled table fight', () => {
     const s = alone({ solo: { clock: { at: 'off' }, gates: [pgate(1, AT, 24, 2)] } });
     const ready = ok(soloReady(s, H1, PERSONAL, ctx())), table = tableFight(ready.h, 2);
     expect(soloFight(ready.h, ready.target, withHarder(1))!.fight).toEqual(table);
@@ -440,6 +453,26 @@ describe('a solo run\'s foes are harder than the table\'s by the rule (RULES.sol
     expect(Math.abs(rowHp(row(card.fight.rows, FOE)) - hp * each), 'the odds play the harder foes').toBeLessThanOrEqual(0.5 * (1 + each));
     expect(played(s, PERSONAL, 42).end, 'the run of the same seed is the odds\' first play').toEqual(odds.odds.ends[0]);
   });
+
+  test('all 6 post-Practice-Gate starter templates clear 1 Goblin >=90% and 2 Goblins >=60% on personal gates at autoHarder 1.25', () => {
+    const potDef = builtInItemId('health-potion-e');
+    const winRate = (h: Hunter, count: number): number => {
+      const gate = pgate(1, AT, 24, count);
+      const s = { ...alone(), hunters: [{ ...h, id: H1, solo: { clock: { at: 'off' as const }, gates: [gate] } }] };
+      const ready = ok(soloReady(s, H1, PERSONAL, ctx()));
+      const made = soloFight(ready.h, ready.target, RULES)!;
+      let run: OddsRun = oddsStep(IDLE, { type: 'ask', fight: made.fight, seed: 42, of: ODDS_RUNS }, made.R);
+      while (run.state === 'running') run = oddsStep(run, { type: 'step', commands: 500 }, made.R);
+      if (run.state !== 'done') throw new Error('expected done');
+      return readOdds(run.odds).won;
+    };
+    for (const tpl of STARTER_TEMPLATES) {
+      const built = buildStarterHunter(newHunter(RULES), 1, { name: tpl.job, templateId: tpl.id }, RULES);
+      const postPg = putItem(built.hunter, refGrant(potDef, 1), iid('i99'), RULES);
+      expect(winRate(postPg, 1), `${tpl.job} vs 1 Goblin`).toBeGreaterThanOrEqual(0.9);
+      expect(winRate(postPg, 2), `${tpl.job} vs 2 Goblins`).toBeGreaterThanOrEqual(0.6);
+    }
+  }, 30_000);
 });
 
 describe('the System\'s clock: personal gates opened and closed for the time that passed', () => {

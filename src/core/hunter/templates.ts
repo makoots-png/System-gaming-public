@@ -49,7 +49,7 @@ export type StarterTemplate = {
   readonly summary: string;
   readonly stats: StatPoints;
   readonly items: readonly ItemSeed[];
-  readonly skill: SkillDef;
+  readonly skills: readonly SkillDef[];
   readonly look: {
     readonly figure: PngHunterWardrobeId;
     readonly color: string;
@@ -88,6 +88,7 @@ const skillSeed = (name: string): SkillDef => {
 
 const HEALTH_POTION_E = shopSeed('health-potion-e');
 const MANA_POTION_E = shopSeed('mana-potion-e');
+const HUNTERS_LEATHER = shopSeed('hunters-leather');
 const STEEL_LONGSWORD = shopSeed('steel-longsword');
 const IRON_DAGGER = shopSeed('iron-dagger');
 
@@ -103,7 +104,7 @@ export const STAT_PLAIN_EFFECTS: Readonly<Record<StatKey, string>> = {
   ctl: 'Aim & cost',
 };
 
-/** Six ready-to-play E-rank starter templates, one per Common class, with 2:1 stats, E-rank gear, potion, active skill, and Wesnoth look. */
+/** Six ready-to-play E-rank starter templates, one per Common class, with 2:1 stats, E-rank gear, potion, active skill(s), and Wesnoth look. */
 export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
   {
     id: 'fighter',
@@ -111,8 +112,8 @@ export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     role: 'Frontline blade',
     summary: 'Heavy sword strikes and steady armor in close combat.',
     stats: { str: 8, vit: 4 },
-    items: [STEEL_LONGSWORD, HEALTH_POTION_E],
-    skill: skillSeed('Mutilation'),
+    items: [STEEL_LONGSWORD, HUNTERS_LEATHER, HEALTH_POTION_E],
+    skills: [skillSeed('Mutilation')],
     look: { figure: 'hunter-shocktrooper', color: '#ff6b3d', emblem: 'blade' },
   },
   {
@@ -121,8 +122,8 @@ export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     role: 'Fast striker',
     summary: 'First to act with quick daggers and sharp critical hits.',
     stats: { agi: 8, ins: 4 },
-    items: [IRON_DAGGER, HEALTH_POTION_E],
-    skill: skillSeed('Dagger Rush'),
+    items: [IRON_DAGGER, HUNTERS_LEATHER, HEALTH_POTION_E],
+    skills: [skillSeed('Dagger Rush')],
     look: { figure: 'hunter-assassin', color: '#c79bff', emblem: 'moon' },
   },
   {
@@ -131,8 +132,8 @@ export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     role: 'Spell caster',
     summary: 'Ranged arcane bolts backed by high mana and aim.',
     stats: { pow: 8, ctl: 4 },
-    items: [MANA_POTION_E, HEALTH_POTION_E],
-    skill: STARTER_SKILLS.arcBolt,
+    items: [HUNTERS_LEATHER, MANA_POTION_E, HEALTH_POTION_E],
+    skills: [STARTER_SKILLS.arcBolt],
     look: { figure: 'hunter-adept', color: '#4d8cff', emblem: 'bolt' },
   },
   {
@@ -142,17 +143,17 @@ export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     summary: 'High HP, heavy shield defense, and ally protection.',
     stats: { vit: 8, dis: 4 },
     items: [STARTER_GEAR.towerShield, HEALTH_POTION_E],
-    skill: STARTER_SKILLS.shieldWall,
+    skills: [STARTER_SKILLS.shieldWall],
     look: { figure: 'hunter-shocktrooper', color: '#4dd8ff', emblem: 'shield' },
   },
   {
     id: 'healer',
     job: 'Healer',
     role: 'Party support',
-    summary: 'Keeps allies standing with steady healing under fire.',
+    summary: 'Keeps allies standing with steady healing and bolts of light.',
     stats: { pre: 8, dis: 4 },
-    items: [MANA_POTION_E, HEALTH_POTION_E],
-    skill: STARTER_SKILLS.mendingAura,
+    items: [HUNTERS_LEATHER, MANA_POTION_E, HEALTH_POTION_E],
+    skills: [STARTER_SKILLS.mendingAura, STARTER_SKILLS.radiantBolt],
     look: { figure: 'hunter-adept-female', color: '#ffc94d', emblem: 'star' },
   },
   {
@@ -161,8 +162,8 @@ export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     role: 'Ranged archer',
     summary: 'Fast bow shots that mark targets for extra damage.',
     stats: { agi: 8, ctl: 4 },
-    items: [STARTER_GEAR.huntingBow, HEALTH_POTION_E],
-    skill: STARTER_SKILLS.markedShot,
+    items: [STARTER_GEAR.huntingBow, HUNTERS_LEATHER, HEALTH_POTION_E],
+    skills: [STARTER_SKILLS.markedShot],
     look: { figure: 'hunter-huntsman', color: '#59e6a8', emblem: 'wing' },
   },
 ];
@@ -258,7 +259,7 @@ function equipStarterKit(
 
 /**
  * Pure hunter-level builder for a starter template: neutralizes `base`, sets class, look, confirmed stats,
- * equipped starter gear + potion, 1 active skill, and refilled HP/mana/fatigue.
+ * equipped starter gear + potion, starting active skills, and refilled HP/mana/fatigue.
  */
 export function buildStarterHunter(
   base: Hunter,
@@ -281,7 +282,7 @@ export function buildStarterHunter(
     if (!isRefused(raised)) h = confirm(raised);
   }
 
-  return equipStarterKit(h, seqStart, tpl.items, [tpl.skill], R);
+  return equipStarterKit(h, seqStart, tpl.items, tpl.skills, R);
 }
 
 /**
@@ -316,7 +317,7 @@ export function buildScratchHunter(
   }
 
   const items = tpl ? tpl.items : NEUTRAL_SCRATCH_ITEMS;
-  const skills = tpl ? [tpl.skill] : [];
+  const skills = tpl ? tpl.skills : [];
   return equipStarterKit(h, seqStart, items, skills, R);
 }
 
@@ -337,7 +338,7 @@ export function previewStarterHunter(
 
 /**
  * Atomic save step: turns the onboarding seed hunter into a ready-to-play hunter from a starter template
- * (name, class, look, confirmed creation points, equipped E-rank gear + potion, 1 active skill, full vitals).
+ * (name, class, look, confirmed creation points, equipped E-rank gear + potion, starting active skills, full vitals).
  * Returns `save` unchanged when no seed hunter is present.
  */
 export function applyStarterTemplate(save: Save, draft: TemplateBuildDraft, R: Rules): Save {
