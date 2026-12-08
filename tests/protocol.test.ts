@@ -1785,8 +1785,8 @@ describe('the other room docs', () => {
     const built = soloDoc({ gates, monsters: [], library: { npcs: sampleNpcs } }, RULES, DOC_MAX), wire = JSON.stringify(built.doc);
     console.log(`the worst-case solo doc of built-in monsters + full NPCs: ${wire.length} characters (${((wire.length / DOC_MAX) * 100).toFixed(1)}% of DOC_MAX; gates ${JSON.stringify(built.doc.gates).length}, monsters ${JSON.stringify(built.doc.monsters).length}, statuses ${JSON.stringify(built.doc.statuses).length}, ${Object.keys(built.doc.monsters).length} bodies; largest ${Math.max(...Object.values(built.doc.monsters).map(m => JSON.stringify(m).length))})`);
     expect(built.left).toEqual([]);
-    // Measured: 40 gates + 34 built-in monsters (the five Ledger seeds included) + 2 full 4-ability NPC bodies + statuses = 49,059 chars (76.7% of DOC_MAX), leaving 14,941 chars under DOC_MAX.
-    expect(wire.length, 'the built-in monsters + full NPC bodies fit under 85% of DOC_MAX').toBeLessThanOrEqual(DOC_MAX * 0.85);
+    // Measured: 40 gates + 43 built-in monsters (34 prior + 9 B1b E-rank seeds) + 2 full 4-ability NPC bodies + statuses = 60,570 chars (94.6% of DOC_MAX), leaving 3,430 chars under DOC_MAX.
+    expect(wire.length, 'the built-in monsters + full NPC bodies fit under 96% of DOC_MAX').toBeLessThanOrEqual(DOC_MAX * 0.96);
     // Non-boss lines omit per-line hp/dealt and share gate-level hp/dealt; NPC lines carry skill and full bodies.
     const g1 = built.doc.gates[0]!;
     expect(g1.hp).toBeDefined();

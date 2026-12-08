@@ -24,7 +24,7 @@ test('an E gate spawns 1 to 3 regular monsters (gateSpawn.regulars.E) and every 
   }
 });
 
-test('over many rolls every pack stays in its rank\'s range, has at most 3 kinds, and fights only regulars of its rank', () => {
+test('over many rolls every pack stays in its rank\'s range, has at most 3 kinds, fights only normal regulars, and rolls a real boss', () => {
   const rand = seeded(7);
   for (let i = 0; i < 2000; i++) {
     const g = rollGate(RULES, {}, BESTIARY, rand);
@@ -32,35 +32,70 @@ test('over many rolls every pack stays in its rank\'s range, has at most 3 kinds
     expect(size(g.pack)).toBeGreaterThanOrEqual(lo);
     expect(size(g.pack)).toBeLessThanOrEqual(hi);
     expect(g.pack.length).toBeLessThanOrEqual(MAX_KINDS);
-    // Every rank E through S has at least one regular (non-boss, non-scripted) seed, so packs always draw real monsters.
-    const regulars = BESTIARY.filter(m => m.rank === g.rank && !m.boss && !m.scripted);
+    // Every rank E through S has at least one normal regular and one boss (both non-scripted), so gates draw real monsters and bosses.
+    const regulars = BESTIARY.filter(m => m.rank === g.rank && m.kind === 'normal' && !m.scripted);
+    const bosses = BESTIARY.filter(m => m.rank === g.rank && m.kind === 'boss' && !m.scripted);
     expect(regulars.length).toBeGreaterThan(0);
+    expect(bosses.length).toBeGreaterThan(0);
     for (const p of g.pack) {
       expect(regulars.map(m => m.id)).toContain(p.monsterId);
     }
-    if (g.bossId) expect(BESTIARY.find(m => m.id === g.bossId)).toMatchObject({ rank: g.rank, boss: true });
+    expect(g.bossId).not.toBeNull();
+    expect(bosses.map(m => m.id)).toContain(g.bossId!);
+    expect(BESTIARY.find(m => m.id === g.bossId)).toMatchObject({ rank: g.rank, kind: 'boss' });
     expect(RULES.gateNames).toContain(g.name);
     expect(g.breakDays).toBe(RULES.rankTable[g.rank].breakDays);
   }
 });
 
-test('spawnPool filters scripted monsters out and rolled E-rank gates never pick scripted foes and keep bossId null', () => {
-  const scriptedIds = ['seed:goblin-chief', 'seed:usher', 'seed:head-usher'];
-  const ePool = spawnPool(BESTIARY, 'E');
-  expect(ePool.regulars.sort()).toEqual(['seed:giant-centipede', 'seed:goblin', 'seed:goblin-shaman']);
-  expect(ePool.bosses).toEqual([]);
+test('spawnPool reads kind when present, excludes scripted/elite/mythic from random pools, and rolls real bosses at every rank E through S', () => {
+  const scriptedIds = [
+    'seed:brine-goblin-scrapper', 'seed:harpoon-skirmisher', 'seed:packing-brute', 'seed:bone-shaman', 'seed:ledger-goblin-chief',
+    'seed:goblin-chief', 'seed:usher', 'seed:head-usher',
+  ];
+  const eRegulars = [
+    'seed:ash-wisp', 'seed:giant-centipede', 'seed:goblin', 'seed:goblin-shaman',
+    'seed:hollow-thrall', 'seed:mire-stalker', 'seed:rustbone-sentinel', 'seed:tunnel-rat',
+  ];
+  const eBosses = ['seed:broodmother-centipede', 'seed:crypt-warden', 'seed:sump-troll'];
 
-  // Even when a caller marks boss seeds with `boss: true`, scripted bosses stay out of the pool.
+  const ePool = spawnPool(BESTIARY, 'E');
+  expect(ePool.regulars.sort()).toEqual(eRegulars);
+  expect(ePool.bosses.sort()).toEqual(eBosses);
+  expect(ePool.regulars).not.toContain('seed:chitin-ravager');
+  expect(ePool.bosses).not.toContain('seed:chitin-ravager');
+
+  // Every rank D through S also resolves real named bosses and keeps elites/mythics out of random spawns.
+  expect(spawnPool(BESTIARY, 'D').bosses).toEqual(['seed:kasaka']);
+  expect(spawnPool(BESTIARY, 'C').bosses).toEqual(['seed:cerberus']);
+  expect(spawnPool(BESTIARY, 'B').bosses).toEqual(['seed:vulcan']);
+  expect(spawnPool(BESTIARY, 'A').regulars.sort()).toEqual(['seed:ant-soldier', 'seed:giant']);
+  expect(spawnPool(BESTIARY, 'A').bosses).toEqual(['seed:igris']);
+  expect(spawnPool(BESTIARY, 'S').regulars).toEqual(['seed:ashen-drake']);
+  expect(spawnPool(BESTIARY, 'S').bosses.sort()).toEqual(['seed:baran', 'seed:beru', 'seed:kamish']);
+
+  // Legacy entries without `kind` still fall back to `boss: boolean`.
+  const legacy: SpawnMonster[] = [
+    { id: 'leg-r', rank: 'E', boss: false, type: 'Beast', name: 'Legacy Wolf' },
+    { id: 'leg-b', rank: 'E', boss: true, type: 'Beast', name: 'Legacy Alpha' },
+  ];
+  expect(spawnPool(legacy, 'E')).toEqual({ regulars: ['leg-r'], bosses: ['leg-b'] });
+
+  // Even when a caller also attaches `boss: m.kind === 'boss'`, scripted bosses and elites stay excluded.
   const withBossFlags: SpawnMonster[] = seedMonsters(RULES).map(m => ({ ...m, boss: m.kind === 'boss' }));
-  expect(spawnPool(withBossFlags, 'E')).toEqual({ regulars: ['seed:goblin', 'seed:goblin-shaman', 'seed:giant-centipede'], bosses: [] });
-  expect(spawnPool(withBossFlags, 'D').bosses).toEqual(['seed:kasaka']);
+  expect(spawnPool(withBossFlags, 'E').regulars.sort()).toEqual(eRegulars);
+  expect(spawnPool(withBossFlags, 'E').bosses.sort()).toEqual(eBosses);
 
   const rand = seeded(19);
   for (let i = 0; i < 400; i++) {
     for (const pool of [BESTIARY, withBossFlags]) {
       const g = rollGate(RULES, { rank: 'E', type: 'normal' }, pool, rand);
-      expect(g.bossId).toBeNull();
-      for (const p of g.pack) expect(scriptedIds).not.toContain(p.monsterId!);
+      expect(eBosses).toContain(g.bossId!);
+      expect(scriptedIds).not.toContain(g.bossId!);
+      for (const p of g.pack) {
+        expect(eRegulars).toContain(p.monsterId!);
+        expect(scriptedIds).not.toContain(p.monsterId!);
+      }
     }
   }
 });

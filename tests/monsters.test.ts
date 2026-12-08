@@ -473,13 +473,14 @@ group('a monster\'s footprint (unit 8a-2)', () => {
     expect(parseMonster({ name: 'Bad', figure: 'enemy-igris', figureColor: '#123456' })).not.toHaveProperty('figureColor');
   });
 
-  test('the three large seeds carry their footprints and all other 31 seeds have none (unit 8a-3)', () => {
+  test('the four large seeds carry their footprints and all other 39 seeds have none (unit 8a-3 + B1b)', () => {
+    expect(seed('sump-troll').foot).toEqual({ w: 2, h: 2 });
     expect(seed('gate-troll').foot).toEqual({ w: 2, h: 2 });
     expect(seed('giant').foot).toEqual({ w: 2, h: 2 });
     expect(seed('kamish').foot).toEqual({ w: 3, h: 3 });
-    const largeIds = new Set(['seed:gate-troll', 'seed:giant', 'seed:kamish']);
+    const largeIds = new Set(['seed:sump-troll', 'seed:gate-troll', 'seed:giant', 'seed:kamish']);
     const small = MONSTERS.filter(m => !largeIds.has(m.id));
-    expect(small).toHaveLength(31);
+    expect(small).toHaveLength(39);
     for (const m of small) expect(m.foot, m.id).toBeUndefined();
   });
 });

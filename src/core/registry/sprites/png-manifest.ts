@@ -2850,11 +2850,20 @@ export const PNG_CLASS_DEFAULTS: Readonly<Record<ClassName, PngHunterWardrobeId>
   Godfist: 'hunter-shocktrooper',
 };
 
-/** Bestiary seed slug to PNG enemy document id, or `icon` when no horror sprite is locked yet (all 34 SEEDS). */
+/** Bestiary seed slug to PNG enemy document id, or `icon` when no horror sprite is locked yet (all 43 SEEDS). */
 export const PNG_SEED_TABLE: Readonly<Record<string, PngEnemyDocId | 'icon'>> = {
   goblin: 'icon',
   'goblin-shaman': 'icon',
   'giant-centipede': 'icon',
+  'tunnel-rat': 'icon',
+  'mire-stalker': 'enemy-beru',
+  'hollow-thrall': 'enemy-igris',
+  'ash-wisp': 'enemy-flayed-ghost',
+  'rustbone-sentinel': 'enemy-igris',
+  'chitin-ravager': 'enemy-beru',
+  'broodmother-centipede': 'enemy-beru',
+  'crypt-warden': 'enemy-igris',
+  'sump-troll': 'enemy-giant',
   'brine-goblin-scrapper': 'icon',
   'harpoon-skirmisher': 'icon',
   'packing-brute': 'icon',

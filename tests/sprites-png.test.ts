@@ -847,7 +847,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     expect(accentRampOf('#4dd8ff').length).toBe(6);
   });
 
-  test('class defaults (36), seed table (34), and type table (16) cover every registry entry validly', () => {
+  test('class defaults (36), seed table (43), and type table (16) cover every registry entry validly', () => {
     // 1. Hunter wardrobe and all 36 classes.
     expect(PNG_HUNTER_WARDROBE.length).toBe(8);
     expect(Object.keys(PNG_CLASS_DEFAULTS).length).toBe(CLASS_NAMES.length);
@@ -859,7 +859,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       expect(doc?.footprint).toEqual({ w: 1, h: 1 });
     }
 
-    // 2. All 34 bestiary SEEDS.
+    // 2. All 43 bestiary SEEDS.
     const seedSlugs = new Set(SEEDS.map(s => s[0]));
     expect(Object.keys(PNG_SEED_TABLE).length).toBe(seedSlugs.size);
     for (const slug of seedSlugs) {

@@ -147,9 +147,14 @@ describe('Ledger cannery monsters in SEEDS', () => {
     expect(seed('ledger-goblin-chief').name).toBe('Goblin Chief');
     expect(seed('ledger-goblin-chief').desc.toLowerCase()).not.toContain('empty space');
 
-    const pool = spawnPool(MONSTERS.map(m => ({ ...m, boss: m.kind === 'boss' })), 'E');
-    expect(pool.regulars.sort()).toEqual(['seed:giant-centipede', 'seed:goblin', 'seed:goblin-shaman']);
-    expect(pool.bosses).toEqual([]);
+    const pool = spawnPool(MONSTERS, 'E');
+    expect(pool.regulars.sort()).toEqual([
+      'seed:ash-wisp', 'seed:giant-centipede', 'seed:goblin', 'seed:goblin-shaman',
+      'seed:hollow-thrall', 'seed:mire-stalker', 'seed:rustbone-sentinel', 'seed:tunnel-rat',
+    ]);
+    expect(pool.bosses.sort()).toEqual([
+      'seed:broodmother-centipede', 'seed:crypt-warden', 'seed:sump-troll',
+    ]);
     for (const slug of LEDGER_SLUGS) {
       expect(pool.regulars).not.toContain(seedId<'m'>(slug));
       expect(pool.bosses).not.toContain(seedId<'m'>(slug));

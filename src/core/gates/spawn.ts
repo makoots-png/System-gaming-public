@@ -4,6 +4,7 @@
 import { RANKS, RULES } from '../rules.ts';
 import { oneOf } from '../one-of.ts';
 import type { Rank, Rules } from '../rules.ts';
+import type { MonsterKind } from '../hunter/derive.ts';
 import { presetLineId } from '../ids.ts';
 import type { BuiltInItem } from '../registry/items.ts';
 import { clearCrystalEach } from '../hunter/crystal.ts';
@@ -22,8 +23,8 @@ export type GateRoll = { rank: Rank; type: GateType; name: string; breakDays: nu
  * `boss: false`: no boss even when the pool has one (a personal gate, notes-2-solo.md section 7).
  */
 export type SpawnAsk = { rank?: Rank | undefined; type?: GateType | undefined; name?: string | undefined; pack?: readonly [number, number]; boss?: boolean };
-/** A bestiary entry as the roll sees it. `custom`: the GM's own (not a seed); `scripted`: kept out of random gate spawns. */
-export type SpawnMonster = { id: string; rank: Rank; boss?: boolean; custom?: boolean; placeholder?: boolean; scripted?: boolean; type: string; name: string };
+/** A bestiary entry as the roll sees it. `kind`: read when present (`normal` -> regular, `boss` -> boss; `elite`/`mythic` excluded); falls back to `boss` boolean. `custom`: the GM's own (not a seed); `scripted`: kept out of random gate spawns. */
+export type SpawnMonster = { id: string; rank: Rank; kind?: MonsterKind; boss?: boolean; custom?: boolean; placeholder?: boolean; scripted?: boolean; type: string; name: string };
 
 /** The pack size a rank spawns when `gateSpawn.regulars` does not name it. */
 export const DEFAULT_PACK: readonly [number, number] = [2, 6];
@@ -52,14 +53,19 @@ export const placeholderName = (rank: Rank, boss: boolean): string => `${rank}-r
 
 /**
  * The monsters a gate of `rank` picks from: its regulars and its bosses. Scripted monsters (`scripted: true`) are
- * excluded from random spawns. The GM's own monsters of the rank come first: when there are any of a kind, only they
- * are picked. A placeholder the spawn made earlier does not count as the GM's own.
+ * excluded from random spawns. When entries carry `kind` (`MonsterKind`), only `normal` enters regulars and only `boss`
+ * enters bosses (keeping `elite` and `mythic` out of random spawns); legacy entries without `kind` fall back to `boss`.
+ * The GM's own monsters of the rank come first: when there are any of a kind, only they are picked. A placeholder the
+ * spawn made earlier does not count as the GM's own.
  */
 export function spawnPool(bestiary: readonly SpawnMonster[], rank: Rank): { regulars: string[]; bosses: string[] } {
   const all = bestiary.filter(m => m.rank === rank && !m.scripted);
   const own = (m: SpawnMonster) => !!m.custom && !m.placeholder;
-  const pick = (boss: boolean) => { const of = all.filter(m => !!m.boss === boss), mine = of.filter(own); return (mine.length ? mine : of).map(m => m.id); };
-  return { regulars: pick(false), bosses: pick(true) };
+  const pick = (of: readonly SpawnMonster[]) => { const mine = of.filter(own); return (mine.length ? mine : of).map(m => m.id); };
+  return {
+    regulars: pick(all.filter(m => (m.kind !== undefined ? m.kind === 'normal' : !m.boss))),
+    bosses: pick(all.filter(m => (m.kind !== undefined ? m.kind === 'boss' : !!m.boss))),
+  };
 }
 
 /** Rolls a new gate from the rules' weights and the bestiary. */
