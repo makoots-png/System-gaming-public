@@ -104,6 +104,42 @@ export const PENALTY_CHIPS = ['penalized'] as const;
 export type PenaltyChip = (typeof PENALTY_CHIPS)[number];
 export const penaltyChipsOf = (h: { penalty: Penalty | null }): PenaltyChip[] => (h.penalty ? ['penalized'] : []);
 
+/** Shared labels for the calm return notice shown when a player reopens after days away. */
+export const RETURN_WORDS = {
+  openQuests: 'Open Quests',
+  dismiss: 'Dismiss',
+  dismissAria: 'Dismiss welcome notice',
+} as const;
+
+/** Calm return-greeting lines built from the missed days and current check penalty. */
+export type ReturnNotice = {
+  readonly title: string;
+  readonly body: string;
+  readonly toast: string;
+  readonly checkNote: string;
+};
+
+/**
+ * Plain, non-alarming return notice when a daily rollover adds a penalty after days away.
+ * Keeps the canon Penalty Zone mechanic reachable without a surprise popup wall on open.
+ */
+export function returnNotice(o: { readonly days: number; readonly penaltyCheck: number; readonly name?: string }): ReturnNotice {
+  const d = Math.max(1, Math.trunc(o.days) || 1);
+  const away = `${d} ${d === 1 ? 'day' : 'days'} away.`;
+  const title = o.name ? `Welcome back. ${o.name}: ${away}` : `Welcome back. ${away}`;
+  const pen = Math.max(0, Math.trunc(o.penaltyCheck) || 0);
+  const body = pen > 0
+    ? `You have -${pen} on checks until you clear the Penalty Zone quest.`
+    : 'Your Penalty Zone quest is in Quests.';
+  const toast = o.name
+    ? `${o.name}: ${away} Penalty Zone quest is in Quests.`
+    : `Welcome back. ${away} Penalty Zone quest is in Quests.`;
+  const checkNote = pen > 0
+    ? `Penalized: -${pen} to all checks until you clear the Penalty Zone quest.`
+    : '';
+  return { title, body, toast, checkNote };
+}
+
 // ── the boundary ──
 /**
  * The penalty in `value` for a hunter with `quests`, or null. Days are whole and at least 1; a missing start is `now`.

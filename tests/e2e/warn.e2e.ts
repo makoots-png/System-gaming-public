@@ -186,12 +186,17 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
   });
 }
 
-test('penalty window, quest failed without Rewards heading, and GM EMERGENCY QUEST broadcast control at 390px and 360px', async ({ device }) => {
-  // 1. Penalty window on missed daily (both 390 px and 360 px)
+test('calm return on reopen, penalty warn layout, quest failed without Rewards heading, and GM EMERGENCY QUEST broadcast control at 390px and 360px', async ({ device }) => {
+  // 1. Reopening days late shows calm return notice (no blocking penalty modal); explicit ui.warn penalty still uses Variant 1 at 390 px and 360 px
   for (const viewport of [PHONE, SMALL_PHONE]) {
     const env = { now: noonDate(new Date(Date.now() - 3 * 86_400_000)), newDeviceId: () => parseDeviceId('d-e2e-pen')!, newDeviceToken: () => 'test-device-token-0123456789abcd' };
     const { page } = await device(`penalty-${viewport.width}`, { viewport, seed: { [V4]: JSON.stringify(freshSave(env, { onboarded: true })) } });
     await openApp(page);
+    await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
+    await expect(page.locator('#view-status [data-return-notice]')).toBeVisible();
+    await page.evaluate(() => {
+      void hunterApp.ui.warn({ tag: 'Penalty Zone', kind: 'penalty', title: 'Penalty', body: 'You have a penalty.', lines: ['Penalized: -2 to all checks'] });
+    });
     await expectVariant1(page, viewport.width);
     const win = page.locator('.sys-overlay.show .sys-window.sys-warn');
     await expect(win.locator('.n-tag')).toHaveText('Penalty Zone');

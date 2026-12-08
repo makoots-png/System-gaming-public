@@ -1,6 +1,6 @@
 // quests.js (U03): quest kinds, objectives, daily reset engine, penalty zone, job change, urgent auto-fail.
 import { dueAt as dueIn, nextReset } from '../edge/rules.ts';
-import { canDeleteQuest } from '../core/hunter/penalty.ts';
+import { RETURN_WORDS, canDeleteQuest, returnNotice } from '../core/hunter/penalty.ts';
 import { CHAIN_WORDS, canReissue } from '../core/hunter/job-chain.ts';
 import { COMPLETER, completerOf, mayChangeQuest, reportsProgress, systemCounts } from '../core/hunter/quest-rights.ts';
 import { SECRET_WORDS } from '../core/hunter/quest-secret.ts';
@@ -103,6 +103,15 @@ const STYLE = `
 .pq .sec{color:#c79bff}
 .pq .st{font-family:var(--font-mono);font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 @media (pointer:coarse),(max-width:720px){.qf .chk{min-height:44px}}
+.win[data-panel="return-banner"]{padding:10px 12px;border-color:var(--border-2);border-left:3px solid var(--cyan);background:var(--surf-2)}
+.win[data-panel="return-banner"]>.cb{display:none}
+.ret-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ret-copy{flex:1 1 200px;min-width:0}
+.ret-title{margin:0;font-size:15px;font-weight:600;color:var(--ice);overflow-wrap:anywhere}
+.ret-body{margin:2px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.ret-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ret-acts button{min-height:var(--ctl-h)}
+@media (pointer:coarse),(max-width:720px){.ret-acts button{min-height:44px;min-width:44px}}
 `;
 
 const iso = () => new Date().toISOString();
@@ -334,10 +343,12 @@ export function register(app) {
     const now = new Date();
     wake = setTimeout(checkDaily, (at ?? nextWake(store.get(), now, resetHour(), { personal: app.rules().solo.personal, gm: app.isGM() })) - now.getTime());
   }
+  /** Calm return notices shown on Status after a missed-daily rollover, by hunter id (cleared on Dismiss or when the penalty ends). */
+  const returned = new Map();
   /**
    * The rollover and what each overdue quest costs, with what this phone's fight holds of a cost on its row, in one write
-   * (grant.ts `rolledOver`); then its windows, from what the saved write answered. A refused write shows nothing, as
-   * nothing of it was saved, and is tried again (`rolloverRetry`).
+   * (grant.ts `rolledOver`); then a calm return notice for any missed-daily penalty (no blocking alarm popup) and windows
+   * for expired urgent quests. A refused write shows nothing, as nothing of it was saved, and is tried again (`rolloverRetry`).
    */
   function checkDaily() {
     if (store.readOnly) return;
@@ -352,10 +363,17 @@ export function register(app) {
     });
     if (isRefused(out)) { arm(rolloverRetry(now)); return; }
     const many = store.get().hunters.length > 1;
-    for (const p of out.penalties) {
-      ui.warn({ tag: 'Penalty Zone', kind: 'penalty', title: 'Penalty',
-        body: `${many ? `${p.name}: ` : ''}You have failed to complete the Daily Quest. You will be transported to the Penalty Zone.`,
-        lines: [...(p.days > 1 ? [`Days missed: ${p.days}`] : []), 'Streak reset to 0', `Penalized: -${app.rules().penaltyCheck} to all checks until the Penalty Zone is cleared`] });
+    if (out.penalties.length) {
+      const statusEl = document.getElementById('view-status');
+      const onStatus = !!statusEl && !statusEl.hidden;
+      for (const p of out.penalties) {
+        returned.set(p.hid, { name: p.name, days: p.days, many });
+        if (!onStatus) {
+          const msg = returnNotice({ days: p.days, penaltyCheck: app.rules().penaltyCheck, ...(many ? { name: p.name } : {}) }).toast;
+          ui.toast('Quests', msg, { kind: 'info', key: 'return-notice', action: { label: RETURN_WORDS.openQuests, run: () => { tab = 'active'; app.go('quests'); } } });
+        }
+      }
+      app.redraw();
     }
     for (const f of out.failed) {
       ui.warn({ tag: 'Quest expired', title: 'Quest failed', body: `${many ? `${f.name}: ` : ''}${f.title}: the time limit has expired.`, ...(f.granted.lines.length ? { lines: f.granted.lines } : {}) });
@@ -654,7 +672,53 @@ export function register(app) {
     },
   });
 
-  app.on('change', () => arm());
+  app.registerPanel({
+    id: 'return-banner',
+    view: 'status',
+    tab: 'live',
+    order: 2,
+    when() {
+      const h = store.active();
+      return !!h && !!h.penalty && returned.has(h.id);
+    },
+    mount(el) {
+      el.addEventListener('click', e => {
+        const t = e.target instanceof Element ? e.target : null;
+        if (!t) return;
+        const h = store.active();
+        if (t.closest('[data-ret-quests]')) {
+          if (h) returned.delete(h.id);
+          tab = 'active';
+          app.go('quests');
+        } else if (t.closest('[data-ret-dismiss]')) {
+          if (h) returned.delete(h.id);
+          app.redraw();
+        }
+      });
+    },
+    update(el) {
+      const h = store.active(), rec = h && returned.get(h.id);
+      if (!h || !rec || !h.penalty) { el.innerHTML = ''; return; }
+      const notice = returnNotice({ days: rec.days, penaltyCheck: app.rules().penaltyCheck, ...(rec.many ? { name: rec.name } : {}) });
+      const html = `<div class="ret-bar" data-return-notice role="status">
+        <div class="ret-copy"><p class="ret-title">${esc(notice.title)}</p><p class="ret-body">${esc(notice.body)}</p></div>
+        <div class="ret-acts">
+          <button type="button" class="primary" data-ret-quests>${esc(RETURN_WORDS.openQuests)}</button>
+          <button type="button" data-ret-dismiss aria-label="${esc(RETURN_WORDS.dismissAria)}">${esc(RETURN_WORDS.dismiss)}</button>
+        </div>
+      </div>`;
+      if (el.dataset.retSig !== html) { el.dataset.retSig = html; el.innerHTML = html; }
+    },
+  });
+
+  app.on('change', () => {
+    for (const hid of [...returned.keys()]) {
+      const h = store.hunter(hid);
+      if (!h || !h.penalty) returned.delete(hid);
+    }
+    arm();
+  });
+  app.on('sync:docs', () => arm());
   // the first check waits for every module: the rollover asks who the GM is, which the room link answers (sync, listed later)
   app.on('ready', checkDaily);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDaily(); });

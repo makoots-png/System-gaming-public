@@ -71,18 +71,20 @@ test('on a 360 px phone a Poisoned, Penalized hunter sees both condition chips o
   await dismissAll(player, 4);
 
   await test.step('the hunter misses a daily and is poisoned', async () => {
-    // the rollover runs as soon as the save shows a day unchecked, so the Penalty window follows the change itself
+    // the rollover runs as soon as the save shows a day unchecked, updating calmly with no blocking popup
     await player.evaluate(() => hunterApp.store.update(() => { hunterApp.store.active().daily.lastCheckedKey = '2000-01-01'; }, 'test-setup'));
-    await expect(player.locator('.sys-overlay.show .sys-window', { hasText: 'Penalty Zone' }).first()).toBeVisible();
-    await dismissAll(player, 6);
     await go(player, 'status');
+    await expect(player.locator('.sys-overlay.show')).toHaveCount(0);
+    await expect(player.locator('#view-status [data-return-notice]')).toBeVisible();
     await player.locator('#view-status [data-cond-sel]').selectOption('poisoned');
     await player.locator('#view-status [data-cond-add]').tap();
   });
 
   await test.step('both chips are in view without a scroll, and the identity is text with an Edit button', async () => {
+    await go(player, 'quests');
     await go(player, 'status');
     expect(await player.evaluate(() => scrollY)).toBe(0);
+    await expect(player.locator('#view-status [data-return-notice]')).toBeVisible();
     await expect(player.locator('#view-status [data-chip="penalized"]')).toBeInViewport({ ratio: 1 });
     await expect(player.locator('#view-status [data-chip="poisoned"]')).toBeInViewport({ ratio: 1 });
     await expect(player.locator('#view-status [data-idname]')).toHaveText('Mira Test');
@@ -105,6 +107,9 @@ test('on a 360 px phone a Poisoned, Penalized hunter sees both condition chips o
     expect(barBox.minH).toBeGreaterThanOrEqual(44);
 
     const shownIds = () => player.locator('#view-status [data-panel]').evaluateAll(ps => ps.map(p => (p as HTMLElement).dataset.panel!));
+    expect(await shownIds()).toEqual(['return-banner', 'status-window', 'derived']);
+    await player.locator('#view-status [data-ret-dismiss]').tap();
+    await expect(player.locator('#view-status [data-panel="return-banner"]')).toHaveCount(0);
     expect(await shownIds()).toEqual(['status-window', 'derived']);
     await statusTab(player, 'gear');
     expect(await shownIds()).toEqual(['equipment', 'inventory', 'skills', 'loadouts']);
@@ -694,6 +699,10 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
   test(`on a ${viewport.width} px phone a personal gate's card, its odds and Enter alone fit the screen as 44 px targets`, async ({ device }) => {
     const page = (await device('solo', { viewport })).page;
     await onboardPlayer(page, 'Mira Test');
+    await page.evaluate(() => {
+      hunterApp.store.update((d: any) => { d.rulesOverrides.solo = { personal: true }; }, 'test-setup');
+      hunterApp.api.gates.tick();
+    });
     await go(page, 'gates');
     const card = page.locator('#view-gates .gate.solo').first();
     await expect(card).toBeVisible();

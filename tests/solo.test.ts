@@ -26,7 +26,7 @@ import { diceOf, mean } from '../src/core/formula.ts';
 import { abilityOf, formulaOf } from '../src/core/registry/ability-kinds.ts';
 import type { OddsRun, RowEnd, RunEnd, Weighed } from '../src/core/combat/odds.ts';
 import type { OddsApi } from '../src/core/api.ts';
-import { SOLO_REFUSAL_WORDS, pooled, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
+import { SOLO_REFUSAL_WORDS, pooled, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
 import { DOCS, DOC_MAX, newEvent, parseEvent } from '../src/core/protocol.ts';
 import type { ReadyCtx, SoloGate, SoloRoute, SoloRun, SoloTarget } from '../src/core/gates/solo.ts';
@@ -71,8 +71,10 @@ function alone(h: Partial<Hunter> = {}): Save {
   const s = freshSave(ENV, { onboarded: true });
   return { ...s, hunters: [mira({ solo: { clock: { at: 'off' }, gates: [pgate(1)] }, ...h })], gates: [worldGate] };
 }
-const ctx = (c: Partial<ReadyCtx> = {}): ReadyCtx => ({ R: RULES, route: 'local', held: false, nowMs: NOW, ...c });
-const day = { at: AT, today: dayKey(new Date(AT), 0), R: RULES };
+/** Rules with timed personal gates explicitly enabled (RULES.solo.personal defaults false per the owner's Nov 20 ruling). */
+const PERSONAL_ON: Rules = { ...RULES, solo: { ...RULES.solo, personal: true } };
+const ctx = (c: Partial<ReadyCtx> = {}): ReadyCtx => ({ R: PERSONAL_ON, route: 'local', held: false, nowMs: NOW, ...c });
+const day = { at: AT, today: dayKey(new Date(AT), 0), R: PERSONAL_ON };
 const PERSONAL: SoloGate = { kind: 'personal', id: personalGateId(1) }, WORLD: SoloGate = { kind: 'world', id: 'g-den' as GateId };
 
 /** A run's end written by hand: Mira's row as `row` says, the outcome and the rounds. Its life as the fight left it is its HP's (`lifeAt`). */
@@ -366,7 +368,7 @@ describe('who may enter, and the words of each refusal', () => {
 });
 
 /** The engine asked for one play of `s`'s hunter against `gate`, as the Gates view asks it, then the run to write. */
-function played(s: Save, gate: SoloGate, seed: number, R: Rules = RULES, at: ReadyCtx = ctx({ R })): SoloRun {
+function played(s: Save, gate: SoloGate, seed: number, R: Rules = PERSONAL_ON, at: ReadyCtx = ctx({ R })): SoloRun {
   const ready = ok(soloReady(s, H1, gate, at));
   const f = soloFight(ready.h, ready.target, R)!;
   let run: OddsRun = oddsStep(IDLE, { type: 'ask', fight: f.fight, seed, of: 1 }, f.R);
@@ -475,8 +477,41 @@ describe('a solo run\'s foes are harder than the table\'s by the rule (RULES.sol
   }, 30_000);
 });
 
+describe('timed personal gates default off (the owner, Nov 20)', () => {
+  const blank = (h: Partial<Hunter> = {}): Save => ({ ...freshSave(ENV, { onboarded: true }), hunters: [mira({ solo: newSolo(), ...h })] });
+
+  test('RULES.solo.personal defaults false: soloTick spawns no timed personal gate and soloWake returns null', () => {
+    expect(RULES.solo.personal).toBe(false);
+    const s = blank();
+    expect(soloTick(s, { now: new Date(NOW), R: RULES, gm: false, seed: 7 })).toEqual({ ok: false, why: 'unchanged' });
+    expect(soloTick(s, { now: new Date(NOW + 7 * 24 * HOUR), R: RULES, gm: false, seed: 7 })).toEqual({ ok: false, why: 'unchanged' });
+    expect(soloWake(s, NOW, { personal: RULES.solo.personal, gm: false })).toBeNull();
+  });
+
+  test('with timed personal gates off by default, a GM-opened world solo gate still readies, syncs, and clears', () => {
+    const s = alone();
+    const ready = ok(soloReady(s, H1, WORLD, { R: RULES, route: 'local', held: false, nowMs: NOW }));
+    expect(ready.target.name).toBe(worldGate.name);
+    const built = soloDoc(s, RULES, DOC_MAX);
+    const targets = soloTargets(worldDoc(s, 1, new Set(built.doc.gates.map(g => g.id)), 0), built.doc, RULES);
+    expect(targets.map(t => t.name)).toEqual([worldGate.name]);
+    const cleared = ok(soloRan(s, H1, WORLD, runOf(s, endOf('won', {})), NO_LOOT, { day: { at: AT, today: dayKey(new Date(AT), 0), R: RULES }, ready: { R: RULES, route: 'local', held: false, nowMs: NOW } }));
+    expect(cleared.save.gates[0]!.status).toBe('cleared');
+  });
+
+  test('a GM turning timed personal gates on with soloRuleSet enables timed spawns and opens the even first gate', () => {
+    const s = soloRuleSet(blank(), { personal: true });
+    const R = rulesOf(s.rulesOverrides);
+    expect(R.solo.personal).toBe(true);
+    const ticked = ok(soloTick(s, { now: new Date(NOW), R, gm: false, seed: 7 }));
+    expect(ticked.opened).toHaveLength(1);
+    expect(hunter(ticked.save).solo.gates).toHaveLength(1);
+    expect(hunter(ticked.save).solo.gates[0]!.rank).toBe('E');
+  });
+});
+
 describe('the System\'s clock: personal gates opened and closed for the time that passed', () => {
-  const tick = (s: Save, now: number, R: Rules = RULES, gm = false) => soloTick(s, { now: new Date(now), R, gm, seed: 7 });
+  const tick = (s: Save, now: number, R: Rules = PERSONAL_ON, gm = false) => soloTick(s, { now: new Date(now), R, gm, seed: 7 });
   const blank = (h: Partial<Hunter> = {}): Save => ({ ...freshSave(ENV, { onboarded: true }), hunters: [mira({ solo: newSolo(), ...h })] });
 
   test('a clock off turns on with a gate at once, the next spawn a spawn\'s hours later, the gate open for its hours', () => {
@@ -495,7 +530,7 @@ describe('the System\'s clock: personal gates opened and closed for the time tha
   });
 
   test('the cap: no more than `held` gates open at once, however short the hours', () => {
-    const R = { ...RULES, solo: { ...RULES.solo, hours: 4 } };
+    const R = { ...PERSONAL_ON, solo: { ...PERSONAL_ON.solo, hours: 4 } };
     const h = hunter(ok(tick(blank({ solo: { clock: { at: 'on', next: AT }, gates: [] } }), NOW + 20 * HOUR, R)).save);
     expect(h.solo.gates.map(g => (Date.parse(g.at) - NOW) / HOUR)).toEqual([0, 4, 8]);
   });
@@ -521,8 +556,8 @@ describe('the System\'s clock: personal gates opened and closed for the time tha
   });
 
   test('on the GM\'s phone the clock runs only for a hunter that has completed a daily; never for the starter hunter', () => {
-    expect(tick(blank(), NOW, RULES, true)).toEqual({ ok: false, why: 'unchanged' });
-    expect(ok(tick(blank({ daily: { streak: 1, lastCompleteKey: dayKey(new Date(AT), 0), lastCheckedKey: null } }), NOW, RULES, true)).opened).toHaveLength(1);
+    expect(tick(blank(), NOW, PERSONAL_ON, true)).toEqual({ ok: false, why: 'unchanged' });
+    expect(ok(tick(blank({ daily: { streak: 1, lastCompleteKey: dayKey(new Date(AT), 0), lastCheckedKey: null } }), NOW, PERSONAL_ON, true)).opened).toHaveLength(1);
     expect(soloTracked(mira({ seed: true }), false)).toBe(false);
   });
 
@@ -567,7 +602,7 @@ describe('the clock across a change of the clocks', () => {
     test(`a spawn comes 8 hours of the wall clock later, and a gate is open 24 (${zone}, ${change.slice(0, 10)})`, () => {
       process.env.TZ = zone;
       const now = Date.parse(change) - 2 * HOUR;
-      const h = hunter(ok(soloTick({ ...freshSave(ENV, { onboarded: true }), hunters: [mira()] }, { now: new Date(now), R: RULES, gm: false, seed: 1 })).save);
+      const h = hunter(ok(soloTick({ ...freshSave(ENV, { onboarded: true }), hunters: [mira()] }, { now: new Date(now), R: PERSONAL_ON, gm: false, seed: 1 })).save);
       expect(h.solo.clock.at === 'on' && Date.parse(h.solo.clock.next) - now).toBe(8 * HOUR);
       expect(Date.parse(h.solo.gates[0]!.closesAt) - Date.parse(h.solo.gates[0]!.at)).toBe(24 * HOUR);
     });
@@ -882,7 +917,7 @@ describe('a world gate open to solo runs, in a room', () => {
 describe('the first gate after the clock turns on is the even gate (lead-look-2-solo.md, finding 1)', () => {
   // One normal monster of the hunter's own rank is the fight every pregen clears in 95 to 99% of plays (notes-2-solo.md
   // section 16); two of them kill a level 1 pregen in about 40%. So the gate a new or revived hunter meets first is one.
-  const tick = (s: Save, now: number, seed: number) => soloTick(s, { now: new Date(now), R: RULES, gm: false, seed });
+  const tick = (s: Save, now: number, seed: number) => soloTick(s, { now: new Date(now), R: PERSONAL_ON, gm: false, seed });
   const blank = (h: Partial<Hunter> = {}): Save => ({ ...freshSave(ENV, { onboarded: true }), hunters: [mira({ solo: newSolo(), ...h })] });
   const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
   const shape = (g: PersonalGate) => [g.rank, g.monsters.reduce((n, m) => n + m.count, 0)];

@@ -30,13 +30,17 @@ async function enterAlone(page: Page): Promise<void> {
   await ask.locator('.sys-actions button', { hasText: 'Enter alone' }).tap();
 }
 
-test('alone, the System opens a personal gate; the hunter reads its odds, enters alone, and its cost and reward (a share of a world gate\'s gold) are written once', async ({ device }) => {
+test('alone, the System opens a personal gate when enabled; the hunter reads its odds, enters alone, and its cost and reward (a share of a world gate\'s gold) are written once', async ({ device }) => {
   const { page } = await device('solo');
   await onboardPlayer(page, 'Mira');
   await dismissAll(page);
   await strong(page);
-  // setup: the gate the System opened holds one goblin, so a strong hunter clears it in every play
-  await page.evaluate(() => hunterApp.store.update((d: any) => { d.hunters[0].solo.gates[0].monsters = [{ monsterId: 'seed:goblin', count: 1 }]; }, 'test-setup'));
+  // setup: timed personal gates default off; enable them and hold one goblin so a strong hunter clears it in every play
+  await page.evaluate(() => {
+    hunterApp.store.update((d: any) => { d.rulesOverrides.solo = { personal: true }; }, 'test-setup');
+    hunterApp.api.gates.tick();
+    hunterApp.store.update((d: any) => { d.hunters[0].solo.gates[0].monsters = [{ monsterId: 'seed:goblin', count: 1 }]; }, 'test-setup');
+  });
   await go(page, 'gates');
   const card = soloCard(page), before = hunterOf(await save(page));
   expect(before.solo.gates).toHaveLength(1);
@@ -256,13 +260,17 @@ test('while a run plays the card shows only its round and moves, and a reload in
   const { page } = await device('reroll');
   await onboardPlayer(page, 'Mira');
   await dismissAll(page);
-  // setup: a hunter that hardly hurts and is hardly hurt, against two goblins: a long fight, so the run spans many frames
-  await page.evaluate(() => hunterApp.store.update((d: any) => {
-    const h = d.hunters[0];
-    for (const k of Object.keys(h.stats)) h.stats[k] = 1;
-    h.stats.vit = 99; h.life = { at: 'up', hp: 99999 };
-    h.solo.gates[0].monsters = [{ monsterId: 'seed:goblin', count: 2 }];
-  }, 'test-setup'));
+  // setup: timed personal gates on, and a hunter that hardly hurts and is hardly hurt against two goblins: a long fight
+  await page.evaluate(() => {
+    hunterApp.store.update((d: any) => { d.rulesOverrides.solo = { personal: true }; }, 'test-setup');
+    hunterApp.api.gates.tick();
+    hunterApp.store.update((d: any) => {
+      const h = d.hunters[0];
+      for (const k of Object.keys(h.stats)) h.stats[k] = 1;
+      h.stats.vit = 99; h.life = { at: 'up', hp: 99999 };
+      h.solo.gates[0].monsters = [{ monsterId: 'seed:goblin', count: 2 }];
+    }, 'test-setup');
+  });
   const kept = () => page.evaluate(() => { const h = hunterApp.store.get().hunters[0], s = hunterApp.store.get(); return JSON.stringify([h.life, h.mana, h.fatigue, h.items, h.xp, h.solo.gates, s.log.filter((l: any) => l.title === 'Solo run').length]); });
   await go(page, 'gates');
   const before = await kept(), card = soloCard(page);
@@ -295,12 +303,16 @@ test('while a run plays the card shows only its round and moves, and a reload in
  * round and moves, as a slow phone between two frames. `release` gives the held frames back, so the run plays on to its end.
  */
 async function heldRun(page: Page): Promise<{ release: () => Promise<void> }> {
-  await page.evaluate(() => hunterApp.store.update((d: any) => {
-    const h = d.hunters[0];
-    for (const k of Object.keys(h.stats)) h.stats[k] = 1;
-    h.stats.vit = 99; h.life = { at: 'up', hp: 99999 };
-    h.solo.gates[0].monsters = [{ monsterId: 'seed:goblin', count: 2 }];
-  }, 'test-setup'));
+  await page.evaluate(() => {
+    hunterApp.store.update((d: any) => { d.rulesOverrides.solo = { personal: true }; }, 'test-setup');
+    hunterApp.api.gates.tick();
+    hunterApp.store.update((d: any) => {
+      const h = d.hunters[0];
+      for (const k of Object.keys(h.stats)) h.stats[k] = 1;
+      h.stats.vit = 99; h.life = { at: 'up', hp: 99999 };
+      h.solo.gates[0].monsters = [{ monsterId: 'seed:goblin', count: 2 }];
+    }, 'test-setup');
+  });
   await go(page, 'gates');
   await soloCard(page).locator('[data-solo-enter]').tap();
   const ask = page.locator('.sys-overlay.show', { hasText: 'Enter alone?' });
@@ -384,10 +396,14 @@ test('a player\'s odds of a room\'s solo gate play a status as the GM edited it,
   });
 });
 
-test('the GM turns personal gates off for the room: a player\'s gates stop, and the player\'s own switch is left as it was', async ({ device }) => {
+test('the GM turns timed personal gates on and off for the room: a player\'s gates follow, and the player\'s own switch is left as it was', async ({ device }) => {
   const { gm, players: [kai] } = await roomWithSoloDen(device, ['Kai']);
-  await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1);
+  await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(0);
   await go(gm.page, 'gates');
+  await expect(gm.page.locator('#view-gates [data-act=solo-off]')).toHaveAttribute('aria-pressed', 'true');
+  await gm.page.locator('#view-gates [data-act=solo-on]').tap();
+  await expect(gm.page.locator('#view-gates [data-act=solo-on]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1, { timeout: 30_000 });
   await gm.page.locator('#view-gates [data-act=solo-off]').tap();
   await expect(gm.page.locator('#view-gates [data-act=solo-off]')).toHaveAttribute('aria-pressed', 'true');
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(0, { timeout: 30_000 });
@@ -434,6 +450,9 @@ const granted = (page: Page, grants: any[]): Promise<any[]> => page.evaluate(gs 
 
 test('in a room, a player\'s personal-gate clear waits for the GM, and approving it pays exactly what the run earned', async ({ device }) => {
   const { gm, players: [kai] } = await roomWithSoloDen(device, ['Kai']);
+  await go(gm.page, 'gates');
+  await gm.page.locator('#view-gates [data-act=solo-on]').tap();
+  await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1, { timeout: 30_000 });
   const before = hunterOf(await save(kai!.page)), xp0 = lifetime(before), gold0 = before.gold, bagBefore = await bagOf(kai!.page), bag0 = bagCounts(bagBefore);
   const gateName = await clearPersonalInRoom(kai!.page);
 
@@ -466,6 +485,9 @@ test('in a room, a player\'s personal-gate clear waits for the GM, and approving
 
 test('in a room, refusing a player\'s personal-gate clear tells the player and pays nothing', async ({ device }) => {
   const { gm, players: [kai] } = await roomWithSoloDen(device, ['Kai']);
+  await go(gm.page, 'gates');
+  await gm.page.locator('#view-gates [data-act=solo-on]').tap();
+  await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1, { timeout: 30_000 });
   const before = hunterOf(await save(kai!.page)), xp0 = lifetime(before), gold0 = before.gold, bag0 = bagCounts(await bagOf(kai!.page));
   const gateName = await clearPersonalInRoom(kai!.page);
 

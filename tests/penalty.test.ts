@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../src/core/rules.ts';
 import {
-  PENALTY_EVENT_TYPES, canDeleteQuest, checkPenalty, missedDays, parsePenalty, penaltyAfter, penaltyChipsOf, penaltyQuest,
+  PENALTY_EVENT_TYPES, RETURN_WORDS, canDeleteQuest, checkPenalty, missedDays, parsePenalty, penaltyAfter, penaltyChipsOf, penaltyQuest, returnNotice,
 } from '../src/core/hunter/penalty.ts';
 import type { Penalty, PenaltyEvent, PenaltyResult, QuestRef } from '../src/core/hunter/penalty.ts';
 import { DAILY, TUE, WALK_MOVES, deleted, done, missed, play, quest } from './models/penalty-events.ts';
@@ -185,5 +185,29 @@ describe('every short run of events', () => {
     walk({ penalty: ON, quests: [DAILY, quest('q5')] }, 4);
     // Two starts, 13 moves, depth 4: 1 + 13 + 169 + 2,197 + 28,561 states each.
     expect(checked).toBe(2 * (1 + 13 + 169 + 2197 + 28561));
+  });
+});
+
+describe('calm return notice (returnNotice)', () => {
+  test('greets a returning player calmly with days away and check penalty, without scolding lines', () => {
+    const week = returnNotice({ days: 7, penaltyCheck: 2 });
+    expect(week.title).toBe('Welcome back. 7 days away.');
+    expect(week.body).toBe('You have -2 on checks until you clear the Penalty Zone quest.');
+    expect(week.toast).toBe('Welcome back. 7 days away. Penalty Zone quest is in Quests.');
+    expect(week.checkNote).toBe('Penalized: -2 to all checks until you clear the Penalty Zone quest.');
+    expect(`${week.title} ${week.body}`).not.toContain('Days missed');
+    expect(`${week.title} ${week.body}`).not.toContain('Streak reset');
+
+    const one = returnNotice({ days: 1, penaltyCheck: 2 });
+    expect(one.title).toBe('Welcome back. 1 day away.');
+
+    const named = returnNotice({ days: 3, penaltyCheck: 2, name: 'Brakk' });
+    expect(named.title).toBe('Welcome back. Brakk: 3 days away.');
+    expect(named.toast).toBe('Brakk: 3 days away. Penalty Zone quest is in Quests.');
+
+    const zero = returnNotice({ days: 2, penaltyCheck: 0 });
+    expect(zero.body).toBe('Your Penalty Zone quest is in Quests.');
+    expect(zero.checkNote).toBe('');
+    expect(RETURN_WORDS.openQuests).toBe('Open Quests');
   });
 });

@@ -30,10 +30,11 @@ describe('the GM\'s room switches', () => {
   });
   test('in a room a player\'s personal gates follow the room\'s switch and hours, and the rest of its own solo rules', () => {
     const own = rulesOf({ solo: { hours: 12, held: 5 } });
-    const inRoom = withRoomRules(own, { ...roomRulesOf(own), solo: { ...roomRulesOf(own).solo, personal: false, hours: 4 } });
-    expect(inRoom.solo).toEqual({ ...own.solo, personal: false, hours: 4 });
+    const inRoom = withRoomRules(own, { ...roomRulesOf(own), solo: { ...roomRulesOf(own).solo, personal: true, hours: 4 } });
+    expect(inRoom.solo).toEqual({ ...own.solo, personal: true, hours: 4 });
     expect(withRoomRules(own, null), 'out of the room: the player\'s own rules, the same object').toBe(own);
-    expect(roomRulesOf(rulesOf({ solo: { hours: 6 } }))).toMatchObject({ solo: { personal: true, hours: 6 }, feats: { on: true } });
+    expect(roomRulesOf(rulesOf({ solo: { hours: 6 } }))).toMatchObject({ solo: { personal: false, hours: 6 }, feats: { on: true } });
+    expect(roomRulesOf(rulesOf({ solo: { personal: true, hours: 6 } }))).toMatchObject({ solo: { personal: true, hours: 6 }, feats: { on: true } });
   });
   test('in a room a player\'s feats follow the GM\'s switch', () => {
     const own = rulesOf({});

@@ -374,14 +374,16 @@ test('A missed daily shows one Penalized chip without a remove button and -2 on 
   await setupGoblinDenGM(p);
   await switchToPlayerMode(p);
   const check0 = await strCheck(p);
-  // the rollover runs as soon as the save shows a day unchecked, so the Penalty window follows the change itself
+  // the rollover runs as soon as the save shows a day unchecked, updating calmly with no blocking modal
   await p.evaluate(() => hunterApp.store.update(() => { hunterApp.store.active().daily.lastCheckedKey = '2000-01-01'; }, 'test-setup'));
-  await expect(p.locator('.sys-overlay.show .sys-window', { hasText: 'Penalty Zone' }).first()).toBeVisible();
-  await dismissAll(p, 6);
   await go(p, 'status');
+  await expect(p.locator('.sys-overlay.show')).toHaveCount(0);
+  await expect(p.locator('#view-status [data-return-notice]')).toBeVisible();
   await expect(p.locator('#view-status [data-chips] [data-chip="penalized"]')).toHaveCount(1);
   await expect(p.locator('#view-status [data-chips] [data-cond-del="penalized"]')).toHaveCount(0);
   expect(await strCheck(p)).toBe(check0 - 2);
+  await go(p, 'dice');
+  await expect(p.locator('#view-dice [data-check-note]')).toContainText('Penalty Zone: -2 to all checks.');
 });
 
 /** Every toast line the page shows from now on, in order (read off the page as the player sees it). */

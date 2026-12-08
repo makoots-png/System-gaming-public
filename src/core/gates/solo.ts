@@ -182,7 +182,7 @@ export const SOLO_REFUSAL_WORDS: { readonly [R in SoloRefusal]: string } = {
   gone: 'This gate no longer exists.',
   closed: 'This gate has closed.',
   'not-solo': 'The GM has not opened this gate to solo runs.',
-  off: 'Personal gates are off.',
+  off: 'Timed personal gates are off.',
   'not-played': 'Only the hunter you play in this room can enter its gates.',
   waiting: 'Waiting for the GM to confirm your last solo run of this gate.',
   empty: 'This gate has no monsters.',
@@ -809,7 +809,7 @@ export const SOLO_WORDS = {
   tooBig: 'Too many custom monsters to sync to players. Open fewer gates to solo runs, or use fewer custom monsters in this gate.',
   none: 'No personal gate is open. The System opens one every few hours.',
   dismiss: 'Dismiss',
-  switch: 'Personal gates',
+  switch: 'Timed personal gates',
   every: 'Hours between gates',
 } as const;
 /** The lines of a personal gate's news window ("A GATE HAS APPEARED"): its rank, that it is entered alone, when it closes. */

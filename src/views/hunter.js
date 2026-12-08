@@ -553,7 +553,7 @@ export function register(app) {
   const STATUS_TAB_IDS = STATUS_TABS.map(t => t.id);
   const STATUS_TAB_PANELS = {
     live: {
-      top: ['table-banner', 'ledger'],
+      top: ['table-banner', 'return-banner', 'ledger'],
       desktop: [['status-window'], ['derived']],
     },
     gear: {

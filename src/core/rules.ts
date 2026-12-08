@@ -409,13 +409,15 @@ const SPEC = {
   rollCap: whole(50, 1, 500, 'maximum dice rolls kept in history, from 1 to 500'),
   backupCap: whole(8, 1, 20, 'maximum automatic save backups kept on the device, from 1 to 20'),
   loadoutCap: whole(6, 0, 24, 'maximum saved gear loadouts per hunter, from 0 to 24'),
-  // A hunter's personal gates, the System's (notes-2-solo.md section 7 has each number's reason): on, a spawn every
-  // `hours`, at most `held` open at once (stays / hours, so a once-a-day player loses none), each open `stays` hours; a
-  // spawn's rank one below, at, or one above the hunter's by `ranks` (percent), its pack `pack` normal monsters of that
-  // rank from the built-in seeds, no boss. The pack was 1 to 3 until measured: two same-rank normals already kill a
-  // level 1 pregen in about 40% of plays, so 2 is the hard gate and 3 is the party's (notes-2-solo.md section 16).
+  // A hunter's timed personal gates (the owner, Nov 20, docs/world/economy.md row 2): off by default (`personal: false`).
+  // A GM can still open world gates to solo runs (`Gate.solo`) or turn timed spawns on in Gates (`soloRuleSet`). When on,
+  // the System spawns one every `hours`, at most `held` open at once (stays / hours, so a once-a-day player loses none),
+  // each open `stays` hours; a spawn's rank is one below, at, or one above the hunter's by `ranks` (percent), its pack
+  // `pack` normal monsters of that rank from the built-in seeds, no boss. The pack was 1 to 3 until measured: two
+  // same-rank normals already kill a level 1 pregen in about 40% of plays, so 2 is the hard gate and 3 is the party's
+  // (notes-2-solo.md section 16).
   solo: {
-    personal: true,
+    personal: false,
     hours: whole(8, 1, SOLO_BOUNDS.hours, 'hours between personal gate spawns. Must be at least 1 hour and at most 1 week (168 hours)'),
     held: whole(3, 1, SOLO_BOUNDS.held, 'maximum personal gates open at once, from 1 to 10'),
     stays: whole(24, 1, SOLO_BOUNDS.hours, 'hours a personal gate stays open before closing, from 1 to 168'),

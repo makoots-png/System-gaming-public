@@ -1,7 +1,8 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, gmSection, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, enableEditMode, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, gmSection, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
+import { RETURN_WORDS, returnNotice } from '../../src/core/hunter/penalty.ts';
 import { newNpc, npcSheet, npcTierPreset, npcXp } from '../../src/core/registry/npcs.ts';
 
 /**
@@ -91,17 +92,6 @@ async function completeQuest(page: Page, which: 'active' | 'daily', title?: RegE
   await expect(windowTitle(page)).toHaveText('Complete quest?');
   await topWindow(page).locator('.sys-actions button.primary', { hasText: 'Complete' }).tap();
   await expect(windowTitle(page)).toHaveText(/ COMPLETE$/);
-}
-
-async function penaltyWindows(page: Page): Promise<string[]> {
-  const found: string[] = [];
-  for (let i = 0; i < 10; i++) {
-    if (!(await topWindow(page).isVisible())) break;
-    const text = (await topWindow(page).innerText()).replace(/\s+/g, ' ');
-    if (/Penalty Zone/.test(text)) found.push(text.slice(0, 120));
-    await dismissAll(page, 1);
-  }
-  return found;
 }
 
 /** A phone in New York whose clock starts at `start` and moves only as the test moves it. */
@@ -448,7 +438,7 @@ test('on a GM device, pre-made hunters roll over without a penalty and a hunter 
   await test.step('a day passes with every daily at 40 progress and nobody is penalized', async () => {
     await page.evaluate(() => hunterApp.store.update(() => { for (const h of hunterApp.store.get().hunters) h.quests.find((q: any) => q.kind === 'daily').objectives[0].progress = 40; }, 'test-setup'));
     await passMinutePast(page, '2026-11-11T12:00:00-05:00');
-    expect(await penaltyWindows(page)).toEqual([]);
+    await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
     await go(page, 'gm');
     await expect(penaltyChips).toHaveCount(0);
     await expect(dailyChips).toHaveText(hunters.map(() => 'Daily 0/1'));
@@ -458,25 +448,61 @@ test('on a GM device, pre-made hunters roll over without a penalty and a hunter 
     await completeQuest(page, 'daily');
     await dismissAll(page);
     await passMinutePast(page, '2026-11-13T12:00:00-05:00');
-    await expect.poll(() => topWindow(page).isVisible()).toBe(true);
-    const windows = await penaltyWindows(page);
-    expect(windows).toHaveLength(1);
-    expect(windows[0]).toContain('Brakk');
+    await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
+    await expect(page.locator('#toasts .toast[data-key="return-notice"]')).toContainText('Brakk');
     await go(page, 'gm');
     await expect(penaltyChips).toHaveCount(1);
     await expect(page.locator('#gm-board .gm-card', { hasText: 'Brakk Ironhide' }).locator('.gm-chip.pen')).toHaveCount(1);
   });
 });
 
-test('on a player device, a missed daily is penalized and the sheet shows the Penalized chip', async ({ device }) => {
+test('on a player device, a missed daily is penalized calmly without a blocking popup and the sheet shows the Penalized chip', async ({ device }) => {
   const page = await newYorkPhone(device, 'player', '2026-11-10T12:00:00-05:00');
   await onboardPlayer(page, 'Solo Test');
   await dismissAll(page);
   await passMinutePast(page, '2026-11-11T12:00:00-05:00');
-  await expect.poll(() => topWindow(page).isVisible()).toBe(true);
-  expect(await penaltyWindows(page)).toHaveLength(1);
+  await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
   await go(page, 'status');
+  await expect(page.locator('#view-status [data-return-notice]')).toBeVisible();
+  await expect(page.locator('#view-status [data-return-notice]')).toContainText(returnNotice({ days: 1, penaltyCheck: 2 }).title);
   await expect(page.locator('#view-status [data-chip="penalized"]')).toBeVisible();
+});
+
+test('reopening a player after 7 days away shows a calm return notice, zero penalty popup, and zero unrequested personal gates at 360 and 1280', async ({ device }) => {
+  for (const viewport of [SMALL_PHONE, LAPTOP]) {
+    const { page } = await device(`return-7d-${viewport.width}`, { timezoneId: 'America/New_York', viewport });
+    await page.clock.install({ time: new Date('2026-11-10T12:00:00-05:00') });
+    await onboardPlayer(page, 'Sora Return');
+    await dismissAll(page);
+    await passMinutePast(page, '2026-11-17T12:00:00-05:00');
+    await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
+
+    await go(page, 'status');
+    const notice = page.locator('#view-status [data-return-notice]');
+    const expected = returnNotice({ days: 7, penaltyCheck: 2 });
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(expected.title);
+    await expect(notice).toContainText(expected.body);
+    await expect(page.locator('#view-status [data-chip="penalized"]')).toBeVisible();
+    await expect(page.locator('#view-status [data-dnote]')).toContainText('Penalty Zone: -2 to all checks.');
+    const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    expect(noOverflow).toBe(true);
+
+    const h = await activeHunter(page);
+    expect(h.solo.gates).toHaveLength(0);
+
+    await go(page, 'gates');
+    await expect(page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(0);
+
+    await go(page, 'dice');
+    await expect(page.locator('#view-dice [data-check-note]')).toContainText('Penalty Zone: -2 to all checks.');
+
+    await go(page, 'status');
+    await notice.locator('[data-ret-quests]').tap();
+    await expect(page).toHaveURL(/#\/quests$/);
+    await expect(page.locator('#view-quests .qc.kind-penalty')).toHaveCount(1);
+    expect(RETURN_WORDS.openQuests).toBe('Open Quests');
+  }
 });
 
 test('a daily streak keeps counting across the night the clocks fall back', async ({ device }) => {
@@ -529,10 +555,11 @@ test('on the morning the clocks spring forward, a missed daily is penalized when
     expect(await topWindow(page).isVisible()).toBe(false);
   });
 
-  await test.step('at 4:00 EDT the PENALTY window opens', async () => {
+  await test.step('at 4:00 EDT the penalty applies calmly with no blocking popup and the Penalty Zone quest appears', async () => {
     await page.clock.runFor(2_000);
-    await expect.poll(() => topWindow(page).isVisible()).toBe(true);
-    expect(await penaltyWindows(page)).toHaveLength(1);
+    await expect(page.locator('#view-quests .qc.kind-penalty')).toHaveCount(1);
+    await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
+    await expect(page.locator('#toasts .toast[data-key="return-notice"]')).toBeVisible();
   });
 });
 
@@ -667,15 +694,15 @@ async function penaltyCards(page: Page, tab: 'active' | 'failed') {
   await page.locator(`#view-quests [data-tab="${tab}"]`).tap();
   return page.locator('#view-quests .qc.kind-penalty');
 }
-/** A player on the New York clock whose daily stays undone, after the first rollover: one PENALTY window seen and closed. */
+/** A player on the New York clock whose daily stays undone, after the first rollover: penalized calmly with no blocking modal. */
 async function penalizedPlayer(device: (label: string) => Promise<{ page: Page }>): Promise<{ page: Page; check0: number }> {
   const page = await newYorkPhone(device, 'player', '2026-11-10T12:00:00-05:00');
   await onboardPlayer(page, 'Solo Test');
   await dismissAll(page);
   const check0 = await strCheck(page);
   await passMinutePast(page, '2026-11-11T12:00:00-05:00');
-  await expect.poll(() => topWindow(page).isVisible()).toBe(true);
-  expect(await penaltyWindows(page)).toHaveLength(1);
+  await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
+  await expect.poll(async () => Boolean((await activeHunter(page)).penalty)).toBe(true);
   return { page, check0 };
 }
 
@@ -716,10 +743,9 @@ test('a player who fails the Penalty Zone quest stays Penalized, and the next mi
     await expect(penalizedChip(page)).toHaveCount(1);
   });
 
-  await test.step('the next missed day shows PENALTY and gives a new Penalty Zone quest; the failed one stays failed', async () => {
+  await test.step('the next missed day gives a new Penalty Zone quest with no blocking popup; the failed one stays failed', async () => {
     await passMinutePast(page, '2026-11-12T12:00:00-05:00');
-    await expect.poll(() => topWindow(page).isVisible()).toBe(true);
-    expect(await penaltyWindows(page)).toHaveLength(1);
+    await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
     await expect(await penaltyCards(page, 'active')).toHaveCount(1);
     await expect(await penaltyCards(page, 'failed')).toHaveCount(1);
     await go(page, 'status');
@@ -776,9 +802,9 @@ test('a player sees no Delete on the Penalty Zone quest that holds their penalty
       return h.name;
     });
     await passMinutePast(page, '2026-11-11T12:00:00-05:00');
-    await expect.poll(() => topWindow(page).isVisible()).toBe(true);
-    expect(await penaltyWindows(page)).toEqual([expect.stringContaining(name)]);
+    await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
     await go(page, 'status');
+    await expect(page.locator('#view-status [data-return-notice]')).toContainText(name);
     await expect(penalizedChip(page)).toHaveCount(1);
     const penCard = await penaltyCards(page, 'active');
     await expect(penCard.locator('[data-del]')).toBeHidden();

@@ -256,23 +256,28 @@ describe('the death line', () => {
 });
 
 describe('the solo run\'s lines', () => {
+  const PERSONAL_ON = { ...RULES, solo: { ...RULES.solo, personal: true } };
+
   test('state the odds\' count, the time cap and the personal gates\' numbers as the rules hold them', () => {
-    const [run, gates] = soloLines(RULES);
+    const [runDefault, offLine] = soloLines(RULES);
+    expect(runDefault).toContain(`results of ${ODDS_RUNS} simulated fights`);
+    expect(runDefault).toContain(`neither side wins by round ${CAP_ROUNDS}, you retreat`);
+    expect(runDefault).toContain('your hunter can die.');
+    expect(offLine).toBe('Timed personal gates are off. You can still enter world gates the GM opens to solo runs for full world-gate loot.');
+    const [run, gates] = soloLines(PERSONAL_ON);
     expect(run).toContain(`results of ${ODDS_RUNS} simulated fights`);
-    expect(run).toContain(`neither side wins by round ${CAP_ROUNDS}, you retreat`);
-    expect(run).toContain('your hunter can die.');
     expect(gates).toBe(`The System opens a personal gate every ${RULES.solo.hours} hours, up to ${RULES.solo.held} at a time. Each gate closes ${RULES.solo.stays} hours after opening, whether cleared or not.`);
   });
 
   test('say that the first gate after personal gates start is one monster of the hunter\'s own rank, and the rest the rule\'s pack', () => {
-    expect(soloLines(RULES)[2]).toBe(`Your first personal gate (as a new hunter, after reviving, or after personal gates turn back on) has one monster of your rank. Later personal gates have ${RULES.solo.pack[0]} to ${RULES.solo.pack[1]} monsters, ranging from one rank below yours to one rank above.`);
-    expect(soloLines({ ...RULES, solo: { ...RULES.solo, pack: [2, 4] } })[2]).toContain('Later personal gates have 2 to 4 monsters');
+    expect(soloLines(PERSONAL_ON)[2]).toBe(`Your first personal gate (as a new hunter, after reviving, or after personal gates turn back on) has one monster of your rank. Later personal gates have ${RULES.solo.pack[0]} to ${RULES.solo.pack[1]} monsters, ranging from one rank below yours to one rank above.`);
+    expect(soloLines({ ...PERSONAL_ON, solo: { ...PERSONAL_ON.solo, pack: [2, 4] } })[2]).toContain('Later personal gates have 2 to 4 monsters');
   });
 
   test('follow a GM\'s change of the numbers, and say when personal gates are off', () => {
-    const R = { ...RULES, solo: { ...RULES.solo, hours: 4, held: 6 } };
+    const R = { ...PERSONAL_ON, solo: { ...PERSONAL_ON.solo, hours: 4, held: 6 } };
     expect(soloLines(R)[1]).toContain('every 4 hours, up to 6 at a time');
-    expect(soloLines({ ...RULES, solo: { ...RULES.solo, personal: false } })[1]).toBe('Personal gates are off.');
+    expect(soloLines({ ...RULES, solo: { ...RULES.solo, personal: false } })[1]).toBe('Timed personal gates are off. You can still enter world gates the GM opens to solo runs for full world-gate loot.');
   });
 
   test('say how much harder a run\'s foes are, and on what: the square root of the rule on their HP and on their damage', () => {
@@ -284,8 +289,8 @@ describe('the solo run\'s lines', () => {
 
   test('say what share of a world gate\'s loot a cleared personal gate pays, and that a world gate run alone pays in full', () => {
     const pct = `${RULES.solo.lootShare * 100}%`;
-    expect(soloLines(RULES)[3]).toBe(`Clearing a personal gate gives ${pct} of the loot of a same-rank world gate. You get ${pct} of the gold, rounded down, and a ${pct} chance for an item. Running a world gate solo gives full world-gate loot.`);
-    expect(soloLines({ ...RULES, solo: { ...RULES.solo, lootShare: 0.5 } })[3]).toContain('gives 50% of the loot');
+    expect(soloLines(PERSONAL_ON)[3]).toBe(`Clearing a personal gate gives ${pct} of the loot of a same-rank world gate. You get ${pct} of the gold, rounded down, and a ${pct} chance for an item. Running a world gate solo gives full world-gate loot.`);
+    expect(soloLines({ ...PERSONAL_ON, solo: { ...PERSONAL_ON.solo, lootShare: 0.5 } })[3]).toContain('gives 50% of the loot');
     expect(soloLines({ ...RULES, solo: { ...RULES.solo, personal: false } }).join(' ')).not.toContain('Clearing a personal gate');
   });
 });

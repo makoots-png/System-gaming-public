@@ -370,9 +370,15 @@ export function register(app) {
         : ui.warn({ tag: 'Gate Break', title: 'Gate Break', body: `${g.rank}-rank gate has broken: ${g.name}`, lines: ['Its monsters are coming out of the gate.'] });
       void shown.then(() => { asking.delete(key); store.tell(gateTold(told.campaign, code, n)); });
     }
+    // a live change to the room's solo rules (the GM turns timed personal gates on) ticks now, not at the next minute's
+    // recheck; any other doc only redraws, so a fight's docs never write the save
+    const sig = JSON.stringify(app.rules().solo);
+    if (!store.readOnly && sig !== soloSig) { soloSig = sig; tick(); return; }
     tellPersonal();
     refreshView();
   }
+  /** The room's solo rules this phone last ticked on, so `onWorld` ticks only when they change. */
+  let soloSig = '';
   /**
    * The mounted Gates view's redraw and its paint of the solo run in flight (both set by its `mount`, null before), and a
    * panel another view asked it to open (`asked`, read and put down by the next draw, so the view opens it whether it
@@ -943,7 +949,12 @@ export function register(app) {
         el.querySelectorAll('[data-gm]').forEach(n => { n.hidden = !gm; });
         const S = app.rules().solo;
         el.querySelectorAll('[data-act=solo-on],[data-act=solo-off]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.act === 'solo-on') === S.personal)));
-        const hours = q('[data-solohours]'); if (hours && hours.value !== String(S.hours)) { if (![...hours.options].some(o => o.value === String(S.hours))) hours.append(new Option(`${S.hours} hours`, String(S.hours))); hours.value = String(S.hours); }
+        const hours = q('[data-solohours]');
+        if (hours) {
+          const field = hours.closest('.field');
+          if (field) field.hidden = !S.personal;
+          if (hours.value !== String(S.hours)) { if (![...hours.options].some(o => o.value === String(S.hours))) hours.append(new Option(`${S.hours} hours`, String(S.hours))); hours.value = String(S.hours); }
+        }
         const soloShown = renderSolo();
         const w = sharedWorld();
         if (w) { cards.clear(); renderShared(w, soloShown); return; }

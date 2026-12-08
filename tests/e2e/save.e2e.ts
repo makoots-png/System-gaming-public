@@ -5,6 +5,7 @@ import { parseItem } from '../../src/core/registry/items.ts';
 import { itemDefDataOf } from '../../src/core/registry/item-book.ts';
 import { parseDeviceId, saveId } from '../../src/core/ids.ts';
 import { TAKEOVER_WORDS } from '../../src/core/store-life.ts';
+import { returnNotice } from '../../src/core/hunter/penalty.ts';
 import { test, expect, openApp, onboardPlayer, dismissAll, editIdentity, go, statusTab, save, answerWindow, noonDate, type Page } from './helpers.ts';
 
 const V1 = 'hunter-system-v1', V2 = 'hunter-system-v2', V3 = 'hunter-system-v3', V4 = 'hunter-system-v4', V5 = 'hunter-system-v5', BACKUPS = 'hunter-system-backups';
@@ -231,14 +232,15 @@ test('a save whose running fight is damaged opens without the fight, says so, an
   expect(await backedUp(page, 'a fight that could not be read')).toEqual([text]);
 });
 
-test('a player who opens the app days after their last daily meets the PENALTY window as the app opens', async ({ device }) => {
+test('a player who opens the app days after their last daily sees a calm return notice, no blocking popup, no timed personal gates, and the Penalized chip', async ({ device }) => {
   const env = { now: noonDate(new Date(Date.now() - 3 * 86_400_000)), newDeviceId: () => parseDeviceId('d-e2e-late')!, newDeviceToken: () => 'test-device-token-0123456789abcd' };
   const { page } = await device('phone', { seed: { [V5]: JSON.stringify(freshSave(env, { onboarded: true })) } });
   await openApp(page);
-  await expect(page.locator('.sys-overlay.show')).toContainText('Penalty Zone');
-  await dismissAll(page);
+  await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
   await go(page, 'status');
+  await expect(page.locator('#view-status [data-return-notice]')).toContainText(returnNotice({ days: 3, penaltyCheck: 2 }).title);
   await expect(page.locator('#view-status .chip', { hasText: 'Penalized' })).toHaveCount(1);
+  expect((await save(page)).hunters[0].solo.gates).toHaveLength(0);
 });
 
 test('a save from a newer app opens read-only: the blocking takeover screen stops edits without Take over here, and nothing is overwritten', async ({ device }) => {

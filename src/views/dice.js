@@ -40,6 +40,8 @@ const CSS = `
 .dx-checks button{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 4px}
 .dx-checks .cs{font-size:12px;letter-spacing:.04em;color:var(--cyan-dim)}
 .dx-checks .cb2{font-family:var(--font-mono);font-size:16px;color:var(--ice)}
+.dx-note{margin:8px 0 0;font-size:13px;color:#ff8a96;overflow-wrap:anywhere}
+.dx-note[hidden]{display:none}
 .dx-log{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 .dx-log li{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:6px 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .dx-log .lt{font-family:var(--font-display);font-weight:700;font-size:22px;min-width:44px;text-align:center;color:var(--ice);font-variant-numeric:tabular-nums}
@@ -174,7 +176,8 @@ export function register(app) {
       ${quickChecks ? '<div class="dx-recent" data-recent aria-label="Recent rolls"></div>' : ''}
       ${quickChecks ? `<div class="lbl sec">Quick stat check <span data-who></span></div>
         <div class="dx-row">${ui.field('Difficulty (DC)', '<select data-dc></select>')}</div>
-        <div class="dx-checks" data-checks></div>` : ''}
+        <div class="dx-checks" data-checks></div>
+        <p class="dx-note" data-check-note hidden></p>` : ''}
       <div class="roll-out"><div class="roll-total" data-total>&mdash;</div><div class="dx-flag" data-flag></div><div class="roll-detail" data-detail>Tap a die to roll.</div></div>
       <div class="dx-coin" data-coin-slot></div>`;
     const q = s => root.querySelector(s);
@@ -247,9 +250,18 @@ export function register(app) {
       if (sel.dataset.sig !== opts) { sel.dataset.sig = opts; sel.innerHTML = opts; }
       if (sel.value !== dcKeyOf(dc)) sel.value = dcKeyOf(dc);
       q('[data-who]').textContent = '· ' + h.name;
-      const bonus = app.api.hunter.sheet(h).checks.bonus;
+      const c = app.api.hunter.sheet(h).checks, bonus = c.bonus;
       const html = STAT_KEYS.map(k => { const alias = STAT_LABELS[k], b = bonus[k]; return `<button type="button" data-st="${esc(k)}" aria-label="${esc(alias)} check ${b >= 0 ? '+' : ''}${b}"><span class="cs">${esc(alias)}</span><span class="cb2">${b >= 0 ? '+' : ''}${b}</span></button>`; }).join('');
       const box = q('[data-checks]'); if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+      const noteEl = q('[data-check-note]');
+      if (noteEl) {
+        const notes = [];
+        if (c.penalty) notes.push(`Penalty Zone: -${c.penalty} to all checks.`);
+        if (c.tired) notes.push(`Fatigue ${h.fatigue}: -${c.tired} to all checks.`);
+        if (c.dis) notes.push('Fatigue is high: disadvantage on checks.');
+        noteEl.hidden = !notes.length;
+        noteEl.textContent = notes.join(' ');
+      }
     };
     if (quickChecks) q('[data-dc]').addEventListener('change', e => { dc = dcPickStep(dc, { kind: 'picked', key: oneOf(e.target.value, DC_KEYS, dcKeyOf(dc)) }); });
     return inst; // drawn by its first update: the view's after its mount, the sheet's when it opens, never inside register (the coin's api is not there yet)
