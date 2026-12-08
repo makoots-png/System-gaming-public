@@ -19,7 +19,7 @@ import {
   starterMissing,
   upgradeableStarterGate,
 } from '../src/core/starter.ts';
-import { mapId } from '../src/core/registry/maps.ts';
+import { fightMapOf, mapId, starterBattleMap } from '../src/core/registry/maps.ts';
 import { activeGateWave, gateXp, hasGateWaves, transition, waveRoster } from '../src/core/gates/gate.ts';
 import { planEncounter, settleEncounter } from '../src/core/gates/pay.ts';
 import { partyHeadcount, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
@@ -528,4 +528,79 @@ describe('Ledger monsters work with monster auto-play and scale cleanly for solo
       expect(rounds / RUNS, `${sc.name} meanRounds`).toBeLessThanOrEqual(12);
     }
   }, 30_000); // the driven sims take about 3.5 s here and over 6 s on the 4-way parallel CI runner
+
+  test('driven Ledger Wave 1 and Wave 2 fights on the Tidewall Cannery 14x10 map clear within target bands with zero caps', () => {
+    const RUNS = 40;
+    const supW = RULES.fight.partyScale.allyWeight.support;
+    const cannery = fightMapOf(starterBattleMap(RULES));
+    const { rows: { greer, mara, park, sera } } = seededLedgerAllies();
+
+    const scenarios: readonly {
+      readonly name: string;
+      readonly rows: () => SimRow[];
+      readonly npcIds: ReadonlySet<string>;
+      readonly minWin: number;
+      readonly maxPlayerDeaths: number;
+    }[] = [
+      {
+        name: 'Cannery Solo Wave 1 (1p + Greer + Mara)',
+        rows: () => [...act1BareParty(1, 1), greer, mara, ...act1WaveFoes(1, 1 + 2 * supW)],
+        npcIds: new Set(['npc-greer', 'npc-mara']),
+        minWin: 0.90,
+        maxPlayerDeaths: 0.15,
+      },
+      {
+        name: 'Cannery Solo Wave 2 (1p + Park + Sera)',
+        rows: () => [...act1BareParty(1, 2), park, sera, ...act1WaveFoes(2, 1 + 2 * supW)],
+        npcIds: new Set(['npc-park', 'npc-sera']),
+        minWin: 0.90,
+        maxPlayerDeaths: 0.15,
+      },
+      {
+        name: 'Cannery 2p Sample Wave 1 (2p + Greer + Mara)',
+        rows: () => [...act1SampleParty(2, 1), greer, mara, ...act1WaveFoes(1, 2 + 2 * supW)],
+        npcIds: new Set(['npc-greer', 'npc-mara']),
+        minWin: 0.95,
+        maxPlayerDeaths: 0.10,
+      },
+      {
+        name: 'Cannery 2p Sample Wave 2 (2p + Park + Sera)',
+        rows: () => [...act1SampleParty(2, 2), park, sera, ...act1WaveFoes(2, 2 + 2 * supW)],
+        npcIds: new Set(['npc-park', 'npc-sera']),
+        minWin: 0.95,
+        maxPlayerDeaths: 0.15,
+      },
+      {
+        name: 'Cannery 4 E Starters Wave 1 (4p + Greer + Mara)',
+        rows: () => [...act1SampleParty(4, 1), greer, mara, ...act1WaveFoes(1, 4 + 2 * supW)],
+        npcIds: new Set(['npc-greer', 'npc-mara']),
+        minWin: 0.95,
+        maxPlayerDeaths: 0.10,
+      },
+      {
+        name: 'Cannery 4 E Starters Wave 2 (4p + Park + Sera)',
+        rows: () => [...act1SampleParty(4, 2), park, sera, ...act1WaveFoes(2, 4 + 2 * supW)],
+        npcIds: new Set(['npc-park', 'npc-sera']),
+        minWin: 0.90,
+        maxPlayerDeaths: 0.15,
+      },
+    ];
+
+    for (const sc of scenarios) {
+      const rows = sc.rows();
+      let wins = 0, pDeaths = 0, capped = 0, rounds = 0;
+      for (let s = 1; s <= RUNS; s++) {
+        const r = playFight({ rows, map: cannery, tallyDamage: false }, s);
+        if (r.winner === 'party') wins++;
+        if (r.dead.some(d => !sc.npcIds.has(d))) pDeaths++;
+        if (r.capped) capped++;
+        rounds += r.rounds;
+      }
+      expect(capped, `${sc.name} capped`).toBe(0);
+      expect(wins / RUNS, `${sc.name} winRate`).toBeGreaterThanOrEqual(sc.minWin);
+      expect(pDeaths / RUNS, `${sc.name} playerDeathRate`).toBeLessThanOrEqual(sc.maxPlayerDeaths);
+      expect(rounds / RUNS, `${sc.name} meanRounds`).toBeGreaterThanOrEqual(2.5);
+      expect(rounds / RUNS, `${sc.name} meanRounds`).toBeLessThanOrEqual(8.5);
+    }
+  }, 30_000);
 });

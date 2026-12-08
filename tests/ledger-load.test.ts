@@ -22,12 +22,13 @@ import {
   upgradeableStarterGate,
 } from '../src/core/starter.ts';
 import { transition, waveRoster } from '../src/core/gates/gate.ts';
-import { mapId } from '../src/core/registry/maps.ts';
+import { TIDEWALL_CANNERY_MAP, mapId, starterBattleMap } from '../src/core/registry/maps.ts';
 import { RULES } from '../src/core/rules.ts';
 import { LIMITS, createHunter, freshSave, newSave, parseSave, repairSave } from '../src/core/save.ts';
 import type { ParseEnv, Save } from '../src/core/save.ts';
 import { combatantId } from '../src/core/combat/ability-types.ts';
 import { reduce as fightReduce } from '../src/core/combat/fight.ts';
+import { rowIcon } from '../src/core/combat/row-icon.ts';
 import { hunterRow, monsterRows, npcRows } from '../src/core/combat/rows.ts';
 import { newNpc, npcPresetOf } from '../src/core/registry/npcs.ts';
 import { seedMonsters } from '../src/core/registry/monsters.ts';
@@ -93,8 +94,20 @@ describe('ledgerLoad: pure idempotent one-action Ledger loader', () => {
     expect(res.save.library.stories).toEqual([]);
     expect(res.save.storyRuns).toEqual([]);
 
-    // Seeds the 4 existing story NPCs into save.library.npcs as E-rank Support allies (never player seats).
+    // Seeds the 4 existing story NPCs into save.library.npcs as E-rank Support allies with distinct role icons (never player seats).
     expect(res.save.library.npcs.map(n => n.name)).toEqual([...LEDGER_NPC_NAMES]);
+    expect(res.save.library.npcs.map(n => [n.name, n.icon])).toEqual([
+      ['Tomas Greer', 'sword'],
+      ['Jin-ho Park', 'dagger'],
+      ['Mara Vance', 'shield'],
+      ['Sera Lin', 'heal'],
+    ]);
+    for (const n of res.save.library.npcs) {
+      const [row] = npcRows(n, [combatantId(`ic-${n.id}`)], RULES, { side: 'party' });
+      expect(rowIcon(row!, null)).toBe(n.icon!);
+    }
+    expect(res.save.library.maps.map(m => m.name)).toEqual([TIDEWALL_CANNERY_MAP.name]);
+    expect(gate.mapId).toBe(res.save.library.maps[0]!.id);
     expect(ledgerNpcCount(res.save)).toBe(4);
     const idOf = (name: string) => res.save.library.npcs.find(n => n.name === name)!.id;
     for (const n of res.save.library.npcs) {
@@ -444,6 +457,46 @@ describe('ledgerLoad: pure idempotent one-action Ledger loader', () => {
     expect(loadedFull.staged).toHaveLength(2);
     expect(loadedFull.staged[0]!.allyNames).toEqual([]);
     expect(loadedFull.staged[1]!.allyNames).toEqual([]);
+    expect(ledgerLoad(loadedFull.save, RULES, STAMP).save).toBe(loadedFull.save);
+  });
+
+  test('seeds Tidewall Cannery map idempotently, respects GM edits and Open arena choice, repairs unfought null-map pre-B1a saves, and respects LIMITS.libraryMaps', () => {
+    const customMap = { ...starterBattleMap(RULES, mapId('mp-gm')), name: 'tidewall cannery', sight: 15 };
+    const withCustom: Save = { ...blankGmSave(), library: { ...blankGmSave().library, maps: [customMap] } };
+    const loadedCustom = ledgerLoad(withCustom, RULES, STAMP);
+    expect(loadedCustom.save.library.maps).toEqual([customMap]);
+    expect(loadedCustom.gate!.mapId).toBe(customMap.id);
+    expect(ledgerLoad(loadedCustom.save, RULES, STAMP).save).toBe(loadedCustom.save);
+
+    // GM explicitly chose Open arena (mapId: null) while Tidewall Cannery is already in library -> never overwritten.
+    const openChoice: Save = {
+      ...loadedCustom.save,
+      gates: [{ ...loadedCustom.gate!, mapId: null }],
+    };
+    const afterOpen = ledgerLoad(openChoice, RULES, STAMP);
+    expect(afterOpen.save).toBe(openChoice);
+    expect(afterOpen.gate!.mapId).toBeNull();
+
+    // Pre-B1a unfought Tidewall Cannery Gate with mapId: null and no Tidewall Cannery map -> seeds map and wires mapId.
+    const preB1a: Save = {
+      ...loadedCustom.save,
+      library: { ...loadedCustom.save.library, maps: [] },
+      gates: [{ ...loadedCustom.gate!, mapId: null }],
+    };
+    const repairedMap = ledgerLoad(preB1a, RULES, STAMP);
+    expect(repairedMap.save.library.maps.map(m => m.name)).toEqual([TIDEWALL_CANNERY_MAP.name]);
+    expect(repairedMap.gate!.mapId).toBe(repairedMap.save.library.maps[0]!.id);
+    expect(ledgerLoad(repairedMap.save, RULES, STAMP).save).toBe(repairedMap.save);
+
+    // Full map library (50/50) never blocks loading or stores a dangling mapId.
+    const fullMaps = Array.from({ length: LIMITS.libraryMaps }, (_, i) => ({
+      ...starterBattleMap(RULES, saveId('mp', i + 1)),
+      name: `Arena ${i + 1}`,
+    }));
+    const fullSave: Save = { ...blankGmSave(), library: { ...blankGmSave().library, maps: fullMaps } };
+    const loadedFull = ledgerLoad(fullSave, RULES, STAMP);
+    expect(loadedFull.save.library.maps).toEqual(fullMaps);
+    expect(loadedFull.gate!.mapId).toBeNull();
     expect(ledgerLoad(loadedFull.save, RULES, STAMP).save).toBe(loadedFull.save);
   });
 

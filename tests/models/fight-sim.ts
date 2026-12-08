@@ -48,6 +48,7 @@ import type { Answer } from '../../src/core/combat/mythic.ts';
 import type { MythicStanding } from '../../src/core/combat/mythic-types.ts';
 import { monsterRows } from '../../src/core/combat/rows.ts';
 import type { RowMonster } from '../../src/core/combat/rows.ts';
+import type { fightMapOf } from '../../src/core/registry/maps.ts';
 import { seedMonsters } from '../../src/core/registry/monsters.ts';
 import type { MythicScriptId } from '../../src/core/registry/mythics.ts';
 import { rng } from './fight-play.ts';
@@ -735,6 +736,8 @@ export type Setup = {
   readonly fudge?: Fudge;
   /** When false, skip the extra resolve() pass that fills per-act damage tallies (only perUse rows read them). Defaults to true. */
   readonly tallyDamage?: boolean;
+  /** Optional battle map (grid, zones, fog, starts) from `fightMapOf(map)`. Absent: open arena. */
+  readonly map?: ReturnType<typeof fightMapOf>;
 };
 
 /** `f` with the weight `w` set by the GM's own `fudge` command, one set for each side, row and forced roll (the reducer is its one writer). */
@@ -815,7 +818,7 @@ export function playFight(setup: Setup, seed: number): FightRecord {
     }
   };
 
-  const made = reduce(null, { type: 'add', fightId: fightId(`sim-${seed}`), rows, openings: [] }, ctx).fight;
+  const made = reduce(null, { type: 'add', fightId: fightId(`sim-${seed}`), rows, openings: [], ...(setup.map ?? {}) }, ctx).fight;
   if (made?.phase !== 'setup') throw new Error(`seed ${seed}: the rows did not make a fight`);
   const added = setup.fudge ? weighted(made, setup.fudge, ctx) : made;
   for (const r of added.rows) tally[r.id] = emptyTally(r);

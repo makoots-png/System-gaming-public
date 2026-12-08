@@ -30,10 +30,13 @@ import { LIMITS, makeHunter } from './save.ts';
 import type { Hunter, Rank, Save } from './save.ts';
 import { newNpc } from './registry/npcs.ts';
 import type { Npc } from './registry/npcs.ts';
+import type { IconKey } from './registry/icons.ts';
+import { TIDEWALL_CANNERY_MAP, starterBattleMap } from './registry/maps.ts';
+import type { BattleMap } from './registry/maps.ts';
 import type { Rules } from './rules.ts';
 import { LEDGER_WORDS } from './ledger-copy.ts';
 import { builtInItemId, saveId, seedId } from './ids.ts';
-import type { GateId, IdOf, MonsterId, NpcId } from './ids.ts';
+import type { GateId, IdOf, MapId, MonsterId, NpcId } from './ids.ts';
 
 /** The hunter a new install starts with, while first-run setup has not replaced it or made it the player's. */
 export const seedOf = (save: Save): Hunter | null => save.hunters.find(h => h.seed === true) ?? null;
@@ -144,16 +147,17 @@ export const STARTER_NEXT = `Open GM -> ${LEDGER_WORDS.gmSectionTitle}, check th
 export type StarterNpc = {
   readonly name: string;
   readonly archetype: Npc['archetype'];
+  readonly icon: IconKey;
   readonly skills: readonly SkillDef[];
   readonly notes: string;
 };
 
 /** The four canon Ledger veterans seeded into `save.library.npcs` as E-rank Support allies. */
 export const STARTER_NPCS: readonly StarterNpc[] = [
-  { name: 'Tomas Greer', archetype: 'brute', skills: [], notes: 'Ledger Fight 1 veteran (Fighter).' },
-  { name: 'Jin-ho Park', archetype: 'skirmisher', skills: [], notes: 'Ledger Fight 2 veteran (Assassin).' },
-  { name: 'Mara Vance', archetype: 'brute', skills: [STARTER_SKILLS.shieldWall], notes: 'Ledger Fight 1 veteran (Tanker).' },
-  { name: 'Sera Lin', archetype: 'caster', skills: [STARTER_SKILLS.mendingAura], notes: 'Ledger Fight 2 veteran (Healer).' },
+  { name: 'Tomas Greer', archetype: 'brute', icon: 'sword', skills: [], notes: 'Ledger Fight 1 veteran (Fighter).' },
+  { name: 'Jin-ho Park', archetype: 'skirmisher', icon: 'dagger', skills: [], notes: 'Ledger Fight 2 veteran (Assassin).' },
+  { name: 'Mara Vance', archetype: 'brute', icon: 'shield', skills: [STARTER_SKILLS.shieldWall], notes: 'Ledger Fight 1 veteran (Tanker).' },
+  { name: 'Sera Lin', archetype: 'caster', icon: 'heal', skills: [STARTER_SKILLS.mendingAura], notes: 'Ledger Fight 2 veteran (Healer).' },
 ];
 
 /** Canonical names of the four Ledger story NPCs seeded as E-rank Support allies (never player seats). */
@@ -168,6 +172,7 @@ export type LegacyStarterGateState = 'none' | 'upgrade' | 'keep';
 /** Which parts of the starter campaign `save` is missing for the requested options. */
 export type StarterMissing = {
   readonly gate: boolean;
+  readonly map?: boolean;
   readonly legacyGate: LegacyStarterGateState;
   readonly pregens: readonly StarterPregen[];
   readonly npcs: readonly StarterNpc[];
@@ -250,7 +255,7 @@ export function legacyStarterGateState(save: Save): LegacyStarterGateState {
   return blocked ? 'keep' : 'none';
 }
 
-/** What parts of the starter campaign `save` does not have yet for `options` (by canonical name, case-insensitive). Only a still-to-be-cleared gate (`detected`, `raiding`, or `broken`) carrying `STARTER_GATE.bossId` counts as present, and missing Ledger NPCs are capped to free slots under `LIMITS.libraryNpcs`. */
+/** What parts of the starter campaign `save` does not have yet for `options` (by canonical name, case-insensitive). Only a still-to-be-cleared gate (`detected`, `raiding`, or `broken`) carrying `STARTER_GATE.bossId` counts as present, and missing Ledger NPCs and the Tidewall Cannery map are capped to free slots under `LIMITS.libraryNpcs` and `LIMITS.libraryMaps`. */
 export function starterMissing(save: Save, options: StarterOptions = {}): StarterMissing {
   const includePregens = options.includePregens !== false;
   const hasGate = starterGate(save) !== null;
@@ -265,7 +270,8 @@ export function starterMissing(save: Save, options: StarterOptions = {}): Starte
   const npcs = STARTER_NPCS
     .filter(spec => !existingNpcNames.has(spec.name.toLowerCase()))
     .slice(0, freeNpcSlots);
-  return { gate: !hasGate, legacyGate, pregens, npcs, replaceSeed };
+  const map = !hasStarterMap(save.library.maps) && save.library.maps.length < LIMITS.libraryMaps;
+  return { gate: !hasGate, map, legacyGate, pregens, npcs, replaceSeed };
 }
 
 const joinWords = (parts: readonly string[]): string =>
@@ -278,6 +284,9 @@ const extraAddedParts = (missing: StarterMissing): string[] => {
   }
   if (missing.npcs.length > 0) {
     parts.push(`${missing.npcs.length} Ledger ${missing.npcs.length === 1 ? 'NPC' : 'NPCs'}`);
+  }
+  if (!missing.gate && missing.map) {
+    parts.push(`${TIDEWALL_CANNERY_MAP.name} map`);
   }
   return parts;
 };
@@ -331,6 +340,12 @@ export function starterConfirmBody(missing: StarterMissing): string {
   }
   if (npcText) {
     return `${STARTER_GATE.name} is already in this campaign. Add ${npcText} to your NPC library. Your existing hunters, gates, NPCs, and stories stay.`;
+  }
+  if (missing.map && missing.pregens.length > 0) {
+    return `${STARTER_GATE.name} is already in this campaign. You can add the ${TIDEWALL_CANNERY_MAP.name} map and the missing sample hunters. Your existing hunters, gates, maps, and stories stay.`;
+  }
+  if (missing.map) {
+    return `${STARTER_GATE.name} is already in this campaign. Add the ${TIDEWALL_CANNERY_MAP.name} battle map to your library. Your existing hunters, gates, maps, and stories stay.`;
   }
   return `${STARTER_GATE.name} is already in this campaign. You can still add the missing sample hunters.`;
 }
@@ -431,6 +446,7 @@ export function buildMissingStarterNpcs(save: Pick<Save, 'library'>, nextId: () 
           archetype: spec.archetype,
           defaultSide: 'party',
           skill: 3,
+          icon: spec.icon,
           abilities,
           notes: spec.notes,
         }, R),
@@ -439,11 +455,38 @@ export function buildMissingStarterNpcs(save: Pick<Save, 'library'>, nextId: () 
     });
 }
 
-/** Builds a fresh detected Tidewall Cannery Gate from `STARTER_GATE` with wave-tagged ally NPCs resolved from `npcs`. */
+/** Whether `maps` already holds a battle map named `Tidewall Cannery` (case-insensitive). */
+export function hasStarterMap(maps: readonly Pick<BattleMap, 'name'>[]): boolean {
+  const want = TIDEWALL_CANNERY_MAP.name.toLowerCase();
+  return maps.some(m => m.name.toLowerCase() === want);
+}
+
+/** Resolves the library map id of `Tidewall Cannery` (case-insensitive), or `null` when absent. */
+export function resolveStarterGateMapId(maps: readonly Pick<BattleMap, 'id' | 'name'>[]): MapId | null {
+  const want = TIDEWALL_CANNERY_MAP.name.toLowerCase();
+  return maps.find(m => m.name.toLowerCase() === want)?.id ?? null;
+}
+
+/**
+ * Builds the starter `Tidewall Cannery` battle map for `save.library.maps` when absent (matched case-insensitively by
+ * name) and below `LIMITS.libraryMaps`, so a GM's edited map is never overwritten and a full map library never blocks
+ * loading. Shared by `starterCampaign` and `ledgerLoad`.
+ */
+export function buildMissingStarterMap(
+  save: Pick<Save, 'library'>,
+  nextId: () => MapId,
+  R: Rules,
+): BattleMap | null {
+  if (hasStarterMap(save.library.maps) || save.library.maps.length >= LIMITS.libraryMaps) return null;
+  return starterBattleMap(R, nextId());
+}
+
+/** Builds a fresh detected Tidewall Cannery Gate from `STARTER_GATE` with wave-tagged ally NPCs resolved from `npcs` and optional `starterMapId`. */
 export function buildStarterGate(
   id: GateId,
   today: number,
   npcs: readonly Pick<Npc, 'id' | 'name'>[] = [],
+  starterMapId: MapId | null = null,
 ): Gate | null {
   return parseGate({
     ...newGate(),
@@ -457,6 +500,7 @@ export function buildStarterGate(
     monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
     bossId: STARTER_GATE.bossId,
     npcs: resolveStarterGateNpcs(npcs),
+    mapId: starterMapId,
     difficulty: STARTER_GATE.difficulty,
     notes: STARTER_GATE.notes,
     classOffer: STARTER_GATE.classOffer,
@@ -464,16 +508,18 @@ export function buildStarterGate(
   });
 }
 
-/** Upgrades an unfought older Tidewall Cannery Gate in place to the current Ledger fight card and wave NPC roster. */
+/** Upgrades an unfought older Tidewall Cannery Gate in place to the current Ledger fight card and wave NPC roster, keeping any existing `mapId` untouched. */
 export function upgradeStarterGateInPlace(
   target: Gate,
   npcs: readonly Pick<Npc, 'id' | 'name'>[] = [],
+  starterMapId: MapId | null = null,
 ): Gate | null {
   return parseGate({
     ...target,
     monsters: STARTER_GATE.monsters.map(m => ({ ...m })),
     bossId: STARTER_GATE.bossId,
     npcs: repairStarterGateNpcs(target, npcs).npcs,
+    mapId: target.mapId ?? starterMapId,
     difficulty: STARTER_GATE.difficulty,
     notes: STARTER_GATE.notes,
     classOffer: STARTER_GATE.classOffer,
@@ -498,16 +544,21 @@ export function starterCampaign(
 ): Save | StarterRefusal {
   const includePregens = options.includePregens !== false;
   const missing = starterMissing(save, { includePregens });
-  if (!missing.gate && missing.pregens.length === 0 && missing.npcs.length === 0) return refuse('already');
+  if (!missing.gate && !missing.map && missing.pregens.length === 0 && missing.npcs.length === 0) return refuse('already');
 
   let seq = save.seq;
   const next = <P extends string>(prefix: P): IdOf<P> => saveId(prefix, ++seq);
   const now = new Date(stamp.at);
 
-  // Seed missing Ledger NPCs first so Tidewall Cannery Gate's wave roster resolves to their assigned library ids.
+  // Seed missing Ledger NPCs and Tidewall Cannery map first so Tidewall Cannery Gate resolves to their library ids.
   const addedNpcs = buildMissingStarterNpcs(save, () => next('npc_'), R);
   const allNpcs = addedNpcs.length > 0 ? [...save.library.npcs, ...addedNpcs] : save.library.npcs;
-  const library = addedNpcs.length > 0 ? { ...save.library, npcs: allNpcs } : save.library;
+  const addedMap = buildMissingStarterMap(save, () => next('mp'), R);
+  const allMaps = addedMap ? [...save.library.maps, addedMap] : save.library.maps;
+  const starterMapId = resolveStarterGateMapId(allMaps);
+  const library = (addedNpcs.length > 0 || addedMap !== null)
+    ? { ...save.library, npcs: allNpcs, maps: allMaps }
+    : save.library;
 
   let gate: Gate | null = null;
   let upgradedGate: Gate | null = null;
@@ -515,17 +566,18 @@ export function starterCampaign(
   if (missing.gate) {
     const upgradeTarget = missing.legacyGate === 'upgrade' ? upgradeableStarterGate(save) : null;
     if (upgradeTarget) {
-      upgradedGate = upgradeStarterGateInPlace(upgradeTarget, allNpcs);
+      upgradedGate = upgradeStarterGateInPlace(upgradeTarget, allNpcs, starterMapId);
       if (!upgradedGate) return refuse('gate');
     } else {
-      gate = buildStarterGate(next('g'), save.world.day, allNpcs);
+      gate = buildStarterGate(next('g'), save.world.day, allNpcs, starterMapId);
       if (!gate) return refuse('gate');
     }
   } else {
     const existing = starterGate(save);
     if (existing) {
       const nextGate = repairStarterGateNpcs(existing, allNpcs);
-      if (nextGate !== existing) repairedGate = nextGate;
+      const withMap = nextGate.mapId === null && addedMap !== null ? { ...nextGate, mapId: addedMap.id } : nextGate;
+      if (withMap !== existing) repairedGate = withMap;
     }
   }
 

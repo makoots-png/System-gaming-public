@@ -49,6 +49,75 @@ export function openArena(R: Pick<Rules, 'fight'>): BattleMap {
   return { id: mapId('open'), name: 'Open arena', w, h, tiles: TERRAIN.floor.char.repeat(w * h), zones: [], starts: { party: [], foe: [] }, sight: R.fight.sight, fog: false };
 }
 
+/**
+ * Shipped tactical map for Mission 1 (`Tidewall Cannery Gate`): a 14 by 10 dock-and-cannery arena with west harbor
+ * water pits (`_`), loading-bay walls and iron support pillars (`#`), crate cover (`o`), wet brine rough tiles (`~`),
+ * a 4-tile `Spilled brine` slowing zone (`speed: -20%`), 6 party starts on the west dock, and 8 foe starts on the east
+ * packing floor. Read through `parseBattleMap` by `starterBattleMap(R, id)`.
+ */
+export const TIDEWALL_CANNERY_MAP = {
+  name: 'Tidewall Cannery',
+  w: 14,
+  h: 10,
+  tiles: [
+    '____##########',
+    '__...#...o...#',
+    '_..o.........#',
+    '_....~..#....#',
+    '_..o.~..o....#',
+    '_....~.......#',
+    '_..o.~..#....#',
+    '_.......o....#',
+    '__...#.......#',
+    '____##########',
+  ].join(''),
+  fog: false,
+  sight: 10,
+  starts: {
+    party: [
+      { x: 2, y: 4 },
+      { x: 2, y: 5 },
+      { x: 2, y: 3 },
+      { x: 2, y: 6 },
+      { x: 1, y: 4 },
+      { x: 1, y: 5 },
+    ],
+    foe: [
+      { x: 9, y: 4 },
+      { x: 9, y: 5 },
+      { x: 10, y: 3 },
+      { x: 10, y: 6 },
+      { x: 11, y: 4 },
+      { x: 10, y: 2 },
+      { x: 10, y: 7 },
+      { x: 11, y: 5 },
+    ],
+  },
+  zones: [
+    {
+      id: 'brine',
+      name: 'Spilled brine',
+      ops: [{ op: 'speed', pct: -20 }],
+      ground: {
+        kind: 'tiles',
+        tiles: [
+          { x: 6, y: 4 },
+          { x: 7, y: 4 },
+          { x: 6, y: 5 },
+          { x: 7, y: 5 },
+        ],
+      },
+    },
+  ],
+} as const;
+
+/** Parses the shipped `Tidewall Cannery` starter battle map under `id` (defaults to `mp-tidewall`). */
+export function starterBattleMap(R: Rules, id: MapId = mapId('mp-tidewall')): BattleMap {
+  const parsed = parseBattleMap({ ...TIDEWALL_CANNERY_MAP, id }, R);
+  if (!parsed) throw new Error('invalid starter battle map');
+  return parsed;
+}
+
 type Rec = Record<string, unknown>;
 const isObj = (v: unknown): v is Rec => v !== null && typeof v === 'object' && !Array.isArray(v);
 const whole = (v: unknown, lo: number, hi: number, d: number): number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : d;

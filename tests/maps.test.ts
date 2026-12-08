@@ -2,9 +2,22 @@
 // one. The expected values come from the bounds in MAP_BOUNDS and the terrain table in space.ts.
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../src/core/rules.ts';
-import { place, TERRAIN, TERRAINS } from '../src/core/combat/space.ts';
+import { place, pathCost, TERRAIN, TERRAINS } from '../src/core/combat/space.ts';
 import { MAX_ZONES } from '../src/core/combat/zones.ts';
-import { fightMapOf, gridOfMap, MAP_BOUNDS, openArena, parseBattleMap } from '../src/core/registry/maps.ts';
+import {
+  fightMapOf,
+  gridOfMap,
+  MAP_BOUNDS,
+  mapFromForm,
+  mapToForm,
+  openArena,
+  parseBattleMap,
+  starterBattleMap,
+  TIDEWALL_CANNERY_MAP,
+} from '../src/core/registry/maps.ts';
+import { packOf, parsePack } from '../src/core/pack.ts';
+import { freshSave } from '../src/core/save.ts';
+import { dev } from './fixtures/ids.ts';
 
 /** A 6 by 4 room: a wall round the edge, rough ground and cover inside. */
 const ROOM = '#######....##.~o.#######';
@@ -64,6 +77,48 @@ describe('a battle map', () => {
 
   test('a fight on a map with fog starts with nothing seen, at the map\'s sight', () => {
     expect(fightMapOf(read({ fog: true, sight: 6 })!).fog).toEqual({ sight: 6, seen: '0'.repeat(24) });
+  });
+
+  test('Tidewall Cannery starter map parses cleanly, connects every party start to every foe start, and round-trips through form and pack', () => {
+    const m = starterBattleMap(RULES);
+    expect(m.name).toBe(TIDEWALL_CANNERY_MAP.name);
+    expect([m.w, m.h, m.fog, m.sight]).toEqual([14, 10, false, 10]);
+    expect(m.tiles).toHaveLength(140);
+    for (const ch of ['.', '#', 'o', '~', '_']) expect(m.tiles).toContain(ch);
+    expect(m.starts.party).toHaveLength(6);
+    expect(m.starts.foe).toHaveLength(8);
+    expect(m.zones).toHaveLength(1);
+    expect(m.zones[0]!.name).toBe('Spilled brine');
+    expect(m.zones[0]!.ops).toEqual([{ op: 'speed', pct: -20 }]);
+    expect(m.zones[0]!.ground.tiles).toHaveLength(4);
+
+    const grid = gridOfMap(m);
+    for (const ps of m.starts.party) {
+      for (const fs of m.starts.foe) {
+        const steps = pathCost(ps, fs, grid, []);
+        expect(steps, `path (${ps.x},${ps.y}) -> (${fs.x},${fs.y})`).not.toBeNull();
+        expect(steps!).toBeGreaterThanOrEqual(7);
+        expect(steps!).toBeLessThanOrEqual(14);
+      }
+    }
+
+    const fm = fightMapOf(m);
+    expect(fm.fog).toBeNull();
+    expect(fm.zones.map(z => z.name)).toEqual(['Spilled brine']);
+    expect(fm.starts).toEqual(m.starts);
+
+    expect(mapFromForm(mapToForm(m), m.id, RULES)).toEqual(m);
+
+    const env = { now: new Date('2026-12-08T12:00:00.000Z'), newDeviceId: () => dev('d-map'), newDeviceToken: () => 'tok-map-0123456789abcd' };
+    const base = freshSave(env, { onboarded: true });
+    const withMap = { ...base, library: { ...base.library, maps: [m] } };
+    const packed = packOf(withMap, '2026-12-08T12:00:00.000Z', 'maps', m.id);
+    const parsed = parsePack(packed);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.pack.maps).toHaveLength(1);
+      expect({ ...parsed.pack.maps[0]!, id: m.id }).toEqual(m);
+    }
   });
 
 });
