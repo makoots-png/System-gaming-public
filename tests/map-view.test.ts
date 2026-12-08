@@ -346,8 +346,27 @@ describe('tokens', () => {
   });
 
   test('the name under a token is a player hunter\'s first name and a monster or NPC pack body\'s last word with its pack letter', () => {
-    expect([shortOf('Brakk Ironhide', false), shortOf('Mira', false), shortOf('Cave Rat B', true), shortOf('Ice Warden', true), shortOf('Goblin', true), shortOf('Rival Vance A', true), shortOf('Rival Vance B', true)])
-      .toEqual(['Brakk', 'Mira', 'Rat B', 'Warden', 'Goblin', 'Vance A', 'Vance B']);
+    expect([shortOf('Brakk Ironhide', false), shortOf('Mira', false), shortOf('Cave Rat B', true), shortOf('Ice Warden', true), shortOf('Ash Hound', true), shortOf('Devon Cho', false), shortOf('Goblin', true), shortOf('Rival Vance A', true), shortOf('Rival Vance B', true)])
+      .toEqual(['Brakk', 'Mira', 'Rat B', 'Warden', 'Hound', 'Devon', 'Goblin', 'Vance A', 'Vance B']);
+  });
+
+  test('a free short plate of 5+ chars widens to span 3, leans to span 2 away from a melee neighbor, and stays span 1 when sandwiched', () => {
+    const solo = draw(['.....', '..g..', '.....']);
+    solo.bodies[0] = { ...solo.bodies[0]!, name: 'Ash Hound', pack: true };
+    const soloPlate = scene(solo, { kind: 'none' }, null).tokens[0]!.plate;
+    expect(soloPlate).toEqual({ side: 'below', text: 'Hound', span: 3 });
+
+    const sideBySide = draw(['.....', '.ag..', '.....']);
+    sideBySide.bodies[0] = { ...sideBySide.bodies[0]!, name: 'Devon Cho', pack: false };
+    sideBySide.bodies[1] = { ...sideBySide.bodies[1]!, name: 'Ash Hound', pack: true };
+    const pair = scene(sideBySide, { kind: 'none' }, null).tokens;
+    expect(pair[0]!.plate).toEqual({ side: 'below', text: 'Devon', span: 2, align: 'end' });
+    expect(pair[1]!.plate).toEqual({ side: 'below', text: 'Hound', span: 2, align: 'start' });
+
+    const sandwiched = draw(['.....', '.agc.', '.....']);
+    sandwiched.bodies[1] = { ...sandwiched.bodies[1]!, name: 'Ash Hound', pack: true };
+    const mid = scene(sandwiched, { kind: 'none' }, null).tokens[1]!.plate;
+    expect(mid).toEqual({ side: 'below', text: 'Hound', span: 1 });
   });
 
   /** Each token's name as `side text`, or `none`, by its id. */

@@ -33,6 +33,7 @@ const WORN = Object.keys(AUTO_SLOT);
 const ACTIVE_KINDS = /** @type {const} */ (['strike', 'shot', 'blast', 'curse', 'support']);
 const ACTIVE_LABEL = { strike: 'Strike (melee)', shot: 'Shot (ranged)', blast: 'Blast (area)', curse: 'Curse (spell)', support: 'Support (heal or shield)' };
 const ATTACK_LABEL = { strike: 'Strike (melee)', shot: 'Shot (ranged)' };
+const ITEM_PRESETS = /** @type {const} */ ([['sword', 'Sword'], ['armor', 'Armor'], ['potion', 'Potion'], ['relic', 'Relic']]);
 const KITS = /** @type {const} */ ([['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]);
 /** The gear numbers of a worn item, each a field of the form. */
 const GEAR = [['weight', 'Weight'], ['armor', 'Armor'], ['resist', 'Resist']];
@@ -81,12 +82,13 @@ export function register(app) {
     const was = ini ? { ...ini, name: initial.name || '' } : null;
     const M = app.api.maker, gm = app.isGM(), B = ITEM_BOUNDS;
     const wasActive = was && was.active ? was.active : null;
-    let type = was ? was.type : 'misc', slotDirty = !!(was && was.slot);
+    let type = was ? was.type : 'weapon', slotDirty = !!(was && was.slot);
     return M.open({
       tag: '! Loot', title: was && was.name ? 'Edit item' : 'New item', save: 'Save item', cls: 'lf',
       build(el, shell) {
         el.innerHTML = `<div class="lf-cols"><div class="lf-col">
           ${ui.field('Name', `<input type="text" id="lf-name" maxlength="${B.name}" autocomplete="off" value="${esc(was ? was.name : '')}">`)}
+          ${!was ? `<div class="lbl">Quick preset</div><div class="mk-chips" role="group" aria-label="Quick preset" data-presets>${ITEM_PRESETS.map(([k, l]) => `<button type="button" class="mk-chip" data-preset="${k}">${esc(l)}</button>`).join('')}</div>` : ''}
           <div data-icon></div>
           <div class="lbl">Type</div>
           ${M.chips('type', ITEM_TYPES.map(t => [t, TYPE_LABEL[t] || cap(t)]), type, { label: 'Type' })}
@@ -94,11 +96,11 @@ export function register(app) {
             ${ui.field('Rarity', `<select id="lf-rar">${TIERS.map(t => `<option value="${t}"${was && t === was.rar ? ' selected' : ''}>${cap(t)}</option>`).join('')}</select>`)}
             ${ui.field('Quantity', `<input type="number" id="lf-qty" inputmode="numeric" min="1" max="${B.qty}" value="${esc(was ? was.qty : 1)}">`)}
             <div class="wide">${ui.field('Value (gold)', `<input type="number" id="lf-value" inputmode="numeric" min="0" max="${B.value}" value="${esc(was && was.value !== undefined ? was.value : '')}">`)}</div>
-            <div class="wide"><div class="lbl">Item grade</div>${M.chips('grade', GRADES.map(g => [String(g), gradeLabel(was ? was.rar : 'common', g)]), String(was && was.grade ? was.grade : 0), { label: 'Item grade' })}</div>
+            <div class="wide" data-grade-w><div class="lbl">Item grade</div>${M.chips('grade', GRADES.map(g => [String(g), gradeLabel(was ? was.rar : 'common', g)]), String(was && was.grade ? was.grade : 0), { label: 'Item grade' })}</div>
             <div class="wide">${ui.field('Description', `<textarea id="lf-desc" maxlength="${B.desc}">${esc(was ? was.desc : '')}</textarea>`)}</div>
           </div>
           <div class="lf-worn" data-weapon>
-            ${ui.field('Weapon damage', `<input type="text" id="lf-dice" maxlength="${B.dice}" placeholder="1d8" autocomplete="off" value="${esc(was ? was.dice : '')}">`)}
+            ${ui.field('Weapon damage', `<input type="text" id="lf-dice" maxlength="${B.dice}" placeholder="1d8" autocomplete="off" value="${esc(was ? was.dice : '1d8')}">`)}
             <p class="mk-fx-err" data-dice-err></p>
             <div class="lbl">Attacks with</div>
             ${M.chips('attack', ATTACKS.map(a => [a, ATTACK_LABEL[a]]), was && was.attack ? was.attack : 'strike', { label: 'Attacks with' })}
@@ -257,6 +259,7 @@ export function register(app) {
           $('[data-sum="active"]').textContent = activeOn() ? `Wearer ability: ${ACTIVE_LABEL[activeKind()].toLowerCase()}` : 'Wearer ability: none';
           el.closest('.lf-win').classList.toggle('lf-unworn', !WORN.includes(type));
           $('[data-weapon]').hidden = type !== 'weapon';
+          $('[data-grade-w]').hidden = type === 'misc';
           if (gm) {
             $('[data-revive-w]').hidden = type !== 'consumable';
             $('[data-rank-cap-w]').hidden = type !== 'consumable';
@@ -277,7 +280,37 @@ export function register(app) {
         };
         sync();
         for (const ev of ['input', 'change']) slotSel.addEventListener(ev, () => { slotDirty = true; });
+        const setChip = (group, val) => {
+          for (const b of el.querySelectorAll(`[data-chips="${group}"] [data-chip]`)) b.setAttribute('aria-pressed', String(b.dataset.chip === val));
+        };
+        const applyPreset = preset => {
+          kitPick = null;
+          if (preset === 'sword') {
+            type = 'weapon'; slotDirty = false;
+            setChip('type', 'weapon'); setChip('attack', 'strike'); setChip('dmgtype', DAMAGE_TYPES[0]);
+            $('#lf-dice').value = '1d8';
+            for (const [k] of GEAR) gearInput(k).value = k === 'weight' ? '' : '0';
+          } else if (preset === 'armor') {
+            type = 'armor'; slotDirty = true; slotSel.value = 'chest'; kitPick = 'medium';
+            setChip('type', 'armor');
+            const p = piece('medium', 'chest', rules());
+            for (const [k] of GEAR) gearInput(k).value = String(p[k]);
+          } else if (preset === 'potion') {
+            type = 'consumable'; slotDirty = false;
+            setChip('type', 'consumable'); setChip('target', 'self');
+            if (!fx.ops().length) $('[data-fx] [data-quick] [data-q="heal"]')?.click();
+          } else if (preset === 'relic') {
+            type = 'accessory'; slotDirty = true; slotSel.value = 'ring1';
+            setChip('type', 'accessory');
+            $('#lf-rar').value = 'rare';
+            for (const [k] of GEAR) gearInput(k).value = k === 'weight' ? '' : '0';
+          }
+          sync();
+          shell.changed();
+        };
         el.addEventListener('click', e => {
+          const preset = e.target.closest('[data-preset]');
+          if (preset) { applyPreset(preset.dataset.preset); return; }
           if (e.target.closest('[data-chips="type"]')) { type = oneOf(M.picked(el, 'type'), ITEM_TYPES, type); sync(); }
           if (e.target.closest('[data-chips="grade"],[data-chips="attack"]')) sync();
           const kit = e.target.closest('[data-kit]');

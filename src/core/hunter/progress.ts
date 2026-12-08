@@ -403,7 +403,7 @@ export function capDisplayOptionLabel(cap: CapDisplay, R: Pick<Rules, 'rankLevel
 
 /** Plain-English copy for the Cap display controls (voice.md compliant). */
 export const CAP_DISPLAY_WORDS = {
-  label: 'Cap display',
+  label: 'Show level cap on sheet',
   hiddenOption: 'Hidden',
   noneOption: 'None (Cap: none)',
   chipNone: 'Cap: none',

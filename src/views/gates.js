@@ -709,10 +709,12 @@ export function register(app) {
         return node;
       }
       function reopen(node, id) {
-        const mode = openPanel.get(id), slot = node.querySelector('.gt-panel-slot');
-        if (!mode || !slot) return;
+        const entry = openPanel.get(id), slot = node.querySelector('.gt-panel-slot');
+        if (!entry || !slot) return;
+        const mode = typeof entry === 'string' ? entry : entry.mode;
+        const prefillMonsterId = typeof entry === 'object' ? entry.monsterId : null;
         const g = gate(id);
-        slot.replaceChildren(ui.h(mode === 'clear' ? clearPanel(g) : mode === 'preset' ? presetPanel(g) : editPanel(g)));
+        slot.replaceChildren(ui.h(mode === 'clear' ? clearPanel(g) : mode === 'preset' ? presetPanel(g) : editPanel(g, prefillMonsterId)));
       }
       // local hunters, then room players; value = hunter id or remote key
       const payees = () => [...store.get().hunters.map(h => ({ id: h.id, name: h.name })), ...remotes().map(r => ({ id: r.key, name: r.data.name }))];
@@ -828,9 +830,14 @@ export function register(app) {
           ${presetItemsBlock(items)}
           <div class="gt-acts"><button type="button" data-act="cancel-panel">${esc(PRESET_WORDS.cancelClear)}</button><button type="button" data-act="preset-reset">${esc(PRESET_WORDS.reset)}</button><button type="submit" class="primary">Confirm clear</button></div></form>`;
       }
-      function editPanel(g) {
+      function editPanel(g, prefillMonsterId = null) {
         const all = api.bestiary.list();
         const allNpcs = api.npcs.list();
+        const prefill = prefillMonsterId ? api.bestiary.get(prefillMonsterId) : null;
+        const prefillBoss = prefill && (prefill.kind === 'boss' || prefill.kind === 'mythic') ? prefill.id : g.bossId;
+        const prefillMonsters = prefill && prefill.kind !== 'boss' && prefill.kind !== 'mythic' && !g.monsters.some(x => x.monsterId === prefill.id)
+          ? [...g.monsters, { monsterId: prefill.id, count: 1 }]
+          : g.monsters;
         const mopt = sel => all.map(m => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.name)} (${esc(m.rank)}${m.kind === 'normal' ? '' : `, ${m.kind}`})</option>`).join('');
         const wopt = w => `<option value="">Single fight</option><option value="1"${w === 1 ? ' selected' : ''}>Wave 1</option><option value="2"${w === 2 ? ' selected' : ''}>Wave 2</option>`;
         const row = m => `<div class="gt-mrow" data-mrow>${ui.field('Monster', `<select name="mid">${mopt(m.monsterId)}</select>`)}${ui.field('Count', `<input type="number" name="cnt" min="1" max="${MONSTER_BOUNDS.copies}" inputmode="numeric" value="${esc(m.count)}">`).replace('class="field"', 'class="field n"')}${ui.field('Wave', `<select name="wave">${wopt(m.wave)}</select>`).replace('class="field"', 'class="field w"')}<button type="button" class="danger" data-act="rm-row" aria-label="Remove this monster">Remove</button></div>`;
@@ -850,9 +857,9 @@ export function register(app) {
             ${ui.field('Type', `<select name="type">${sOpt(GATE_TYPES, g.type, v => TYPE_LABEL[v] || v)}</select>`)}
             ${ui.field('Status', `<select name="status">${sOpt(Object.keys(STATUS_LABEL), g.status, v => STATUS_LABEL[v] || v)}</select>`)}
             ${ui.field('Breaks on day', `<input type="number" name="breakDay" min="1" inputmode="numeric" value="${esc(g.breakDay)}">`)}</div>
-          <div class="lbl">Monsters</div><div data-rows>${g.monsters.map(row).join('')}</div>
+          <div class="lbl">Monsters</div><div data-rows>${prefillMonsters.map(row).join('')}</div>
           <div><button type="button" data-act="add-row">+ Add monster</button></div>
-          ${ui.field('Boss', `<select name="boss"><option value="">No boss</option>${mopt(g.bossId)}</select>`)}
+          ${ui.field('Boss', `<select name="boss"><option value="">No boss</option>${mopt(prefillBoss)}</select>`)}
           <fieldset class="gt-npcs" data-gate-npcs><legend>NPCs in this gate</legend>
             <div data-nrows>${gNpcs.map(nrow).join('')}</div>
             ${!allNpcs.length && !gNpcs.length ? '<p class="empty" data-npcs-empty>No NPCs in your library yet. Build one in the Workshop first.</p>' : ''}
@@ -943,12 +950,12 @@ export function register(app) {
         for (const k of ['#gt-list', '#gt-done-list']) { const b = q(k); if (b.dataset.sig) { delete b.dataset.sig; b.replaceChildren(); } }
         q('#gt-day').textContent = `World day ${day()}`;
         const gates = store.get().gates;
-        // a panel asked for from another view (the fight's end): open, its card drawn again with it
+        // a panel asked for from another view (the fight's end, or Put in a gate from Monster Maker): open, its card drawn again with it
         const ask = mounted.asked; mounted.asked = null;
-        if (ask && gates.some(g => g.id === ask.id)) { openPanel.set(ask.id, ask.mode); cards.delete(ask.id); }
+        if (ask && gates.some(g => g.id === ask.id)) { openPanel.set(ask.id, ask.monsterId ? { mode: ask.mode, monsterId: ask.monsterId } : ask.mode); cards.delete(ask.id); }
         // a Clear or Preset panel stays open only while its gate can still be cleared (and preset not paid)
         for (const g of gates) {
-          const m = openPanel.get(g.id);
+          const entry = openPanel.get(g.id), m = typeof entry === 'string' ? entry : entry?.mode;
           if ((m === 'clear' && !can(g, 'clear')) || (m === 'preset' && (!can(g, 'clear') || !isActivePreset(g.preset)))) { openPanel.delete(g.id); clearDrafts.delete(g.id); }
         }
         const act = gates.filter(active), fin = gates.filter(g => !active(g));
@@ -1241,5 +1248,17 @@ export function register(app) {
     refreshView();
   });
 
-  app.api.gates = { spawn, roll, advanceDay, startSession, tick, startFight };
+  /** Opens Gates with an active gate's Edit form (spawning one at the monster's rank if none is active) with monster `mid` pre-picked. */
+  function putMonster(mid) {
+    if (!app.isGM()) return;
+    const m = monsterOf(mid);
+    if (!m) return;
+    const g = store.get().gates.find(active) || spawn({ rank: m.rank });
+    if (!g) return;
+    mounted.asked = { id: g.id, mode: 'edit', monsterId: m.id };
+    app.go('gates');
+    refreshView();
+  }
+
+  app.api.gates = { spawn, roll, advanceDay, startSession, tick, startFight, putMonster };
 }

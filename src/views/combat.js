@@ -102,8 +102,8 @@ export function register(app) {
   const rankOf = r => RANKS[r.tier] || 'E';
   const refs = () => store.get().fightRefs || { gate: null, monsters: {} };
   const newId = () => combatantId(store.id('c'));
-  /** @param {string} msg @param {import('../core/warning.ts').ToastKind} [kind] */
-  const toast = (msg, kind = 'info') => ui.news(msg, kind);
+  /** @param {string} msg @param {import('../core/warning.ts').ToastKind} [kind] @param {{ key?: string }} [opts] */
+  const toast = (msg, kind = 'info', opts) => ui.news(msg, kind, opts);
   const ctx = () => ({ rules: rules() });
   /** The target each row's move control and use picker start on, by row id. */
   const picks = new Map();
@@ -413,6 +413,7 @@ export function register(app) {
   /** Every row's opening roll, and the first turn. */
   function start() {
     const f = fight(); if (!f || f.phase !== 'setup') return;
+    ui.dismissToast('combat-add');
     send({ type: 'start', openings: rollOpenings(f.rows.map(r => r.id), cryptoRandom, openingWeights(f, f.rows)), ...(surprised ? { surprised } : {}) });
     surprised = null;
   }
@@ -1194,7 +1195,11 @@ export function register(app) {
   .win.cmb-mapmode [data-tools-open],.win.cmb-mapmode [data-next],.win.cmb-mapmode [data-auto]{padding:0 8px;white-space:nowrap}
 }
 @media (min-width:1100px){.win.cmb-mapmode .cmb-tools.open{left:auto;top:0;bottom:0;width:min(520px,100vw);max-height:none;border-top:none;border-left:1px solid var(--line-bright)}}
-.cmb-sheetbar,.cmb-rail-head,.cmb-rail-foot,.cmb-rail-r-head,.cmb-ret{display:none}
+.cmb-sheetbar,.cmb-rail-head,.cmb-rail-foot,.cmb-rail-r-head,.cmb-ret,.cmb-gmbar{display:none}
+@media (max-width:1099px){
+  .win.cmb-mapmode .cmb-gmbar:not(:empty){display:flex;gap:8px;align-items:center}
+  .win.cmb-mapmode .cmb-gmbar>button{flex:1 1 0;min-height:var(--control-h)}
+}
 .cmb-rail-l{display:contents}
 .cmb-main.map{grid-template-columns:minmax(0,1fr)}
 @media (max-width:1099px){
@@ -1828,7 +1833,7 @@ export function register(app) {
       const m = statBlock(rules(), o.rank, { name: o.name, archetype: o.archetype, kind: o.kind });
       const ids = Array.from({ length: o.count }, newId);
       const n = add(monsterRows(m, ids, rules()).map(row => ({ row, monsterId: null })));
-      inp.value = ''; if (n) toast(`${n > 1 ? n + ' × ' : ''}${o.name} added.`);
+      inp.value = ''; if (n) toast(`${n > 1 ? n + ' × ' : ''}${o.name} added.`, 'info', { key: 'combat-add' });
     });
     el.addEventListener('click', async ev => {
       const b = ev.target.closest('button'); if (!b || !el.contains(b) || b.closest('[data-mapbox]')) return;
@@ -1976,13 +1981,13 @@ export function register(app) {
         const have = haveKeys(f), R = rules();
         const def = defaultParty(store.get().hunters, remoteList(), { inRoom: inRoomAsGM(), nowMs: A().sync.serverNow(), R });
         const hs = def.hunters.filter(h => !have.ids.has(h.id)).map(hunterJoin), rs = def.remotes.filter(x => !have.rem.has(x.key)).map(remoteJoin);
-        if (hs.length + rs.length && add([...hs, ...rs])) { toast(`${hs.length + rs.length} hunter${hs.length + rs.length === 1 ? '' : 's'} added.`); }
+        if (hs.length + rs.length && add([...hs, ...rs])) { toast(`${hs.length + rs.length} hunter${hs.length + rs.length === 1 ? '' : 's'} added.`, 'info', { key: 'combat-add' }); }
         return;
       }
       if (b.hasAttribute('data-addm')) {
         const n = copiesOf(val('[data-mcount]')), cs = A().bestiary.toCombatant(val('[data-msel]'), n), first = cs[0]; if (!first) return;
         const o = first.row.origin;
-        if (add(cs)) toast(`${n} × ${o.kind === 'monster' ? o.name : first.row.name} added.`); return;
+        if (add(cs)) toast(`${n} × ${o.kind === 'monster' ? o.name : first.row.name} added.`, 'info', { key: 'combat-add' }); return;
       }
       if (b.hasAttribute('data-addn')) {
         const npc = A().npcs.get(val('[data-nsel]')); if (!npc) return;
@@ -1991,7 +1996,7 @@ export function register(app) {
         const n = clamp(int(val('[data-ncount]'), 1), 1, NPC_BOUNDS.copies);
         const ids = Array.from({ length: n }, newId);
         const joins = npcRows(npc, ids, rules(), { side, skill }).map(row => ({ row, monsterId: null }));
-        if (add(joins)) toast(`${n > 1 ? `${n} × ` : ''}${npc.name} added.`);
+        if (add(joins)) toast(`${n > 1 ? `${n} × ` : ''}${npc.name} added.`, 'info', { key: 'combat-add' });
         return;
       }
       if (b.hasAttribute('data-adds')) {
@@ -2229,14 +2234,17 @@ export function register(app) {
     const head = act ? `Round ${firstTurn ? firstTurn.round : 1}<small>Turn: ${esc(firstTurn ? firstTurn.row.name : '-')}</small><small data-ahead>Next: ${turn.slice(1).map(t => esc(t.row.name)).join(' → ') || '-'}</small>`
       : f && f.phase === 'ended' ? 'Fight over<small>Tap End fight to see the summary</small>'
         : n ? 'Ready to fight<small>Tap Start fight to begin</small>' : 'No fight<small>Add hunters and monsters below</small>';
-    if (!gm) return n ? { tools: '', railRound: '', railFoot: '', head: `${elsewhere}<div class="cmb-head">${head}<small>View only: the GM runs the fight.</small></div>`, acts: '<button type="button" data-dismiss data-localdismiss>Dismiss this fight</button>' }
-      : { tools: '', railRound: '', railFoot: '', head: `${elsewhere}<p class="empty" data-idle>The GM is not running a fight.</p>`, acts: '' };
+    if (!gm) return n ? { tools: '', railRound: '', railFoot: '', gmBar: '', head: `${elsewhere}<div class="cmb-head">${head}<small>View only: the GM runs the fight.</small></div>`, acts: '<button type="button" data-dismiss data-localdismiss>Dismiss this fight</button>' }
+      : { tools: '', railRound: '', railFoot: '', gmBar: '', head: `${elsewhere}<p class="empty" data-idle>The GM is not running a fight.</p>`, acts: '' };
     const seg = n && f.phase !== 'ended' ? `<div class="seg cmb-view" role="group" aria-label="Fight view">${FIGHT_VIEWS.map(v => `<button type="button" data-fk="fv-${v}" data-fview="${v}" aria-pressed="${fightView() === v}">${v === 'map' ? 'Map' : 'List'}</button>`).join('')}</div>` : '';
     if (mapMode) {
       const c = act ? rowOf(f, f.currentId) : null;
       const group = c && isUp(c) ? autoGroupOf(c) : null;
       const autoBtn = c && group
         ? `<button type="button" data-fk="bar-auto" data-auto="${esc(c.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>`
+        : '';
+      const thumbAutoBtn = c && group
+        ? `<button type="button" data-fk="gmbar-auto" data-auto="${esc(c.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>`
         : '';
       const desk = !!(app.layout && app.layout.desktop());
       const rs = desk ? readRails() : { left: false, right: false, tab: 'unit' };
@@ -2254,12 +2262,14 @@ export function register(app) {
         railFoot: leftRailOpen
           ? `${nextBtn}${autoBtn}<button type="button" data-fk="rail-add" data-rail-add>+ Add</button><button type="button" data-fk="rail-end" data-rail-end>End fight</button>`
           : '',
+        gmBar: !desk ? `${thumbAutoBtn}<button type="button" data-fk="gmbar-end" data-rail-end>End fight</button>` : '',
       };
     }
     return {
       tools: '',
       railRound: '',
       railFoot: '',
+      gmBar: '',
       head: `${elsewhere}<div class="cmb-head">${head}</div>`,
       acts: `${seg}${f && f.phase === 'setup' && n ? `<div class="seg cmb-surp" role="group" aria-label="Surprised">${[['', 'No surprise'], ['party', 'Party surprised'], ['foe', 'Foes surprised']].map(([v, l]) => `<button type="button" data-fk="surp-${v || 'none'}" data-surp="${v}" aria-pressed="${(surprised || '') === v}">${l}</button>`).join('')}</div>` : ''}${f && f.phase === 'setup' ? `<button type="button" class="primary" data-fk="start" data-start${n ? '' : ' disabled'}>Start fight</button>` : ''}
       ${act ? `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next</button>` : ''}
@@ -2432,14 +2442,15 @@ export function register(app) {
       main.dataset.mode = mode;
       slotTo('hides');
       main.innerHTML = mode === 'fight'
-        ? `<div class="cmb-main"><div class="cmb-rail-l" data-rail-l><div class="cmb-rail-head"><span class="cmb-rail-title" data-rail-round></span><button type="button" class="quiet cmb-rail-btn" data-fk="col-l" data-rail-toggle="left" aria-label="Collapse turn order" title="Collapse turn order ([)" aria-keyshortcuts="[">◂</button></div><ul class="cmb-list" aria-label="Turn order"></ul><div class="cmb-rail-foot" data-rail-foot></div></div><div data-mapbox></div><div class="cmb-rail-r-head" data-rail-r-head><div class="cmb-rtabs" role="tablist" aria-label="Combat inspector"><button type="button" role="tab" data-fk="rt-unit" data-rail-tab="unit" aria-selected="true" tabindex="0">Unit</button><button type="button" role="tab" data-fk="rt-log" data-rail-tab="log" aria-selected="false" tabindex="-1">Log</button><button type="button" role="tab" data-fk="rt-journal" data-rail-tab="journal" aria-selected="false" tabindex="-1">Journal</button><button type="button" role="tab" data-fk="rt-dice" data-rail-tab="dice" aria-selected="false" tabindex="-1">Dice</button></div><button type="button" class="quiet cmb-rail-btn" data-fk="col-r" data-rail-toggle="right" aria-label="Collapse inspector" title="Collapse inspector (])" aria-keyshortcuts="]">▸</button></div><div data-cardbox><div class="cmb-sheetbar"><button type="button" class="quiet cmb-sheetmore" data-sheetmore aria-expanded="false">Details</button><button type="button" class="quiet cmb-sheetx" data-sheetclose>Close</button></div></div></div>`
+        ? `<div class="cmb-main"><div class="cmb-rail-l" data-rail-l><div class="cmb-rail-head"><span class="cmb-rail-title" data-rail-round></span><button type="button" class="quiet cmb-rail-btn" data-fk="col-l" data-rail-toggle="left" aria-label="Collapse turn order" title="Collapse turn order ([)" aria-keyshortcuts="[">◂</button></div><ul class="cmb-list" aria-label="Turn order"></ul><div class="cmb-rail-foot" data-rail-foot></div></div><div data-mapbox></div><div class="cmb-gmbar" data-gmbar role="group" aria-label="Fight actions"></div><div class="cmb-rail-r-head" data-rail-r-head><div class="cmb-rtabs" role="tablist" aria-label="Combat inspector"><button type="button" role="tab" data-fk="rt-unit" data-rail-tab="unit" aria-selected="true" tabindex="0">Unit</button><button type="button" role="tab" data-fk="rt-log" data-rail-tab="log" aria-selected="false" tabindex="-1">Log</button><button type="button" role="tab" data-fk="rt-journal" data-rail-tab="journal" aria-selected="false" tabindex="-1">Journal</button><button type="button" role="tab" data-fk="rt-dice" data-rail-tab="dice" aria-selected="false" tabindex="-1">Dice</button></div><button type="button" class="quiet cmb-rail-btn" data-fk="col-r" data-rail-toggle="right" aria-label="Collapse inspector" title="Collapse inspector (])" aria-keyshortcuts="]">▸</button></div><div data-cardbox><div class="cmb-sheetbar"><button type="button" class="quiet cmb-sheetmore" data-sheetmore aria-expanded="false">Details</button><button type="button" class="quiet cmb-sheetx" data-sheetclose>Close</button></div></div></div>`
         : mode === 'empty' ? '<p class="empty">Add party hunters, monsters or shadows to begin.</p>' : '';
     }
     win.classList.toggle('cmb-ck', mode === 'fight'); // D02: desktop cockpit (CSS applies at >=1100 only)
     if (mode === 'fight' && f) {
-      const rr = main.querySelector('[data-rail-round]'), rf = main.querySelector('[data-rail-foot]');
+      const rr = main.querySelector('[data-rail-round]'), rf = main.querySelector('[data-rail-foot]'), gb = main.querySelector('[data-gmbar]');
       if (rr && rr.textContent !== bd.railRound) rr.textContent = bd.railRound;
       if (rf && rf.innerHTML !== bd.railFoot) rf.innerHTML = bd.railFoot;
+      if (gb && gb.innerHTML !== bd.gmBar) gb.innerHTML = bd.gmBar;
       for (const tb of main.querySelectorAll('[data-rail-tab]')) {
         if (!(tb instanceof HTMLElement)) continue;
         const on = tb.dataset.railTab === rails.tab;

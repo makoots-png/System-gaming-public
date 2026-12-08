@@ -111,10 +111,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) heldN
 addEventListener('pagehide', heldNow);
 /**
  * @param {string} tag @param {string} msg
- * @param {{ kind?: import('../core/warning.ts').ToastKind; key?: string; amount?: number; fmt?: (n: number) => string; hold?: Hold }} [opts]
+ * @param {{ kind?: import('../core/warning.ts').ToastKind; key?: string; amount?: number; fmt?: (n: number) => string; hold?: Hold; action?: { label: string; run: () => void } }} [opts]
  */
 export function toast(tag, msg, opts = {}) {
-  const box = toastBox(); const kind = opts.kind || 'info', hold = opts.hold, key = hold ? undefined : opts.key;
+  const box = toastBox(); const kind = opts.kind || 'info', hold = opts.hold, action = hold ? null : opts.action || null, key = hold ? undefined : opts.key;
   const held = hold ? { key: heldKey(hold.what), act: hold.act } : null;
   const was = held ? [...toasts.values()].find(k => k.held && k.held.key === held.key) : null;
   const write = hold ? heldStep(was && was.held ? was.held.write : NOT_HELD, { type: 'pick', at: Date.now(), ms: hold.ms }) : null;
@@ -134,7 +134,8 @@ export function toast(tag, msg, opts = {}) {
       return prev;
     }
   }
-  const end = hold ? `<button type="button" class="t-undo">${esc(hold.undo)}</button>` : '<button type="button" class="t-x" aria-label="Dismiss notification">&times;</button>';
+  const actBtn = action ? `<button type="button" class="t-act">${esc(action.label)}</button>` : '';
+  const end = hold ? `<button type="button" class="t-undo">${esc(hold.undo)}</button>` : `${actBtn}<button type="button" class="t-x" aria-label="Dismiss notification">&times;</button>`;
   const cleanTag = String(tag || '').replace(/^!\s*/, '').trim();
   const tagHtml = cleanTag && cleanTag.toLowerCase() !== 'system' ? `<span class="t-tag">${esc(cleanTag)}</span>` : '';
   const t = h(`<div class="toast toast-${esc(kind)}">${tagHtml}<span class="t-msg">${esc(opts.amount !== undefined && opts.fmt ? opts.fmt(opts.amount) : msg)}</span>${end}</div>`);
@@ -142,12 +143,17 @@ export function toast(tag, msg, opts = {}) {
   if (hold) t.dataset.held = '';
   // Undo drops the held write; the × of a plain toast only takes it away
   t.querySelector('.t-x, .t-undo')?.addEventListener('click', () => { ended(t, { type: 'undo' }); });
+  if (action) t.querySelector('.t-act')?.addEventListener('click', () => { off(t); action.run(); });
   box.appendChild(t);
   enter(t, 'toast');
-  toasts.set(t, { timer: setTimeout(() => ended(t, { type: 'due' }), hold ? hold.ms : TOAST_MS), held: held && write ? { ...held, write } : null });
+  toasts.set(t, { timer: setTimeout(() => ended(t, { type: 'due' }), hold ? hold.ms : action ? Math.max(TOAST_MS, 7000) : TOAST_MS), held: held && write ? { ...held, write } : null });
   // at most two plain toasts show: a third pushes the oldest off; a held one stays its whole window (SMX-gates-5.1)
   for (const old of [...toasts.keys()].filter(x => !toasts.get(x)?.held).slice(0, -2)) off(old);
   return t;
+}
+/** Dismisses any active plain toast carrying `key` (for example a stale "Your turn" toast once the Battle Map banner shows). @param {string} key */
+export function dismissToast(key) {
+  for (const t of [...toasts.keys()]) if (t.dataset.key === key && !toasts.get(t)?.held) off(t);
 }
 /** The tag of the fight's news (`news`): a refused write told under it is said in the fight's news, as the fight's own refusals are. */
 export const FIGHT_TAG = '! Combat';
@@ -181,11 +187,11 @@ export function newsLine(/** @type {NewsLine} */ line) { newsLines.add(line); re
 /**
  * The fight's news (a use, a refusal, a turn): the line over the map that shows a fight takes it, so no toast covers
  * Next, Use, Cancel or the hotbar; with no such map, or a window or sheet over it (`windowOpen`), it is a toast.
- * @param {string} msg @param {import('../core/warning.ts').ToastKind} [kind]
+ * @param {string} msg @param {import('../core/warning.ts').ToastKind} [kind] @param {{ key?: string }} [opts]
  */
-export function news(msg, kind = 'info') {
+export function news(msg, kind = 'info', opts = {}) {
   if (!windowOpen()) for (const line of newsLines) if (line(msg, kind)) return;
-  toast(kind === 'warning' ? FIGHT_TAG.replace(/^!\s*/, '') : FIGHT_TAG, msg, { kind });
+  toast(kind === 'warning' ? FIGHT_TAG.replace(/^!\s*/, '') : FIGHT_TAG, msg, { kind, ...(opts.key ? { key: opts.key } : {}) });
 }
 
 // ── the windows: one machine (src/core/windows.ts), drawn here ──

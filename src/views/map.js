@@ -147,10 +147,10 @@ export function register(app) {
 .mp-tok.party{--rc:var(--cyan)}.mp-tok.foe{--rc:var(--red)}
 .mp-tok.now .mp-disc{transform:translateY(-3px) scale(1.08);box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--rc),0 0 16px 5px color-mix(in srgb,var(--rc) 60%,transparent)}
 .mp-tok.now::before{content:"";position:absolute;left:50%;top:-13px;margin-left:-6px;border:6px solid transparent;border-top:8px solid var(--rc);pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + var(--z,1))}
-.mp-name{position:absolute;left:50%;top:calc(100% - 3px);transform:translateX(-50%);box-sizing:border-box;max-width:calc(var(--fw,1)*${TILE}px);padding:0 3px;border-radius:4px;font:600 12px/15px var(--font-body);letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--ground) 84%,transparent);color:var(--ice);pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + var(--z,1))}
+.mp-name{position:absolute;left:50%;top:calc(100% - 3px);transform:translateX(-50%);box-sizing:border-box;max-width:calc(var(--fw,1)*${TILE}px);padding:0 2px;border-radius:4px;font:600 12px/15px var(--font-body);letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--ground) 84%,transparent);color:var(--ice);pointer-events:none;z-index:calc(${TOKEN_LABEL_BASE} + var(--z,1))}
 .mp-tok.foe .mp-name{color:#ffd6da}
 .mp-tok.mine .mp-name{color:var(--gold)}
-.mp-name.above{top:auto;bottom:calc(100% - 3px)}.mp-name.wide{max-width:calc((var(--fw,1) + 2)*${TILE}px)}
+.mp-name.above{top:auto;bottom:calc(100% - 3px)}.mp-name.wide{max-width:calc((var(--fw,1) + 2)*${TILE}px)}.mp-name.lean-start{left:1px;transform:none;max-width:calc((var(--fw,1) + 1)*${TILE}px - 1px)}.mp-name.lean-end{left:auto;right:1px;transform:none;max-width:calc((var(--fw,1) + 1)*${TILE}px - 1px)}
 .mp-tok.fig .mp-name.above{bottom:auto;top:calc(var(--fig-top,-13px) - 2px)}
 .mp-tok.fig.now .mp-name.above{top:calc(var(--fig-top,-13px) - 17px)}
 .mp-name.foot{top:auto;bottom:0;font-size:11px;line-height:13px}
@@ -194,7 +194,7 @@ export function register(app) {
 .mp-say{position:absolute;left:0;top:0;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;max-width:150px;padding:2px 6px;border-radius:5px;border:1px solid color-mix(in srgb,var(--warm) 70%,transparent);background:color-mix(in srgb,var(--ground) 90%,transparent);font:600 12px/15px var(--font-body);color:var(--ice);white-space:nowrap}
 .mp-say b{color:var(--warm);max-width:138px;overflow:hidden;text-overflow:ellipsis}
 .mp-say span{max-width:138px;overflow:hidden;text-overflow:ellipsis;color:var(--cyan-dim)}
-.mp-hb.pass{flex:0 0 84px;width:84px}
+.mp-hb.pass{flex:0 0 72px;width:72px}
 .mp-hb.release{border-color:var(--mp);color:var(--ice);background:color-mix(in srgb,var(--mp) 22%,transparent);flex-basis:150px;width:150px}
 .mp-dot{position:absolute;right:-2px;top:-2px;width:9px;height:9px;border-radius:50%;background:var(--purple);box-shadow:0 0 0 2px var(--ground)}
 .mp-num{position:absolute;left:0;top:0;width:${TILE}px;text-align:center;font:700 15px/1 var(--font-mono);color:#ff8a96;pointer-events:none;text-shadow:0 1px 2px #000}
@@ -225,6 +225,7 @@ export function register(app) {
 /* the hotbar's row, one height whether the hotbar shows or not; while a choice stands its words, Cancel and Move or Use
    take the row in the hotbar's place, so they never cover the map's bottom tiles nor the numbers above */
 .mp-low{position:relative;min-width:0;min-height:calc(var(--control-h) + 20px)}
+.mp-low:has([data-hot][hidden]):has([data-confirm][hidden]){min-height:0}
 .mp-confirm{position:absolute;inset:0;z-index:6;display:flex;gap:8px;align-items:center;padding:6px 8px;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));border:1px solid var(--line-bright);box-shadow:0 -6px 18px rgba(0,0,0,.45)}
 .mp-confirm p{margin:0;flex:1 1 0;min-width:0;font-size:13px;line-height:1.3;color:var(--ice)}
 .mp-confirm button{flex:0 0 auto}
@@ -238,10 +239,10 @@ export function register(app) {
 .mp-dt{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:min(320px,52dvh);overflow-y:auto}
 .mp-dt:empty{display:none}
 .mp-dt .dt{margin:0;padding:6px 10px;line-height:1.3;cursor:pointer;background:color-mix(in srgb,var(--ground) 94%,var(--panel-solid,#0a1a2e));box-shadow:0 -8px 22px rgba(0,0,0,.6)}
-.mp-hb{flex:1 0 72px;width:72px;min-height:calc(var(--control-h) + 10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 6px;line-height:1.15;scroll-snap-align:start}
+.mp-hb{flex:1 0 72px;width:72px;min-height:calc(var(--control-h) + 12px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 6px;line-height:1.15;scroll-snap-align:start}
 .mp-slots>.mp-hb{max-width:180px}
-.mp-slot{flex:1 0 104px;min-width:104px;max-width:220px;min-height:calc(var(--control-h) + 10px);display:flex;align-items:stretch;scroll-snap-align:start}
-.mp-slot .mp-hb{flex:1 1 auto;width:auto;min-width:60px;min-height:0;padding:3px 2px 3px 6px;scroll-snap-align:none;border-right:none}
+.mp-slot{flex:1 0 112px;min-width:112px;max-width:220px;min-height:calc(var(--control-h) + 12px);display:flex;align-items:stretch;scroll-snap-align:start}
+.mp-slot .mp-hb{flex:1 1 auto;width:auto;min-width:60px;min-height:0;padding:3px 2px 3px 5px;scroll-snap-align:none;border-right:none}
 .mp-info{flex:0 0 32px;width:32px;min-width:32px;min-height:var(--control-h);padding:4px 4px 0 0;display:flex;align-items:flex-start;justify-content:flex-end;border-left:none;color:var(--cyan-dim)}
 .mp-info i{width:19px;height:19px;border-radius:50%;border:1px solid color-mix(in srgb,var(--cyan) 55%,transparent);display:grid;place-items:center;font:700 11px/1 var(--font-mono);font-style:normal;color:var(--cyan);background:color-mix(in srgb,var(--ground) 70%,transparent)}
 .mp-info[aria-expanded=true]{border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 14%,transparent)}
@@ -249,7 +250,7 @@ export function register(app) {
 .mp-slot.pressed .mp-info{border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 12%,transparent)}
 .mp-slot.armed .mp-info{border-color:var(--gold)}
 .mp-slot.spent .mp-info{opacity:.85}
-.mp-hb span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.mp-hb span{max-width:100%;font-size:12px;line-height:1.15;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;text-align:center;overflow-wrap:anywhere}
 .mp-hb .ic{--ic:var(--icon-slot)}
 .mp-hb small{font-size:12px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mp-hb[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:var(--ground);box-shadow:0 0 14px color-mix(in srgb,var(--cyan) 55%,transparent)}
@@ -269,7 +270,7 @@ export function register(app) {
 .mp-drawer .mp-hb{flex:1 1 auto;width:auto;max-width:none;flex-direction:row;justify-content:space-between;min-height:var(--control-h)}
 .mp-drawer .mp-dinfo{flex:0 0 auto;min-width:var(--control-h);min-height:var(--control-h);padding:0;align-items:center;justify-content:center;border-left:1px solid var(--line)}
 @media (max-width:720px){.mp-now{flex-wrap:wrap;height:auto;min-height:28px;gap:3px 8px}.mp-now>b{flex:1 0 100%;max-width:100%}.mp-vit{flex:1 1 auto}}
-@media (pointer:coarse),(max-width:720px){.mp-slot{flex:1 0 110px;min-width:110px}.mp-info{flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:5px 5px 0 0}.mp-drawer .mp-dinfo{width:44px;min-width:44px;min-height:44px;padding:0}}
+@media (pointer:coarse),(max-width:720px){.mp-hot,.mp-slots{gap:4px}.mp-hb.pass{flex:0 0 64px;width:64px;padding:3px 4px}.mp-slot{flex:1 0 120px;min-width:120px}.mp-slot .mp-hb{min-width:76px;padding:3px 2px 3px 4px}.mp-info{flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:4px 4px 0 0}.mp-drawer .mp-dinfo{width:44px;min-width:44px;min-height:44px;padding:0}}
 @media (min-width:1100px){.mp-frame{height:min(70vh,640px)}}
 `);
 
@@ -785,7 +786,7 @@ export function register(app) {
       const mark = area && inHit ? 'Caught' : area && inRing ? 'Outer ring' : '', x = t.extras;
       const fw = t.foot ? t.foot.w : 1, fh = t.foot ? t.foot.h : 1, large = fw > 1 || fh > 1, sz = Math.max(fw, fh);
       return {
-        name: t.plate ? t.plate.text : '', noName: !t.plate, nameCls: t.plate ? `mp-name ${t.plate.side}${t.plate.span === 3 ? ' wide' : ''}` : 'mp-name',
+        name: t.plate ? t.plate.text : '', noName: !t.plate, nameCls: t.plate ? `mp-name ${t.plate.side}${t.plate.span === 3 ? ' wide' : t.plate.span === 2 && t.plate.align ? ` lean-${t.plate.align}` : ''}` : 'mp-name',
         mark, noMark: !mark, markCls: `mp-mark${inRing && !inHit ? ' edge' : ''}${t.plate && t.plate.side === 'above' ? ' above' : ''}`,
         cls: `mp-tok ${t.side}${large ? ` large size-${sz}` : ''}${figReady ? ' fig' : ''}${t.summon ? ' summon' : ''}${t.hidden ? ' hidden' : ''}${t.current ? ' now' : ''}${t.down ? ' down' : ''}${t.mine ? ' mine' : ''}${can ? ' tgt' : ''}${dim ? ' dim' : ''}${inHit ? ' hit' : inRing ? ' ring' : ''}${x.stagger && x.stagger.staggered ? ' staggered' : ''}${mark ? ' marked' : ''}`,
       };
@@ -1188,9 +1189,10 @@ export function register(app) {
       if (!k) { keyed(hot, [], hbTemplate); keyed(passBox, [], hbTemplate); if (!dr.hidden) dr.hidden = true; return; }
       const h = hotbar(k.list, k.readyAt, k.now, k.costCut, store.prefs().pins[k.pinKey] ?? null, app.rules(), { armed: k.armed ?? null, left: k.left ?? {}, itemOf: k.itemOf, answers: k.answers ?? {}, hpMax: k.hpMax, cantAfford: k.cantAfford });
       const btn = s => { const d = slotDesc(s); return `<button type="button" class="${d.cls}"${d.ab ? ` data-ab="${esc(d.ab)}"` : ''}${d.arm ? ` data-arm="${esc(d.arm)}"` : ''}${d.unaffordable ? ' data-unaffordable="true"' : ''} aria-pressed="${d.pressed}"${d.wait ? ' disabled' : ''} aria-label="${esc(d.label)}">${icon(s.icon)}<span>${esc(d.name)}</span><small>${esc(d.small)}</small>${d.ans ? `<small class="ans">${esc(d.ans)}</small>` : ''}</button>`; };
-      const ch = k.channel, slots = [
+      const ch = k.channel, quickItem = h.more.find(s => s.item), slots = [
         ...(ch ? [['release', hbDesc({ cls: 'mp-hb release', release: true, label: `Release ${ch.name}: charge ${ch.charge} of ${ch.max}, ${ch.factor} times its power`, name: `Release ${ch.name}`, small: `${ch.charge} of ${ch.max} · ×${ch.factor}` })]] : []),
         ...h.bar.map(s => [`ab:${s.id}`, slotDesc(s)]),
+        ...(quickItem ? [[`ab:${quickItem.id}`, slotDesc(quickItem)]] : []),
         ...(h.more.length || h.bar.length > 1 ? [['more', hbDesc({ more: true, expanded: String(choice.drawer), name: 'More', small: String(h.more.length) })]] : []),
       ];
       const els = keyed(hot, slots.map(([key]) => key), key => (key.startsWith('ab:') ? slotTemplate() : hbTemplate()));

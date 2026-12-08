@@ -256,6 +256,8 @@ export type GatesApi = {
    * Never mutates the gate on tap: Cancel leaves the gate untouched. Answers whether the fight started.
    */
   startFight(id: string, opts?: { readonly wave?: string; readonly partyKeys?: readonly string[]; readonly directStart?: boolean }): Promise<boolean>;
+  /** Opens Gates on an active gate's Edit form (spawning one at the monster's rank if none is active) with monster `monsterId` pre-picked. */
+  putMonster(monsterId: string): void;
 };
 /** The odds control (src/views/odds-box.js): one box per key, the engine's run of it page memory only. */
 export type OddsApi = {

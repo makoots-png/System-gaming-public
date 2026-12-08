@@ -58,13 +58,19 @@ const PREVIEW_SHEET = ['hpMax', 'manaMax', 'fatigueMax', 'speed', 'armor', 'resi
 const FROM_BONUSES = ['armorPen', 'resistPen', 'armorPenFlat', 'resistPenFlat', 'drain', 'haste', 'healPower', 'shieldDrain'];
 
 const CSS = `
-.id-read{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.id-read{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .id-read[hidden]{display:none}
+[data-panel="status-window"] .lv-block{margin:2px 0 8px}
+[data-panel="status-window"] .bar-row{margin:6px 0}
+[data-panel="status-window"] .bar-row[data-bar="hp"] .bar-head{align-items:center;margin-bottom:2px}
 .id-read .emb-btn{min-height:var(--ctl-h)}
 .id-who{flex:1;min-width:0}
 .id-name{font-family:var(--font-display);font-weight:600;font-size:calc(20px*var(--ts));color:var(--ice);overflow-wrap:anywhere}
 .id-sub{font-size:calc(13px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere}
 .id-guild{font-size:calc(12px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere;margin-top:2px}
+.id-guild[hidden],.hp-amt[hidden]{display:none}
+.hp-head-r{display:inline-flex;align-items:center;gap:8px}
+.hp-adj-tog{min-height:var(--ctl-h);padding:0 8px;font-size:calc(12px*var(--ts))}
 .id-read [data-idedit]{min-height:var(--ctl-h)}
 .id-done{flex:1 1 100%;display:flex;justify-content:flex-end}
 .id-done button{min-height:var(--ctl-h)}
@@ -72,7 +78,8 @@ const CSS = `
 .bar-row.gm-held .bar-ctrl button,.hp-amt.gm-held input,.hp-amt.gm-held button{opacity:.48;border-style:dashed}
 .hp-held-note{margin:-4px 0 8px;font-size:13px;color:var(--cyan-dim)}
 .hp-held-note[hidden]{display:none}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.chips:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);padding:0 0 0 10px;font-size:13px;color:var(--cyan)}
 .chip.warn-c{border-color:var(--red);color:#ff8a96}
 .chip{min-height:40px}
@@ -81,16 +88,16 @@ const CSS = `
 .chip .c-end{padding-right:10px}
 .chip .c-ic{display:inline-flex;margin-right:5px;vertical-align:-2px}
 .chip .c-ic .ic{--ic:var(--icon-chip)}
-.cond-add{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:6px}
+.cond-add{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:4px}
 .cond-add .field{flex:1 1 150px}
 .rest-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
 .rest-row [data-rests-left]{margin:0}
-.qstats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.qstats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 4px}
 .qstats-head .lbl{margin:0}
 .qstats-spend{min-height:var(--ctl-h);padding:0 6px;font-size:calc(12px*var(--ts));font-variant-numeric:tabular-nums}
 .qstats-spend[hidden]{display:none}
 .qstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.qstat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:var(--ctl-h);min-width:0;padding:6px 4px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);text-align:center}
+.qstat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:var(--ctl-h);min-width:0;padding:3px 4px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);text-align:center}
 .qstat .qs-name{font-size:calc(12px*var(--ts));letter-spacing:.14em;color:var(--cyan-dim);line-height:1.1}
 .qstat .qs-val{font-family:var(--font-display);font-weight:700;font-size:calc(18px*var(--ts));color:var(--ice);font-variant-numeric:tabular-nums;line-height:1.15}
 .qstat .qs-mod{font-family:var(--font-mono);font-size:calc(13px*var(--ts));color:var(--cyan);font-variant-numeric:tabular-nums;line-height:1.1}
@@ -622,8 +629,8 @@ export function register(app) {
   const bonusText = b => { const o = BONUS_KEYS.filter(k => b && Number(b[k])).map(k => `${sgn(Number(b[k]))} ${BONUS_LABELS[k]}`); return o.length ? o.join(', ') : 'No bonus'; };
   const stepBtns = (attr, vals) => vals.map(v => v === 'full' ? `<button type="button" data-${attr}="full">Full</button>` : v === 'none' ? `<button type="button" data-${attr}="none">None</button>`
     : `<button type="button" data-${attr}="${v}" aria-label="${v < 0 ? 'Decrease' : 'Increase'} by ${Math.abs(v)}">${v < 0 ? '&minus;' : '+'}${Math.abs(v)}</button>`).join('');
-  const bar = (key, label, ctl) => `<div class="bar-row" data-bar="${key}">
-      <div class="bar-head"><span class="lbl">${label}</span><span class="bar-nums"><span data-cur>0</span> / <span data-maxtxt>0</span>${key === 'ft' ? '' : `<button type="button" class="linkish" data-edit="${key}" aria-label="Edit max ${label}" hidden>0</button>`}</span></div>
+  const bar = (key, label, ctl, extra = '') => `<div class="bar-row" data-bar="${key}">
+      <div class="bar-head"><span class="lbl">${label}</span><span class="hp-head-r"><span class="bar-nums"><span data-cur>0</span> / <span data-maxtxt>0</span>${key === 'ft' ? '' : `<button type="button" class="linkish" data-edit="${key}" aria-label="Edit max ${label}" hidden>0</button>`}</span>${extra}</span></div>
       <div class="bar bar-${key}"><i></i></div><div class="bar-ctrl">${ctl}</div></div>`;
 
   // ═══ Panel: Status Window ═══
@@ -650,9 +657,9 @@ export function register(app) {
           </div>
           <div class="reeval-wrap"><div data-rank></div><div class="reeval" data-reeval hidden><span>Re-evaluation available</span><button type="button" class="primary" data-reeval-btn>Re-evaluate</button></div></div>
         </div>
-        ${bar('hp', 'HP', stepBtns('hp', [-5, -1, 1, 5, 'full']))}
+        ${bar('hp', 'HP', stepBtns('hp', [-5, -1, 1, 5, 'full']), '<button type="button" class="quiet hp-adj-tog" data-hp-toggle aria-expanded="false">Adjust HP</button>')}
         <p class="hp-held-note" data-hp-held hidden>The GM changes your HP during this fight.</p>
-        <div class="hp-amt" data-hpamt-row>
+        <div class="hp-amt" data-hpamt-row hidden>
           <label class="field"><span class="lbl">HP amount</span><input data-hpamt type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 or +5" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." aria-describedby="hp-amt-msg"></label>
           <button type="button" class="danger" data-hpdmg>Damage</button><button type="button" data-hpheal>Heal</button>
           <p class="hp-amt-msg" id="hp-amt-msg" data-hpmsg role="status" aria-live="polite"></p>
@@ -664,14 +671,13 @@ export function register(app) {
           <p class="note" data-wayback></p>
           <p class="note" data-raise-line></p>
         </div>
-        <div class="lbl dv-sub">Statuses</div>
         <div class="chips" data-chips></div>
+        <div class="qstats-head"><span class="lbl">Stats</span><button type="button" class="quiet qstats-spend" data-spend-pts hidden></button></div>
+        <div class="qstats" data-qstats>${STAT_KEYS.map(k => `<button type="button" class="qstat" data-qroll="${k}" aria-label="Roll ${STAT_SHORT[k]} check (${STAT_LABELS[k]})"><span class="qs-name">${STAT_SHORT[k]}</span><span class="qs-val" data-qv>10</span><span class="qs-mod" data-qm>+0</span></button>`).join('')}</div>
         <div class="cond-add">${ui.field('Add status', `<select data-cond-sel>${Object.entries(rules().conditions).filter(([k]) => !isStateChip(k)).map(([k, c]) => `<option value="${esc(k)}">${esc(c.label)}</option>`).join('')}</select>`)}<button type="button" data-cond-add>Add</button></div>
         ${bar('mana', 'Mana', stepBtns('mana', [-5, -1, 1, 5, 'full']))}
         ${bar('ft', 'Fatigue', stepBtns('ft', [-10, -5, 5, 10, 'none', 'full']))}
         <div class="rest-row"><button type="button" data-rest>Rest</button><p class="note" data-rests-left></p></div>
-        <div class="qstats-head"><span class="lbl">Stats</span><button type="button" class="quiet qstats-spend" data-spend-pts hidden></button></div>
-        <div class="qstats" data-qstats>${STAT_KEYS.map(k => `<button type="button" class="qstat" data-qroll="${k}" aria-label="Roll ${STAT_SHORT[k]} check (${STAT_LABELS[k]})"><span class="qs-name">${STAT_SHORT[k]}</span><span class="qs-val" data-qv>10</span><span class="qs-mod" data-qm>+0</span></button>`).join('')}</div>
 `;
 
       el.addEventListener('change', e => {
@@ -706,6 +712,14 @@ export function register(app) {
         if ('reevalBtn' in d) return reevaluate(h.id);
         if ('emblem' in d) return app.api.identity.edit(h.id);
         if ('idedit' in d || 'iddone' in d) return showIdForm(el, 'idedit' in d);
+        if ('hpToggle' in d) {
+          const row = el.querySelector('[data-hpamt-row]');
+          const open = row.hidden;
+          row.hidden = !open;
+          b.setAttribute('aria-expanded', String(open));
+          if (open) el.querySelector('[data-hpamt]')?.focus();
+          return;
+        }
         if (d.qroll) { rollStatCheck(h.id, d.qroll); return; }
         if ('spendPts' in d) {
           if (app.tab('status')) { app.setTab('status', 'build'); window.scrollTo({ top: 0, behavior: 'auto' }); }
@@ -769,7 +783,9 @@ export function register(app) {
     for (const [f, v] of [['name', h.name], ['job', h.job ?? ''], ['title', t ? t.name : '']]) setVal(q(`[data-f="${f}"]`), v);
     q('[data-idname]').textContent = h.name;
     q('[data-idsub]').textContent = [h.job ?? '', t ? t.name : ''].filter(Boolean).join(' \u00b7 ');
-    q('[data-guild-line]').textContent = guildSheetLine(h, r);
+    const guildEl = q('[data-guild-line]');
+    guildEl.hidden = !h.guild;
+    guildEl.textContent = h.guild ? guildSheetLine(h, r) : '';
     const sameHunter = shownHunter === h.id, levelled = sameHunter && shownLevel !== null && h.level > shownLevel;
     shownHunter = h.id; shownLevel = h.level;
     q('[data-lv]').textContent = h.level;
@@ -828,7 +844,7 @@ export function register(app) {
       const tip = statusTipAttrs({ kind: 'status', key, label: def.label, def, tier: c.source ? c.source.tier : null, ...(n ? { stacks: n } : {}), left: c.rounds ?? null }, r, esc);
       return `<span class="chip${isStateChip(key) ? ' warn-c' : ''}" data-chip="${esc(key)}"${def.color ? ` style="border-color:${esc(def.color)}"` : ''}><button type="button" class="c-info"${app.api.detail.control('sheet-chips', key)}${tip}><span class="c-ic"${def.color ? ` style="color:${esc(def.color)}"` : ''}>${icon(statusIcon(key, def))}</span>${esc(def.label)}${n ? ` ×${n}` : ''}${rd}</button>${rm ? `<button type="button" data-cond-del="${esc(key)}" aria-label="Remove status ${esc(def.label)}">&times;</button>` : '<span class="c-end"></span>'}</span>`
         + app.api.detail.panel('sheet-chips', key, () => ({ kind: 'status', key, label: def.label, def, tier: c.source ? c.source.tier : null, ...(n ? { stacks: n } : {}), left: c.rounds ?? null }));
-    }).join('') : '<span class="empty">No statuses.</span>');
+    }).join('') : '');
     if (chipsWere) for (const c of chipBox.querySelectorAll('[data-chip]')) if (!chipsWere.has(c.dataset.chip)) motion.pop(c);
   }
 

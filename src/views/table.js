@@ -741,6 +741,7 @@ export function register(app) {
       const sheetBox = el.querySelector('[data-tbsheet]');
       if (sheetBox) drawSheet(sheetBox, e);
       const mineOn = el.querySelector('.tb-mine,.tb-dodge');
+      if (mineOn && el.closest('.view:not([hidden])')) ui.dismissToast('your-turn');
       if (mineOn && !mineWasOn) motion.pop(mineOn);
       playBursts(el);
       return;
@@ -812,8 +813,12 @@ export function register(app) {
         if (n.kind === 'burst') pendingBursts = [...n.ids];
         else if (n.kind === 'refused') ui.news(n.text ?? TABLE_REFUSAL_WORDS[n.reason], 'warning');
         else if (n.kind === 'dodge') { ui.news(n.ability ? `Dodge ${n.ability}. Pick a tile on the map.` : 'Dodge. Pick a tile on the map.', 'good'); buzz('turn'); }
-        // A4: a toast, not a window: the HUD and the Status banner already say "Your turn" large, and a window would cover them.
-        else if (n.kind === 'turn') { ui.news(`Your turn. Round ${roundIn(e)}.`, 'good'); app.emit('combat:turn', { hunterId: n.hid }); }
+        // A4: a toast when off the Battle Map; when the Battle Map is already shown its YOUR TURN banner announces it without a duplicate toast.
+        else if (n.kind === 'turn') {
+          const mapShown = store.prefs().fightView === 'map' && !!document.querySelector('#view-combat:not([hidden])');
+          if (!mapShown) ui.news(`Your turn. Round ${roundIn(e)}.`, 'good', { key: 'your-turn' });
+          app.emit('combat:turn', { hunterId: n.hid });
+        }
         else ui.news('The GM cleared the fight.', 'good');
       }
       const me = e.ended === false ? meRow(e) : null, h = me ? meHunter(e) : null;

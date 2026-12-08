@@ -401,6 +401,23 @@ export function register(app) {
           });
           return auto && figureFitsFootprint(auto, look.foot) ? auto : null;
         };
+        /** Default Wesnoth sprite for a new monster by type, archetype, and footprint; stops following once the GM picks manually. */
+        let figureTouched = !!(own || builtIn || start.figure);
+        const suggestedFigure = () => {
+          const auto = autoFigureNow();
+          if (auto) return auto;
+          const w = look.foot ? look.foot.w : 1, h = look.foot ? look.foot.h : 1;
+          if (w === 3 && h === 3) return 'enemy-kamish';
+          if (w === 2 && h === 2) return 'enemy-giant';
+          if (w !== 1 || h !== 1) return '';
+          const t = $('#enm-type').value.trim().toLowerCase();
+          if (t === 'humanoid' || t === 'construct' || t === 'celestial') return 'enemy-igris';
+          if (t === 'beast' || t === 'plant' || t === 'aquatic') return 'enemy-beru';
+          if (t === 'elemental' || t === 'fey' || t === 'ooze') return 'enemy-nightgaunt';
+          return archetype === 'caster' ? 'enemy-nightgaunt' : archetype === 'skirmisher' ? 'enemy-beru' : 'enemy-demon-knight';
+        };
+        const syncSuggestedFigure = () => { if (!figureTouched) look.figure = suggestedFigure(); };
+        syncSuggestedFigure();
         const paintSpriteRow = () => {
           const box = $('[data-enm-sprite]'); if (!box) return;
           look.gen += 1;
@@ -447,6 +464,7 @@ export function register(app) {
               allowAuto: true,
             }).then(picked => {
               if (!picked) return;
+              figureTouched = true;
               look.figure = picked.figure;
               look.color = picked.color;
               paintSpriteRow();
@@ -461,12 +479,13 @@ export function register(app) {
               look.figure = '';
               look.color = '';
             }
+            syncSuggestedFigure();
             paintSpriteRow();
             shell.changed();
             return;
           }
           if (t.closest('[data-chips="rank"]')) { rank = oneOf(M.picked(el, 'rank'), RANKS, rank); lists(); }
-          else if (t.closest('[data-chips="archetype"]')) archetype = oneOf(M.picked(el, 'archetype'), ARCHETYPE_LIST, archetype);
+          else if (t.closest('[data-chips="archetype"]')) { archetype = oneOf(M.picked(el, 'archetype'), ARCHETYPE_LIST, archetype); syncSuggestedFigure(); paintSpriteRow(); }
           else if (t.closest('[data-chips="kind"]')) kind = oneOf(M.picked(el, 'kind'), MONSTER_KINDS, kind);
           else if (t.dataset.editAbility !== undefined) {
             // the ability form is the skill maker's: the ability comes back as the skill it was edited as
@@ -484,7 +503,7 @@ export function register(app) {
         el.addEventListener('input', e => {
           const t = e.target;
           if (t.id === 'enm-hp') derived();
-          if (t.id === 'enm-name' || t.id === 'enm-type') paintSpriteRow();
+          if (t.id === 'enm-name' || t.id === 'enm-type') { syncSuggestedFigure(); paintSpriteRow(); }
           if (t.dataset.rounds !== undefined) { const st = statuses[Number(t.dataset.rounds)]; if (st) st.rounds = t.value.trim() === '' ? null : int(t.value, 1, B.rounds, 1); }
           if (t.dataset.stacks !== undefined) {
             // a starting count (kits design 5.1, "Starts with 3 Pain"): 1 or empty is none, the rest within the def's cap
@@ -519,6 +538,9 @@ export function register(app) {
             if (canon(out) !== canon(form)) console.error('The monster maker wrote a monster its parser reads differently', form, out);
             const w = saveMonster({ ...out, id: own ? m.id : null }, !own);
             if (!ui.wrote('! Bestiary', w)) return undefined;
+            if (app.isGM()) {
+              ui.toast('Bestiary', `Saved ${out.name}.`, { kind: 'good', action: { label: 'Put in a gate', run: () => app.api.gates.putMonster(w.id) } });
+            }
             return w.id;
           },
         };

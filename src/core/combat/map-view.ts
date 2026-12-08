@@ -651,14 +651,15 @@ const has = (list: readonly Place[], p: Place): boolean => list.some(q => same(q
  * A token's name on the map: on a strip of the tile under it (`below`) or over it (`above`), `span` tiles wide centred on
  * the token, so it never covers another token or another name. `text` is `shortOf`, or the whole name three tiles wide.
  */
-export type Plate = { readonly side: 'below' | 'above' | 'foot'; readonly text: string; readonly span: 1 | 3 };
+export type Plate = { readonly side: 'below' | 'above' | 'foot'; readonly text: string; readonly span: 1 | 2 | 3; readonly align?: 'start' | 'end' };
 /** The strip a plate takes: the top of the tile row under its token, or the bottom of the row over it, columns `x0` to `x1`. */
 type Strip = { readonly row: number; readonly half: 'top' | 'bottom'; readonly x0: number; readonly x1: number };
-const stripOf = (p: Place, side: 'below' | 'above', span: Plate['span'], foot: Foot = ONE): Strip => {
-  const out = (span - 1) / 2;
+const stripOf = (p: Place, side: 'below' | 'above', span: Plate['span'], foot: Foot = ONE, align?: 'start' | 'end'): Strip => {
+  const left = span === 3 ? 1 : span === 2 && align === 'end' ? 1 : 0;
+  const right = span === 3 ? 1 : span === 2 && align === 'start' ? 1 : 0;
   return side === 'below'
-    ? { row: p.y + foot.h, half: 'top', x0: p.x - out, x1: p.x + foot.w - 1 + out }
-    : { row: p.y - 1, half: 'bottom', x0: p.x - out, x1: p.x + foot.w - 1 + out };
+    ? { row: p.y + foot.h, half: 'top', x0: p.x - left, x1: p.x + foot.w - 1 + right }
+    : { row: p.y - 1, half: 'bottom', x0: p.x - left, x1: p.x + foot.w - 1 + right };
 };
 /** Default map edge margin in world pixels (`0.5` tiles at `40 px` a tile, matching `EDGE * TILE` in `map.js`). */
 export const DEFAULT_MAP_TOP_MARGIN = 20;
@@ -780,6 +781,23 @@ export function platesOf(
     if (!b || !at || at.side === 'foot' || b.name === at.text || !free(stripOf(b.place, at.side, 3, footOf(b)), who, isFig && at.side === 'below')) continue;
     strips.set(who, stripOf(b.place, at.side, 3, footOf(b)));
     plates.set(who, { side: at.side, text: b.name, span: 3 });
+  }
+  // Widen longer short plates (5+ chars) onto free flanking tiles (3 tiles centered, or 2 tiles leaning away from a melee neighbor) so names like Devon or Hound never clip.
+  for (const b of bodies) {
+    const at = plates.get(b.id);
+    const isFig = Boolean(opts.figuresBelow && b.figure);
+    if (!at || at.side === 'foot' || at.span === 3 || at.text.length < 5) continue;
+    const side = at.side, f = footOf(b), allow = isFig && side === 'below';
+    const fits3 = stripOf(b.place, side, 3, f);
+    if (free(fits3, b.id, allow)) {
+      strips.set(b.id, fits3);
+      plates.set(b.id, { side, text: at.text, span: 3 });
+      continue;
+    }
+    const lean = (['start', 'end'] as const).find(a => free(stripOf(b.place, side, 2, f, a), b.id, allow));
+    if (!lean) continue;
+    strips.set(b.id, stripOf(b.place, side, 2, f, lean));
+    plates.set(b.id, { side, text: at.text, span: 2, align: lean });
   }
   return plates;
 }
@@ -926,7 +944,7 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
   });
   // a token covers its footprint tiles, and its name the tiles its plate's strip is on
   const onStrip = (s: Strip, p: Place): boolean => p.y === s.row && p.x >= s.x0 && p.x <= s.x1;
-  const isCovered = (p: Place): boolean => tokens.some(t => covers(t, p) || (!!t.plate && t.plate.side !== 'foot' && onStrip(stripOf(t.place, t.plate.side, t.plate.span, footOf(t)), p)));
+  const isCovered = (p: Place): boolean => tokens.some(t => covers(t, p) || (!!t.plate && t.plate.side !== 'foot' && onStrip(stripOf(t.place, t.plate.side, t.plate.span, footOf(t), t.plate.align), p)));
   const zones: DrawnZone[] = (input.zones ?? []).filter(z => z.tiles.length).map(z => {
     // it grew where it lay when every tile it had is still its own and it has more: an aura that moved did not grow
     const was = input.before?.find(x => x.id === z.id), grew = was && z.tiles.length > was.tiles.length && was.tiles.every(p => has(z.tiles, p))

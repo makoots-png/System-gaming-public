@@ -442,8 +442,8 @@ html:has(> body > .overlay.show) > body > .toast-box,html:has(> body > .ob-overl
 .toast .t-tag{font-size:var(--fs-12);letter-spacing:.04em;font-weight:700;color:var(--cyan);flex:0 0 auto;white-space:nowrap}
 .toast .t-msg{flex:1;min-width:0;overflow-wrap:anywhere;padding:4px 0}
 .toast .t-x{padding:0 8px;font-size:calc(16px*var(--ts));line-height:1.2;min-height:28px;border-color:transparent;background:none}
-/* a held toast's Undo (ui.toast `hold`): a full target, since it is the one way back */
-.toast .t-undo{min-height:var(--ctl-h);padding:0 14px;border-color:var(--cyan);color:var(--cyan);flex:0 0 auto}
+/* a held toast's Undo (ui.toast `hold`) or follow-up action button: full target, matte border */
+.toast .t-undo,.toast .t-act{min-height:var(--ctl-h);padding:0 12px;border-color:var(--cyan);color:var(--cyan);flex:0 0 auto;white-space:nowrap}
 .toast-warning{border-color:var(--red)}.toast-warning .t-tag{color:#ff8a96}
 
 .foot{max-width:var(--content-max);margin:22px auto 0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
