@@ -3726,10 +3726,490 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
       "alpha": "soft",
       "wesnothShadow": "keep"
     }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-lycan",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 18,
+      "maxX": 61,
+      "minY": 16,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 18,
+      "maxX": 61,
+      "minY": 16,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/steel-fanged-lycan.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-hobgoblin",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 22,
+      "maxX": 53,
+      "minY": 15,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 22,
+      "maxX": 53,
+      "minY": 15,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/hobgoblin.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-lizardman",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 15,
+      "maxX": 66,
+      "minY": 18,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 15,
+      "maxX": 66,
+      "minY": 18,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/lizardman.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-kasaka",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 14,
+      "maxX": 59,
+      "minY": 11,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 14,
+      "maxX": 59,
+      "minY": 11,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/kasaka.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-golem",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 14,
+      "maxX": 62,
+      "minY": 12,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 14,
+      "maxX": 62,
+      "minY": 12,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/stone-golem.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-ice-elf",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 23,
+      "maxX": 53,
+      "minY": 14,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 23,
+      "maxX": 53,
+      "minY": 14,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/ice-elf.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-high-orc",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 20,
+      "maxX": 61,
+      "minY": 12,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 20,
+      "maxX": 61,
+      "minY": 12,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/high-orc.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-cerberus",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 14,
+      "maxX": 62,
+      "minY": 15,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 14,
+      "maxX": 62,
+      "minY": 15,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/cerberus.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
   }
 ];
 
-/** All PNG-backed sprite documents (8 hunters + 23 enemies). */
+/** All PNG-backed sprite documents (8 hunters + 31 enemies). */
 export const PNG_SPRITE_DOCS: readonly SpritePngDoc[] = [...PNG_HUNTER_DOCS, ...PNG_ENEMY_DOCS];
 
 /** Lookup map from PNG sprite document id to document manifest entry. */
@@ -3777,6 +4257,14 @@ export const PNG_ENEMY_IDS = [
   'enemy-rustbone',
   'enemy-crypt-ward',
   'enemy-ash-wisp',
+  'enemy-lycan',
+  'enemy-hobgoblin',
+  'enemy-lizardman',
+  'enemy-kasaka',
+  'enemy-golem',
+  'enemy-ice-elf',
+  'enemy-high-orc',
+  'enemy-cerberus',
 ] as const;
 
 /** One enemy document id from the PNG-backed set. */
@@ -3848,14 +4336,14 @@ export const PNG_SEED_TABLE: Readonly<Record<string, PngEnemyDocId | 'icon'>> = 
   'goblin-chief': 'enemy-gob-chief',
   usher: 'enemy-flayed-ghost',
   'head-usher': 'enemy-nightgaunt',
-  'steel-fanged-lycan': 'icon',
-  hobgoblin: 'icon',
-  lizardman: 'icon',
-  kasaka: 'icon',
-  'stone-golem': 'icon',
-  'ice-elf': 'icon',
-  'high-orc': 'icon',
-  cerberus: 'icon',
+  'steel-fanged-lycan': 'enemy-lycan',
+  hobgoblin: 'enemy-hobgoblin',
+  lizardman: 'enemy-lizardman',
+  kasaka: 'enemy-kasaka',
+  'stone-golem': 'enemy-golem',
+  'ice-elf': 'enemy-ice-elf',
+  'high-orc': 'enemy-high-orc',
+  cerberus: 'enemy-cerberus',
   'red-gate-ice-bear': 'icon',
   'demon-knight': 'enemy-demon-knight',
   'gate-troll': 'enemy-giant',

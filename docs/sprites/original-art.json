@@ -275,6 +275,144 @@
         "erode": 1,
         "centerMode": "bbox"
       }
+    },
+    {
+      "id": "enemy-lycan",
+      "label": "Steel-fanged Lycan",
+      "seeds": ["steel-fanged-lycan"],
+      "publicPath": "sprites/original/steel-fanged-lycan.png",
+      "rawName": "steel-fanged-lycan.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Steel-fanged Lycan: one fierce hunched bipedal werewolf predator lunging forward in a predatory combat stance facing 3/4 to the right, shaggy dark charcoal-gray and weathered slate-silver wolf fur, broad ruffed neck, pointed wolf ears, snarling jaws wide open showing prominent gleaming metallic steel-silver fangs, oversized sharp steel-gray claws on both hands, tattered dark leather waist wraps, bushy dark charcoal tail curving behind. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "postprocess": {
+        "targetH": 43,
+        "maxW": 48,
+        "colors": 28,
+        "alphaCut": 0.24,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-hobgoblin",
+      "label": "Hobgoblin",
+      "seeds": ["hobgoblin"],
+      "publicPath": "sprites/original/hobgoblin.png",
+      "rawName": "hobgoblin.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Hobgoblin: one tall upright disciplined goblinoid legion soldier with burnt copper-orange skin and pointed ears, wearing matched forged steel-gray banded iron soldier armor, a domed steel infantry helm with cheek guards, layered iron breastplate over a dark charcoal tunic, iron greaves, disciplined formation stance facing 3/4 to the right, holding a tall riveted steel-banded rectangular tower shield angled forward in its off-hand and gripping a straight steel military short-sword ready in its right hand. Clearly taller, upright, and better armored than a cave goblin, no crimson cloak, no rags. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 44,
+        "maxW": 46,
+        "colors": 28,
+        "alphaCut": 0.24,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-lizardman",
+      "label": "Lizardman",
+      "seeds": ["lizardman"],
+      "publicPath": "sprites/original/lizardman.png",
+      "rawName": "lizardman.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Lizardman: one athletic upright reptilian swamp warrior facing 3/4 to the right, deep teal-turquoise and river-jade scaled hide, pale cream-ochre ridged belly scales, ridged reptilian snout with sharp teeth, dark crest spines along head and neck, thick muscular scaled tail curving behind for balance, wearing weathered brown leather chest-strap harness and bone-studded bracers, lunging combat stance gripping a long dark-wooden war spear with a broad barbed tarnished-bronze spearhead angled forward-right. Full body and full spear completely inside frame with generous margin on all sides. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 44,
+        "maxW": 52,
+        "colors": 28,
+        "alphaCut": 0.20,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-kasaka",
+      "label": "Kasaka",
+      "seeds": ["kasaka"],
+      "publicPath": "sprites/original/kasaka.png",
+      "rawName": "kasaka.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Kasaka: one towering imposing boss giant blue-scaled dungeon serpent coiled on thick heavy muscular snake loops and rearing high upright like a king viper facing 3/4 to the right, pure reptilian serpent body with NO legs and NO insect parts, armored overlapping royal sapphire-blue and deep cobalt-steel snake scales, pale slate-ivory segmented belly plates, wide flared horned viper hood-crest behind an angular fanged serpent head, wide-open roaring jaws displaying prominent long curved pale ivory-silver venom fangs with tiny dull matte slate-blue venom droplets. Commanding boss silhouette. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, rich blue scales, and pale belly highlights, full coiled body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "postprocess": {
+        "targetH": 48,
+        "maxW": 48,
+        "colors": 28,
+        "alphaCut": 0.22,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-golem",
+      "label": "Stone Golem",
+      "seeds": ["stone-golem"],
+      "publicPath": "sprites/original/stone-golem.png",
+      "rawName": "stone-golem.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Stone Golem: one massive boxy hulking animated rock construct standing in a planted heavy combat stance facing 3/4 to the right, built of thick cracked weathered granite-gray and slate-stone boulder slabs bound by dark riveted iron straps, huge craggy rectangular boulder shoulders, small flat slab-like stone head sunk between the shoulders, faint matte recessed chalk-ochre carved runes on its broad stone chest (strictly matte, NO glow), heavy oversized stone-slab fists and sturdy pillar-like rock legs. Zero organic flesh, zero magic aura. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between deep stone cracks, midtone gray rock, and pale granite edges, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 47,
+        "maxW": 52,
+        "colors": 28,
+        "alphaCut": 0.26,
+        "erode": 2,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-ice-elf",
+      "label": "Ice Elf",
+      "seeds": ["ice-elf"],
+      "publicPath": "sprites/original/ice-elf.png",
+      "rawName": "ice-elf.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Ice Elf: one lean tall sharp-featured frost-elf archer in a poised agile combat stance facing 3/4 to the right, pale frost-white skin, long pointed ears, straight silver-white hair, wearing a heavy fur-trimmed pale glacier-blue and slate-white winter war cloak over dark navy-steel lamellar armor and fur-lined boots, drawing a tall recurved carved pale-bone and frost-steel longbow with a steel-tipped arrow aimed forward-right. Read as an icy elf purely by pale frost palette, fur-trimmed winter cloak, and slender elven silhouette. Strictly NO glow, NO light halo, NO ice aura, NO sparkles, NO floating snowflakes. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full bow completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+      "postprocess": {
+        "targetH": 45,
+        "maxW": 48,
+        "colors": 28,
+        "alphaCut": 0.18,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-high-orc",
+      "label": "High Orc",
+      "seeds": ["high-orc"],
+      "publicPath": "sprites/original/high-orc.png",
+      "rawName": "high-orc.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "High Orc: one massive towering broad-chested heavily muscled crimson-skinned orc warlord warrior facing 3/4 to the right, deep brick-red and crimson-mahogany skin, fierce ridged brow, prominent pale ivory lower tusks, bare-headed with a dark braided topknot (no helm, no cloak), wearing a single heavy spiked blackened-iron shoulder pauldron over a scarred muscular chest, dark studded leather war-kilt with iron belt plates, and heavy iron bracers, powerful aggressive warrior stance gripping a huge double-bladed dark-iron greataxe angled forward. Clearly bigger, bulkier, and crimson-skinned to read completely apart from olive goblins and armored hobgoblins. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body and full greataxe completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 47,
+        "maxW": 52,
+        "colors": 28,
+        "alphaCut": 0.22,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-cerberus",
+      "label": "Cerberus",
+      "seeds": ["cerberus"],
+      "publicPath": "sprites/original/cerberus.png",
+      "rawName": "cerberus.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Cerberus: one massive muscular demonic three-headed guardian hound boss in a wide planted quadruped predator stance facing 3/4 to the right, THREE clearly separated distinct snarling mastiff-wolf heads on thick muscular necks fanned out so all three heads read cleanly in silhouette (upper-left head roaring high, center head lunging forward, lower-right head snapping forward-low), white bared fangs, dark spiked iron collars around all three necks, coarse charcoal-black and dark soot-gray fur with dull matte rust-crimson ridge fur along its muscular shoulders and spine, thick heavy clawed paws and dark whip-tail. Commanding boss silhouette read by three-headed shape and dark charcoal-and-crimson palette ONLY. Strictly NO fire, NO flames, NO glowing eyes, NO glow, NO embers, NO sparkles, NO smoke aura. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
+      "postprocess": {
+        "targetH": 45,
+        "maxW": 49,
+        "colors": 32,
+        "alphaCut": 0.22,
+        "erode": 1,
+        "contrast": 0.82,
+        "noDarkEdge": true,
+        "centerMode": "feet"
+      }
     }
   ]
 }

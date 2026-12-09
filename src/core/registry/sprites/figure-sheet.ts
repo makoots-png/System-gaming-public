@@ -98,6 +98,14 @@ export const ENEMY_FIGURE_LABELS: Readonly<Record<PngEnemyDocId, string>> = {
   'enemy-rustbone': 'Rustbone Sentinel',
   'enemy-crypt-ward': 'Crypt Warden',
   'enemy-ash-wisp': 'Ash Wisp',
+  'enemy-lycan': 'Steel-fanged Lycan',
+  'enemy-hobgoblin': 'Hobgoblin',
+  'enemy-lizardman': 'Lizardman',
+  'enemy-kasaka': 'Kasaka',
+  'enemy-golem': 'Stone Golem',
+  'enemy-ice-elf': 'Ice Elf',
+  'enemy-high-orc': 'High Orc',
+  'enemy-cerberus': 'Cerberus',
 };
 
 /** Plain labels for all PNG-backed map figures (hunters and enemies). */
