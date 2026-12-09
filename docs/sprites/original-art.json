@@ -7,7 +7,9 @@
     {
       "id": "enemy-tunnel-rat",
       "label": "Tunnel Rat",
-      "seeds": ["tunnel-rat"],
+      "seeds": [
+        "tunnel-rat"
+      ],
       "publicPath": "sprites/original/tunnel-rat.png",
       "rawName": "tunnel-rat.jpg",
       "createdDate": "2026-12-08",
@@ -15,16 +17,21 @@
       "postprocess": {
         "targetH": 28,
         "maxW": 44,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.28,
-        "erode": 2,
-        "centerMode": "bbox"
+        "erode": 1,
+        "centerMode": "bbox",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-goblin",
       "label": "Goblin",
-      "seeds": ["goblin"],
+      "seeds": [
+        "goblin"
+      ],
       "publicPath": "sprites/original/goblin.png",
       "rawName": "goblin.jpg",
       "createdDate": "2026-12-08",
@@ -32,16 +39,21 @@
       "postprocess": {
         "targetH": 37,
         "maxW": 38,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.35,
-        "erode": 2,
-        "centerMode": "feet"
+        "erode": 1,
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-gob-shaman",
       "label": "Goblin Shaman",
-      "seeds": ["goblin-shaman"],
+      "seeds": [
+        "goblin-shaman"
+      ],
       "publicPath": "sprites/original/goblin-shaman.png",
       "rawName": "goblin-shaman.jpg",
       "createdDate": "2026-12-08",
@@ -49,16 +61,21 @@
       "postprocess": {
         "targetH": 40,
         "maxW": 40,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.26,
-        "erode": 2,
-        "centerMode": "feet"
+        "erode": 1,
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-brine-gob",
       "label": "Brine Scrapper",
-      "seeds": ["brine-goblin-scrapper"],
+      "seeds": [
+        "brine-goblin-scrapper"
+      ],
       "publicPath": "sprites/original/brine-goblin-scrapper.png",
       "rawName": "brine-goblin-scrapper.jpg",
       "createdDate": "2026-12-08",
@@ -66,16 +83,21 @@
       "postprocess": {
         "targetH": 38,
         "maxW": 44,
-        "colors": 28,
-        "alphaCut": 0.30,
-        "erode": 2,
-        "centerMode": "feet"
+        "colors": 16,
+        "alphaCut": 0.3,
+        "erode": 1,
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-gob-harpoon",
       "label": "Harpoon Goblin",
-      "seeds": ["harpoon-skirmisher"],
+      "seeds": [
+        "harpoon-skirmisher"
+      ],
       "publicPath": "sprites/original/harpoon-skirmisher.png",
       "rawName": "harpoon-skirmisher.jpg",
       "createdDate": "2026-12-08",
@@ -83,16 +105,21 @@
       "postprocess": {
         "targetH": 40,
         "maxW": 50,
-        "colors": 28,
-        "alphaCut": 0.20,
+        "colors": 16,
+        "alphaCut": 0.2,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-pack-brute",
       "label": "Packing Brute",
-      "seeds": ["packing-brute"],
+      "seeds": [
+        "packing-brute"
+      ],
       "publicPath": "sprites/original/packing-brute.png",
       "rawName": "packing-brute.jpg",
       "createdDate": "2026-12-08",
@@ -100,16 +127,21 @@
       "postprocess": {
         "targetH": 47,
         "maxW": 50,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.32,
-        "erode": 2,
-        "centerMode": "feet"
+        "erode": 1,
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-bone-shaman",
       "label": "Bone Shaman",
-      "seeds": ["bone-shaman"],
+      "seeds": [
+        "bone-shaman"
+      ],
       "publicPath": "sprites/original/bone-shaman.png",
       "rawName": "bone-shaman.jpg",
       "createdDate": "2026-12-08",
@@ -117,16 +149,21 @@
       "postprocess": {
         "targetH": 42,
         "maxW": 42,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.26,
-        "erode": 2,
-        "centerMode": "feet"
+        "erode": 1,
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-gob-chief",
       "label": "Goblin Chief",
-      "seeds": ["ledger-goblin-chief"],
+      "seeds": [
+        "ledger-goblin-chief"
+      ],
       "publicPath": "sprites/original/goblin-chief.png",
       "rawName": "goblin-chief.jpg",
       "createdDate": "2026-12-08",
@@ -134,16 +171,22 @@
       "postprocess": {
         "targetH": 49,
         "maxW": 52,
-        "colors": 28,
+        "colors": 18,
         "alphaCut": 0.32,
-        "erode": 2,
-        "centerMode": "feet"
+        "erode": 1,
+        "centerMode": "feet",
+        "minStep": 25,
+        "breakLum": 182,
+        "maxInteriorInk": 0.22,
+        "targetP95": 196
       }
     },
     {
       "id": "enemy-centipede",
       "label": "Giant Centipede",
-      "seeds": ["giant-centipede"],
+      "seeds": [
+        "giant-centipede"
+      ],
       "publicPath": "sprites/original/giant-centipede.png",
       "rawName": "giant-centipede.jpg",
       "createdDate": "2026-12-08",
@@ -151,33 +194,43 @@
       "postprocess": {
         "targetH": 34,
         "maxW": 46,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "bbox"
+        "centerMode": "bbox",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-mire-stalk",
       "label": "Mire Stalker",
-      "seeds": ["mire-stalker"],
+      "seeds": [
+        "mire-stalker"
+      ],
       "publicPath": "sprites/original/mire-stalker.png",
       "rawName": "mire-stalker.jpg",
       "createdDate": "2026-12-08",
       "prompt": "Mire Stalker: one gaunt pale cave mantis ambush predator standing upright on four slender insect legs facing 3/4 to the right, pale bone-green and dusty moss-tan segmented carapace, narrow angular triangular mantis head with dark compound eyes, twin long serrated hooked raptorial scythe-forelegs raised ready to strike with dull matte olive-green venom on the hooked tips. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
       "postprocess": {
         "targetH": 42,
-        "maxW": 44,
-        "colors": 28,
-        "alphaCut": 0.20,
+        "maxW": 40,
+        "colors": 16,
+        "alphaCut": 0.2,
         "erode": 1,
-        "centerMode": "bbox"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-chitin-rav",
       "label": "Chitin Ravager",
-      "seeds": ["chitin-ravager"],
+      "seeds": [
+        "chitin-ravager"
+      ],
       "publicPath": "sprites/original/chitin-ravager.png",
       "rawName": "chitin-ravager.jpg",
       "createdDate": "2026-12-08",
@@ -185,16 +238,21 @@
       "postprocess": {
         "targetH": 42,
         "maxW": 50,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.28,
-        "erode": 2,
-        "centerMode": "bbox"
+        "erode": 1,
+        "centerMode": "bbox",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-broodmother",
       "label": "Broodmother",
-      "seeds": ["broodmother-centipede"],
+      "seeds": [
+        "broodmother-centipede"
+      ],
       "publicPath": "sprites/original/broodmother-centipede.png",
       "rawName": "broodmother-centipede.jpg",
       "createdDate": "2026-12-08",
@@ -202,16 +260,21 @@
       "postprocess": {
         "targetH": 50,
         "maxW": 52,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.16,
         "erode": 1,
-        "centerMode": "bbox"
+        "centerMode": "bbox",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-thrall",
       "label": "Hollow Thrall",
-      "seeds": ["hollow-thrall"],
+      "seeds": [
+        "hollow-thrall"
+      ],
       "publicPath": "sprites/original/hollow-thrall.png",
       "rawName": "hollow-thrall.jpg",
       "createdDate": "2026-12-08",
@@ -219,16 +282,21 @@
       "postprocess": {
         "targetH": 41,
         "maxW": 40,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-rustbone",
       "label": "Rustbone Sentinel",
-      "seeds": ["rustbone-sentinel"],
+      "seeds": [
+        "rustbone-sentinel"
+      ],
       "publicPath": "sprites/original/rustbone-sentinel.png",
       "rawName": "rustbone-sentinel.jpg",
       "createdDate": "2026-12-08",
@@ -236,16 +304,21 @@
       "postprocess": {
         "targetH": 43,
         "maxW": 44,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.26,
-        "erode": 2,
-        "centerMode": "feet"
+        "erode": 1,
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-crypt-ward",
       "label": "Crypt Warden",
-      "seeds": ["crypt-warden"],
+      "seeds": [
+        "crypt-warden"
+      ],
       "publicPath": "sprites/original/crypt-warden.png",
       "rawName": "crypt-warden.jpg",
       "createdDate": "2026-12-08",
@@ -253,16 +326,21 @@
       "postprocess": {
         "targetH": 51,
         "maxW": 54,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-ash-wisp",
       "label": "Ash Wisp",
-      "seeds": ["ash-wisp"],
+      "seeds": [
+        "ash-wisp"
+      ],
       "publicPath": "sprites/original/ash-wisp.png",
       "rawName": "ash-wisp.jpg",
       "createdDate": "2026-12-08",
@@ -270,16 +348,21 @@
       "postprocess": {
         "targetH": 41,
         "maxW": 36,
-        "colors": 32,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "bbox"
+        "centerMode": "bbox",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-lycan",
       "label": "Steel-fanged Lycan",
-      "seeds": ["steel-fanged-lycan"],
+      "seeds": [
+        "steel-fanged-lycan"
+      ],
       "publicPath": "sprites/original/steel-fanged-lycan.png",
       "rawName": "steel-fanged-lycan.jpg",
       "createdDate": "2026-12-08",
@@ -287,16 +370,21 @@
       "postprocess": {
         "targetH": 43,
         "maxW": 48,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-hobgoblin",
       "label": "Hobgoblin",
-      "seeds": ["hobgoblin"],
+      "seeds": [
+        "hobgoblin"
+      ],
       "publicPath": "sprites/original/hobgoblin.png",
       "rawName": "hobgoblin.jpg",
       "createdDate": "2026-12-08",
@@ -304,16 +392,21 @@
       "postprocess": {
         "targetH": 44,
         "maxW": 46,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-lizardman",
       "label": "Lizardman",
-      "seeds": ["lizardman"],
+      "seeds": [
+        "lizardman"
+      ],
       "publicPath": "sprites/original/lizardman.png",
       "rawName": "lizardman.jpg",
       "createdDate": "2026-12-08",
@@ -321,16 +414,21 @@
       "postprocess": {
         "targetH": 44,
         "maxW": 52,
-        "colors": 28,
-        "alphaCut": 0.20,
+        "colors": 16,
+        "alphaCut": 0.2,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-kasaka",
       "label": "Kasaka",
-      "seeds": ["kasaka"],
+      "seeds": [
+        "kasaka"
+      ],
       "publicPath": "sprites/original/kasaka.png",
       "rawName": "kasaka.jpg",
       "createdDate": "2026-12-08",
@@ -338,16 +436,21 @@
       "postprocess": {
         "targetH": 48,
         "maxW": 48,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-golem",
       "label": "Stone Golem",
-      "seeds": ["stone-golem"],
+      "seeds": [
+        "stone-golem"
+      ],
       "publicPath": "sprites/original/stone-golem.png",
       "rawName": "stone-golem.jpg",
       "createdDate": "2026-12-08",
@@ -355,16 +458,21 @@
       "postprocess": {
         "targetH": 47,
         "maxW": 52,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.26,
-        "erode": 2,
-        "centerMode": "feet"
+        "erode": 1,
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-ice-elf",
       "label": "Ice Elf",
-      "seeds": ["ice-elf"],
+      "seeds": [
+        "ice-elf"
+      ],
       "publicPath": "sprites/original/ice-elf.png",
       "rawName": "ice-elf.jpg",
       "createdDate": "2026-12-08",
@@ -372,16 +480,21 @@
       "postprocess": {
         "targetH": 45,
         "maxW": 48,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.18,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-high-orc",
       "label": "High Orc",
-      "seeds": ["high-orc"],
+      "seeds": [
+        "high-orc"
+      ],
       "publicPath": "sprites/original/high-orc.png",
       "rawName": "high-orc.jpg",
       "createdDate": "2026-12-08",
@@ -389,52 +502,65 @@
       "postprocess": {
         "targetH": 47,
         "maxW": 52,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-cerberus",
       "label": "Cerberus",
-      "seeds": ["cerberus"],
+      "seeds": [
+        "cerberus"
+      ],
       "publicPath": "sprites/original/cerberus.png",
       "rawName": "cerberus.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Cerberus: one massive muscular demonic three-headed guardian hound boss in a wide planted quadruped predator stance facing 3/4 to the right, THREE clearly separated distinct snarling mastiff-wolf heads on thick muscular necks fanned out so all three heads read cleanly in silhouette (upper-left head roaring high, center head lunging forward, lower-right head snapping forward-low), white bared fangs, dark spiked iron collars around all three necks, coarse charcoal-black and dark soot-gray fur with dull matte rust-crimson ridge fur along its muscular shoulders and spine, thick heavy clawed paws and dark whip-tail. Commanding boss silhouette read by three-headed shape and dark charcoal-and-crimson palette ONLY. Strictly NO fire, NO flames, NO glowing eyes, NO glow, NO embers, NO sparkles, NO smoke aura. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Cerberus: one powerful, chunky, muscular demonic three-headed guardian hound boss in a wide planted quadruped predator stance facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (bold chunky miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth great-troll.png, deathknight.png). THREE clearly separated distinct snarling mastiff-wolf heads on thick muscular necks fanned out so all three heads read cleanly in silhouette (upper-left head roaring high, center head lunging forward, lower-right head snapping forward-low), bright ivory-white bared fangs, gleaming steel-gray spiked iron collars around all three necks, rich slate-charcoal and weathered iron-gray muscular fur with crisp pale-slate overhead ridge highlights and bold dull matte rust-crimson mane fur along its shoulders and spine, sturdy clawed paws and whip-tail. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO fire, NO flames, NO glowing eyes, NO glow, NO embers, NO sparkles, NO smoke aura, NO ground shadow, NO floor, NO text, NO UI. Single full-body three-headed creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 45,
-        "maxW": 49,
-        "colors": 32,
-        "alphaCut": 0.22,
+        "targetH": 44,
+        "maxW": 50,
+        "colors": 16,
+        "alphaCut": 0.24,
         "erode": 1,
-        "contrast": 0.82,
-        "noDarkEdge": true,
-        "centerMode": "feet"
+        "centerMode": "bbox",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-ice-bear",
       "label": "Red Gate Ice Bear",
-      "seeds": ["red-gate-ice-bear"],
+      "seeds": [
+        "red-gate-ice-bear"
+      ],
       "publicPath": "sprites/original/red-gate-ice-bear.png",
       "rawName": "red-gate-ice-bear.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Red Gate Ice Bear: one huge muscular arctic dungeon bear in a heavy menacing combat lunge facing 3/4 to the right on sturdy planted paws with front left paw raised to maul, thick shaggy frost-white and pale glacier-gray fur with darker slate-blue shadows, jagged matte pale-blue frozen rime-ice plates crusted across its broad hunched shoulders and brow, wide snarling dark muzzle showing sharp ivory fangs, massive dark-clawed paws. Read cold purely by white-and-glacier-blue fur and matte rime plates. Strictly NO glow, NO light halo, NO frost mist, NO sparkles, NO floating snowflakes. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Red Gate Ice Bear: one massive, chunky, heavily muscled arctic dungeon bear in a heavy menacing combat lunge facing 3/4 to the right on sturdy planted paws with its front left paw raised to maul, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (bold chunky miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth great-troll.png, shocktrooper.png). Thick shaggy frost-white and pale glacier-gray fur shaded with bold stepped cool slate-blue shadows and crisp 1-px near-black (#101010) interior crease lines separating shaggy fur clumps, hunched shoulders, head, and paws, jagged matte glacier-blue frozen rime-ice plates crusted across its broad shoulders and brow, wide snarling dark muzzle showing sharp ivory fangs, massive dark-clawed paws. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline around the entire silhouette, overhead-front light direction. Strictly NO glow, NO light halo, NO frost mist, NO sparkles, NO floating snowflakes, NO ground shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 46,
+        "targetH": 45,
         "maxW": 54,
-        "colors": 28,
-        "alphaCut": 0.22,
+        "colors": 16,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 210,
+        "maxInteriorInk": 0.24
       }
     },
     {
       "id": "enemy-vulcan",
       "label": "Vulcan",
-      "seeds": ["vulcan"],
+      "seeds": [
+        "vulcan"
+      ],
       "publicPath": "sprites/original/vulcan.png",
       "rawName": "vulcan.jpg",
       "createdDate": "2026-12-08",
@@ -442,18 +568,21 @@
       "postprocess": {
         "targetH": 52,
         "maxW": 54,
-        "colors": 32,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "contrast": 0.92,
-        "noDarkEdge": true,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-ant-soldier",
       "label": "Ant Soldier",
-      "seeds": ["ant-soldier"],
+      "seeds": [
+        "ant-soldier"
+      ],
       "publicPath": "sprites/original/ant-soldier.png",
       "rawName": "ant-soldier.jpg",
       "createdDate": "2026-12-08",
@@ -461,33 +590,43 @@
       "postprocess": {
         "targetH": 43,
         "maxW": 48,
-        "colors": 28,
-        "alphaCut": 0.20,
+        "colors": 16,
+        "alphaCut": 0.2,
         "erode": 1,
-        "centerMode": "bbox"
+        "centerMode": "bbox",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-ant-guard",
       "label": "Ant Royal Guard",
-      "seeds": ["ant-royal-guard"],
+      "seeds": [
+        "ant-royal-guard"
+      ],
       "publicPath": "sprites/original/ant-royal-guard.png",
       "rawName": "ant-royal-guard.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Ant Royal Guard: one massive towering upright elite armored giant ant royal bodyguard in a commanding heavy guard stance facing 3/4 to the right, clearly larger, bulkier, and more ornate than a common soldier ant, clad in thick overlapping blackened-garnet and dark obsidian-crimson heavy carapace armor trimmed with tarnished antique-gold ridge crests and tall flared spiked shoulder carapace plates, an imposing horned royal ant-crest head with stern mandibles and swept antennae, and TWO huge curved elongated pale-steel serrated scythe-blade forearms raised wide in a lethal guard pose, supported by thick armored hind legs and a heavy spiked tail abdomen. Commanding elite royal insect silhouette completely distinct from purple shadow ants and brown beetles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark carapace, antique-gold ridges, and pale steel scythe blades, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Ant Royal Guard: one massive, chunky, broad-shouldered upright elite armored giant ant royal bodyguard in a planted commanding battle stance facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (stout heroic miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth siegetrooper.png, deathknight.png). Clad in thick overlapping rich burgundy-garnet and burnished bronze-crimson carapace plates with bold bright tarnished-gold ridge crests, gleaming specular edge highlights on its broad horned royal ant-crest head and flared spiked shoulder plates, and TWO large chunky curved pale-steel serrated scythe-blade forearms raised wide in a lethal guard pose, supported by sturdy armored legs and a curved segmented tail abdomen. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO glow, NO halo, NO sparkles, NO ground shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 51,
-        "maxW": 56,
-        "colors": 28,
-        "alphaCut": 0.22,
+        "targetH": 50,
+        "maxW": 54,
+        "colors": 16,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-ashen-drake",
       "label": "Ashen Drake",
-      "seeds": ["ashen-drake"],
+      "seeds": [
+        "ashen-drake"
+      ],
       "publicPath": "sprites/original/ashen-drake.png",
       "rawName": "ashen-drake.jpg",
       "createdDate": "2026-12-08",
@@ -495,18 +634,21 @@
       "postprocess": {
         "targetH": 54,
         "maxW": 58,
-        "colors": 32,
-        "alphaCut": 0.20,
+        "colors": 16,
+        "alphaCut": 0.2,
         "erode": 1,
-        "contrast": 0.88,
-        "noDarkEdge": true,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-baran",
       "label": "Baran",
-      "seeds": ["baran"],
+      "seeds": [
+        "baran"
+      ],
       "publicPath": "sprites/original/baran.png",
       "rawName": "baran.jpg",
       "createdDate": "2026-12-08",
@@ -514,33 +656,43 @@
       "postprocess": {
         "targetH": 54,
         "maxW": 56,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-last-angel",
       "label": "Last Trumpet",
-      "seeds": ["angel-of-the-last-trumpet"],
+      "seeds": [
+        "angel-of-the-last-trumpet"
+      ],
       "publicPath": "sprites/original/angel-of-the-last-trumpet.png",
       "rawName": "angel-of-the-last-trumpet.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "The Angel of the Last Trumpet: one monumental solemn mythic celestial herald standing tall and rigid facing 3/4 to the right, clad in long draped alabaster-ivory and weathered bone-parchment cathedral robes over a tarnished antique-gold and bronze armored breastplate, solemn veiled smooth pale-gold featureless visage beneath a tall pointed tarnished-bronze herald hood-crest, FOUR tall majestic sculpted feathered wings in layered ivory-white and muted warm-ochre gray rising high and wide behind its shoulders, both gauntleted arms gripping a long straight ornate tarnished-brass judgment trumpet raised to its lips and angled upward-right. Reads as an awe-inspiring S-rank mythic purely by monumental winged silhouette, tall trumpet, and ivory-and-antique-gold palette ONLY. Strictly NO halo, NO light ring, NO glow, NO radiance, NO light beams, NO blur, NO sparkles, NO lens flare. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast between deep shadow folds, ivory feathers, and antique gold, full body, full wings, and full trumpet completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "The Angel of the Last Trumpet: one monumental solemn mythic celestial herald standing tall and planted facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (chunky heroic ~4.5-heads-tall miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth necromancer.png, siegetrooper.png). Clad in crisp draped alabaster-ivory and warm parchment cathedral robes over a gleaming tarnished antique-gold and bronze armored breastplate and broad sculpted bronze pauldrons, solemn veiled pale-gold mask-like visage beneath a pointed antique-bronze herald hood-crest, FOUR bold sculpted feathered wings in crisp layered ivory-white and warm slate-ochre shadow feathers fanning cleanly behind its shoulders, both gauntleted arms gripping a bold chunky tarnished-brass judgment trumpet raised to its lips and angled upward-right. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO halo, NO light ring, NO glow, NO radiance, NO light beams, NO blur, NO sparkles, NO ground shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 57,
-        "maxW": 62,
-        "colors": 28,
-        "alphaCut": 0.18,
+        "targetH": 54,
+        "maxW": 58,
+        "colors": 16,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 205,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-zaratan",
       "label": "Zaratan",
-      "seeds": ["zaratan-the-island-that-wakes"],
+      "seeds": [
+        "zaratan-the-island-that-wakes"
+      ],
       "publicPath": "sprites/original/zaratan-the-island-that-wakes.png",
       "rawName": "zaratan-the-island-that-wakes.jpg",
       "createdDate": "2026-12-08",
@@ -548,17 +700,25 @@
       "postprocess": {
         "targetH": 55,
         "maxW": 60,
-        "colors": 32,
-        "alphaCut": 0.20,
+        "colors": 16,
+        "alphaCut": 0.2,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-gate-troll",
       "label": "Gate Troll",
-      "seeds": ["gate-troll"],
-      "footprint": { "w": 2, "h": 2 },
+      "seeds": [
+        "gate-troll"
+      ],
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
       "publicPath": "sprites/original/gate-troll.png",
       "rawName": "gate-troll.jpg",
       "createdDate": "2026-12-08",
@@ -570,17 +730,25 @@
         "feetY": 71,
         "targetH": 58,
         "maxW": 62,
-        "colors": 32,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-vault-giant",
       "label": "Giant",
-      "seeds": ["giant"],
-      "footprint": { "w": 2, "h": 2 },
+      "seeds": [
+        "giant"
+      ],
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
       "publicPath": "sprites/original/vault-giant.png",
       "rawName": "vault-giant.jpg",
       "createdDate": "2026-12-08",
@@ -592,16 +760,21 @@
         "feetY": 79,
         "targetH": 78,
         "maxW": 76,
-        "colors": 32,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-empty-chief",
       "label": "Empty Seat Chief",
-      "seeds": ["goblin-chief"],
+      "seeds": [
+        "goblin-chief"
+      ],
       "publicPath": "sprites/original/goblin-chief-empty-seat.png",
       "rawName": "goblin-chief-empty-seat.jpg",
       "createdDate": "2026-12-08",
@@ -609,33 +782,43 @@
       "postprocess": {
         "targetH": 48,
         "maxW": 54,
-        "colors": 28,
+        "colors": 16,
         "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-head-usher",
       "label": "Head Usher",
-      "seeds": ["head-usher"],
+      "seeds": [
+        "head-usher"
+      ],
       "publicPath": "sprites/original/head-usher.png",
       "rawName": "head-usher.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Head Usher: one uncannily tall, slender, formal, rigid humanoid hall attendant boss standing upright with rehearsed stillness facing 3/4 to the right, wearing a long severe tailored double-breasted coat the pale dry-stone color of limestone hall walls (weathered pale warm mortar-gray and chalk-stone beige with crisp dark charcoal lapel seams, high stiff standing collar, and dark iron buttons) over dark tailored trousers and tall polished black boots, a gaunt pale alabaster-gray motionless human face with hollow shadowed eyes and slicked-back dark slate hair framed by the stiff high coat collar (NO mask, NO hood, NO armor plate, NO cape), holding a heavy dark-iron and mahogany judicial gavel mallet raised steadily in its right hand and extending its rigid blackened-iron-gauntleted left hand forward with stiff splayed fingers ready to clamp a shoulder. Reads immediately as a tall, formal, measured horror-hall usher standing on solid boots, completely distinct from floating wraiths, ghosts, and armored knights. Strictly NO glow, NO mist, NO floating wisps, NO halo, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with strong contrast between the pale limestone-gray coat, dark lapels/boots, and dark iron gavel so it reads sharply on a dark navy map, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Head Usher: one rigid, solemn, imposing hall-attendant boss drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (stout, chunky 4-to-4.5-heads-tall miniature proportions viewed from a slight high-3/4 isometric angle, style refs: wesnoth necromancer.png, assassin.png), planted wide stance facing 3/4 to the right. Wearing a structured double-breasted long coat in weathered pale dry-limestone gray and warm chalk-stone beige with bold dark charcoal lapel seams, high stiff standing collar, and dark iron buttons over dark charcoal trousers and heavy black boots. Clear, readable gaunt pale alabaster-gray human face with deep dark shadowed eyes and slicked-back dark slate hair framed by the stiff high collar (NO mask, NO hood, NO helmet, NO cape). Gripping a chunky heavy dark-iron and mahogany judicial gavel raised clearly in his right hand and extending his blackened-iron-gauntleted left hand forward with stiff splayed fingers. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO glow, NO mist, NO floating wisps, NO halo, NO sparkles, NO ground shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 55,
+        "targetH": 49,
         "maxW": 50,
-        "colors": 28,
-        "alphaCut": 0.22,
+        "colors": 16,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 195,
+        "maxInteriorInk": 0.28
       }
     },
     {
       "id": "enemy-fourth-rider",
       "label": "Fourth Rider",
-      "seeds": ["the-fourth-rider"],
+      "seeds": [
+        "the-fourth-rider"
+      ],
       "publicPath": "sprites/original/the-fourth-rider.png",
       "rawName": "the-fourth-rider.jpg",
       "createdDate": "2026-12-08",
@@ -643,10 +826,13 @@
       "postprocess": {
         "targetH": 56,
         "maxW": 60,
-        "colors": 32,
+        "colors": 16,
         "alphaCut": 0.18,
         "erode": 1,
-        "centerMode": "feet"
+        "centerMode": "feet",
+        "minStep": 28,
+        "breakLum": 182,
+        "maxInteriorInk": 0.28
       }
     }
   ]

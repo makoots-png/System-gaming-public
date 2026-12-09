@@ -41,6 +41,10 @@ export type OriginalArtEntry = {
     readonly targetH: number;
     readonly maxW: number;
     readonly colors: number;
+    readonly minStep?: number;
+    readonly targetP95?: number;
+    readonly breakLum?: number;
+    readonly maxInteriorInk?: number;
     readonly alphaCut: number;
     readonly erode: number;
     readonly contrast?: number;

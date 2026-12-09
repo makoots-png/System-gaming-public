@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """
-Post-process a raw 1024x1024 generated monster image into a 72x72 (or custom)
-indexed pixel-art PNG sprite matching The Hunter System's PNG sprite pipeline:
-- Keys out flat background via border flood-fill + optional enclosed-hole cleanup
+Post-process a raw 1024x1024 generated monster image into a 72x72 (or 82x82 for 2x2)
+indexed pixel-art PNG sprite matching Battle for Wesnoth's house style (docs/sprites/style.md):
+- Keys out flat background via border flood-fill + enclosed-hole cleanup
 - Strips JPEG color-bleed fringe at full resolution before downscaling
-- Downscales with mask-weighted area averaging (zero background bleed into edges)
-- Optional crisp 1-px dark silhouette edge pass for dark-map legibility
-- Quantizes to a tight N-color palette (indexed PNG with transparent index 0)
+- Downscales to native 1:1 sprite pixels using dominant-cluster mode with dark-ink crease
+  and bright-specular preservation (eliminates painterly box-filter blur)
+- Calibrates dynamic tonal range to Wesnoth's value envelope without crushing dark midtones
+- Applies a crisp 1-px near-black (#101010) exterior Wesnoth outline (broken selectively on
+  upper bright highlight rims, and shadow-side only on 1-px protruding weapons/antennae)
+  plus thin 1-px interior crease seams
+- Quantizes to a tight wide-spaced Wesnoth palette (default 16 colors, min_step >= 28 RGB,
+  guaranteed #101010 ink anchor, highlight protection, zero error-diffusion dithering)
+- Drops stray 1-px anti-alias midtone specks while preserving ink seams and specular glints
 - Places feet on feet_y (default 58) centered on anchor_x (36) obeying Rule 27
 - Prints JSON measurements (width, height, feetY, standingReach, rule27, bytes, sha256)
 """
@@ -24,8 +30,16 @@ import numpy as np
 from PIL import Image
 
 
+WESNOTH_INK_RGB: tuple[int, int, int] = (16, 16, 16)
+
+
+def rgb_luma(rgb: np.ndarray) -> np.ndarray:
+    """Rec. 601 perceived luminance on the last axis."""
+    return 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+
+
 def sample_border_bg(rgb: np.ndarray) -> np.ndarray:
-    """Median RGB of the outer 12-pixel border strips (robust against stray corner noise)."""
+    """Median RGB of the outer border strips (robust against stray corner noise)."""
     h, w, _ = rgb.shape
     pad = max(4, min(16, h // 32, w // 32))
     strips = np.concatenate(
@@ -46,8 +60,6 @@ def is_bg_mask(rgb: np.ndarray, bg: np.ndarray, tol: float, magenta_boost: bool)
     dist = np.sqrt(np.sum(diff * diff, axis=2))
     mask = dist <= tol
     if magenta_boost:
-        # When generating on flat magenta (#FF00FF), catch JPEG-compressed pinkish-magenta fringes
-        # where R and B are both much higher than G.
         r = rgb[:, :, 0].astype(np.float32)
         g = rgb[:, :, 1].astype(np.float32)
         b = rgb[:, :, 2].astype(np.float32)
@@ -141,62 +153,66 @@ def remove_small_components(fg: np.ndarray, min_pixels: int) -> np.ndarray:
     return out
 
 
-def masked_box_downscale(rgb: np.ndarray, fg: np.ndarray, dst_w: int, dst_h: int, alpha_cut: float) -> tuple[np.ndarray, np.ndarray]:
+def wesnoth_cluster_downscale(
+    rgb: np.ndarray,
+    fg: np.ndarray,
+    dst_w: int,
+    dst_h: int,
+    alpha_cut: float,
+) -> tuple[np.ndarray, np.ndarray]:
     """
-    Downscales cropped RGB + binary foreground mask into (dst_h, dst_w) using exact
-    area-weighted averaging over foreground pixels only, so zero background color bleeds
-    into the downscaled sprite silhouette.
+    Downscales cropped RGB + binary foreground mask into (dst_h, dst_w) using dominant
+    color-cluster mode with dark-ink seam and specular-highlight preservation so thin
+    linework and glints survive downscaling without painterly edge blending.
     """
     src_h, src_w, _ = rgb.shape
     out_rgb = np.zeros((dst_h, dst_w, 3), dtype=np.uint8)
     out_fg = np.zeros((dst_h, dst_w), dtype=bool)
+
+    fg_lum_all = rgb_luma(rgb[fg].astype(np.float32))
+    hi_p10 = float(np.percentile(fg_lum_all, 10))
+    hi_p92 = float(np.percentile(fg_lum_all, 92))
+    dark_cut = min(38.0, max(18.0, hi_p10 + 8.0))
 
     y_edges = np.linspace(0, src_h, dst_h + 1)
     x_edges = np.linspace(0, src_w, dst_w + 1)
 
     for dy in range(dst_h):
         y0 = int(np.floor(y_edges[dy]))
-        y1 = max(y0 + 1, int(np.ceil(y_edges[dy + 1])))
-        y1 = min(src_h, y1)
+        y1 = min(src_h, max(y0 + 1, int(np.ceil(y_edges[dy + 1]))))
         for dx in range(dst_w):
             x0 = int(np.floor(x_edges[dx]))
-            x1 = max(x0 + 1, int(np.ceil(x_edges[dx + 1])))
-            x1 = min(src_w, x1)
+            x1 = min(src_w, max(x0 + 1, int(np.ceil(x_edges[dx + 1]))))
 
             patch_fg = fg[y0:y1, x0:x1]
-            cov = float(np.mean(patch_fg))
-            if cov >= alpha_cut:
-                out_fg[dy, dx] = True
-                patch_rgb = rgb[y0:y1, x0:x1][patch_fg]
-                # Use median for crisp flat-shaded pixel art (avoids muddy mixed edges)
-                out_rgb[dy, dx] = np.median(patch_rgb, axis=0).astype(np.uint8)
+            if float(np.mean(patch_fg)) < alpha_cut:
+                continue
+            out_fg[dy, dx] = True
+            prgb = rgb[y0:y1, x0:x1][patch_fg].astype(np.float32)
+            plum = rgb_luma(prgb)
+            med_l = float(np.median(plum))
+
+            dark_mask = plum <= dark_cut
+            bright_mask = plum >= hi_p92
+            if float(np.mean(dark_mask)) >= 0.30 and med_l < 165.0:
+                out_rgb[dy, dx] = np.median(prgb[dark_mask], axis=0).astype(np.uint8)
+            elif float(np.mean(bright_mask)) >= 0.20 and (float(np.percentile(plum, 88)) - med_l) > 18.0:
+                out_rgb[dy, dx] = np.median(prgb[bright_mask], axis=0).astype(np.uint8)
+            else:
+                # Coarse-bin mode selects the dominant material instead of blurring across seams.
+                q = (prgb // 24).astype(np.int32)
+                keys = q[:, 0] * 144 + q[:, 1] * 12 + q[:, 2]
+                vals, counts = np.unique(keys, return_counts=True)
+                best = vals[int(np.argmax(counts))]
+                center = np.median(prgb[keys == best], axis=0)
+                close = np.sqrt(np.sum((prgb - center[None, :]) ** 2, axis=1)) <= 30.0
+                out_rgb[dy, dx] = np.median(prgb[close], axis=0).astype(np.uint8)
 
     return out_rgb, out_fg
 
 
-def apply_dark_outline(rgb: np.ndarray, fg: np.ndarray, outline_rgb: tuple[int, int, int]) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Adds a clean 1-px dark pixel-art outline around the sprite on the 4-connected exterior
-    for high legibility on dark and medium battle-map tiles (Wesnoth style).
-    """
-    h, w = fg.shape
-    new_rgb = np.zeros((h + 2, w + 2, 3), dtype=np.uint8)
-    new_fg = np.zeros((h + 2, w + 2), dtype=bool)
-    new_rgb[1:-1, 1:-1] = rgb
-    new_fg[1:-1, 1:-1] = fg
-
-    padded = np.pad(new_fg, 1, mode="constant", constant_values=False)
-    adj4 = padded[:-2, 1:-1] | padded[2:, 1:-1] | padded[1:-1, :-2] | padded[1:-1, 2:]
-    ring = adj4 & (~new_fg)
-    new_rgb[ring] = np.array(outline_rgb, dtype=np.uint8)
-    new_fg[ring] = True
-    return new_rgb, new_fg
-
-
 def defringe_magenta(rgb: np.ndarray, fg: np.ndarray, bg: np.ndarray) -> np.ndarray:
-    """
-    Neutralizes any residual magenta tint on boundary pixels of `fg` when keyed from magenta.
-    """
+    """Neutralizes residual magenta tint on boundary pixels when keyed from magenta."""
     if not (bg[0] > 180 and bg[2] > 180 and bg[1] < 80):
         return rgb
     out = rgb.copy()
@@ -206,61 +222,342 @@ def defringe_magenta(rgb: np.ndarray, fg: np.ndarray, bg: np.ndarray) -> np.ndar
     ys, xs = np.where(edge)
     for y, x in zip(ys, xs):
         r, g, b = int(out[y, x, 0]), int(out[y, x, 1]), int(out[y, x, 2])
-        if r - g > 30 and b - g > 30 and abs(r - b) < 60:
-            # Replace magenta-tinted rim pixel with dark outline tone matching adjacent interior
-            out[y, x] = (20, 16, 24)
+        if r - g > 26 and b - g > 26 and abs(r - b) < 65:
+            out[y, x] = WESNOTH_INK_RGB
     return out
 
 
-def boost_pixel_crispness(rgb: np.ndarray, fg: np.ndarray, contrast: float, dark_edge: bool) -> np.ndarray:
+def calibrate_wesnoth_tones(
+    rgb: np.ndarray,
+    fg: np.ndarray,
+    target_p95: float = 186.0,
+    sat_boost: float = 1.12,
+    contrast: float = 1.0,
+) -> np.ndarray:
     """
-    Slightly deepens darks and lifts highlights for small-scale 16-bit legibility,
-    and optionally darkens pale outer contour pixels so sprites read sharply on dark tiles.
+    Calibrates sprite dynamic range to Battle for Wesnoth's crisp contrast envelope
+    (black floor near L=14, punchy specular highlights >= 165-210) while keeping dark
+    creatures' midtones rich and readable instead of black-crushed.
     """
     out = rgb.astype(np.float32)
-    if contrast != 1.0:
-        # Pivot around mid-dark tone (110) so shadows deepen cleanly while highlights pop.
-        out = np.clip((out - 110.0) * contrast + 110.0, 0, 255)
-    if dark_edge:
-        padded = np.pad(fg, 1, mode="constant", constant_values=False)
-        interior = padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
-        edge = fg & (~interior)
-        # Gently darken outer contour pixels toward Wesnoth ink outline without crushing dark pixels.
-        out[edge] = np.clip(out[edge] * 0.62, 10, 255)
+    lum = rgb_luma(out)
+    fl = lum[fg]
+    p04, p50, p96 = [float(v) for v in np.percentile(fl, [4, 50, 96])]
+
+    lo = max(10.0, min(p04, 38.0))
+    hi = max(lo + 24.0, p96)
+
+    if p96 >= 195.0:
+        dst_hi = min(238.0, max(p96, 204.0))
+    elif p96 < 125.0:
+        # Dark creature (cerberus, drake, ant, vulcan, brute): lift highlights cleanly while keeping dark vibe.
+        dst_hi = min(195.0, max(168.0, target_p95 - 12.0))
+    else:
+        dst_hi = max(p96, target_p95)
+    dst_lo = 14.0
+
+    t = np.clip((lum - lo) / max(1.0, hi - lo), 0.0, 1.25)
+    # Gentle midtone lift on very dark sprites so dark fur/crimson/armor reads clearly beside #101010 ink.
+    if p50 < 52.0 and p96 < 135.0:
+        gamma = 0.86
+    elif contrast != 1.0:
+        gamma = 1.0 / max(0.6, min(1.5, contrast))
+    else:
+        gamma = 0.96
+    t_mapped = np.power(np.clip(t, 0.0, 1.25), gamma)
+    new_lum = np.clip(dst_lo + t_mapped * (dst_hi - dst_lo), 10.0, 248.0)
+
+    scale = new_lum / np.maximum(lum, 1.0)
+    res = out * scale[:, :, None]
+    if sat_boost != 1.0:
+        rl = rgb_luma(res)[:, :, None]
+        res = rl + (res - rl) * sat_boost
+    res = np.clip(res, 0.0, 255.0)
+    out[fg] = res[fg]
     return out.astype(np.uint8)
 
 
-def quantize_indexed_png(
-    canvas_rgb: np.ndarray,
-    canvas_fg: np.ndarray,
-    max_colors: int,
+def apply_wesnoth_ink_and_outline(
+    rgb: np.ndarray,
+    fg: np.ndarray,
+    ink_rgb: tuple[int, int, int] = WESNOTH_INK_RGB,
+    break_lum: float = 182.0,
+    exterior_outline: bool = True,
+    max_interior_ink: float = 0.28,
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Adds Battle for Wesnoth's crisp 1-px near-black ink architecture:
+    1. Thin 1-px interior crease lines along real structural valleys (capped so dark bodies
+       never collapse into black blobs).
+    2. Crisp 1-px exterior near-black outline around the silhouette, broken selectively on
+       upper bright highlight rims (blades, white crests, bone/frost tips), and applied only
+       to the shadow/bottom side of 1-px protruding weapons/antennae so thin details stay sharp.
+    """
+    ink_arr = np.array(ink_rgb, dtype=np.uint8)
+    out = rgb.copy()
+    lum = rgb_luma(out.astype(np.float32))
+
+    pad = np.pad(fg, 1, mode="constant", constant_values=False)
+    interior = pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
+
+    # 1. Thin 1-px interior dark creases (real valleys only, never solid black blotches).
+    if int(interior.sum()) > 0:
+        lp = np.pad(lum, 1, mode="edge")
+        nb_mean = (lp[:-2, 1:-1] + lp[2:, 1:-1] + lp[1:-1, :-2] + lp[1:-1, 2:]) * 0.25
+        nb_max = np.maximum(
+            np.maximum(lp[:-2, 1:-1], lp[2:, 1:-1]),
+            np.maximum(lp[1:-1, :-2], lp[1:-1, 2:]),
+        )
+        int_lums = lum[interior]
+        valley_cut = max(34.0, min(68.0, float(np.percentile(int_lums, 26))))
+        valleys = interior & (
+            (lum <= 24.0)
+            | ((lum <= valley_cut) & ((nb_mean - lum >= 12.0) | (nb_max - lum >= 26.0)))
+        )
+        # Keep interior ink strictly thin: if > max_interior_ink, take only the deepest creases.
+        frac = float(valleys.sum()) / max(1, int(interior.sum()))
+        if frac > max_interior_ink:
+            vy, vx = np.where(valleys)
+            # Rank by darkness + valley depth
+            depth = (nb_mean[vy, vx] - lum[vy, vx]) - 0.6 * lum[vy, vx]
+            keep_n = max(1, int(round(max_interior_ink * int(interior.sum()))))
+            top_idx = np.argsort(depth)[-keep_n:]
+            valleys = np.zeros_like(valleys)
+            valleys[vy[top_idx], vx[top_idx]] = True
+
+        # Anti-blob guard: avoid filling 3x3 solid black cores unless already near-black (< 20).
+        vpad = np.pad(valleys, 1, mode="constant", constant_values=False)
+        all4 = vpad[:-2, 1:-1] & vpad[2:, 1:-1] & vpad[1:-1, :-2] & vpad[1:-1, 2:]
+        valleys = valleys & (~(all4 & (lum > 20.0)))
+        out[valleys] = ink_arr
+
+    # 2. Outer 1-px Wesnoth ink outline.
+    if not exterior_outline:
+        edge = fg & (~interior)
+        ys, xs = np.where(fg)
+        ymin, ymax = int(ys.min()), int(ys.max())
+        bh = max(1, ymax - ymin)
+        int_pad = np.pad(interior, 1, mode="constant", constant_values=False)
+        touches_int = int_pad[:-2, 1:-1] | int_pad[2:, 1:-1] | int_pad[1:-1, :-2] | int_pad[1:-1, 2:]
+        ey, ex = np.where(edge)
+        for y, x in zip(ey, ex):
+            ny = (y - ymin) / bh
+            L = float(lum[y, x])
+            if not touches_int[y, x]:
+                if L < 95.0:
+                    out[y, x] = ink_arr
+            elif not (L >= break_lum and ny <= 0.56):
+                out[y, x] = ink_arr
+        return out, fg
+
+    h, w = fg.shape
+    new_rgb = np.zeros((h + 2, w + 2, 3), dtype=np.uint8)
+    new_fg = np.zeros((h + 2, w + 2), dtype=bool)
+    new_rgb[1:-1, 1:-1] = out
+    new_fg[1:-1, 1:-1] = fg
+
+    new_lum = rgb_luma(new_rgb.astype(np.float32))
+    new_int = np.zeros((h + 2, w + 2), dtype=bool)
+    new_int[1:-1, 1:-1] = interior
+
+    # Classify foreground pixels as thick body vs 1-px thin protruding strokes
+    ip = np.pad(new_int, 1, mode="constant", constant_values=False)
+    fg_touches_int = new_fg & (new_int | ip[:-2, 1:-1] | ip[2:, 1:-1] | ip[1:-1, :-2] | ip[1:-1, 2:])
+
+    ys, xs = np.where(new_fg)
+    ymin, ymax = int(ys.min()), int(ys.max())
+    bh = max(1, ymax - ymin)
+
+    # Candidate exterior 4-connected ring pixels
+    fp = np.pad(new_fg, 1, mode="constant", constant_values=False)
+    adj4 = fp[:-2, 1:-1] | fp[2:, 1:-1] | fp[1:-1, :-2] | fp[1:-1, 2:]
+    ring = adj4 & (~new_fg)
+
+    # For each ring pixel, inspect its adjacent foreground pixels
+    ry, rx = np.where(ring)
+    add_ink = np.zeros_like(ring)
+    for y, x in zip(ry, rx):
+        ny = (y - ymin) / bh
+        nbr_lums: list[float] = []
+        nbr_thick = False
+        has_above = y > 0 and new_fg[y - 1, x]
+        has_right = x + 1 < w + 2 and new_fg[y, x + 1]
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            yy, xx = y + dy, x + dx
+            if 0 <= yy < h + 2 and 0 <= xx < w + 2 and new_fg[yy, xx]:
+                nbr_lums.append(float(new_lum[yy, xx]))
+                if fg_touches_int[yy, xx]:
+                    nbr_thick = True
+        if not nbr_lums:
+            continue
+        max_l = max(nbr_lums)
+        min_l = min(nbr_lums)
+        # If adjacent body pixel is already near-black ink, don't double-thicken the outer outline!
+        if min_l <= 26.0:
+            continue
+        if not nbr_thick:
+            # Thin 1-px protruding blade/spear/antenna: outline underside/left-shadow side only.
+            if (has_above or has_right) and max_l < 210.0:
+                add_ink[y, x] = True
+            continue
+        # Main silhouette: break outline ONLY on upper bright highlight rims (authentic Wesnoth).
+        if max_l >= break_lum and ny <= 0.50:
+            continue
+        add_ink[y, x] = True
+
+    new_rgb[add_ink] = ink_arr
+    new_fg[add_ink] = True
+
+    # Also ensure outer silhouette pixels that skipped exterior ink because min_l <= 26 stay crisp ink.
+    return new_rgb, new_fg
+
+
+def quantize_wesnoth_palette(
+    rgb: np.ndarray,
+    fg: np.ndarray,
+    max_colors: int = 16,
+    min_step: float = 28.0,
+    ink_rgb: tuple[int, int, int] = WESNOTH_INK_RGB,
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Quantizes foreground pixels into a tight, wide-spaced Wesnoth pixel-art palette:
+    - Slot 0 is reserved for exact Wesnoth ink (#101010)
+    - Deterministic farthest-point seeding + perceptual weighted k-means with highlight boost
+    - Merges overly close clusters until nearest-neighbor RGB spacing >= min_step
+    - Zero error-diffusion dithering; cleans isolated 1-px midtone anti-alias specks
+    Returns (index_map_0_based_with_neg1_for_bg, palette_rgb_u8).
+    """
+    h, w = fg.shape
+    pix = rgb[fg].astype(np.float32)
+    if len(pix) == 0:
+        raise RuntimeError("No foreground pixels remaining before quantization")
+
+    ink = np.array(ink_rgb, dtype=np.float32)
+    d_ink = np.sqrt(np.sum((pix - ink) ** 2, axis=1))
+    non_ink = pix[d_ink > 22.0]
+    if len(non_ink) == 0:
+        pal_u8 = np.array([ink_rgb], dtype=np.uint8)
+        idx_map = np.full((h, w), -1, dtype=np.int16)
+        idx_map[fg] = 0
+        return idx_map, pal_u8
+
+    lum_ni = rgb_luma(non_ink)
+    # Perceptual weight: boost bright specular highlights AND saturated accents so key colors survive.
+    p86 = float(np.percentile(lum_ni, 86))
+    chroma = np.max(non_ink, axis=1) - np.min(non_ink, axis=1)
+    weights = np.where(lum_ni >= p86, 2.8, 1.0) + np.where(chroma >= 55.0, 0.7, 0.0)
+    weights = weights.astype(np.float32)
+
+    # Weighted perceptual distance vector (emphasizes green/luma slightly like human vision)
+    pw = np.array([0.85, 1.15, 0.75], dtype=np.float32)
+
+    uniq_ni = np.unique(non_ink.astype(np.uint8), axis=0)
+    k = max(3, min(max_colors - 1, len(uniq_ni)))
+
+    # Deterministic farthest-point seeding starting from the brightest specular pixel
+    centers = [non_ink[int(np.argmax(lum_ni))].copy()]
+    d_from_ink = np.sqrt(np.sum(((non_ink - ink) * pw) ** 2, axis=1))
+    min_d = np.sqrt(np.sum(((non_ink - centers[0]) * pw) ** 2, axis=1))
+    for _ in range(k - 1):
+        score = min_d * np.where(d_from_ink > 24.0, 1.0, 0.15)
+        nxt = int(np.argmax(score))
+        if score[nxt] < 8.0:
+            break
+        c = non_ink[nxt].copy()
+        centers.append(c)
+        min_d = np.minimum(min_d, np.sqrt(np.sum(((non_ink - c) * pw) ** 2, axis=1)))
+    centers_arr = np.array(centers, dtype=np.float32)
+
+    # 14 iterations of weighted k-means
+    for _ in range(14):
+        dists = np.sqrt(np.sum(((non_ink[:, None, :] - centers_arr[None, :, :]) * pw) ** 2, axis=2))
+        labels = np.argmin(dists, axis=1)
+        for ci in range(len(centers_arr)):
+            m = labels == ci
+            if np.any(m):
+                w_m = weights[m][:, None]
+                centers_arr[ci] = np.sum(non_ink[m] * w_m, axis=0) / np.sum(w_m)
+
+    # Merge pairs closer than min_step in plain RGB space (keep slot 0 = ink and brightest specular)
+    pal = np.vstack([ink[None, :], centers_arr])
+    while len(pal) > 7:
+        dm = np.sqrt(np.sum((pal[:, None, :] - pal[None, :, :]) ** 2, axis=2))
+        np.fill_diagonal(dm, 999.0)
+        flat = int(np.argmin(dm))
+        i, j = divmod(flat, len(pal))
+        if dm[i, j] >= min_step:
+            break
+        d_all = np.sqrt(np.sum((pix[:, None, :] - pal[None, :, :]) ** 2, axis=2))
+        lbl = np.argmin(d_all, axis=1)
+        ci, cj = int(np.sum(lbl == i)), int(np.sum(lbl == j))
+        bright_idx = int(np.argmax(rgb_luma(pal)))
+        if i == 0:
+            drop = j
+        elif j == 0:
+            drop = i
+        elif i == bright_idx and dm[i, j] > 18.0:
+            drop = j
+        elif j == bright_idx and dm[i, j] > 18.0:
+            drop = i
+        else:
+            drop = j if ci >= cj else i
+        pal = np.delete(pal, drop, axis=0)
+
+    pal_u8 = np.clip(np.round(pal), 0, 255).astype(np.uint8)
+    pal_u8[0] = np.array(ink_rgb, dtype=np.uint8)
+
+    d_all = np.sqrt(np.sum((pix[:, None, :] - pal_u8[None, :, :].astype(np.float32)) ** 2, axis=2))
+    lbl = np.argmin(d_all, axis=1)
+
+    idx_map = np.full((h, w), -1, dtype=np.int16)
+    idx_map[fg] = lbl
+
+    # Clean isolated 1-px midtone anti-alias specks (never remove ink=0 or bright highlights)
+    pal_lum = rgb_luma(pal_u8.astype(np.float32))
+    bright_set = set(np.where(pal_lum >= float(np.percentile(pal_lum, 80)))[0].tolist())
+    pad = np.pad(fg, 1, mode="constant", constant_values=False)
+    interior = pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
+    iy, ix = np.where(interior)
+    cleaned = idx_map.copy()
+    for y, x in zip(iy, ix):
+        c = int(idx_map[y, x])
+        if c == 0 or c in bright_set:
+            continue
+        nbrs = [int(idx_map[y - 1, x]), int(idx_map[y + 1, x]), int(idx_map[y, x - 1]), int(idx_map[y, x + 1])]
+        if c not in nbrs:
+            vals, cnts = np.unique(nbrs, return_counts=True)
+            best_i = int(np.argmax(cnts))
+            if cnts[best_i] >= 3 and vals[best_i] >= 0:
+                cleaned[y, x] = vals[best_i]
+
+    # Compact palette to only used indices (preserves clean minimal indexed PNG)
+    used = sorted(int(v) for v in np.unique(cleaned[fg]) if v >= 0)
+    remap = {old: new for new, old in enumerate(used)}
+    compact_pal = pal_u8[used]
+    compact_map = np.full((h, w), -1, dtype=np.int16)
+    ys_f, xs_f = np.where(fg)
+    for y, x in zip(ys_f, xs_f):
+        compact_map[y, x] = remap[int(cleaned[y, x])]
+    return compact_map, compact_pal
+
+
+def write_indexed_png(
+    canvas_idx: np.ndarray,
+    palette_u8: np.ndarray,
     out_path: Path,
 ) -> None:
-    """Quantizes foreground pixels to at most `max_colors` and writes an optimized indexed PNG (index 0 = transparent)."""
-    h, w = canvas_fg.shape
-    fg_pixels = canvas_rgb[canvas_fg]
-    if len(fg_pixels) == 0:
-        raise RuntimeError("No foreground pixels remaining after post-processing")
+    """Writes an optimized indexed PNG where index 0 is transparent and 1..N hold `palette_u8`."""
+    h, w = canvas_idx.shape
+    n_used = len(palette_u8)
+    if n_used == 0 or n_used > 255:
+        raise RuntimeError(f"Invalid palette size {n_used}")
 
-    # Pack foreground pixels into a 1D strip image for clean PIL quantization without background contamination.
-    strip = Image.fromarray(fg_pixels.reshape(1, len(fg_pixels), 3), mode="RGB")
-    q_strip = strip.quantize(colors=max(2, min(255, max_colors)), method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    raw_pal = q_strip.getpalette() or []
-    n_used = max(1, min(255, max_colors))
-    pal_entries = raw_pal[: n_used * 3]
-    if len(pal_entries) < n_used * 3:
-        pal_entries.extend([0] * (n_used * 3 - len(pal_entries)))
-
-    # Index 0 is reserved for full transparency; foreground colors occupy indices 1..n_used.
-    full_palette = [0, 0, 0] + pal_entries
+    full_palette = [0, 0, 0] + palette_u8.reshape(-1).tolist()
     if len(full_palette) < 256 * 3:
         full_palette.extend([0] * (256 * 3 - len(full_palette)))
 
-    idx_canvas = np.zeros((h, w), dtype=np.uint8)
-    q_indices = np.asarray(q_strip, dtype=np.uint8).reshape(-1)
-    idx_canvas[canvas_fg] = q_indices + 1
-
-    img = Image.fromarray(idx_canvas, mode="P")
+    idx_u8 = np.where(canvas_idx >= 0, canvas_idx + 1, 0).astype(np.uint8)
+    img = Image.fromarray(idx_u8, mode="P")
     img.putpalette(full_palette)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path, format="PNG", transparency=0, optimize=True)
@@ -275,17 +572,21 @@ def process_sprite(
     feet_y: int = 58,
     target_h: int = 38,
     max_w: int = 44,
-    colors: int = 28,
+    colors: int = 16,
+    min_step: float = 28.0,
+    target_p95: float = 186.0,
+    sat_boost: float = 1.12,
+    break_lum: float = 182.0,
+    max_interior_ink: float = 0.28,
     bg_tol: float = 55.0,
     hole_tol: float = 34.0,
-    erode_px: int = 2,
-    alpha_cut: float = 0.35,
+    erode_px: int = 1,
+    alpha_cut: float = 0.25,
     flip: bool = False,
-    outline: bool = False,
-    contrast: float = 1.12,
-    dark_edge: bool = True,
+    exterior_outline: bool = True,
+    contrast: float = 1.0,
     center_mode: str = "feet",
-    outline_rgb: tuple[int, int, int] = (18, 14, 22),
+    ink_rgb: tuple[int, int, int] = WESNOTH_INK_RGB,
 ) -> dict:
     im = Image.open(src).convert("RGB")
     rgb = np.asarray(im, dtype=np.uint8)
@@ -294,18 +595,13 @@ def process_sprite(
     bg = sample_border_bg(rgb)
     cand_outer = is_bg_mask(rgb, bg, bg_tol, magenta_boost=True)
     bg_outer = flood_fill_border(cand_outer)
-
-    # Also knock out interior enclosed background holes (e.g. gap between legs or handle loop)
-    # using a tighter tolerance so interior highlights/colors stay untouched.
     cand_holes = is_bg_mask(rgb, bg, hole_tol, magenta_boost=True)
     bg_mask = bg_outer | cand_holes
 
     if erode_px > 0:
-        # Gently expand background into 1-2px JPEG transition fringe at 1024 resolution
         bg_mask = dilate_mask(bg_mask, erode_px)
 
     fg = ~bg_mask
-    # Remove tiny disconnected JPEG specks at high resolution (< 0.04% of image area)
     min_hi_area = max(30, int(h * w * 0.0004))
     fg = remove_small_components(fg, min_hi_area)
 
@@ -322,23 +618,35 @@ def process_sprite(
         crop_rgb = crop_rgb[:, ::-1, :]
         crop_fg = crop_fg[:, ::-1]
 
-    # Reserve 2px for 1px outline on each side if outline is enabled.
-    inner_h = target_h - (2 if outline else 0)
-    inner_w = max_w - (2 if outline else 0)
+    # Reserve 2 px for exterior 1-px Wesnoth ink outline so final silhouette fits target_h x max_w.
+    pad_out = 2 if exterior_outline else 0
+    inner_h = max(8, target_h - pad_out)
+    inner_w = max(8, max_w - pad_out)
     ch, cw = crop_fg.shape
     scale = min(inner_h / ch, inner_w / cw)
     dst_w = max(8, int(round(cw * scale)))
     dst_h = max(8, int(round(ch * scale)))
 
-    small_rgb, small_fg = masked_box_downscale(crop_rgb, crop_fg, dst_w, dst_h, alpha_cut)
+    small_rgb, small_fg = wesnoth_cluster_downscale(crop_rgb, crop_fg, dst_w, dst_h, alpha_cut)
     small_fg = remove_small_components(small_fg, 3)
     small_rgb = defringe_magenta(small_rgb, small_fg, bg)
-    small_rgb = boost_pixel_crispness(small_rgb, small_fg, contrast=contrast, dark_edge=dark_edge)
+    small_rgb = calibrate_wesnoth_tones(
+        small_rgb,
+        small_fg,
+        target_p95=target_p95,
+        sat_boost=sat_boost,
+        contrast=contrast,
+    )
+    small_rgb, small_fg = apply_wesnoth_ink_and_outline(
+        small_rgb,
+        small_fg,
+        ink_rgb=ink_rgb,
+        break_lum=break_lum,
+        exterior_outline=exterior_outline,
+        max_interior_ink=max_interior_ink,
+    )
 
-    if outline:
-        small_rgb, small_fg = apply_dark_outline(small_rgb, small_fg, outline_rgb)
-
-    # Trim final small sprite tightly
+    # Trim tightly after outline
     sy, sx = np.where(small_fg)
     if len(sy) == 0:
         raise RuntimeError(f"{src}: empty sprite after downscale")
@@ -348,25 +656,34 @@ def process_sprite(
     small_fg = small_fg[sy0:sy1, sx0:sx1]
     sh, sw = small_fg.shape
 
-    # Center horizontally on the lowest 3 rows (feet) or overall sprite bounding box (`bbox` for quadrupeds with trailing tails).
+    idx_small, pal_u8 = quantize_wesnoth_palette(
+        small_rgb,
+        small_fg,
+        max_colors=colors,
+        min_step=min_step,
+        ink_rgb=ink_rgb,
+    )
+
+    # Center horizontally on lowest 3 rows (feet) or overall bbox
     if center_mode == "bbox":
         center_x = sw // 2
     else:
         low_band = small_fg[max(0, sh - 3) : sh, :]
         _, low_xs = np.where(low_band)
         center_x = int(round((int(low_xs.min()) + int(low_xs.max())) / 2.0)) if len(low_xs) > 0 else sw // 2
+
     place_x = anchor_x - center_x
     place_x = max(0, min(canvas_w - sw, place_x))
     place_y = feet_y - sh + 1
     if place_y < 0:
         raise RuntimeError(f"{src}: sprite height {sh} exceeds feet_y+1 ({feet_y + 1})")
 
-    canvas_rgb = np.zeros((canvas_h, canvas_w, 3), dtype=np.uint8)
+    canvas_idx = np.full((canvas_h, canvas_w), -1, dtype=np.int16)
     canvas_fg = np.zeros((canvas_h, canvas_w), dtype=bool)
-    canvas_rgb[place_y : place_y + sh, place_x : place_x + sw] = small_rgb
+    canvas_idx[place_y : place_y + sh, place_x : place_x + sw] = idx_small
     canvas_fg[place_y : place_y + sh, place_x : place_x + sw] = small_fg
 
-    quantize_indexed_png(canvas_rgb, canvas_fg, colors, dst)
+    write_indexed_png(canvas_idx, pal_u8, dst)
 
     raw_bytes = dst.read_bytes()
     sha256 = hashlib.sha256(raw_bytes).hexdigest()
@@ -387,6 +704,7 @@ def process_sprite(
         "feetY": max_y,
         "standingReach": {"minX": min_x, "maxX": max_x, "minY": min_y, "maxY": max_y},
         "spriteSize": {"w": max_x - min_x + 1, "h": max_y - min_y + 1},
+        "colors": len(pal_u8),
         "rule27": {"left": r27_left, "right": r27_right, "ok1x1": r27_left <= 20 and r27_right <= 19},
         "bgSampled": [round(float(v), 1) for v in bg],
         "bytes": len(raw_bytes),
@@ -395,7 +713,7 @@ def process_sprite(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Post-process a raw generated monster image into a 72x72 sprite PNG.")
+    ap = argparse.ArgumentParser(description="Post-process a raw generated monster image into a Wesnoth-style sprite PNG.")
     ap.add_argument("src", type=Path, help="Input raw 1024 image (JPEG or PNG)")
     ap.add_argument("dst", type=Path, help="Output sprite PNG path")
     ap.add_argument("--canvas-w", type=int, default=72)
@@ -404,16 +722,20 @@ def main() -> int:
     ap.add_argument("--feet-y", type=int, default=58)
     ap.add_argument("--target-h", type=int, default=38)
     ap.add_argument("--max-w", type=int, default=44)
-    ap.add_argument("--colors", type=int, default=28)
+    ap.add_argument("--colors", type=int, default=16)
+    ap.add_argument("--min-step", type=float, default=28.0)
+    ap.add_argument("--target-p95", type=float, default=186.0)
+    ap.add_argument("--sat-boost", type=float, default=1.12)
+    ap.add_argument("--break-lum", type=float, default=182.0)
+    ap.add_argument("--max-interior-ink", type=float, default=0.28)
     ap.add_argument("--bg-tol", type=float, default=55.0)
     ap.add_argument("--hole-tol", type=float, default=34.0)
-    ap.add_argument("--erode", type=int, default=2)
-    ap.add_argument("--alpha-cut", type=float, default=0.35)
-    ap.add_argument("--contrast", type=float, default=1.12)
-    ap.add_argument("--no-dark-edge", action="store_true")
+    ap.add_argument("--erode", type=int, default=1)
+    ap.add_argument("--alpha-cut", type=float, default=0.25)
+    ap.add_argument("--contrast", type=float, default=1.0)
+    ap.add_argument("--no-exterior-outline", action="store_true")
     ap.add_argument("--center-mode", choices=["feet", "bbox"], default="feet")
     ap.add_argument("--flip", action="store_true")
-    ap.add_argument("--outline", action="store_true")
     args = ap.parse_args()
 
     info = process_sprite(
@@ -426,15 +748,19 @@ def main() -> int:
         target_h=args.target_h,
         max_w=args.max_w,
         colors=args.colors,
+        min_step=args.min_step,
+        target_p95=args.target_p95,
+        sat_boost=args.sat_boost,
+        break_lum=args.break_lum,
+        max_interior_ink=args.max_interior_ink,
         bg_tol=args.bg_tol,
         hole_tol=args.hole_tol,
         erode_px=args.erode,
         alpha_cut=args.alpha_cut,
         contrast=args.contrast,
-        dark_edge=not args.no_dark_edge,
+        exterior_outline=not args.no_exterior_outline,
         center_mode=args.center_mode,
         flip=args.flip,
-        outline=args.outline,
     )
     print(json.dumps(info, indent=2))
     return 0

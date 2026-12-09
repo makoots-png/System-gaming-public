@@ -60,7 +60,7 @@ export const PNG_NOTICES: readonly SpritePngNoticeRow[] = [
   },
   {
     publicPath: "sprites/CREDITS.txt",
-    sha256: "b6a940359fe482589c0d150e9d940574ae2a16cff582d4b56db65d332f3de8d4",
+    sha256: "fa35d8ae269f065642f9a9bae2ab01b77539ed4713133e2092708ed5c4f6f658",
   },
   {
     publicPath: "sprites/dcss-6c740408/LICENSE",
@@ -2329,27 +2329,27 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/angel-of-the-last-trumpet.png",
-    sha256: "f78a919c7df2833aa5869a35a0ef0be403775f7813be41e8f1c7ec1c5dff0ffd",
+    sha256: "1fb654d6c4eab99d508eda9d3cd44dfd884b28b4e1b5b2fa2bd01c32ad59299b",
     generator: "Nano Banana 3 via Antigravity",
-    prompt: "The Angel of the Last Trumpet: one monumental solemn mythic celestial herald standing tall and rigid facing 3/4 to the right, clad in long draped alabaster-ivory and weathered bone-parchment cathedral robes over a tarnished antique-gold and bronze armored breastplate, solemn veiled smooth pale-gold featureless visage beneath a tall pointed tarnished-bronze herald hood-crest, FOUR tall majestic sculpted feathered wings in layered ivory-white and muted warm-ochre gray rising high and wide behind its shoulders, both gauntleted arms gripping a long straight ornate tarnished-brass judgment trumpet raised to its lips and angled upward-right. Reads as an awe-inspiring S-rank mythic purely by monumental winged silhouette, tall trumpet, and ivory-and-antique-gold palette ONLY. Strictly NO halo, NO light ring, NO glow, NO radiance, NO light beams, NO blur, NO sparkles, NO lens flare. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast between deep shadow folds, ivory feathers, and antique gold, full body, full wings, and full trumpet completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
-    createdDate: "2026-12-08",
+    prompt: "The Angel of the Last Trumpet: one monumental solemn mythic celestial herald standing tall and planted facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (chunky heroic ~4.5-heads-tall miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth necromancer.png, siegetrooper.png). Clad in crisp draped alabaster-ivory and warm parchment cathedral robes over a gleaming tarnished antique-gold and bronze armored breastplate and broad sculpted bronze pauldrons, solemn veiled pale-gold mask-like visage beneath a pointed antique-bronze herald hood-crest, FOUR bold sculpted feathered wings in crisp layered ivory-white and warm slate-ochre shadow feathers fanning cleanly behind its shoulders, both gauntleted arms gripping a bold chunky tarnished-brass judgment trumpet raised to its lips and angled upward-right. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO halo, NO light ring, NO glow, NO radiance, NO light beams, NO blur, NO sparkles, NO ground shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
+    createdDate: "2026-12-09",
     drawEffects: "original art, and may be mirrored",
     docs: ["enemy-last-angel"],
   },
   {
     source: "original",
     publicPath: "sprites/original/ant-royal-guard.png",
-    sha256: "78528c9256ba3632bdcb190fc744f907e8404fe00307e6777ca7927b4f40d363",
+    sha256: "49818bf8e15df410b1110ea2cd5903641192ad57f8add114f8581287296c1ca2",
     generator: "Nano Banana 3 via Antigravity",
-    prompt: "Ant Royal Guard: one massive towering upright elite armored giant ant royal bodyguard in a commanding heavy guard stance facing 3/4 to the right, clearly larger, bulkier, and more ornate than a common soldier ant, clad in thick overlapping blackened-garnet and dark obsidian-crimson heavy carapace armor trimmed with tarnished antique-gold ridge crests and tall flared spiked shoulder carapace plates, an imposing horned royal ant-crest head with stern mandibles and swept antennae, and TWO huge curved elongated pale-steel serrated scythe-blade forearms raised wide in a lethal guard pose, supported by thick armored hind legs and a heavy spiked tail abdomen. Commanding elite royal insect silhouette completely distinct from purple shadow ants and brown beetles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark carapace, antique-gold ridges, and pale steel scythe blades, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
-    createdDate: "2026-12-08",
+    prompt: "Ant Royal Guard: one massive, chunky, broad-shouldered upright elite armored giant ant royal bodyguard in a planted commanding battle stance facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (stout heroic miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth siegetrooper.png, deathknight.png). Clad in thick overlapping rich burgundy-garnet and burnished bronze-crimson carapace plates with bold bright tarnished-gold ridge crests, gleaming specular edge highlights on its broad horned royal ant-crest head and flared spiked shoulder plates, and TWO large chunky curved pale-steel serrated scythe-blade forearms raised wide in a lethal guard pose, supported by sturdy armored legs and a curved segmented tail abdomen. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO glow, NO halo, NO sparkles, NO ground shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
+    createdDate: "2026-12-09",
     drawEffects: "original art, and may be mirrored",
     docs: ["enemy-ant-guard"],
   },
   {
     source: "original",
     publicPath: "sprites/original/ant-soldier.png",
-    sha256: "2c7b69a14b8cb115783dac472738d2f395ab876bc092037520aee876a808181d",
+    sha256: "aec180288791519c9bfca0b04bd567fbadfb7144f4b62ef739704da27042a7bc",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Ant Soldier: one fierce semi-upright armored giant dungeon soldier ant in an agile aggressive combat crouch facing 3/4 to the right, hard segmented deep burgundy-crimson and dark rust-maroon chitin exoskeleton with charcoal-black joints, curved segmented ant abdomen behind, narrow fierce ant head with bent antennae and large serrated pale-ivory shearing pincer mandibles snapping forward, four planted spiked lower legs and two raised sharp hooked forelimbs. Reads clearly as a fast burgundy soldier ant, completely distinct from purple shadow bugs, brown beetles, green mantises, and centipedes. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, crimson carapace, and pale bone mandibles, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
     createdDate: "2026-12-08",
@@ -2359,7 +2359,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/ash-wisp.png",
-    sha256: "4fc9d5495abcf832c3f7758d0cad2e5bd4313a5f9238742374d70fe9c40a8f1b",
+    sha256: "22fb49af2ec61dd328579d60bf0ec363ac4b536bad9c05414416856c56e6e562",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Ash Wisp: one drifting hovering dark-fantasy ash spirit formed of tightly curled layered dark charcoal-slate and pale ash-gray smoke ribbons spiraling down into a tapered smoky tail facing 3/4 to the right, wrapped around a small hollow soot-blackened cinder mask core with tiny dull matte burnt-ochre coal flecks inside its creases. Solid crisp pixel-art silhouette with hard opaque edges, read by wispy curved shape and dark charcoal-and-ash palette ONLY. Strictly NO glow, NO light halo, NO bloom, NO blur, NO translucent aura, NO sparkles, NO floating detached specks. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, matte muted ash-and-charcoal shading with clear contrast, full figure completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
     createdDate: "2026-12-08",
@@ -2369,7 +2369,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/ashen-drake.png",
-    sha256: "52d1a6f00945ad660752b63c4424fb28c8116eeb9877aecd8c93a2f03d0585ff",
+    sha256: "639d3e2153ef205b6eee8e8d5a288a5c10f4df7865dc857b0223b9d8e279b39f",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Ashen Drake: one fierce winged S-rank dark-ash lesser dragon crouching and rearing aggressively on sturdy clawed hind legs and braced foreclaws facing 3/4 to the right, muscular living scaled reptilian dragon body (NOT a skeleton) covered in weathered charcoal-ash and slate-gray overlapping dragon scales with dull matte rust-ochre and scorched-umber ridged chest plates, wide leathery dark soot-gray bat-like wings swept high and angled up behind its back for an unmistakable winged dragon silhouette, horned armored drake head with snarling toothed jaws, spiked dark-ash tail curling tightly behind. Completely distinct from bone-white skeletal dragon Kamish. Strictly NO flames, NO fire breath, NO glow, NO embers, NO smoke aura, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, ash-gray scales, and warm umber highlights, full body and full wings completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
     createdDate: "2026-12-08",
@@ -2379,7 +2379,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/baran.png",
-    sha256: "ceaed1c9ecfa975d36cb965f9547063493896904df019e221d67b745eeea13e7",
+    sha256: "29a18cf485c1d73271294ac99dad1ed27d79a7ee730e8d3b559e14d028baa3e6",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Baran: one towering regal S-rank Demon Monarch boss of the Frozen Castle standing in a commanding sovereign warrior stance facing 3/4 to the right, pale frost-gray stern demonic face framed by tall sweeping curved ivory-white monarch horns and a dark jagged blackened-iron crown, clad in ornate heavy midnight-indigo and cold frost-silver gothic plate armor with high jagged ice-blue shoulder pauldrons and a tattered deep navy-slate frost-trimmed sovereign war cape flowing down behind, gripping a massive broad jagged pale glacier-steel greatsword angled forward ready to cleave. Commanding S-rank demon monarch silhouette, read cold majesty purely by midnight-indigo, frost-silver, and ivory-horn palette ONLY. Strictly NO glow, NO lightning, NO ice aura, NO light halo, NO sparkles, NO floating frost particles. Clearly distinct from Vulcan, Demon Knight, Igris, and Ice Elf. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full sword completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
     createdDate: "2026-12-08",
@@ -2389,7 +2389,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/bone-shaman.png",
-    sha256: "5bbb30dd28bc0865237d810033fa051095fbff6cdbf4a463ce2cd0e98c76d827",
+    sha256: "e144ab3a60a401039b0487ebf846cae013670f2ae5f355d5a4b0b9e02c365a0d",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Bone Shaman: one hunched goblin curse-caster, pale gray-green skin, wearing a distinct bleached ivory-white horned animal skull mask headdress and a shawl of pale ribs and bone charms over dark charcoal tattered robes, facing 3/4 to the right, gripping a crooked bone rattle staff topped with small skulls. No magic glow, no aura, no sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2399,7 +2399,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/brine-goblin-scrapper.png",
-    sha256: "4b2b65a2a75a5b8c0180291980240fec71550f8f2f509e88f8590cb8dc912909",
+    sha256: "94d64f68331c052434d566bf6fb57ac82f2e151480e0abfb52ddbda8cf8a778d",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Brine Goblin Scrapper: one stocky sea-weathered dockyard goblin brawler, pale muted sea-green skin, pointed ears, wearing a salt-stained dark oiled-canvas apron, frayed rope belt, and heavy boots, aggressive low brawler stance facing 3/4 to the right, swinging a heavy rusted iron dockyard gaff hook forward. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2409,7 +2409,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/broodmother-centipede.png",
-    sha256: "b8c877e88aeb123659d8938c1bb14c13e3e254de8b18ca9a63c4208a39c71765",
+    sha256: "4b1fd6d5174e27bae6d426f548d5bf2b2dee00fca687db4ac16745b3737e4b5e",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Broodmother Centipede: one towering regal boss giant centipede coiled on thick lower body rings and rearing high upright like a hooded cobra facing 3/4 to the right, ornate segmented dark obsidian-teal and burnished olive-brass armored carapace plates, wide spiked crest collar flaring behind its horned fanged head, jagged pale ivory dorsal spines along its coiled back, long sweeping antennae, large curved dark venomous fangs with matte olive-green tips. Commanding intricate boss silhouette. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
     createdDate: "2026-12-08",
@@ -2419,17 +2419,17 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/cerberus.png",
-    sha256: "23d8b5732560a34998577ebce7a907729ee6ff999f5cbe53c8918b6f1e78cfe9",
+    sha256: "ee6cfa75e09a11475705cad46d841e8483dec92cee29600c2d71e699bd719c73",
     generator: "Nano Banana 3 via Antigravity",
-    prompt: "Cerberus: one massive muscular demonic three-headed guardian hound boss in a wide planted quadruped predator stance facing 3/4 to the right, THREE clearly separated distinct snarling mastiff-wolf heads on thick muscular necks fanned out so all three heads read cleanly in silhouette (upper-left head roaring high, center head lunging forward, lower-right head snapping forward-low), white bared fangs, dark spiked iron collars around all three necks, coarse charcoal-black and dark soot-gray fur with dull matte rust-crimson ridge fur along its muscular shoulders and spine, thick heavy clawed paws and dark whip-tail. Commanding boss silhouette read by three-headed shape and dark charcoal-and-crimson palette ONLY. Strictly NO fire, NO flames, NO glowing eyes, NO glow, NO embers, NO sparkles, NO smoke aura. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
-    createdDate: "2026-12-08",
+    prompt: "Cerberus: one powerful, chunky, muscular demonic three-headed guardian hound boss in a wide planted quadruped predator stance facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (bold chunky miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth great-troll.png, deathknight.png). THREE clearly separated distinct snarling mastiff-wolf heads on thick muscular necks fanned out so all three heads read cleanly in silhouette (upper-left head roaring high, center head lunging forward, lower-right head snapping forward-low), bright ivory-white bared fangs, gleaming steel-gray spiked iron collars around all three necks, rich slate-charcoal and weathered iron-gray muscular fur with crisp pale-slate overhead ridge highlights and bold dull matte rust-crimson mane fur along its shoulders and spine, sturdy clawed paws and whip-tail. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO fire, NO flames, NO glowing eyes, NO glow, NO embers, NO sparkles, NO smoke aura, NO ground shadow, NO floor, NO text, NO UI. Single full-body three-headed creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
+    createdDate: "2026-12-09",
     drawEffects: "original art, and may be mirrored",
     docs: ["enemy-cerberus"],
   },
   {
     source: "original",
     publicPath: "sprites/original/chitin-ravager.png",
-    sha256: "ae11d298861bf857c15b5dabd613847f9e83a7f46d1608d3d8085df58d3eab66",
+    sha256: "5dc464d24c4bcddf491eadb08fed23490484752616c231d8b0167d6f1483a075",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Chitin Ravager: one massive heavily armored elite dungeon burrow beetle in a broad hulking battle stance facing 3/4 to the right, thick overlapping dark bronze-brown and charcoal-iron ridged carapace plates, wide domed horned thorax, six sturdy clawed legs, huge heavy curved serrated crushing stag-beetle pincer mandibles thrust forward. Tough imposing armored elite silhouette. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark plates and warm bronze highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
     createdDate: "2026-12-08",
@@ -2439,7 +2439,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/crypt-warden.png",
-    sha256: "7ffb0288dc6a5d5d92ef66ee722ef26795d47ae5c99aed6f8f848e2b1af9da0d",
+    sha256: "7c271b10605fa08cb465f0ebb9d76b33e296f2dc494aed55e080aee00c6c402f",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Crypt Warden: one imposing broad-shouldered undead tomb captain boss, skeletal face beneath a jagged dark iron funerary crown helm, clad in heavy tarnished verdigris-bronze and blackened steel gothic plate armor with spiked tomb pauldrons and a tattered dark slate-green burial mantle, commanding boss stance facing 3/4 to the right, gripping a massive broad two-handed tarnished iron greatsword angled forward with a small weathered bronze bell hanging at its hip. Distinct verdigris-bronze and dark steel palette, no crimson cloak, no halberd. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2449,7 +2449,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/gate-troll.png",
-    sha256: "2737b6616de05ead53f9cc358bca1f8a25065fd22e7ce106d118f4f945d9720f",
+    sha256: "3fc18c5a7d6faa1c256ea976f0da5091966e923f767134733a16de2ca03fdac4",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Gate Troll: one massive heavy hunched regenerating dungeon cave troll brute standing in a menacing forward-lumbering guard stance facing 3/4 to the right, thick gnarled bog-olive and weathered mossy-peat green troll hide with raised pale bone-gray scar-tissue ridges and knotted shoulders (showing tough regenerating flesh purely by palette and scarred hide texture), thick protruding ridged brow with snarling lower tusks, heavy rusted iron dungeon gate-chain and spiked blackened-iron manacle shackles wrapped around its thick wrists and chained across its studded dark leather waist belt (NO gold bead necklace, NO pink loincloth, NO shoulder hammer), clutching a jagged cracked slate-gray dungeon boulder low in its left clawed hand ready to hurl while raising its huge scarred right clawed fist forward to rend. Clearly distinct from gray hammer-wielding stone trolls and towering upright armored giants. Strictly NO fire, NO flames, NO green glow, NO magic aura, NO light halo, NO sparkles, NO mist. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, bog-olive hide, pale scar ridges, and rusted iron chains, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
     createdDate: "2026-12-08",
@@ -2459,7 +2459,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/giant-centipede.png",
-    sha256: "5675b767710b1ae6aa2b9f0539d2d769fe1012599ea4ae99e56ae5b35d721914",
+    sha256: "f36b383fb66e74325be4fb4cd6661c4546f0a2b05ed81a54914211c97f5d1d12",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Giant Centipede: one large aggressive S-curved dungeon centipede crawling low on many sharp dark legs, segmented reddish-mahogany brown and dark chestnut-ochre chitin armor plates, long swept-back antennae, curved venomous amber-brown pincer mandibles facing 3/4 to the right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
     createdDate: "2026-12-08",
@@ -2469,7 +2469,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/goblin-chief-empty-seat.png",
-    sha256: "6f7390608368664233957a6d22625489d3f9f5410065e41de15496b0632c665b",
+    sha256: "9efbc6525993f6a275d0fd282a027a8e08e5d729e165bc4d4bfdc21bb0b5007a",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Goblin Chief (Empty Seat): one unsettling, gaunt-yet-broad-shouldered dungeon goblin pack leader standing in a wary, slightly leaning-back stance facing 3/4 to the right, pale ashy-olive and sickly gray-green goblin skin, bare-headed with large notched pointed ears and thin stringy dark hair (NO helm, NO war crown, NO crimson cloak, NO spiked iron pauldrons), eerie wide unblinking pale eyes and a tense crooked grimace looking slightly past the viewer toward an empty spot, wearing a long ragged soot-gray and faded dirty-ochre patchwork trench coat fastened with tarnished bone buttons and dark leather straps over worn leather boots, extending its bony left arm straight forward with a long crooked index finger pointing sharply ahead at an empty tile while gripping a heavy notched dark-iron butcher's cleaver lowered at its right side. Reads as a completely different, eerie, unsettling goblin leader compared to an armored crimson-cloaked warlord. Strictly NO glow, NO ghostly phantom, NO floating aura, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast between dark outlines, pale ashy-olive skin, soot-gray coat, and rusted iron cleaver, full body, pointing hand, and cleaver completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
     createdDate: "2026-12-08",
@@ -2479,7 +2479,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/goblin-chief.png",
-    sha256: "b781ba8b4d7062b03b80384e8668155d245b1f01ce7f12aedeb0e99e120d62ec",
+    sha256: "7ebb563d014520a50d22f2ded3060273cd10267f0b1f10cd6e023068328ee0cb",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Goblin Chief: one commanding, broad-shouldered goblin warlord boss, deep olive-green skin, fierce snarling face, wearing spiked dark-iron shoulder pauldrons, a jagged iron-and-bone war crown helm, dark chainmail, and a tattered deep crimson war-cloak, wide imposing stance facing 3/4 to the right, gripping a huge broad notched iron cleaver forward. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2489,7 +2489,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/goblin-shaman.png",
-    sha256: "b9064d27239255724753d234e7495c6d98bd7866692c75850b4df45d4dab7cb3",
+    sha256: "0d9bf1e1b4edcc18b3379e43eb619ede7bfbce97a45731b1ff9332c0c97b44eb",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Goblin Shaman: one small hunched dungeon goblin spellcaster, olive-green skin, pointed ears poking out from a tattered dark slate-blue hooded cloak over weathered charcoal robes, facing 3/4 to the right, gripping a tall crooked gnarled wooden staff topped with a dull pale carved bone charm. No magic glow, no energy aura, no sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2499,7 +2499,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/goblin.png",
-    sha256: "cf968d674fca8ea9daeed34297a0467ca9c67c8556a4111e67be5d833a8d6903",
+    sha256: "6d398c44443cda746c4446489e4573fac954c8abf27dbced31f293c27e201220",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Goblin: one small wiry dungeon goblin skirmisher, olive-green skin, large pointed ears, hunched nimble combat stance facing 3/4 to the right, wearing patched dark brown leather rags and shin wraps, gripping a notched rusted iron dagger forward in its right hand. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2509,7 +2509,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/harpoon-skirmisher.png",
-    sha256: "759a35dc4ea4de6ec3fc6b8bf5ec8790875587003f847e4301607f84c0d499f3",
+    sha256: "137964ae83e24ddac4d3ee6710d3c0f1818a8aeb3cb691f9bbb5030cbe586cb6",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Harpoon Skirmisher: one lean coastal dockyard goblin ranged fighter, pale muted olive-green skin, pointed ears, wearing a weathered dark gray-brown oilskin poncho scarf and a coil of hemp rope at its hip, crouched throwing/aiming stance facing 3/4 to the right, holding a long diagonal barbed iron harpoon angled forward-right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full harpoon completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2519,17 +2519,17 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/head-usher.png",
-    sha256: "cc20de5584afbdceddbbc33fa67bf81929f19ab2c6bb4798194d902eab371b99",
+    sha256: "1211e41802433c62be33e6fe6984e3a8a6c41f38223efd6289b9f27a0cf351d8",
     generator: "Nano Banana 3 via Antigravity",
-    prompt: "Head Usher: one uncannily tall, slender, formal, rigid humanoid hall attendant boss standing upright with rehearsed stillness facing 3/4 to the right, wearing a long severe tailored double-breasted coat the pale dry-stone color of limestone hall walls (weathered pale warm mortar-gray and chalk-stone beige with crisp dark charcoal lapel seams, high stiff standing collar, and dark iron buttons) over dark tailored trousers and tall polished black boots, a gaunt pale alabaster-gray motionless human face with hollow shadowed eyes and slicked-back dark slate hair framed by the stiff high coat collar (NO mask, NO hood, NO armor plate, NO cape), holding a heavy dark-iron and mahogany judicial gavel mallet raised steadily in its right hand and extending its rigid blackened-iron-gauntleted left hand forward with stiff splayed fingers ready to clamp a shoulder. Reads immediately as a tall, formal, measured horror-hall usher standing on solid boots, completely distinct from floating wraiths, ghosts, and armored knights. Strictly NO glow, NO mist, NO floating wisps, NO halo, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with strong contrast between the pale limestone-gray coat, dark lapels/boots, and dark iron gavel so it reads sharply on a dark navy map, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
-    createdDate: "2026-12-08",
+    prompt: "Head Usher: one rigid, solemn, imposing hall-attendant boss drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (stout, chunky 4-to-4.5-heads-tall miniature proportions viewed from a slight high-3/4 isometric angle, style refs: wesnoth necromancer.png, assassin.png), planted wide stance facing 3/4 to the right. Wearing a structured double-breasted long coat in weathered pale dry-limestone gray and warm chalk-stone beige with bold dark charcoal lapel seams, high stiff standing collar, and dark iron buttons over dark charcoal trousers and heavy black boots. Clear, readable gaunt pale alabaster-gray human face with deep dark shadowed eyes and slicked-back dark slate hair framed by the stiff high collar (NO mask, NO hood, NO helmet, NO cape). Gripping a chunky heavy dark-iron and mahogany judicial gavel raised clearly in his right hand and extending his blackened-iron-gauntleted left hand forward with stiff splayed fingers. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO glow, NO mist, NO floating wisps, NO halo, NO sparkles, NO ground shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
+    createdDate: "2026-12-09",
     drawEffects: "original art, and may be mirrored",
     docs: ["enemy-head-usher"],
   },
   {
     source: "original",
     publicPath: "sprites/original/high-orc.png",
-    sha256: "84ec38588b2365ed76b738d352f53cb677aa71b3dc916144d75d7f410cc9788d",
+    sha256: "7ac5c71bce0df38fd24c8686167ae89a9cabfb138d1103bd904453fda45f26bb",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "High Orc: one massive towering broad-chested heavily muscled crimson-skinned orc warlord warrior facing 3/4 to the right, deep brick-red and crimson-mahogany skin, fierce ridged brow, prominent pale ivory lower tusks, bare-headed with a dark braided topknot (no helm, no cloak), wearing a single heavy spiked blackened-iron shoulder pauldron over a scarred muscular chest, dark studded leather war-kilt with iron belt plates, and heavy iron bracers, powerful aggressive warrior stance gripping a huge double-bladed dark-iron greataxe angled forward. Clearly bigger, bulkier, and crimson-skinned to read completely apart from olive goblins and armored hobgoblins. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body and full greataxe completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2539,7 +2539,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/hobgoblin.png",
-    sha256: "ac2b71c4421dbbbf6c83f92e75346aae32c26168a5c984cd87425bdd8097f8d1",
+    sha256: "29d8d403542da4b8ed04158f544673d12cc9a1af81cc0989f339bc06d77c89bb",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Hobgoblin: one tall upright disciplined goblinoid legion soldier with burnt copper-orange skin and pointed ears, wearing matched forged steel-gray banded iron soldier armor, a domed steel infantry helm with cheek guards, layered iron breastplate over a dark charcoal tunic, iron greaves, disciplined formation stance facing 3/4 to the right, holding a tall riveted steel-banded rectangular tower shield angled forward in its off-hand and gripping a straight steel military short-sword ready in its right hand. Clearly taller, upright, and better armored than a cave goblin, no crimson cloak, no rags. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2549,7 +2549,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/hollow-thrall.png",
-    sha256: "0be594fcc47d64037c70d5a2cd5c4c0e6d33f7fbbb9ab1a866ab92850bdfa9e4",
+    sha256: "e3de865766e12b3f16a8ef8cc3b00fd008ca8026a1b61cc0a36893ad017fe173",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Hollow Thrall: one gaunt hunched shambling undead corpse wearing ragged weathered gray-brown burial shrouds and torn grave linen bandages, pale ash-blue-gray decayed skin, hollow sunken dark eye sockets, stumbling forward with stiff outstretched bony grasping hands facing 3/4 to the right. Unarmored, no weapon, no armor plates. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2559,7 +2559,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/ice-elf.png",
-    sha256: "31eb485683cf3d28c01a473e568f474e5df96c224b38a6fb05a0d61d9188841e",
+    sha256: "ba03564706f5be335cb2e79427d9d74fe057696339f4232383a03bd65c329fa0",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Ice Elf: one lean tall sharp-featured frost-elf archer in a poised agile combat stance facing 3/4 to the right, pale frost-white skin, long pointed ears, straight silver-white hair, wearing a heavy fur-trimmed pale glacier-blue and slate-white winter war cloak over dark navy-steel lamellar armor and fur-lined boots, drawing a tall recurved carved pale-bone and frost-steel longbow with a steel-tipped arrow aimed forward-right. Read as an icy elf purely by pale frost palette, fur-trimmed winter cloak, and slender elven silhouette. Strictly NO glow, NO light halo, NO ice aura, NO sparkles, NO floating snowflakes. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full bow completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
     createdDate: "2026-12-08",
@@ -2569,7 +2569,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/kasaka.png",
-    sha256: "f2e463b91ea7986d0ef57c91b054a2a663b072ad2ea9c2a22ce05849d8b9e0ce",
+    sha256: "7d2cf131812e50c69fbd39fd3f7098a210376df3d98734f0c9d226ea93528e37",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Kasaka: one towering imposing boss giant blue-scaled dungeon serpent coiled on thick heavy muscular snake loops and rearing high upright like a king viper facing 3/4 to the right, pure reptilian serpent body with NO legs and NO insect parts, armored overlapping royal sapphire-blue and deep cobalt-steel snake scales, pale slate-ivory segmented belly plates, wide flared horned viper hood-crest behind an angular fanged serpent head, wide-open roaring jaws displaying prominent long curved pale ivory-silver venom fangs with tiny dull matte slate-blue venom droplets. Commanding boss silhouette. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, rich blue scales, and pale belly highlights, full coiled body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
     createdDate: "2026-12-08",
@@ -2579,7 +2579,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/lizardman.png",
-    sha256: "89e455cd56e66708480027a12bb4e3098ce61614e76eeb1c461e014b5d908982",
+    sha256: "08da0da2e56e3d4e997bf40eea85f12555f0951742575e01d39206fccda6fa92",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Lizardman: one athletic upright reptilian swamp warrior facing 3/4 to the right, deep teal-turquoise and river-jade scaled hide, pale cream-ochre ridged belly scales, ridged reptilian snout with sharp teeth, dark crest spines along head and neck, thick muscular scaled tail curving behind for balance, wearing weathered brown leather chest-strap harness and bone-studded bracers, lunging combat stance gripping a long dark-wooden war spear with a broad barbed tarnished-bronze spearhead angled forward-right. Full body and full spear completely inside frame with generous margin on all sides. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2589,7 +2589,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/mire-stalker.png",
-    sha256: "4b40e184342df574066c593e8b6d0e9d2e6ec1ba61cd1882dd85102ee9c13e86",
+    sha256: "777183c4bba907642d08d34f9939df66722f454629a01e5200a404b3da68aab7",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Mire Stalker: one gaunt pale cave mantis ambush predator standing upright on four slender insect legs facing 3/4 to the right, pale bone-green and dusty moss-tan segmented carapace, narrow angular triangular mantis head with dark compound eyes, twin long serrated hooked raptorial scythe-forelegs raised ready to strike with dull matte olive-green venom on the hooked tips. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
     createdDate: "2026-12-08",
@@ -2599,7 +2599,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/packing-brute.png",
-    sha256: "dfa435ac51d223e43d2053ae0f388b666464705e071f0673ef5cc4454d52c0ea",
+    sha256: "0e72341ba5853ab2114ccced0884250fb9f23f4cd5b966a700bcffdb7371f997",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Packing Brute: one massive, wide-shouldered, hulking heavy dockyard goblin brute with a thick muscular chest, hunched broad back, heavy arms, dark mossy-green skin, pointed ears, wearing a thick studded brown leather cannery apron and iron gauntlets, sturdy heavy stance facing 3/4 to the right, resting a huge heavy iron cargo mallet and hook-maul across its shoulder. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2609,17 +2609,17 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/red-gate-ice-bear.png",
-    sha256: "a10edc9bfb2129bf54b0e6d3f2a133eeb71ed2db666318b129678e69844f9901",
+    sha256: "a8e94db3c53331f875bfbd0dac1feeec16ef77ea2b69a63797189de85185dc89",
     generator: "Nano Banana 3 via Antigravity",
-    prompt: "Red Gate Ice Bear: one huge muscular arctic dungeon bear in a heavy menacing combat lunge facing 3/4 to the right on sturdy planted paws with front left paw raised to maul, thick shaggy frost-white and pale glacier-gray fur with darker slate-blue shadows, jagged matte pale-blue frozen rime-ice plates crusted across its broad hunched shoulders and brow, wide snarling dark muzzle showing sharp ivory fangs, massive dark-clawed paws. Read cold purely by white-and-glacier-blue fur and matte rime plates. Strictly NO glow, NO light halo, NO frost mist, NO sparkles, NO floating snowflakes. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
-    createdDate: "2026-12-08",
+    prompt: "Red Gate Ice Bear: one massive, chunky, heavily muscled arctic dungeon bear in a heavy menacing combat lunge facing 3/4 to the right on sturdy planted paws with its front left paw raised to maul, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (bold chunky miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth great-troll.png, shocktrooper.png). Thick shaggy frost-white and pale glacier-gray fur shaded with bold stepped cool slate-blue shadows and crisp 1-px near-black (#101010) interior crease lines separating shaggy fur clumps, hunched shoulders, head, and paws, jagged matte glacier-blue frozen rime-ice plates crusted across its broad shoulders and brow, wide snarling dark muzzle showing sharp ivory fangs, massive dark-clawed paws. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline around the entire silhouette, overhead-front light direction. Strictly NO glow, NO light halo, NO frost mist, NO sparkles, NO floating snowflakes, NO ground shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
+    createdDate: "2026-12-09",
     drawEffects: "original art, and may be mirrored",
     docs: ["enemy-ice-bear"],
   },
   {
     source: "original",
     publicPath: "sprites/original/rustbone-sentinel.png",
-    sha256: "18f493dde323cf392582f08d43057ec89f446748ad684eedbe0f80c29b92033e",
+    sha256: "b7db8634ab79a103e2a2c0d12c5624b3a79e2dc7c60788ba8cac03d62b46691b",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Rustbone Sentinel: one upright disciplined skeletal guard soldier, bleached ivory skull and exposed bone limbs, wearing corroded burnt-orange rusted iron chainmail and pitted dented half-plate armor, guarded shield stance facing 3/4 to the right, holding a large battered rusted iron heater shield forward in its off-hand and gripping a notched rusted iron broadsword in its right hand. Distinct burnt-orange rust and pale bone palette, no cape. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2629,7 +2629,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/steel-fanged-lycan.png",
-    sha256: "f21c4ec6a04156435e0b537a78eaabd9f6c1ce0a4116bcc18fe04a5c0d2fba77",
+    sha256: "ff327aa6bc937738e844bc0f0b723b918bf78259a8ccc840ccae864bf552fff9",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Steel-fanged Lycan: one fierce hunched bipedal werewolf predator lunging forward in a predatory combat stance facing 3/4 to the right, shaggy dark charcoal-gray and weathered slate-silver wolf fur, broad ruffed neck, pointed wolf ears, snarling jaws wide open showing prominent gleaming metallic steel-silver fangs, oversized sharp steel-gray claws on both hands, tattered dark leather waist wraps, bushy dark charcoal tail curving behind. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
     createdDate: "2026-12-08",
@@ -2639,7 +2639,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/stone-golem.png",
-    sha256: "333caf66702f2030394440b1c03d6a6fb6ec010b9c62740e02a8edba42a06a75",
+    sha256: "973f43df5a6fe8f5117c6f843bc2f685402d43177f150341fcf684127b927f14",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Stone Golem: one massive boxy hulking animated rock construct standing in a planted heavy combat stance facing 3/4 to the right, built of thick cracked weathered granite-gray and slate-stone boulder slabs bound by dark riveted iron straps, huge craggy rectangular boulder shoulders, small flat slab-like stone head sunk between the shoulders, faint matte recessed chalk-ochre carved runes on its broad stone chest (strictly matte, NO glow), heavy oversized stone-slab fists and sturdy pillar-like rock legs. Zero organic flesh, zero magic aura. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between deep stone cracks, midtone gray rock, and pale granite edges, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
     createdDate: "2026-12-08",
@@ -2649,7 +2649,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/the-fourth-rider.png",
-    sha256: "36735b98564b2e7b341759215ae60b6107ae5b61387f3a05fd37361e81ceb5e7",
+    sha256: "a8e3862048f09dab130d3cbf80722fcf8637c96cb8d1eb672a108df0ddb7ce6c",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "The Fourth Rider: one mythic thin grim rider mounted upright on a gaunt skeletal-lean warhorse the pale color of a corpse in clear side-3/4 profile facing right so BOTH rider and horse read unmistakably at tiny 72x72 pixel-art scale on a dark navy map. The horse is a tall gaunt pale cadaver-ivory and sickly chalk-gray-green corpse-colored horse in a calm, slow, measured walking stride (four clearly separated slender pale legs with dark iron hooves kept neatly spaced underneath its body, clear empty background gap visible between front and hind legs under the belly, pale gaunt equine head with dark bridle and tattered charcoal-black funeral saddlecloth, long thin pale tail). Sitting tall and still astride the pale horse is a thin gaunt hooded figure draped in a stark dark charcoal-black and slate-ash tattered shroud cloak (creating strong dark-rider-against-pale-horse contrast), gripping the dark reins in its left pale bony hand and holding a long curved pale-steel reaping scythe angled high and clear behind/above its right shoulder so the curved pale scythe blade stands out cleanly in silhouette. Reads immediately as a thin cloaked rider with a scythe atop a pale corpse-colored horse. Strictly NO glow, NO flaming hooves, NO spectral aura, NO mist, NO light halo, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with high contrast between the pale corpse-colored horse, dark shrouded rider, and pale steel scythe blade, full horse, hooves, rider, and scythe completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single mounted rider on one horse only.",
     createdDate: "2026-12-08",
@@ -2659,7 +2659,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/tunnel-rat.png",
-    sha256: "42697feb4ddb588b3aa278f1213f48f876516082be3cfc0743e1a27253f64794",
+    sha256: "0caedfbd4751d4e4897a58f9e1c8df87b74e0566b6fd694e9c7f25fbb05c4961",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Tunnel Rat: one dog-sized hunched dungeon sewer rat on all fours, scruffy dark brown and charcoal-gray matted fur, long curved pale gray-pink scaly tail, hunched spiny back, bared yellowed fangs, small sharp claws, in an aggressive mid-scurry quadruped pose facing 3/4 to the right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between shadows and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
     createdDate: "2026-12-08",
@@ -2669,7 +2669,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/vault-giant.png",
-    sha256: "ece3837d5820b8e60f19d2a27a265d53b1793fd7b3cfe4f12ae2e669219a3aca",
+    sha256: "690483299be26347926a79666de79e37cceb1ad4599ab5a604e92de697e5d4ee",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Colossal Vault Giant: one towering, colossal, broad-shouldered ancient humanoid giant vault-guardian standing tall and upright (NOT hunched like a troll, clearly larger and taller in human proportions than any cave troll) in a monumental planted stance facing 3/4 to the right, weathered pale warm-ochre and ancient stone-tan colossal humanoid skin, stern stoic giant face with a heavy braided dark iron-gray beard beneath an open tarnished antique-bronze brow-helm, wearing massive riveted tarnished antique-bronze shoulder armor plates, thick bronze arm-guards, and a heavy weathered bronze-and-dark-leather guardian war-kilt over muscular pillar-like legs in leather-strapped bronze greaves, hoisting a HUGE jagged cracked pale-granite dungeon boulder high above his broad right shoulder with his colossal muscular right arm ready to hurl while bracing his massive bronze-gauntleted left fist forward to slam the earth. Reads as a colossal A-rank humanoid vault giant visibly bigger and more imposing than hunched dungeon trolls, purely by towering upright stature, ancient bronze armor, and huge overhead boulder. Strictly NO glow, NO glowing runes, NO lightning, NO fire, NO dust cloud, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast between dark outlines, warm tan giant skin, tarnished bronze plates, and pale granite boulder, full body and full boulder completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
     createdDate: "2026-12-08",
@@ -2679,7 +2679,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/vulcan.png",
-    sha256: "f10e9f78f862f941fed67883d03a1496a591df256746f28755756bdc9f34b9b4",
+    sha256: "f4374d6cbaef62e31585ceb691ef6b0146619d77e740883ab21c1efa0e8db51b",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Vulcan: one towering broad-shouldered volcanic fire-giant demon smith boss standing in an imposing heavy warrior stance facing 3/4 to the right, muscular scorched-charcoal and deep dark-crimson demonic giant hide with BOLD WIDE chunky matte burnt-orange and forge-ochre volcanic magma bands across his broad chest, shoulders, and forearms (thick bold color blocks that stay clearly visible at tiny pixel-art scale), thick curved blackened-iron bull horns on a fierce dark-bearded demon face, wearing a heavy riveted blackened-iron blacksmith apron over dark chains and heavy bronze-iron shoulder pauldrons, gripping a massive forge-heated war-hammer whose heavy iron hammerhead is colored bright solid matte vermilion-orange and golden-ochre from the forge in his right hand, and a thick coiled dark-iron whip-chain with a broad matte bright orange-ochre heated iron barb in his left hand. Read volcanic heat strongly by bold charcoal, deep crimson, bright burnt-orange, and ochre-yellow palette ONLY. Strictly NO flames, NO fire aura, NO glow, NO bloom, NO light halo, NO sparks, NO embers, NO smoke wisps. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear high-contrast color blocks, full body and weapons completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
     createdDate: "2026-12-08",
@@ -2689,7 +2689,7 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   {
     source: "original",
     publicPath: "sprites/original/zaratan-the-island-that-wakes.png",
-    sha256: "3dbe3c2164b6c2937b7c95e4c545aee6d404e04adab31ad43dfbe2693583ce95",
+    sha256: "84853954c8acae857a10e9d4c689d546e551704cf9ddd2d89e6e6479bb22bae2",
     generator: "Nano Banana 3 via Antigravity",
     prompt: "Zaratan, the Island That Wakes: one colossal ancient mythic island sea turtle facing 3/4 to the right, heavy dark ocean-slate and weathered barnacle-gray armored reptilian turtle head thrust forward with wide jagged beak-like harbor jaws, thick scaly dark sea-gray clawed flipper-legs planted solidly underneath a massive tall domed craggy basalt-rock island shell, the rocky mountain shell topped with tiny miniature dark pine-green forest trees, mossy cliffs, and a small weathered pale-stone ruined coastal watchtower spire so it unmistakably reads as a living island on a giant turtle's back. Commanding S-rank aquatic mythic silhouette read purely by layered rocky-island-shell shape and ocean-slate, basalt-gray, dark pine-green, and weathered-stone palette ONLY. Strictly NO water puddle, NO ocean waves base, NO glow, NO magic aura, NO mist, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full island spire completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
     createdDate: "2026-12-08",
