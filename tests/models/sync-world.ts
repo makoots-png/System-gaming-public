@@ -158,6 +158,7 @@ export type GmPhone = {
   shownGen: Gen | null;
   shownDoc: RoomDocCopy | null;
   shownPresence: Record<string, string>;
+  shownPresenceAt: number | null;
   timerDue: boolean;
   inflight: { readonly gen: Gen; readonly text: string } | null;
   wakePending: boolean;
@@ -172,7 +173,7 @@ export type TwoGmWorld = {
 
 const gmPhone = (device: DeviceId, want: string): GmPhone => ({
   device, gen: 1 as Gen, want, seen: null, pub: PUBLISH_IDLE,
-  shownGen: null, shownDoc: null, shownPresence: {}, timerDue: false, inflight: null, wakePending: false,
+  shownGen: null, shownDoc: null, shownPresence: {}, shownPresenceAt: null, timerDue: false, inflight: null, wakePending: false,
 });
 
 /** Starts a two-GM world with two different local saves and an empty room at virtual time `t0`. */
@@ -205,8 +206,8 @@ function twoGmBeginPut(w: TwoGmWorld, who: GmId, gen: Gen): void {
     seen: p.seen,
     room: p.shownDoc,
     self: p.device,
-    presence: p.shownPresence,
-    now: w.now,
+    presence: p.shownPresenceAt !== null ? p.shownPresence : null,
+    now: p.shownPresenceAt ?? 0,
   });
   if (!allow) {
     p.seen = p.want;
@@ -224,7 +225,14 @@ export function twoGmPoll(w: TwoGmWorld, who: GmId): void {
   p.shownGen = p.gen;
   p.shownDoc = w.doc ? { ...w.doc } : null;
   p.shownPresence = { ...w.presence };
+  p.shownPresenceAt = w.now;
   if (p.seen === null) p.seen = p.want;
+  twoGmPublishDo(w, who, { type: 'changed', gen: p.gen });
+}
+
+/** Raises `changed` on GM phone `who` without changing this doc (e.g. an unrelated save change or status change). */
+export function twoGmRepublish(w: TwoGmWorld, who: GmId): void {
+  const p = w.phones[who];
   twoGmPublishDo(w, who, { type: 'changed', gen: p.gen });
 }
 

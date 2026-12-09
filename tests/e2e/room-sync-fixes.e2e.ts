@@ -799,3 +799,76 @@ test('the GM releases a hunter whose phone\'s device id does not start with d-',
   await gm.locator(`${roomView} [data-gmrelease]`).tap();
   await expect(gm.locator('#toasts .toast', { hasText: 'Released. The player can now claim this hunter on a new device.' })).toBeVisible();
 });
+
+test('two GM phones in one room with different saves settle instead of looping on doc puts', async ({ device }) => {
+  const gm1 = (await device('gm1')).page;
+  const gm2 = (await device('gm2')).page;
+
+  await setupGoblinDenGM(gm1);
+  await gm1.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.stash.gold = 500;
+      d.world.session = 2;
+      d.classHolders = { registryId: 'reg-gm1', held: { 'shadow-monarch': { holderKey: 'd1:h1', holderName: 'Jin', at: '2026-12-09T00:00:00.000Z', grantId: 'g1' } } };
+    }, 'gm1-two-gm-setup');
+  });
+  const code = await createRoom(gm1);
+  const key = await gmKey(gm1);
+  await expect.poll(() => gm1.evaluate(() => ({
+    stash: hunterApp.api.sync.doc('stash')?.gold ?? null,
+    session: hunterApp.api.sync.doc('world')?.session ?? null,
+    holders: hunterApp.api.sync.doc('holders')?.registryId ?? null,
+    rules: Boolean(hunterApp.api.sync.doc('rules')),
+    solo: Boolean(hunterApp.api.sync.doc('solo')),
+    feats: Boolean(hunterApp.api.sync.doc('feats')),
+  }))).toEqual({ stash: 500, session: 2, holders: 'reg-gm1', rules: true, solo: true, feats: true });
+
+  await onboardGM(gm2);
+  await dismissAll(gm2, 4);
+  await gm2.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.stash.gold = 999;
+      d.world.session = 5;
+      d.classHolders = { registryId: 'reg-gm2', held: { 'frost-sovereign': { holderKey: 'd2:h2', holderName: 'Hae', at: '2026-12-09T00:00:00.000Z', grantId: 'g2' } } };
+    }, 'gm2-two-gm-setup');
+  });
+
+  const puts: { who: 'gm1' | 'gm2'; doc: string }[] = [];
+  const track = (who: 'gm1' | 'gm2', page: Page) => {
+    page.on('request', req => {
+      if (req.method() !== 'PUT') return;
+      const m = new URL(req.url()).pathname.match(/^\/api\/rooms\/[A-Z0-9]+\/sheets\/_([\w-]+)$/);
+      if (m) puts.push({ who, doc: m[1]! });
+    });
+  };
+  track('gm1', gm1);
+  track('gm2', gm2);
+
+  await go(gm2, 'room');
+  await gm2.locator(`${roomView} [data-s="key"] summary`).tap();
+  await gm2.locator(`${roomView} [data-rcode]`).fill(code);
+  await gm2.locator(`${roomView} [data-rkey]`).fill(key);
+  await gm2.locator(`${roomView} [data-rejoingm]`).tap();
+  await expect.poll(() => gm2.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await expect.poll(() => gm2.evaluate(() => hunterApp.api.sync.doc('stash')?.gold)).toBe(500);
+
+  // Shorter watch window (~3.5 s): reverting `publishNow` to overwrite on any difference produces 15+ doc PUTs
+  // (holders at 50 ms + SSE wakes, stash/world at 800 ms); with `mayPut` wired, both phones settle quietly.
+  await gm1.waitForTimeout(3500);
+  expect(puts.length, `doc PUTs while two GMs settled: ${JSON.stringify(puts)}`).toBeLessThanOrEqual(2);
+  expect(await gm1.evaluate(() => hunterApp.api.sync.doc('stash')?.gold)).toBe(500);
+
+  // A local edit on GM 2 lands once and GM 1 does not overwrite it back.
+  const stashPuts: string[] = [];
+  const trackStash = (who: string, page: Page) => page.on('request', req => {
+    if (req.method() === 'PUT' && /\/api\/rooms\/[A-Z0-9]+\/sheets\/_stash$/.test(new URL(req.url()).pathname)) stashPuts.push(who);
+  });
+  trackStash('gm1', gm1);
+  trackStash('gm2', gm2);
+  await gm2.evaluate(() => {
+    hunterApp.store.update((d: any) => { d.stash.gold = 1234; }, 'gm2-local-edit');
+  });
+  await expect.poll(() => gm1.evaluate(() => hunterApp.api.sync.doc('stash')?.gold)).toBe(1234);
+  await gm1.waitForTimeout(1500);
+  expect(stashPuts).toEqual(['gm2']);
+});

@@ -7,8 +7,9 @@ import { describe, expect, test } from 'bun:test';
 import { reduce as linkReduce } from '../src/core/sync/link.ts';
 import type { BootInput, Link } from '../src/core/sync/link.ts';
 import { reduce as pushReduce } from '../src/core/sync/push.ts';
-import { A, ALL_REPLIES, BOOTS, KEY, L, deliver, g, key, moves, start, twoGmDeliverPut, twoGmEdit, twoGmPoll, twoGmPollRounds, twoGmRestartStretch, twoGmSettle, twoGmStart, twoGmTimer } from './models/sync-world.ts';
+import { A, ALL_REPLIES, BOOTS, KEY, L, deliver, g, key, moves, start, twoGmDeliverPut, twoGmEdit, twoGmPoll, twoGmPollRounds, twoGmRepublish, twoGmRestartStretch, twoGmSettle, twoGmStart, twoGmTimer } from './models/sync-world.ts';
 import type { Ev, World } from './models/sync-world.ts';
+import { HIDDEN_POLL_MS } from '../src/core/sync/link.ts';
 import { WRITER_STALE_MS } from '../src/core/sync/publish.ts';
 import { deadEnd } from './models/dead-ends.ts';
 
@@ -179,7 +180,7 @@ describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () 
     expect(w.puts).toHaveLength(2);
   });
 
-  test('a replaced GM phone takes over once the first GM stops polling for two poll periods, and a returning GM does not fight back', () => {
+  test('a replaced GM phone takes over once the first GM stops polling for WRITER_STALE_MS, and a returning GM does not fight back', () => {
     const w = twoGmStart('{"gold":500}', '{"gold":999}');
     twoGmPoll(w, 0);
     twoGmSettle(w);
@@ -187,8 +188,15 @@ describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () 
     twoGmSettle(w);
     expect(w.puts).toHaveLength(1);
 
-    // GM 1 goes silent for WRITER_STALE_MS while GM 2 keeps polling
-    w.now += WRITER_STALE_MS;
+    // One dropped poll (10 s) or a hidden GM poll interval (30 s) does not hand over the room
+    w.now += HIDDEN_POLL_MS;
+    twoGmPoll(w, 1);
+    twoGmSettle(w);
+    expect(w.puts).toHaveLength(1);
+    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+
+    // GM 1 stays silent past WRITER_STALE_MS while GM 2 keeps polling
+    w.now += WRITER_STALE_MS - HIDDEN_POLL_MS;
     twoGmPoll(w, 1);
     twoGmSettle(w);
     expect(w.puts).toHaveLength(2);
@@ -201,6 +209,31 @@ describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () 
     twoGmPollRounds(w, [0, 1], 5);
     expect(w.puts).toHaveLength(2);
     expect(w.doc).toEqual({ from: 'd-gm2', text: '{"gold":999}' });
+  });
+
+  test('changed raised late in a poll period or while GM 2 polls lag does not judge a live writer stale', () => {
+    const w = twoGmStart('{"gold":500}', '{"gold":999}');
+    twoGmPoll(w, 0);
+    twoGmSettle(w);
+
+    // GM 2 polls late in GM 1's window (500 ms before WRITER_STALE_MS), then its 800 ms debounce fires after wall clock crosses WRITER_STALE_MS
+    w.now += WRITER_STALE_MS - 500;
+    twoGmPoll(w, 1);
+    w.now += 800; // debounce delay crosses WRITER_STALE_MS on the current clock
+    twoGmPoll(w, 0); // GM 1 is still live
+    twoGmTimer(w, 1);
+    twoGmSettle(w);
+    expect(w.puts).toHaveLength(1);
+    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+
+    // GM 2 now stops polling (late/failing polls) while GM 1 stays live; an unrelated save or status change raises `changed` on GM 2 past WRITER_STALE_MS
+    w.now += WRITER_STALE_MS + 5000;
+    twoGmPoll(w, 0);
+    twoGmRepublish(w, 1);
+    twoGmTimer(w, 1);
+    twoGmSettle(w);
+    expect(w.puts).toHaveLength(1);
+    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
   });
 });
 

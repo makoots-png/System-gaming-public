@@ -215,7 +215,11 @@ describe('mayPut: two GM phones settle instead of overwriting each other', () =>
     expect(mayPut(base({ seen: '', want: '{"active":true}' }))).toBe(true);
   });
 
-  test('a replaced GM phone takes over once the previous writer has not polled for two poll periods', () => {
+  test('a replaced GM phone takes over once the previous writer has not polled for WRITER_STALE_MS (60 s, past ONLINE_MS and hidden polling)', () => {
+    expect(WRITER_STALE_MS).toBeGreaterThanOrEqual(15_000);
+    // one dropped poll (10 s gap) or a hidden GM poll (30 s) does not hand the room over
+    expect(mayPut(base({ presence: { [GM1]: iso(T0 - 10_000) } }))).toBe(false);
+    expect(mayPut(base({ presence: { [GM1]: iso(T0 - 30_000) } }))).toBe(false);
     expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS + 1) } }))).toBe(false);
     expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS) } }))).toBe(true);
     expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS - 5000) } }))).toBe(true);

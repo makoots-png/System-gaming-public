@@ -586,8 +586,8 @@ describe('the fudge never reaches the table (notes-8-fudge.md section 3)', () =>
   });
 
   test('setting a fudge leaves the players\' doc equal', () => {
-    // sync.ts sends nothing for a doc that says the same as the last one put (`sameDoc`, which reads the doc whole but
-    // its time), so a doc equal to the letter before and after a tap betrays nothing: no put, no change of pace
+    // sync.ts sends nothing when `mayPut` sees the same canonical text (`docText` / `SAME.fight`, which ignores `at`),
+    // so a doc equal to the letter before and after a tap betrays nothing: no put, no change of pace
     let fight: Fight = running(weighted());
     const sets: Command[] = [
       { type: 'fudge', set: { kind: 'weight', scope: { kind: 'side', side: 'foe' }, n: -4 } },

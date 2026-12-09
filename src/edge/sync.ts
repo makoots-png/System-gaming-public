@@ -186,8 +186,8 @@ const tapped = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => (...a: A)
 /** How the tap machine answers a tap's promise. */
 type Reply = { resolve(v: string): void; reject(e: TapError): void };
 /** The room data of one poll answer, for the link gen it was applied in. */
-type Shown = { gen: Gen | null; tag: string | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; presence: Record<string, string>; presenceOk: boolean; presenceSig: string; catalog: CatalogPointer | null };
-const NOTHING_SHOWN: Shown = { gen: null, tag: null, sheets: {}, docs: {}, presence: {}, presenceOk: false, presenceSig: '', catalog: null };
+type Shown = { gen: Gen | null; tag: string | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; presence: Record<string, string>; presenceOk: boolean; presenceAt: number | null; presenceSig: string; catalog: CatalogPointer | null };
+const NOTHING_SHOWN: Shown = { gen: null, tag: null, sheets: {}, docs: {}, presence: {}, presenceOk: false, presenceAt: null, presenceSig: '', catalog: null };
 /** A catalog read fetched during a player poll before docs and events are applied. */
 type CatFetched = { readonly read: CatalogRead; readonly asked: readonly ItemDefId[] };
 /** A reply and the room data that came with it, for the `apply` effect. */
@@ -687,6 +687,8 @@ export function register(app: SyncHost): void {
     const prevTag = shown.tag;
     const prevPresenceSig = prevGen === link.gen ? shown.presenceSig : '';
     const presenceOk = !!(r.gm && r.presence);
+    const pollNow = Date.parse(r.now);
+    const presenceAt = presenceOk && Number.isFinite(pollNow) ? pollNow : null;
     const keepIntro = keepLocalIntro(introWrite, introStamp);
     const sameBoard = r.same === true && prevGen === link.gen;
     const nextSheets = sameBoard ? shown.sheets : r.sheets!;
@@ -694,7 +696,7 @@ export function register(app: SyncHost): void {
     const docs = !sameBoard && keepIntro && prevGen === link.gen && shown.docs.intro ? { ...rawDocs, intro: shown.docs.intro } : rawDocs;
     const nextTag = r.tag ?? null;
     const boardChanged = prevGen !== link.gen || nextTag === null || nextTag !== prevTag;
-    shown = { gen: link.gen, tag: nextTag, sheets: nextSheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, presenceSig: prevPresenceSig, catalog: r.catalog ?? null };
+    shown = { gen: link.gen, tag: nextTag, sheets: nextSheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, presenceAt, presenceSig: prevPresenceSig, catalog: r.catalog ?? null };
     // a message the room took before this phone's join came while the phone was out of the room: it is told in one window
     const joined = link.at === 'live' && link.key === null ? joinedAt(sy(), link.code) : null;
     const page = r.events.filter(e => e.seq > after).sort((a, b) => a.seq - b.seq);
@@ -1219,8 +1221,9 @@ export function register(app: SyncHost): void {
   }
   /**
    * The docs this GM phone keeps in the room. Each `build` answers what the room should hold now (null: nothing). A doc is
-   * put when it differs from the room's (`at` aside), so nothing remembers what was sent: a failed put is tried again at
-   * the next change or poll, and nothing is put before this stretch of the link has read the room's docs.
+   * put only when `mayPut` (publish.ts) allows it against the room's copy and `docSeen` (the last canonical `SAME` text
+   * this phone saw in this stretch): a failed put leaves `docSeen` unchanged so it is tried again at the next change or
+   * poll, and nothing is put before this stretch of the link has read the room's docs.
    */
   const publishers = new Map<PublishedDoc, () => unknown>([
     // a player hunter the GM's fight holds is marked `wait` in the same doc as its grant (class-holders.ts `holdersDocOf`)
@@ -1276,9 +1279,11 @@ export function register(app: SyncHost): void {
     if (link.gen !== gen || !gmRoom() || shown.gen !== gen) return 'unsent';
     const built = buildDoc(name);
     if (!built) { docSeen.set(name, ''); return 'unsent'; }
-    const stored = view().docs[name] as Stored<DocOf<K>> | undefined;
+    const s = view();
+    const stored = s.docs[name] as Stored<DocOf<K>> | undefined;
     const room = stored ? { text: docText(name, stored.data), from: stored.from } : null;
-    if (!mayPut({ want: built.text, seen: docSeen.get(name) ?? null, room, self: deviceId(), presence: view().presenceOk ? view().presence : null, now: serverNow() })) {
+    const hasPresence = s.presenceOk && s.presenceAt !== null;
+    if (!mayPut({ want: built.text, seen: docSeen.get(name) ?? null, room, self: deviceId(), presence: hasPresence ? s.presence : null, now: s.presenceAt ?? 0 })) {
       docSeen.set(name, built.text);
       return 'unsent';
     }
