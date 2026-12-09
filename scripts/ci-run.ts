@@ -21,6 +21,7 @@ import {
   type PublicRun,
   type TreeEquiv,
 } from './ci-plan.ts';
+import { playwrightArgsFor } from './golden-paths.ts';
 
 export const PUBLIC_RUNS = 'https://api.github.com/repos/the-owner/System-gaming-public/actions/runs';
 export const WORKFLOW = '.github/workflows/ci.yml';
@@ -131,14 +132,24 @@ export function parseWaitMinutes(raw: string | undefined): number {
   return Number.isFinite(n) && n >= 0 ? n : DEFAULT_WAIT_MIN;
 }
 
-/** Local commands that run for `plan`. */
+/** Local commands that run for `plan`. In local fallback on a full browser pass, touched golden paths run first. */
 export function stepsOf(plan: CiPlan): Step[] {
   const browserFiles = plan.browser === 'all' || plan.browser === 'none' ? [] : [...plan.browser];
+  const goldenBrowser = plan.browser === 'all' && plan.golden.length > 0 ? playwrightArgsFor(plan.golden) : null;
   const all: (Step & { readonly run: boolean })[] = [
     { run: true, name: 'typecheck', cmd: ['bunx', 'tsc', '--noEmit'], retry: ['bunx', 'tsc', '--noEmit'] },
     { run: true, name: 'typecheck of the views', cmd: ['bunx', 'tsc', '-p', 'tsconfig.views.json', '--noEmit'], retry: ['bunx', 'tsc', '-p', 'tsconfig.views.json', '--noEmit'] },
     { run: true, name: 'strict null check of opted-in views', cmd: ['bunx', 'tsc', '-p', 'tsconfig.views.strict.json', '--noEmit'], retry: ['bunx', 'tsc', '-p', 'tsconfig.views.strict.json', '--noEmit'] },
     { run: plan.unit, name: 'unit tests and lint checks', cmd: [...UNIT], retry: [...UNIT] },
+    ...(goldenBrowser
+      ? [{
+          run: true,
+          name: `golden browser tests (${plan.golden.join(', ')})`,
+          cmd: ['bunx', 'playwright', 'test', ...goldenBrowser.files, '-g', goldenBrowser.grep],
+          retry: ['bunx', 'playwright', 'test', ...goldenBrowser.files, '-g', goldenBrowser.grep, '--last-failed'],
+          env: { CI: '1', E2E_PORT, E2E_FEEL: 'skip' },
+        }]
+      : []),
     {
       run: plan.browser === 'all' || browserFiles.length > 0,
       name: plan.browser === 'all' ? 'browser tests' : 'the browser test files this push changes',

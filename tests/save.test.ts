@@ -1020,7 +1020,7 @@ describe('gates', () => {
 describe('the Hunter type', () => {
   test('a hunter missing a field does not compile', () => {
     const { gold, ...noGold } = newHunter();
-    // @ts-expect-error
+    // @ts-expect-error missing gold field must not compile
     const broken: Hunter = noGold;
     const whole: Hunter = { ...noGold, gold };
     expect(Object.keys(whole)).toHaveLength(Object.keys(broken).length + 1);

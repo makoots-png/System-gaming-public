@@ -9,7 +9,8 @@
     "e2e": "playwright test",
     "ci": "bun scripts/ci.ts",
     "deps": "bun scripts/deps.ts",
-    "charts": "bun scripts/statecharts.ts --write"
+    "charts": "bun scripts/statecharts.ts --write",
+    "golden": "bun scripts/golden.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.49.1",

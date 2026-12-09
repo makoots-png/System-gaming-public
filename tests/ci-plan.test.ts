@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   planOf,
+  goldenOf,
   changedFrom,
   trustRemote,
   testedTree,
@@ -38,8 +39,8 @@ describe('which passes a push needs', () => {
       expect([f, planOf([f, 'docs/agent-handoff/handoff.md']).unit]).toEqual([f, true]);
     }
   });
-  test('a unit test, a model, a generator script, the guide or the CI\'s own scripts run no browser test', () => {
-    for (const f of ['tests/solo.test.ts', 'tests/unit-timings.json', 'tests/models/room-world.ts', 'scripts/charts/solo.ts', 'scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'docs/guide/combat.md', 'docs/audit/2026-11-19-neon-audit.md', '.githooks/pre-push', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', '.claude/settings.json', '.claude/agents/writer.md', '.github/workflows/ci.yml', 'scripts/ci-public.sh', 'scripts/publish-clean.ts', '.private/scrub-terms.tsv']) {
+  test('a unit test, a model, a generator script, the guide, guard files, or the CI\'s own scripts run no browser test', () => {
+    for (const f of ['tests/solo.test.ts', 'tests/guards.test.ts', 'tests/lint.test.ts', 'tests/skips.tsv', 'tests/unit-timings.json', 'tests/models/room-world.ts', 'scripts/charts/solo.ts', 'scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/qd.ts', 'scripts/golden-paths.ts', 'scripts/golden.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'docs/guide/combat.md', 'docs/audit/2026-11-19-neon-audit.md', '.githooks/pre-push', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', '.claude/settings.json', '.claude/hooks/no-bypass.py', '.claude/agents/writer.md', '.github/workflows/ci.yml', 'scripts/ci-public.sh', 'scripts/publish-clean.ts', '.private/scrub-terms.tsv']) {
       const p = planOf([f, 'docs/agent-handoff/handoff.md']);
       expect([f, p.unit, p.browser, p.lag]).toEqual([f, true, 'none', false]);
     }
@@ -49,10 +50,22 @@ describe('which passes a push needs', () => {
     expect(planOf(['tests/e2e/feel.e2e.ts'])).toMatchObject({ browser: [], lag: true });
     expect(planOf(['tests/e2e/feel.e2e.ts', 'tests/e2e/maps.e2e.ts'])).toMatchObject({ browser: ['tests/e2e/maps.e2e.ts'], lag: true });
   });
-  test('anything a browser test can see runs everything', () => {
+  test('anything a browser test can see runs everything, and golden path owners are named on plan.golden and plan.why', () => {
     for (const f of ['src/app.js', 'src/core/rules.ts', 'src/views/map.js', 'src/sw.js', 'public/app.css', 'server.ts', 'scripts/build.ts', 'scripts/e2e-shard.ts', 'tests/e2e-timings.json', 'tests/e2e/helpers.ts', 'tests/fixtures/saves/main.json', 'playwright.config.ts', 'package.json', 'bun.lock', 'tsconfig.json', 'types/bun.d.ts', 'a-file-nobody-listed.txt']) {
-      expect([f, planOf([f, 'tests/e2e/maps.e2e.ts', 'docs/agent-handoff/handoff.md'])]).toEqual([f, FULL]);
+      const p = planOf([f, 'tests/e2e/maps.e2e.ts', 'docs/agent-handoff/handoff.md']);
+      expect([f, p.unit, p.browser, p.lag]).toEqual([f, FULL.unit, FULL.browser, FULL.lag]);
     }
+    expect(goldenOf(['src/views/guild.js'])).toEqual([]);
+    expect(planOf(['src/views/guild.js'])).toEqual(FULL);
+
+    const solo = planOf(['src/core/gates/solo.ts']);
+    expect([solo.unit, solo.browser, solo.lag]).toEqual([true, 'all', true]);
+    expect(solo.golden).toEqual(['GP-04']);
+    expect(solo.why).toBe('Touches golden paths: GP-04.');
+
+    const multi = planOf(['src/views/map.js', 'src/core/tutorial-gate.ts']);
+    expect(multi.golden).toEqual(['GP-03', 'GP-06']);
+    expect(multi.why).toBe('Touches golden paths: GP-03, GP-06.');
   });
   test('the hook\'s list is one path a line; an empty list is a push that changes nothing', () => {
     expect(changedFrom('src/app.js\n\n tests/e2e/maps.e2e.ts \n')).toEqual(['src/app.js', 'tests/e2e/maps.e2e.ts']);

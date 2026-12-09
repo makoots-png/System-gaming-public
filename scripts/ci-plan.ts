@@ -2,16 +2,20 @@
 // .githooks/pre-push gives it the files. A pass is skipped only where no changed file can change its result; anything
 // this file does not know runs everything.
 
-/** What a push runs: the typecheck always; the unit tests or not; the browser tests all, some files, or none; the lag test or not. */
+import { touchedGoldenPaths, type GoldenPathId } from './golden-paths.ts';
+
+/** What a push runs: the typecheck always; the unit tests or not; the browser tests all, some files, or none; the lag test or not; and which golden paths it touches. */
 export type CiPlan = {
   readonly unit: boolean;
   readonly browser: 'all' | 'none' | readonly string[];
   readonly lag: boolean;
-  /** One sentence for the push's log: what is skipped and why. Empty when everything runs. */
+  /** One sentence for the push's log: what is skipped and why, plus any touched golden paths. Empty when everything runs and no golden path is touched. */
   readonly why: string;
+  /** Golden paths whose owner files this push changes (empty when none or unknown). */
+  readonly golden: readonly GoldenPathId[];
 };
 
-export const FULL: CiPlan = { unit: true, browser: 'all', lag: true, why: '' };
+export const FULL: CiPlan = { unit: true, browser: 'all', lag: true, why: '', golden: [] };
 
 /**
  * The lead's notes: nothing is built from them, and no test opens one (the lint "no test opens a file under
@@ -31,7 +35,7 @@ export const shotsOnly = (files: readonly string[]): boolean => files.length > 0
  */
 const isUnitOnly = (f: string): boolean =>
   /^tests\/[^/]+\.test\.ts$/.test(f) || f.startsWith('tests/models/') || f.startsWith('scripts/charts/')
-  || ['tests/unit-timings.json', 'scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'README.md'].includes(f)
+  || ['tests/unit-timings.json', 'tests/skips.tsv', 'scripts/statecharts.ts', 'scripts/deps.ts', 'scripts/ci.ts', 'scripts/ci-plan.ts', 'scripts/ci-run.ts', 'scripts/golden-paths.ts', 'scripts/golden.ts', 'scripts/qd.ts', 'docs/agent-handoff/questionable-decisions.md', 'AGENTS.md', 'README.md'].includes(f)
   || f.startsWith('.githooks/')
   // the guide's area files: read by coding agents and by the lint that checks AGENTS.md names them, never served or read by a browser test
   || f.startsWith('docs/guide/')
@@ -47,6 +51,15 @@ const isUnitOnly = (f: string): boolean =>
 const isBrowserTest = (f: string): boolean => /^tests\/e2e\/[^/]+\.e2e\.ts$/.test(f);
 const LAG_TEST = 'tests/e2e/feel.e2e.ts';
 
+/** Golden path IDs touched by the changed files (matched against each path's owners in scripts/golden-paths.ts). */
+export const goldenOf = (files: readonly string[] | null): readonly GoldenPathId[] => touchedGoldenPaths(files);
+
+const withGolden = (base: Omit<CiPlan, 'golden'>, golden: readonly GoldenPathId[]): CiPlan => {
+  if (golden.length === 0) return { ...base, golden };
+  const note = `Touches golden paths: ${golden.join(', ')}.`;
+  return { ...base, golden, why: base.why ? `${base.why} ${note}` : note };
+};
+
 /**
  * The plan for a push that changes `files` (paths from the repo's root), or everything when the files are not known
  * (`null`: a new branch, a range git could not read). The app's code, its static files, the server, the build, the
@@ -56,6 +69,7 @@ const LAG_TEST = 'tests/e2e/feel.e2e.ts';
 export function planOf(files: readonly string[] | null): CiPlan {
   if (files === null) return FULL;
   const named = files.filter(f => f !== '');
+  const golden = goldenOf(named);
   const rest = named.filter(f => !isNotes(f) && !isShot(f));
   // A push that changes no file at all is not a push of notes: it keeps its unit tests.
   if (named.length > 0 && rest.length === 0) {
@@ -64,16 +78,16 @@ export function planOf(files: readonly string[] | null): CiPlan {
       : shotsOnly(named)
         ? 'Only screenshots under tests/e2e/shots/ changed: no test reads them, so the typecheck runs alone.'
         : 'Only docs/agent-handoff/ and screenshots under tests/e2e/shots/ changed: no test reads them, so the typecheck runs alone.';
-    return { unit: false, browser: 'none', lag: false, why };
+    return withGolden({ unit: false, browser: 'none', lag: false, why }, golden);
   }
   if (rest.every(isUnitOnly)) {
-    return { unit: true, browser: 'none', lag: false, why: 'Only unit tests, charts, guides or the CI\'s own scripts changed: no browser test reads them.' };
+    return withGolden({ unit: true, browser: 'none', lag: false, why: 'Only unit tests, charts, guides or the CI\'s own scripts changed: no browser test reads them.' }, golden);
   }
   if (rest.every(f => isUnitOnly(f) || isBrowserTest(f))) {
     const changed = rest.filter(isBrowserTest);
-    return { unit: true, browser: changed.filter(f => f !== LAG_TEST), lag: changed.includes(LAG_TEST), why: 'Only these browser test files changed, and the app did not: the others would test what the last push tested.' };
+    return withGolden({ unit: true, browser: changed.filter(f => f !== LAG_TEST), lag: changed.includes(LAG_TEST), why: 'Only these browser test files changed, and the app did not: the others would test what the last push tested.' }, golden);
   }
-  return FULL;
+  return golden.length === 0 ? FULL : withGolden({ unit: true, browser: 'all', lag: true, why: '' }, golden);
 }
 
 /** The changed files as the hook hands them over (one path a line in `CI_CHANGED`), or null when it handed none. */

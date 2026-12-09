@@ -819,4 +819,48 @@ describe('runCi orchestration', () => {
     expect(noPause.spawns.length).toBe(1);
     expect(noPause.errors.join('\n')).toContain('CI failed at: typecheck');
   });
+
+  test('F22: local fallback runs touched golden designated browser tests before the full browser sweep, while green CI still skips them', async () => {
+    const localGolden = makeHarness({
+      headTree: TREE_OTHER,
+      env: { CI_CHANGED: 'src/core/tutorial-gate.ts\n' },
+    });
+    expect(await runCi(localGolden.deps)).toBe(0);
+    const out = localGolden.logs.join('\n');
+    expect(out).toContain('== CI path: local fallback');
+    expect(out).toContain('Touches golden paths: GP-03.');
+    const cmds = localGolden.spawns.map(s => s.cmd);
+    expect(cmds.length).toBe(7);
+    expect(cmds[4]!.slice(0, 5)).toEqual(['bunx', 'playwright', 'test', 'tests/e2e/tutorial-gate.e2e.ts', '-g']);
+    expect(cmds[5]).toEqual(['bunx', 'playwright', 'test']);
+    expect(cmds[6]).toEqual(['bunx', 'playwright', 'test', 'tests/e2e/feel.e2e.ts', '--workers=1']);
+
+    // Non-golden src/ file inserts no golden pre-step.
+    const localNonGolden = makeHarness({
+      headTree: TREE_OTHER,
+      env: { CI_CHANGED: 'src/views/guild.js\n' },
+    });
+    expect(await runCi(localNonGolden.deps)).toBe(0);
+    expect(localNonGolden.spawns.map(s => s.cmd.join(' '))).toEqual([
+      'bunx tsc --noEmit',
+      'bunx tsc -p tsconfig.views.json --noEmit',
+      'bunx tsc -p tsconfig.views.strict.json --noEmit',
+      'bun test --parallel=4',
+      'bunx playwright test',
+      'bunx playwright test tests/e2e/feel.e2e.ts --workers=1',
+    ]);
+
+    // Green public run skips both the golden step and full browser step.
+    const greenGolden = makeHarness({
+      headTree: TREE_GREEN,
+      env: { CI_CHANGED: 'src/core/tutorial-gate.ts\n' },
+    });
+    expect(await runCi(greenGolden.deps)).toBe(0);
+    expect(greenGolden.spawns.map(s => s.cmd.join(' '))).toEqual([
+      'bunx tsc --noEmit',
+      'bunx tsc -p tsconfig.views.json --noEmit',
+      'bunx tsc -p tsconfig.views.strict.json --noEmit',
+      'bunx playwright test tests/e2e/feel.e2e.ts --workers=1',
+    ]);
+  });
 });
