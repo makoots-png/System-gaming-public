@@ -301,10 +301,10 @@ describe('only the GM\'s tap moves a story', () => {
     const quest = { id: qid('q50'), kind: 'urgent' as const, title: 'Hold the bridge', desc: '', objectives: [], rewards: newRewards(), status: 'active' as const, issuedAt: AT, doneAt: null, dueAt: '2026-11-19T09:00:00.000Z', from: 'gm' as const, penaltyText: '', onFail: newRewards(), secret: false };
     const withQuest = { ...base, hunters: base.hunters.map(h => (h.id === 'h2' ? { ...h, quests: [...h.quests, quest] } : h)) };
     same(ok(finishQuest(withQuest, 'h2', 'q50', { ...DAY, vitals: 'sheet' })).save);
-    const failed = rollover(withQuest, { today: TODAY, at: AT, nowMs: Date.parse(AT), gm: true });
+    const failed = rollover(withQuest, { today: TODAY, at: AT, nowMs: Date.parse(AT), gm: true, R: RULES });
     expect(failed.save.hunters[1]!.quests.find(q => q.id === 'q50')!.status, 'the quest failed').toBe('failed');
     same(failed.save);
-    same(rollover(base, { today: day('2026-11-22'), at: '2026-11-22T10:00:00.000Z', nowMs: Date.parse('2026-11-22T10:00:00.000Z'), gm: true }).save);
+    same(rollover(base, { today: day('2026-11-22'), at: '2026-11-22T10:00:00.000Z', nowMs: Date.parse('2026-11-22T10:00:00.000Z'), gm: true, R: RULES }).save);
     const gate = { id: personalGateId(1), name: 'Goblin Warren', rank: 'E' as const, monsters: [{ monsterId: seedId<'m'>('goblin') as MonsterId, count: 1 }], at: '2026-11-18T08:00:00.000Z', closesAt: '2026-11-19T08:00:00.000Z' };
     const closing = { ...base, hunters: base.hunters.map(h => (h.id === 'h2' ? { ...h, solo: { clock: { at: 'off' as const }, gates: [gate] } } : h)) };
     same(ok(soloTick(closing, { now: new Date(AT), R: RULES, gm: true, seed: 1 })).save);

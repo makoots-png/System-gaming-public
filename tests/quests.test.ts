@@ -202,6 +202,26 @@ describe('progress and edits', () => {
     expect(questOf({ from: 'self', rewards: rich, penaltyText: 'Run' }, qid('q1'), AT)).toMatchObject({ rewards: newRewards(), penaltyText: '' });
     expect(questOf({ from: 'gm', rewards: rich }, qid('q1'), AT).rewards.gold).toBe(500);
   });
+  test('a GM editing a System daily takes ownership as gm so future rollovers keep custom rewards; a player edit stays system', () => {
+    const sysDaily: Quest = {
+      ...questIn('active', 'daily'), id: qid('q801'), from: 'system',
+      title: RULES.dailyTemplate.title, desc: RULES.dailyTemplate.desc,
+      objectives: RULES.dailyTemplate.objectives.map(o => ({ ...o })),
+      rewards: { ...newRewards(), xp: 25, points: 0 },
+    };
+    const h = hunterWith(sysDaily);
+    const customRewards = { ...newRewards(), xp: 60, gold: 25 };
+    const gmEdited = ok(editQuest(h, 'q801', {
+      kind: 'daily', title: sysDaily.title, desc: sysDaily.desc, objectives: sysDaily.objectives,
+      rewards: customRewards, onFail: sysDaily.onFail, dueAt: null, penaltyText: '',
+    }, 'gm'));
+    expect(gmEdited.quests[0]).toMatchObject({ from: 'gm', rewards: customRewards });
+    const playerEdited = ok(editQuest(h, 'q801', {
+      kind: 'daily', title: sysDaily.title, desc: 'Renamed note', objectives: sysDaily.objectives,
+      rewards: customRewards, onFail: sysDaily.onFail, dueAt: null, penaltyText: '',
+    }, 'player'));
+    expect(playerEdited.quests[0]).toMatchObject({ from: 'system', desc: 'Renamed note', rewards: sysDaily.rewards });
+  });
 });
 
 describe('a completion', () => {
@@ -249,9 +269,15 @@ describe('the Job Change chain and the penalty, heard in the same step', () => {
 
 describe('the daily rollover', () => {
   const save = (h: Hunter): Save => ({ ...freshSave({ now: new Date(AT), newDeviceToken: () => 'test-device-token-0123456789abcd', newDeviceId: () => dev('d') }, { onboarded: true }), seq: 50, hunters: [h], world: { day: 1, lastDailyKey: day('2026-11-13'), session: 0 } });
+  const systemDaily = (o: Partial<Quest> = {}): Quest => ({
+    ...questIn('active', 'daily'), id: qid('q100'), from: 'system',
+    title: RULES.dailyTemplate.title, desc: RULES.dailyTemplate.desc,
+    objectives: RULES.dailyTemplate.objectives.map(x => ({ ...x })),
+    rewards: { ...newRewards(), xp: 25, points: 1 }, ...o,
+  }) as Quest;
   test('a missed day resets the dailies, the streak, and raises the penalty with its Zone quest from seq', () => {
     const h = { ...hunterWith(daily('d1', 'active')), daily: { streak: 3, lastCompleteKey: day('2026-11-12'), lastCheckedKey: day('2026-11-13') } };
-    const r = rollover(save(h), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false }), x = r.save.hunters[0]!;
+    const r = rollover(save(h), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false, R: RULES }), x = r.save.hunters[0]!;
     expect(x.daily).toEqual({ streak: 0, lastCompleteKey: day('2026-11-12'), lastCheckedKey: day('2026-11-14') });
     expect(x.penalty).toEqual({ since: AT, days: 1, questId: 'q51' });
     expect(x.quests.map(q => [q.id, q.status])).toEqual([['d1', 'active'], ['q51', 'active']]);
@@ -262,7 +288,7 @@ describe('the daily rollover', () => {
   });
   test('dailies done yesterday are reset with no penalty', () => {
     const h = { ...hunterWith(daily('d1', 'done')), daily: { streak: 3, lastCompleteKey: day('2026-11-13'), lastCheckedKey: day('2026-11-13') } };
-    const x = rollover(save(h), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false }).save.hunters[0]!;
+    const x = rollover(save(h), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false, R: RULES }).save.hunters[0]!;
     expect(x.penalty).toBeNull();
     expect(x.daily.streak).toBe(3);
     expect(x.quests[0]).toMatchObject({ status: 'active', objectives: [{ progress: 0 }] });
@@ -270,17 +296,83 @@ describe('the daily rollover', () => {
   test('on the GM\'s phone a hunter that never completed a daily is not penalized', () => {
     const h = { ...hunterWith(daily('d1')), daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: day('2026-11-13') } };
     expect(tracked(h, true)).toBe(false);
-    expect(rollover(save(h), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: true }).save.hunters[0]!.penalty).toBeNull();
+    expect(rollover(save(h), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: true, R: RULES }).save.hunters[0]!.penalty).toBeNull();
   });
   test('an urgent quest past its due time fails, and the rollover is due for it on the same day', () => {
     const urgent = { ...questIn('active', 'urgent'), dueAt: '2026-11-14T09:00:00.000Z' };
     const h = { ...hunterWith(urgent), daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: day('2026-11-14') } };
     const s = { ...save(h), world: { day: 1, lastDailyKey: day('2026-11-14'), session: 0 } };
     expect(rolloverDue(s, day('2026-11-14'), Date.parse(AT))).toBe(true);
-    const r = rollover(s, { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false });
+    const r = rollover(s, { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false, R: RULES });
     expect(r.save.hunters[0]!.quests[0]!.status).toBe('failed');
     expect(r.told.failed).toEqual([{ hid: 'h1', qid: urgent.id, name: h.name, title: 'Clear the den' }]);
     expect(rolloverDue(r.save, day('2026-11-14'), Date.parse(AT))).toBe(false);
+  });
+  test('an existing hunter\'s unchanged System daily adopts R.dailyTemplate.rewards at rollover, keeps past points, and still pays the 7-day streak point', () => {
+    const oldDone = systemDaily({
+      status: 'done', doneAt: '2026-11-13T18:00:00.000Z', told: true,
+      objectives: RULES.dailyTemplate.objectives.map(x => ({ ...x, progress: x.target })),
+      rewards: { ...newRewards(), xp: 50, points: 1 },
+    });
+    const h0: Hunter = {
+      ...hunterWith(oldDone), bonusPoints: 12,
+      daily: { streak: RULES.streakBonusEvery - 1, lastCompleteKey: day('2026-11-13'), lastCheckedKey: day('2026-11-13') },
+    };
+    const r7 = rolledOver(save(h0), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false, R: RULES, vitals: () => 'sheet', room: null });
+    const h7 = r7.save.hunters[0]!;
+    expect(h7.bonusPoints, 'past points stay untouched').toBe(12);
+    expect(h7.daily.streak).toBe(RULES.streakBonusEvery - 1);
+    expect(h7.quests[0]!.rewards).toEqual(RULES.dailyTemplate.rewards);
+    expect(h7.quests[0]!.rewards.points).toBe(0);
+    // Day 7 completion pays 25 XP + 1 streak bonus point (not 2 points).
+    const done7 = ok(finishQuest(r7.save, 'h1', oldDone.id, { at: AT, today: day('2026-11-14'), R: RULES, vitals: 'sheet' }));
+    expect([done7.save.hunters[0]!.xp, done7.save.hunters[0]!.bonusPoints, done7.completed.bonus]).toEqual([25, 12 + STREAK_BONUS_POINTS, true]);
+    // Day 8 rollover + completion pays 25 XP and 0 ability points.
+    const r8 = rolledOver(done7.save, { today: day('2026-11-15'), at: '2026-11-15T10:00:00.000Z', nowMs: Date.parse('2026-11-15T10:00:00.000Z'), gm: false, R: RULES, vitals: () => 'sheet', room: null });
+    const done8 = ok(finishQuest(r8.save, 'h1', oldDone.id, { at: '2026-11-15T10:00:00.000Z', today: day('2026-11-15'), R: RULES, vitals: 'sheet' }));
+    expect([done8.save.hunters[0]!.xp, done8.save.hunters[0]!.bonusPoints, done8.completed.bonus]).toEqual([50, 12 + STREAK_BONUS_POINTS, false]);
+  });
+  test('seed hunters and custom table dailyTemplate overrides also sync rewards at rollover as independent copies', () => {
+    const customR = { ...RULES, dailyTemplate: { ...RULES.dailyTemplate, rewards: { ...newRewards(), xp: 40, gold: 15, boons: [{ name: 'Guild Stamp', text: 'One token.' }] } } };
+    const seedH: Hunter = { ...hunterWith(systemDaily({ rewards: { ...newRewards(), xp: 25, points: 1 } })), id: hid('h1'), seed: true, daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: day('2026-11-13') } };
+    const h2: Hunter = { ...hunterWith(systemDaily({ id: qid('q101'), rewards: { ...newRewards(), xp: 25, points: 1 } })), id: hid('h2'), daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: day('2026-11-13') } };
+    const base = { ...save(seedH), hunters: [seedH, h2] };
+    const r1 = rollover(base, { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: true, R: customR });
+    expect(r1.save.hunters[0]!.quests[0]!.rewards).toEqual(customR.dailyTemplate.rewards);
+    expect(r1.save.hunters[1]!.quests[0]!.rewards).toEqual(customR.dailyTemplate.rewards);
+    expect(r1.save.hunters[0]!.quests[0]!.rewards.boons).not.toBe(customR.dailyTemplate.rewards.boons);
+    expect(r1.save.hunters[0]!.quests[0]!.rewards.boons).not.toBe(r1.save.hunters[1]!.quests[0]!.rewards.boons);
+    // When table rules return to shipped defaults, the next rollover adopts points: 0 again.
+    const r2 = rollover(r1.save, { today: day('2026-11-15'), at: '2026-11-15T10:00:00.000Z', nowMs: Date.parse('2026-11-15T10:00:00.000Z'), gm: true, R: RULES });
+    expect(r2.save.hunters[0]!.quests[0]!.rewards).toEqual(RULES.dailyTemplate.rewards);
+    expect(r2.save.hunters[1]!.quests[0]!.rewards).toEqual(RULES.dailyTemplate.rewards);
+  });
+  test('rollover leaves customized dailies untouched: edited title/objectives, counted objectives, gm/self sources, and GM-edited System dailies', () => {
+    const customRewards = { ...newRewards(), xp: 75, points: 2, gold: 30 };
+    const renamed = systemDaily({ id: qid('q110'), title: 'Shadow Conditioning', rewards: customRewards });
+    const diffTarget = systemDaily({ id: qid('q111'), objectives: RULES.dailyTemplate.objectives.map((o, i) => (i === 0 ? { ...o, target: 50 } : { ...o })), rewards: customRewards });
+    const diffLen = systemDaily({ id: qid('q112'), objectives: RULES.dailyTemplate.objectives.slice(0, 3).map(o => ({ ...o })), rewards: customRewards });
+    const counted = systemDaily({
+      id: qid('q113'),
+      objectives: RULES.dailyTemplate.objectives.map((o, i) => (i === 0 ? { ...o, count: { rule: { on: 'kill' as const, where: [], measure: { of: 'facts' as const }, within: 'ever' as const }, mark: '' } } : { ...o })),
+      rewards: customRewards,
+    });
+    const gmDaily = systemDaily({ id: qid('q114'), from: 'gm', rewards: customRewards });
+    const selfDaily = systemDaily({ id: qid('q115'), from: 'self', rewards: customRewards });
+    const editedBase = systemDaily({ id: qid('q116'), rewards: { ...newRewards(), xp: 25, points: 1 } });
+    const gmEdited = ok(editQuest(hunterWith(editedBase), 'q116', {
+      kind: 'daily', title: editedBase.title, desc: editedBase.desc, objectives: editedBase.objectives,
+      rewards: customRewards, onFail: editedBase.onFail, dueAt: null, penaltyText: '',
+    }, 'gm')).quests[0]!;
+    const h: Hunter = {
+      ...hunterWith(renamed, diffTarget, diffLen, counted, gmDaily, selfDaily, gmEdited),
+      daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: day('2026-11-13') },
+    };
+    const next = rollover(save(h), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: true, R: RULES }).save.hunters[0]!;
+    for (const q of next.quests) {
+      expect(q.rewards, q.id).toEqual(customRewards);
+      expect(q.status, q.id).toBe('active');
+    }
   });
 });
 
@@ -444,7 +536,7 @@ describe('a quest that counts by itself, and what failing costs (feature 1\'s no
     let s = write(checked(saveWith(daily), '2026-11-14'), [kill('Beast')]);
     expect(questNews(s.hunters[0]!).map(q => q.title), 'day 1').toEqual(['Ten Beasts']);
     s = { ...s, hunters: [questTold(s.hunters[0]!, 'q7')] };
-    s = rollover(s, { today: day('2026-11-15'), at: '2026-11-15T10:00:00.000Z', nowMs: Date.parse('2026-11-15T10:00:00.000Z'), gm: false }).save;
+    s = rollover(s, { today: day('2026-11-15'), at: '2026-11-15T10:00:00.000Z', nowMs: Date.parse('2026-11-15T10:00:00.000Z'), gm: false, R: RULES }).save;
     expect(quest(s).status, 'reset in place, the same id').toBe('active');
     s = write(s, [kill('Beast')], ctx({ at: '2026-11-15T11:00:00.000Z', today: day('2026-11-15') }));
     expect(questNews(s.hunters[0]!).map(q => q.title), 'day 2').toEqual(['Ten Beasts']);

@@ -522,7 +522,7 @@ export type RolledOver = { save: Save; said: Said[]; penalties: Rollover['penalt
  * told of the quests the GM issued when `ROOM_HEARS.overdue`. The Quests view shows its windows only once its write is saved.
  */
 export function rolledOver(save: Save, o: Day & { nowMs: number; gm: boolean; vitals: (hid: string) => VitalsAt; room: RoomCode | null }): RolledOver {
-  const r = rollover(save, { today: o.today, at: o.at, nowMs: o.nowMs, gm: o.gm });
+  const r = rollover(save, { today: o.today, at: o.at, nowMs: o.nowMs, gm: o.gm, R: o.R });
   let s = r.save;
   const failed: RolledOver['failed'] = [];
   for (const f of r.told.failed) {

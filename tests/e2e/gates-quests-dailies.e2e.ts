@@ -1557,3 +1557,74 @@ test('Bestiary Put in a gate never spawns a gate on cancel, targets a lone open 
     expect(await gm.evaluate(() => JSON.stringify(hunterApp.store.get().gates))).toBe(before);
   });
 });
+
+test('an existing hunter adopts updated daily rewards on rollover, keeps past points and the 7-day streak point, and a GM-edited daily keeps custom rewards (D11)', async ({ device }) => {
+  const page = await newYorkPhone(device, 'player', '2026-11-10T12:00:00-05:00');
+  await onboardPlayer(page, 'Veteran Kai');
+  await dismissAll(page);
+
+  await test.step('seed a pre-B2c hunter: completed old system daily (+1 ability point), 6-day streak, and 5 past bonus points', async () => {
+    await page.evaluate(() => hunterApp.store.update(() => {
+      const h = hunterApp.store.active();
+      const q = h.quests.find((x: any) => x.kind === 'daily');
+      q.from = 'system';
+      q.rewards.xp = 25;
+      q.rewards.points = 1;
+      q.status = 'done';
+      q.doneAt = '2026-11-10T11:00:00-05:00';
+      q.told = true;
+      for (const o of q.objectives) o.progress = o.target;
+      h.bonusPoints = 5;
+      h.daily = { streak: 6, lastCompleteKey: '2026-11-10', lastCheckedKey: '2026-11-10' };
+    }, 'test-setup-old-daily'));
+    await go(page, 'quests');
+    await page.locator('#view-quests [data-tab="done"]').tap();
+    await expect(page.locator('#view-quests .qc.kind-daily .qr')).toContainText('+1 ability point');
+  });
+
+  await test.step('day 7 rollover syncs the unchanged System daily to 0 ability points while keeping past points and streak', async () => {
+    await passMinutePast(page, '2026-11-11T12:00:00-05:00');
+    await page.locator('#view-quests [data-tab="active"]').tap();
+    const dailyCard = page.locator('#view-quests .qc.kind-daily');
+    await expect(dailyCard).toHaveCount(1);
+    await expect(dailyCard.locator('.qr span')).toHaveText(['+25 XP']);
+    const h = await activeHunter(page);
+    expect(h.bonusPoints).toBe(5);
+    expect(h.daily.streak).toBe(6);
+    expect(h.quests.find((q: any) => q.kind === 'daily').rewards.points).toBe(0);
+  });
+
+  await test.step('completing day 7 pays +1 streak bonus point (6 total); day 8 pays +25 XP and 0 ability points', async () => {
+    await completeQuest(page, 'daily');
+    await expect(topWindow(page)).toContainText('DAILY QUEST COMPLETE');
+    await expect(topWindow(page)).toContainText('Streak: 7 days (+1 bonus point)');
+    await dismissAll(page);
+    expect((await activeHunter(page)).bonusPoints).toBe(6);
+
+    await passMinutePast(page, '2026-11-12T12:00:00-05:00');
+    await completeQuest(page, 'daily');
+    await expect(topWindow(page)).toContainText('Streak: 8 days');
+    await dismissAll(page);
+    const h8 = await activeHunter(page);
+    expect(h8.bonusPoints).toBe(6);
+    expect(h8.xp).toBe(50);
+  });
+
+  await test.step('a GM who edits a System daily keeps custom rewards across rollover', async () => {
+    const gm = await newYorkPhone(device, 'gm', '2026-11-10T12:00:00-05:00');
+    await setupGoblinDenGM(gm);
+    await go(gm, 'quests');
+    await gm.locator('#view-quests .qc.kind-daily [data-edit]').tap();
+    const form = gm.locator('#view-quests form[data-form]');
+    await form.locator('[data-rweditor] [data-n="gold"]').fill('45');
+    await form.locator('button[type=submit]').tap();
+    await expect(form).toBeHidden();
+    await expect(gm.locator('#view-quests .qc.kind-daily .qr')).toContainText('+45 gold');
+
+    await passMinutePast(gm, '2026-11-11T12:00:00-05:00');
+    await expect(gm.locator('#view-quests .qc.kind-daily .qr')).toContainText('+45 gold');
+    const daily = (await activeHunter(gm)).quests.find((q: any) => q.kind === 'daily');
+    expect(daily.from).toBe('gm');
+    expect(daily.rewards.gold).toBe(45);
+  });
+});

@@ -29,6 +29,7 @@ import { record } from './chronicle.ts';
 import type { Fact } from './facts.ts';
 import { parseObjectiveCount } from './counts.ts';
 import type { QuestOffer } from '../protocol.ts';
+import type { Rules } from '../rules.ts';
 
 /** A quest's end as a fact of its hunter's chronicle. */
 const questFact = (q: Quest, end: 'done' | 'failed'): Fact => ({ kind: 'quest', end, qkind: q.kind, from: q.from, title: q.title });
@@ -185,11 +186,12 @@ export function issueQuest(h: Hunter, d: QuestDraft, id: QuestId, at: string): T
   return { hunter: { ...h, quests: [...h.quests, q] }, said: [questLine(h, 'Quest issued', q.title)], effects: [] };
 }
 
-/** What the edit form writes over a quest. Its status, times, id and source stay. */
+/** What the edit form writes over a quest. Its status, times and id stay; a GM editing a System daily takes ownership as `gm`. */
 export type QuestEdit = { kind: QuestKind; title: string; desc: string; objectives: unknown; rewards: Rewards; onFail: Rewards; dueAt: string | null; penaltyText: string };
 /**
  * Quest `qid` edited by `role`. The objectives are cleaned as a new quest's; a failed quest stays failed until reopened.
- * A player's edit keeps the quest's reward, cost and penalty: only the GM gives those.
+ * A player's edit keeps the quest's reward, cost and penalty: only the GM gives those. When the GM edits a System daily,
+ * its source becomes `gm` so future rollovers keep the GM's rewards instead of syncing them back to `R.dailyTemplate`.
  */
 export function editQuest(h: Hunter, qid: string, e: QuestEdit, role: Role): Hunter | Refused<QuestWhy> {
   const at = atQuest(h, qid);
@@ -198,6 +200,7 @@ export function editQuest(h: Hunter, qid: string, e: QuestEdit, role: Role): Hun
   return withQuest(h, {
     ...q, kind: e.kind, title: e.title.slice(0, 120), desc: e.desc.slice(0, 500), objectives: cleanObjectives(e.objectives),
     rewards: gm ? e.rewards : q.rewards, onFail: gm ? e.onFail : q.onFail, dueAt: timeOf(e.dueAt), penaltyText: gm ? e.penaltyText.slice(0, 300) : q.penaltyText,
+    from: gm && q.from === 'system' && (q.kind === 'daily' || e.kind === 'daily') ? 'gm' : q.from,
   });
 }
 
@@ -293,13 +296,26 @@ export const overdue = (q: Quest, nowMs: number): boolean => q.status === 'activ
 export const tracked = (h: Pick<Hunter, 'daily'>, gm: boolean): boolean => !gm || !!h.daily.lastCompleteKey;
 /** A hunter the rollover penalized, and an urgent quest it failed for being past due. */
 export type Rollover = { penalties: { hid: HunterId; name: string; days: number }[]; failed: { hid: HunterId; qid: QuestId; name: string; title: string }[] };
+/** Whether `q` is an unchanged System daily whose title and objectives still match `template` (ignoring progress). */
+function matchesDailyTemplate(q: Quest, template: Rules['dailyTemplate']): boolean {
+  if (q.kind !== 'daily' || q.from !== 'system' || q.title !== template.title) return false;
+  if (q.objectives.length !== template.objectives.length) return false;
+  return q.objectives.every((o, i) => {
+    const t = template.objectives[i]!;
+    return !o.count && o.label === t.label && o.target === t.target;
+  });
+}
+/** A deep copy of `r`, so each daily quest owns its own reward lists and title. */
+const copyRewards = (r: Rewards): Rewards => JSON.parse(JSON.stringify(r)) as Rewards;
 /**
  * The daily rollover on day `today` at time `at` (`nowMs` its time in ms): each hunter not yet checked today has its
- * dailies reset; days with a daily left undone since its last check reset the streak and raise the penalty (only for a
- * `tracked` hunter: on the GM's phone, one that has completed a daily once); an urgent quest past its due time fails.
- * A Penalty Zone quest takes its id from the save's `seq`. Answers the save, what to log, and what to tell the player.
+ * dailies reset, and any System daily (`from: 'system'`) whose title and objectives still match `o.R.dailyTemplate`
+ * takes the template's rewards; days with a daily left undone since its last check reset the streak and raise the
+ * penalty (only for a `tracked` hunter: on the GM's phone, one that has completed a daily once); an urgent quest past
+ * its due time fails. A Penalty Zone quest takes its id from the save's `seq`. Answers the save, what to log, and what
+ * to tell the player.
  */
-export function rollover<S extends Pick<Save, 'hunters' | 'world' | 'seq'>>(save: S, o: { today: DayKey; at: string; nowMs: number; gm: boolean }): { save: S; said: Said[]; told: Rollover } {
+export function rollover<S extends Pick<Save, 'hunters' | 'world' | 'seq'>>(save: S, o: { today: DayKey; at: string; nowMs: number; gm: boolean; R: Pick<Rules, 'dailyTemplate'> }): { save: S; said: Said[]; told: Rollover } {
   const said: Said[] = [], told: Rollover = { penalties: [], failed: [] };
   let seq = save.seq;
   const hunters = save.hunters.map(h0 => {
@@ -309,7 +325,15 @@ export function rollover<S extends Pick<Save, 'hunters' | 'world' | 'seq'>>(save
       if (prev) {
         const dailies = h.quests.filter(q => q.kind === 'daily');
         const days = tracked(h, o.gm) ? missedDays(dayGap(prev, o.today), dailies.map(q => q.status)) : 0;
-        h = { ...h, quests: h.quests.map(q => { const r = q.kind === 'daily' ? questStep(q, 'reset', o.at) : q; return 'ok' in r ? q : r; }) };
+        h = {
+          ...h,
+          quests: h.quests.map(q => {
+            if (q.kind !== 'daily') return q;
+            const r = questStep(q, 'reset', o.at);
+            if ('ok' in r) return q;
+            return matchesDailyTemplate(r, o.R.dailyTemplate) ? { ...r, rewards: copyRewards(o.R.dailyTemplate.rewards) } : r;
+          }),
+        };
         if (days >= 1) {
           const lost = h.daily.streak > 0 ? record(h, { kind: 'streakLost', streak: h.daily.streak }) : h;
           h = penalized({ ...lost, daily: { ...lost.daily, streak: 0 } }, { type: 'dailyMissed', days, at: o.at, questId: saveId('q', ++seq) }).hunter;

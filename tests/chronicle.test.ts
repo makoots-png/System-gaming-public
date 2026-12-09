@@ -156,7 +156,7 @@ describe('each fact is recorded by its one writer, in that thing\'s write', () =
   test('a missed day takes the streak and issues the penalty; its Penalty Zone quest done lifts it', () => {
     const yesterday = dayKey(new Date(Date.parse(AT) - 86400e3), 0);
     const h = mira({ quests: [dailyQuest(qid('q5'), RULES, ENV)], daily: { streak: 3, lastCompleteKey: null, lastCheckedKey: yesterday } });
-    const r = rollover(saveOf(h), { today: TODAY, at: AT, nowMs: Date.parse(AT), gm: false });
+    const r = rollover(saveOf(h), { today: TODAY, at: AT, nowMs: Date.parse(AT), gm: false, R: RULES });
     const after = r.save.hunters[0]!;
     expect(inbox(after)).toEqual([{ kind: 'streakLost', streak: 3 }, { kind: 'penaltyIssued', days: 1 }]);
     const zone = after.penalty!.questId;
@@ -167,7 +167,7 @@ describe('each fact is recorded by its one writer, in that thing\'s write', () =
   test('an urgent quest past its due time fails through the one failing step, its fact with it', () => {
     const urgent = { ...dailyQuest(qid('q5'), RULES, ENV), kind: 'urgent' as const, title: 'Hold the bridge', dueAt: '2026-11-18T09:00:00.000Z' };
     const h = mira({ quests: [urgent], daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: TODAY } });
-    const r = rollover(saveOf(h), { today: TODAY, at: AT, nowMs: Date.parse(AT), gm: false });
+    const r = rollover(saveOf(h), { today: TODAY, at: AT, nowMs: Date.parse(AT), gm: false, R: RULES });
     expect(inbox(r.save.hunters[0]!)).toEqual([{ kind: 'quest', end: 'failed', qkind: 'urgent', from: 'system', title: 'Hold the bridge' }]);
     expect(r.said.map(l => l.text)).toEqual(['Hold the bridge (past due)']);
   });
