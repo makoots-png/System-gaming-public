@@ -158,16 +158,17 @@ const SPEC = {
   rankColors: { E: '#9fb6c9', D: '#59e6a8', C: '#4dd8ff', B: '#4d8cff', A: '#c79bff', S: '#ffc94d' },
   // A check's DC (easy, medium, hard), a normal monster's XP and the days a gate of the rank stays open. A monster's HP,
   // armor and attacks come from `fight.kinds` and its archetype (src/core/hunter/derive.ts `monsterSheet`).
-  // Monster XP is tuned against the quadratic level curve (`xpPerLevel * level`) and mean world-gate size (5 normals at E,
-  // 7 at D to S) so a party of 4 crosses each rank in 14.3 to 17.0 clears (E 14.3, D 14.8, C 15.2, B 16.1, A 17.0) and
-  // S-rank gates award ~1.6 levels at level 70 instead of jumping 7+ levels per clear.
+  // Monster XP is tuned against the quadratic level curve (`xpPerLevel * level`) for weekly tabletop play: a party of 4
+  // clears E to D (levels 1 to 10) in 4 to 5 weekly sessions on authored 2-wave (8x) or model (7x) gates, ramps gently
+  // across D to A (~37 to 42 weekly sessions E to S; 7.2 to 11.3 random world-gate clears), and S-rank gates award ~2.0
+  // levels at level 70.
   rankTable: {
-    E: { dc: each([10, 13, 16], DC), xp: of(63, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
-    D: { dc: each([14, 17, 20], DC), xp: of(140, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
-    C: { dc: each([20, 24, 28], DC), xp: of(380, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
-    B: { dc: each([27, 31, 35], DC), xp: of(560, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
-    A: { dc: each([35, 40, 45], DC), xp: of(1000, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
-    S: { dc: each([45, 50, 55], DC), xp: of(1600, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
+    E: { dc: each([10, 13, 16], DC), xp: of(125, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
+    D: { dc: each([14, 17, 20], DC), xp: of(280, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
+    C: { dc: each([20, 24, 28], DC), xp: of(680, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
+    B: { dc: each([27, 31, 35], DC), xp: of(950, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
+    A: { dc: each([35, 40, 45], DC), xp: of(1500, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
+    S: { dc: each([45, 50, 55], DC), xp: of(2000, MONSTER_XP), breakDays: of(7, BREAK_DAYS) },
   },
   fatigue: {
     penaltyAt: whole(50, 0, 1000, 'fatigue level where check penalties start. Values above max fatigue disable the penalty'),
@@ -194,7 +195,7 @@ const SPEC = {
     // What the daily quest gives, typed as a reward so a GM's override of its items, skills or title is one (overrides.ts).
     rewards: {
       xp: whole(25, 0, 1_000_000, 'XP rewarded for completing the daily quest, up to 1,000,000'),
-      points: whole(1, 0, 20, 'ability points rewarded for completing the daily quest, from 0 to 20'),
+      points: whole(0, 0, 20, 'ability points rewarded for completing the daily quest, from 0 to 20'),
       gold: of(0, GOLD),
       crystal: of(0, GOLD),
       ...DAILY_REWARD_PARTS,

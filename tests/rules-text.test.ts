@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { KEYSTONE_WORDS, SPRITE_CREDIT, keystoneCodexEntries, keystoneConfirmLine, keystoneLines, keystoneNextLine, keystoneShareAria, keystoneShareText, mythicLines, mythicCodexLines, armorCutPct, borrowLine, checkExample, dailyPointsLine, deathLine, defenceLines, gateBreakLine, gatePayLines, iconCreditLine, ICON_CREDIT, naturalLines, penetrationLine, pointsLine, saleLine, saleRows, shadowLines, soloLines, spriteCreditLine, statBonusLine, stealthLines } from '../src/core/rules-text.ts';
+import { KEYSTONE_WORDS, SPRITE_CREDIT, keystoneCodexEntries, keystoneConfirmLine, keystoneLines, keystoneNextLine, keystoneShareAria, keystoneShareText, mythicLines, mythicCodexLines, armorCutPct, borrowLine, checkExample, dailyPointsLine, dailyRewardsLine, deathLine, defenceLines, gateBreakLine, gatePayLines, iconCreditLine, ICON_CREDIT, naturalLines, penetrationLine, pointsLine, saleLine, saleRows, shadowLines, soloLines, spriteCreditLine, statBonusLine, stealthLines } from '../src/core/rules-text.ts';
 import { rollGate } from '../src/core/gates/spawn.ts';
 import { SHEET_LABELS } from '../src/core/hunter/derive.ts';
 import { extractAttemptsMax } from '../src/core/combat/extraction.ts';
@@ -319,10 +319,22 @@ describe('the Rules page states what the game pays', () => {
     const elixir = itemOf(RULES, SHOP_ITEMS.find(d => d.name === 'Elixir of Life (B)')!);
     expect(valueOf(elixir, RULES), 'what the line says of a full-heal consumable is what the shop asks').toBe(Math.round(priceOf(RULES, 'epic') * 1));
   });
-  test('the daily line gives the points the daily quest template pays, and follows a changed template', () => {
-    const R = { ...RULES, dailyTemplate: { ...RULES.dailyTemplate, rewards: { ...RULES.dailyTemplate.rewards, points: 4 } } };
-    expect(dailyPointsLine(R)).toContain('+4');
-    expect(dailyPointsLine(RULES)).toContain(`+${RULES.dailyTemplate.rewards.points}`);
+  test('the daily lines state the streak bonus cleanly when daily points are 0, and follow a changed template', () => {
+    expect(dailyPointsLine(RULES)).toBe('Completing a 7-day daily streak gives +1 ability point.');
+    expect(dailyPointsLine(RULES)).not.toContain('+0');
+    expect(dailyRewardsLine(RULES)).toBe('Rewards: 25 XP. Completing all dailies raises your streak by 1. Every 7-day streak gives +1 ability point.');
+    expect(dailyRewardsLine(RULES)).not.toContain('0 ability point');
+
+    const one = { ...RULES, dailyTemplate: { ...RULES.dailyTemplate, rewards: { ...RULES.dailyTemplate.rewards, points: 1 } } };
+    expect(dailyPointsLine(one)).toBe('Completing all daily quests in a cycle gives +1 ability point, and every 7-day streak gives +1 more.');
+    expect(dailyRewardsLine(one)).toBe('Rewards: 25 XP, 1 ability point. Completing all dailies raises your streak by 1. Every 7-day streak gives +1 ability point.');
+
+    const four = { ...RULES, streakBonusEvery: 10, dailyTemplate: { ...RULES.dailyTemplate, rewards: { ...RULES.dailyTemplate.rewards, points: 4 } } };
+    expect(dailyPointsLine(four)).toBe('Completing all daily quests in a cycle gives +4 ability points, and every 10-day streak gives +1 more.');
+    expect(dailyRewardsLine(four)).toBe('Rewards: 25 XP, 4 ability points. Completing all dailies raises your streak by 1. Every 10-day streak gives +1 ability point.');
+
+    const none = { ...RULES, dailyTemplate: { ...RULES.dailyTemplate, rewards: { ...RULES.dailyTemplate.rewards, xp: 0, points: 0 } } };
+    expect(dailyRewardsLine(none)).toBe('Completing all dailies raises your streak by 1. Every 7-day streak gives +1 ability point.');
   });
   test('the borrow line states the borrow cap in gold and rough clears, cash-first debt terms, and follows GM overrides', () => {
     expect(borrowLine(RULES)).toBe('You can borrow in the shop when short of gold, up to your rank\'s borrow limit (E 150, D 488, C 1,875, B 7,500, A 28,500, S 112,500 gold, about 1 to 2 same-rank gate clears to pay off). You spend your gold first, and the rest adds to your System debt. While you owe debt, 50% of your gate clear gold goes to your debt, 25% is lost to debt costs, and you get 25%. You also earn 25% XP from every source until your debt is paid off. A System revive ignores the borrow limit.');

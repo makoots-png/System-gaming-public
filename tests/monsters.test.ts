@@ -212,10 +212,10 @@ group('the seeds as plan section 3.2 restates them', () => {
 });
 
 group('a monster made from its rank', () => {
-  test('its XP is the rank table\'s, times 3 for a boss and 1.5 for an elite: E is 63, 189 and 95 (94.5 rounded)', () => {
-    expect(monsterXp(statBlock(RULES, 'E'), RULES)).toBe(63);
-    expect(monsterXp(statBlock(RULES, 'E', { kind: 'boss' }), RULES)).toBe(189);
-    expect(monsterXp(statBlock(RULES, 'E', { kind: 'elite' }), RULES)).toBe(95);
+  test('its XP is the rank table\'s, times 3 for a boss and 1.5 for an elite: E is 125, 375 and 188 (187.5 rounded)', () => {
+    expect(monsterXp(statBlock(RULES, 'E'), RULES)).toBe(125);
+    expect(monsterXp(statBlock(RULES, 'E', { kind: 'boss' }), RULES)).toBe(375);
+    expect(monsterXp(statBlock(RULES, 'E', { kind: 'elite' }), RULES)).toBe(188);
     expect(statBlock(RULES, 'E', { kind: 'boss' })).toMatchObject({ name: 'E-rank Boss', kind: 'boss' });
   });
 

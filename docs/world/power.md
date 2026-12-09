@@ -86,11 +86,11 @@ rank matters, and only until the cap.
 <!-- prices:roads -->
 | Step | XP needed | The daily quest alone | Own-rank world gates in a party of four | Own-rank world gates alone (four shares) | One own-rank gate a week in a party of four, and the daily quest |
 |---|---|---|---|---|---|
-| E to D (level 1 to 10) | 4,500 | 0.5 years | 26 | 7 | 3.0 months |
-| D to C (level 10 to 20) | 14,500 | 1.6 years | 28 | 7 | 4.8 months |
-| C to B (level 20 to 35) | 40,500 | 4.4 years | 24 | 6 | 4.9 months |
-| B to A (level 35 to 50) | 63,000 | 6.9 years | 12 | 3 | 2.5 months |
-| A to S (level 50 to 70) | 119,000 | 13.0 years | 7 | 2 | 1.6 months |
+| E to D (level 1 to 10) | 4,500 | 0.5 years | 6 | 2 | 1.0 months |
+| D to C (level 10 to 20) | 14,500 | 1.6 years | 8 | 2 | 1.6 months |
+| C to B (level 20 to 35) | 40,500 | 4.4 years | 9 | 3 | 1.9 months |
+| B to A (level 35 to 50) | 63,000 | 6.9 years | 10 | 3 | 2.1 months |
+| A to S (level 50 to 70) | 119,000 | 13.0 years | 12 | 3 | 2.6 months |
 
 E to S takes 241,500 XP. By the daily quest alone that is 26.5 years.
 <!-- /prices:roads -->

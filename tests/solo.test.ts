@@ -101,12 +101,13 @@ describe('a run writes what the play left, in one write', () => {
     // the owner, Nov 22: "after a dungeon clear they should get everything back"
     expect([h.life, h.mana, h.fatigue, h.restsTaken]).toEqual([{ at: 'up', hp: max.hpMax }, max.manaMax, 0, 0]);
     expect(h.solo.gates).toEqual([]);
-    expect(r.xp, 'one goblin of 63 XP').toBe(63);
-    expect(h.xp).toBe(63);
+    expect(r.xp, 'one goblin of 125 XP').toBe(125);
+    expect(lifetimeXp(h)).toBe(125);
+    expect([h.level, h.xp]).toEqual([2, 25]);
     expect(h.gold).toBe(120);
     expect(namesIn(h)).toContain(SHOP_ITEMS[0]!.name);
     expect(r.save.log.some(l => l.title === 'Solo run' && l.text === 'Mira cleared "Goblin Warren" (E-rank) alone in 4 rounds.')).toBe(true);
-    expect(r.granted?.lines).toContain('+63 XP');
+    expect(r.granted?.lines).toContain('+125 XP');
     // the run and the gate it cleared are facts of the chronicle, in the run's write
     expect(h.chronicle.inbox.slice(0, 2)).toMatchObject([
       { kind: 'solo', outcome: 'won', name: 'Goblin Warren', rank: 'E', above: 0, rounds: 4, life: 'up', personal: true },
@@ -192,15 +193,15 @@ describe('a run writes what the play left, in one write', () => {
     expect(soloRan(healed, H1, PERSONAL, run, NO_LOOT, { day, ready: ctx() })).toEqual({ ok: false, why: 'changed' });
   });
 
-  test('a world gate cleared on this phone is its Clear for a party of one: four times its 126 XP due and four times the 40 gold rolled', () => {
+  test('a world gate cleared on this phone is its Clear for a party of one: four times its 250 XP due and four times the 40 gold rolled', () => {
     const s = alone(), r = ok(soloRan(s, H1, WORLD, runOf(s, endOf('won', {})), { gold: 40, items: [] }, { day, ready: ctx() }));
     const g = r.save.gates[0]!;
     expect(RULES.gateParty, 'the gate is made for 4, so one hunter takes 4 shares').toBe(4);
     expect(g.status).toBe('cleared');
-    expect(g.xpPaid, 'the gate owed its 126 XP and owes nothing now').toBe(126);
-    expect([r.xp, lifetimeXp(hunter(r.save)), hunter(r.save).gold]).toEqual([504, 504, 160]);
+    expect(g.xpPaid, 'the gate owed its 250 XP and owes nothing now').toBe(250);
+    expect([r.xp, lifetimeXp(hunter(r.save)), hunter(r.save).gold]).toEqual([1000, 1000, 160]);
     expect(r.save.log.map(l => l.title).filter(t => t === 'Solo run' || t === 'GATE CLEARED').sort()).toEqual(['GATE CLEARED', 'Solo run']);
-    expect(r.save.log.find(l => l.title === 'GATE CLEARED')!.text).toContain('Mira rewarded: +504 XP, 160 gold, 48 mana crystal.');
+    expect(r.save.log.find(l => l.title === 'GATE CLEARED')!.text).toContain('Mira rewarded: +1000 XP, 160 gold, 48 mana crystal.');
   });
 
   test('a world gate the hunter fell in is entered, and pays nothing', () => {
@@ -227,9 +228,9 @@ describe('personal-gate clear rewards wait for the GM in a room and pay at once 
     const s = alone();
     const r = ok(soloRan(s, H1, PERSONAL, runOf(s, endOf('won', {})), loot, { day, ready: ctx(), seat: ALONE }));
     const h = hunter(r.save);
-    expect([r.xp, h.xp, h.gold]).toEqual([63, 63, 45]);
+    expect([r.xp, lifetimeXp(h), h.gold]).toEqual([125, 125, 45]);
     expect(namesIn(h)).toContain(SHOP_ITEMS[0]!.name);
-    expect(r.granted?.lines).toContain('+63 XP');
+    expect(r.granted?.lines).toContain('+125 XP');
     expect(r.save.settings.sync.outbox ?? []).toEqual([]);
     expect(pendingOf(r.save)).toEqual([]);
   });
@@ -249,7 +250,7 @@ describe('personal-gate clear rewards wait for the GM in a room and pay at once 
     const h = hunter(r.save), max = hunterSheet(h, RULES).sheet;
     expect(h.solo.gates).toEqual([]);
     expect([h.life, h.mana, h.fatigue, h.restsTaken]).toEqual([{ at: 'up', hp: max.hpMax }, max.manaMax, 0, 0]);
-    expect([r.xp, h.xp, h.gold, h.items]).toEqual([63, 0, 0, []]);
+    expect([r.xp, h.xp, h.gold, h.items]).toEqual([125, 0, 0, []]);
     expect(r.granted).toBeNull();
     expect(pendingOf(r.save)).toEqual([]);
 
@@ -263,7 +264,7 @@ describe('personal-gate clear rewards wait for the GM in a room and pay at once 
       name: 'Mira',
       from: 'solo',
       what: 'Goblin Warren',
-      rewards: { xp: 63, gold: 45, items: [loot.items[0]] },
+      rewards: { xp: 125, gold: 45, items: [loot.items[0]] },
     });
     expect(parseEvent('rewardAsk', JSON.parse(JSON.stringify(letter.event.payload)))).toEqual(letter.event);
   });
@@ -285,7 +286,7 @@ describe('personal-gate clear rewards wait for the GM in a room and pay at once 
       from: 'solo',
       what: 'Goblin Warren',
       at: 'waiting',
-      rewards: { xp: 63, gold: 45, items: [loot.items[0]] },
+      rewards: { xp: 125, gold: 45, items: [loot.items[0]] },
     });
   });
 
@@ -298,7 +299,7 @@ describe('personal-gate clear rewards wait for the GM in a room and pay at once 
     const gmStart = inRoom(freshSave({ ...ENV, newDeviceId: () => dev('d-gm') }, { onboarded: true }), true);
     const heard = pendingHeard(gmStart, letter.event.payload, ROOM, log);
     const rec = waitingIn(heard, ROOM)[0]!;
-    expect([rec.from, rec.what, rec.rewards.xp, rec.rewards.gold, rec.rewards.items.map(nameOf)]).toEqual(['solo', 'Goblin Warren', 63, 45, [SHOP_ITEMS[0]!.name]]);
+    expect([rec.from, rec.what, rec.rewards.xp, rec.rewards.gold, rec.rewards.items.map(nameOf)]).toEqual(['solo', 'Goblin Warren', 125, 45, [SHOP_ITEMS[0]!.name]]);
 
     const approved = ok(pendingApproved(heard, rec.id, rec.rewards));
     expect(waitingIn(approved, ROOM)).toEqual([]);
@@ -306,7 +307,7 @@ describe('personal-gate clear rewards wait for the GM in a room and pay at once 
 
     const paid = ok(grant(ran.save, H1, rec.rewards, { ...day, vitals: 'sheet' }));
     const h = hunter(paid.save);
-    expect([h.xp, h.gold, namesIn(h)]).toEqual([63, 45, [SHOP_ITEMS[0]!.name]]);
+    expect([lifetimeXp(h), h.gold, namesIn(h)]).toEqual([125, 45, [SHOP_ITEMS[0]!.name]]);
   });
 
   test('refusing a waiting personal-gate clear pays nothing and tells a player\'s phone without telling the GM\'s own', () => {
@@ -688,13 +689,13 @@ describe('a world gate open to solo runs, in a room', () => {
 
   test('the GM\'s phone clears the gate for the first won run, its reward (the Clear for a party of one: four times the XP due and the gold rolled) waiting for the GM\'s approval, and answers the second as taken; its cost stays the player\'s', () => {
     const s = gmSave(), plan = soloPlan(s, paidRun, RULES), answer0 = answerOf(s, plan)!;
-    expect(plan).toEqual({ kind: 'paid', due: 126, xp: 504, crystal: 48, party: 4 });
+    expect(plan).toEqual({ kind: 'paid', due: 250, xp: 1000, crystal: 48, party: 4 });
     const first = ok(soloTaken(s, paidRun, plan, answer0, { gold: 30, items: [] }, TAKEN));
-    expect(first.gates[0]).toMatchObject({ status: 'cleared', xpPaid: 126 });
+    expect(first.gates[0]).toMatchObject({ status: 'cleared', xpPaid: 250 });
     const answer = first.settings.sync.outbox![0]!.letter;
     expect(answer.kind === 'event' && answer.event.payload).toMatchObject({ to: [KEY], run: paidRun.eid, verdict: 'cleared' });
     expect(answer.kind === 'event' && 'rewards' in answer.event.payload, 'the answer pays nothing').toBe(false);
-    expect(pendingOf(first).map(p => [p.id, p.to, p.from, p.what, p.rewards.xp, p.rewards.gold, p.at])).toEqual([[answer0.payload.eid, KEY, 'solo', worldGate.name, 504, 120, 'waiting']]);
+    expect(pendingOf(first).map(p => [p.id, p.to, p.from, p.what, p.rewards.xp, p.rewards.gold, p.at])).toEqual([[answer0.payload.eid, KEY, 'solo', worldGate.name, 1000, 120, 'waiting']]);
     expect(first.log.some(l => l.title === 'Solo run')).toBe(true);
     const second = { ...paidRun, eid: 'd-other-run2' as never, by: 'd-other:h5' as never }, plan2 = soloPlan(first, second, RULES);
     expect(plan2).toEqual({ kind: 'refused', why: 'taken' });
@@ -702,7 +703,7 @@ describe('a world gate open to solo runs, in a room', () => {
     const after = ok(soloTaken(first, second, plan2, newEvent('soloAnswer', body2, { device: 'd-gm', now: NOW + 1, rand: 0.5 }), NO_LOOT, TAKEN));
     const refused = after.settings.sync.outbox!.at(-1)!.letter;
     expect(refused.kind === 'event' && refused.event.payload).toMatchObject({ verdict: 'refused', why: 'taken', to: ['d-other:h5'] });
-    expect(after.gates[0]!.xpPaid, 'paid once').toBe(126);
+    expect(after.gates[0]!.xpPaid, 'paid once').toBe(250);
   });
 
   // The GM made Stunned do nothing; the goblins of the gate start the fight stunned for good. On the GM's table they
@@ -783,7 +784,7 @@ describe('a world gate open to solo runs, in a room', () => {
     const r = ok(soloTaken(s, lost, soloPlan(s, lost, RULES), null, NO_LOOT, TAKEN));
     expect([r.gates[0]!.status, r.settings.sync.outbox ?? []]).toEqual(['raiding', []]);
     expect(r.log[0]!.text).toBe('Mira failed to clear "Goblin Den" (E-rank) alone in 4 rounds and died.');
-    const stale = { kind: 'paid', due: 126, xp: 999, crystal: 0, party: 4 } as const;
+    const stale = { kind: 'paid', due: 250, xp: 999, crystal: 0, party: 4 } as const;
     expect(soloTaken(s, paidRun, stale, answerOf(s, stale), NO_LOOT, TAKEN)).toEqual({ ok: false, why: 'changed' });
     expect(soloPlan({ ...s, gates: [{ ...worldGate, status: 'closed' }] }, paidRun, RULES)).toEqual({ kind: 'refused', why: 'closed' });
     expect(soloPlan({ ...s, gates: [] }, paidRun, RULES)).toEqual({ kind: 'refused', why: 'gone' });
@@ -824,10 +825,10 @@ describe('a world gate open to solo runs, in a room', () => {
   });
 
   // The GM's phone's answer to a run, by the gate as the run finds it and the run's outcome, every cell. A won run of a
-  // gate it can clear is that gate's Clear for one hunter (126 XP due, a party of 4: 504 XP); one it cannot clear is
+  // gate it can clear is that gate's Clear for one hunter (250 XP due, a party of 4: 1000 XP); one it cannot clear is
   // answered with why; a lost or stalled run needs no answer.
   test('every gate the GM\'s phone holds against every outcome of a run', () => {
-    const PAID = { kind: 'paid', due: 126, xp: 504, crystal: 48, party: 4 } as const, REPORT = { kind: 'report' } as const;
+    const PAID = { kind: 'paid', due: 250, xp: 1000, crystal: 48, party: 4 } as const, REPORT = { kind: 'report' } as const;
     const gates = {
       gone: [], cleared: [{ ...worldGate, status: 'cleared' as const, clearedDay: 1 }], closed: [{ ...worldGate, status: 'closed' as const }],
       notSolo: [{ ...worldGate, solo: false }], open: [worldGate],
@@ -905,7 +906,7 @@ describe('a world gate open to solo runs, in a room', () => {
     };
     const base = alone();
     const s = { ...base, gates: [gateWithNpcs], library: { ...base.library, npcs: [ally, foe] } };
-    const expectedDue = 126 + npcXp(foe, RULES) * 2;
+    const expectedDue = 250 + npcXp(foe, RULES) * 2;
     const plan = soloPlan(s, paidRun, RULES);
     expect(plan).toEqual({ kind: 'paid', due: expectedDue, xp: expectedDue * RULES.gateParty, crystal: 48, party: RULES.gateParty });
     const ran = ok(soloRan(s, H1, WORLD, runOf(s, endOf('won', {})), NO_LOOT, { day, ready: ctx() }));

@@ -205,7 +205,7 @@ describe('Tidewall Cannery Gate Ledger fight card and no class offer before pier
       const m = MONSTERS.find(x => x.id === id);
       return m ? monsterXp(m, RULES) : 0;
     };
-    expect(gateXp(gate, xpLookup)).toBe(693);
+    expect(gateXp(gate, xpLookup)).toBe(1375);
   });
 
   test('settling Wave 1 advances preselected wave to 2, and settling Wave 2 with Goblin Chief down triggers no class offer or cap lift', () => {

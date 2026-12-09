@@ -334,6 +334,22 @@ describe('a quest finished in one step (grant.ts finishQuest)', () => {
     expect(r.save.hunters[0]!.bonusPoints - before).toBe(2 + STREAK_BONUS_POINTS);
   });
 
+  test('the shipped daily template gives 25 XP and 0 ability points on ordinary days, and +1 ability point on a 7-day streak (with no recovery)', () => {
+    const base = freshSave(ENV, { onboarded: true });
+    const h0 = { ...base.hunters[0]!, id: hid('h1'), mana: 0, fatigue: 40, life: { at: 'up' as const, hp: 10 } };
+    const dailyId = h0.quests.find(q => q.kind === 'daily')!.id;
+    const s = { ...base, hunters: [h0] };
+
+    const day1 = ok(finishQuest(s, 'h1', dailyId, DAY));
+    const h1 = day1.save.hunters[0]!;
+    expect([h1.xp, h1.bonusPoints - h0.bonusPoints, h1.life, h1.mana, h1.fatigue]).toEqual([25, 0, h0.life, 0, 40]);
+
+    const day7Save = { ...base, hunters: [{ ...h0, daily: { streak: RULES.streakBonusEvery - 1, lastCompleteKey: day('2026-11-13'), lastCheckedKey: day('2026-11-14') } }] };
+    const day7 = ok(finishQuest(day7Save, 'h1', dailyId, DAY));
+    const h7 = day7.save.hunters[0]!;
+    expect([h7.xp, h7.bonusPoints - h0.bonusPoints, day7.completed.bonus, h7.life, h7.mana, h7.fatigue]).toEqual([25, STREAK_BONUS_POINTS, true, h0.life, 0, 40]);
+  });
+
   test('a Job quest gives its job; a quest not active, or a hunter not here, writes nothing', () => {
     const job = reward({ ...questIn('active', 'job'), id: qid('q6') }, { job: 'Mage' });
     const r = ok(finishQuest(saveWith([job]), 'h1', 'q6', DAY));

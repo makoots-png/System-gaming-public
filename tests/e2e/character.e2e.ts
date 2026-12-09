@@ -4,7 +4,7 @@ import { parseOverrides, refusalWords } from '../../src/core/overrides.ts';
 import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
-import { deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
+import { dailyPointsLine, dailyRewardsLine, deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
 import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, gmSection, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
@@ -687,12 +687,16 @@ test('a player\'s rules page opens with How checks work and has no GM quick card
   await expect(p.locator('#view-rules')).toContainText(deathLine(RULES));
   await expect(p.locator('#view-rules')).not.toContainText('death save');
   await expect(p.locator('#view-rules')).not.toContainText('Unconscious');
-  await test.step('the Gates and Rank table sections state the 7-day break rule across every rank and solo/personal gates', async () => {
+  await test.step('the Gates, Rank table, and Daily sections match live XP, break days, and streak-only daily points', async () => {
+    await expect(p.locator('#rr-leveling')).toContainText(dailyPointsLine(RULES));
+    await expect(p.locator('#rr-daily')).toContainText(dailyRewardsLine(RULES));
+    await expect(p.locator('#rr-daily')).not.toContainText('0 ability point');
     await expect(p.locator('#rr-gates')).toContainText(gateBreakLine(RULES));
     const rankRows = p.locator('#rr-ranktable tbody tr');
     await expect(rankRows).toHaveCount(RANKS.length);
     for (let i = 0; i < RANKS.length; i++) {
       await expect(rankRows.nth(i).locator('th')).toHaveText(RANKS[i]!);
+      await expect(rankRows.nth(i).locator('td').nth(1)).toHaveText(RULES.rankTable[RANKS[i]!].xp.toLocaleString('en-US'));
       await expect(rankRows.nth(i).locator('td').last()).toHaveText(String(RULES.rankTable[RANKS[i]!].breakDays));
     }
     for (const line of soloLines(RULES)) await expect(p.locator('#rr-gates')).toContainText(line);

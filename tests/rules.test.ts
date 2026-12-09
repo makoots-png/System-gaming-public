@@ -57,7 +57,7 @@ test('every rank breaks at 7 days by default, and a GM can still override breakD
   }
 });
 
-test('mean world-gate clears to reach the next rank stay between 12 and 18 and rise gently from E to A, while S gates stay under 2.5 levels at level 70', () => {
+test('weekly tabletop XP pacing: E to D takes 4 to 5 authored/model sessions, random gate clears rise gently from 7 to 12 across E to A, S gates stay under 2.5 levels at level 70, and daily stat points cap at the 7-day streak', () => {
   const meanGateXp = (r: (typeof RANKS)[number]): number => {
     const [lo, hi] = packRange(RULES, r);
     return ((lo + hi) / 2 + RULES.fight.kinds.boss.xp) * RULES.rankTable[r].xp;
@@ -67,20 +67,38 @@ test('mean world-gate clears to reach the next rank stay between 12 and 18 and r
     for (let lv = RULES.rankLevels[from]; lv < RULES.rankLevels[to]; lv++) total += xpToNext(RULES, lv);
     return total;
   };
+  // Random world-gate clears rise gently across E..A between 7 and 12.
   const clears: number[] = [];
   for (let i = 0; i < RANKS.length - 1; i++) {
     const from = RANKS[i]!, to = RANKS[i + 1]!;
     const count = xpAcross(from, to) / meanGateXp(from);
-    expect(count, `${from} to ${to} clears`).toBeGreaterThanOrEqual(12);
-    expect(count, `${from} to ${to} clears`).toBeLessThanOrEqual(18);
+    expect(count, `${from} to ${to} random-gate clears`).toBeGreaterThanOrEqual(7);
+    expect(count, `${from} to ${to} random-gate clears`).toBeLessThanOrEqual(12);
     clears.push(count);
   }
   for (let i = 1; i < clears.length; i++) {
     expect(clears[i]!, `${RANKS[i]} clears >= ${RANKS[i - 1]} clears`).toBeGreaterThanOrEqual(clears[i - 1]!);
   }
+  // Weekly tabletop band: E->D on authored 2-wave gates (5 normals + 1 boss = 8x) + 1 weekly daily sits in 4 to 5 sessions.
+  const eToD = xpAcross('E', 'D');
+  const twoWaveE = (5 * RULES.fight.kinds.normal.xp + RULES.fight.kinds.boss.xp) * RULES.rankTable.E.xp;
+  const modelE = (4 * RULES.fight.kinds.normal.xp + RULES.fight.kinds.boss.xp) * RULES.rankTable.E.xp;
+  const dailyXp = RULES.dailyTemplate.rewards.xp;
+  expect(eToD / (twoWaveE + dailyXp), 'E to D weekly sessions (2-wave + 1 daily)').toBeGreaterThanOrEqual(4);
+  expect(eToD / (twoWaveE + dailyXp), 'E to D weekly sessions (2-wave + 1 daily)').toBeLessThanOrEqual(5);
+  expect(eToD / (modelE + dailyXp), 'E to D weekly sessions (model 7x + 1 daily)').toBeGreaterThanOrEqual(4.5);
+  expect(eToD / (modelE + dailyXp), 'E to D weekly sessions (model 7x + 1 daily)').toBeLessThanOrEqual(5.5);
+
   const sLevelsPerGate = meanGateXp('S') / xpToNext(RULES, RULES.rankLevels.S);
   expect(sLevelsPerGate, 'S gate levels at level 70').toBeGreaterThanOrEqual(1);
   expect(sLevelsPerGate, 'S gate levels at level 70').toBeLessThanOrEqual(2.5);
+
+  // Daily stat-point cap: 0 per day + 1 per 7-day streak (<= 52 pts/year), XP stays 25.
+  expect(RULES.dailyTemplate.rewards.xp).toBe(25);
+  expect(RULES.dailyTemplate.rewards.points).toBe(0);
+  expect(RULES.streakBonusEvery).toBe(7);
+  const annualDailyPoints = 365 * RULES.dailyTemplate.rewards.points + Math.floor(365 / RULES.streakBonusEvery);
+  expect(annualDailyPoints, 'annual daily ability points cap').toBeLessThanOrEqual(52);
 });
 
 test('an elite is worth more XP than a normal monster of its rank, a boss more than an elite, as the old factors gave', () => {

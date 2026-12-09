@@ -731,7 +731,6 @@ export const ALLOWLIST: readonly AllowEntry[] = [
   { file: 'tests/e2e/map-extras.e2e.ts', chunk: 'Three Heads at', reason: 'Prefix of the omen landing template where "at" is too short to match with open holes.' },
   { file: 'tests/e2e/maps.e2e.ts', chunk: 'Leaves Healing light around the user for 2 rounds', reason: 'Dynamic zone summary joining "Leaves", zone name, placement phrase, and duration.' },
   { file: 'tests/e2e/room-sync-fixes.e2e.ts', chunk: 'Could not remove Kai Test', reason: 'Prefix of the room removal error toast without its trailing colon and refusal reason.' },
-  { file: 'tests/e2e/stories.e2e.ts', chunk: 'Loses 1 ability point', reason: 'Negative reward line built in src/core/rewards.ts by prepending a ternary "Loses " prefix.' },
   { file: 'tests/e2e/trade.e2e.ts', chunk: 'Brakk gave Eldrin 1 Healing Potion.', reason: 'Gift toast built from `${from} gave ${to} ${what}.` where "gave" is too short to match with open holes.' },
 ];
 

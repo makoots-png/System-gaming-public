@@ -306,7 +306,18 @@ export function guildStandingRows(archetype: GuildArchetype, R: Pick<Rules, 'gui
 
 /** What completing every daily gives: the daily quest's own points (the template a new hunter's daily is made from), and the streak's. */
 export function dailyPointsLine(R: Pick<Rules, 'dailyTemplate' | 'streakBonusEvery'>): string {
-  return `Completing all daily quests in a cycle gives +${R.dailyTemplate.rewards.points} ability point${R.dailyTemplate.rewards.points === 1 ? '' : 's'}, and every ${R.streakBonusEvery}-day streak gives +1 more.`;
+  const pts = R.dailyTemplate.rewards.points;
+  if (pts <= 0) return `Completing a ${R.streakBonusEvery}-day daily streak gives +1 ability point.`;
+  return `Completing all daily quests in a cycle gives +${pts} ability point${pts === 1 ? '' : 's'}, and every ${R.streakBonusEvery}-day streak gives +1 more.`;
+}
+
+/** What the daily quest section of Rules says about default daily rewards and the streak bonus. */
+export function dailyRewardsLine(R: Pick<Rules, 'dailyTemplate' | 'streakBonusEvery'>): string {
+  const parts: string[] = [];
+  if (R.dailyTemplate.rewards.xp > 0) parts.push(`${R.dailyTemplate.rewards.xp} XP`);
+  if (R.dailyTemplate.rewards.points > 0) parts.push(`${R.dailyTemplate.rewards.points} ability point${R.dailyTemplate.rewards.points === 1 ? '' : 's'}`);
+  const reward = parts.length ? `Rewards: ${parts.join(', ')}. ` : '';
+  return `${reward}Completing all dailies raises your streak by 1. Every ${R.streakBonusEvery}-day streak gives +1 ability point.`;
 }
 
 /** The percent of a hit's size a body of `armor` takes off, before the flat part: what `afterDefence` (combat/land.ts) does with `armorK`. */
