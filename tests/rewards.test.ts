@@ -1,6 +1,6 @@
 // What a reward may hold (src/core/rewards.ts): one reader for a save's quest, a bundle, a room's award and a form.
 import { describe, expect, test } from 'bun:test';
-import { bandOf, grantLines, newRewards, parseRewards, rewardLines, saveBundle, titleReward } from '../src/core/rewards.ts';
+import { bandOf, copyRewards, grantLines, newRewards, parseRewards, rewardLines, rewardsEqual, saveBundle, titleReward } from '../src/core/rewards.ts';
 import type { Rewards } from '../src/core/rewards.ts';
 import { RULES } from '../src/core/rules.ts';
 import { SHOP_ITEMS, itemOf } from '../src/core/registry/items.ts';
@@ -57,6 +57,19 @@ describe('a reward read back', () => {
   test('a reward read twice is the same as read once', () => {
     const once = read({ xp: 1e12, items: many(30, () => POTION), job: '  Mage  ' });
     expect(parseRewards(copy(once))).toEqual(once);
+  });
+
+  test('copyRewards makes an independent deep copy and rewardsEqual compares semantically', () => {
+    const cloned = copyRewards(FULL);
+    expect(cloned).toEqual(FULL);
+    expect(rewardsEqual(FULL, cloned)).toBe(true);
+    // Key order in nested bonus objects does not make two rewards unequal.
+    const reordered: Rewards = { ...cloned, title: { ...cloned.title!, bonus: { hpMax: 10, str: 2 } } };
+    expect(rewardsEqual(FULL, reordered)).toBe(true);
+    cloned.boons.push({ name: 'Extra', text: 'Mutated clone.' });
+    expect(FULL.boons).toHaveLength(1);
+    expect(rewardsEqual(FULL, cloned)).toBe(false);
+    expect(rewardsEqual(FULL, { ...FULL, xp: FULL.xp + 1 })).toBe(false);
   });
 });
 

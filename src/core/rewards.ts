@@ -55,6 +55,11 @@ export type Rewards = {
 };
 
 export const newRewards = (): Rewards => ({ xp: 0, points: 0, gold: 0, crystal: 0, items: [], title: null, job: null, skills: [], statuses: [], boons: [] });
+/** A deep copy of `r`, so each quest or reward holder owns its own lists and title. */
+export const copyRewards = (r: Rewards): Rewards => JSON.parse(JSON.stringify(r)) as Rewards;
+/** Whether two rewards give the exact same things, independent of key order or optional undefined fields. */
+export const rewardsEqual = (a: Rewards, b: Rewards): boolean =>
+  JSON.stringify(parseRewards(a) ?? newRewards()) === JSON.stringify(parseRewards(b) ?? newRewards());
 
 /**
  * The bounds of every reward, wherever it comes from. XP, gold and mana crystal a billion either way, points 999 either way (a

@@ -1357,6 +1357,7 @@ test('a view reads the answer of every write to the save: a refused write never 
     'src/views/gm.js: addLog(\'system\', `Roll: ${t.label}`, text)': 'the roll table\'s line in the session log: gmWrite tells a refused write, the roll is shown either way, and nothing follows it',
     "src/views/gm.js: setOv(o => featsSwitched(o, on), [line('system',": 'the GM\'s switch for every feat: gmWrite tells a refused write, nothing follows it, and the switch is drawn from the rules',
     "src/views/gates.js: store.apply('gate-import', s => mergeDoc(s, { da": ROOM,
+    "src/views/quests.js: store.apply('daily-rules', s => dailiesFollow(s,": ROOM,
     "src/views/quests.js: store.apply('quest-update', s => told(s, stamp()": ROOM,
     "src/views/coin.js: store.apply('coin-call', s => callTaken(s, { id:": ROOM,
     "src/views/bestiary.js: store.apply('codex-room', s => codexFromRoom(s, ": ROOM,

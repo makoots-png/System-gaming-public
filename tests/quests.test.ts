@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
-  QUEST_EVENTS, QUEST_PHASES, TABLE, chained, cleanObjectives, completeQuest, deleteQuest, editQuest, failQuest, issueQuest, nextWake, overdue, pastDue, questNews, questOf, questPhase, questStep, questTold,
+  QUEST_EVENTS, QUEST_PHASES, TABLE, chained, cleanObjectives, completeQuest, dailiesFollow, deleteQuest, editQuest, failQuest, issueQuest, nextWake, overdue, pastDue, questNews, questOf, questPhase, questStep, questTold,
   questOffer, reopenQuest, rollover, rolloverDue, rolloverRetry, setProgress, tracked, withTold,
 } from '../src/core/hunter/quests.ts';
 import type { QuestEvent, QuestPhase } from '../src/core/hunter/quests.ts';
@@ -202,7 +202,7 @@ describe('progress and edits', () => {
     expect(questOf({ from: 'self', rewards: rich, penaltyText: 'Run' }, qid('q1'), AT)).toMatchObject({ rewards: newRewards(), penaltyText: '' });
     expect(questOf({ from: 'gm', rewards: rich }, qid('q1'), AT).rewards.gold).toBe(500);
   });
-  test('a GM editing a System daily takes ownership as gm so future rollovers keep custom rewards; a player edit stays system', () => {
+  test('a GM editing a System daily flips from to gm only when rewards change; text-only edits and player edits stay system', () => {
     const sysDaily: Quest = {
       ...questIn('active', 'daily'), id: qid('q801'), from: 'system',
       title: RULES.dailyTemplate.title, desc: RULES.dailyTemplate.desc,
@@ -211,16 +211,34 @@ describe('progress and edits', () => {
     };
     const h = hunterWith(sysDaily);
     const customRewards = { ...newRewards(), xp: 60, gold: 25 };
-    const gmEdited = ok(editQuest(h, 'q801', {
+    const gmTextOnly = ok(editQuest(h, 'q801', {
+      kind: 'daily', title: sysDaily.title, desc: 'Fixed typo in description.', objectives: sysDaily.objectives,
+      rewards: { ...sysDaily.rewards }, onFail: sysDaily.onFail, dueAt: null, penaltyText: '',
+    }, 'gm'));
+    expect(gmTextOnly.quests[0]).toMatchObject({ from: 'system', desc: 'Fixed typo in description.', rewards: sysDaily.rewards });
+    const gmRewardChanged = ok(editQuest(h, 'q801', {
       kind: 'daily', title: sysDaily.title, desc: sysDaily.desc, objectives: sysDaily.objectives,
       rewards: customRewards, onFail: sysDaily.onFail, dueAt: null, penaltyText: '',
     }, 'gm'));
-    expect(gmEdited.quests[0]).toMatchObject({ from: 'gm', rewards: customRewards });
+    expect(gmRewardChanged.quests[0]).toMatchObject({ from: 'gm', rewards: customRewards });
     const playerEdited = ok(editQuest(h, 'q801', {
       kind: 'daily', title: sysDaily.title, desc: 'Renamed note', objectives: sysDaily.objectives,
       rewards: customRewards, onFail: sysDaily.onFail, dueAt: null, penaltyText: '',
     }, 'player'));
     expect(playerEdited.quests[0]).toMatchObject({ from: 'system', desc: 'Renamed note', rewards: sysDaily.rewards });
+    // Turning a non-daily System quest (e.g. Penalty Zone) into a daily flips `from` only when the GM changes its rewards.
+    const penaltySys: Quest = { ...questIn('active', 'penalty'), id: qid('q802'), from: 'system', rewards: newRewards() };
+    const kindOnly = ok(editQuest(hunterWith(penaltySys), 'q802', {
+      kind: 'daily', title: penaltySys.title, desc: penaltySys.desc, objectives: penaltySys.objectives,
+      rewards: newRewards(), onFail: penaltySys.onFail, dueAt: null, penaltyText: '',
+    }, 'gm'));
+    expect(kindOnly.quests[0]).toMatchObject({ kind: 'daily', from: 'system' });
+    const oldShipped = { ...newRewards(), xp: 25, points: 1 };
+    const kindAndRewards = ok(editQuest(hunterWith(penaltySys), 'q802', {
+      kind: 'daily', title: penaltySys.title, desc: penaltySys.desc, objectives: penaltySys.objectives,
+      rewards: oldShipped, onFail: penaltySys.onFail, dueAt: null, penaltyText: '',
+    }, 'gm'));
+    expect(kindAndRewards.quests[0]).toMatchObject({ kind: 'daily', from: 'gm', rewards: oldShipped });
   });
 });
 
@@ -373,6 +391,37 @@ describe('the daily rollover', () => {
       expect(q.rewards, q.id).toEqual(customRewards);
       expect(q.status, q.id).toBe('active');
     }
+  });
+  test('dailiesFollow updates active matching System dailies when room rules arrive, returns the same save when already synced, and skips done dailies', () => {
+    const customR = { ...RULES, dailyTemplate: { ...RULES.dailyTemplate, rewards: { ...newRewards(), xp: 40, gold: 15, points: 0 } } };
+    const activeDaily = systemDaily({ id: qid('q120'), rewards: { ...newRewards(), xp: 25, points: 0 } });
+    const doneDaily = systemDaily({ id: qid('q121'), status: 'done', doneAt: AT, told: true, rewards: { ...newRewards(), xp: 25, points: 0 } });
+    const base = save(hunterWith(activeDaily, doneDaily));
+    // Already matching shipped RULES: exact same save reference (no unnecessary write).
+    expect(dailiesFollow(base, RULES)).toBe(base);
+    // Table rules arrive after a pre-poll rollover: active daily adopts table rewards, done daily stays as paid.
+    const synced = dailiesFollow(base, customR);
+    expect(synced).not.toBe(base);
+    expect(synced.hunters[0]!.quests[0]!.rewards).toEqual(customR.dailyTemplate.rewards);
+    expect(synced.hunters[0]!.quests[1]!.rewards).toEqual(doneDaily.rewards);
+    // Second call with the same table rules is a no-op (same reference).
+    expect(dailiesFollow(synced, customR)).toBe(synced);
+  });
+  test('a player-renamed or objective-edited System daily still carrying old shipped rewards (25 XP, 1 point) adopts updated rules, while gm/self dailies do not', () => {
+    const oldShipped = { ...newRewards(), xp: 25, points: 1 };
+    const renamedOld = systemDaily({ id: qid('q130'), title: 'Morning Sword Drills', rewards: oldShipped });
+    const editedObjOld = systemDaily({ id: qid('q131'), objectives: [{ label: 'Study', target: 30, progress: 0 }], rewards: oldShipped });
+    const gmOld = systemDaily({ id: qid('q132'), title: 'GM Daily', from: 'gm', rewards: oldShipped });
+    const selfOld = systemDaily({ id: qid('q133'), title: 'Self Daily', from: 'self', rewards: oldShipped });
+    const h: Hunter = {
+      ...hunterWith(renamedOld, editedObjOld, gmOld, selfOld),
+      daily: { streak: 0, lastCompleteKey: null, lastCheckedKey: day('2026-11-13') },
+    };
+    const next = rollover(save(h), { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false, R: RULES }).save.hunters[0]!;
+    expect(next.quests[0]!.rewards).toEqual(RULES.dailyTemplate.rewards);
+    expect(next.quests[1]!.rewards).toEqual(RULES.dailyTemplate.rewards);
+    expect(next.quests[2]!.rewards).toEqual(oldShipped);
+    expect(next.quests[3]!.rewards).toEqual(oldShipped);
   });
 });
 

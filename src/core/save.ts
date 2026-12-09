@@ -56,7 +56,7 @@ import type { Rank } from './rules.ts';
 /** The ranks, and a rank: src/core/rules.ts. */
 export { RANKS };
 export type { Rank };
-import { newRewards, parseBundle } from './rewards.ts';
+import { copyRewards, newRewards, parseBundle } from './rewards.ts';
 import type { RewardBundle, Rewards } from './rewards.ts';
 import type { CapDisplay, Progress } from './hunter/progress.ts';
 import { isStateChip } from './hunter/chips.ts';
@@ -705,8 +705,8 @@ export function repairSave(save: Save, env: ParseEnv, fight: FightRepair = 'read
 /** The daily quest of the rules, for a new hunter. */
 export function dailyQuest(id: QuestId, R: Rules, env: Pick<ParseEnv, 'now'>): Quest {
   const t = R.dailyTemplate;
-  const copy: Pick<Quest, 'objectives' | 'rewards'> = JSON.parse(JSON.stringify({ objectives: t.objectives, rewards: t.rewards }));
-  return { ...newQuest(), title: t.title, desc: t.desc || '', ...copy, id, kind: 'daily', issuedAt: env.now.toISOString(), from: 'system' };
+  const objectives: Quest['objectives'] = t.objectives.map(o => ({ ...o }));
+  return { ...newQuest(), title: t.title, desc: t.desc || '', objectives, rewards: copyRewards(t.rewards), id, kind: 'daily', issuedAt: env.now.toISOString(), from: 'system' };
 }
 /** A new level 1 hunter with the rules' daily quest, taking its hunter and quest ids from `save.seq` without mutating `save`. */
 export function makeHunter(save: Pick<Save, 'seq' | 'settings'>, name: string, R: Rules, now: Date): { hunter: Hunter; seq: number } {
