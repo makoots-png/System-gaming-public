@@ -26,7 +26,10 @@ import {
   type VoiceRule,
 } from '../scripts/voice-rules.ts';
 import { PACK_KINDS } from '../src/core/pack.ts';
-import { domainOf, inDomain, RULES } from '../src/core/rules.ts';
+import { domainOf, inDomain, RULE_OWNER, RULES } from '../src/core/rules.ts';
+import type { Rules } from '../src/core/rules.ts';
+import { roomRulesOf, withRoomRules } from '../src/core/hunter/build.ts';
+import { DOCS, WIRES } from '../src/core/protocol.ts';
 import { BUILT_IN_CLASSES } from '../src/core/registry/jobs.ts';
 import { SEEDS, seedMonsters } from '../src/core/registry/monsters.ts';
 import { PNG_SEED_TABLE, PNG_SPRITE_BY_ID, PNG_TYPE_TABLE } from '../src/core/registry/sprites/figures.ts';
@@ -241,7 +244,7 @@ test('every module of src/edge names the state it keeps for the page: each let a
     'sync.ts introWrite': 'the GM\'s serialized `_intro` doc writer machine (src/core/sync/intro-write.ts): idle, sending, sendingQueued, retrying',
     'sync.ts stream': 'the open stateless SSE wake EventSource for the live room, with reconnect backoff count and pending-while-polling flag',
     'upgrade.ts update': 'the update machine\'s state (src/core/upgrade.ts)', 'upgrade.ts quiet': 'the timer of the quiet reload',
-    'rules.ts sourceOf': 'the store\'s save, bound at start (`bindSave`)', 'rules.ts roomRulesOf': 'the room\'s rules doc (its build and personal gates\' switches and the economy\'s rules), bound by sync.ts (`bindRoom`)',
+    'rules.ts sourceOf': 'the store\'s save, bound at start (`bindSave`)', 'rules.ts roomRulesOf': 'the room\'s sparse table-owned rules doc, bound by sync.ts (`bindRoom`)',
     'rules.ts made': 'the rules in force and the overrides, statuses, item defs, heard defs, sheets\' defs, synced catalog and room rules they were made from',
     'rules.ts sheetDefsOf': 'the custom item defs of the room\'s pushed sheets on the GM\'s phone, bound by sync.ts (`bindSheetDefs`)',
     'rules.ts catalogOf': 'the room\'s active synced catalog on a player\'s phone, bound by sync.ts (`bindCatalog`)',
@@ -457,7 +460,7 @@ test('only src/core/hunter/record.ts changes a hunter\'s rank', async () => {
   // Not a hunter's rank: a gate's (its edit, a roll), a rarity's in the room's rules, a rule override's entry, the
   // codex's filter, and the rank typed for a monster in the GM's quick add.
   const notHunters: Record<string, string> = {
-    'src/core/gates/world.ts': 'rank: g.rank', 'src/views/gates.js': 'rank: roll.rank', 'src/core/hunter/build.ts': 'room.rarities[r].rank',
+    'src/core/gates/world.ts': 'rank: g.rank', 'src/views/gates.js': 'rank: roll.rank',
     'src/core/overrides.ts': '{ ...kept, rank }', 'src/views/bestiary.js': 'f.rank', 'src/views/combat.js': 'o.rank',
   };
   const write = /[\w$)\]!]\.rank\s*(?:=(?![=>])|\?\?=|\|\|=)|\{\s*\.\.\.[^,{}]+,[^{}]*(?<![.\w$])rank\s*[:,}]/;
@@ -919,6 +922,39 @@ test('every rule number has its domain beside it in RULES, and its shipped value
   expect(numbers.filter(n => !domainOf(n.path)).map(n => n.path), 'declare the rule in src/core/rules.ts with whole(value, least, most, why), real(...) or of(value, a shared domain)').toEqual([]);
   const outside = numbers.filter(n => { const d = domainOf(n.path)!; return ![n.value].flat().every(x => inDomain(x, d)) || d.least > d.most || !d.why.trim(); });
   expect(outside.map(n => [n.path, n.value, domainOf(n.path)]), 'a shipped number inside its domain, least at most most, and a why').toEqual([]);
+});
+
+test('every top-level key of RULES has an owner in RULE_OWNER, and the room rules doc carries only table-owned overrides', () => {
+  // Fable R1 (fun-100x-cross-review.md): rules reach players through one path (`RoomRules = { ov }`, validated by
+  // `parseOverrides` + `isTableOverrides`). Every top-level key of RULES must declare its owner in RULE_OWNER (`table`,
+  // `gm`, or `phone`), and gm/phone keys must never travel in the room doc.
+  const ruleKeys = Object.keys(RULES).sort();
+  const ownerKeys = Object.keys(RULE_OWNER).sort();
+  expect(ownerKeys, 'RULE_OWNER must cover every top-level key of RULES and no stale keys').toEqual(ruleKeys);
+  const validOwners = new Set(['table', 'gm', 'phone']);
+  for (const k of ownerKeys) expect(validOwners.has(RULE_OWNER[k as keyof Rules]), `${k} has a valid owner`).toBe(true);
+  // gm and phone keys are stripped by roomRulesOf and refused by DOCS.rules
+  const gmAndPhone: Record<string, unknown> = {
+    gmTables: { loot: ['x'] },
+    gateNames: ['Custom Gate'],
+    titles: [{ key: 'secret', name: 'Secret', gmOnly: true }],
+    itemBudget: { share: 1 },
+    titleBudget: { E: 2 },
+    rankColors: { E: '#000000' },
+    logCap: 50,
+    rollCap: 10,
+    backupCap: 2,
+    rarities: { rare: { color: '#112233' } },
+  };
+  expect(roomRulesOf(gmAndPhone), 'gm and phone overrides produce an empty room doc').toEqual({ ov: {} });
+  for (const [k, v] of Object.entries(gmAndPhone)) {
+    expect(DOCS.rules({ ov: { [k]: v } }), `DOCS.rules refuses non-table key ${k}`).toBeNull();
+  }
+  // A table-owned rule not previously in the hand list (pointsPerLevel) travels end-to-end
+  const wire = WIRES.rules(roomRulesOf({ pointsPerLevel: 5 }));
+  const parsed = DOCS.rules(JSON.parse(JSON.stringify(wire)));
+  expect(parsed).toEqual({ ov: { pointsPerLevel: 5 } });
+  expect(withRoomRules(RULES, parsed).pointsPerLevel).toBe(5);
 });
 
 // ── motion (src/views/motion.ts and the Motion block of public/app.css) ──

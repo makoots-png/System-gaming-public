@@ -65,7 +65,7 @@ test('the world primer is hidden from room players until the GM unlocks it, sync
   await test.step('after reloading and rejoining the room, the player still sees the unlocked primer', async () => {
     await player.reload();
     await player.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-top a').length > 0);
-    await expect.poll(() => player.evaluate(() => hunterApp.api.sync.doc('rules')?.primer.on ?? false), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => player.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().primer.on : false)), { timeout: 20_000 }).toBe(true);
     await openQuickstart(player);
     const guide = player.locator(OB, { has: player.locator('h2', { hasText: 'How it works' }) });
     await expect(guide.locator('[data-primer] summary')).toHaveText('Read aloud: World primer');
@@ -81,7 +81,7 @@ test('the world primer is hidden from room players until the GM unlocks it, sync
 
     await gmBtn.tap();
     await expect(gmBtn).toHaveText(PRIMER_WORDS.show);
-    await expect.poll(() => player.evaluate(() => hunterApp.api.sync.doc('rules')?.primer.on ?? true), { timeout: 20_000 }).toBe(false);
+    await expect.poll(() => player.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().primer.on : true)), { timeout: 20_000 }).toBe(false);
 
     await openQuickstart(player);
     const pGuide = player.locator(OB, { has: player.locator('h2', { hasText: 'How it works' }) });

@@ -249,14 +249,12 @@ describe('Helix clerk opening, mixed-party crystal shares, and protocol sync', (
     const badOv = parseOverrides({ guilds: { archetypes: { ironwake: { goldCut: { core: { C: 0.99 } } } } } });
     expect(badOv.refused.length).toBe(1);
 
-    const wire = DOCS.rules(roomRulesOf(customR));
+    const wire = DOCS.rules(roomRulesOf(ov.overrides));
     expect(wire).not.toBeNull();
     expect(withRoomRules(RULES, wire).guilds.archetypes.ironwake.goldCut.core.C).toBe(0.2);
 
-    // Missing guilds field refuses the rules doc
-    const partial = { ...roomRulesOf(RULES) } as Record<string, unknown>;
-    delete partial.guilds;
-    expect(DOCS.rules(partial)).toBeNull();
+    // Invalid guild override refuses the rules doc
+    expect(DOCS.rules({ ov: { guilds: { archetypes: { ironwake: { goldCut: { core: { C: 0.99 } } } } } } })).toBeNull();
 
     // Save + Sheet round-trip
     const s0 = makeSave();

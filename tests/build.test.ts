@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { keystoneSwitched, withRoomRules, roomRulesOf } from '../src/core/hunter/build.ts';
+import { keystoneSwitched, withRoomRules, roomRulesOf, rulesSaved } from '../src/core/hunter/build.ts';
 import { fits, loadoutCap, overwriteLoadout, removeLoadout, renameLoadout, saveLoadout, swapLoadout } from '../src/core/hunter/loadouts.ts';
 import { LIMITS, newHunter, newSave } from '../src/core/save.ts';
 import type { Hunter, Save } from '../src/core/save.ts';
@@ -28,24 +28,26 @@ describe('the GM\'s room switches', () => {
     expect(on).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55, keystone: { on: true } } }, other: 1 });
     expect(keystoneSwitched(on, false)).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55, keystone: { on: false } } }, other: 1 });
   });
-  test('in a room a player\'s personal gates follow the room\'s switch and hours, and the rest of its own solo rules', () => {
-    const own = rulesOf({ solo: { hours: 12, held: 5 } });
-    const inRoom = withRoomRules(own, { ...roomRulesOf(own), solo: { ...roomRulesOf(own).solo, personal: true, hours: 4 } });
-    expect(inRoom.solo).toEqual({ ...own.solo, personal: true, hours: 4 });
+  test('in a room a player\'s personal gates follow the room\'s overrides, and their own overrides are ignored until they leave', () => {
+    const own = rulesOf({ solo: { hours: 12, held: 5 }, pointsPerLevel: 7 });
+    const inRoom = withRoomRules(own, roomRulesOf({ solo: { personal: true, hours: 4 } }));
+    expect(inRoom.solo).toEqual({ ...RULES.solo, personal: true, hours: 4 });
+    expect(inRoom.pointsPerLevel, 'player\'s own pointsPerLevel is ignored in a room').toBe(RULES.pointsPerLevel);
     expect(withRoomRules(own, null), 'out of the room: the player\'s own rules, the same object').toBe(own);
-    expect(roomRulesOf(rulesOf({ solo: { hours: 6 } }))).toMatchObject({ solo: { personal: false, hours: 6 }, feats: { on: true } });
-    expect(roomRulesOf(rulesOf({ solo: { personal: true, hours: 6 } }))).toMatchObject({ solo: { personal: true, hours: 6 }, feats: { on: true } });
+    expect(roomRulesOf({ solo: { hours: 6 } })).toEqual({ ov: { solo: { hours: 6 } } });
+    expect(roomRulesOf({ solo: { personal: true, hours: 6 } })).toEqual({ ov: { solo: { hours: 6, personal: true } } });
   });
   test('in a room a player\'s feats follow the GM\'s switch', () => {
-    const own = rulesOf({});
-    expect(roomRulesOf(rulesOf({ feats: { on: false } })).feats).toEqual({ on: false });
-    expect(withRoomRules(own, { ...roomRulesOf(own), feats: { on: false } }).feats.on).toBe(false);
+    const own = rulesOf({ feats: { on: false } });
+    expect(roomRulesOf({ feats: { on: false } })).toEqual({ ov: { feats: { on: false } } });
+    expect(withRoomRules(rulesOf({}), roomRulesOf({ feats: { on: false } })).feats.on).toBe(false);
+    expect(withRoomRules(own, roomRulesOf({})).feats.on, 'shipped room default overrides player\'s own off').toBe(true);
   });
   test('in a room a player\'s trading follows the GM\'s switch, whatever its own', () => {
-    expect(roomRulesOf(rulesOf({ trade: { on: false } })).trade).toEqual({ on: false });
-    expect(withRoomRules(rulesOf({}), { ...roomRulesOf(rulesOf({})), trade: { on: false } }).trade.on, 'the GM turned it off').toBe(false);
+    expect(roomRulesOf({ trade: { on: false } })).toEqual({ ov: { trade: { on: false } } });
+    expect(withRoomRules(rulesOf({}), roomRulesOf({ trade: { on: false } })).trade.on, 'the GM turned it off').toBe(false);
     const own = rulesOf({ trade: { on: false } });
-    expect(withRoomRules(own, roomRulesOf(rulesOf({}))).trade.on, 'the GM\'s on over a player\'s own off').toBe(true);
+    expect(withRoomRules(own, roomRulesOf({})).trade.on, 'the GM\'s on over a player\'s own off').toBe(true);
     expect(withRoomRules(own, null).trade.on, 'out of the room: the player\'s own').toBe(false);
   });
   test('primerRuleSet flips only primer.on, keeps other overrides, and players follow the GM\'s room switch', () => {
@@ -54,10 +56,10 @@ describe('the GM\'s room switches', () => {
     expect(on).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, primer: { on: true } }, other: 1 });
     expect(primerRuleSet(on, false)).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, primer: { on: false } }, other: 1 });
     expect(RULES.primer.on, 'default is locked').toBe(false);
-    expect(roomRulesOf(rulesOf({ primer: { on: true } })).primer).toEqual({ on: true });
-    expect(withRoomRules(rulesOf({}), roomRulesOf(rulesOf({ primer: { on: true } }))).primer.on).toBe(true);
+    expect(roomRulesOf({ primer: { on: true } })).toEqual({ ov: { primer: { on: true } } });
+    expect(withRoomRules(rulesOf({}), roomRulesOf({ primer: { on: true } })).primer.on).toBe(true);
     const ownOn = rulesOf({ primer: { on: true } });
-    expect(withRoomRules(ownOn, roomRulesOf(rulesOf({}))).primer.on, 'locked room overrides own true').toBe(false);
+    expect(withRoomRules(ownOn, roomRulesOf({})).primer.on, 'locked room overrides own true').toBe(false);
     expect(withRoomRules(ownOn, null).primer.on, 'out of the room: own rules').toBe(true);
   });
   test('tutorialRuleSet flips only tutorial.on, keeps other overrides, and players follow the GM\'s room switch', () => {
@@ -66,25 +68,59 @@ describe('the GM\'s room switches', () => {
     expect(off).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, tutorial: { on: false } }, other: 1 });
     expect(tutorialRuleSet(off, true)).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, tutorial: { on: true } }, other: 1 });
     expect(RULES.tutorial.on, 'default is on').toBe(true);
-    expect(roomRulesOf(rulesOf({ tutorial: { on: false } })).tutorial).toEqual({ on: false });
-    expect(withRoomRules(rulesOf({}), roomRulesOf(rulesOf({ tutorial: { on: false } }))).tutorial.on).toBe(false);
+    expect(roomRulesOf({ tutorial: { on: false } })).toEqual({ ov: { tutorial: { on: false } } });
+    expect(withRoomRules(rulesOf({}), roomRulesOf({ tutorial: { on: false } })).tutorial.on).toBe(false);
     const ownOff = rulesOf({ tutorial: { on: false } });
-    expect(withRoomRules(ownOff, roomRulesOf(rulesOf({}))).tutorial.on, 'room on overrides own false').toBe(true);
+    expect(withRoomRules(ownOff, roomRulesOf({})).tutorial.on, 'room on overrides own false').toBe(true);
     expect(withRoomRules(ownOff, null).tutorial.on, 'out of the room: own rules').toBe(false);
+  });
+  test('table rules like pointsPerLevel and fight numbers travel to players, while phone-owned overrides stay local', () => {
+    const mine = rulesOf({
+      pointsPerLevel: 9,
+      xpPerLevel: 50,
+      fight: { armorK: 90, hpBase: 80 },
+      rankColors: { E: '#112233' },
+      logCap: 42,
+      rollCap: 15,
+      backupCap: 3,
+      rarities: { rare: { color: '#123456', rank: 'S' } },
+    });
+    const gmRoom = roomRulesOf({
+      pointsPerLevel: 5,
+      fight: { armorK: 55 },
+      rankColors: { E: '#999999' },
+      logCap: 500,
+      rarities: { rare: { rank: 'B', color: '#000000' } },
+    });
+    const active = withRoomRules(mine, gmRoom);
+    // Table-owned rules come from GM over shipped RULES (never player's own)
+    expect(active.pointsPerLevel).toBe(5);
+    expect(active.xpPerLevel).toBe(RULES.xpPerLevel);
+    expect(active.fight.armorK).toBe(55);
+    expect(active.fight.hpBase).toBe(RULES.fight.hpBase);
+    expect(active.rarities.rare).toEqual({ color: '#123456', rank: 'B' });
+    // Phone-owned rules stay the player's own
+    expect(active.rankColors.E).toBe('#112233');
+    expect(active.logCap).toBe(42);
+    expect(active.rollCap).toBe(15);
+    expect(active.backupCap).toBe(3);
+    // Leaving the room restores player's own rules untouched
+    expect(withRoomRules(mine, null)).toBe(mine);
+    expect(rulesSaved({ rulesOverrides: {} }, { pointsPerLevel: 5 })).toEqual({ rulesOverrides: { pointsPerLevel: 5 } });
   });
 });
 
 describe('the room carries the economy', () => {
-  /** The GM's rules as a player's phone reads them: the rules doc of `gm` on the wire and back through the room's parser. */
-  const fromGM = (gm: Rules): RoomRules => {
-    const doc = DOCS.rules(JSON.parse(JSON.stringify(WIRES.rules(roomRulesOf(gm)))));
+  /** The GM's rules as a player's phone reads them: the rules doc of `ov` on the wire and back through the room's parser. */
+  const fromGM = (ov: Record<string, unknown>): RoomRules => {
+    const doc = DOCS.rules(JSON.parse(JSON.stringify(WIRES.rules(roomRulesOf(ov)))));
     if (!doc) throw new Error('the room refused the GM\'s own rules doc');
     return doc;
   };
   const own = rulesOf({});
 
   test('a player\'s shop prices a rare item by the GM\'s C priceBase, and every other rarity as before', () => {
-    const inRoom = withRoomRules(own, fromGM(rulesOf({ priceBase: { C: 2000 } })));
+    const inRoom = withRoomRules(own, fromGM({ priceBase: { C: 2000 } }));
     expect(priceOf(inRoom, 'rare'), 'a rare is ranked C: the GM\'s priceBase.C of 2000').toBe(2000);
     expect(priceOf(own, 'rare'), 'out of the room: the shipped priceBase.C of 1250').toBe(1250);
     for (const rar of RARITIES.filter(r => r !== 'rare')) expect(priceOf(inRoom, rar), rar).toBe(priceOf(own, rar));
@@ -94,7 +130,7 @@ describe('the room carries the economy', () => {
   });
 
   test('a player\'s sale pays the GM\'s sale share', () => {
-    const inRoom = withRoomRules(own, fromGM(rulesOf({ saleShare: 0.5 })));
+    const inRoom = withRoomRules(own, fromGM({ saleShare: 0.5 }));
     expect(sellPrice({ rar: 'rare', type: 'weapon' }, inRoom), 'half of the shipped rare price, 1250').toBe(625);
     expect(sellPrice({ rar: 'rare', type: 'weapon' }, own), 'out of the room: the shipped quarter of 1250, rounded down').toBe(312);
   });
@@ -124,22 +160,20 @@ describe('the room carries the economy', () => {
   for (const [rule, edit, at, want] of EDITS) {
     test(`the GM's edit of ${rule} reaches a player's rules in the room, and leaves them once out of it`, () => {
       expect(at(own), 'the edit is not the shipped value').not.toEqual(want);
-      expect(at(withRoomRules(own, fromGM(rulesOf(edit))))).toEqual(want);
+      expect(at(withRoomRules(own, fromGM(edit)))).toEqual(want);
       expect(at(withRoomRules(own, null))).toEqual(at(own));
     });
   }
 
-  test('a rarity keeps the player\'s own color under the room\'s rank, and the room carries only the six an item can carry', () => {
+  test('a rarity keeps the player\'s own color under the room\'s rank, and the room carries only shipped rarities with rank', () => {
     const mine = rulesOf({ rarities: { rare: { color: '#123456' } } });
-    const gm = rulesOf({ rarities: { rare: { rank: 'B', color: '#000000' }, cursed: { color: '#330000', rank: 'S' } } });
-    expect(Object.keys(roomRulesOf(gm).rarities).sort()).toEqual([...RARITIES].sort());
-    expect(withRoomRules(mine, fromGM(gm)).rarities.rare).toEqual({ color: '#123456', rank: 'B' });
+    const gmOv = { rarities: { rare: { rank: 'B', color: '#000000' }, cursed: { color: '#330000', rank: 'S' } } };
+    expect(roomRulesOf(gmOv)).toEqual({ ov: { rarities: { rare: { rank: 'B' } } } });
+    expect(withRoomRules(mine, fromGM(gmOv)).rarities.rare).toEqual({ color: '#123456', rank: 'B' });
   });
 
-  test('a room rules doc without shadow is refused', () => {
-    const partial = { ...roomRulesOf(RULES) } as Record<string, unknown>;
-    delete partial.shadow;
-    expect(DOCS.rules(partial)).toBeNull();
+  test('a legacy all-fields room rules doc without ov is refused until the GM republishes', () => {
+    expect(DOCS.rules({ solo: { personal: false, hours: 8, lootShare: 0.25 }, feats: { on: true } })).toBeNull();
   });
 });
 

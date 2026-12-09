@@ -573,16 +573,16 @@ test('GM sees live sprite Arrival Cards, Show QR full-screen, Start with N playe
     const toggle = gm.locator(V + '[data-tutorialtoggle]');
     await expect(gm.locator(V + '[data-tutorialstate]')).toHaveText(TUTORIAL_RULE_WORDS.onState);
     await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOff);
-    await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.doc('rules')?.tutorial.on ?? null), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => p1.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().tutorial.on : null)), { timeout: 20_000 }).toBe(true);
 
     await toggle.tap();
     await expect(gm.locator(V + '[data-tutorialstate]')).toHaveText(TUTORIAL_RULE_WORDS.offState);
     await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOn);
-    await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.doc('rules')?.tutorial.on ?? null), { timeout: 20_000 }).toBe(false);
+    await expect.poll(() => p1.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().tutorial.on : null)), { timeout: 20_000 }).toBe(false);
 
     await toggle.tap();
     await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOff);
-    await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.doc('rules')?.tutorial.on ?? null), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => p1.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().tutorial.on : null)), { timeout: 20_000 }).toBe(true);
   });
 
   await test.step('player Room view hides every GM-only control, including Show QR full-screen', async () => {

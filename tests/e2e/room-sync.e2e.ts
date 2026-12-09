@@ -1,4 +1,6 @@
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, openHpAdjust, gmAction, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, openHpAdjust, gmAction, gmSection, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
+import { RULE_SAVE_WORDS } from '../../src/core/hunter/build.ts';
+import { available } from '../../src/core/hunter/progress.ts';
 
 /** The day of room `code`'s world doc, as the server holds it. */
 const worldDay = async (page: Page, code: string): Promise<number | null> =>
@@ -329,4 +331,83 @@ test('a hidden page closes its SSE wake stream and reopens it when visible again
   });
   await expect.poll(() => player.evaluate(() => (window as any).__sseLog.open)).toBe(1);
   expect(await player.evaluate(() => (window as any).__sseLog.opened)).toBeGreaterThanOrEqual(2);
+});
+
+test('table rules reach every phone: GM sets pointsPerLevel 5, player levels up by 5, own overrides stay ignored in room, and oversized rules refuse', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  const player = (await device('player')).page;
+  let code = '';
+
+  await test.step('GM creates a default room and player joins with local overrides on their own save', async () => {
+    await setupGoblinDenGM(gm);
+    code = await createRoom(gm);
+    await onboardPlayer(player, 'Kai Rules', code);
+    await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+    await dismissAll(player, 4);
+
+    // Give the player local table and phone overrides on their own save; in a room, only phone-owned rules stay
+    await player.evaluate(() => {
+      hunterApp.store.update((d: any) => {
+        d.rulesOverrides = { pointsPerLevel: 9, solo: { autoHarder: 3 }, logCap: 42 };
+      }, 'test-local-ov');
+    });
+    await expect.poll(() => player.evaluate(() => Boolean(hunterApp.api.sync.doc('rules')))).toBe(true);
+    const inDefaultRoom = await player.evaluate(() => ({
+      doc: hunterApp.api.sync.doc('rules'),
+      ppl: hunterApp.rules().pointsPerLevel,
+      autoHarder: hunterApp.rules().solo.autoHarder,
+      logCap: hunterApp.rules().logCap,
+    }));
+    expect(inDefaultRoom.doc).toEqual({ ov: {} });
+    expect(inDefaultRoom.ppl, 'player\'s own pointsPerLevel 9 is ignored in the room').toBe(3);
+    expect(inDefaultRoom.autoHarder, 'player\'s own solo.autoHarder 3 is ignored in the room').toBe(1.25);
+    expect(inDefaultRoom.logCap, 'phone-owned logCap stays the player\'s own').toBe(42);
+  });
+
+  await test.step('GM sets pointsPerLevel to 5 and solo.autoHarder to 1.5; player receives them and levels up by 5 points', async () => {
+    await go(gm, 'gm');
+    await gmSection(gm, 'rules');
+    await gm.locator('#gm-r-text').fill('{"pointsPerLevel":5,"solo":{"autoHarder":1.5}}');
+    await gm.locator('#gm-r-save').tap();
+    await expect.poll(() => player.evaluate(() => hunterApp.rules().pointsPerLevel), { timeout: 20_000 }).toBe(5);
+    expect(await player.evaluate(() => hunterApp.rules().solo.autoHarder)).toBe(1.5);
+
+    const before = await activeHunter(player);
+    const beforePts = available(before, await player.evaluate(() => hunterApp.rules()));
+    await gmAction(gm, 'award');
+    await gm.locator('#gm-targets label', { hasText: 'Kai Rules' }).locator('input').check();
+    await gm.fill('#gm-xp', '100');
+    await gm.locator('#gm-award-go').tap();
+
+    await expect.poll(async () => (await activeHunter(player)).level, { timeout: 20_000 }).toBe(before.level + 1);
+    const after = await activeHunter(player);
+    const afterPts = available(after, await player.evaluate(() => hunterApp.rules()));
+    expect(afterPts, 'level-up grants the GM\'s 5 points, not 3 or 9').toBe(beforePts + 5);
+    await dismissAll(player, 6);
+    await go(player, 'status');
+    await expect(player.locator('#view-status [data-st-pts]')).toHaveText(String(beforePts + 5));
+  });
+
+  await test.step('GM rules editor refuses an override set whose room doc would pass DOC_MAX', async () => {
+    await go(gm, 'gm');
+    await gmSection(gm, 'rules');
+    const huge = JSON.stringify({ jobs: Array.from({ length: 2000 }, (_, i) => `Custom-Class-${String(i).padStart(4, '0')}-${'x'.repeat(30)}`) });
+    await gm.locator('#gm-r-text').fill(huge);
+    await expect(gm.locator('#gm-r-save')).toBeDisabled();
+    await expect(gm.locator('#gm-r-msg')).toContainText(RULE_SAVE_WORDS['too-big']);
+  });
+
+  await test.step('leaving the room restores the player\'s own local overrides untouched', async () => {
+    await go(player, 'room');
+    await player.locator('#view-room [data-leave]').tap();
+    await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBeNull();
+    const alone = await player.evaluate(() => ({
+      ppl: hunterApp.rules().pointsPerLevel,
+      autoHarder: hunterApp.rules().solo.autoHarder,
+      saved: hunterApp.store.get().rulesOverrides,
+    }));
+    expect(alone.ppl).toBe(9);
+    expect(alone.autoHarder).toBe(3);
+    expect(alone.saved).toEqual({ pointsPerLevel: 9, solo: { autoHarder: 3 }, logCap: 42 });
+  });
 });

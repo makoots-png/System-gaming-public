@@ -22,7 +22,7 @@ import { rulesOf } from '../src/core/rules.ts';
 type Reply = { status: number; body: Record<string, any> };
 
 /** The room's rules doc as a GM's phone publishes it (build.ts `roomRulesOf`). */
-const RULES_DOC = roomRulesOf(rulesOf({ build: { playerPick: false } }));
+const RULES_DOC = roomRulesOf({});
 const { build } = await buildApp();
 
 /** Every request carries this build's id, as the app's requests do. tests/server-handshake.test.ts covers the refusals. */
@@ -457,7 +457,7 @@ describe('what each phone gets of the room (notes-5-trade.md 4.1)', () => {
 
   test('with the GM\'s trading switch off, a player\'s faces carry no bag lines; turned on again, they do', async () => {
     const { code, gm, poll } = await tradeRoom();
-    const rules = (on: boolean) => call('PUT', `/api/rooms/${code}/sheets/_rules`, { headers: gm, body: { from: 'gm', data: { ...RULES_DOC, trade: { on } } } });
+    const rules = (on: boolean) => call('PUT', `/api/rooms/${code}/sheets/_rules`, { headers: gm, body: { from: 'gm', data: roomRulesOf({ trade: { on } }) } });
     expect((await rules(false)).status).toBe(200);
     expect((await poll(PLAYER)).body.sheets[B].data).toEqual({ face: { name: 'Mira', level: 4, job: 'Healer', bag: null } });
     expect((await rules(true)).status).toBe(200);
@@ -777,7 +777,7 @@ describe('sheets', () => {
   const badDocs: [string, string, unknown][] = [
     ['a name the app does not publish', '_nope', { enabled: true, playerPick: true }],
     ['a name Object.prototype has', '_constructor', { enabled: true, playerPick: true }],
-    ['solo switch that is not true or false', '_rules', { ...RULES_DOC, solo: { ...RULES_DOC.solo, personal: 'yes' } }],
+    ['solo switch that is not true or false', '_rules', { ov: { solo: { personal: 'yes' } } }],
     ['the old build doc', '_build', { enabled: true, playerPick: true }],
     ['a running fight without its rows', '_fight', { id: 'e1', by: 'd-gm', active: true, ended: false, at: '', now: 0, currentId: null, ahead: [], grid: { w: 20, h: 14 }, log: [] }],
     ['the old encounter doc', '_encounter', { id: 'e1', active: false, ended: true, at: '' }],

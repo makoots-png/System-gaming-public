@@ -224,18 +224,13 @@ describe('rewards, grant, debt, saves, room rules, and gate clears', () => {
     expect(parsed && 'hunter' in parsed ? parsed.hunter.crystal : -1).toBe(0);
   });
 
-  test('RoomRules round-trips crystal rules and refuses docs missing crystal', () => {
-    const custom = rulesOf({ crystal: { unsignedShare: 0.25, rates: { bureau: 0.88 } } });
-    const rr = roomRulesOf(custom);
+  test('RoomRules round-trips crystal rules and refuses invalid crystal overrides', () => {
+    const rr = roomRulesOf({ crystal: { unsignedShare: 0.25, rates: { bureau: 0.88 } } });
     const parsed = DOCS.rules(rr);
     expect(parsed).not.toBeNull();
-    expect(parsed!.crystal.unsignedShare).toBe(0.25);
-    expect(parsed!.crystal.rates.bureau).toBe(0.88);
+    expect(withRoomRules(RULES, parsed).crystal.unsignedShare).toBe(0.25);
     expect(withRoomRules(RULES, parsed).crystal.rates.bureau).toBe(0.88);
-
-    const partial = JSON.parse(JSON.stringify(rr));
-    delete partial.crystal;
-    expect(DOCS.rules(partial)).toBeNull();
+    expect(DOCS.rules({ ov: { crystal: { unsignedShare: 5 } } })).toBeNull();
   });
 
   test('clearShares, recommendPreset, parseClearPreset, and settleClearPreset handle mana crystal', () => {

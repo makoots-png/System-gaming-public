@@ -1014,6 +1014,76 @@ export type Rules = typeof RULES;
 /** The reworked fight's numbers. */
 export type FightRules = Rules['fight'];
 
+/**
+ * Who owns each top-level key of `RULES` (as `SYNC_OWNER` in `save.ts` does for sync settings):
+ * - `table`: shared across every phone in a room via the `rules` doc (`RoomRules.ov`); a player in a room plays by the
+ *   room's table rules over shipped `RULES`, never their own overrides. For `rarities`, each rarity's `rank` is table-owned
+ *   while its `color` stays phone-owned (`hunter/build.ts`).
+ * - `gm`: used only on the GM's phone (`gateNames`, `titles`, `itemBudget`, `titleBudget`, plus `conditions` and `items`
+ *   which travel in the synced catalog instead of `rulesOverrides`). `gmTables` (beside `RULES`) is also GM-only. Never sent
+ *   in the room `rules` doc.
+ * - `phone`: this phone's own look and local save history caps (`rankColors`, `logCap`, `rollCap`, `backupCap`), kept from
+ *   the player's own overrides even while in a room and never sent in the room `rules` doc.
+ * A new key of `RULES` does not typecheck until it has an owner here.
+ */
+export type RuleOwner = 'table' | 'gm' | 'phone';
+export const RULE_OWNER: { readonly [K in keyof Rules]: RuleOwner } = {
+  xpPerLevel: 'table',
+  pointsPerLevel: 'table',
+  streakBonusEvery: 'table',
+  levelUpRestore: 'table',
+  rankLevels: 'table',
+  rankBonus: 'table',
+  rankTable: 'table',
+  fatigue: 'table',
+  rest: 'table',
+  penaltyCheck: 'table',
+  dailyTemplate: 'table',
+  jobs: 'table',
+  extractJobs: 'table',
+  rarities: 'table',
+  priceBase: 'table',
+  loot: 'table',
+  gradeStep: 'table',
+  saleShare: 'table',
+  usedUpShare: 'table',
+  elixirPrices: 'table',
+  revivePrices: 'table',
+  respecPrices: 'table',
+  classSwapPrices: 'table',
+  classTreeRarityMult: 'table',
+  classTreeDepthMult: 'table',
+  reviveDebtPrices: 'table',
+  reviveDebtShare: 'table',
+  reviveDebtBurn: 'table',
+  reviveDebtXpRate: 'table',
+  borrowCapPrices: 'table',
+  reviveLevelShare: 'table',
+  gateParty: 'table',
+  crystal: 'table',
+  guilds: 'table',
+  shadow: 'table',
+  gateSpawn: 'table',
+  dice: 'table',
+  loadoutCap: 'table',
+  solo: 'table',
+  feats: 'table',
+  trade: 'table',
+  primer: 'table',
+  tutorial: 'table',
+  fight: 'table',
+  titles: 'gm',
+  conditions: 'gm',
+  items: 'gm',
+  itemBudget: 'gm',
+  titleBudget: 'gm',
+  gateNames: 'gm',
+  rankColors: 'phone',
+  logCap: 'phone',
+  rollCap: 'phone',
+  backupCap: 'phone',
+};
+
 export const TIERS = Object.keys(RULES.rarities);
 
 // ── rulesOf(): RULES deep-merged with a save's rulesOverrides. Pure: the edge passes the overrides in. ──

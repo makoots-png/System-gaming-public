@@ -45,11 +45,14 @@ test('a write of the save reaches the next read: new overrides, a new status, th
   expect(rules().xpPerLevel).toBe(150);
   save.library = { statuses: { ...library(2), 'gm-new': { ...burning, label: 'Fresh' } }, items: {} };
   expect(status('gm-new')?.label).toBe('Fresh');
-  const baseRoom = roomRulesOf(RULES);
-  room = { ...baseRoom, solo: { personal: false, hours: 12, lootShare: RULES.solo.lootShare } };
+  room = roomRulesOf({ solo: { personal: false, hours: 12 } });
   expect([rules().solo.personal, rules().solo.hours]).toEqual([false, 12]);
-  room = { ...room, solo: { ...room.solo, hours: 6 } };
+  expect(rules().xpPerLevel, 'in a room, the player\'s own xpPerLevel override is not read').toBe(RULES.xpPerLevel);
+  room = roomRulesOf({ solo: { hours: 6 }, pointsPerLevel: 5 });
   expect(rules().solo.hours, 'the room\'s rules are read by value: a new doc of other hours is a change').toBe(6);
+  expect(rules().pointsPerLevel).toBe(5);
+  room = null;
+  expect(rules().xpPerLevel, 'leaving the room restores the player\'s own overrides').toBe(150);
 });
 
 // The store writes the save only through store.update, which runs this repair after each change (src/edge/store.ts).

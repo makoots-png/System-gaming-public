@@ -660,10 +660,9 @@ export function register(app) {
   });
 
   // ── room rules & GM Keystones switch ─────────────────────────────────────
-  // the room's rules doc follows the GM's switches however they changed (app.api.sync.publish): personal gates,
-  // feats, trade, keystones, economy (build.ts `roomRulesOf`); a player's phone in the room plays by it through
-  // rules() (src/edge/rules.ts), and its own switches are never written by the room
-  A().sync.publish('rules', () => roomRulesOf(rules()));
+  // the room's rules doc carries the GM's sparse table-owned overrides (build.ts `roomRulesOf`); a player's phone in
+  // the room plays by shipped RULES plus those overrides through rules() (src/edge/rules.ts), and nothing is written to its save
+  A().sync.publish('rules', () => roomRulesOf(store.get().rulesOverrides));
 
   app.registerPanel({
     view: 'status', id: 'build', tab: 'build', order: 13, title: KEYSTONE_SWITCH_WORDS.label, gmOnly: true,

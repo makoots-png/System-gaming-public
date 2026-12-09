@@ -14,6 +14,7 @@ import { DB_RETRY_MS, STREAM_HEARTBEAT_MS, STREAM_MAX_AGE_MS, STREAM_MAX_LISTENE
 import type { Db, DbEvent, Pushed, RemovalChange } from './src/core/room-server.ts';
 import { ownedBy, ownerOf, ownerStep, parseTokenHash } from './src/core/sync/owner.ts';
 import type { Owner, OwnerEvent, TokenHash } from './src/core/sync/owner.ts';
+import { RULES, rulesOf } from './src/core/rules.ts';
 
 const NO_CACHE = /\.(html|js|css)$/;
 const PRIMER_ART = /^\/intro\/primer\//;
@@ -611,10 +612,12 @@ async function mayWriteFor(req: Request, st: Store, code: RoomCode, dev: DeviceI
 }
 /**
  * Whether the faces of a poll carry their bag lines: while the GM's trading switch in the room's rules doc is on, and in a
- * room with no rules doc yet (a doc without the switch reads as on). Ruling 4 of notes-5-trade.md 10: a table with trading
- * off sends faces without bag lines.
+ * room with no rules doc yet (shipped default is on). Ruling 4 of notes-5-trade.md 10: a table with trading off sends
+ * faces without bag lines.
  */
-const faceBags = (docs: RoomDocs): { readonly bags: boolean } => ({ bags: docs.rules?.data.trade.on !== false });
+const faceBags = (docs: RoomDocs): { readonly bags: boolean } => ({
+  bags: (docs.rules ? rulesOf(docs.rules.data.ov).trade.on : RULES.trade.on) !== false,
+});
 
 async function readJson(req: Request, max = MAX_BODY): Promise<Record<string, unknown> | Response> {
   const len = Number(req.headers.get('content-length') || 0);

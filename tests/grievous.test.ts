@@ -302,9 +302,8 @@ describe('room sync, wire letter h, and DOC_MAX', () => {
   });
 
   test('CatalogDoc carries GM Grievous Wounds edits to players and owned Thornmails follow it (RoomRules carries no statuses)', () => {
-    const gmRules = rulesOf({}, { grievous: gwDef(25) });
-    const wire = JSON.parse(JSON.stringify(roomRulesOf(gmRules)));
-    expect('statuses' in wire).toBe(false);
+    const wire = JSON.parse(JSON.stringify(roomRulesOf({})));
+    expect('statuses' in wire.ov).toBe(false);
     const parsed = DOCS.rules(wire)!;
     expect(parsed).not.toBeNull();
 
@@ -327,11 +326,10 @@ describe('room sync, wire letter h, and DOC_MAX', () => {
     expect(awOp?.op === 'applyStatus' ? grievousCutOf(awOp.def) : null).toBe(25);
   });
 
-  test('RoomRules carries fight.kit.shareCap so player cards match GM combat cap (and missing/invalid shareCap refuses)', () => {
-    const gmRules = rulesOf({ fight: { kit: { shareCap: 0.8 } } }, { grievous: gwDef(70) });
-    const wire = JSON.parse(JSON.stringify(roomRulesOf(gmRules)));
+  test('RoomRules carries fight.kit.shareCap so player cards match GM combat cap (and invalid shareCap refuses)', () => {
+    const wire = JSON.parse(JSON.stringify(roomRulesOf({ fight: { kit: { shareCap: 0.8 } } })));
     const parsed = DOCS.rules(wire)!;
-    expect(parsed.shareCap).toBe(0.8);
+    expect(parsed).toEqual({ ov: { fight: { kit: { shareCap: 0.8 } } } });
 
     const playerRules = withRoomRules(RULES, parsed);
     expect(playerRules.fight.kit.shareCap).toBe(0.8);
@@ -339,15 +337,13 @@ describe('room sync, wire letter h, and DOC_MAX', () => {
     const card = detailOf({ kind: 'status', key: 'grievous', label: 'Grievous Wounds', def: gwDef(70), tier: 0, left: 2 }, playerRules);
     expect(card.lines).toContain('Healing received −70%');
 
-    // Non-Grievous status card honors synced RoomRules.shareCap (0.8 vs default 0.5)
+    // Non-Grievous status card honors synced fight.kit.shareCap (0.8 vs default 0.5)
     const blightDef: StatusDef = { label: 'Blight', desc: '', ops: [{ op: 'share', on: 'healed', pct: -70 }] };
     expect(detailOf({ kind: 'status', key: 'blight', label: 'Blight', def: blightDef, tier: 0, left: 2 }, playerRules).lines).toContain('Healing received −70%');
     expect(detailOf({ kind: 'status', key: 'blight', label: 'Blight', def: blightDef, tier: 0, left: 2 }, RULES).lines).toContain('Healing received −50%');
 
-    // Missing or invalid shareCap refuses the rules doc
-    const { shareCap: _omitted, ...older } = wire;
-    expect(DOCS.rules(older)).toBeNull();
-    expect(DOCS.rules({ ...wire, shareCap: '0.8' })).toBeNull();
+    // Invalid shareCap refuses the rules doc
+    expect(DOCS.rules({ ov: { fight: { kit: { shareCap: '0.8' } } } })).toBeNull();
   });
 
   test('fightWire falls back to b when h does not apply, and DOCS.fight refuses malformed or invalid h', () => {

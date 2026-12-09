@@ -6,8 +6,8 @@
 // its default: a save that holds one loads with the default. rulesOf in rules.ts merges what is kept. Pure. Its own
 // module because the readers of a reward's parts (rewards.ts) import the rules.
 import { titleKey } from './ids.ts';
-import { OBJECTIVE_TARGET, BONUS_KEYS, PERK_POINTS, RANKS, RULES, domainOf, inDomain } from './rules.ts';
-import type { Domain, Perk, Rank } from './rules.ts';
+import { OBJECTIVE_TARGET, BONUS_KEYS, PERK_POINTS, RANKS, RULE_OWNER, RULES, domainOf, inDomain } from './rules.ts';
+import type { Domain, Perk, Rank, Rules } from './rules.ts';
 import { REWARD_ENTRY, parseBand } from './rewards.ts';
 import { parseDamageTypes } from './combat/damage-type.ts';
 
@@ -265,4 +265,86 @@ export function refusalWords(r: OverrideRefusal): string {
   if (r.reason !== 'range') return `${r.path}: ${OVERRIDE_REFUSAL_WORDS[r.reason]}.`;
   const d = r.domain;
   return `${r.path}: must be ${d.whole ? 'a whole number' : 'a number'} from ${d.least} to ${d.most}. ${d.why.charAt(0).toUpperCase()}${d.why.slice(1)}.`;
+}
+
+const UNCHANGED = Symbol('unchanged');
+/** Structural equality for JSON-shaped rule values, used to prune overrides equal to shipped `RULES`. */
+function sameVal(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => sameVal(x, b[i]));
+  if (isObj(a) && isObj(b)) {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every(k => Object.hasOwn(b, k) && sameVal(a[k], b[k]));
+  }
+  return false;
+}
+/** Returns `v` with every nested plain object's keys sorted so Postgres jsonb key ordering never disturbs doc comparison. */
+function canonicalVal(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonicalVal);
+  if (!isObj(v)) return v;
+  const out: Rec = {};
+  for (const k of Object.keys(v).sort()) out[k] = canonicalVal(v[k]);
+  return out;
+}
+/** Canonicalizes an override map by sorting object keys recursively. */
+export const canonicalOverrides = (ov: Rec): Rec => canonicalVal(ov) as Rec;
+
+/** Prunes any leaf or subtree of `v` that equals `base`, keeping only changed leaves in canonical key order. */
+function pruneDefaults(v: unknown, base: unknown): unknown {
+  if (isObj(v) && isObj(base)) {
+    const out: Rec = {};
+    let kept = 0;
+    for (const k of Object.keys(v).sort()) {
+      const next = pruneDefaults(v[k], Object.hasOwn(base, k) ? base[k] : undefined);
+      if (next !== UNCHANGED) { out[k] = next; kept++; }
+    }
+    return kept > 0 ? out : UNCHANGED;
+  }
+  return sameVal(v, base) ? UNCHANGED : canonicalVal(v);
+}
+
+/**
+ * Projects validated overrides `ov` down to sparse table-owned overrides (`RULE_OWNER[k] === 'table'`), omitting any
+ * value equal to shipped `RULES` and keeping only shipped rarities' `rank` (rarity `color` is phone-owned). Canonical key order.
+ */
+export function tableOverrides(ov: Readonly<Rec>): Rec {
+  const out: Rec = {};
+  for (const k of Object.keys(ov).sort()) {
+    if (!Object.hasOwn(RULE_OWNER, k) || RULE_OWNER[k as keyof Rules] !== 'table') continue;
+    if (k === 'rarities') {
+      const raw = ov.rarities;
+      if (!isObj(raw)) continue;
+      const rars: Rec = {};
+      for (const r of Object.keys(raw).sort()) {
+        if (!Object.hasOwn(RULES.rarities, r)) continue;
+        const entry = raw[r];
+        if (!isObj(entry) || typeof entry.rank !== 'string') continue;
+        const shipped = RULES.rarities[r as keyof typeof RULES.rarities];
+        if (entry.rank !== shipped.rank) rars[r] = { rank: entry.rank };
+      }
+      if (Object.keys(rars).length > 0) out.rarities = rars;
+      continue;
+    }
+    const pruned = pruneDefaults(ov[k], RULES[k as keyof Rules]);
+    if (pruned !== UNCHANGED) out[k] = pruned;
+  }
+  return out;
+}
+
+/**
+ * Whether parsed overrides `ov` contain only table-owned rules (no `gm` or `phone` keys, no `gmTables`, and for
+ * `rarities` only shipped rarities with `rank` and no phone-owned `color`). Used by `DOCS.rules` in `protocol.ts`.
+ */
+export function isTableOverrides(ov: Readonly<Rec>): boolean {
+  for (const [k, v] of Object.entries(ov)) {
+    if (!Object.hasOwn(RULE_OWNER, k) || RULE_OWNER[k as keyof Rules] !== 'table') return false;
+    if (k === 'rarities') {
+      if (!isObj(v)) return false;
+      for (const [r, entry] of Object.entries(v)) {
+        if (!Object.hasOwn(RULES.rarities, r) || !isObj(entry)) return false;
+        for (const f of Object.keys(entry)) if (f !== 'rank') return false;
+      }
+    }
+  }
+  return true;
 }

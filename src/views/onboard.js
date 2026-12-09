@@ -322,7 +322,7 @@ export function register(app) {
     const slot = root && root.querySelector('[data-primer-slot]');
     if (!slot) return;
     const seat = app.seat();
-    const show = showsPrimer(seat, app.api.sync.doc('rules'));
+    const show = showsPrimer(seat, app.rules());
     slot.hidden = !show;
     const has = !!slot.querySelector('[data-primer]');
     if (show && (!has || slot.dataset.seat !== seat)) {

@@ -397,13 +397,9 @@ describe('GM overrides, weapons, keystones, running fight snapshots, and RoomRul
 
   test('RoomRules carries damageTypes (without statuses) and CatalogDoc carries GM-overridden statuses across the wire', () => {
     const arcanePoison = statusWithDamageType(BUILT_IN_STATUSES.poisoned, 'arcane');
-    const gmRules = rulesOf(
-      damageTypeSet({}, 'arc-bolt', 'true'),
-      { poisoned: arcanePoison, 'custom-gm': { label: 'Custom', desc: '', ops: [] } },
-    );
-    const wire = JSON.parse(JSON.stringify(roomRulesOf(gmRules)));
-    expect(wire.damageTypes).toEqual({ 'arc-bolt': 'true' });
-    expect('statuses' in wire).toBe(false);
+    const wire = JSON.parse(JSON.stringify(roomRulesOf(damageTypeSet({}, 'arc-bolt', 'true'))));
+    expect(wire).toEqual({ ov: { fight: { damageTypes: { 'arc-bolt': 'true' } } } });
+    expect('statuses' in wire.ov).toBe(false);
 
     const parsed = DOCS.rules(wire)!;
     expect(parsed).not.toBeNull();
@@ -413,9 +409,7 @@ describe('GM overrides, weapons, keystones, running fight snapshots, and RoomRul
     expect(playerRules.fight.damageTypes).toEqual({ 'arc-bolt': 'true' });
     expect(statusDamageTypeOf(playerRules.conditions.poisoned)).toBe('arcane');
 
-    // Missing or invalid damageTypes refuses the doc
-    const { damageTypes: _d, ...partial } = wire;
-    expect(DOCS.rules(partial)).toBeNull();
-    expect(DOCS.rules({ ...wire, damageTypes: { attack: 'true' } })).toBeNull();
+    // Invalid damageTypes (`attack`) refuses the doc
+    expect(DOCS.rules({ ov: { fight: { damageTypes: { attack: 'true' } } } })).toBeNull();
   });
 });

@@ -17,9 +17,9 @@ import type { EventType, SheetKey } from '../src/core/protocol.ts';
 import { grantRefusalIdOf } from '../src/core/ids.ts';
 import { SHOP_MAX, newHunter, newSave } from '../src/core/save.ts';
 import { MAX_BODY } from '../server.ts';
-import { RULES, domainOf, rulesOf } from '../src/core/rules.ts';
+import { RULE_OWNER, RULES, domainOf, rulesOf } from '../src/core/rules.ts';
 import { MYTHIC_IDS, mythicScriptOf, omensOf } from '../src/core/registry/mythics.ts';
-import { roomRulesOf, withRoomRules } from '../src/core/hunter/build.ts';
+import { roomRulesFits, roomRulesOf, rulesSaved, withRoomRules } from '../src/core/hunter/build.ts';
 import type { Rules } from '../src/core/rules.ts';
 import { RARITIES } from '../src/core/registry/items.ts';
 import { DEFAULT_SHOP_IDS, SHOP_ITEMS, parseItem } from '../src/core/registry/items.ts';
@@ -1533,109 +1533,114 @@ describe('the other room docs', () => {
     expect(DOCS.kicked({ v: 1, keys, names: { [KEY]: 'Kai' } })).toEqual({ keys: { [sk(KEY)]: '2026-11-12T12:00:00.000Z' }, names: { [sk(KEY)]: 'Kai' } });
   });
 
-  test('the room\'s rules: the personal gates\' switch true or false, its hours whole within their bounds, and unknown keys ignored', () => {
-    const rules = { ...roomRulesOf(RULES), solo: { ...roomRulesOf(RULES).solo, personal: false, hours: 4 }, feats: { on: false } };
+  test('the room\'s rules doc carries sparse table-owned overrides validated by parseOverrides, and refuses legacy, out-of-domain, or non-table keys', () => {
+    expect(roomRulesOf({}), 'default table sends minimal { ov: {} }').toEqual({ ov: {} });
+    expect(JSON.stringify(roomRulesOf({})).length).toBe(9);
+    const rules = roomRulesOf({ solo: { personal: true, hours: 4 }, feats: { on: false }, pointsPerLevel: 5 });
     expect(DOCS.rules(copy(rules))).toEqual(rules);
-    expect(DOCS.rules(copy({ ...rules, build: { enabled: false, playerPick: true } })), 'unknown keys on room rules doc are ignored').toEqual(rules);
-    const { feats: _none, ...older } = rules;
-    expect(DOCS.rules(older), 'a doc without the feats switch is refused').toBeNull();
-    const { trade: _no, ...noTrade } = { ...rules, trade: { on: false } };
-    expect(DOCS.rules(copy({ ...rules, trade: { on: false } }))!.trade, 'the trading switch comes through').toEqual({ on: false });
-    expect(DOCS.rules(noTrade), 'a doc without the trading switch is refused').toBeNull();
-    expect('statuses' in rules, 'RoomRules no longer carries statuses (moved to CatalogDoc)').toBe(false);
-    expect(DOCS.rules(copy({ ...rules, statuses: { grievous: { label: 'Grievous Wounds', desc: '', ops: [] } } })), 'legacy statuses field on RoomRules is ignored cleanly').toEqual(rules);
-    expect(DOCS.rules({ ...rules, solo: { ...rules.solo, personal: 'yes' } })).toBeNull();
-    expect(DOCS.rules({ ...rules, solo: { ...rules.solo, hours: 0 } })!.solo.hours).toBe(1);
-    expect(DOCS.rules({ ...rules, solo: { ...rules.solo, hours: 1e6 } })!.solo.hours).toBe(168);
-    expect(DOCS.rules({ enabled: true, playerPick: true }), 'a non-rules doc is refused').toBeNull();
-  });
+    expect(DOCS.rules(copy({ ...rules, pad: 'ignored' })), 'extra top-level keys outside ov are ignored').toEqual(rules);
 
-  test('the room carries the mythic switch: missing or invalid is refused, and a player\'s rules follow the GM\'s', () => {
-    const rules = roomRulesOf(RULES);
-    expect(rules.mythic, 'the shipped switch is on').toEqual({ scripts: true });
-    const off = { ...rules, mythic: { scripts: false } };
-    expect(DOCS.rules(copy(rules))!.mythic).toEqual({ scripts: true });
-    expect(DOCS.rules(copy(off))!.mythic).toEqual({ scripts: false });
-    const { mythic: _none, ...older } = rules;
-    expect(DOCS.rules(copy(older)), 'a doc without the switch is refused').toBeNull();
-    for (const bad of [{ scripts: 'yes' }, { scripts: 1 }, {}, null, 'on']) expect(DOCS.rules(copy({ ...rules, mythic: bad })), JSON.stringify(bad)).toBeNull();
-    const ownOff: Rules = { ...RULES, fight: { ...RULES.fight, mythic: { ...RULES.fight.mythic, scripts: false } } };
-    expect(roomRulesOf(ownOff).mythic, 'the GM\'s phone publishes its own switch').toEqual({ scripts: false });
-    expect(withRoomRules(ownOff, rules).fight.mythic.scripts, 'a player\'s phone plays by the room\'s switch').toBe(true);
-    expect(withRoomRules(RULES, off).fight.mythic.scripts, 'and a room with it off turns the player\'s own off').toBe(false);
-    expect(withRoomRules(ownOff, rules).fight.mythic.staggerTaken, 'the rest of the mythic rules stay the phone\'s').toBe(RULES.fight.mythic.staggerTaken);
-  });
-
-  test('the room carries the keystone switch', () => {
-    const rules = roomRulesOf(RULES);
-    const shippedKs = {
-      on: false,
-      markShare: RULES.fight.keystone.markShare,
-      pairShare: RULES.fight.keystone.pairShare,
-      apexShare: RULES.fight.keystone.apexShare,
-      markRank: RULES.fight.keystone.markRank,
-      pairRank: RULES.fight.keystone.pairRank,
-      apexRank: RULES.fight.keystone.apexRank,
-    };
-    expect(rules.keystone, 'the shipped switch is off with shipped thresholds').toEqual(shippedKs);
-    const custom = { ...rules, keystone: { on: true, markShare: 0.35, pairShare: 0.2, apexShare: 0.6, markRank: 'C' as const, pairRank: 'B' as const, apexRank: 'A' as const } };
-    expect(DOCS.rules(copy(rules))!.keystone).toEqual(shippedKs);
-    expect(DOCS.rules(copy(custom))!.keystone).toEqual(custom.keystone);
-
-    const { keystone: _none, ...older } = rules;
-    expect(DOCS.rules(copy(older)), 'a doc without keystone is refused').toBeNull();
-    for (const bad of [{ on: 'yes' }, { on: 1 }, {}, null, 'on']) expect(DOCS.rules(copy({ ...rules, keystone: bad })), JSON.stringify(bad)).toBeNull();
-    expect(DOCS.rules(copy({ ...rules, keystone: { ...shippedKs, on: true, markShare: 0.05, apexShare: 0.99 } }))!.keystone).toMatchObject({
-      on: true,
-      markShare: domainOf('fight.keystone.markShare')!.least,
-      apexShare: domainOf('fight.keystone.apexShare')!.most,
+    // Switches and arbitrary table rules travel end-to-end; defaults are pruned
+    expect(withRoomRules(RULES, DOCS.rules(copy(roomRulesOf({ trade: { on: false } })))).trade.on).toBe(false);
+    expect(withRoomRules(RULES, DOCS.rules(copy(roomRulesOf({ primer: { on: true } })))).primer.on).toBe(true);
+    expect(withRoomRules(RULES, DOCS.rules(copy(roomRulesOf({ tutorial: { on: false } })))).tutorial.on).toBe(false);
+    expect(withRoomRules(RULES, DOCS.rules(copy(roomRulesOf({ fight: { mythic: { scripts: false } } })))).fight.mythic.scripts).toBe(false);
+    expect(withRoomRules(RULES, DOCS.rules(copy(roomRulesOf({ pointsPerLevel: 5 })))).pointsPerLevel).toBe(5);
+    expect(withRoomRules(rulesOf({ pointsPerLevel: 9, solo: { hours: 12 }, primer: { on: true }, tutorial: { on: false }, fight: { mythic: { scripts: false } } }), DOCS.rules({ ov: {} }))).toMatchObject({
+      pointsPerLevel: RULES.pointsPerLevel,
+      solo: RULES.solo,
+      primer: RULES.primer,
+      tutorial: RULES.tutorial,
     });
-    expect(DOCS.rules(copy({ ...rules, keystone: { ...shippedKs, on: true, markRank: 'Z' } }))).toBeNull();
 
-    const gmOn: Rules = { ...RULES, fight: { ...RULES.fight, keystone: { ...RULES.fight.keystone, ...custom.keystone } } };
-    expect(roomRulesOf(gmOn).keystone).toEqual(custom.keystone);
-    const overlaid = withRoomRules(RULES, custom);
-    expect(overlaid.fight.keystone).toMatchObject(custom.keystone);
-    expect(overlaid.fight.keystone.budget, 'the rest of the keystone rules stay the phone\'s').toEqual(RULES.fight.keystone.budget);
-    expect(withRoomRules(gmOn, rules).fight.keystone.on, 'a room with keystones off turns a player\'s own off').toBe(false);
+    // Keystone switch and thresholds travel sparsely
+    const customKs = { on: true, markShare: 0.35, pairShare: 0.2, apexShare: 0.6, markRank: 'C' as const, pairRank: 'B' as const, apexRank: 'A' as const };
+    const ksDoc = DOCS.rules(copy(roomRulesOf({ fight: { keystone: customKs } })));
+    expect(ksDoc).not.toBeNull();
+    expect(withRoomRules(RULES, ksDoc).fight.keystone).toMatchObject(customKs);
+
+    // Legacy all-fields docs (no `ov`) and invalid values are refused whole
+    const WRONG: ReadonlyArray<readonly [string, unknown]> = [
+      ['a legacy rules doc with no ov', { solo: { personal: true, hours: 8, lootShare: 0.25 }, feats: { on: true }, trade: { on: true } }],
+      ['a non-rules doc', { enabled: true, playerPick: true }],
+      ['ov that is not an object', { ov: [] }],
+      ['solo.personal that is not boolean', { ov: { solo: { personal: 'yes' } } }],
+      ['solo.hours below domain', { ov: { solo: { hours: 0 } } }],
+      ['solo.hours above domain', { ov: { solo: { hours: 1e6 } } }],
+      ['keystone markRank invalid', { ov: { fight: { keystone: { on: true, markRank: 'Z' } } } }],
+      ['keystone markShare below domain', { ov: { fight: { keystone: { markShare: 0.05 } } } }],
+      ['mythic scripts not boolean', { ov: { fight: { mythic: { scripts: 'yes' } } } }],
+      ['primer not object', { ov: { primer: true } }],
+      ['tutorial.on not boolean', { ov: { tutorial: { on: 1 } } }],
+      ['saleShare as string', { ov: { saleShare: '0.25' } }],
+      ['saleShare out of range', { ov: { saleShare: 2 } }],
+      ['reviveDebtShare + reviveDebtBurn over 1', { ov: { reviveDebtShare: 0.7, reviveDebtBurn: 0.4 } }],
+      ['reviveDebtPrices scalar', { ov: { reviveDebtPrices: 6 } }],
+      ['loot gold high to low', { ov: { loot: { C: { gold: [2000, 500] } } } }],
+      ['loot gold of three numbers', { ov: { loot: { C: { gold: [500, 1000, 2000] } } } }],
+      ['unknown rule key', { ov: { build: { enabled: false } } }],
+      ['statuses in overrides', { ov: { conditions: { burning: {} } } }],
+      ['items in overrides', { ov: { items: {} } }],
+      ['gmTables (GM-only)', { ov: { gmTables: { loot: ['x'] } } }],
+      ['gateNames (GM-only)', { ov: { gateNames: ['Hollow'] } }],
+      ['titles (GM-only)', { ov: { titles: [{ name: 'Secret', gmOnly: true }] } }],
+      ['rankColors (phone-owned)', { ov: { rankColors: { E: '#000000' } } }],
+      ['logCap (phone-owned)', { ov: { logCap: 50 } }],
+      ['backupCap (phone-owned)', { ov: { backupCap: 4 } }],
+      ['rarity color (phone-owned)', { ov: { rarities: { rare: { rank: 'B', color: '#000000' } } } }],
+      ['custom non-shipped rarity', { ov: { rarities: { cursed: { rank: 'S' } } } }],
+      ['rarity ranked past S', { ov: { rarities: { rare: { rank: 'Z' } } } }],
+      ['rarity as bare string', { ov: { rarities: { rare: 'C' } } }],
+    ];
+    for (const [why, raw] of WRONG) expect(DOCS.rules(copy(raw)), why).toBeNull();
   });
 
-  test('the room carries the primer unlock switch: absent defaults to locked, invalid is refused, and a player\'s rules follow the GM\'s', () => {
-    const rules = roomRulesOf(RULES);
-    expect(rules.primer, 'the shipped primer switch is locked').toEqual({ on: false });
-    const unlocked = { ...rules, primer: { on: true } };
-    expect(DOCS.rules(copy(rules))!.primer).toEqual({ on: false });
-    expect(DOCS.rules(copy(unlocked))!.primer).toEqual({ on: true });
+  test('the worst-case rules doc on the wire fits well within DOC_MAX, and oversized lists are refused without truncating', () => {
+    const mutateAll = (base: unknown, path: string): unknown => {
+      if (path === 'rarities') return Object.fromEntries(RARITIES.map(r => [r, { rank: RULES.rarities[r].rank === 'S' ? 'A' : 'S' }]));
+      if (path === 'fight.damageTypes') return Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`custom-ability-id-${String(i).padStart(3, '0')}`, 'arcane']));
+      if (path === 'dailyTemplate.objectives') return [{ label: 'Push-ups', target: 200 }, { label: 'Sit-ups', target: 200 }, { label: 'Squats', target: 200 }, { label: 'Running (km)', target: 20 }];
+      if (path === 'dailyTemplate.rewards.items' || path === 'dailyTemplate.rewards.skills' || path === 'dailyTemplate.rewards.statuses' || path === 'dailyTemplate.rewards.boons') return [];
+      if (path === 'dailyTemplate.rewards.title' || path === 'dailyTemplate.rewards.job') return null;
+      if (path === 'reviveDebtShare') return 0.4;
+      if (path === 'reviveDebtBurn') return 0.3;
+      if (Array.isArray(base)) {
+        const d = domainOf(path);
+        if (d) return base.map((x: number, i: number) => (base.length === 2 ? (i === 0 ? d.least : d.most) : x === d.most ? d.least : d.most));
+        return [...base, 'Extra'];
+      }
+      if (base !== null && typeof base === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(base)) {
+          const p = path ? `${path}.${k}` : k;
+          if (!path && RULE_OWNER[k as keyof Rules] !== 'table') continue;
+          out[k] = mutateAll(v, p);
+        }
+        return out;
+      }
+      if (typeof base === 'boolean') return !base;
+      if (typeof base === 'number') { const d = domainOf(path)!; return base === d.most ? d.least : d.most; }
+      if (typeof base === 'string') {
+        if (path.endsWith('Rank')) return base === 'S' ? 'A' : 'S';
+        if (path === 'fight.mythic.turnPace') return 'heavy';
+        return `${base} (house)`;
+      }
+      return base;
+    };
+    const fullOv = mutateAll(RULES, '') as Record<string, unknown>;
+    const doc = roomRulesOf(fullOv);
+    const json = JSON.stringify(doc);
+    expect(json.length, 'every fixed table rule plus 200 damage-type overrides stays under 35% of DOC_MAX').toBeLessThan(Math.floor(DOC_MAX * 0.35));
+    expect(roomRulesFits(fullOv)).toBe(true);
+    const parsed = DOCS.rules(JSON.parse(json));
+    expect(parsed).toEqual(doc);
+    expect(withRoomRules(RULES, parsed).pointsPerLevel).toBe(domainOf('pointsPerLevel')!.most);
 
-    const { primer: _none, ...older } = rules;
-    expect(DOCS.rules(copy(older))!.primer, 'an old room doc without primer defaults to locked').toEqual({ on: false });
-    for (const bad of [{ on: 'yes' }, { on: 1 }, {}, null, true, 'on']) {
-      expect(DOCS.rules(copy({ ...rules, primer: bad })), JSON.stringify(bad)).toBeNull();
-    }
-
-    const gmOn: Rules = { ...RULES, primer: { on: true } };
-    expect(roomRulesOf(gmOn).primer).toEqual({ on: true });
-    expect(withRoomRules(RULES, unlocked).primer.on, 'a player\'s phone unlocks with the room').toBe(true);
-    expect(withRoomRules(gmOn, rules).primer.on, 'a locked room keeps the player\'s primer locked').toBe(false);
-  });
-
-  test('the room carries the Practice Gate tutorial switch: absent defaults to on, invalid is refused, and a player\'s rules follow the GM\'s', () => {
-    const rules = roomRulesOf(RULES);
-    expect(rules.tutorial, 'the shipped Practice Gate switch is on').toEqual({ on: true });
-    const off = { ...rules, tutorial: { on: false } };
-    expect(DOCS.rules(copy(rules))!.tutorial).toEqual({ on: true });
-    expect(DOCS.rules(copy(off))!.tutorial).toEqual({ on: false });
-
-    const { tutorial: _none, ...older } = rules;
-    expect(DOCS.rules(copy(older))!.tutorial, 'an old room doc without tutorial defaults to on').toEqual({ on: true });
-    for (const bad of [{ on: 'yes' }, { on: 1 }, {}, null, true, 'on']) {
-      expect(DOCS.rules(copy({ ...rules, tutorial: bad })), JSON.stringify(bad)).toBeNull();
-    }
-
-    const gmOff: Rules = { ...RULES, tutorial: { on: false } };
-    expect(roomRulesOf(gmOff).tutorial).toEqual({ on: false });
-    expect(withRoomRules(RULES, off).tutorial.on, 'a room with Practice Gate off turns the player\'s off').toBe(false);
-    expect(withRoomRules(gmOff, rules).tutorial.on, 'a room with Practice Gate on turns the player\'s on').toBe(true);
+    // An oversized unbounded list is refused by both rulesSaved and DOCS.rules without truncating
+    const hugeJobs = Array.from({ length: 2000 }, (_, i) => `Custom-Class-${String(i).padStart(4, '0')}-${'x'.repeat(30)}`);
+    expect(roomRulesFits({ jobs: hugeJobs })).toBe(false);
+    expect(rulesSaved({ rulesOverrides: {} }, { jobs: hugeJobs })).toEqual({ ok: false, why: 'too-big' });
+    expect(DOCS.rules({ ov: { jobs: hugeJobs } })).toBeNull();
   });
 
   test('Hunter.tutorial round-trips through room sheet protocol parsing and defaults absent fields to skipped', () => {
@@ -1648,83 +1653,6 @@ describe('the other room docs', () => {
     delete raw.tutorial;
     const legacy = parseSheet(key, { hunter: raw });
     expect(legacy && 'hunter' in legacy ? legacy.hunter.tutorial : null).toBe('skipped');
-  });
-
-  describe('the room\'s rules carry the economy, each number read in its rule\'s domain', () => {
-    const doc = roomRulesOf(RULES);
-    /** The doc with `patch` over it, through JSON as the wire carries it: a field set to undefined is not there. */
-    const read = (patch: Record<string, unknown>) => DOCS.rules(copy({ ...doc, ...patch }));
-    /** The doc with `rank`'s loot replaced by `loot`. */
-    const loot = (rank: 'E' | 'C', l: Record<string, unknown>) => read({ loot: { ...copy(doc.loot), [rank]: { ...copy(doc.loot[rank]), ...l } } });
-
-    test('the shipped economy comes through as it went', () => {
-      expect(DOCS.rules(copy(doc))).toEqual(doc);
-      expect(Object.keys(doc).sort()).toEqual(['borrowCapPrices', 'classSwapPrices', 'classTreeDepthMult', 'classTreeRarityMult', 'crystal', 'damageTypes', 'elixirPrices', 'feats', 'gateParty', 'gradeStep', 'guilds', 'keystone', 'loot', 'mythic', 'priceBase', 'primer', 'rarities', 'respecPrices', 'reviveDebtBurn', 'reviveDebtPrices', 'reviveDebtShare', 'reviveDebtXpRate', 'reviveLevelShare', 'revivePrices', 'saleShare', 'shadow', 'shareCap', 'solo', 'trade', 'tutorial', 'usedUpShare']);
-    });
-
-    test('a rule number past its domain is read at the domain\'s end, and a whole rule whole', () => {
-      const SHARES = ['saleShare', 'usedUpShare', 'reviveDebtXpRate', 'reviveLevelShare'] as const;
-      for (const k of SHARES) expect([read({ [k]: -1 })![k], read({ [k]: 2 })![k]], k).toEqual([domainOf(k)!.least, domainOf(k)!.most]);
-      expect([read({ elixirPrices: -1 })!.elixirPrices, read({ elixirPrices: 999 })!.elixirPrices]).toEqual([domainOf('elixirPrices')!.least, domainOf('elixirPrices')!.most]);
-      expect([read({ borrowCapPrices: -1 })!.borrowCapPrices, read({ borrowCapPrices: 9 })!.borrowCapPrices]).toEqual([domainOf('borrowCapPrices')!.least, domainOf('borrowCapPrices')!.most]);
-      expect([read({ reviveDebtShare: -1, reviveDebtBurn: 0 })!.reviveDebtShare, read({ reviveDebtShare: 2, reviveDebtBurn: 0 })!.reviveDebtShare]).toEqual([domainOf('reviveDebtShare')!.least, domainOf('reviveDebtShare')!.most]);
-      expect([read({ reviveDebtBurn: -1, reviveDebtShare: 0 })!.reviveDebtBurn, read({ reviveDebtBurn: 2, reviveDebtShare: 0 })!.reviveDebtBurn]).toEqual([domainOf('reviveDebtBurn')!.least, domainOf('reviveDebtBurn')!.most]);
-      expect(read({ reviveDebtShare: 0.7, reviveDebtBurn: 0.4 }), 'share + burn over 1 is refused').toBeNull();
-      expect([read({ gradeStep: 0.5 })!.gradeStep, read({ gradeStep: 9 })!.gradeStep]).toEqual([domainOf('gradeStep')!.least, domainOf('gradeStep')!.most]);
-      expect([read({ revivePrices: 0 })!.revivePrices, read({ revivePrices: 1e9 })!.revivePrices]).toEqual([domainOf('revivePrices')!.least, domainOf('revivePrices')!.most]);
-      expect(read({ reviveDebtPrices: { ...doc.reviveDebtPrices, E: 0, S: 1e9, C: 5.9 } })!.reviveDebtPrices).toEqual({ ...doc.reviveDebtPrices, E: domainOf('reviveDebtPrices.E')!.least, S: domainOf('reviveDebtPrices.S')!.most, C: 5 });
-      expect([read({ priceBase: { ...doc.priceBase, E: -5, S: 2e9, C: 1234.9 } })!.priceBase]).toEqual([{ ...doc.priceBase, E: domainOf('priceBase.E')!.least, S: domainOf('priceBase.S')!.most, C: 1234 }]);
-      expect([read({ gateParty: 0 })!.gateParty, read({ gateParty: 99 })!.gateParty, read({ gateParty: 4.7 })!.gateParty]).toEqual([domainOf('gateParty')!.least, domainOf('gateParty')!.most, 4]);
-      expect(read({ solo: { ...doc.solo, lootShare: 3 } })!.solo.lootShare).toBe(domainOf('solo.lootShare')!.most);
-      expect(loot('C', { gold: [-5, 2e9] })!.loot.C.gold).toEqual([domainOf('loot.C.gold')!.least, domainOf('loot.C.gold')!.most]);
-      expect(loot('E', { weights: { ...doc.loot.E.weights, rare: 5000 } })!.loot.E.weights.rare).toBe(domainOf('loot.E.weights.rare')!.most);
-      expect(read({ shadow: { summonMp: { ...doc.shadow.summonMp, E: -5, S: 5000, C: 3.9 } } })!.shadow.summonMp)
-        .toEqual({ ...doc.shadow.summonMp, E: domainOf('shadow.summonMp.E')!.least, S: domainOf('shadow.summonMp.S')!.most, C: 3 });
-    });
-
-    test('a doc whose economy is not the rules\' shape is refused whole', () => {
-      const WRONG: ReadonlyArray<readonly [string, () => unknown]> = [
-        ['a share that is text', () => read({ saleShare: '0.25' })],
-        ['no grade step', () => read({ gradeStep: undefined })],
-        ['no used-up share', () => read({ usedUpShare: undefined })],
-        ['no elixirPrices', () => read({ elixirPrices: undefined })],
-        ['no revivePrices', () => read({ revivePrices: undefined })],
-        ['no reviveDebtPrices', () => read({ reviveDebtPrices: undefined })],
-        ['a scalar reviveDebtPrices on the wire', () => read({ reviveDebtPrices: 6 })],
-        ['a rank missing from reviveDebtPrices', () => { const { S: _gone, ...five } = copy(doc.reviveDebtPrices); return read({ reviveDebtPrices: five }); }],
-        ['a reviveDebtPrices entry that is text', () => read({ reviveDebtPrices: { ...doc.reviveDebtPrices, E: '5' } })],
-        ['no share of clear gold paid toward debt', () => read({ reviveDebtShare: undefined })],
-        ['no debt burn share', () => read({ reviveDebtBurn: undefined })],
-        ['no debt XP rate', () => read({ reviveDebtXpRate: undefined })],
-        ['no shop borrow limit', () => read({ borrowCapPrices: undefined })],
-        ['no priceBase', () => read({ priceBase: undefined })],
-        ['a rank missing from priceBase', () => { const { S: _gone, ...five } = copy(doc.priceBase); return read({ priceBase: five }); }],
-        ['a priceBase entry that is text', () => read({ priceBase: { ...doc.priceBase, E: '100' } })],
-        ['debt share plus burn above 1', () => read({ reviveDebtShare: 0.8, reviveDebtBurn: 0.3 })],
-        ['no level share of a raising', () => read({ reviveLevelShare: undefined })],
-        ['no world gate party', () => read({ gateParty: undefined })],
-        ['the solo rules without the loot share', () => read({ solo: { personal: true, hours: 8 } })],
-        ['a rarity ranked past S', () => read({ rarities: { ...copy(doc.rarities), rare: { rank: 'Z' } } })],
-        ['a rarity that is only its rank', () => read({ rarities: { ...copy(doc.rarities), rare: 'C' } })],
-        ['a rarity missing', () => { const { mythic: _gone, ...five } = copy(doc.rarities); return read({ rarities: five }); }],
-        ['no rarities', () => read({ rarities: undefined })],
-        ['a rank\'s gold high to low', () => loot('C', { gold: [2000, 500] })],
-        ['a rank\'s gold of three numbers', () => loot('C', { gold: [500, 1000, 2000] })],
-        ['a rank\'s gold that is text', () => loot('C', { gold: ['500', 2000] })],
-        ['a shipped weight missing', () => loot('E', { weights: { common: 70, uncommon: 25 } })],
-        ['a weight that is text', () => loot('E', { weights: { ...doc.loot.E.weights, common: 'many' } })],
-        ['a rank missing from the loot', () => { const { S: _gone, ...five } = copy(doc.loot); return read({ loot: five }); }],
-        ['the rules doc before the economy', () => DOCS.rules({ solo: { personal: true, hours: 8 }, feats: doc.feats })],
-      ];
-      for (const [why, parsed] of WRONG) expect(parsed(), why).toBeNull();
-    });
-
-    test('a rarity carries only its rank, the six an item can carry; a loot table only its shipped weights', () => {
-      const r = read({ rarities: { ...copy(doc.rarities), rare: { rank: 'B', color: '#000000' }, cursed: { rank: 'S' } } })!;
-      expect(Object.keys(r.rarities).sort()).toEqual([...RARITIES].sort());
-      expect(r.rarities.rare).toEqual({ rank: 'B' });
-      expect(loot('E', { weights: { ...doc.loot.E.weights, mythic: 9 } })!.loot.E.weights).toEqual(doc.loot.E.weights);
-    });
   });
 
   test('a world gate open to solo runs says so, and only then', () => {
@@ -1914,7 +1842,7 @@ describe('the poll answer', () => {
   const ANSWER = {
     gm: false, now: '2026-11-12T12:00:00.000Z', events: [event(1), event(2, 'questUpdate')], next: 2, more: false,
     sheets: { [KEY]: { at: '2026-11-12T12:00:00.000Z', from: 'd-player1', data: copy(VALID_SHEET[1]) } },
-    docs: { rules: { at: '2026-11-12T12:00:00.000Z', from: 'd-gm1', data: copy(roomRulesOf(RULES)) } },
+    docs: { rules: { at: '2026-11-12T12:00:00.000Z', from: 'd-gm1', data: copy(roomRulesOf({})) } },
   };
   const parse = (fields: Raw = {}) => parseRoomState({ ...copy(ANSWER), ...fields }) as Raw | null;
 

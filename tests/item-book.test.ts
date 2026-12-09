@@ -44,7 +44,6 @@ import {
   unknownGrant,
   unknownItem,
 } from '../src/core/registry/item-book.ts';
-import { roomRulesOf, withRoomRules } from '../src/core/hunter/build.ts';
 import { describeStatus, opLines, statusKey } from '../src/core/combat/effect-ops.ts';
 import type { StatusDef } from '../src/core/combat/effect-ops.ts';
 import { grievousCutOf, withGrievousCut } from '../src/core/combat/grievous.ts';

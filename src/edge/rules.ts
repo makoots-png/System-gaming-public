@@ -1,11 +1,11 @@
 // rules.ts: the rules a view sees. src/core/rules.ts holds the numbers and the pure helpers (they take the rules as an
 // argument); this file reads the GM's overrides from the save and binds the helpers to them, so a view calls
-// `xpToNext(level)` or `rules().fight`. On a player's phone in a room the room's rules (the GM's `rules` doc: the build
-// and personal gates' switches and the economy's rules) are laid over the save's (`withRoomRules` in src/core/hunter/build.ts),
-// and the room's synced catalog (`bindCatalog`) supplies `R.items` (`heardItems` under the catalog's defs) and
-// `R.conditions` (the built-ins under the catalog's statuses); nothing of the room is written to the save. Alone or as
-// GM, the item defs in force are the save's (library over heard) and, on a room's GM phone, the players' sheets' custom
-// defs under them (`bindSheetDefs`).
+// `xpToNext(level)` or `rules().fight`. On a player's phone in a room the room's sparse table-owned overrides (the GM's
+// `rules` doc) replace the player's own table overrides over shipped `RULES` (`withRoomRules` in src/core/hunter/build.ts),
+// keeping only phone-owned look/history rules from the player's save, and the room's synced catalog (`bindCatalog`)
+// supplies `R.items` (`heardItems` under the catalog's defs) and `R.conditions` (the built-ins under the catalog's
+// statuses); nothing of the room is written to the save. Alone or as GM, the item defs in force are the save's (library
+// over heard) and, on a room's GM phone, the players' sheets' custom defs under them (`bindSheetDefs`).
 // It re-exports the constants of core/rules.ts and the day's clock of core/day.ts, so a view has one import.
 import { RULES, rankForLevel as rankForLevelOf, rulesOf, xpToNext as xpToNextOf } from '../core/rules.ts';
 import type { Rank, Rules } from '../core/rules.ts';
@@ -80,9 +80,9 @@ function itemsInForce(s: RulesSource, sheets: ItemDefs, catalog: BoundCatalog | 
   return fromSheets.length ? { ...Object.fromEntries(fromSheets), ...saved } : saved;
 }
 /**
- * The rules now in force: the shipped rules with the save's overrides and statuses/items merged in (from the room's
- * synced catalog while in a room as a player, else from the save's library), and the room's rules (its build and
- * personal gates' switches and economy) over them while in a room as a player. The same object until an input changes,
+ * The rules now in force: alone or as GM, shipped rules with the save's overrides and statuses/items merged in; while
+ * in a room as a player, shipped rules with the room's sparse table-owned overrides (`withRoomRules`), keeping only the
+ * phone's own look/history overrides plus the synced catalog's statuses and items. The same object until an input changes,
  * so a caller may compare two answers to learn whether the rules may have moved.
  */
 export function rules(): Rules {

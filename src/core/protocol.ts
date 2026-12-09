@@ -29,14 +29,14 @@ import { parseBloodVessel } from './hunter/blood-vessels.ts';
 import type { BloodVessel } from './hunter/blood-vessels.ts';
 import { RAISES } from './hunter/revive-standing.ts';
 import type { Raise } from './hunter/revive-standing.ts';
-import { GUILD_ARCHETYPES, parseGuild } from './hunter/guild.ts';
+import { parseGuild } from './hunter/guild.ts';
 import type { GuildMembership } from './hunter/guild.ts';
 import { parseCapDisplayStrict } from './hunter/progress.ts';
 import type { CapDisplay } from './hunter/progress.ts';
 import { BUNDLE_NAME, newRewards, parseRewards, parseWords } from './rewards.ts';
 import type { SystemWords } from './rewards.ts';
-import { RANKS, RULES, SOLO_BOUNDS, domainOf } from './rules.ts';
-import type { Rules } from './rules.ts';
+import { RANKS, RULES } from './rules.ts';
+import { canonicalOverrides, isTableOverrides, parseOverrides } from './overrides.ts';
 import { parseFact } from './hunter/facts.ts';
 import type { Fact } from './hunter/facts.ts';
 import { parseFeats } from './hunter/feats.ts';
@@ -45,15 +45,13 @@ import { parseObjectiveCount } from './hunter/counts.ts';
 import { questReaches } from './hunter/quest-secret.ts';
 import { oneOf } from './one-of.ts';
 import type { Hunter, Objective, Quest, QuestKind, QuestStatus, Rank, Rewards } from './save.ts';
-import { CLASS_RARITIES, isChainJob, isClassName, isUniqueClass } from './registry/jobs.ts';
+import { isChainJob, isClassName, isUniqueClass } from './registry/jobs.ts';
 import { isIconKey } from './registry/icons.ts';
 import type { IconKey } from './registry/icons.ts';
 import { isSpritePngId } from './registry/sprites/figure-sheet.ts';
 import type { SpritePngId } from './registry/sprites/figure-sheet.ts';
 import { isFigureColor } from './registry/sprites/palettes.ts';
-import type { ChainJobName, ClassName, ClassRarity, UniqueClassName } from './registry/jobs.ts';
-import { parseDamageTypes } from './combat/damage-type.ts';
-import type { DamageTypeMap } from './combat/damage-type.ts';
+import type { ChainJobName, ClassName, UniqueClassName } from './registry/jobs.ts';
 import { GRIEVOUS_LEGACY_MAX, GRIEVOUS_MAX, grievousCutOf, hasTieredGrievousCut, isGrievousKey, readLegacyGrievousCut, withGrievousCut } from './combat/grievous.ts';
 import { abilityId, combatantId } from './combat/ability-types.ts';
 import type { AbilityId, CombatantId } from './combat/ability-types.ts';
@@ -1242,60 +1240,16 @@ export type CodexDoc = { at: string; entries: CodexDocEntry[] };
 /** How many entries the codex doc holds at most; the GM's phone builds it within this and `DOC_MAX` (bestiary.ts `codexDoc`). */
 export const CODEX_DOC_ENTRIES = 200;
 /**
- * The GM's rules a player's phone plays by in the room (src/core/hunter/build.ts `withRoomRules`):
- * the personal gates' switch, hours and share of the loot (`RULES.solo`), and the economy (each rule's reason in
- * economy design 7.1), so a GM's edit prices an item the same on every phone. Laid over the player's own rules, never
- * written to its save. `feats.on`: the GM's switch for the feats the System notices (hunter/feats.ts); a doc without it
- * reads as on, and so does one without `trade.on`, the GM's trading switch; one without `mythic.scripts` reads as off.
- * Legacy `build` keys on pre-R1 room docs are ignored cleanly. Every other field is required: each number is read in its rule's domain (`ruleNumber`).
+ * The GM's sparse table-owned rule overrides (`RULE_OWNER[k] === 'table'`, with rarity `color` omitted because color
+ * stays phone-owned). A default table sends `{ ov: {} }` (9 characters). Measured (tests/protocol.test.ts, "the
+ * worst-case rules doc on the wire"): overriding every fixed table-owned number, boolean, string, rank, and 200
+ * custom damage-type entries is 16,484 characters (25.8% of `DOC_MAX`; held under 35%). Validated by `parseOverrides`
+ * + `isTableOverrides` within `DOC_MAX`; stored docs of the old all-fields shape (no `ov` object) read as null until
+ * the GM's phone republishes, and players play shipped rules meanwhile (`src/core/hunter/build.ts` `withRoomRules`).
  */
-export type RoomRules = {
-  solo: { personal: boolean; hours: number; lootShare: number };
-  feats: { on: boolean };
-  /** The GM's trading switch (`RULES.trade`): a doc without it reads as on. */
-  trade: { on: boolean };
-  /** The GM's primer switch (`RULES.primer`): a doc without it reads as off (locked for players). */
-  primer: { on: boolean };
-  /** The GM's Practice Gate switch (`RULES.tutorial`): a doc without it reads as on. */
-  tutorial: { on: boolean };
-  /** The GM's mythic switch (`RULES.fight.mythic.scripts`): a doc without it reads as off, so a room from before scripts plays none. */
-  mythic: { scripts: boolean };
-  /** The GM's keystone switch and thresholds (`RULES.fight.keystone`): a doc without it reads as off with shipped shares and ranks. */
-  keystone: { on: boolean; markShare: number; pairShare: number; apexShare: number; markRank: Rank; pairRank: Rank; apexRank: Rank };
-  /** The GM's sparse ability/reserved damage-type overrides (`RULES.fight.damageTypes`): absent reads as empty. */
-  damageTypes: DamageTypeMap;
-  /** The GM's share cap (`RULES.fight.kit.shareCap`): absent reads as the shipped default so card text matches combat. */
-  shareCap: number;
-  /** The GM's shadow summon mana costs (`RULES.shadow.summonMp`): a doc without it reads as the shipped table. */
-  shadow: { summonMp: Rules['shadow']['summonMp'] };
-  /** The rank whose base price prices each rarity an item can carry (`RARITIES`); its color stays the phone's own. */
-  rarities: RoomRarities;
-  priceBase: Rules['priceBase'];
-  gradeStep: number;
-  saleShare: number;
-  usedUpShare: number;
-  elixirPrices: number;
-  revivePrices: number;
-  respecPrices: number;
-  classSwapPrices: number;
-  classTreeRarityMult: Rules['classTreeRarityMult'];
-  classTreeDepthMult: Rules['classTreeDepthMult'];
-  reviveDebtPrices: Rules['reviveDebtPrices'];
-  reviveDebtShare: number;
-  reviveDebtBurn: number;
-  reviveDebtXpRate: number;
-  borrowCapPrices: number;
-  reviveLevelShare: number;
-  gateParty: number;
-  crystal: Rules['crystal'];
-  guilds: Rules['guilds'];
-  loot: Rules['loot'];
-};
-/** Each rarity an item can carry, with the rank whose Clear prices it. */
-export type RoomRarities = { readonly [R in Rarity]: { readonly rank: Rank } };
-/** One `T` for each rarity an item can carry, made by `f`: how the room's rarities are written, read and laid over. */
-export const eachRarity = <T>(f: (r: Rarity) => T): Record<Rarity, T> =>
-  Object.fromEntries(RARITIES.map(r => [r, f(r)])) as Record<Rarity, T>; // the compiler cannot follow a map over a list to its keys
+export type RoomRules = { readonly ov: Readonly<Record<string, unknown>> };
+/** Empty room rules (shipped `RULES` on every table-owned key), used while a player waits for the GM's `rules` doc. */
+export const EMPTY_ROOM_RULES: RoomRules = Object.freeze({ ov: Object.freeze({}) });
 /** A gate as the room's world doc carries it: a cleared one with the day it was cleared (gate.ts `countdown` reads both); `solo` when the solo doc holds it. */
 export type WorldGate = ShownGate & { solo?: true };
 /** One roster line of a solo gate in the solo doc: `n` of the doc's entry `m` (its key in `monsters`), with optional per-line `hp`/`dealt` scales (whenever a line differs from the gate's scale) and optional `as` side and `skill` (1 to 5) for raid companions. */
@@ -1786,107 +1740,6 @@ function soloDocOf(data: unknown): SoloDoc {
   return { gates: listOf(own(o, 'gates'), WORLD_GATES, soloGate), monsters, statuses };
 }
 
-/**
- * A number of the rule at dotted `path` (`saleShare`, `loot.C.gold`), read in that rule's domain (rules.ts `domainOf`), so
- * the room takes what the Rules editor takes: clamped to it as every number here is, whole when the rule is.
- */
-const ruleNumber = (path: string) => (v: unknown): number => {
-  const d = domainOf(path);
-  if (!d) throw new Error(`protocol.ts reads ${path}, a rule with no domain`);
-  return (d.whole ? int : num)(d.least, d.most)(v);
-};
-/** A rank's loot gold: two numbers of its rule, low to high as overrides.ts keeps a GM's; any other is refused. */
-function goldRange(v: unknown, path: string): number[] {
-  if (!Array.isArray(v) || v.length !== 2) return refuse();
-  const lo = ruleNumber(path)(v[0]), hi = ruleNumber(path)(v[1]);
-  return lo <= hi ? [lo, hi] : refuse();
-}
-/** A rank's loot table: its gold and each weight the shipped table has (overrides.ts refuses a GM's other keys). */
-function lootRank<K extends Rank>(v: unknown, rank: K): Rules['loot'][K] {
-  const o = obj(v), w = obj(own(o, 'weights')), shipped = RULES.loot[rank].weights;
-  const weights = Object.fromEntries(Object.keys(shipped).map(k => [k, ruleNumber(`loot.${rank}.weights.${k}`)(own(w, k))]));
-  return { gold: goldRange(own(o, 'gold'), `loot.${rank}.gold`), weights } as Rules['loot'][K]; // the shipped table's keys, each read
-}
-/** One `T` for each rank, made by `f`: how per-rank tables (`priceBase`, `reviveDebtPrices`) are read from the room's rules doc. */
-const eachRank = <T>(f: (r: Rank) => T): Record<Rank, T> =>
-  Object.fromEntries(RANKS.map(r => [r, f(r)])) as Record<Rank, T>;
-/** The room's keystone switch and earning rules. */
-function roomKeystone(v: unknown): RoomRules['keystone'] {
-  const ks = obj(v);
-  return {
-    on: bool(own(ks, 'on')),
-    markShare: ruleNumber('fight.keystone.markShare')(own(ks, 'markShare')),
-    pairShare: ruleNumber('fight.keystone.pairShare')(own(ks, 'pairShare')),
-    apexShare: ruleNumber('fight.keystone.apexShare')(own(ks, 'apexShare')),
-    markRank: choiceOf(RANKS)(own(ks, 'markRank')),
-    pairRank: choiceOf(RANKS)(own(ks, 'pairRank')),
-    apexRank: choiceOf(RANKS)(own(ks, 'apexRank')),
-  };
-}
-/** The room's mana crystal economy rules. */
-function roomCrystal(v: unknown): Rules['crystal'] {
-  const c = obj(v), r = obj(own(c, 'rates'));
-  return {
-    poolBase: ruleNumber('crystal.poolBase')(own(c, 'poolBase')),
-    specialMult: ruleNumber('crystal.specialMult')(own(c, 'specialMult')),
-    unsignedShare: ruleNumber('crystal.unsignedShare')(own(c, 'unsignedShare')),
-    personalShare: ruleNumber('crystal.personalShare')(own(c, 'personalShare')),
-    rates: {
-      helix: ruleNumber('crystal.rates.helix')(own(r, 'helix')),
-      bureau: ruleNumber('crystal.rates.bureau')(own(r, 'bureau')),
-      stair: ruleNumber('crystal.rates.stair')(own(r, 'stair')),
-    },
-  };
-}
-/** The room's guild contract tables. */
-function roomGuilds(v: unknown): Rules['guilds'] {
-  const g = obj(v), aRaw = obj(own(g, 'archetypes'));
-  const readTable = (raw: unknown, prefix: string): Record<Rank, number> => {
-    const o = obj(raw);
-    return eachRank(r => ruleNumber(`${prefix}.${r}`)(own(o, r)));
-  };
-  const archetypes = Object.fromEntries(GUILD_ARCHETYPES.map(a => {
-    const def = RULES.guilds.archetypes[a] as {
-      readonly goldCut: Record<string, Record<Rank, number>>;
-      readonly crystalShare: Record<string, number>;
-    };
-    const raw = obj(own(aRaw, a));
-    const gcRaw = obj(own(raw, 'goldCut'));
-    const csRaw = obj(own(raw, 'crystalShare'));
-    const standings = Object.keys(def.goldCut);
-    return [a, {
-      goldCut: Object.fromEntries(standings.map(s => [s, readTable(own(gcRaw, s), `guilds.archetypes.${a}.goldCut.${s}`)])),
-      crystalShare: Object.fromEntries(standings.map(s => [s, ruleNumber(`guilds.archetypes.${a}.crystalShare.${s}`)(own(csRaw, s))])),
-    }];
-  })) as Rules['guilds']['archetypes'];
-  return {
-    baseGoldCut: ruleNumber('guilds.baseGoldCut')(own(g, 'baseGoldCut')),
-    archetypes,
-  };
-}
-/** The room's shadow summon mana costs. */
-function roomShadow(v: unknown): RoomRules['shadow'] {
-  const sh = obj(v), mp = obj(own(sh, 'summonMp'));
-  return { summonMp: eachRank(r => ruleNumber(`shadow.summonMp.${r}`)(own(mp, r))) };
-}
-/** The room's sparse damage-type override map (`RULES.fight.damageTypes`): invalid entries refuse the doc. */
-function roomDamageTypes(v: unknown): DamageTypeMap {
-  const parsed = parseDamageTypes(v, () => refuse());
-  return parsed ?? refuse();
-}
-/** The room's class-tree rarity multipliers (`RULES.classTreeRarityMult`). */
-function roomClassRarityMult(v: unknown): Rules['classTreeRarityMult'] {
-  const o = obj(v);
-  return Object.fromEntries(
-    CLASS_RARITIES.map((r: ClassRarity) => [r, ruleNumber(`classTreeRarityMult.${r}`)(own(o, r))]),
-  ) as Rules['classTreeRarityMult'];
-}
-/** The room's class-tree depth multipliers (`RULES.classTreeDepthMult`, 9 numbers). */
-function roomClassDepthMult(v: unknown): Rules['classTreeDepthMult'] {
-  if (!Array.isArray(v) || v.length !== RULES.classTreeDepthMult.length) return refuse();
-  const read = ruleNumber('classTreeDepthMult');
-  return v.map(x => read(x));
-}
 /** The room's unique-class holders doc (`DOCS.holders`). */
 function holdersDocOf(o: Rec): HoldersDoc {
   const reg = own(o, 'registryId');
@@ -1957,45 +1810,18 @@ function classOfferDocOf(o: Rec): ClassOfferDoc {
     ...(titleStamp ? { titleStamp } : {}),
   };
 }
-/** The room's rules doc: every field required and validated against its rule domain. */
+/**
+ * The room's rules doc (`{ ov }`): sparse table-owned overrides validated by `parseOverrides` + `isTableOverrides`
+ * within `DOC_MAX`. Legacy all-fields docs (missing `ov`) return null until the GM's phone republishes.
+ */
 function roomRulesDoc(o: Rec): RoomRules {
-  const so = obj(own(o, 'solo')), ra = obj(own(o, 'rarities')), pb = obj(own(o, 'priceBase')), rdp = obj(own(o, 'reviveDebtPrices')), lo = obj(own(o, 'loot'));
-  const rule = (k: 'gradeStep' | 'saleShare' | 'usedUpShare' | 'elixirPrices' | 'revivePrices' | 'respecPrices' | 'classSwapPrices' | 'reviveDebtShare' | 'reviveDebtBurn' | 'reviveDebtXpRate' | 'borrowCapPrices' | 'reviveLevelShare' | 'gateParty'): number => ruleNumber(k)(own(o, k));
-  const reviveDebtShare = rule('reviveDebtShare'), reviveDebtBurn = rule('reviveDebtBurn');
-  if (reviveDebtShare + reviveDebtBurn > 1 + 1e-9) return refuse();
-  return {
-    solo: { personal: bool(own(so, 'personal')), hours: int(1, SOLO_BOUNDS.hours)(own(so, 'hours')), lootShare: ruleNumber('solo.lootShare')(own(so, 'lootShare')) },
-    feats: { on: bool(own(obj(own(o, 'feats')), 'on')) },
-    trade: { on: bool(own(obj(own(o, 'trade')), 'on')) },
-    primer: { on: opt(own(o, 'primer'), v => bool(own(obj(v), 'on')), false) },
-    tutorial: { on: opt(own(o, 'tutorial'), v => bool(own(obj(v), 'on')), true) },
-    mythic: { scripts: bool(own(obj(own(o, 'mythic')), 'scripts')) },
-    keystone: roomKeystone(own(o, 'keystone')),
-    damageTypes: roomDamageTypes(own(o, 'damageTypes')),
-    shareCap: ruleNumber('fight.kit.shareCap')(own(o, 'shareCap')),
-    shadow: roomShadow(own(o, 'shadow')),
-    rarities: eachRarity(r => ({ rank: choiceOf(RANKS)(own(obj(own(ra, r)), 'rank')) })),
-    priceBase: eachRank(r => ruleNumber(`priceBase.${r}`)(own(pb, r))),
-    gradeStep: rule('gradeStep'),
-    saleShare: rule('saleShare'),
-    usedUpShare: rule('usedUpShare'),
-    elixirPrices: rule('elixirPrices'),
-    revivePrices: rule('revivePrices'),
-    respecPrices: rule('respecPrices'),
-    classSwapPrices: rule('classSwapPrices'),
-    classTreeRarityMult: roomClassRarityMult(own(o, 'classTreeRarityMult')),
-    classTreeDepthMult: roomClassDepthMult(own(o, 'classTreeDepthMult')),
-    reviveDebtPrices: eachRank(r => ruleNumber(`reviveDebtPrices.${r}`)(own(rdp, r))),
-    reviveDebtShare,
-    reviveDebtBurn,
-    reviveDebtXpRate: rule('reviveDebtXpRate'),
-    borrowCapPrices: rule('borrowCapPrices'),
-    reviveLevelShare: rule('reviveLevelShare'),
-    gateParty: rule('gateParty'),
-    crystal: roomCrystal(own(o, 'crystal')),
-    guilds: roomGuilds(own(o, 'guilds')),
-    loot: { E: lootRank(own(lo, 'E'), 'E'), D: lootRank(own(lo, 'D'), 'D'), C: lootRank(own(lo, 'C'), 'C'), B: lootRank(own(lo, 'B'), 'B'), A: lootRank(own(lo, 'A'), 'A'), S: lootRank(own(lo, 'S'), 'S') },
-  };
+  if (JSON.stringify(o).length > DOC_MAX) return refuse();
+  const raw = obj(own(o, 'ov'));
+  const { overrides, refused } = parseOverrides(raw);
+  if (refused.length > 0 || !isTableOverrides(overrides)) return refuse();
+  const doc: RoomRules = { ov: canonicalOverrides(overrides) };
+  if (JSON.stringify(doc).length > DOC_MAX) return refuse();
+  return doc;
 }
 
 /** Highest valid intro card index (`0` is title, `1..16` are story cards; verified against `INTRO_STORY_COUNT`). */

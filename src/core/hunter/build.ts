@@ -1,9 +1,14 @@
-// build.ts: the GM's keystone switch (`rulesOverrides.fight.keystone.on`) and the room's `rules` doc (`roomRulesOf`,
-// `withRoomRules`) laid over a player's own rules by src/edge/rules.ts while in a room, never written to the save. Pure.
-import type { Rules } from '../rules.ts';
+// build.ts: the GM's keystone switch (`rulesOverrides.fight.keystone.on`), the room's `rules` doc (`roomRulesOf`,
+// `withRoomRules`) carrying sparse table-owned overrides (`RULE_OWNER`), and the rule-edit `DOC_MAX` guard
+// (`roomRulesFits`, `rulesSaved`). Pure.
+import { EMPTY_ITEM_BOOK, RULE_OWNER, rulesOf, saveRuleNumbers } from '../rules.ts';
+import type { Rank, Rules } from '../rules.ts';
 import type { Save } from '../save.ts';
-import { eachRarity } from '../protocol.ts';
+import { parseOverrides, tableOverrides } from '../overrides.ts';
+import { DOC_MAX } from '../protocol.ts';
 import type { RoomRules } from '../protocol.ts';
+import { refuse } from '../save-step.ts';
+import type { Refused } from '../save-step.ts';
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -15,95 +20,61 @@ export function keystoneSwitched<S extends Pick<Save, 'rulesOverrides'>>(save: S
   return { ...save, rulesOverrides: { ...ov, fight: { ...fight, keystone: { ...ks, on } } } };
 }
 
-/** The fight rules a room carries over the phone's own: mythic scripts, keystone earning rules, share cap, and GM damage-type overrides. */
-const fightOver = (R: Rules, room: RoomRules) => ({
-  mythic: { ...R.fight.mythic, ...room.mythic },
-  keystone: { ...R.fight.keystone, ...room.keystone },
-  kit: { ...R.fight.kit, shareCap: room.shareCap },
-  damageTypes: room.damageTypes,
+/**
+ * The room's `rules` doc the GM's phone publishes from its `rulesOverrides`: sparse table-owned overrides only
+ * (`RULE_OWNER[k] === 'table'`, with rarity colors stripped and defaults pruned). A default table sends `{ ov: {} }`.
+ */
+export const roomRulesOf = (ov: unknown): RoomRules => ({
+  ov: tableOverrides(parseOverrides(ov).overrides),
 });
+
+/** Whether the room `rules` doc built from overrides `ov` fits within `max` characters (`DOC_MAX`). */
+export const roomRulesFits = (ov: unknown, max: number = DOC_MAX): boolean =>
+  JSON.stringify(roomRulesOf(ov)).length <= max;
+
+/** Refusal copy for saving rule overrides when the resulting room `rules` doc would pass `DOC_MAX`. */
+export const RULE_SAVE_WORDS = {
+  'too-big': `Those table rules are too large for a room (limit ${DOC_MAX.toLocaleString()} characters). Trim custom lists or daily rewards and try again.`,
+} as const;
 
 /**
- * The rules a player's phone plays by while in a room: its own, with the room's (the GM's `rules` doc, `RoomRules`) over
- * them: personal gates' switch, hours and loot share, feats', trading's, mythic, keystone, shareCap, damage-type
- * overrides, and the economy, so a price and damage type are the GM's on every phone. GM status and item overrides
- * travel in the room's synced catalog (`edge/rules.ts` `bindCatalog`). A rarity takes the room's rank and keeps the
- * phone's color. Nothing is copied into the player's save, so the player's own rules are theirs again once the room is left.
+ * Applies validated rule overrides `parsed` to `save` (keeping `gmTables`), refusing `'too-big'` when the resulting
+ * room `rules` doc would pass `max` (`DOC_MAX`). Nothing is truncated.
  */
-export function withRoomRules(R: Rules, room: RoomRules | null): Rules {
-  if (!room) return R;
-  return {
-    ...R,
-    solo: { ...R.solo, ...room.solo },
-    feats: { ...R.feats, ...room.feats },
-    trade: { ...R.trade, ...room.trade },
-    primer: { ...R.primer, ...room.primer },
-    tutorial: { ...R.tutorial, ...room.tutorial },
-    fight: { ...R.fight, ...fightOver(R, room) },
-    shadow: { ...R.shadow, summonMp: room.shadow.summonMp },
-    rarities: { ...R.rarities, ...eachRarity(r => ({ ...R.rarities[r], rank: room.rarities[r].rank })) },
-    priceBase: room.priceBase,
-    gradeStep: room.gradeStep,
-    saleShare: room.saleShare,
-    usedUpShare: room.usedUpShare,
-    elixirPrices: room.elixirPrices,
-    revivePrices: room.revivePrices,
-    respecPrices: room.respecPrices,
-    classSwapPrices: room.classSwapPrices,
-    classTreeRarityMult: room.classTreeRarityMult,
-    classTreeDepthMult: room.classTreeDepthMult,
-    reviveDebtPrices: room.reviveDebtPrices,
-    reviveDebtShare: room.reviveDebtShare,
-    reviveDebtBurn: room.reviveDebtBurn,
-    reviveDebtXpRate: room.reviveDebtXpRate,
-    borrowCapPrices: room.borrowCapPrices,
-    reviveLevelShare: room.reviveLevelShare,
-    gateParty: room.gateParty,
-    crystal: room.crystal,
-    guilds: room.guilds,
-    loot: room.loot,
-  };
+export function rulesSaved<S extends Pick<Save, 'rulesOverrides'>>(
+  save: S,
+  parsed: Record<string, unknown>,
+  max: number = DOC_MAX,
+): S | Refused<'too-big'> {
+  const cur = isObj(save.rulesOverrides) ? save.rulesOverrides : {};
+  const next = saveRuleNumbers(cur, parsed);
+  if (!roomRulesFits(next, max)) return refuse('too-big');
+  return { ...save, rulesOverrides: next };
 }
 
-/** The room's `rules` doc the GM's phone publishes from its own rules: what `withRoomRules` lays over a player's. */
-export const roomRulesOf = (R: Rules): RoomRules => ({
-  solo: { personal: R.solo.personal, hours: R.solo.hours, lootShare: R.solo.lootShare },
-  feats: { on: R.feats.on },
-  trade: { on: R.trade.on },
-  primer: { on: R.primer.on },
-  tutorial: { on: R.tutorial.on },
-  mythic: { scripts: R.fight.mythic.scripts },
-  keystone: {
-    on: R.fight.keystone.on,
-    markShare: R.fight.keystone.markShare,
-    pairShare: R.fight.keystone.pairShare,
-    apexShare: R.fight.keystone.apexShare,
-    markRank: R.fight.keystone.markRank,
-    pairRank: R.fight.keystone.pairRank,
-    apexRank: R.fight.keystone.apexRank,
-  },
-  damageTypes: R.fight.damageTypes,
-  shareCap: R.fight.kit.shareCap,
-  shadow: { summonMp: R.shadow.summonMp },
-  rarities: eachRarity(r => ({ rank: R.rarities[r].rank })),
-  priceBase: R.priceBase,
-  gradeStep: R.gradeStep,
-  saleShare: R.saleShare,
-  usedUpShare: R.usedUpShare,
-  elixirPrices: R.elixirPrices,
-  revivePrices: R.revivePrices,
-  respecPrices: R.respecPrices,
-  classSwapPrices: R.classSwapPrices,
-  classTreeRarityMult: R.classTreeRarityMult,
-  classTreeDepthMult: R.classTreeDepthMult,
-  reviveDebtPrices: R.reviveDebtPrices,
-  reviveDebtShare: R.reviveDebtShare,
-  reviveDebtBurn: R.reviveDebtBurn,
-  reviveDebtXpRate: R.reviveDebtXpRate,
-  borrowCapPrices: R.borrowCapPrices,
-  reviveLevelShare: R.reviveLevelShare,
-  gateParty: R.gateParty,
-  crystal: R.crystal,
-  guilds: R.guilds,
-  loot: R.loot,
-});
+/**
+ * The rules a player's phone plays by while in a room: shipped `RULES` plus the room's sparse table-owned overrides
+ * (`RoomRules.ov`). The player's own table overrides are not read and nothing is written to their save, so their own
+ * rules return once the room is left (`room === null`). Phone-owned rules (`RULE_OWNER[k] === 'phone'` and each
+ * rarity's color), statuses (`own.conditions`) and items (`own.items`) stay from `own`.
+ */
+export function withRoomRules(own: Rules, room: RoomRules | null): Rules {
+  if (!room) return own;
+  const base = rulesOf(tableOverrides(room.ov), {}, EMPTY_ITEM_BOOK);
+  const next: Record<string, unknown> = {
+    ...base,
+    conditions: own.conditions,
+    items: own.items,
+  };
+  for (const k of Object.keys(RULE_OWNER) as (keyof Rules)[]) {
+    if (RULE_OWNER[k] === 'phone') next[k] = own[k];
+  }
+  const rarities: Record<string, { readonly color: string; readonly rank: Rank }> = {};
+  for (const r of Object.keys(base.rarities)) {
+    const ownRar = (own.rarities as Record<string, { readonly color: string; readonly rank: Rank }>)[r];
+    const roomRar = (base.rarities as Record<string, { readonly color: string; readonly rank: Rank }>)[r]!;
+    rarities[r] = ownRar ? { ...roomRar, color: ownRar.color } : roomRar;
+  }
+  next.rarities = rarities;
+  return next as Rules;
+}

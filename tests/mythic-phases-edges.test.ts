@@ -59,11 +59,11 @@ describe('mythic-phases-on adversarial probes', () => {
     expect(parseFight(legacy, RULES)).toBeNull();
   });
 
-  test('probe: room rules doc without mythic field is refused', () => {
-    const full = roomRulesOf(RULES);
-    expect(full.mythic).toEqual({ scripts: true });
-    const { mythic: _drop, ...oldDoc } = full;
-    expect(DOCS.rules(JSON.parse(JSON.stringify(oldDoc)))).toBeNull();
+  test('probe: room rules doc carries mythic switch sparsely and refuses legacy all-fields docs', () => {
+    expect(roomRulesOf({})).toEqual({ ov: {} });
+    expect(roomRulesOf({ fight: { mythic: { scripts: false } } })).toEqual({ ov: { fight: { mythic: { scripts: false } } } });
+    expect(withRoomRules(RULES, DOCS.rules(roomRulesOf({ fight: { mythic: { scripts: false } } }))).fight.mythic.scripts).toBe(false);
+    expect(DOCS.rules({ solo: { personal: false, hours: 8 }, feats: { on: true } })).toBeNull();
   });
 
   test('probe: setup fight with mythic added before flipping switch off still starts with phases on', () => {

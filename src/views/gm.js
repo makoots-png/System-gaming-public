@@ -26,7 +26,8 @@ import { questOffer } from '../core/hunter/quests.ts';
 import { SECRET_WORDS, questReaches } from '../core/hunter/quest-secret.ts';
 import { pickables, sheetName, visibleLocalHunters } from '../core/party.ts';
 import { tapWords } from '../core/sync/taps.ts';
-import { damageTypeSet, featsSwitched, primerRuleSet, resetRuleNumbers, resetTable, saveRuleNumbers, writeTable } from '../core/rules.ts';
+import { damageTypeSet, featsSwitched, primerRuleSet, resetRuleNumbers, resetTable, writeTable } from '../core/rules.ts';
+import { RULE_SAVE_WORDS, roomRulesFits, rulesSaved } from '../core/hunter/build.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
 import { DAMAGE_HELP_LINE, DAMAGE_SHORT, DAMAGE_TYPES, DAMAGE_WORD, damageTypeOf, isDamage } from '../core/combat/damage-type.ts';
 import { DEFAULT_GRIEVOUS_PCT, GRIEVOUS_MIN, grievousCapPct, grievousCutOf, hasTieredGrievousCut, parseGrievousCut, withGrievousCut } from '../core/combat/grievous.ts';
@@ -153,10 +154,10 @@ export function register(app) {
    * `sent`): a GM action is written whole or not at all. The outbox sends what it posted after the write. Answers whether
    * it wrote; a refused write is told (ui.js `wrote`).
    */
-  function gmWrite(why, change, events, said) {
+  function gmWrite(why, change, events, said, words) {
     const S = A().sync, code = events.length ? S.room() : null;
     const w = store.apply(why, s => { const x = change ? change(s) : s; return isRefused(x) ? x : sent(x, { room: code, events, said }, { at: new Date().toISOString(), cap: app.rules().logCap }); });
-    if (!ui.wrote('GM', w)) return false;
+    if (!ui.wrote('GM', w, words)) return false;
     if (code) S.flush();
     return true;
   }
@@ -1633,7 +1634,9 @@ export function register(app) {
     const ta = $('#gm-r-text'), raw = ta.value.trim() || '{}';
     let parsed; try { parsed = JSON.parse(raw); } catch (e) { return { err: `Invalid JSON: ${e.message}` }; }
     const { overrides, refused } = parseOverrides(parsed);
-    return refused.length ? { err: refusalWords(refused[0]) } : { parsed: overrides, diff: diffCount(overrides, app.RULES) };
+    if (refused.length) return { err: refusalWords(refused[0]) };
+    if (!roomRulesFits(overrides)) return { err: RULE_SAVE_WORDS['too-big'] };
+    return { parsed: overrides, diff: diffCount(overrides, app.RULES) };
   }
   function liveRules() {
     const r = checkRules(), m = $('#gm-r-msg');
@@ -1644,7 +1647,7 @@ export function register(app) {
   const rulesJson = () => JSON.stringify(ovPublic(), null, 2);
   function saveRules() {
     const r = checkRules(); if (r.err) return liveRules();
-    if (!setOv(o => saveRuleNumbers(o, r.parsed), [line('system', 'Rules overrides saved', `${r.diff} setting${r.diff === 1 ? '' : 's'} differ${r.diff === 1 ? 's' : ''} from the defaults.`)])) return;
+    if (!gmWrite('gm-rules', d => rulesSaved(d, r.parsed), [], [line('system', 'Rules overrides saved', `${r.diff} setting${r.diff === 1 ? '' : 's'} differ${r.diff === 1 ? 's' : ''} from the defaults.`)], RULE_SAVE_WORDS)) return;
     const ta = $('#gm-r-text'); ta.dataset.dirty = ''; ta.value = rulesJson();
     say('#gm-r-msg', `Saved. ${r.diff} setting${r.diff === 1 ? '' : 's'} overridden.`);
   }

@@ -2,8 +2,11 @@
 // (src/core/overrides.ts), so an entry that is not the rule's shape is refused by its path, and real data that leaves out
 // an optional field still loads. The other cases (unknown rules, a value of the wrong type) are in tests/rules.test.ts.
 import { describe, expect, test } from 'bun:test';
-import { parseOverrides, readerOf } from '../src/core/overrides.ts';
-import { RULES, priceBaseOf, rulesOf } from '../src/core/rules.ts';
+import { canonicalOverrides, isTableOverrides, parseOverrides, readerOf, tableOverrides } from '../src/core/overrides.ts';
+import { RULE_OWNER, RULES, priceBaseOf, rulesOf } from '../src/core/rules.ts';
+import { roomRulesFits, roomRulesOf, rulesSaved } from '../src/core/hunter/build.ts';
+import { DOC_MAX } from '../src/core/protocol.ts';
+import { isRefused } from '../src/core/save-step.ts';
 import { priceOf } from '../src/core/registry/items.ts';
 
 /** Each path of RULES whose shipped value cannot read an override: a list, a null, or a map the GM may add to. */
@@ -256,5 +259,66 @@ describe('an override of a list rule', () => {
     for (const bad of [6, 0, '6', null, [5]]) {
       expect(parseOverrides({ reviveDebtPrices: bad }).refused.map(r => [r.path, r.reason])).toEqual([['reviveDebtPrices', 'object']]);
     }
+  });
+
+  test('RULE_OWNER, tableOverrides, isTableOverrides, and rulesSaved keep only sparse table-owned rules within DOC_MAX', () => {
+    expect(RULE_OWNER.pointsPerLevel).toBe('table');
+    expect(RULE_OWNER.gateNames).toBe('gm');
+    expect(RULE_OWNER.titles).toBe('gm');
+    expect(RULE_OWNER.rankColors).toBe('phone');
+    expect(RULE_OWNER.backupCap).toBe('phone');
+
+    // Sparse projection strips gm/phone keys, gmTables, rarity colors, custom rarities, and default-equal values
+    const mixed = parseOverrides({
+      pointsPerLevel: 5,
+      xpPerLevel: RULES.xpPerLevel,
+      trade: { on: true },
+      solo: { personal: false, hours: 6 },
+      rarities: { rare: { rank: 'B', color: '#000000' }, common: { rank: 'E', color: '#111111' }, cursed: { rank: 'S', color: '#222222' } },
+      gmTables: { loot: ['A'] },
+      gateNames: ['My Gate'],
+      titles: [{ name: 'Secret', gmOnly: true }],
+      rankColors: { E: '#ffffff' },
+      logCap: 50,
+      rollCap: 10,
+      backupCap: 4,
+    }).overrides;
+    const tbl = tableOverrides(mixed);
+    expect(tbl).toEqual({
+      pointsPerLevel: 5,
+      rarities: { rare: { rank: 'B' } },
+      solo: { hours: 6 },
+    });
+    expect(isTableOverrides(tbl)).toBe(true);
+    expect(isTableOverrides({ gmTables: { loot: ['A'] } })).toBe(false);
+    expect(isTableOverrides({ gateNames: ['My Gate'] })).toBe(false);
+    expect(isTableOverrides({ titles: [{ key: 'a', name: 'A', desc: '', bonus: {}, band: 'E' }] })).toBe(false);
+    expect(isTableOverrides({ rankColors: { E: '#fff' } })).toBe(false);
+    expect(isTableOverrides({ logCap: 50 })).toBe(false);
+    expect(isTableOverrides({ rarities: { rare: { color: '#000' } } })).toBe(false);
+    expect(isTableOverrides({ rarities: { cursed: { rank: 'S' } } })).toBe(false);
+
+    // Canonical ordering produces identical JSON regardless of input key order
+    const a = canonicalOverrides({ z: 1, a: { b: 2, a: 1 } });
+    const b = canonicalOverrides({ a: { a: 1, b: 2 }, z: 1 });
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+
+    // Default table produces minimal `{ ov: {} }`
+    expect(roomRulesOf({})).toEqual({ ov: {} });
+    expect(JSON.stringify(roomRulesOf({})).length).toBe(9);
+
+    // rulesSaved keeps gmTables and refuses when the resulting room doc would exceed DOC_MAX without truncating
+    const baseSave = { rulesOverrides: { gmTables: { loot: ['Keep me'] } } };
+    const saved = rulesSaved(baseSave, { pointsPerLevel: 5 });
+    expect(isRefused(saved)).toBe(false);
+    if (!isRefused(saved)) expect(saved.rulesOverrides).toEqual({ pointsPerLevel: 5, gmTables: { loot: ['Keep me'] } });
+
+    const hugeJobs = Array.from({ length: 2000 }, (_, i) => `Custom-Class-${String(i).padStart(4, '0')}-${'x'.repeat(30)}`);
+    expect(roomRulesFits({ jobs: hugeJobs })).toBe(false);
+    expect(JSON.stringify(roomRulesOf({ jobs: hugeJobs })).length).toBeGreaterThan(DOC_MAX);
+    expect(rulesSaved(baseSave, { jobs: hugeJobs })).toEqual({ ok: false, why: 'too-big' });
+    // GM-only data (gmTables / gateNames) does not count against the room rules doc size
+    expect(roomRulesFits({ gateNames: hugeJobs })).toBe(true);
+    expect(isRefused(rulesSaved(baseSave, { gateNames: hugeJobs }))).toBe(false);
   });
 });

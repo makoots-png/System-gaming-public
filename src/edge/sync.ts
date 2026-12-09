@@ -75,7 +75,7 @@ import type { Rules } from '../core/rules.ts';
 import type { Seat } from '../core/role.ts';
 import type { AppApi, RemoteSheet, RoomFace, SyncApi } from '../core/api.ts';
 import {
-  API_ERRORS, CATALOG_MAX, DOCS, DOC_MAX, REMOVED_MS, SHEET_MAX, catalogDoc, newEvent, parseApiError, parseCatalogDoc,
+  API_ERRORS, CATALOG_MAX, DOCS, DOC_MAX, EMPTY_ROOM_RULES, REMOVED_MS, SHEET_MAX, catalogDoc, newEvent, parseApiError, parseCatalogDoc,
   parseCatalogPointer, parseCatalogRead, parseRoomCode, parseRoomState, stampTime,
 } from '../core/protocol.ts';
 import type {
@@ -1091,8 +1091,8 @@ export function register(app: SyncHost): void {
   const doc = <K extends DocName>(name: K): DocOf<K> | null =>
     (view().docs[name]?.data as DocOf<K> | undefined) ?? null;
   const docAt = (name: DocName): string | null => view().docs[name]?.at ?? null;
-  // a player's phone plays by the room's build switches while in it (src/edge/rules.ts); the GM's phone by its own
-  bindRoom(() => (playerRoom() ? doc('rules') : null));
+  // a player's phone plays by the room's sparse table rules (or shipped RULES while waiting for the doc), never its own overrides
+  bindRoom(() => (playerRoom() ? (doc('rules') ?? EMPTY_ROOM_RULES) : null));
   // a player's phone reads the room's active synced catalog (`bindCatalog`); staged mid-fight edits stay out until `release()`
   bindCatalog(() => (playerRoom() && catActive && catActive.gen === link.gen ? catActive.read : null));
   /** The newest catalog read (staged over active) held for stretch `gen`, or null. */
