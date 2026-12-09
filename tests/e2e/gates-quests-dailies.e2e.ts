@@ -1508,3 +1508,52 @@ test('GM launches a ready gate via Start and an active gate via Quick start on G
     await expect(player.locator('#view-gates #gt-tpls')).toBeHidden();
   });
 });
+
+test('Bestiary Put in a gate never spawns a gate on cancel, targets a lone open gate directly, and opens a picker when multiple gates are open (U8 + D8)', async ({ device }) => {
+  const gm = (await device('gm-put')).page;
+  await setupGoblinDenGM(gm);
+
+  await test.step('0 open gates: Save, Put in a gate opens Gates spawn form with toast and leaves store.get().gates empty', async () => {
+    await gm.evaluate(() => hunterApp.store.update((d: any) => { d.gates = []; }, 'test-clear-gates'));
+    await go(gm, 'bestiary');
+    await gm.locator('#view-bestiary [data-new]').tap();
+    const maker = gm.locator('.enm-overlay');
+    await maker.locator('#enm-name').fill('Ash Stalker');
+    await maker.locator('.sys-actions button.primary').tap();
+    await expect(maker).toHaveCount(0);
+
+    await gm.locator('#toasts button', { hasText: 'Put in a gate' }).tap();
+    await expect(gm.locator('#view-gates')).toBeVisible();
+    await expect(gm.locator('#toasts')).toContainText('No open gate. Spawn one first.');
+    expect(await gm.evaluate(() => hunterApp.store.get().gates)).toEqual([]);
+  });
+
+  await test.step('1 open gate: Put in a gate opens Edit prefilled and Cancel leaves gates unchanged', async () => {
+    const g1 = await gm.evaluate(() => hunterApp.api.gates.spawn({ rank: 'E' }));
+    const before = await gm.evaluate(() => JSON.stringify(hunterApp.store.get().gates));
+    const mid = await gm.evaluate(() => hunterApp.store.get().monsters.find((m: any) => m.name === 'Ash Stalker').id);
+    await gm.evaluate((id: string) => void hunterApp.api.gates.openGateForMonster(id), mid);
+    const form = gateCard(gm, g1.id).locator('.gt-panel[data-form="edit"]');
+    await expect(form).toBeVisible();
+    await expect(form.locator('select[name="mid"]')).toContainText('Ash Stalker');
+    await form.locator('button[data-act="cancel-panel"]').tap();
+    await expect(form).toBeHidden();
+    expect(await gm.evaluate(() => JSON.stringify(hunterApp.store.get().gates))).toBe(before);
+  });
+
+  await test.step('2 open gates (D8): Put in a gate opens a quick gate picker, picks the second gate, and Cancel leaves gates unchanged', async () => {
+    const g2 = await gm.evaluate(() => hunterApp.api.gates.spawn({ rank: 'D' }));
+    const before = await gm.evaluate(() => JSON.stringify(hunterApp.store.get().gates));
+    const mid = await gm.evaluate(() => hunterApp.store.get().monsters.find((m: any) => m.name === 'Ash Stalker').id);
+    await gm.evaluate((id: string) => void hunterApp.api.gates.openGateForMonster(id), mid);
+    const picker = gm.locator('.sys-overlay.show .sys-window');
+    await expect(picker).toBeVisible();
+    await expect(picker).toContainText('Put in a gate');
+    await picker.locator('.sys-actions button', { hasText: g2.name }).tap();
+    const form = gateCard(gm, g2.id).locator('.gt-panel[data-form="edit"]');
+    await expect(form).toBeVisible();
+    await form.locator('button[data-act="cancel-panel"]').tap();
+    await expect(form).toBeHidden();
+    expect(await gm.evaluate(() => JSON.stringify(hunterApp.store.get().gates))).toBe(before);
+  });
+});

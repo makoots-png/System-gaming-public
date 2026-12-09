@@ -1638,7 +1638,7 @@ describe('the other room docs', () => {
     expect(withRoomRules(gmOff, rules).tutorial.on, 'a room with Practice Gate on turns the player\'s on').toBe(true);
   });
 
-  test('Hunter.tutorial round-trips through room sheet protocol parsing and defaults absent fields to new', () => {
+  test('Hunter.tutorial round-trips through room sheet protocol parsing and defaults absent fields to skipped', () => {
     const key = 'd-dev1:h1' as SheetKey;
     for (const state of ['new', 'skipped', 'done'] as const) {
       const parsed = parseSheet(key, { hunter: { ...newHunter(RULES), id: 'h1', tutorial: state } });
@@ -1647,7 +1647,7 @@ describe('the other room docs', () => {
     const raw = copy(newHunter(RULES)) as Record<string, unknown>;
     delete raw.tutorial;
     const legacy = parseSheet(key, { hunter: raw });
-    expect(legacy && 'hunter' in legacy ? legacy.hunter.tutorial : null).toBe('new');
+    expect(legacy && 'hunter' in legacy ? legacy.hunter.tutorial : null).toBe('skipped');
   });
 
   describe('the room\'s rules carry the economy, each number read in its rule\'s domain', () => {

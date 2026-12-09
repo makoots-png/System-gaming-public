@@ -22,7 +22,9 @@ import type { FightDocRow } from '../src/core/combat/fight-doc.ts';
 import { aims } from '../src/core/combat/fight-view.ts';
 import { mythicScriptOf } from '../src/core/registry/mythics.ts';
 import type { MythicScriptId, OmenKey } from '../src/core/combat/mythic-types.ts';
-import { EVERYTHING, HELD_WORDS, NO_CHOICE, PINS, REACH_WORDS, canDropAt, choose, docBodies, docDodge, docGround, dropPlace, eyesChoices, fightBodies, fightDodge, fightGround, frameOf, hotbar, labelOf, mapScene, outline, packLetter, platesOf, shortOf, tapOn, tapTile, topMarginOf, reachLeft, viewAsOf } from '../src/core/combat/map-view.ts';
+import { EVERYTHING, HELD_WORDS, NO_CHOICE, PINS, REACH_WORDS, canDropAt, choose, docBodies, docDodge, docGround, dropPlace, eyesChoices, fightBodies, fightDodge, fightGround, focusOnlyChange, frameOf, hotbar, labelOf, mapScene, outline, packLetter, platesOf, shortOf, tapOn, tapTile, topMarginOf, reachLeft, viewAsOf } from '../src/core/combat/map-view.ts';
+import { zoneId } from '../src/core/combat/zones.ts';
+import { tokenTipData } from '../src/views/tooltip.ts';
 import { fightDoc, fightWire } from '../src/core/combat/fight-doc.ts';
 import type { FightDoc } from '../src/core/combat/fight-doc.ts';
 import { DOCS } from '../src/core/protocol.ts';
@@ -61,7 +63,7 @@ function body(name: string, side: Side, x: number, y: number, o: { stride?: numb
   return {
     id: id(name), side, kind, place: place(x, y), down: o.down ?? false, name,
     ring: { share: 1, band: null }, statuses: false, mine: o.mine ?? false, stride: tiles(o.stride ?? 0), dash: tiles(o.dash ?? 0), bars: null,
-    extras: { shield: null, stagger: null, channel: null, taunted: false, reacted: false }, aim: null, summon: null, unseen: false, word: null, icon: null,
+    extras: { shield: null, shieldHp: null, stagger: null, channel: null, taunted: false, reacted: false }, aim: null, summon: null, unseen: false, word: null, icon: null,
     pack: o.pack ?? kind === 'monster',
   };
 }
@@ -674,7 +676,7 @@ describe('lines from a monster: its intent, or the target its threat suggests', 
     expect(lines(boss({ suggest: id('k') })).map(l => l.kind)).toEqual(['suggest']);
     const b = boss({ shield: 5, stagger: { fill: 10, max: 40, staggered: 1.5 }, channel: { ability: abilityId('x'), name: 'X', charge: 2, max: 5, state: 'holding', factor: 2.1 }, taunt: { by: id('k'), left: 1 } });
     const t = mapScene({ bodies: docBodies([kai, b], () => false, openGrid(9, 5)), grid: openGrid(9, 5), currentId: null, actor: null }, { kind: 'none' }, RULES).tokens.find(x => x.id === 'b')!;
-    expect(t.extras).toEqual({ shield: 1, stagger: { share: 0.25, staggered: true }, channel: { charge: 2, max: 5, state: 'holding' }, taunted: true, reacted: false });
+    expect(t.extras).toEqual({ shield: 1, shieldHp: null, stagger: { share: 0.25, staggered: true }, channel: { charge: 2, max: 5, state: 'holding' }, taunted: true, reacted: false });
     // a row the doc names as spent has reacted since its turn began (kits table 8.9.1)
     expect(docBodies([kai, b], () => false, openGrid(9, 5), [kai.id]).map(x => [x.id, x.extras.reacted])).toEqual([[kai.id, true], ['b', false]]);
   });
@@ -1128,7 +1130,7 @@ describe('multi-tile footprints on the map (unit 8b)', () => {
     side: 'foe', kind: 'monster', down: false, name: 'Gate Troll',
     ring: { share: 1, band: 'healthy' }, statuses: false, mine: false,
     stride: tiles(4), dash: tiles(8), bars: null,
-    extras: { shield: null, stagger: null, channel: null, taunted: false, reacted: false },
+    extras: { shield: null, shieldHp: null, stagger: null, channel: null, taunted: false, reacted: false },
     aim: null, summon: null, unseen: false, word: null, icon: null, figure: null, figureColor: null, pack: true,
     ...overrides,
   });
@@ -1297,5 +1299,78 @@ describe('1-slot buffer aiming and optimistic pending hints on the map', () => {
     // If instead the turn moved on when the doc landed, the buffered aim clears cleanly
     const lost = choose(aimed, { kind: 'seen', actor: null, kit: [STRIKE], waiting: false, buffer: false });
     expect(lost.choice.now).toEqual({ kind: 'none' });
+  });
+});
+
+describe('F10 shield HP in Extras and token tooltips', () => {
+  test('a 150 shield on 100 max HP sets extras.shieldHp to 150 where HP is visible and shows Shield 150, while monsters in docBodies keep shieldHp null', () => {
+    const grid = openGrid(8, 8);
+    const origin: Origin = { kind: 'hunter', build: { stats: baseStats(RULES.fight), level: 1, gear: kitGear('light', RULES), perks: {} } };
+    const mkRow = (rId: string, name: string, side: Side, at: Place, shieldAmt: number): NewRow => ({
+      id: id(rId), name, side, ...lifeAt(side === 'party' ? 'hunter' : 'monster', 100), origin, tier: 0, place: at, mana: 0, fatigue: 0,
+      shield: { amount: shieldAmt, until: tick(5000) }, stagger: null, channel: null,
+      threat: side === 'foe' ? {} : null, statuses: [], readyAt: {}, abilities: [STRIKE], intent: null,
+      holder: side === 'party' ? { kind: 'local', hunterId: hunterId(rId) } : null, xp: 0, mythic: null,
+    } as NewRow);
+    const f0 = reduce(null, { type: 'add', fightId: fightId('f-sh'), rows: [mkRow('h1', 'Aria', 'party', place(2, 2), 150), mkRow('m1', 'Goblin', 'foe', place(5, 2), 150)], openings: [] }, { rules: RULES }).fight!;
+    const f1 = reduce(f0, { type: 'start', openings: [{ id: id('h1'), d20: 20, tie: 0 }, { id: id('m1'), d20: 5, tie: 0 }] }, { rules: RULES }).fight!;
+    if (f1.phase !== 'running') throw new Error('expected running');
+    const f100 = {
+      ...f1,
+      rows: f1.rows.map(r => ({ ...r, sheet: { ...r.sheet, hpMax: 100 }, life: { at: 'up' as const, hp: 100 }, shield: { amount: 150, until: tick(5000) } })),
+    };
+
+    const gmBodies = fightBodies(f100, RULES, () => true, EVERYTHING);
+    const gmScene = mapScene({ bodies: gmBodies, grid, currentId: id('h1'), actor: id('h1') }, { kind: 'none' }, RULES);
+    const gmAria = gmScene.tokens.find(t => t.id === id('h1'))!;
+    expect(gmAria.extras.shield).toBe(1);
+    expect(gmAria.extras.shieldHp).toBe(150);
+    expect(tokenTipData(gmAria).lines).toContain('Shield 150');
+
+    const doc = fightDoc(f100, RULES, { by: 'd1' as DeviceId, at: '2026-12-09T00:00:00Z', was: null, keyOf: () => null });
+    if (!doc || doc.ended) throw new Error('expected live doc');
+    const plBodies = docBodies(doc.rows, r => r.id === id('h1'), grid);
+    const plScene = mapScene({ bodies: plBodies, grid, currentId: id('h1'), actor: id('h1') }, { kind: 'none' }, RULES);
+    const plAria = plScene.tokens.find(t => t.id === id('h1'))!;
+    const plGoblin = plScene.tokens.find(t => t.id === id('m1'))!;
+    expect(plAria.extras.shield).toBe(1);
+    expect(plAria.extras.shieldHp).toBe(150);
+    expect(tokenTipData(plAria).lines).toContain('Shield 150');
+    expect(plGoblin.extras.shield).toBe(1);
+    expect(plGoblin.extras.shieldHp).toBeNull();
+    expect(tokenTipData(plGoblin).lines).toContain('Shielded');
+    expect(tokenTipData(plGoblin).lines.join(' ')).not.toContain('150');
+  });
+});
+
+describe('MT-1 focusOnlyChange and zone label staleness', () => {
+  test('focusOnlyChange is true when token ids and zone label places match, and false when picking an ability moves a zone label', () => {
+    const grid = openGrid(8, 8);
+    const aria: MapBody = {
+      id: id('c1'), side: 'party', kind: 'hunter', place: place(3, 2), down: false, name: 'Aria Vance',
+      ring: { share: 1, band: null }, statuses: false, mine: true, stride: tiles(3), dash: tiles(5),
+      bars: { hp: [100, 100], mana: [50, 50], fatigue: [0, 100] },
+      extras: { shield: null, shieldHp: null, stagger: null, channel: null, taunted: false, reacted: false },
+      aim: null, summon: null, unseen: false, word: null, icon: null, pack: false,
+    };
+    const selfAb: Ability = { ...abilityOf('support', { id: abilityId('ward'), name: 'Ward' }, RULES), aim: 'self' };
+    const nearZone = [{ id: zoneId('z1'), name: 'Poison Cloud', tone: 'harm' as const, tiles: [place(4, 3), place(5, 3)], left: 2, anchor: null }];
+    const farZone = [{ id: zoneId('z2'), name: 'Far Mist', tone: 'plain' as const, tiles: [place(0, 6), place(1, 6)], left: 2, anchor: null }];
+
+    const farBefore = mapScene({ bodies: [aria], grid, currentId: aria.id, actor: aria.id, zones: farZone }, { kind: 'none' }, RULES);
+    const farAfter = mapScene({ bodies: [aria], grid, currentId: aria.id, actor: aria.id, zones: farZone }, { kind: 'aim', ability: selfAb, at: aria.place }, RULES);
+    expect(farBefore.zones[0]!.at).toEqual(farAfter.zones[0]!.at);
+    expect(focusOnlyChange(farBefore, farAfter)).toBe(true);
+
+    const nearBefore = mapScene({ bodies: [aria], grid, currentId: aria.id, actor: aria.id, zones: nearZone }, { kind: 'none' }, RULES);
+    const nearAfter = mapScene({ bodies: [aria], grid, currentId: aria.id, actor: aria.id, zones: nearZone }, { kind: 'aim', ability: selfAb, at: aria.place }, RULES);
+    expect(nearBefore.tokens[0]!.plate).toEqual({ side: 'below', text: 'Aria', span: 1 });
+    expect(nearAfter.tokens[0]!.plate).toEqual({ side: 'below', text: 'Aria Vance', span: 3 });
+    expect(nearBefore.zones[0]!.at).toEqual(place(4, 3));
+    expect(nearAfter.zones[0]!.at).toEqual(place(5, 3));
+    expect(focusOnlyChange(nearBefore, nearAfter)).toBe(false);
+
+    const emptyScene = mapScene({ bodies: [], grid, currentId: null, actor: null, zones: farZone }, { kind: 'none' }, RULES);
+    expect(focusOnlyChange(farBefore, emptyScene)).toBe(false);
   });
 });

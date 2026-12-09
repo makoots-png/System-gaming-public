@@ -4,7 +4,9 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Page } from '@playwright/test';
 import { HELD_WORDS, REACH_WORDS, logWords } from '../../src/core/combat/map-view.ts';
-import { test, expect, fightRow, PHONE } from './helpers.ts';
+import { RULES } from '../../src/core/rules.ts';
+import { SKILL_ABILITIES } from '../../src/core/registry/abilities.ts';
+import { test, expect, fightRow, PHONE, onboardGM, go } from './helpers.ts';
 import { HUNTER, MONSTER, combat, fight, highestDice, lowestDice, map, placeOf, ringOf, room, tapTile, tileAt, token } from './battle-map-helpers.ts';
 
 const MOVE_AND_HIT_SHOT = process.env.MOVE_AND_HIT_SHOT || '.lead-scratch/move-and-hit.png';
@@ -476,4 +478,66 @@ test('when a walk with a buffered Strike is refused by the GM, both the ghost an
   expect(await gm.evaluate(id => hunterApp.store.get().fight.rows.find((r: any) => r.id === id).life.hp, rats[0]!)).toBe(hp);
   expect(await placeOf(gm, kai)).toEqual([2, 2]);
   await expect(combat(player).locator('.tb-strip')).toHaveClass(/\btb-mine\b/);
+});
+
+test('picking a self-aimed ability redraws a nearby zone label cleanly and matches a forced full draw (MT-1)', async ({ device }) => {
+  const gm = (await device('gm-mt1', { viewport: { width: 1280, height: 800 } })).page;
+  await onboardGM(gm);
+  const mendAb = SKILL_ABILITIES['Mending Aura'](RULES);
+  await gm.evaluate((ab) => {
+    hunterApp.store.update((d: any) => {
+      const h = d.hunters[0];
+      h.name = 'Aria Vance';
+      h.figure = '';
+      h.skills = [{ id: 'sk1', name: 'Mending Aura', type: 'active', desc: 'Healing aura.', level: 1, label: null, ability: ab }];
+    }, 'setup-mt1');
+  }, mendAb);
+  await go(gm, 'combat');
+  await combat(gm).locator('[data-hsel]').selectOption({ label: 'Aria Vance' });
+  await combat(gm).locator('[data-addh]').tap();
+  await combat(gm).locator('[data-qline]').fill(`${MONSTER} x1, E, brute`);
+  await combat(gm).locator('[data-qadd]').tap();
+  await combat(gm).locator('[data-start]').tap();
+  await expect(map(gm).locator('.mp-tok.now')).toHaveCount(1);
+
+  await gm.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      const f = d.fight;
+      const aria = f.rows.find((r: any) => r.side === 'party');
+      const foe = f.rows.find((r: any) => r.side === 'foe');
+      aria.place = { x: 3, y: 2 };
+      aria.figure = null;
+      foe.place = { x: 8, y: 8 };
+      f.currentId = aria.id;
+      aria.at = f.now;
+      foe.at = f.now + 100;
+      f.zones = [{
+        id: 'z1',
+        name: 'Poison Cloud',
+        ground: { kind: 'tiles', tiles: [{ x: 4, y: 3 }, { x: 5, y: 3 }] },
+        owner: null,
+        spares: null,
+        tier: 0,
+        until: null,
+        endsWithOwner: false,
+        ops: [],
+      }];
+    }, 'setup-mt1-zone');
+  });
+
+  await expect(map(gm).locator('[data-zlabels]')).toContainText('Poison Cloud');
+  const beforeZ = await map(gm).locator('[data-zlabels]').innerHTML();
+
+  // Pick self-aimed Mending Aura: widens Aria's plate from "Aria" to "Aria Vance" and shifts Poison Cloud's label.
+  await map(gm).locator('[data-hot] .mp-hb', { hasText: 'Mending Aura' }).tap();
+  await expect(map(gm).locator('[data-tokens] .mp-tok.party .mp-name')).toHaveText('Aria Vance');
+  const afterPickTokens = await map(gm).locator('[data-tokens]').innerHTML();
+  const afterPickZones = await map(gm).locator('[data-zlabels]').innerHTML();
+  expect(afterPickZones).not.toBe(beforeZ);
+
+  // Force a full draw by toggling Grid twice and assert identical token and zone-label markup.
+  await map(gm).locator('[data-grid]').tap();
+  await map(gm).locator('[data-grid]').tap();
+  expect(await map(gm).locator('[data-tokens]').innerHTML()).toBe(afterPickTokens);
+  expect(await map(gm).locator('[data-zlabels]').innerHTML()).toBe(afterPickZones);
 });

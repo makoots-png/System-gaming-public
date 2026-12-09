@@ -84,6 +84,8 @@ export type MapBody = Spot & {
  */
 export type Extras = {
   readonly shield: number | null;
+  /** Exact shield HP when the viewer may see this body's HP (null when unshielded or when the viewer sees only a band). */
+  readonly shieldHp: number | null;
   readonly stagger: { readonly share: number; readonly staggered: boolean } | null;
   readonly channel: { readonly charge: number; readonly max: number; readonly state: 'holding' | 'broken' | 'fired' } | null;
   readonly taunted: boolean;
@@ -130,7 +132,7 @@ function omenLine(m: MythicSeen | null, from: Stand, at: (aim: CombatantId | Pla
   const area = found.move.kind === 'blast' ? (({ hit, ring }) => [...hit, ...ring])(tilesOf({ kind: 'radius', radius: tiles(found.move.reach), ring: null }, nearest(from, toTile), toTile, grid)) : null;
   return { kind: 'omen', to: centerOf(toStand), area, revealed: true, words: { name: found.omen.name, what: m.omen!.faltering ? 'Weakened. Lands on its next turn' : 'Lands on its next turn' } };
 }
-const NO_EXTRAS: Extras = { shield: null, stagger: null, channel: null, taunted: false, reacted: false };
+const NO_EXTRAS: Extras = { shield: null, shieldHp: null, stagger: null, channel: null, taunted: false, reacted: false };
 
 /** The band's share of a ring: the middle of the band (fight-doc.ts `band`), so a ring never claims more than a player may know. */
 const BAND_SHARE: { readonly [B in Band]: number } = { healthy: 0.875, wounded: 0.625, bloodied: 0.375, critical: 0.125, down: 0 };
@@ -210,6 +212,7 @@ export function fightBodies(f: Fight, R: Rules, mine: (b: Body) => boolean, as: 
       bars: { hp: [k.hp, k.hpMax], mana: k.manaMax > 0 ? [k.mana, k.manaMax] : null, fatigue: k.fatigueMax > 0 ? [k.fatigue, k.fatigueMax] : null },
       extras: {
         shield: k.shield !== null && k.hpMax > 0 ? Math.min(1, k.shield / k.hpMax) : null,
+        shieldHp: k.shield,
         stagger: k.stagger && { share: k.stagger.max > 0 ? Math.min(1, k.stagger.fill / k.stagger.max) : 0, staggered: k.stagger.staggered !== null },
         channel: k.channel && { charge: k.channel.charge, max: k.channel.max, state: k.channel.state }, taunted: k.taunt !== null,
         reacted: b.armed?.spent === true,
@@ -277,6 +280,7 @@ export function docBodies(
     const fromStand: Stand = { place: from, ...(r.foot ? { foot: r.foot } : {}) };
     const extras: Extras = {
       shield: r.shield === null ? null : r.kind === 'monster' || r.hp === undefined ? 1 : Math.min(1, r.shield / Math.max(1, r.hpMax)),
+      shieldHp: r.shield === null || r.kind === 'monster' || r.hp === undefined ? null : r.shield,
       stagger: (r.kind === 'monster' || (r.kind === 'hunter' && r.hp === undefined)) && r.stagger ? { share: r.stagger.max > 0 ? Math.min(1, r.stagger.fill / r.stagger.max) : 0, staggered: r.stagger.staggered !== null } : null,
       channel: r.channel && { charge: r.channel.charge, max: r.channel.max, state: r.channel.state }, taunted: r.taunt !== null,
       reacted: spent.includes(r.id),
@@ -979,6 +983,24 @@ export function mapScene(input: MapInput, sel: Selection, R: MapRules): MapScene
     ? [{ kind: 'way' as const, tone: 'move' as const, loops: outline(footUnion(input.sent.way, sentFoot)) }]
     : shadesOf(focus, focus.kind === 'dodge' ? dodger?.foot : (user ?? bufUser)?.foot);
   return { w: grid.w, h: grid.h, terrain, walls, tokens, actor: user ? user.id : null, buffer: bufUser ? buf : null, pending: input.pending ?? null, focus, shades, lines, zones, fog, frame, anchor, eyes, grid, walk, topMargin: topMarginOf(tokens) };
+}
+
+/**
+ * Whether a local choice change from `prev` to `next` can use the map's focus-only fast draw (`map.js`):
+ * true when token ids match in order and every zone matches in id and label place `at` (picking an ability
+ * can widen a token's name plate and shift a nearby zone's label tile via `middleOf`).
+ */
+export function focusOnlyChange(prev: MapScene, next: MapScene): boolean {
+  if (prev.tokens.length !== next.tokens.length) return false;
+  for (let i = 0; i < next.tokens.length; i++) {
+    if (prev.tokens[i]!.id !== next.tokens[i]!.id) return false;
+  }
+  if (prev.zones.length !== next.zones.length) return false;
+  for (let i = 0; i < next.zones.length; i++) {
+    const a = prev.zones[i]!, b = next.zones[i]!;
+    if (a.id !== b.id || !same(a.at, b.at)) return false;
+  }
+  return true;
 }
 
 function focusOf(user: MapBody, shown: readonly MapBody[], grid: Grid, sel: Exclude<Selection, { readonly kind: 'dodge' }>, R: MapRules): MapFocus {

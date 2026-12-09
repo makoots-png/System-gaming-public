@@ -8,7 +8,7 @@
 // its `destroy` when it takes the map's box off the page. Its own
 // arithmetic is tiles to pixels and back. Tokens are buttons in one transformed layer, the shaded tiles a layer under
 // them; both update in place (src/views/patch.ts) and every move is one of src/views/motion.ts.
-import { NO_CHOICE, TOKEN_LABEL_BASE, TOKEN_LIFT_Z, canDropAt, choose, dropPlace, freshUseCues, freshUses, hotbar, logWords, mapScene, tapTile, tokenDepth } from '../core/combat/map-view.ts';
+import { NO_CHOICE, TOKEN_LABEL_BASE, TOKEN_LIFT_Z, canDropAt, choose, dropPlace, focusOnlyChange, freshUseCues, freshUses, hotbar, logWords, mapScene, tapTile, tokenDepth } from '../core/combat/map-view.ts';
 import { IDLE, MAX_ZOOM, clampView, gesture, glideStart, glideStep, panBounds, panClampOf, zoomAbout } from '../core/combat/gesture.ts';
 import { BLANK, mapMount } from '../core/combat/map-mount.ts';
 import { place } from '../core/combat/space.ts';
@@ -874,7 +874,7 @@ export function register(app) {
       scene.tokens.forEach((t, i) => {
         const node = els[i], w = was.get(t.id), facing = facings[i];
         const hp = t.bars ? t.bars.hp[0] : null, x = t.extras, sh = x.shield, ch = x.channel;
-        const shieldHp = t.bars && sh !== null ? Math.round(sh * t.bars.hp[1]) : null;
+        const shieldHp = x.shieldHp;
         // the shield takes a hit first: what it absorbed rises pale above what reached HP
         if (w && w.shieldHp !== null && shieldHp !== w.shieldHp && (shieldHp ?? 0) < w.shieldHp) {
           const absorbed = (shieldHp ?? 0) - w.shieldHp;
@@ -1277,7 +1277,7 @@ export function register(app) {
       if ((world.dataset.tone || '') !== tone) { if (tone) world.dataset.tone = tone; else delete world.dataset.tone; }
       const gs = String(store.prefs().mapGrid);
       if (gridTog.getAttribute('aria-pressed') !== gs) gridTog.setAttribute('aria-pressed', gs);
-      const focusOnly = local && !!prevScene && !turned && !enteredDodge && cues.length === 0 && tokensBox.children.length === scene.tokens.length && scene.tokens.every((t, i) => /** @type {HTMLElement} */ (tokensBox.children[i]).dataset.key === t.id);
+      const focusOnly = local && !!prevScene && !turned && !enteredDodge && cues.length === 0 && tokensBox.children.length === scene.tokens.length && focusOnlyChange(prevScene, scene);
       let confirmOpened = false;
       if (focusOnly) {
         drawArea(f); drawTokensFocus(f);

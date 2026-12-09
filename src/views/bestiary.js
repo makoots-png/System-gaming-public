@@ -539,7 +539,7 @@ export function register(app) {
             const w = saveMonster({ ...out, id: own ? m.id : null }, !own);
             if (!ui.wrote('! Bestiary', w)) return undefined;
             if (app.isGM()) {
-              ui.toast('Bestiary', `Saved ${out.name}.`, { kind: 'good', action: { label: 'Put in a gate', run: () => app.api.gates.putMonster(w.id) } });
+              ui.toast('Bestiary', `Saved ${out.name}.`, { kind: 'good', action: { label: 'Put in a gate', run: () => { void app.api.gates.openGateForMonster(w.id); } } });
             }
             return w.id;
           },

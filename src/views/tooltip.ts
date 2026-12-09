@@ -2,6 +2,7 @@
 // Silent on touch/coarse pointers; suppressed while an inline detail is expanded, during map drag/pan, or behind modals.
 import { detailOf, type Thing } from '../core/detail.ts';
 import type { Rules } from '../core/rules.ts';
+import type { Band } from '../core/combat/fight-doc.ts';
 import type { MapToken } from '../core/combat/map-view.ts';
 import {
   TOOLTIP_INTENT_IDLE,
@@ -21,7 +22,7 @@ type TipState = {
   app: App;
 };
 
-const BAND_LABEL: Record<string, string> = {
+const BAND_LABEL: Record<Band, string> = {
   healthy: 'Healthy',
   wounded: 'Wounded',
   bloodied: 'Bloodied',
@@ -85,7 +86,7 @@ export function tokenTipData(t: MapToken): { title: string; lines: string[] } {
 
   const x = t.extras;
   const flags: string[] = [];
-  if (x.shield !== null) flags.push(t.bars ? `Shield ${Math.round(x.shield * t.bars.hp[1])}` : 'Shielded');
+  if (x.shield !== null) flags.push(x.shieldHp !== null ? `Shield ${x.shieldHp}` : 'Shielded');
   if (x.stagger) {
     if (x.stagger.staggered) flags.push('Staggered');
     else if (x.stagger.share > 0) flags.push(`Stagger ${Math.round(x.stagger.share * 100)}%`);

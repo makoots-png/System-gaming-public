@@ -659,8 +659,9 @@ function renderHeader() {
   const shown = visibleLocalHunters(hs, { hasRemotes, R: rules() });
   const chip = $('hunter-chip'), sel = $('hunter-sel');
   if (chip) chip.hidden = hasRemotes && shown.length === 0;
-  const list = shown.length ? shown : hs;
-  const picked = list.find(h => h.id === act.id) || list[0];
+  const shownIds = new Set(shown.map(h => h.id));
+  const list = hs.filter(h => h.id === act.id || shownIds.has(h.id));
+  const picked = act;
   const sig = list.map(h => h.id + h.name).join('|');
   if (sig !== hdrSig) {
     hdrSig = sig;

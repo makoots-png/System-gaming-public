@@ -1928,10 +1928,16 @@ describe('a limited use (kits design 1.4, table 2.3)', () => {
     expect(body(r.fight, 'A').used).toBeUndefined();
   });
 
-  test('the GM sets the uses spent with the fight\'s adjust', () => {
+  test('the GM sets the uses spent with the fight\'s adjust, and refuses used on item abilities (GB-2)', () => {
     const r = play(...duel({ abilities: [twice] }), hit('A', 'M', twice), hit('M', 'A'), hit('A', 'M', twice), { type: 'adjust', id: id('A'), used: { ability: twice.id, spent: 0 } });
     expect(body(r.fight, 'A').used).toEqual({ [twice.id]: 0 });
     refuses(r.fight, { type: 'adjust', id: id('A'), used: { ability: HIT.id, spent: 0 } }, 'unknownAbility');
+
+    const potion: Ability = { ...ability('support', 'potion', '10', { aim: 'self', gates: [{ kind: 'uses', per: 'fight', n: 1 }] }), item: 'i1' as NonNullable<Ability['item']> };
+    const drank = play(...duel({ abilities: [HIT, potion] }), { type: 'act', by: id('A'), ability: potion.id, aim: id('A'), rolls: rolls() }, pass('M'));
+    refuses(drank.fight, { type: 'act', by: id('A'), ability: potion.id, aim: id('A'), rolls: rolls() }, 'noUses');
+    refuses(drank.fight, { type: 'adjust', id: id('A'), used: { ability: potion.id, spent: 0 } }, 'unknownAbility');
+    expect(body(drank.fight, 'A').used).toEqual({ [potion.id]: 1 });
   });
 
   test('one a gate is written back with the hunter\'s vitals, and a row that starts with it spent refuses it', () => {

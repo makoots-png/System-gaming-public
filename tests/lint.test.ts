@@ -654,7 +654,7 @@ test('the map view imports no rule module but the scene\'s: it draws src/core/co
   // the map's machines (`choose` in map-view.ts, gesture.ts), and when it frames from its life on the page
   // (map-mount.ts); `place` makes a tile from a tap.
   const allowed: Record<string, readonly string[]> = {
-    'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose', 'freshUses', 'freshUseCues', 'logWords', 'tokenDepth', 'TOKEN_LABEL_BASE', 'TOKEN_LIFT_Z', 'tapTile', 'dropPlace', 'canDropAt'],
+    'src/core/combat/map-view.ts': ['hotbar', 'mapScene', 'NO_CHOICE', 'choose', 'freshUses', 'freshUseCues', 'logWords', 'tokenDepth', 'TOKEN_LABEL_BASE', 'TOKEN_LIFT_Z', 'tapTile', 'dropPlace', 'canDropAt', 'focusOnlyChange'],
     'src/core/combat/gesture.ts': ['IDLE', 'MAX_ZOOM', 'clampView', 'gesture', 'glideStart', 'glideStep', 'panBounds', 'panClampOf', 'zoomAbout'],
     'src/core/combat/map-mount.ts': ['BLANK', 'mapMount'],
     'src/core/combat/space.ts': ['place'],

@@ -85,19 +85,21 @@ export type TutorialRefusal = 'off' | 'no-hunter' | 'already' | 'dead' | 'collap
 
 /**
  * Whether the immediate "A GATE HAS APPEARED" personal-gate popup is deferred for `h`:
- * true while `R.tutorial.on` is enabled and `h.tutorial === 'new'`. Applies to both room players
- * (when the GM keeps Practice Gate on) and solo players (whose own `RULES.tutorial.on` defaults on).
- * Once the hunter completes or skips the Practice Gate (`tutorial !== 'new'`), or if the GM turns
- * `RULES.tutorial.on` off, personal-gate popups appear normally.
+ * true only when this phone can answer the Practice Gate (`canAnswer`, i.e. not GM and not read-only),
+ * `R.tutorial.on` is enabled, and `h.tutorial === 'new'`. Once the hunter completes or skips the Practice Gate
+ * (`tutorial !== 'new'`), or if the GM turns `RULES.tutorial.on` off, personal-gate popups appear normally.
  */
-export const defersPersonalGatePopup = (h: Pick<Hunter, 'tutorial'>, R: Pick<Rules, 'tutorial'>): boolean =>
-  R.tutorial.on && h.tutorial === 'new';
+export const defersPersonalGatePopup = (
+  h: Pick<Hunter, 'tutorial'>,
+  R: Pick<Rules, 'tutorial'>,
+  canAnswer: boolean,
+): boolean => canAnswer && R.tutorial.on && h.tutorial === 'new';
 
 /** Whether `h` may enter and claim the Practice Gate under `R` (alive, not collapsed, and not held by a fight). */
 export const canRunPracticeGate = (
   h: Pick<Hunter, 'tutorial' | 'life' | 'collapsed'>,
   R: Pick<Rules, 'tutorial'>,
-  held = false,
+  held: boolean,
 ): boolean =>
   R.tutorial.on && h.tutorial !== 'done' && h.life.at === 'up' && !h.collapsed && !held;
 
@@ -472,7 +474,7 @@ export type CompleteTutorialCtx = {
   readonly R: Rules;
   readonly stamp: Stamp;
   /** True while a real fight holds this hunter (`fightHold` / `gmHolds`), which refuses Practice Gate completion. */
-  readonly held?: boolean;
+  readonly held: boolean;
 };
 
 /**

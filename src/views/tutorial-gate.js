@@ -501,7 +501,7 @@ export function register(app) {
       ui.toast('Practice Gate', at.at === 'gm' ? 'GM started a fight. Practice Gate closed.' : 'A fight started. Practice Gate closed.', { kind: 'info' });
       return;
     }
-    if (!canRunPracticeGate(hCur, app.rules())) {
+    if (!canRunPracticeGate(hCur, app.rules(), false)) {
       closeSession();
       return;
     }

@@ -17,6 +17,9 @@ import {
   type Page,
 } from './helpers.ts';
 import { combat, map, token } from './battle-map-helpers.ts';
+import { PNG_HUNTER_WARDROBE } from '../../src/core/registry/sprites/figures.ts';
+import { HUNTER_COLORS } from '../../src/core/rules.ts';
+import { DEFAULT_SPRITE_LOOK } from '../../src/core/registry/sprites/palettes.ts';
 
 const PLAYER = 'Kai Sprite';
 
@@ -304,6 +307,45 @@ test.describe('Customizable sprites: player sync, GM bestiary & fight setLook, h
           foot: { w: 2, h: 2 },
           figure: 'enemy-giant',
           figureColor: '#4dd8ff',
+        });
+      });
+
+      await test.step('Randomize on a classed hunter with Auto figure seeds from the resolved class figure (ui-feel U4)', async () => {
+        const fi = PNG_HUNTER_WARDROBE.indexOf('hunter-adept');
+        const ci = HUNTER_COLORS.indexOf(DEFAULT_SPRITE_LOOK.accentHex);
+        await player.evaluate(({ fi: figIdx, flen, ci: colIdx, clen }) => {
+          const vals = [
+            Math.floor(((figIdx + 0.5) / flen) * 0x100000000),
+            Math.floor(((colIdx + 0.5) / clen) * 0x100000000),
+          ];
+          let idx = 0;
+          const orig = crypto.getRandomValues.bind(crypto);
+          (window as any).__origGRV = orig;
+          Object.defineProperty(crypto, 'getRandomValues', {
+            configurable: true,
+            value: (arr: Uint32Array<ArrayBuffer>) => {
+              if (idx < vals.length) { arr[0] = vals[idx++]!; return arr; }
+              return orig(arr);
+            },
+          });
+        }, { fi, flen: PNG_HUNTER_WARDROBE.length, ci, clen: HUNTER_COLORS.length });
+
+        const picked = player.evaluate(() =>
+          hunterApp.api.identity.pickLook({ name: 'Mage Auto', job: 'Mage', rank: 'E', figure: '', color: '', emblem: '' }),
+        );
+        const dlg = player.locator('.sys-overlay.show .sys-window:has(.cz-pick)');
+        await expect(dlg).toBeVisible();
+        await expect(dlg.locator('[data-cz-prev-name]')).toHaveText('Auto (Adept)');
+        await dlg.locator('[data-cz-rand]').tap();
+        const chosenFig = await dlg.locator('[data-pf][aria-pressed="true"]').getAttribute('data-pf');
+        expect(chosenFig).not.toBe('hunter-adept');
+        await dlg.locator('.sys-actions button:not(.primary)').tap();
+        await expect(dlg).toHaveCount(0);
+        expect(await picked).toBeNull();
+        await player.evaluate(() => {
+          if ((window as any).__origGRV) {
+            Object.defineProperty(crypto, 'getRandomValues', { configurable: true, value: (window as any).__origGRV });
+          }
         });
       });
     });

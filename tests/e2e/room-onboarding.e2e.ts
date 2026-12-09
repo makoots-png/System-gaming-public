@@ -535,4 +535,28 @@ test('first-arrival A GATE HAS APPEARED personal-gate popup is deferred while tu
     await popup.locator('.sys-actions button.primary').first().tap();
     await expect(popup).toHaveCount(0);
   });
+
+  await test.step('GM phone never defers A GATE HAS APPEARED for its tracked hunters even when tutorial is new and Practice Gate is on', async () => {
+    await go(gm, 'room');
+    await gm.locator('#view-room [data-tutorialtoggle]').tap();
+    await gm.evaluate(() => {
+      hunterApp.store.update((d: any) => {
+        const h = d.hunters[0];
+        h.tutorial = 'new';
+        h.solo.gates = [{
+          id: 'pg1',
+          name: 'GM Tracked Gate',
+          rank: 'E',
+          monsters: [{ monsterId: 'seed:goblin', count: 1 }],
+          at: new Date().toISOString(),
+          closesAt: new Date(Date.now() + 86400_000).toISOString(),
+        }];
+      }, 'test-gm-personal-gate');
+      hunterApp.api.gates.tick();
+    });
+    const gmPopup = gm.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
+    await expect(gmPopup).toBeVisible({ timeout: 5_000 });
+    await gmPopup.locator('.sys-actions button.primary').first().tap();
+    await expect(gmPopup).toHaveCount(0);
+  });
 });

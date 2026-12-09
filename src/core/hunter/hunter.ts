@@ -163,7 +163,7 @@ export type Hunter = Progress & Vitals & {
   chronicle: Chronicle;
   /** Cards the GM has sent this hunter (src/core/journal.ts): bounded at 300, kept off the room sheet push. Only journal.ts changes it. */
   journal: JournalEntry[];
-  /** Practice Gate status for this hunter (`'new'`, `'skipped'`, or `'done'`). Defaults to `'new'` on new hunters and pre-upgrade saves. */
+  /** Practice Gate status for this hunter (`'new'`, `'skipped'`, or `'done'`). Defaults to `'new'` on new hunters and `'skipped'` on pre-upgrade saves. */
   tutorial: TutorialState;
   /** The hunter a new install starts with (`starterHunter`), until first-run setup replaces it or makes it the player's (src/core/starter.ts). */
   seed?: true;
@@ -242,8 +242,8 @@ export function fixGmLocalUniques(h: Hunter, holders: ClassHolders): void {
   h.jobDone = fixed.jobDone;
 }
 
-/** The default a stored hunter is filled from. */
-export const hunterExample = (R: Rules): Hunter => newHunter(R);
+/** The default a stored hunter is filled from: legacy saves without `tutorial` read as `'skipped'` (already playing; can still replay). */
+export const hunterExample = (R: Rules): Hunter => ({ ...newHunter(R), tutorial: 'skipped' });
 /**
  * Reads a hunter's fields and lists to their shapes and claims the ids of what it holds, as `run.owner` this hunter. It
  * checks no reference: an id it claims may still be replaced by the save's repair, so `fixRefs` runs after that.
@@ -321,7 +321,7 @@ export function fixHunter(saveRun: RepairRun, h: Hunter): void {
   h.solo = parseSolo(h.solo);
   h.chronicle = parseChronicle(h.chronicle);
   h.journal = parseJournal(h.journal);
-  h.tutorial = oneOf(h.tutorial, TUTORIAL_STATES, 'new');
+  h.tutorial = oneOf(h.tutorial, TUTORIAL_STATES, 'skipped');
   // Looks: an unknown emblem, color or figure means "automatic". A lowered loadoutCap keeps saved sets. A loadout's slots are references: `fixRefs` reads them.
   if (!isIconKey(h.emblem)) h.emblem = '';
   if (!HUNTER_COLORS.includes(h.color)) h.color = '';

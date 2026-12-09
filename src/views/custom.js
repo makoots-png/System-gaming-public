@@ -105,12 +105,23 @@ export function register(app) {
     const inner = e ? `<path d="${iconDef(e).path}"/>` : `<text x="12" y="17" text-anchor="middle">${esc(ch.toUpperCase())}</text>`;
     return `<span class="hb${size ? ' hb-' + size : ''}" style="--hc:${colorOf(h)}" aria-hidden="true"><svg viewBox="0 0 24 24">${inner}</svg></span>`;
   };
+  /**
+   * The open identity / monster sprite picker state.
+   * @type {{
+   *   mode: 'hunter' | 'monster';
+   *   e: string; c: string; f: string; gen: number;
+   *   hName: string; hJob: string; hRank: string;
+   *   mName: string; mFoot: import('../core/registry/sprites/types.ts').SpriteFootprint | null;
+   *   mAuto: import('../core/registry/sprites/figure-sheet.ts').SpritePngId | null; mAllowAuto: boolean;
+   *   undo: { f: string; c: string; e: string }[];
+   * }}
+   */
   const pick = {
     mode: 'hunter', e: '', c: '', f: '', gen: 0,
     hName: '', hJob: '', hRank: 'E',
     mName: '', mFoot: null, mAuto: null, mAllowAuto: false,
     undo: [],
-  }; // the open identity / monster sprite picker
+  };
   const pickHunter = () => ({ name: pick.hName, job: pick.hJob, rank: pick.hRank });
   const UNDO_MAX = 20;
   const creditLink = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.text)}</a>`;
@@ -348,7 +359,7 @@ export function register(app) {
       return;
     }
     if (e.target.closest('[data-cz-rand]')) {
-      const h = pick.mode === 'hunter' ? store.hunter(pick.hid) : null;
+      const h = pick.mode === 'hunter' ? pickHunter() : null;
       const curFig = resolvedPickFigure(h) || pick.f;
       const curCol = pick.c || (pick.mode === 'hunter' ? DEFAULT_SPRITE_LOOK.accentHex : '');
       const next = pick.mode === 'monster'

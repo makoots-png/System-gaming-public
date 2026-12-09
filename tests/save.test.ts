@@ -1272,14 +1272,21 @@ describe('creating a hunter purely inside a save step (createHunter, makeHunter)
 });
 
 describe('Hunter.tutorial state persists and repairs safely', () => {
-  test('new hunters and legacy saves without a tutorial field default to new, valid states round-trip, and junk repairs to new', () => {
+  test('new hunters default to new, legacy saves/sheets without a tutorial field and junk repair to skipped, and valid states round-trip', () => {
     expect(newHunter(RULES).tutorial).toBe('new');
 
     const legacy = samplePlayer('Old Save');
     const rawHunter = copy(legacy.hunters[0]) as Raw;
     delete rawHunter.tutorial;
-    expect(onlyHunter(parseRaw({ ...copy(legacy), hunters: [rawHunter] })).tutorial, 'legacy save defaults to not started').toBe('new');
-    expect(parseSheetHunter(rawHunter)?.tutorial, 'legacy pushed sheet defaults to not started').toBe('new');
+    expect(onlyHunter(parseRaw({ ...copy(legacy), hunters: [rawHunter] })).tutorial, 'legacy save defaults to skipped').toBe('skipped');
+    expect(parseSheetHunter(rawHunter)?.tutorial, 'legacy pushed sheet defaults to skipped').toBe('skipped');
+
+    // Legacy two-hunter save and legacy GM save both read missing tutorial as skipped without disturbing explicit states.
+    const secondRaw = { ...copy(rawHunter), id: 'h2', name: 'Veteran Two' };
+    const twoLegacy = parseRaw({ ...copy(legacy), hunters: [rawHunter, secondRaw] });
+    expect(twoLegacy.hunters.map(h => h.tutorial)).toEqual(['skipped', 'skipped']);
+    const gmLegacy = parseRaw({ ...copy(legacy), settings: { ...copy(legacy.settings), mode: 'gm' }, hunters: [rawHunter] });
+    expect(onlyHunter(gmLegacy).tutorial).toBe('skipped');
 
     for (const state of ['new', 'skipped', 'done'] as const) {
       const s = parseRaw(withHunter({ tutorial: state }));
@@ -1290,8 +1297,8 @@ describe('Hunter.tutorial state persists and repairs safely', () => {
     }
 
     for (const bad of ['bogus', '', 42, true, null, {}]) {
-      expect(onlyHunter(parseRaw(withHunter({ tutorial: bad }))).tutorial, JSON.stringify(bad)).toBe('new');
-      expect(parseSheetHunter({ ...newHunter(RULES), id: 'h1', tutorial: bad })?.tutorial, JSON.stringify(bad)).toBe('new');
+      expect(onlyHunter(parseRaw(withHunter({ tutorial: bad }))).tutorial, JSON.stringify(bad)).toBe('skipped');
+      expect(parseSheetHunter({ ...newHunter(RULES), id: 'h1', tutorial: bad })?.tutorial, JSON.stringify(bad)).toBe('skipped');
     }
   });
 });

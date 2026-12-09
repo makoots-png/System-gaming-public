@@ -64,17 +64,35 @@ function saveWithScratch(): Save {
 }
 
 describe('Practice Gate guards and personal-gate ambush deferral', () => {
-  test('defersPersonalGatePopup is true only while tutorial is new and RULES.tutorial.on is true', () => {
+  test('defersPersonalGatePopup is true only when canAnswer is true, tutorial is new, and RULES.tutorial.on is true', () => {
     const on = RULES;
     const off = rulesOf({ tutorial: { on: false } });
 
-    expect(defersPersonalGatePopup({ tutorial: 'new' }, on)).toBe(true);
-    expect(defersPersonalGatePopup({ tutorial: 'skipped' }, on)).toBe(false);
-    expect(defersPersonalGatePopup({ tutorial: 'done' }, on)).toBe(false);
+    expect(defersPersonalGatePopup({ tutorial: 'new' }, on, true)).toBe(true);
+    expect(defersPersonalGatePopup({ tutorial: 'skipped' }, on, true)).toBe(false);
+    expect(defersPersonalGatePopup({ tutorial: 'done' }, on, true)).toBe(false);
 
-    expect(defersPersonalGatePopup({ tutorial: 'new' }, off)).toBe(false);
-    expect(defersPersonalGatePopup({ tutorial: 'skipped' }, off)).toBe(false);
-    expect(defersPersonalGatePopup({ tutorial: 'done' }, off)).toBe(false);
+    // Phones that cannot answer Practice Gate (GM or read-only) never defer personal-gate popups.
+    expect(defersPersonalGatePopup({ tutorial: 'new' }, on, false)).toBe(false);
+    expect(defersPersonalGatePopup({ tutorial: 'skipped' }, on, false)).toBe(false);
+    expect(defersPersonalGatePopup({ tutorial: 'done' }, on, false)).toBe(false);
+
+    expect(defersPersonalGatePopup({ tutorial: 'new' }, off, true)).toBe(false);
+    expect(defersPersonalGatePopup({ tutorial: 'skipped' }, off, true)).toBe(false);
+    expect(defersPersonalGatePopup({ tutorial: 'done' }, off, true)).toBe(false);
+
+    // Two-hunter save: a legacy hunter (repaired to 'skipped') gets popups while a brand-new sibling defers on a player phone, and neither defers on a GM phone.
+    const twoSave = parseSaveValue(copy({
+      ...freshSave(env(), { onboarded: true }),
+      hunters: [
+        (() => { const h = copy(newHunter(RULES)) as Record<string, unknown>; delete h.tutorial; return h; })(),
+        { ...copy(newHunter(RULES)), id: 'h2', name: 'Fresh Sibling', tutorial: 'new' },
+      ],
+    }), env());
+    expect(twoSave.kind).toBe('save');
+    if (twoSave.kind !== 'save') throw new Error('expected save');
+    expect(twoSave.save.hunters.map(h => defersPersonalGatePopup(h, on, true))).toEqual([false, true]);
+    expect(twoSave.save.hunters.map(h => defersPersonalGatePopup(h, on, false))).toEqual([false, false]);
   });
 
   test('canRunPracticeGate allows alive, non-collapsed, unheld new/skipped hunters when RULES.tutorial.on is on, never done, off, dead, collapsed, or held', () => {
@@ -82,16 +100,16 @@ describe('Practice Gate guards and personal-gate ambush deferral', () => {
     const off = rulesOf({ tutorial: { on: false } });
     const up = { life: { at: 'up' as const, hp: 30 }, collapsed: false };
 
-    expect(canRunPracticeGate({ ...up, tutorial: 'new' }, on)).toBe(true);
-    expect(canRunPracticeGate({ ...up, tutorial: 'skipped' }, on)).toBe(true);
-    expect(canRunPracticeGate({ ...up, tutorial: 'done' }, on)).toBe(false);
-    expect(canRunPracticeGate({ ...up, tutorial: 'new' }, off)).toBe(false);
-    expect(canRunPracticeGate({ ...up, tutorial: 'skipped' }, off)).toBe(false);
+    expect(canRunPracticeGate({ ...up, tutorial: 'new' }, on, false)).toBe(true);
+    expect(canRunPracticeGate({ ...up, tutorial: 'skipped' }, on, false)).toBe(true);
+    expect(canRunPracticeGate({ ...up, tutorial: 'done' }, on, false)).toBe(false);
+    expect(canRunPracticeGate({ ...up, tutorial: 'new' }, off, false)).toBe(false);
+    expect(canRunPracticeGate({ ...up, tutorial: 'skipped' }, off, false)).toBe(false);
 
     // Dead, collapsed, or held in a fight are always refused (both new and skipped)
     for (const tutorial of ['new', 'skipped'] as const) {
-      expect(canRunPracticeGate({ life: { at: 'dead' }, collapsed: false, tutorial }, on), `${tutorial} dead`).toBe(false);
-      expect(canRunPracticeGate({ life: { at: 'up', hp: 10 }, collapsed: true, tutorial }, on), `${tutorial} collapsed`).toBe(false);
+      expect(canRunPracticeGate({ life: { at: 'dead' }, collapsed: false, tutorial }, on, false), `${tutorial} dead`).toBe(false);
+      expect(canRunPracticeGate({ life: { at: 'up', hp: 10 }, collapsed: true, tutorial }, on, false), `${tutorial} collapsed`).toBe(false);
       expect(canRunPracticeGate({ ...up, tutorial }, on, true), `${tutorial} held`).toBe(false);
     }
   });
@@ -218,7 +236,7 @@ describe('once-per-hunter Practice Gate reward and skip save steps', () => {
       hunters: [{ ...h0, life: { at: 'up', hp: 12 }, mana: 2, fatigue: 20 }],
     };
 
-    const paid = completeTutorialGate(injured, hid, { R: RULES, stamp: STAMP });
+    const paid = completeTutorialGate(injured, hid, { R: RULES, stamp: STAMP, held: false });
     expect(isRefused(paid)).toBe(false);
     if (isRefused(paid)) throw new Error('unexpected refusal');
 
@@ -248,21 +266,21 @@ describe('once-per-hunter Practice Gate reward and skip save steps', () => {
     expect(PRACTICE_GATE_REWARD.gold + potVal).toBeLessThan(RULES.loot.E.gold[0]!);
 
     // Second claim on the same save is refused.
-    expect(completeTutorialGate(paid.save, hid, { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'already' });
+    expect(completeTutorialGate(paid.save, hid, { R: RULES, stamp: STAMP, held: false })).toEqual({ ok: false, why: 'already' });
 
     // Round-trip through export + reload: still refuses second claim.
     const reloaded = parseSaveValue(copy(exportedSave(paid.save, false)), env());
     expect(reloaded.kind).toBe('save');
     if (reloaded.kind !== 'save') throw new Error('reload failed');
     expect(reloaded.save.hunters[0]!.tutorial).toBe('done');
-    expect(completeTutorialGate(reloaded.save, hid, { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'already' });
+    expect(completeTutorialGate(reloaded.save, hid, { R: RULES, stamp: STAMP, held: false })).toEqual({ ok: false, why: 'already' });
 
     // Second device receiving the synced sheet via protocol keeps tutorial: 'done' and refuses second claim.
     const wire = parseSheet(`d-dev1:${hid}` as SheetKey, { hunter: copy(h1) });
     expect(wire && 'hunter' in wire ? wire.hunter.tutorial : null).toBe('done');
     if (!wire || !('hunter' in wire)) throw new Error('sheet parse failed');
     const secondDeviceSave: Save = { ...freshSave(env(), { onboarded: true }), hunters: [wire.hunter] };
-    expect(completeTutorialGate(secondDeviceSave, wire.hunter.id, { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'already' });
+    expect(completeTutorialGate(secondDeviceSave, wire.hunter.id, { R: RULES, stamp: STAMP, held: false })).toEqual({ ok: false, why: 'already' });
   });
 
   test('skipTutorialGate marks skipped with zero reward, allows one later completion, and never downgrades done', () => {
@@ -282,7 +300,7 @@ describe('once-per-hunter Practice Gate reward and skip save steps', () => {
     expect(skipTutorialGate(skipped, hid)).toBe(skipped);
 
     // A skipped hunter can still replay and claim the reward ONCE.
-    const paid = completeTutorialGate(skipped, hid, { R: RULES, stamp: STAMP });
+    const paid = completeTutorialGate(skipped, hid, { R: RULES, stamp: STAMP, held: false });
     expect(isRefused(paid)).toBe(false);
     if (isRefused(paid)) throw new Error('unexpected completion refusal');
     expect(paid.save.hunters[0]!.tutorial).toBe('done');
@@ -297,21 +315,21 @@ describe('once-per-hunter Practice Gate reward and skip save steps', () => {
     const hid = base.hunters[0]!.id;
     const offRules = rulesOf({ tutorial: { on: false } });
 
-    expect(completeTutorialGate(base, hid, { R: offRules, stamp: STAMP })).toEqual({ ok: false, why: 'off' });
-    expect(completeTutorialGate(base, 'h99999', { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'no-hunter' });
+    expect(completeTutorialGate(base, hid, { R: offRules, stamp: STAMP, held: false })).toEqual({ ok: false, why: 'off' });
+    expect(completeTutorialGate(base, 'h99999', { R: RULES, stamp: STAMP, held: false })).toEqual({ ok: false, why: 'no-hunter' });
     expect(skipTutorialGate(base, 'h99999')).toEqual({ ok: false, why: 'no-hunter' });
 
     const skippedDead: Save = {
       ...base,
       hunters: [{ ...base.hunters[0]!, tutorial: 'skipped', life: { at: 'dead' } }],
     };
-    expect(completeTutorialGate(skippedDead, hid, { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'dead' });
+    expect(completeTutorialGate(skippedDead, hid, { R: RULES, stamp: STAMP, held: false })).toEqual({ ok: false, why: 'dead' });
 
     const collapsed: Save = {
       ...base,
       hunters: [{ ...base.hunters[0]!, tutorial: 'skipped', collapsed: true }],
     };
-    expect(completeTutorialGate(collapsed, hid, { R: RULES, stamp: STAMP })).toEqual({ ok: false, why: 'collapsed' });
+    expect(completeTutorialGate(collapsed, hid, { R: RULES, stamp: STAMP, held: false })).toEqual({ ok: false, why: 'collapsed' });
 
     const injured: Save = {
       ...base,
@@ -360,10 +378,11 @@ describe('once-per-hunter Practice Gate reward and skip save steps', () => {
     expect(completeTutorialGate(base, hA.id, { R: RULES, stamp: STAMP, held: heldByHeard })).toEqual({ ok: false, why: 'held' });
   });
 
-  test('newHunter defaults to tutorial new so pre-upgrade or blank hunters start eligible', () => {
+  test('newHunter defaults to tutorial new so brand-new hunters start eligible', () => {
     const h = newHunter(RULES);
     expect(h.tutorial).toBe('new');
-    expect(defersPersonalGatePopup(h, RULES)).toBe(true);
-    expect(canRunPracticeGate(h, RULES)).toBe(true);
+    expect(defersPersonalGatePopup(h, RULES, true)).toBe(true);
+    expect(defersPersonalGatePopup(h, RULES, false)).toBe(false);
+    expect(canRunPracticeGate(h, RULES, false)).toBe(true);
   });
 });

@@ -1213,7 +1213,7 @@ export function register(app) {
     if (g) {
       if (editor.blocked()) return say('#gm-award-msg', UNFINISHED_ROWS, true);
       const tied = awardDraft;
-      holdGive(g.to, editor.value(), g.given, '#gm-award-msg', () => { if (awardDraft === tied) draft({ type: 'sent' }); });
+      holdGive(g.to, editor.value(), g.given, '#gm-board-msg', () => { if (awardDraft === tied) draft({ type: 'sent' }); });
       closeSheet();
       return;
     }
@@ -1222,15 +1222,14 @@ export function register(app) {
     if (editor.blocked()) return say('#gm-award-msg', UNFINISHED_ROWS, true);
     const rw = editor.value();
     if (isEmptyReward(rw)) return say('#gm-award-msg', 'Add something to the reward: XP, gold, ability points, or an item, skill, title, boon, or status.', true);
-    if (sendAward(local, remote, rw, null, '#gm-award-msg', awardDraft)) {
+    const res = sendAward(local, remote, rw, null, '#gm-award-msg', awardDraft);
+    if (res.sent) {
       draft({ type: 'sent' });
-      const msgEl = $('#gm-award-msg');
-      if (!msgEl?.classList.contains('bad')) {
-        const sentMsg = msgEl?.textContent || '';
+      if (!res.bad) {
         closeSheet();
-        if (sentMsg) {
-          say('#gm-board-msg', sentMsg);
-          ui.toast('GM', sentMsg, { kind: 'info', key: 'gm-award-sent' });
+        if (res.note) {
+          say('#gm-board-msg', res.note);
+          ui.toast('GM', res.note, { kind: 'info', key: 'gm-award-sent' });
         }
       }
     }
@@ -1243,13 +1242,15 @@ export function register(app) {
    * player is not made). `bundle`: the bundle it was given from by hand (the GM's awards for roleplay), recorded in each
    * hunter's chronicle and shown in its window's words. From a form tied to a reward waiting for the GM, the send is its
    * approval: the record approved in the same write (hunter/pending.ts `pendingApproved`), so a second approve, from the
-   * list or another tab, writes and posts nothing. Says what it did under `msg`; answers whether it wrote.
+   * list or another tab, writes and posts nothing. Says what it did under `msg`; answers `{ sent, note, bad }`.
    * @param {string[]} local @param {import('../core/ids.ts').SheetKey[]} remote @param {import('../core/rewards.ts').Rewards} rw
    * @param {import('../core/protocol.ts').GivenBundle | null} bundle @param {string} msg @param {import('../core/award.ts').AwardDraft} [form]
+   * @returns {{ sent: boolean; note: string; bad: boolean }}
    */
   function sendAward(local, remote, rw, bundle, msg, form = BLANK_DRAFT) {
+    const failWith = note => { say(msg, note, true); return { sent: false, note, bad: true }; };
     const approves = sendApproves(form), w = waitingOf(form);
-    if (approves && !w) { say(msg, PENDING_WORDS.refusals.answered, true); return false; }
+    if (approves && !w) return failWith(PENDING_WORDS.refusals.answered);
     const earned = w ? { from: w.from, what: w.what } : null;
     const hasUniqueJob = !!(rw.job && canonicalUniqueClass(rw.job));
     const hasRareJob = !!(rw.job && !hasUniqueJob && canonicalRareClass(rw.job));
@@ -1261,9 +1262,9 @@ export function register(app) {
     const lost = remote.filter(k => awards.some(a => !a.p.ev && a.to.includes(k))), posted = remote.filter(k => !lost.includes(k));
     const failed = !lost.length ? '' : awards.some(a => a.p.why === 'noRoom') ? `${andList(lost.map(remoteName))} need${lost.length === 1 ? 's' : ''} a room. Create or reopen one with the room button at the top.` : `Not sent to ${andList(lost.map(remoteName))}. The room rejected this award.`;
     const deal = sendDeals(form, lost.length);
-    if (isRefused(deal)) { say(msg, `${failed} Nothing was sent, and the loot is still saved.`, true); return false; }
+    if (isRefused(deal)) return failWith(`${failed} Nothing was sent, and the loot is still saved.`);
     // a waiting reward is approved only with its award: one the room would not take stays waiting, never lost
-    if (approves && lost.length) { say(msg, `${failed} Nothing was sent, and the reward is still pending.`, true); return false; }
+    if (approves && lost.length) return failWith(`${failed} Nothing was sent, and the reward is still pending.`);
     const here = local.map(nameOf), away = posted.map(remoteName);
     // the log line says only the job that landed: built once the grants and claims are known (award.ts `awardSaid`)
     const said = awardSaid({ R: app.rules(), rewards: rw, bundle: bundle ? bundle.name : null, to: { local, remote: posted }, names: { local: nameOf, remote: remoteName },
@@ -1292,7 +1293,7 @@ export function register(app) {
       if (isRefused(save)) return save;
       return { ...a, save, keepPending, held: [...a.granted.map(({ hid, g }) => ({ who: { hid }, ...g.fight })), ...players] };
     });
-    if (isRefused(out)) { say(msg, out.why === 'no-drop' ? `${LOOT_WORDS['no-drop']} Nothing was sent.` : out.why === 'answered' || out.why === 'no-reward' ? PENDING_WORDS.refusals[out.why] : 'Could not save. Nothing was sent.', true); return false; }
+    if (isRefused(out)) return failWith(out.why === 'no-drop' ? `${LOOT_WORDS['no-drop']} Nothing was sent.` : out.why === 'answered' || out.why === 'no-reward' ? PENDING_WORDS.refusals[out.why] : 'Could not save. Nothing was sent.');
     if (events.length || out.remoteClaimed.length) A().sync.flush();
     // one System popup per hunter, queued by ui.system; a bundle's in its own words.
     // Skip the popup when the reward stayed pending or when a unique-job-only award/bundle was refused (no empty window).
@@ -1317,8 +1318,10 @@ export function register(app) {
     const sentTo = names => (names.length ? (earned ? PENDING_WORDS.approved(andList(names)) : `${bundle ? `Gave ${bundle.name} to` : 'Sent to'} ${andList(names)}.`) : '');
     const waiting = awayReached.length && !goesNow() ? `Saved. ${andList(awayReached)} will get it once the room confirms it.` : '';
     const allNotes = [waiting ? sentTo(hereReached) : sentTo([...hereReached, ...awayReached]), waiting, failed, ...localRefusalNotes, ...remoteHeldNotes, ...refusalNotes].filter(Boolean);
-    say(msg, allNotes.join(' '), !!lost.length || refusalNotes.length > 0 || localRefusalNotes.length > 0 || remoteHeldNotes.length > 0);
-    return !out.keepPending;
+    const note = allNotes.join(' ');
+    const bad = !!lost.length || refusalNotes.length > 0 || localRefusalNotes.length > 0 || remoteHeldNotes.length > 0;
+    say(msg, note, bad);
+    return { sent: !out.keepPending, note, bad };
   }
   /** The keys of the last awards given from this phone, newest first (bundles.ts `readRecent`, `recentGives`). */
   const recentMemory = store.device('give-recent');
@@ -1351,7 +1354,7 @@ export function register(app) {
     const give = () => {
       // a player's award goes to the room it was picked in, or not at all (SMX-gates-5.3b)
       if (key && room() !== heldIn) return say(msg, `Not given. The room changed before ${given.name} was sent.`, true);
-      if (!sendAward(key ? [] : [id], key ? [key] : [], rw, given, msg)) return;
+      if (!sendAward(key ? [] : [id], key ? [key] : [], rw, given, msg).sent) return;
       recentMemory.write(recentGives(recentMemory.read(), given.key));
       then();
     };

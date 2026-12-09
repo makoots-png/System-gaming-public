@@ -675,7 +675,7 @@ function adjust<F extends Setup | Running>(f: F, cmd: Extract<Command, { type: '
   if (!u) return refused(f, 'unknown');
   if (cmd.pay && u.mana < -Math.min(0, cmd.mana ?? 0)) return refused(f, 'mana');
   const to = (v: number, d: number | undefined, max: number): number => Math.max(0, Math.min(max, v + (d ?? 0)));
-  const limited = cmd.used && u.abilities.find(a => a.id === cmd.used!.ability && usesGates(a).length);
+  const limited = cmd.used && u.abilities.find(a => a.id === cmd.used!.ability && !a.item && usesGates(a).length);
   if (cmd.used && !limited) return refused(f, 'unknownAbility');
   const spent = limited ? Math.max(0, Math.min(ctx.rules.fight.kit.fightUses, Math.round(cmd.used!.spent))) : 0;
   const used = limited && spent !== (u.used?.[limited.id] ?? 0) ? { used: { ...u.used, [limited.id]: spent } } : {};

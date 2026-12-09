@@ -422,9 +422,9 @@ export function register(app) {
    * completed or skipped the Practice Gate and `RULES.tutorial.on` is enabled (`defersPersonalGatePopup`).
    */
   function tellPersonal() {
-    const R = app.rules(), many = store.get().hunters.length > 1, ok = [{ label: 'Understood', value: null, primary: true }];
+    const R = app.rules(), canAnswer = !app.isGM() && !store.readOnly, many = store.get().hunters.length > 1, ok = [{ label: 'Understood', value: null, primary: true }];
     for (const h of store.get().hunters) {
-      if (defersPersonalGatePopup(h, R)) continue;
+      if (defersPersonalGatePopup(h, R, canAnswer)) continue;
       const told = store.told(), topic = { of: /** @type {const} */ ('personal'), hunter: h.id }, news = hunterNews(told, h, 'personal');
       for (const g of h.solo.gates) {
         const key = `personal|${h.id}|${g.id}`; if (!news.includes(g.id) || asking.has(key)) continue;
@@ -768,8 +768,8 @@ export function register(app) {
       function reopen(node, id) {
         const entry = openPanel.get(id), slot = node.querySelector('.gt-panel-slot');
         if (!entry || !slot) return;
-        const mode = typeof entry === 'string' ? entry : entry.mode;
-        const prefillMonsterId = typeof entry === 'object' ? entry.monsterId : null;
+        const mode = entry.mode;
+        const prefillMonsterId = entry.monsterId ?? null;
         const g = gate(id);
         slot.replaceChildren(ui.h(mode === 'clear' ? clearPanel(g) : mode === 'preset' ? presetPanel(g) : editPanel(g, prefillMonsterId)));
       }
@@ -1048,10 +1048,21 @@ export function register(app) {
         const gates = store.get().gates;
         // a panel asked for from another view (the fight's end, or Put in a gate from Monster Maker): open, its card drawn again with it
         const ask = mounted.asked; mounted.asked = null;
-        if (ask && gates.some(g => g.id === ask.id)) { openPanel.set(ask.id, ask.monsterId ? { mode: ask.mode, monsterId: ask.monsterId } : ask.mode); cards.delete(ask.id); }
+        if (ask && ask.mode === 'spawn') {
+          const form = q('.gt-spawn');
+          if (form) {
+            const sel = form.querySelector('select[name=rank]');
+            if (sel && ask.rank) sel.value = ask.rank;
+            if (sel instanceof HTMLElement) sel.focus();
+            form.scrollIntoView?.({ block: 'nearest' });
+          }
+        } else if (ask && gates.some(g => g.id === ask.id)) {
+          openPanel.set(ask.id, ask.monsterId ? { mode: ask.mode, monsterId: ask.monsterId } : { mode: ask.mode });
+          cards.delete(ask.id);
+        }
         // a Clear or Preset panel stays open only while its gate can still be cleared (and preset not paid)
         for (const g of gates) {
-          const entry = openPanel.get(g.id), m = typeof entry === 'string' ? entry : entry?.mode;
+          const m = openPanel.get(g.id)?.mode;
           if ((m === 'clear' && !can(g, 'clear')) || (m === 'preset' && (!can(g, 'clear') || !isActivePreset(g.preset)))) { openPanel.delete(g.id); clearDrafts.delete(g.id); }
         }
         const act = gates.filter(active), fin = gates.filter(g => !active(g));
@@ -1117,7 +1128,7 @@ export function register(app) {
         else if (act === 'quick-start') void startFight(id, { directStart: true });
         else if (act === 'encounter') startEncounter(id);
         else if (act === 'class-offer') { const g = gate(id); if (g) api.classUi.openOffer(g.id); }
-        else if (act === 'clear' || act === 'edit') { if (act === 'clear') clearDrafts.delete(id); openPanel.set(id, act); refresh(id); cards.get(id)?.querySelector('.gt-panel input,.gt-panel select')?.focus(); }
+        else if (act === 'clear' || act === 'edit') { if (act === 'clear') clearDrafts.delete(id); openPanel.set(id, { mode: act }); refresh(id); cards.get(id)?.querySelector('.gt-panel input,.gt-panel select')?.focus(); }
         else if (act === 'preset') {
           const g = gate(id); if (!g || !can(g, 'clear') || g.preset.at === 'paid') return;
           if (g.preset.at === 'none') {
@@ -1125,7 +1136,7 @@ export function register(app) {
             if (!ui.wrote('! Gate', store.apply('gate-preset', s => gatePreset(s, g.id, rec)), PRESET_WORDS.refusals)) return;
           }
           clearDrafts.delete(id);
-          openPanel.set(id, 'preset'); refresh(id); cards.get(id)?.querySelector('.gt-panel input')?.focus();
+          openPanel.set(id, { mode: 'preset' }); refresh(id); cards.get(id)?.querySelector('.gt-panel input')?.focus();
         }
         else if (act === 'preset-reset') {
           const g = gate(id); if (!g) return;
@@ -1309,7 +1320,7 @@ export function register(app) {
           };
           // the panel closes before the write, so the redraw the write makes draws no Clear on a cleared gate; a refused Clear opens it again
           openPanel.delete(id);
-          if (!(await clearGate(id, hids, clearData))) { openPanel.set(id, 'clear'); return; }
+          if (!(await clearGate(id, hids, clearData))) { openPanel.set(id, { mode: 'clear' }); return; }
           clearDrafts.delete(id);
         } else if (kind === 'edit') {
           const rows = [...f.querySelectorAll('[data-mrow]:not([data-nrow])')].map(r => {
@@ -1330,7 +1341,7 @@ export function register(app) {
           // a refused edit keeps the panel open with what was typed: nothing redraws it
           if (g && !ui.wrote('! Gate', store.apply('gate-edit', s => editGate(s, id, { name: f.name.value, rank: oneOf(f.rank.value, RANKS, g.rank), type: oneOf(f.type.value, GATE_TYPES, g.type),
             breakDay: Number(f.breakDay.value), monsters: rows, bossId: monsterId(f.boss.value), npcs: npcLines, notes: f.notes.value, mapId: f.map.value || null, status: oneOf(f.status.value, GATE_STATUSES, g.status), solo: f.solo ? f.solo.checked : g.solo,
-            difficultyEvents: readEditDifficultyEvents(f, g.difficulty, app.rules()) }, stamp())))) { openPanel.set(id, 'edit'); return; }
+            difficultyEvents: readEditDifficultyEvents(f, g.difficulty, app.rules()) }, stamp())))) { openPanel.set(id, { mode: 'edit' }); return; }
         }
         refresh(id);
       });
@@ -1362,17 +1373,40 @@ export function register(app) {
     refreshView();
   });
 
-  /** Opens Gates with an active gate's Edit form (spawning one at the monster's rank if none is active) with monster `mid` pre-picked. */
-  function putMonster(mid) {
+  /**
+   * Write-free helper: opens Gates to put monster `mid` in a gate (direct Edit form for a lone open gate,
+   * quick gate picker when two or more gates are open, or the Spawn gate form with a toast when no gate is open).
+   */
+  async function openGateForMonster(mid) {
     if (!app.isGM()) return;
     const m = monsterOf(mid);
     if (!m) return;
-    const g = store.get().gates.find(active) || spawn({ rank: m.rank });
-    if (!g) return;
-    mounted.asked = { id: g.id, mode: 'edit', monsterId: m.id };
+    const open = store.get().gates.filter(active);
+    if (!open.length) {
+      mounted.asked = { mode: 'spawn', rank: m.rank };
+      app.go('gates');
+      refreshView();
+      ui.toast('Gates', 'No open gate. Spawn one first.', { kind: 'info' });
+      return;
+    }
+    const target = open.length === 1 ? open[0] : await (async () => {
+      const pickedId = await ui.system({
+        chrome: 'dialog',
+        title: 'Put in a gate',
+        body: `Choose an open gate for ${m.name}.`,
+        layout: 'list',
+        actions: [
+          ...open.map(g => ({ label: `${g.name} (${g.rank}-rank)`, value: g.id })),
+          { label: 'Cancel', value: null, cancel: true },
+        ],
+      });
+      return pickedId ? open.find(g => g.id === pickedId) ?? null : null;
+    })();
+    if (!target) return;
+    mounted.asked = { id: target.id, mode: 'edit', monsterId: m.id };
     app.go('gates');
     refreshView();
   }
 
-  app.api.gates = { spawn, roll, advanceDay, startSession, tick, startFight, putMonster };
+  app.api.gates = { spawn, roll, advanceDay, startSession, tick, startFight, openGateForMonster };
 }

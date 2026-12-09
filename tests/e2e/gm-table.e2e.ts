@@ -241,13 +241,9 @@ test('GM header dropdown keeps untouched Hunter when alone in a room, hides it w
     active: hunterApp.store.active().name,
   }))).toEqual({ saved: ['Hunter'], active: 'Hunter' });
 
-  // Adding a played local hunter brings the header dropdown back without untouched Hunter and with a valid selection
+  // Adding a played local hunter brings the header dropdown back while keeping the active hunter selected until switched
   await gm.evaluate(() => {
     const s = hunterApp.store;
-    s.update((d: any) => {
-      const added = hunterApp.api.hunter.sheet(s.active());
-      void added;
-    }, 'noop');
     const created = hunterApp.store.apply('new-local', (d: any) => {
       const h = { ...d.hunters[0], id: s.id('h'), name: 'Dolan Local', gold: 25 };
       return { ...d, hunters: [...d.hunters, h] };
@@ -255,10 +251,28 @@ test('GM header dropdown keeps untouched Hunter when alone in a room, hides it w
     if (!created.ok) throw new Error('failed to add local hunter');
   });
   await expect(gm.locator('#hunter-chip')).toBeVisible();
+  await expect(gm.locator('#hunter-sel option')).toHaveText(['Hunter', 'Dolan Local', '+ New hunter']);
+  const beforeSwitch = await gm.evaluate(() => ({
+    activeName: hunterApp.store.active().name,
+    activeId: hunterApp.store.active().id,
+    selValue: (document.getElementById('hunter-sel') as HTMLSelectElement).value,
+    checkedText: (document.getElementById('hunter-sel') as HTMLSelectElement).selectedOptions[0]?.textContent || '',
+  }));
+  expect(beforeSwitch.checkedText).toBe(beforeSwitch.activeName);
+  expect(beforeSwitch.selValue).toBe(beforeSwitch.activeId);
+
+  // Switching the dropdown to Dolan Local makes Dolan active and hides the untouched placeholder
+  await gm.locator('#hunter-sel').selectOption({ label: 'Dolan Local' });
   await expect(gm.locator('#hunter-sel option')).toHaveText(['Dolan Local', '+ New hunter']);
-  const selVal = await gm.locator('#hunter-sel').inputValue();
-  expect(selVal).not.toBe('');
-  expect(await gm.locator('#hunter-sel option:checked').textContent()).toBe('Dolan Local');
+  const afterSwitch = await gm.evaluate(() => ({
+    activeName: hunterApp.store.active().name,
+    activeId: hunterApp.store.active().id,
+    selValue: (document.getElementById('hunter-sel') as HTMLSelectElement).value,
+    checkedText: (document.getElementById('hunter-sel') as HTMLSelectElement).selectedOptions[0]?.textContent || '',
+  }));
+  expect(afterSwitch.activeName).toBe('Dolan Local');
+  expect(afterSwitch.checkedText).toBe(afterSwitch.activeName);
+  expect(afterSwitch.selValue).toBe(afterSwitch.activeId);
 });
 
 test('GM launches a ready gate or active gate in 2 taps from GM Live -> Gate sheet, with Edit party and empty-party fallback', async ({ device }) => {

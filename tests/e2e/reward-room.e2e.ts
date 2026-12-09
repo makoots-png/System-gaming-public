@@ -252,9 +252,9 @@ test('in a room the GM gives an award for roleplay from a player\'s card in thre
     await taps.tap(gm.locator('#gm-award-go', { hasText: 'Give' }));
     expect(taps.count).toBe(3);
     await expect(heldToast('Held the Mask').getByRole('button', { name: 'Undo' })).toBeVisible();
-    // the write waits for the toast to end: the message under the form comes when it goes
+    // the write waits for the toast to end: the sheet already closed, so the board shows the outcome
     await expect(heldToast('Held the Mask')).toHaveCount(0);
-    await expect(gm.locator('#gm-award-msg')).toContainText(`Gave Held the Mask to ${HUNTER}.`);
+    await expect(gm.locator('#gm-board-msg')).toContainText(`Gave Held the Mask to ${HUNTER}.`);
   });
 
   await test.step('the player\'s phone opens it in its own words, and the chronicle holds it once', async () => {
@@ -354,4 +354,26 @@ test('a GM alone takes 50 gold and more points than the hunter holds: the previe
     await dismissAll(gm, 4);
     expect(await shown()).toEqual({ gold: 0, points: 0 });
   });
+});
+
+test('a held Give whose room changes before the hold fires writes its refusal visibly to the GM board, not the closed Award sheet (U7)', async ({ device }) => {
+  const gm = (await device('gm-u7')).page, player = (await device('p-u7')).page;
+  await onboardGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Sora U7', code);
+  await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await dismissAll(player, 4);
+  await go(gm, 'gm');
+  await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Sora U7' })).toHaveCount(1, { timeout: 20_000 });
+
+  const sheet = await inspectHunter(gm, 'Sora U7');
+  await sheet.locator('[data-ggive]').tap();
+  await gm.locator('.sys-overlay.show [data-give="seed-held-the-mask"]').tap();
+  await gm.locator('#gm-award-go').tap();
+  await expect(gm.locator('#gm-sheet')).toBeHidden();
+
+  // Leave the room before the 2 s hold timer expires so the held give must refuse.
+  await gm.evaluate(() => hunterApp.api.sync.leave());
+  await expect(gm.locator('#gm-board-msg')).toContainText('Not given. The room changed before Held the Mask was sent.', { timeout: 6_000 });
+  await expect(gm.locator('#gm-board-msg')).toHaveClass(/\bbad\b/);
 });
