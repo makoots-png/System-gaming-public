@@ -3746,15 +3746,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 18,
-      "maxX": 61,
-      "minY": 17,
+      "minX": 25,
+      "maxX": 71,
+      "minY": 13,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 18,
-      "maxX": 61,
-      "minY": 17,
+      "minX": 25,
+      "maxX": 71,
+      "minY": 13,
       "maxY": 58
     },
     "files": [
@@ -3806,15 +3806,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 22,
-      "maxX": 53,
-      "minY": 15,
+      "minX": 16,
+      "maxX": 58,
+      "minY": 13,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 22,
-      "maxX": 53,
-      "minY": 15,
+      "minX": 16,
+      "maxX": 58,
+      "minY": 13,
       "maxY": 58
     },
     "files": [
@@ -3866,15 +3866,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 16,
-      "maxX": 66,
-      "minY": 18,
+      "minX": 19,
+      "maxX": 71,
+      "minY": 13,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 16,
-      "maxX": 66,
-      "minY": 18,
+      "minX": 19,
+      "maxX": 71,
+      "minY": 13,
       "maxY": 58
     },
     "files": [
@@ -3926,15 +3926,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 14,
+      "minX": 12,
       "maxX": 59,
-      "minY": 12,
+      "minY": 9,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 14,
+      "minX": 12,
       "maxX": 59,
-      "minY": 12,
+      "minY": 9,
       "maxY": 58
     },
     "files": [
@@ -3986,15 +3986,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 14,
-      "maxX": 62,
-      "minY": 12,
+      "minX": 12,
+      "maxX": 63,
+      "minY": 11,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 14,
-      "maxX": 62,
-      "minY": 12,
+      "minX": 12,
+      "maxX": 63,
+      "minY": 11,
       "maxY": 58
     },
     "files": [
@@ -4046,15 +4046,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 22,
-      "maxX": 52,
-      "minY": 15,
+      "minX": 25,
+      "maxX": 71,
+      "minY": 13,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 22,
-      "maxX": 52,
-      "minY": 15,
+      "minX": 25,
+      "maxX": 71,
+      "minY": 13,
       "maxY": 58
     },
     "files": [
@@ -4106,15 +4106,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 22,
-      "maxX": 62,
-      "minY": 13,
+      "minX": 25,
+      "maxX": 71,
+      "minY": 9,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 22,
-      "maxX": 62,
-      "minY": 13,
+      "minX": 25,
+      "maxX": 71,
+      "minY": 9,
       "maxY": 58
     },
     "files": [
@@ -4286,15 +4286,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 12,
-      "maxX": 61,
-      "minY": 8,
+      "minX": 22,
+      "maxX": 71,
+      "minY": 7,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 12,
-      "maxX": 61,
-      "minY": 8,
+      "minX": 22,
+      "maxX": 71,
+      "minY": 7,
       "maxY": 58
     },
     "files": [
@@ -4346,15 +4346,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 14,
-      "maxX": 58,
-      "minY": 18,
+      "minX": 24,
+      "maxX": 69,
+      "minY": 13,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 14,
-      "maxX": 58,
-      "minY": 18,
+      "minX": 24,
+      "maxX": 69,
+      "minY": 13,
       "maxY": 58
     },
     "files": [
@@ -4466,14 +4466,14 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 15,
-      "maxX": 65,
+      "minX": 12,
+      "maxX": 63,
       "minY": 5,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 15,
-      "maxX": 65,
+      "minX": 12,
+      "maxX": 63,
       "minY": 5,
       "maxY": 58
     },
@@ -4526,15 +4526,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 12,
+      "minX": 11,
       "maxX": 64,
-      "minY": 6,
+      "minY": 5,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 12,
+      "minX": 11,
       "maxX": 64,
-      "minY": 6,
+      "minY": 5,
       "maxY": 58
     },
     "files": [
@@ -4646,15 +4646,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 7,
-      "maxX": 63,
-      "minY": 6,
+      "minX": 10,
+      "maxX": 68,
+      "minY": 4,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 7,
-      "maxX": 63,
-      "minY": 6,
+      "minX": 10,
+      "maxX": 68,
+      "minY": 4,
       "maxY": 58
     },
     "files": [
@@ -4706,15 +4706,15 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 71,
     "standingReach": {
-      "minX": 13,
-      "maxX": 73,
-      "minY": 16,
+      "minX": 16,
+      "maxX": 81,
+      "minY": 13,
       "maxY": 71
     },
     "fullReach": {
-      "minX": 13,
-      "maxX": 73,
-      "minY": 16,
+      "minX": 16,
+      "maxX": 81,
+      "minY": 13,
       "maxY": 71
     },
     "files": [
@@ -4764,18 +4764,18 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
       "x": 41,
       "y": 41
     },
-    "feetY": 79,
+    "feetY": 77,
     "standingReach": {
-      "minX": 11,
-      "maxX": 70,
-      "minY": 3,
-      "maxY": 79
+      "minX": 15,
+      "maxX": 67,
+      "minY": 4,
+      "maxY": 77
     },
     "fullReach": {
-      "minX": 11,
-      "maxX": 70,
-      "minY": 3,
-      "maxY": 79
+      "minX": 15,
+      "maxX": 67,
+      "minY": 4,
+      "maxY": 77
     },
     "files": [
       "sprites/original/vault-giant.png"
@@ -4826,14 +4826,14 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 22,
-      "maxX": 63,
+      "minX": 23,
+      "maxX": 71,
       "minY": 11,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 22,
-      "maxX": 63,
+      "minX": 23,
+      "maxX": 71,
       "minY": 11,
       "maxY": 58
     },
@@ -4946,14 +4946,14 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
     },
     "feetY": 58,
     "standingReach": {
-      "minX": 15,
-      "maxX": 66,
+      "minX": 14,
+      "maxX": 64,
       "minY": 3,
       "maxY": 58
     },
     "fullReach": {
-      "minX": 15,
-      "maxX": 66,
+      "minX": 14,
+      "maxX": 64,
       "minY": 3,
       "maxY": 58
     },
