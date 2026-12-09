@@ -1401,3 +1401,110 @@ test('GM clones a ready gate from Ready gates (10), reuses its paired map, edits
     expect(playerText).not.toContain('Sump Troll');
   });
 });
+
+test('GM launches a ready gate via Start and an active gate via Quick start on Gates, matching manual Start fight scaling, hidden from players', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  const player = (await device('player')).page;
+  await setupGoblinDenGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Sora Quick', code);
+  await expect.poll(() => gm.evaluate(() => hunterApp.api.sync.remoteSheets().some((r: any) => r.data?.name === 'Sora Quick'))).toBe(true);
+  await dismissAll(gm);
+  await dismissAll(player);
+
+  let cryptGateId = '';
+  await test.step('Ready gates Start clones and launches Wave 1 directly into Combat on Sunken Crypt', async () => {
+    await go(gm, 'gates');
+    const fold = gm.locator('#view-gates #gt-tpls');
+    await fold.locator('summary').tap();
+    const cryptCard = fold.locator('[data-tpl-card="sunken-crypt-of-ledger-row"]');
+    await expect(cryptCard.locator('[data-act="tpl-start"]')).toHaveText('Start');
+    await expect(cryptCard.locator('[data-act="tpl-clone"]')).toHaveText('Add to gates');
+
+    await cryptCard.locator('[data-act="tpl-start"]').tap();
+    await expect(gm.locator('#view-combat')).toBeVisible();
+    await expect(gm.locator('.sys-overlay.show')).toHaveCount(0);
+
+    const started = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      const g = s.gates.find((x: any) => x.name === 'Sunken Crypt of Ledger Row');
+      return {
+        gateId: g?.id ?? '',
+        phase: s.fight?.phase ?? null,
+        mapW: s.fight?.grid?.w ?? null,
+        mapH: s.fight?.grid?.h ?? null,
+        fog: Boolean(s.fight?.fog),
+        sizedFor: s.fight?.sizedFor ?? null,
+        foes: (s.fight?.rows || []).filter((r: any) => r.side === 'foe').map((r: any) => r.name),
+      };
+    });
+    cryptGateId = started.gateId;
+    expect(cryptGateId).toBeTruthy();
+    expect(started.phase).toBe('running');
+    expect(started.mapW).toBe(12);
+    expect(started.mapH).toBe(10);
+    expect(started.fog).toBe(true);
+    expect(started.sizedFor).toBeGreaterThanOrEqual(1);
+    expect(started.foes.some((n: string) => n.includes('Hollow Thrall'))).toBe(true);
+  });
+
+  await test.step('Active gate Quick start launches Wave 2 directly and matches manual Start fight scaling', async () => {
+    await gm.locator('#view-combat [data-rail-end]:visible, #view-combat [data-end]:visible').first().tap();
+    await dismissAll(gm, 6);
+    await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight)).toBeNull();
+    await go(gm, 'gates');
+
+    const card = gateCard(gm, cryptGateId);
+    await expect(card.locator('[data-act="quick-start"]')).toHaveText('Quick start');
+    await expect(card.locator('[data-act="encounter"]')).toHaveText('Start fight');
+
+    // Tap Quick start -> launches Wave 2 (Crypt Warden) directly into live Combat
+    await card.locator('[data-act="quick-start"]').tap();
+    await expect(gm.locator('#view-combat')).toBeVisible();
+    const quickState = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      const boss = (s.fight?.rows || []).find((r: any) => r.name === 'Crypt Warden');
+      return {
+        phase: s.fight?.phase ?? null,
+        sizedFor: s.fight?.sizedFor ?? null,
+        bossHp: boss?.sheet?.hpMax ?? null,
+        mapW: s.fight?.grid?.w ?? null,
+        mapH: s.fight?.grid?.h ?? null,
+      };
+    });
+    expect(quickState.phase).toBe('running');
+    expect(quickState.bossHp).toBeGreaterThan(0);
+
+    // End fight and launch the same Wave 2 via manual Start fight dialog to confirm identical scaling
+    await gm.locator('#view-combat [data-rail-end]:visible, #view-combat [data-end]:visible').first().tap();
+    await dismissAll(gm, 6);
+    await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight)).toBeNull();
+    await go(gm, 'gates');
+    await gateCard(gm, cryptGateId).locator('[data-act="encounter"]').tap();
+    const dlg = gm.locator('.sys-overlay.show');
+    await expect(dlg).toBeVisible();
+    await dlg.locator('[data-apply]').tap();
+    await expect(gm.locator('#view-combat')).toBeVisible();
+    const manualState = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      const boss = (s.fight?.rows || []).find((r: any) => r.name === 'Crypt Warden');
+      return {
+        phase: s.fight?.phase ?? null,
+        sizedFor: s.fight?.sizedFor ?? null,
+        bossHp: boss?.sheet?.hpMax ?? null,
+        mapW: s.fight?.grid?.w ?? null,
+        mapH: s.fight?.grid?.h ?? null,
+      };
+    });
+    expect(quickState).toEqual(manualState);
+  });
+
+  await test.step('player phone never sees Quick start, Start fight, or Ready gates Start', async () => {
+    await go(player, 'gates');
+    await expect(player.locator('#view-gates .gate', { hasText: 'Sunken Crypt of Ledger Row' })).toBeVisible({ timeout: 15_000 });
+    await expect(player.locator('#view-gates [data-act="quick-start"]')).toHaveCount(0);
+    await expect(player.locator('#view-gates [data-act="encounter"]')).toHaveCount(0);
+    await expect(player.locator('#view-gates [data-act="tpl-start"]')).toHaveCount(0);
+    await expect(player.locator('#view-gates #gt-tpls')).toBeHidden();
+  });
+});

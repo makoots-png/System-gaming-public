@@ -21,7 +21,7 @@ import { canonicalRareClass, canonicalUniqueClass } from '../core/registry/jobs.
 import { plainJobRefusalText, uniqueJobRefusalText } from '../core/hunter/grant.ts';
 import { GIVE_HOLD_MS, SHELF_WORDS, readRecent, recentGives } from '../core/registry/bundles.ts';
 import { giveShelf } from './give-shelf.js';
-import { LOG_KINDS } from '../core/save.ts';
+import { LIMITS, LOG_KINDS } from '../core/save.ts';
 import { questOffer } from '../core/hunter/quests.ts';
 import { SECRET_WORDS, questReaches } from '../core/hunter/quest-secret.ts';
 import { pickables, sheetName, visibleLocalHunters } from '../core/party.ts';
@@ -38,7 +38,9 @@ import { CHRONICLE_WORDS, FEATS_SWITCH_WORDS, boardLine } from '../core/hunter/c
 import { BLANK_DRAFT, awardKeepsPending, awardSaid, draftStep, gmAward, sendApproves, sendDeals, sendGives, sent } from '../core/award.ts';
 import { PENDING_WORDS, localHunter, pendingApproveAll, pendingApproved, pendingAwardEvent, pendingEdited, pendingHeard, pendingOf, pendingRefused, rewardWaits, waitingIn } from '../core/hunter/pending.ts';
 import { LOOT_WORDS, dropDealt, dropLine, dropWaiting, lootOffered } from '../core/gates/pay.ts';
-import { SPAWN_TYPES } from '../core/gates/gate.ts';
+import { SPAWN_TYPES, activeGateWave, can as canGate, hasGateWaves } from '../core/gates/gate.ts';
+import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate } from '../core/gates/templates.ts';
+import { exampleMapBySlug, mapId } from '../core/registry/maps.ts';
 import { DIFFICULTY_WORDS, parseDifficultyLevel } from '../core/gates/difficulty.ts';
 import { difficultySliderHtml, wireDifficultyLive } from './difficulty-control.js';
 import { stepTime } from '../core/day.ts';
@@ -194,6 +196,21 @@ export function register(app) {
 .gm-sheet .ui-sheet-foot{position:sticky;bottom:0;z-index:2;margin:12px 0 0;padding:10px 0 calc(12px + var(--sab));background:var(--surf-2);border-top:1px solid var(--border-1)}
 .gm-sheet .ui-sheet-foot .gm-msg{flex:1 1 0;min-width:0;margin:0;align-self:center;text-align:left}
 .gm-sheet .ui-sheet-foot button{min-height:var(--ctl-h);flex:0 0 auto}
+.gm-g-sec{display:flex;flex-direction:column;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--border-1);min-width:0}
+.gm-g-sec:last-of-type{border-bottom:0;padding-bottom:0}
+.gm-g-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px}
+.gm-g-filter{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}
+.gm-g-filter>button{flex:0 1 auto;min-width:44px;min-height:var(--ctl-h);padding:4px 8px;font-size:13px}
+.gm-g-list{display:flex;flex-direction:column;min-width:0}
+.gm-g-list>.empty{margin:2px 0}
+.gm-g-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:8px 0;border-bottom:1px solid var(--line-hair);min-width:0}
+.gm-g-row:last-child{border-bottom:0;padding-bottom:2px}
+.gm-g-info{display:flex;flex-direction:column;gap:2px;flex:1 1 160px;min-width:0}
+.gm-g-top{display:flex;align-items:center;gap:6px;min-width:0}
+.gm-g-name{font-size:14px;font-weight:700;color:var(--ice);overflow-wrap:anywhere;min-width:0;line-height:1.25}
+.gm-g-meta{font-size:12px;color:var(--muted);overflow-wrap:anywhere;line-height:1.3}
+.gm-g-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:0 0 auto}
+.gm-g-acts button{min-height:var(--ctl-h);padding:6px 10px;white-space:nowrap}
 .gm-story-pill{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;padding:6px 12px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-1);font-size:13px;color:var(--ice)}
 .gm-story-pill[hidden]{display:none}
 .gm-story-pill button{min-height:var(--ctl-h)}
@@ -371,7 +388,7 @@ export function register(app) {
 @media (min-width:1100px){.gm-sheet.ui-sheet{width:min(680px,calc(100vw - 48px));max-height:min(86dvh,780px)}.gm-sheet .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-actions{flex-wrap:nowrap}.gm-actions>button{flex:0 1 auto;padding:6px 14px}.gm-sec.gm-wide-top{margin-bottom:18px}.gm-wide-top .gm-cards{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.gm-cols{display:grid;gap:18px;align-items:start}.gm-cols.gm-live-cols{grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr)}.gm-cols.gm-c2{grid-template-columns:repeat(2,minmax(0,1fr))}.gm-col{display:flex;flex-direction:column;gap:18px;min-width:0}.gm-col>.gm-sec{margin:0}.gm-col .gm-cards{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
 @media (min-width:1100px){.gm-sec.gm-wide{margin-top:18px}.gm-wide .gm-targets{grid-template-columns:repeat(auto-fill,minmax(180px,220px));max-width:1040px}.gm-wide .rw{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:10px 18px;align-items:end;max-width:1040px}.gm-wide .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-wide .rw > :not(.rw-bundle):not(.rw-nums){grid-column:1/-1}.gm-wide .rw-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;align-items:start}.gm-wide .rw-rows:empty{display:none}.gm-wide .rw-preview{max-width:680px}}
 @media (min-width:1500px){.gm-cols.gm-c3{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-tog,.gm-hp button,.gm-x{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
+@media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-tog,.gm-hp button,.gm-x,.gm-g-acts button,.gm-g-filter>button{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.gm-tabs{position:static}}
 @media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-sheet.ui-sheet{padding-bottom:0}.gm-sheet .ui-sheet-foot{padding-bottom:12px}.gm-room-strip{padding:6px 10px;gap:6px 10px;margin-bottom:8px}.gm-actions{margin-bottom:8px}.gm-bar:has(.gm-wq[data-wq-empty="1"]):not(:has(.gm-notify-fold)){display:none}.gm-notify-fold{margin:0 0 10px}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;gap:10px;padding-bottom:4px;-webkit-overflow-scrolling:touch}.gm-cards>.gm-card{flex:0 0 min(292px,calc(100% - 24px));scroll-snap-align:start}.gm-cards>.gm-card:only-child,.gm-cards>.empty{flex:1 0 100%}}`);
 
@@ -490,11 +507,27 @@ export function register(app) {
         <div class="ui-sheet-foot"><div class="gm-msg" id="gm-q-msg" role="status"></div><button type="button" class="primary" id="gm-q-go">Issue quest</button></div>
       </div>
       <div class="gm-sh-pane" data-gm-sh-pane="gate" hidden>
-        <div class="gm-grid">${sel_('gm-g-rank', 'Rank', `<option value="">Random</option>${rankOpts}`)}${sel_('gm-g-type', 'Type', '<option value="">Random</option>' + SPAWN_TYPES.map(k => opt(k, k[0].toUpperCase() + k.slice(1))).join(''))}
-          <div class="wide">${txt_('gm-g-name', 'Name (optional)', 'maxlength="60"')}</div>
-          <div class="wide">${difficultySliderHtml({ idPrefix: 'gm-g', inputId: 'gm-g-diff', name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: app.rules().fight.difficulty.default, R: app.rules() })}</div></div>
-        <div class="lbl">World day</div>
-        <div class="gm-row"><span class="gm-day" id="gm-day" aria-live="polite">Day 1</span><button type="button" id="gm-d1">Advance 1 day</button><button type="button" id="gm-dn">Advance days…</button></div>
+        <div class="gm-g-sec">
+          <div class="lbl">${esc(GATE_TEMPLATE_WORDS.activeGatesLabel)}</div>
+          <div class="gm-g-list" id="gm-g-active" data-gm-gate-active></div>
+        </div>
+        <div class="gm-g-sec">
+          <div class="gm-g-head">
+            <span class="lbl">${esc(GATE_TEMPLATE_WORDS.readyGatesLabel)}</span>
+            <div class="seg gm-g-filter" role="group" aria-label="${esc(GATE_TEMPLATE_WORDS.filterLabel)}">
+              <button type="button" data-gm-tpl-rank="all" aria-pressed="true">${esc(GATE_TEMPLATE_WORDS.filterAll)}</button>${TEMPLATE_RANKS.map(r => `<button type="button" data-gm-tpl-rank="${esc(r)}" aria-pressed="false">${esc(r)}</button>`).join('')}
+            </div>
+          </div>
+          <div class="gm-g-list" id="gm-g-tpls" data-gm-gate-tpls></div>
+        </div>
+        <div class="gm-g-sec">
+          <div class="lbl">${esc(GATE_TEMPLATE_WORDS.randomSpawnLabel)}</div>
+          <div class="gm-grid">${sel_('gm-g-rank', 'Rank', `<option value="">Random</option>${rankOpts}`)}${sel_('gm-g-type', 'Type', '<option value="">Random</option>' + SPAWN_TYPES.map(k => opt(k, k[0].toUpperCase() + k.slice(1))).join(''))}
+            <div class="wide">${txt_('gm-g-name', 'Name (optional)', 'maxlength="60"')}</div>
+            <div class="wide">${difficultySliderHtml({ idPrefix: 'gm-g', inputId: 'gm-g-diff', name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: app.rules().fight.difficulty.default, R: app.rules() })}</div></div>
+          <div class="lbl">World day</div>
+          <div class="gm-row"><span class="gm-day" id="gm-day" aria-live="polite">Day 1</span><button type="button" id="gm-d1">Advance 1 day</button><button type="button" id="gm-dn">Advance days…</button></div>
+        </div>
         <div class="ui-sheet-foot"><div class="gm-msg" id="gm-g-msg" role="status"></div><button type="button" class="primary" id="gm-g-go">Spawn gate</button></div>
       </div>
     </div>`);
@@ -514,6 +547,32 @@ export function register(app) {
       if (b.dataset.insTab && activeSheet && activeSheet.kind === 'inspect') {
         activeSheet = { ...activeSheet, tab: oneOf(b.dataset.insTab, ['gear', 'skills'], 'gear') };
         renderSheet();
+        return;
+      }
+      if (b.dataset.gmTplRank) {
+        sheet.querySelectorAll('[data-gm-tpl-rank]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        renderGateSheet();
+        return;
+      }
+      if (b.dataset.gmGateStart) {
+        if (!app.isGM()) return;
+        const gid = b.dataset.gmGateStart;
+        closeSheet();
+        void A().gates.startFight(gid, { directStart: true });
+        return;
+      }
+      if (b.dataset.gmGateEdit) {
+        if (!app.isGM()) return;
+        const gid = b.dataset.gmGateEdit;
+        closeSheet();
+        void A().gates.startFight(gid);
+        return;
+      }
+      if (b.dataset.gmTplStart) {
+        if (!app.isGM()) return;
+        const slug = b.dataset.gmTplStart;
+        closeSheet();
+        void doQuickTemplateStart(slug);
         return;
       }
       if (handleCardClick(b)) return;
@@ -601,6 +660,7 @@ export function register(app) {
     renderTargets();
     if (kind === 'award') { say('#gm-award-msg', ''); showTie(); if (editor) editor.refresh(); }
     if (kind === 'bcast') renderPreview();
+    if (kind === 'gate') renderGateSheet();
     sheet.inert = false;
     if (backdrop) backdrop.hidden = false;
     if (!wasOpen || sheet.hidden || sheet.classList.contains('m-leaving')) {
@@ -1445,12 +1505,73 @@ export function register(app) {
     say('#gm-s-msg', `Session ${r.session} began on day ${r.day}. ${backup ? 'A backup was saved.' : 'Could not save a backup in this browser.'}`, !backup);
   }
 
-  // ── spawn gate / world day ──
+  // ── spawn gate / quick fight launch / world day ──
+  /** Renders active gates (Start fight / Edit party) and ready gates (Start) inside the GM Gate sheet. */
+  function renderGateSheet() {
+    const sheet = document.getElementById('gm-sheet');
+    if (!sheet) return;
+    const actBox = sheet.querySelector('#gm-g-active');
+    const tplBox = sheet.querySelector('#gm-g-tpls');
+    const R = app.rules();
+    if (actBox) {
+      const list = S().gates.filter(g => canGate(g, 'clear'));
+      const html = list.length ? list.map(g => {
+        const map = g.mapId ? A().maps.get(g.mapId) : null;
+        const parts = [
+          map ? map.name : GATE_TEMPLATE_WORDS.openArena,
+          ...(hasGateWaves(g) ? [GATE_TEMPLATE_WORDS.waveLabel(activeGateWave(g) === 2 ? 2 : 1)] : []),
+          ...(g.status === 'broken' ? ['Dungeon break'] : g.status === 'raiding' ? ['Raiding'] : []),
+        ];
+        const btns = canGate(g, 'fightStarted')
+          ? `<button type="button" class="primary" data-gm-gate-start="${esc(g.id)}">${esc(GATE_TEMPLATE_WORDS.startFightButton)}</button><button type="button" class="quiet" data-gm-gate-edit="${esc(g.id)}">${esc(GATE_TEMPLATE_WORDS.editPartyButton)}</button>`
+          : '';
+        return `<div class="gm-g-row" data-gm-gate-row="${esc(g.id)}"><div class="gm-g-info"><div class="gm-g-top">${ui.rankBadge(g.rank)}<span class="gm-g-name">${esc(g.name)}</span></div><div class="gm-g-meta">${esc(parts.join(' · '))}</div></div>${btns ? `<div class="gm-g-acts">${btns}</div>` : ''}</div>`;
+      }).join('') : `<p class="empty">${esc(GATE_TEMPLATE_WORDS.noActiveGates)}</p>`;
+      if (actBox.dataset.sig !== html) { actBox.dataset.sig = html; actBox.innerHTML = html; }
+    }
+    if (tplBox) {
+      const activeBtn = sheet.querySelector('[data-gm-tpl-rank][aria-pressed="true"]');
+      const filterRank = activeBtn instanceof HTMLElement ? (activeBtn.dataset.gmTplRank || 'all') : 'all';
+      const list = filterRank === 'all' ? GATE_TEMPLATES : GATE_TEMPLATES.filter(t => t.rank === filterRank);
+      const html = list.map(t => {
+        const ex = exampleMapBySlug(t.mapSlug, R);
+        const waved = hasGateWaves({ monsters: [...t.monsters], bossId: t.bossId });
+        const parts = [
+          ex ? ex.map.name : GATE_TEMPLATE_WORDS.openArena,
+          waved ? GATE_TEMPLATE_WORDS.twoWaves : GATE_TEMPLATE_WORDS.singleFight,
+          ...(t.type === 'red' ? ['Red gate'] : t.type === 'double' ? ['Double gate'] : []),
+        ];
+        return `<div class="gm-g-row" data-gm-tpl-row="${esc(t.slug)}"><div class="gm-g-info"><div class="gm-g-top">${ui.rankBadge(t.rank)}<span class="gm-g-name">${esc(t.name)}</span></div><div class="gm-g-meta">${esc(parts.join(' · '))}</div></div><div class="gm-g-acts"><button type="button" data-gm-tpl-start="${esc(t.slug)}">${esc(GATE_TEMPLATE_WORDS.startButton)}</button></div></div>`;
+      }).join('');
+      if (tplBox.dataset.sig !== html) { tplBox.dataset.sig = html; tplBox.innerHTML = html; }
+    }
+  }
+  /** Clones ready gate template `slug` and starts its fight directly on its paired map without a second confirm. */
+  async function doQuickTemplateStart(slug) {
+    const cloned = { res: null };
+    const stamp = { at: new Date().toISOString(), cap: app.rules().logCap };
+    const w = store.apply('gate-template-clone', s => {
+      const r = cloneGateTemplate(s, slug, { gateId: () => store.id('g'), mapId: () => mapId(store.id('mp')) }, stamp, app.rules());
+      if (isRefused(r)) return r;
+      cloned.res = r;
+      return r.save;
+    });
+    if (!ui.wrote('! Gate', w) || !cloned.res) return;
+    if (cloned.res.mapSkippedFull) {
+      ui.toast('Gates', GATE_TEMPLATE_WORDS.addedToast(cloned.res.gate.name, cloned.res.mapName, {
+        mapAdded: cloned.res.mapAdded,
+        mapSkippedFull: cloned.res.mapSkippedFull,
+        mapCap: LIMITS.libraryMaps,
+      }), { kind: 'warning' });
+    }
+    await A().gates.startFight(cloned.res.gate.id, { directStart: true });
+  }
   function doSpawn() {
     const rank = $('#gm-g-rank').value, type = $('#gm-g-type').value, name = $('#gm-g-name').value.trim();
     const difficulty = parseDifficultyLevel(Number($('#gm-g-diff')?.value)) ?? undefined;
     const g = A().gates.spawn({ rank: rank || undefined, type: type || undefined, name: name || undefined, difficulty });
     if (!g) return;
+    renderGateSheet();
     say('#gm-g-msg', `Spawned ${g.rank}-rank ${g.type} gate "${g.name}". It breaks on day ${g.breakDay}.`);
   }
   /** The world day moved by `n` (gates.js `advanceDay` writes its line); the day shown is redrawn by the change. */
@@ -2032,6 +2153,7 @@ export function register(app) {
       const dayText = `Day ${S().world.day}`;
       const dayEl = $('#gm-day'); if (dayEl) dayEl.textContent = dayText;
       const liveDayEl = $('#gm-live-day'); if (liveDayEl) liveDayEl.textContent = dayText;
+      if (activeSheet && activeSheet.kind === 'gate') renderGateSheet();
       syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue(); renderDamageTypes(); renderGrievousCuts();
       root.querySelectorAll('[data-feats]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.feats === 'on') === app.rules().feats.on)));
       const ta = $('#gm-r-text');

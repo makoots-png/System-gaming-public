@@ -191,14 +191,24 @@ export function gateTemplateBySlug(slug: string): GateTemplate | null {
   return GATE_TEMPLATES.find(t => t.slug === slug) ?? null;
 }
 
-/** Plain copy for the Ready gates fold on `Gates` (`docs/guide/voice.md`). */
+/** Plain copy for the Ready gates fold on `Gates` and the Gate sheet on `GM -> Live` (`docs/guide/voice.md`). */
 export const GATE_TEMPLATE_WORDS = {
   foldTitle: (count: number): string => `Ready gates (${count})`,
   filterLabel: 'Filter ready gates by rank',
   filterAll: 'All',
+  startButton: 'Start',
+  startFightButton: 'Start fight',
+  quickStartButton: 'Quick start',
+  editPartyButton: 'Edit party',
   addButton: 'Add to gates',
+  activeGatesLabel: 'Active gates',
+  noActiveGates: 'No active gates yet.',
+  readyGatesLabel: 'Ready gates',
+  randomSpawnLabel: 'Random gate and world day',
+  openArena: 'Open arena',
   singleFight: 'Single fight',
   twoWaves: '2 waves',
+  waveLabel: (wave: 1 | 2): string => `Wave ${wave}`,
   mapLine: (name: string, w: number, h: number, fog: boolean): string =>
     (fog ? `Map: ${name} (${w} by ${h}, fog)` : `Map: ${name} (${w} by ${h})`),
   addedToast: (

@@ -4,11 +4,13 @@ import { RULES } from '../src/core/rules.ts';
 import type { Rank } from '../src/core/rules.ts';
 import { LIMITS, freshSave } from '../src/core/save.ts';
 import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate, gateTemplateBySlug } from '../src/core/gates/templates.ts';
-import { SPAWN_TYPES, hasGateWaves, waveRoster } from '../src/core/gates/gate.ts';
+import { SPAWN_TYPES, activeGateWave, hasGateWaves, waveRoster } from '../src/core/gates/gate.ts';
+import { defaultParty } from '../src/core/party.ts';
+import { difficultyFactor, effectiveBossLevel, effectiveGateLevel } from '../src/core/gates/difficulty.ts';
+import { partyHeadcount, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
 import { exampleMapBySlug, fightMapOf, gridOfMap, mapId, parseBattleMap } from '../src/core/registry/maps.ts';
 import { seedMonsters } from '../src/core/registry/monsters.ts';
-import { scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
 import { fits } from '../src/core/combat/space.ts';
 import { reduce } from '../src/core/combat/fight.ts';
 import { fightDoc } from '../src/core/combat/fight-doc.ts';
@@ -266,4 +268,75 @@ describe('GATE_TEMPLATES deterministic balance bands', () => {
       expect(w1.stalled, `${tpl.slug} W1 stalled`).toBe(0);
     }
   }, 30_000);
+});
+
+describe('2-tap direct-start launch equivalence (B1e)', () => {
+  test('direct-start on a cloned ready gate yields the identical Running fight state as the manual partyDialog path', () => {
+    const base = starterCampaign(freshSave(ENV, { onboarded: true }), STAMP, RULES);
+    if (isRefused(base)) throw new Error(base.why);
+    const ids = makeIds();
+    const cloned = cloneGateTemplate(base, 'drainage-culvert-crawl', ids, STAMP, RULES);
+    if (isRefused(cloned)) throw new Error(cloned.why);
+
+    const g = cloned.gate;
+    expect(activeGateWave(g)).toBe(1);
+    const map = cloned.save.library.maps.find(m => m.id === g.mapId)!;
+    expect(map.name).toBe('Drainage Culvert');
+
+    const def = defaultParty(cloned.save.hunters, [], { inRoom: false, nowMs: Date.parse(AT), R: RULES });
+    expect(def.hunters.length).toBeGreaterThan(0);
+
+    const buildFight = (tag: string, wave: 1 | 2) => {
+      const slice = waveRoster(g, wave);
+      const gateLevel = effectiveGateLevel(g.difficulty, RULES);
+      const bossLevel = effectiveBossLevel(g.difficulty, RULES);
+      const party = def.hunters.map((h, i) => hunterRow(h, combatantId(`p-${i}`), RULES));
+      const foes = [
+        ...slice.monsters.flatMap((line, gi) => {
+          const mo = monsterById.get(line.monsterId)!;
+          const sc = difficultyFactor(mo.kind, mo.rank, gateLevel, RULES, mo.archetype);
+          const scaled = { ...mo, tweak: { ...mo.tweak, hp: (mo.tweak?.hp ?? 1) * sc.hp, dealt: (mo.tweak?.dealt ?? 1) * sc.dealt } };
+          return monsterRows(scaled, Array.from({ length: line.count }, (_, i) => combatantId(`f-${gi}-${i}`)), RULES);
+        }),
+        ...(slice.bossId ? (() => {
+          const boss = monsterById.get(slice.bossId)!;
+          const sc = difficultyFactor(boss.kind, boss.rank, bossLevel, RULES, boss.archetype);
+          const scaled = { ...boss, tweak: { ...boss.tweak, hp: (boss.tweak?.hp ?? 1) * sc.hp, dealt: (boss.tweak?.dealt ?? 1) * sc.dealt } };
+          return monsterRows(scaled, [combatantId('boss-0')], RULES);
+        })() : []),
+      ];
+      const rows = [...foes, ...party];
+      const added = reduce(null, { type: 'add', fightId: fightId(tag), rows, openings: [], ...fightMapOf(map), partyScaled: true }, { rules: RULES });
+      if (!added.fight || added.fight.phase !== 'setup') throw new Error('setup failed');
+      const openings = added.fight.rows.map((r, i) => ({ id: r.id, d20: 15 - (i % 10), tie: 0.1 * i }));
+      const started = reduce(added.fight, { type: 'start', openings }, { rules: RULES });
+      if (!started.fight || started.fight.phase !== 'running') throw new Error('start failed');
+      return started.fight;
+    };
+
+    const directW1 = buildFight('direct-w1', 1);
+    const manualW1 = buildFight('manual-w1', 1);
+    expect(directW1.sizedFor).toBe(partyHeadcount(directW1.rows, RULES));
+    expect(directW1.sizedFor).toBe(manualW1.sizedFor);
+    expect(directW1.grid).toEqual(manualW1.grid);
+    expect(directW1.zones).toEqual(manualW1.zones);
+    expect(directW1.rows.map(r => ({ id: r.id, side: r.side, hpMax: r.sheet.hpMax, place: r.place })))
+      .toEqual(manualW1.rows.map(r => ({ id: r.id, side: r.side, hpMax: r.sheet.hpMax, place: r.place })));
+
+    // After Wave 1 is fought, activeGateWave advances to Wave 2 (with 2x2 Sump Troll boss on Drainage Culvert).
+    const afterW1 = { ...g, fought: [def.hunters[0]!.id] };
+    expect(activeGateWave(afterW1)).toBe(2);
+    const directW2 = buildFight('direct-w2', 2);
+    expect(directW2.rows.some(r => r.name === 'Sump Troll')).toBe(true);
+    expect(directW2.grid.w).toBe(12);
+    expect(directW2.grid.h).toBe(10);
+
+    // Copy strings for B1e launch controls are present and plain.
+    expect(GATE_TEMPLATE_WORDS.startButton).toBe('Start');
+    expect(GATE_TEMPLATE_WORDS.startFightButton).toBe('Start fight');
+    expect(GATE_TEMPLATE_WORDS.quickStartButton).toBe('Quick start');
+    expect(GATE_TEMPLATE_WORDS.editPartyButton).toBe('Edit party');
+    expect(GATE_TEMPLATE_WORDS.waveLabel(1)).toBe('Wave 1');
+    expect(GATE_TEMPLATE_WORDS.waveLabel(2)).toBe('Wave 2');
+  });
 });

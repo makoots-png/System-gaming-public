@@ -260,3 +260,108 @@ test('GM header dropdown keeps untouched Hunter when alone in a room, hides it w
   expect(selVal).not.toBe('');
   expect(await gm.locator('#hunter-sel option:checked').textContent()).toBe('Dolan Local');
 });
+
+test('GM launches a ready gate or active gate in 2 taps from GM Live -> Gate sheet, with Edit party and empty-party fallback', async ({ device }) => {
+  const gm = (await device('gm', { viewport: SMALL_PHONE })).page;
+  await setupGoblinDenGM(gm);
+  await go(gm, 'gm');
+
+  await test.step('Tap 1 opens Gate sheet with Active gates and Ready gates; Tap 2 on Start launches straight into Combat on the paired map', async () => {
+    const sheet = await gmAction(gm, 'gate');
+    const pane = sheet.locator('[data-gm-sh-pane="gate"]');
+    await expect(pane.locator('[data-gm-gate-active] [data-gm-gate-row]')).toHaveCount(2);
+    await expect(pane.locator('[data-gm-gate-active]')).toContainText('Goblin Den');
+    await expect(pane.locator('[data-gm-gate-tpls] [data-gm-tpl-row]')).toHaveCount(10);
+
+    // Filter ready gates to E-rank
+    await pane.locator('[data-gm-tpl-rank="E"]').tap();
+    await expect(pane.locator('[data-gm-gate-tpls] [data-gm-tpl-row]')).toHaveCount(4);
+
+    // Tap 2: Start on Drainage Culvert Crawl -> clones gate + map and launches straight into Combat without a second confirm
+    await pane.locator('[data-gm-tpl-row="drainage-culvert-crawl"] [data-gm-tpl-start]').tap();
+    await expect(sheet).toBeHidden();
+    await expect(gm.locator('#view-combat')).toBeVisible();
+    await expect(gm.locator('.sys-overlay.show')).toHaveCount(0);
+
+    const w1 = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      const g = s.gates.find((x: any) => x.name === 'Drainage Culvert Crawl');
+      return {
+        phase: s.fight?.phase ?? null,
+        gateId: s.fightRefs?.gate ?? null,
+        clonedId: g?.id ?? null,
+        mapW: s.fight?.grid?.w ?? null,
+        mapH: s.fight?.grid?.h ?? null,
+        sizedFor: s.fight?.sizedFor ?? null,
+        partyCount: s.hunters.length,
+        foes: (s.fight?.rows || []).filter((r: any) => r.side === 'foe').map((r: any) => r.name),
+      };
+    });
+    expect(w1.phase).toBe('running');
+    expect(w1.gateId).toBe(w1.clonedId);
+    expect(w1.mapW).toBe(12);
+    expect(w1.mapH).toBe(10);
+    expect(w1.sizedFor).toBe(w1.partyCount);
+    expect(w1.foes.some((n: string) => n.includes('Tunnel Rat'))).toBe(true);
+  });
+
+  await test.step('Edit party opens the Start fight dialog on Wave 2; Start fight on active gate launches Wave 2 with Sump Troll', async () => {
+    // End Wave 1 so activeGateWave advances to Wave 2
+    await gm.locator('#view-combat [data-rail-end]:visible, #view-combat [data-end]:visible').first().tap();
+    await dismissAll(gm, 6);
+    await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight)).toBeNull();
+    await go(gm, 'gm');
+
+    const sheet = await gmAction(gm, 'gate');
+    const culvertRow = sheet.locator('[data-gm-gate-active] [data-gm-gate-row]', { hasText: 'Drainage Culvert Crawl' });
+    await expect(culvertRow).toContainText('Drainage Culvert');
+    await expect(culvertRow).toContainText('Wave 2');
+
+    // Edit party opens the party dialog pre-selected on Wave 2; Cancel leaves no active fight
+    await culvertRow.locator('[data-gm-gate-edit]').tap();
+    await expect(sheet).toBeHidden();
+    const dlg = gm.locator('.sys-overlay.show');
+    await expect(dlg).toBeVisible();
+    await expect(dlg).toContainText('Start fight: Drainage Culvert Crawl');
+    await expect(dlg.locator('input[name="wave"][value="2"]')).toBeChecked();
+    await dlg.locator('button[data-cancel]').tap();
+    await expect(dlg).toBeHidden();
+    expect(await gm.evaluate(() => hunterApp.store.get().fight)).toBeNull();
+
+    // Tap 1 + Tap 2: Start fight on active gate launches Wave 2 directly into Combat with Sump Troll
+    const sheet2 = await gmAction(gm, 'gate');
+    await sheet2.locator('[data-gm-gate-active] [data-gm-gate-row]', { hasText: 'Drainage Culvert Crawl' }).locator('[data-gm-gate-start]').tap();
+    await expect(sheet2).toBeHidden();
+    await expect(gm.locator('#view-combat')).toBeVisible();
+    const w2 = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      return {
+        phase: s.fight?.phase ?? null,
+        mapW: s.fight?.grid?.w ?? null,
+        mapH: s.fight?.grid?.h ?? null,
+        foes: (s.fight?.rows || []).filter((r: any) => r.side === 'foe').map((r: any) => r.name),
+      };
+    });
+    expect(w2.phase).toBe('running');
+    expect(w2.mapW).toBe(12);
+    expect(w2.mapH).toBe(10);
+    expect(w2.foes.some((n: string) => n.includes('Sump Troll'))).toBe(true);
+  });
+
+  await test.step('empty default party in a room falls back gracefully to Start fight dialog', async () => {
+    const gmEmpty = (await device('gm-empty', { viewport: SMALL_PHONE })).page;
+    await onboardGM(gmEmpty, '/', { includePregens: false });
+    await createRoom(gmEmpty);
+    await dismissAll(gmEmpty, 4);
+    await go(gmEmpty, 'gm');
+
+    const sheet = await gmAction(gmEmpty, 'gate');
+    await sheet.locator('[data-gm-tpl-row="bart-line-nine-outage"] [data-gm-tpl-start]').tap();
+    await expect(sheet).toBeHidden();
+    // With 0 room players and only untouched local Hunter, directStart falls back to partyDialog
+    const dlg = gmEmpty.locator('.sys-overlay.show');
+    await expect(dlg).toBeVisible();
+    await expect(dlg).toContainText('Start fight: BART Line Nine Outage');
+    await dlg.locator('button[data-cancel]').tap();
+  });
+});
