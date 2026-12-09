@@ -712,10 +712,9 @@ export function register(app) {
         }
       }
       const curR = app.rules();
-      const at = new Date().toISOString();
       const write = form.mode === 'template'
-        ? s => applyStarterTemplate(s, { name, templateId: form.templateId, look: form.look }, curR, at)
-        : s => applyScratchHunter(s, { name, job: form.scratchJob, stats: { ...form.scratchStats }, look: form.look }, curR, at);
+        ? s => applyStarterTemplate(s, { name, templateId: form.templateId, look: form.look }, curR)
+        : s => applyScratchHunter(s, { name, job: form.scratchJob, stats: { ...form.scratchStats }, look: form.look }, curR);
       if (!go({ type: isInvite ? 'joined' : 'begun' }, write).ok) return;
       if (code) await joinBehind(code);
     };

@@ -24,7 +24,7 @@ import type { Rank, Rules } from '../rules.ts';
 import type { Hunter, Quest, Save } from '../save.ts';
 import { told } from '../session-log.ts';
 import type { Said } from '../session-log.ts';
-import { canonicalCommonClass, canonicalRareClass, canonicalUniqueClass } from '../registry/jobs.ts';
+import { canonicalRareClass, canonicalUniqueClass } from '../registry/jobs.ts';
 import type { ChainJobName, UniqueClassName } from '../registry/jobs.ts';
 import { roleOf } from '../role.ts';
 import { isRefused, refuse } from '../save-step.ts';
@@ -300,8 +300,8 @@ export function grant(save: Save, hid: string, r: Rewards, o: Day & { vitals: Vi
       const j = grantRareClass(h, rareCls, { held: o.vitals === 'fight', dead: h.life.at === 'dead', at: o.at });
       if (!isRefused(j)) { h = j; jobGranted = rareCls; } else jobWhy = j.why;
     } else {
-      const j = setJob(h, r.job, { held: o.vitals === 'fight', dead: h.life.at === 'dead', at: o.at, grant: true });
-      if (!isRefused(j)) { h = j; jobGranted = j.job; } else if (j.why === 'held' || j.why === 'dead' || j.why === 'locker-full') jobWhy = j.why;
+      const j = setJob(h, r.job, { held: o.vitals === 'fight', dead: h.life.at === 'dead' });
+      if (!isRefused(j)) { h = j; jobGranted = j.job; } else if (j.why === 'held' || j.why === 'dead') jobWhy = j.why;
     }
   }
   for (const k of r.skills) h = giveSkill(h, k, ids.next('s'));
@@ -378,7 +378,7 @@ export function grant(save: Save, hid: string, r: Rewards, o: Day & { vitals: Vi
   );
   if (r.job && jobWhy) {
     const reason = jobWhy === 'held' ? 'you are in a fight' : jobWhy === 'dead' ? 'you are down' : 'your class locker is full';
-    lines.push(`Job not taken: ${rareCls ?? canonicalCommonClass(r.job) ?? r.job} (${reason})`);
+    lines.push(`Job not taken: ${rareCls ?? r.job} (${reason})`);
   }
   const hunters = baseSave.hunters.map((x, i) => (i === at ? h : x));
   // a custom item given whole (its def on the grant) is read on this phone from then on (item-refs.ts `heardStep`);

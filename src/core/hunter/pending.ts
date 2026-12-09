@@ -19,7 +19,7 @@ import { deviceOf, hunterIdOf, parseEventId, parseRoomCode, parseSheetKey, sheet
 import type { EventId, HunterId, RoomCode, SheetKey } from '../ids.ts';
 import { isEmptyReward, newRewards, parseRewards, rewardLines, stripRewardJob } from '../rewards.ts';
 import type { Rewards } from '../rewards.ts';
-import { canonicalCommonClass, canonicalRareClass, canonicalUniqueClass } from '../registry/jobs.ts';
+import { canonicalRareClass, canonicalUniqueClass } from '../registry/jobs.ts';
 import { seatOf } from '../role.ts';
 import type { Seat } from '../role.ts';
 import type { Rules, Save } from '../save.ts';
@@ -239,7 +239,7 @@ export function pendingApproveAll(save: Save, room: RoomCode, ctx: ApproveAllCtx
           if (jobOnly) continue;
         } else if (g.jobWhy && jobOnly) {
           // A plain or Rare local job-only reward refused because the hunter is held, down, or full stays waiting too.
-          localJobHeld.push({ hid, name: rec.name, job: canonicalRareClass(rec.rewards.job!) ?? canonicalCommonClass(rec.rewards.job!) ?? rec.rewards.job!, why: g.jobWhy });
+          localJobHeld.push({ hid, name: rec.name, job: canonicalRareClass(rec.rewards.job!) ?? rec.rewards.job!, why: g.jobWhy });
           continue;
         }
         next = g.save;

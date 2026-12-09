@@ -691,10 +691,7 @@ export function register(app) {
         // a refused change is told, and the redraw below puts the field back as the save holds it
         if (f === 'title') { const tid = store.id('t'); ui.wrote('! Hunter', onHunter(hid, 'identity', both(h => nameActiveTitle(h, v, tid), fit))); }
         else if (f === 'name') ui.wrote('! Hunter', onHunter(hid, 'identity', h => rename(h, v)));
-        else if (f === 'job') ui.wrote('! Hunter', store.apply('identity', s => atHunter(hid, h => {
-          const next = setJob(h, v, { held: heldIn(s, { hid }) !== null, dead: h.life.at === 'dead', at: new Date().toISOString() });
-          return isRefused(next) ? next : fit(next);
-        })(s)), jobRefusalWords(app.isGM() ? 'gm' : 'player'));
+        else if (f === 'job') ui.wrote('! Hunter', store.apply('identity', s => atHunter(hid, h => setJob(h, v, { held: heldIn(s, { hid }) !== null, dead: h.life.at === 'dead' }))(s)), jobRefusalWords(app.isGM() ? 'gm' : 'player'));
         update(el);
       });
       el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.f) e.target.blur(); });

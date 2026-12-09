@@ -1,6 +1,6 @@
 // Every job in src/core/registry/jobs.ts must pass these. A new job is checked here with no new test.
 import { describe as group, expect, test } from 'bun:test';
-import { AUTO_ALLOC_WORDS, BUILT_IN_CLASSES, BUILT_IN_JOBS, CHAIN_JOB_NAMES, CLASS_NAMES, JOB_NAMES, RARE_CHAIN_LEVEL, RARE_CLASS_NAMES, RARER_CLASSES, UNIQUE_CLASS_NAMES, canonicalCommonClass, canonicalUniqueClass, chainStepsOf, classDefOf, classRarityOf, focusWeights, isChainJob, isClassName, isJobName, isRareClass, isUniqueClass, jobAlloc, jobFocus, matchingJob, parseStatFocus, rareBranchesOf, rareParentOf } from '../src/core/registry/jobs.ts';
+import { AUTO_ALLOC_WORDS, BUILT_IN_CLASSES, BUILT_IN_JOBS, CHAIN_JOB_NAMES, CLASS_NAMES, JOB_NAMES, RARE_CHAIN_LEVEL, RARE_CLASS_NAMES, RARER_CLASSES, UNIQUE_CLASS_NAMES, canonicalUniqueClass, chainStepsOf, classDefOf, classRarityOf, focusWeights, isChainJob, isClassName, isJobName, isRareClass, isUniqueClass, jobAlloc, jobFocus, matchingJob, parseStatFocus, rareBranchesOf, rareParentOf } from '../src/core/registry/jobs.ts';
 import { statsOfPair } from '../src/core/hunter/keystones.ts';
 import { chainAfter, stepQuest } from '../src/core/hunter/job-chain.ts';
 import type { ChainResult, JobChain } from '../src/core/hunter/job-chain.ts';
@@ -133,11 +133,6 @@ group('36-class roster metadata', () => {
         expect(isJobName(name)).toBe(false);
       } else {
         expect(canonicalUniqueClass(name)).toBeNull();
-      }
-      if (def.rarity === 'common') {
-        expect(canonicalCommonClass(`  ${name.toLowerCase()}  `) as string | null).toBe(name);
-      } else {
-        expect(canonicalCommonClass(name)).toBeNull();
       }
       if (def.rarity === 'rare') expect(isJobName(def.parent)).toBe(true);
       const pairStats = statsOfPair(def.pair);

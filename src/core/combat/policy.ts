@@ -53,8 +53,6 @@ export type Policy = (f: Running, me: Body, R: Rules) => TurnChoice;
 const PASS: TurnChoice = { type: 'pass' };
 /** A hunter heals or shields an ally under this share of its max HP. */
 const HURT = 0.5;
-/** A shield below this share of max HP (such as Tanker's 2% Iron Guard chip) does not stop mending a hurt ally. */
-const SHIELD_COVER = 0.05;
 
 const byId = (a: Body, b: Body): number => (a.id < b.id ? -1 : 1);
 const nearest = (me: Body, list: readonly Body[]): Body | undefined =>
@@ -164,7 +162,7 @@ function monsterChoice(f: Running, me: Body, all: readonly Ability[], foes: read
  * status on itself it lacks; else steps toward the nearest foe.
  */
 function partyChoice(f: Running, me: Body, uses: readonly Ability[], foes: readonly Body[], R: Rules): TurnChoice {
-  const hurt = alliesOf(f, me).filter(b => rowHp(b) < HURT * b.sheet.hpMax && !(b.shield && b.shield.until > f.now && b.shield.amount >= SHIELD_COVER * b.sheet.hpMax))
+  const hurt = alliesOf(f, me).filter(b => rowHp(b) < HURT * b.sheet.hpMax && !(b.shield && b.shield.until > f.now))
     .sort((a, b) => rowHp(a) / a.sheet.hpMax - rowHp(b) / b.sheet.hpMax || byId(a, b));
   for (const b of hurt) for (const a of uses) {
     if (!mends(a) || (a.aim === 'self' && b.id !== me.id) || a.aim === 'foe' || a.aim === 'corpse') continue;

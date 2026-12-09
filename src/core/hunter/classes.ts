@@ -14,7 +14,7 @@ import { told } from '../session-log.ts';
 import type { Said, Stamp } from '../session-log.ts';
 import { sheetKeyOf } from '../ids.ts';
 import type { ClassNodeId, RoomCode, SheetKey } from '../ids.ts';
-import { canonicalCommonClass, canonicalRareClass, canonicalUniqueClass, isClassName, isUniqueClass } from '../registry/jobs.ts';
+import { canonicalRareClass, canonicalUniqueClass, isClassName, isUniqueClass } from '../registry/jobs.ts';
 import type { ClassName, RareClassName } from '../registry/jobs.ts';
 import { classExtractByName } from '../registry/class-powers.ts';
 import type { ClassSignatureMap } from '../registry/class-powers.ts';
@@ -117,19 +117,16 @@ export function nodeCost(
 }
 
 /**
- * Sets a hunter's job from free text (Common starter or custom GM job), or clears it with null/blank.
- * - Common starter names (case-insensitive) are canonicalized, earned into `h.classes`, and awakened (`jobDone === job`)
- *   when the locker is empty or `opts.grant` is true; when the locker already holds classes and `!opts.grant`, an unearned
- *   Common name is refused `'not-earned'` so free-text fields cannot collect all 6 starters for free or bypass `swapCost`.
- * - Non-built-in custom GM labels stay label-only (`jobDone: null`, not added to `h.classes`).
- * - Refuses dead or fight-held hunters (`opts`), unique built-in names or aliases (including Shadow Monarch),
- *   earned non-active classes (unless `opts.grant`), unearned Rare built-in class names, and a full locker.
+ * Sets a hunter's job from free text (pre-chain Common starter or custom GM job), or clears it with null/blank.
+ * Refuses dead or fight-held hunters (`opts`), unique built-in names or aliases (including Shadow Monarch),
+ * earned non-active classes (no free-swap loophole), and unearned Rare built-in class names (so typing a Rare
+ * name never grants its keystone stat pair).
  */
 export function setJob<H extends { job: string | null; jobDone: string | null; classes: ClassLocker }>(
   h: H,
   job: string | null,
-  opts: { readonly held: boolean; readonly dead: boolean; readonly at?: string; readonly grant?: boolean },
-): H | Refused<'dead' | 'held' | 'unique-class' | 'earned-class' | 'not-earned' | 'locker-full'> {
+  opts: { readonly held: boolean; readonly dead: boolean },
+): H | Refused<'dead' | 'held' | 'unique-class' | 'earned-class' | 'not-earned'> {
   if (opts.dead) return refuse('dead');
   if (opts.held) return refuse('held');
   const clean = jobOf(job);
@@ -137,7 +134,6 @@ export function setJob<H extends { job: string | null; jobDone: string | null; c
   if (clean === null) return { ...h, job: null, jobDone: null };
   if (Object.hasOwn(h.classes, clean)) {
     if (h.job === clean && h.jobDone === clean) return h;
-    if (opts.grant) return { ...h, job: clean, jobDone: clean };
     return refuse('earned-class');
   }
   const rare = canonicalRareClass(clean);
@@ -145,25 +141,6 @@ export function setJob<H extends { job: string | null; jobDone: string | null; c
     if (Object.hasOwn(h.classes, rare)) {
       if (h.job === rare && h.jobDone === rare) return h;
       return refuse('earned-class');
-    }
-    return refuse('not-earned');
-  }
-  const common = canonicalCommonClass(clean);
-  if (common !== null) {
-    if (Object.hasOwn(h.classes, common)) {
-      if (h.job === common && h.jobDone === common) return h;
-      if (opts.grant) return { ...h, job: common, jobDone: common };
-      return refuse('earned-class');
-    }
-    const lockerCount = Object.keys(h.classes).length;
-    if (lockerCount === 0 || opts.grant === true) {
-      if (lockerCount >= CLASS_LOCKER_CAP) return refuse('locker-full');
-      return {
-        ...h,
-        classes: { ...h.classes, [common]: { unlockedAt: opts.at ?? '', nodes: [] } },
-        job: common,
-        jobDone: common,
-      };
     }
     return refuse('not-earned');
   }

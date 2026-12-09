@@ -13,9 +13,6 @@ import {
   starterTemplateByJob,
 } from '../src/core/hunter/templates.ts';
 import { available, spentTotal } from '../src/core/hunter/progress.ts';
-import { activeClass } from '../src/core/hunter/class-locker.ts';
-import { lockerView } from '../src/core/hunter/class-view.ts';
-import { classPowers } from '../src/core/registry/class-powers.ts';
 import { hunterSheet } from '../src/core/hunter/sheet.ts';
 import { bagOf } from '../src/core/hunter/inventory.ts';
 import { hpOf } from '../src/core/hunter/vitals.ts';
@@ -131,10 +128,6 @@ describe('applyStarterTemplate (atomic first-hunter build)', () => {
       expect(h.seed).toBeUndefined();
       expect(h.name).toBe(`Test ${tpl.job}`);
       expect(h.job).toBe(tpl.job);
-      expect(h.jobDone).toBe(tpl.job);
-      expect(activeClass(h)).toMatchObject({ kind: 'earned', name: tpl.job });
-      expect(lockerView(h, { role: 'player', held: false, R: RULES, activeRegistryId: null }).tree?.buyableCap).toBe(12);
-      expect(classPowers(h, RULES).actives).toHaveLength(1);
       expect(h.titles).toEqual([]);
       expect(h.titleId).toBeNull();
       expect(h.quests.every(q => q.kind === 'daily')).toBe(true);
@@ -225,10 +218,6 @@ describe('applyScratchHunter (parity kit + custom allocation)', () => {
     expect(h.seed).toBeUndefined();
     expect(h.name).toBe('Sora Scratch');
     expect(h.job).toBe('Ranger');
-    expect(h.jobDone).toBe('Ranger');
-    expect(activeClass(h)).toMatchObject({ kind: 'earned', name: 'Ranger' });
-    expect(lockerView(h, { role: 'player', held: false, R: RULES, activeRegistryId: null }).tree?.className).toBe('Ranger');
-    expect(classPowers(h, RULES).actives).toHaveLength(1);
     expect(h.stats.agi).toBe(17);
     expect(h.stats.vit).toBe(15);
     expect(available(h, RULES)).toBe(0);
@@ -246,8 +235,6 @@ describe('applyScratchHunter (parity kit + custom allocation)', () => {
     const next = applyScratchHunter(base, { name: 'No Class Yet' }, RULES);
     const h = next.hunters[0]!;
     expect(h.job).toBeNull();
-    expect(h.jobDone).toBeNull();
-    expect(activeClass(h)).toEqual({ kind: 'none' });
     expect(available(h, RULES)).toBe(RULES.fight.creationPoints);
     expect(bagOf(h, RULES).map(i => i.name)).toEqual(['Iron Dagger', 'Health Potion (E)']);
     expect(h.equipped.weapon).toBeTruthy();
@@ -300,16 +287,5 @@ describe('previewStarterHunter and pure hunter-level builders', () => {
     const builtScr = buildScratchHunter(created.hunter, created.seq, { name: 'Bram', job: 'Fighter', stats: { str: 4 } }, RULES);
     expect(builtScr.hunter.stats.str).toBe(14);
     expect(available(builtScr.hunter, RULES)).toBe(RULES.fight.creationPoints - 4);
-  });
-
-  test('starter templates awaken their Common class on day 1 with earned locker entry, 12-node tree, and signature active', () => {
-    const base = freshSave(ENV, { onboarded: true });
-    const created = makeHunter({ seq: base.seq, settings: base.settings }, 'Temp', RULES, ENV.now);
-    const built = buildStarterHunter(created.hunter, created.seq, { name: 'Kael', templateId: 'fighter' }, RULES).hunter;
-    expect(activeClass(built)).toMatchObject({ kind: 'earned', name: 'Fighter' });
-    const vm = lockerView(built, { role: 'player', held: false, R: RULES, activeRegistryId: null });
-    expect(vm.tree).not.toBeNull();
-    expect(vm.tree?.buyableCap).toBe(12);
-    expect(classPowers(built, RULES).actives).toHaveLength(1);
   });
 });
