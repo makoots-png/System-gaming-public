@@ -12,19 +12,26 @@
       ],
       "publicPath": "sprites/original/tunnel-rat.png",
       "rawName": "tunnel-rat.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Tunnel Rat: one dog-sized hunched dungeon sewer rat on all fours, scruffy dark brown and charcoal-gray matted fur, long curved pale gray-pink scaly tail, hunched spiny back, bared yellowed fangs, small sharp claws, in an aggressive mid-scurry quadruped pose facing 3/4 to the right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between shadows and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Tunnel Rat: one chunky, muscular, snarling dog-sized dungeon sewer rat standing on four sturdy clawed paws in an aggressive combat crouch facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites (bold chunky miniature proportions viewed from a slight high-3/4 isometric angle, native 1:1 crisp pixel clusters, tight 14-18 color high-contrast stepped palette, overhead-front light direction). Warm russet-chestnut and rich tan-brown shaggy fur with bright warm-ochre and pale cream-tan overhead highlights along its arched back, head, and haunches (bright and saturated enough to read crisply against a very dark navy #060d16 battle map, NO muddy gray-olive mottling), crisp solid 1-px near-black (#101010) outer outline and bold dark interior fur-clump creases, curved pale pinkish-ivory scaly tail and pointed ears, snarling jaws showing bright ivory-white fangs and sharp pale claws. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 28,
-        "maxW": 44,
-        "colors": 16,
-        "alphaCut": 0.28,
+        "targetH": 36,
+        "maxW": 48,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 200,
+        "satBoost": 1.1,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.25,
         "erode": 1,
-        "centerMode": "bbox",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "bbox"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
+      ]
     },
     {
       "id": "enemy-goblin",
@@ -34,19 +41,27 @@
       ],
       "publicPath": "sprites/original/goblin.png",
       "rawName": "goblin.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Goblin: one small wiry dungeon goblin skirmisher, olive-green skin, large pointed ears, hunched nimble combat stance facing 3/4 to the right, wearing patched dark brown leather rags and shin wraps, gripping a notched rusted iron dagger forward in its right hand. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Goblin: one chunky, stout, nimble dungeon goblin skirmisher in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~3.5 heads tall, broad shoulders, sturdy thick limbs, slight high-3/4 isometric camera angle, facing 3/4 to the right). Clean vibrant moss-green skin with crisp bright yellow-green overhead highlights on its snarling face, large pointed ears, and muscular forearms (clean stepped color blocks, NO muddy olive-brown mottling), wearing a warm russet-chestnut leather tunic vest with a bright brass belt buckle, dark charcoal loincloth, and pale parchment-linen shin wraps over sturdy boots, gripping a bold gleaming pale-steel notched dagger with crisp white specular blade highlight thrust forward in its right hand. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, high readability against a dark navy (#060d16) battle map. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 37,
-        "maxW": 38,
-        "colors": 16,
-        "alphaCut": 0.35,
+        "targetH": 42,
+        "maxW": 46,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 205,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.25,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png"
+      ]
     },
     {
       "id": "enemy-gob-shaman",
@@ -56,19 +71,27 @@
       ],
       "publicPath": "sprites/original/goblin-shaman.png",
       "rawName": "goblin-shaman.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Goblin Shaman: one small hunched dungeon goblin spellcaster, olive-green skin, pointed ears poking out from a tattered dark slate-blue hooded cloak over weathered charcoal robes, facing 3/4 to the right, gripping a tall crooked gnarled wooden staff topped with a dull pale carved bone charm. No magic glow, no energy aura, no sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Goblin Shaman: one chunky, stout dungeon goblin spellcaster in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~3.5-4 heads tall, broad hooded shoulders, sturdy planted stance, slight high-3/4 isometric camera angle, facing 3/4 to the right). Bright vibrant moss-green goblin face and large pointed ears poking cleanly out of a rich steel-blue and slate-teal hooded mantle with crisp pale ice-blue folded rim highlights over a warm parchment-tan and dark slate robe tied with a russet sash, gripping a chunky warm-ochre gnarled wooden staff topped with a bright bleached-ivory carved bone skull charm and tied dull-crimson cloth strips. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, high readability against a dark navy (#060d16) battle map, NO muddy olive mottling. Strictly NO magic glow, NO energy aura, NO light halo, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 40,
-        "maxW": 40,
-        "colors": 16,
-        "alphaCut": 0.26,
+        "targetH": 44,
+        "maxW": 46,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 210,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.25,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/adept.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
+      ]
     },
     {
       "id": "enemy-brine-gob",
@@ -78,19 +101,27 @@
       ],
       "publicPath": "sprites/original/brine-goblin-scrapper.png",
       "rawName": "brine-goblin-scrapper.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Brine Goblin Scrapper: one stocky sea-weathered dockyard goblin brawler, pale muted sea-green skin, pointed ears, wearing a salt-stained dark oiled-canvas apron, frayed rope belt, and heavy boots, aggressive low brawler stance facing 3/4 to the right, swinging a heavy rusted iron dockyard gaff hook forward. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Brine Goblin Scrapper: one stocky, chunky, sea-weathered dockyard goblin brawler in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~3.5 heads tall, broad chest, sturdy thick limbs, slight high-3/4 isometric camera angle, aggressive low brawler stance facing 3/4 to the right). Clean bright seafoam-jade green skin with crisp pale-mint overhead highlights on its brow, big pointed ears, and muscular arms (clean stepped color blocks, NO muddy olive mottling), wearing a warm weathered ochre-tan oiled-canvas dockyard apron with a thick pale-cream braided hemp rope belt, deep slate-navy trousers, and heavy cuffed leather sea-boots, swinging a bold chunky gleaming pale-steel iron dockyard gaff hook with crisp white specular metal edge forward. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, high readability against a dark navy (#060d16) battle map. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 38,
-        "maxW": 44,
-        "colors": 16,
-        "alphaCut": 0.3,
+        "targetH": 43,
+        "maxW": 48,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 210,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.25,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png"
+      ]
     },
     {
       "id": "enemy-gob-harpoon",
@@ -100,19 +131,26 @@
       ],
       "publicPath": "sprites/original/harpoon-skirmisher.png",
       "rawName": "harpoon-skirmisher.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Harpoon Skirmisher: one lean coastal dockyard goblin ranged fighter, pale muted olive-green skin, pointed ears, wearing a weathered dark gray-brown oilskin poncho scarf and a coil of hemp rope at its hip, crouched throwing/aiming stance facing 3/4 to the right, holding a long diagonal barbed iron harpoon angled forward-right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full harpoon completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Harpoon Skirmisher: one agile, sturdy coastal dockyard goblin skirmisher in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~3.5-4 heads tall, sturdy chunky limbs, wide braced throwing stance viewed from a slight high-3/4 isometric camera angle, facing 3/4 to the right). Clean bright sage-jade green skin with crisp pale-lime overhead highlights on its snarling face, large pointed ears, and arms (clean stepped color blocks, NO muddy olive mottling), wearing a bold warm burnt-ochre oilskin shoulder poncho scarf, dark slate-navy tunic, thick coiled pale-cream hemp rope slung across its chest, and cuffed brown boots, gripping a bold diagonal dark-wood and gleaming bright-steel barbed iron harpoon with crisp white specular tip angled forward-right. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, high readability against a dark navy (#060d16) battle map. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure and full harpoon completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 40,
-        "maxW": 50,
-        "colors": 16,
-        "alphaCut": 0.2,
+        "targetH": 44,
+        "maxW": 54,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 210,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png"
+      ]
     },
     {
       "id": "enemy-pack-brute",
@@ -122,19 +160,27 @@
       ],
       "publicPath": "sprites/original/packing-brute.png",
       "rawName": "packing-brute.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Packing Brute: one massive, wide-shouldered, hulking heavy dockyard goblin brute with a thick muscular chest, hunched broad back, heavy arms, dark mossy-green skin, pointed ears, wearing a thick studded brown leather cannery apron and iron gauntlets, sturdy heavy stance facing 3/4 to the right, resting a huge heavy iron cargo mallet and hook-maul across its shoulder. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Packing Brute: one massive, wide-shouldered, hulking heavy dockyard goblin brute in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (bold chunky muscular miniature viewed from a slight high-3/4 isometric camera angle, sturdy planted stance facing 3/4 to the right). Clean vibrant spruce-green muscular skin with crisp bright lime-green overhead shoulder and brow highlights (NO muddy olive-brown mottling), big pointed ears and tusked snarl, wearing a warm russet-chestnut studded leather cannery apron studded with gleaming bright-steel rivets, heavy pale-steel iron gauntlets, and iron-shod boots, hoisting a huge gleaming bright-steel iron cargo mallet and hook-maul across its shoulder with crisp white metallic specular glints. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, high readability against a dark navy (#060d16) battle map. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 47,
-        "maxW": 50,
-        "colors": 16,
-        "alphaCut": 0.32,
+        "targetH": 50,
+        "maxW": 52,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 215,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.25,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
+      ]
     },
     {
       "id": "enemy-bone-shaman",
@@ -144,19 +190,26 @@
       ],
       "publicPath": "sprites/original/bone-shaman.png",
       "rawName": "bone-shaman.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Bone Shaman: one hunched goblin curse-caster, pale gray-green skin, wearing a distinct bleached ivory-white horned animal skull mask headdress and a shawl of pale ribs and bone charms over dark charcoal tattered robes, facing 3/4 to the right, gripping a crooked bone rattle staff topped with small skulls. No magic glow, no aura, no sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Bone Shaman: one chunky, hunched goblin bone-curse spellcaster in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~3.5-4 heads tall, broad silhouette, sturdy planted stance viewed from a slight high-3/4 isometric camera angle, facing 3/4 to the right). Pale sage-green goblin hands and jaw peeking out from beneath a bold bright bleached-ivory horned animal skull mask headdress with crisp white bone highlights and a shawl of pale ivory ribs over rich deep plum-purple and weathered slate tattered robes trimmed with warm ochre cord, gripping a chunky carved ivory-bone rattle staff topped with bright white miniature skulls and dull-crimson fetish strips. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, high readability against a dark navy (#060d16) battle map. Strictly NO magic glow, NO aura, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 42,
-        "maxW": 42,
-        "colors": 16,
-        "alphaCut": 0.26,
+        "targetH": 46,
+        "maxW": 48,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 220,
+        "satBoost": 1.18,
+        "breakLum": 195,
+        "maxInteriorInk": 0.14,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
+      ]
     },
     {
       "id": "enemy-gob-chief",
@@ -166,20 +219,27 @@
       ],
       "publicPath": "sprites/original/goblin-chief.png",
       "rawName": "goblin-chief.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Goblin Chief: one commanding, broad-shouldered goblin warlord boss, deep olive-green skin, fierce snarling face, wearing spiked dark-iron shoulder pauldrons, a jagged iron-and-bone war crown helm, dark chainmail, and a tattered deep crimson war-cloak, wide imposing stance facing 3/4 to the right, gripping a huge broad notched iron cleaver forward. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Goblin Chief (Ledger Warlord Boss): one commanding, broad-shouldered goblin warlord boss in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~4 heads tall, heroic chunky boss silhouette viewed from a slight high-3/4 isometric camera angle, wide imposing battle stance facing 3/4 to the right). Clean vibrant moss-green snarling goblin face with large pointed ears, wearing a gleaming pale-steel and tarnished-gold spiked iron war crown helm, heavy polished silver-steel and antique-bronze spiked shoulder pauldrons with crisp white specular highlights, dark riveted chainmail, and a rich vivid scarlet-crimson tattered war cloak flowing behind, gripping a huge broad gleaming bright-steel notched iron war cleaver with bright white blade edge forward. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, high readability against a dark navy (#060d16) battle map, NO muddy olive mottling. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 49,
-        "maxW": 52,
+        "targetH": 52,
+        "maxW": 56,
         "colors": 18,
-        "alphaCut": 0.32,
+        "minStep": 26,
+        "targetP95": 220,
+        "satBoost": 1.15,
+        "breakLum": 195,
+        "maxInteriorInk": 0.14,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 25,
-        "breakLum": 182,
-        "maxInteriorInk": 0.22,
-        "targetP95": 196
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png"
+      ]
     },
     {
       "id": "enemy-centipede",
@@ -189,19 +249,27 @@
       ],
       "publicPath": "sprites/original/giant-centipede.png",
       "rawName": "giant-centipede.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Giant Centipede: one large aggressive S-curved dungeon centipede crawling low on many sharp dark legs, segmented reddish-mahogany brown and dark chestnut-ochre chitin armor plates, long swept-back antennae, curved venomous amber-brown pincer mandibles facing 3/4 to the right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Giant Centipede: one large, thick-bodied, coiled-and-rearing aggressive dungeon giant centipede filling a bold compact silhouette facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites (bold chunky miniature proportions viewed from a slight high-3/4 isometric angle, native 1:1 crisp pixel clusters, tight 14-18 color high-contrast stepped palette, overhead-front light direction). Thick armored overlapping terracotta-vermilion and warm burnished amber-ochre chitin carapace plates with crisp pale-gold and cream specular dorsal highlights and bold 1-px near-black (#101010) segment crease seams (bright and saturated so it pops cleanly against a dark navy #060d16 battle map, NOT tiny and NOT dark murky brown), sturdy amber-gold pointed legs gripping underneath, fierce armored head with swept warm-orange antennae and large curved bright-ivory venomous pincer mandibles snapping forward. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 34,
-        "maxW": 46,
-        "colors": 16,
-        "alphaCut": 0.22,
+        "targetH": 46,
+        "maxW": 52,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 215,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.2,
+        "alphaCut": 0.18,
         "erode": 1,
-        "centerMode": "bbox",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "bbox"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
+      ]
     },
     {
       "id": "enemy-mire-stalk",
@@ -211,19 +279,27 @@
       ],
       "publicPath": "sprites/original/mire-stalker.png",
       "rawName": "mire-stalker.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Mire Stalker: one gaunt pale cave mantis ambush predator standing upright on four slender insect legs facing 3/4 to the right, pale bone-green and dusty moss-tan segmented carapace, narrow angular triangular mantis head with dark compound eyes, twin long serrated hooked raptorial scythe-forelegs raised ready to strike with dull matte olive-green venom on the hooked tips. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Mire Stalker: one chunky, sturdy armored cave-mantis ambush predator standing bold and upright on thick armored insect legs facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites (bold chunky miniature silhouette with sturdy armored thorax and thick legs, NOT skinny fragile twigs, viewed from a slight high-3/4 isometric angle, native 1:1 crisp pixel clusters, tight 14-18 color high-contrast stepped palette, overhead-front light direction). Bright jade-chartreuse and warm bone-ivory segmented armored carapace with crisp pale-cream overhead highlights and rich deep forest-teal underside shadows (bright and readable against a dark navy #060d16 battle map), sharp angular mantis head with dark glossy compound eyes, twin HUGE chunky serrated pale-ivory and gleaming pale-steel hooked scythe-forelegs raised ready to strike. Crisp solid 1-px near-black (#101010) outer outline and bold dark interior armor-segment crease lines. Strictly NO glow, NO blur, NO sparkles, NO venom drips aura, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 42,
-        "maxW": 40,
-        "colors": 16,
-        "alphaCut": 0.2,
+        "targetH": 46,
+        "maxW": 48,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 215,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png"
+      ]
     },
     {
       "id": "enemy-chitin-rav",
@@ -233,19 +309,27 @@
       ],
       "publicPath": "sprites/original/chitin-ravager.png",
       "rawName": "chitin-ravager.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Chitin Ravager: one massive heavily armored elite dungeon burrow beetle in a broad hulking battle stance facing 3/4 to the right, thick overlapping dark bronze-brown and charcoal-iron ridged carapace plates, wide domed horned thorax, six sturdy clawed legs, huge heavy curved serrated crushing stag-beetle pincer mandibles thrust forward. Tough imposing armored elite silhouette. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark plates and warm bronze highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Chitin Ravager: one massive, wide, heavily armored elite dungeon stag-beetle juggernaut in a broad planted battle stance facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites (bold chunky heavy-armored miniature proportions viewed from a slight high-3/4 isometric angle, native 1:1 crisp pixel clusters, tight 14-18 color high-contrast stepped palette, overhead-front light direction). Thick overlapping burnished copper-bronze and warm amber-gold ridged carapace plates with bright pale-gold and cream metallic specular ridge highlights across its domed horned thorax and wing-cases (bright warm metallic bronze that pops cleanly against a dark navy #060d16 battle map, NOT dark murky mud), six sturdy bronze-armored clawed legs, and HUGE curved gleaming pale-ivory and burnished-bronze serrated crushing stag-beetle pincer horns thrust forward. Crisp solid 1-px near-black (#101010) outer outline and bold dark interior plate crease lines. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 42,
-        "maxW": 50,
-        "colors": 16,
-        "alphaCut": 0.28,
+        "targetH": 46,
+        "maxW": 54,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 215,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "bbox",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "bbox"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
+      ]
     },
     {
       "id": "enemy-broodmother",
@@ -255,19 +339,27 @@
       ],
       "publicPath": "sprites/original/broodmother-centipede.png",
       "rawName": "broodmother-centipede.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Broodmother Centipede: one towering regal boss giant centipede coiled on thick lower body rings and rearing high upright like a hooded cobra facing 3/4 to the right, ornate segmented dark obsidian-teal and burnished olive-brass armored carapace plates, wide spiked crest collar flaring behind its horned fanged head, jagged pale ivory dorsal spines along its coiled back, long sweeping antennae, large curved dark venomous fangs with matte olive-green tips. Commanding intricate boss silhouette. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Broodmother Centipede: one towering, chunky regal boss giant centipede coiled on thick heavy armored lower body rings and rearing high upright like a hooded king-cobra facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites (bold chunky boss miniature proportions viewed from a slight high-3/4 isometric angle, native 1:1 crisp pixel clusters, tight 14-18 color high-contrast stepped palette, overhead-front light direction). Ornate segmented rich deep turquoise-teal and gleaming antique-brass armored carapace plates with crisp pale-aqua and bright pale-gold specular ridge highlights (bright and saturated so it pops cleanly against a dark navy #060d16 battle map, NOT dark charcoal), wide flared pale-ivory spiked royal crest collar behind its horned fanged head, jagged bright-ivory dorsal spines along its coiled back, sweeping antennae, and bold curved gleaming ivory venomous fangs. Crisp solid 1-px near-black (#101010) outer outline and bold dark interior segment crease lines. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 50,
-        "maxW": 52,
-        "colors": 16,
+        "targetH": 54,
+        "maxW": 56,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 220,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.2,
         "alphaCut": 0.16,
         "erode": 1,
-        "centerMode": "bbox",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "bbox"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png"
+      ]
     },
     {
       "id": "enemy-thrall",
@@ -277,19 +369,27 @@
       ],
       "publicPath": "sprites/original/hollow-thrall.png",
       "rawName": "hollow-thrall.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Hollow Thrall: one gaunt hunched shambling undead corpse wearing ragged weathered gray-brown burial shrouds and torn grave linen bandages, pale ash-blue-gray decayed skin, hollow sunken dark eye sockets, stumbling forward with stiff outstretched bony grasping hands facing 3/4 to the right. Unarmored, no weapon, no armor plates. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Hollow Thrall: one chunky, hunched shambling undead grave-corpse in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~3.5-4 heads tall, sturdy miniature silhouette, NOT skinny stick limbs, viewed from a slight high-3/4 isometric camera angle, stumbling forward with outstretched bony grasping hands facing 3/4 to the right). Pale moonlit parchment-ivory and cool blue-gray decayed skin with crisp bright bone-white overhead highlights on its brow, cheekbones, and hunched shoulders (bright and readable against a dark navy #060d16 battle map), dark hollow sunken eye sockets, draped in bold warm dusty-ochre grave linen bandages and tattered weathered slate-teal burial shroud rags. Unarmored, no weapon, no armor plates. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior fold crease lines. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 41,
-        "maxW": 40,
-        "colors": 16,
-        "alphaCut": 0.22,
+        "targetH": 44,
+        "maxW": 46,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 210,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-spirit/nightgaunt.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/adept.png"
+      ]
     },
     {
       "id": "enemy-rustbone",
@@ -299,19 +399,27 @@
       ],
       "publicPath": "sprites/original/rustbone-sentinel.png",
       "rawName": "rustbone-sentinel.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Rustbone Sentinel: one upright disciplined skeletal guard soldier, bleached ivory skull and exposed bone limbs, wearing corroded burnt-orange rusted iron chainmail and pitted dented half-plate armor, guarded shield stance facing 3/4 to the right, holding a large battered rusted iron heater shield forward in its off-hand and gripping a notched rusted iron broadsword in its right hand. Distinct burnt-orange rust and pale bone palette, no cape. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Rustbone Sentinel: one sturdy, upright skeletal guard soldier in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~4 heads tall, broad chunky soldier silhouette viewed from a slight high-3/4 isometric camera angle, guarded shield stance facing 3/4 to the right). Bright bleached-ivory skull and exposed bone limbs with crisp white overhead bone highlights, wearing bold corroded burnt-orange and warm copper-rust pitted iron half-plate armor over cool slate-steel mail, holding a large bold battered burnt-orange rusted iron heater shield with gleaming bright-steel rivets and pale silver rim highlights forward in its off-hand, and gripping a bold gleaming bright-steel notched broadsword with crisp white blade specular edge in its right hand. Distinct burnt-orange rust, bright steel, and bleached ivory palette, NO cape, NO plume, NO halberd (completely distinct from Igris). Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, high readability against a dark navy (#060d16) battle map. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 43,
-        "maxW": 44,
-        "colors": 16,
-        "alphaCut": 0.26,
+        "targetH": 46,
+        "maxW": 48,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 215,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
+      ]
     },
     {
       "id": "enemy-crypt-ward",
@@ -321,19 +429,27 @@
       ],
       "publicPath": "sprites/original/crypt-warden.png",
       "rawName": "crypt-warden.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Crypt Warden: one imposing broad-shouldered undead tomb captain boss, skeletal face beneath a jagged dark iron funerary crown helm, clad in heavy tarnished verdigris-bronze and blackened steel gothic plate armor with spiked tomb pauldrons and a tattered dark slate-green burial mantle, commanding boss stance facing 3/4 to the right, gripping a massive broad two-handed tarnished iron greatsword angled forward with a small weathered bronze bell hanging at its hip. Distinct verdigris-bronze and dark steel palette, no crimson cloak, no halberd. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Crypt Warden: one imposing, broad-shouldered undead tomb captain boss in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~4 heads tall, heroic stout armored boss silhouette viewed from a slight high-3/4 isometric camera angle, commanding battle stance facing 3/4 to the right). Bright bleached-ivory skeletal face visible beneath a gleaming polished pale-steel and bright verdigris-turquoise gothic funerary crown helm, clad in chunky bright verdigris-patina bronze and gleaming silver-steel gothic plate armor with crisp white specular armor edge highlights and spiked tomb pauldrons (bright, rich patina teal-bronze and bright silver so it pops cleanly against a dark navy #060d16 battle map, NOT dark charcoal mush), wearing a tattered rich teal-jade burial mantle behind (NO crimson cloak, NO red plume, NO halberd, clearly distinct from Igris), gripping a massive broad gleaming pale-steel two-handed greatsword with bright white specular blade edge angled forward, and a bright antique-gold tomb bell hanging at its hip. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 51,
-        "maxW": 54,
-        "colors": 16,
+        "targetH": 54,
+        "maxW": 56,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 220,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
         "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "feet",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "feet"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png"
+      ]
     },
     {
       "id": "enemy-ash-wisp",
@@ -343,19 +459,26 @@
       ],
       "publicPath": "sprites/original/ash-wisp.png",
       "rawName": "ash-wisp.jpg",
-      "createdDate": "2026-12-08",
-      "prompt": "Ash Wisp: one drifting hovering dark-fantasy ash spirit formed of tightly curled layered dark charcoal-slate and pale ash-gray smoke ribbons spiraling down into a tapered smoky tail facing 3/4 to the right, wrapped around a small hollow soot-blackened cinder mask core with tiny dull matte burnt-ochre coal flecks inside its creases. Solid crisp pixel-art silhouette with hard opaque edges, read by wispy curved shape and dark charcoal-and-ash palette ONLY. Strictly NO glow, NO light halo, NO bloom, NO blur, NO translucent aura, NO sparkles, NO floating detached specks. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, matte muted ash-and-charcoal shading with clear contrast, full figure completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+      "createdDate": "2026-12-09",
+      "prompt": "Ash Wisp: one bold, chunky hovering dark-fantasy ash-and-cinder spirit in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites (compact strong ghostly miniature silhouette viewed from a slight high-3/4 isometric camera angle, facing 3/4 to the right, clearly distinct from Nightgaunt's clawed shroud and Flayed Ghost's red ribcage). Formed of crisp, solid, tightly coiled swirling ribbons of bright pale-silver ash, cool slate-blue smoke, and dark charcoal-slate interior creases tapering down into a curled wisp tail (bright pale-silver and cool slate-blue outer curls so it reads vividly and clearly against a very dark navy #060d16 battle map, NOT a dim dark gray smudge), wrapped around a crisp pale-bone cracked cinder mask face with tiny bold matte burnt-amber and warm terracotta-ochre coal-fleck core accents tucked inside the mask creases. Solid opaque crisp pixel-art silhouette with hard edges, native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines. Strictly NO glow, NO light halo, NO bloom, NO blur, NO translucent alpha aura, NO sparkles, NO floating detached specks, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 41,
-        "maxW": 36,
-        "colors": 16,
-        "alphaCut": 0.22,
+        "targetH": 46,
+        "maxW": 44,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 215,
+        "satBoost": 1.12,
+        "breakLum": 195,
+        "maxInteriorInk": 0.22,
+        "alphaCut": 0.24,
         "erode": 1,
-        "centerMode": "bbox",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "bbox"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-spirit/nightgaunt.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png"
+      ]
     },
     {
       "id": "enemy-lycan",

@@ -70,6 +70,19 @@ Original sprites are scored against these measured Wesnoth bounds:
   - Total contrast span `p95 - p05`: **>= 130** (Wesnoth range: `138–222`, median `190`).
 - **Stepped pixel shading (local contrast)**: Adjacent-pixel step rate (`iso>28`, fraction of interior pixels > 28 RGB from their nearest 4-neighbor) targets **>= 20%** (Wesnoth range `23%–45%`), replacing smooth gradients with crisp pixel clusters.
 
+### Mean Luminance, Saturation, Mottling, and Dark-Map Contrast (Measured Wesnoth Band)
+Measured directly from all 13 upstream Wesnoth sprites (team-color magenta pixels excluded) against the live battle map floor color `#060d16` (`--ground: #04070f` with `.mp-floor`'s 3% `--cyan` mix):
+- **Mean luminance (`meanLum`)**: **68 to 120** (Wesnoth range `56.2–106.7`, median `76.6`, mean `76.8`). Dark-themed monsters should stay above `65` via bright bone, steel, ivory teeth, or specular armor rims so they do not sink into the dark floor.
+- **Mean HSV saturation (`meanSat`)**: **0.15 to 0.42** (Wesnoth non-team range `0.11–0.41`, median `0.27`, mean `0.25`). Even ash, undead, or iron monsters need distinct warm/cool material hues (tarnished verdigris, burnt rust, slate-indigo, parchment bone) rather than monochrome gray mud (`< 0.10`).
+- **Texture crispness & anti-mottling**:
+  - **Local 3x3 non-ink luminance relief (`localStd`)**: **33 to 52** (Wesnoth range `32.4–48.8`, median `41.7`). Measures crisp stepped highlight-to-shadow pixel clusters rather than flat muddy midtones (`19–28`).
+  - **4-neighbor midtone noise (`midMottle`)**: **<= 52%** of interior midtone pixels (`35 <= luma < 145`) whose 4 cardinal neighbors are all different colors (Wesnoth `27%–59%`; noisy DCSS tiles `84%–91%`). `sameHueStd` (local luminance std among same-hue 4-neighbors) is reported alongside it for spotting noisy mottling.
+  - **Chunky silhouette presence**: interior solidity (`interior / total fg`) **>= 78%** (Wesnoth `73.8%–85.8%`, median `82.2%`) and opaque pixel mass **>= 900 px** for standard 1x1 figures (Wesnoth `767–1,904 px`, median `1,351 px`), avoiding skinny 1-px stick limbs that vanish at 360 px.
+- **Dark battle map contrast (WCAG relative luminance ratio vs `#060d16`)**:
+  - **Figure mean contrast (`crFig`)**: **>= 3.20** (Wesnoth `2.63–5.28`, median `3.22`).
+  - **Outline-adjacent interior contrast (`crNear`)**: **>= 3.30** (Wesnoth `3.05–6.01`, median `3.52`).
+  - **Outline-adjacent non-ink rim contrast (`crRim`)**: **>= 4.00** (Wesnoth `3.78–4.99`, median `4.22`).
+
 ### Dithering, Detail Budget, Pose, and Facing
 - **Dithering**: **None to sparse** (`0%–8%` checkerboard 2x2 incidence). Never apply Floyd-Steinberg error-diffusion noise; flat crisp pixel clusters beat noisy speckles at 360 px.
 - **Detail budget**: 2 to 4 distinct material color blocks per sprite. Features (head, weapon, shield, horns, legs) must read cleanly in 2–5 px wide clusters; drop sub-pixel painterly textures that collapse into muddy noise at 40–55 px height.
@@ -79,12 +92,13 @@ Original sprites are scored against these measured Wesnoth bounds:
 
 ## 4. Style-Match Score (0–100)
 
-Each original sprite is scored automatically against 6 measured Wesnoth pillars (total 100 points):
-1. **Palette discipline (20 pts)**: color count in `12–22` (10 pts) and median palette step `>= 26` RGB (10 pts).
-2. **Outer ink outline (20 pts)**: outer contour `luma < 45` in `72%–96%` with median outer luma `<= 28`.
-3. **Interior ink & seams (15 pts)**: interior `luma < 35` in `12%–42%` (not flat/un-inked `< 8%` and not crushed black `> 50%`).
-4. **Value dynamic range (20 pts)**: `p05 <= 22` (6 pts), `p95 >= 145` (7 pts), and span `p95 - p05 >= 130` (7 pts).
-5. **Crisp pixel stepping / anti-smear (15 pts)**: `iso>28% >= 20%` and checker-dither `<= 9%` (no error-diffusion noise, no muddy painterly gradients).
-6. **File size & binary alpha (10 pts)**: 0% semi-alpha pixels and PNG size `<= 8,192` bytes (ideally `<= 2,600` B).
+Run `python3 scripts/sprite-score.py` to score all 15 upstream sprites and all 37 originals against 7 measured Wesnoth pillars (total 100 points):
+1. **Palette discipline (10 pts)**: non-team color count in `10–26` (4 pts), median palette step `>= 26` RGB (4 pts), and checker-dither `<= 9%` (2 pts).
+2. **Ink outline & interior creases (10 pts)**: outer contour `luma < 45` in `68%–98%` (4 pts), median outer luma `<= 30` (2 pts), and interior creases `luma < 35` in `12%–42%` (4 pts).
+3. **Value dynamic range & highlight punch (16 pts)**: `p05 <= 22` (2 pts), `p95 >= 195` (8 pts), and span `p95 - p05 >= 175` (6 pts).
+4. **Luminance & saturation vs Wesnoth band (18 pts)**: non-team `meanLum` in `68–120` (10 pts) and non-team `meanSat` in `0.15–0.42` (8 pts).
+5. **Texture crispness, anti-mottling & silhouette mass (22 pts)**: 3x3 non-ink luminance relief `localStd` in `33–52` (10 pts), 4-neighbor midtone noise `midMottle <= 52%` (4 pts), silhouette solidity `>= 78%` (4 pts), and foreground mass `>= 900 px` (4 pts).
+6. **Dark battle map contrast vs `#060d16` (18 pts)**: figure mean contrast `crFig >= 3.2` (9 pts), outline-adjacent interior contrast `crNear >= 3.3` (5 pts), and outline-adjacent non-ink rim contrast `crRim >= 4.0` (4 pts).
+7. **Technical hygiene (6 pts)**: `0%` semi-alpha pixels (3 pts) and PNG size `<= 8,192` bytes (3 pts).
 
-Target threshold for acceptance: **>= 85 / 100** plus side-by-side visual sign-off at 360 px and 1280 px next to upstream Wesnoth sprites on the live battle map.
+Reference benchmark: the 13 upstream Wesnoth sprites score **mean 95.2, min 85.9, max 100.0** (the 2 tiny 32x32 DCSS sprites score 26.1 and 76.7, confirming why Wesnoth is the house style). Target threshold for acceptance: **>= 88 / 100** (matching or beating the Wesnoth-referenced A6 regeneration bar) plus 4x zoomed comparison against the Wesnoth references and side-by-side live battle map sign-off at 360 px and 1280 px.

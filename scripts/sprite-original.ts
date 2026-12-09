@@ -32,6 +32,7 @@ export type OriginalArtEntry = {
   readonly publicPath: string;
   readonly rawName: string;
   readonly createdDate: string;
+  readonly references?: readonly string[];
   readonly prompt: string;
   readonly postprocess: {
     readonly canvasW?: number;
@@ -43,12 +44,14 @@ export type OriginalArtEntry = {
     readonly colors: number;
     readonly minStep?: number;
     readonly targetP95?: number;
+    readonly satBoost?: number;
     readonly breakLum?: number;
     readonly maxInteriorInk?: number;
     readonly alphaCut: number;
     readonly erode: number;
     readonly contrast?: number;
     readonly noDarkEdge?: boolean;
+    readonly noExteriorOutline?: boolean;
     readonly centerMode: 'feet' | 'bbox';
   };
 };
