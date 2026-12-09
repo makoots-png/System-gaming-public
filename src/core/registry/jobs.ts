@@ -242,6 +242,14 @@ export function rareParentOf(job: RareClassName): CommonClassName {
   return RARER_CLASSES_RAW[job].parent;
 }
 
+const COMMON_BY_LOWER = new Map<string, CommonClassName>(
+  JOB_NAMES.map((name): [string, CommonClassName] => [name.toLowerCase(), name]),
+);
+
+/** Case-insensitive match against the 6 Common starter classes, or null. */
+export const canonicalCommonClass = (v: string): CommonClassName | null =>
+  COMMON_BY_LOWER.get(v.replace(/\s+/g, ' ').trim().toLowerCase()) ?? null;
+
 const RARE_BY_LOWER = new Map<string, RareClassName>(
   RARE_CLASS_NAMES.map((name): [string, RareClassName] => [name.toLowerCase(), name]),
 );
