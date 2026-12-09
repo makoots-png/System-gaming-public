@@ -36,7 +36,7 @@ import { BUILT_IN_STATUSES } from '../core/registry/statuses.ts';
 import { removeStatus, saveStatus } from '../core/library.ts';
 import { atHunter, atLibrary } from '../core/save-step.ts';
 import { CHRONICLE_WORDS, FEATS_SWITCH_WORDS, boardLine } from '../core/hunter/chronicle-view.ts';
-import { BLANK_DRAFT, awardKeepsPending, awardSaid, draftStep, gmAward, sendApproves, sendDeals, sendGives, sent } from '../core/award.ts';
+import { BLANK_DRAFT, awardKeepsPending, awardSaid, draftStep, gmAward, sendApproves, sendDeals, sendGives, sent, tieStands } from '../core/award.ts';
 import { PENDING_WORDS, localHunter, pendingApproveAll, pendingApproved, pendingAwardEvent, pendingEdited, pendingHeard, pendingOf, pendingRefused, rewardWaits, waitingIn } from '../core/hunter/pending.ts';
 import { LOOT_WORDS, dropDealt, dropLine, dropWaiting, lootOffered } from '../core/gates/pay.ts';
 import { SPAWN_TYPES, activeGateWave, can as canGate, hasGateWaves } from '../core/gates/gate.ts';
@@ -1208,7 +1208,7 @@ export function register(app) {
     app.setTab('gm', 'live');
     syncTabs();
     openAction('award');
-    say('#gm-award-msg', waitingOf() ? '' : 'Select who gets it, then tap Send award.');
+    say('#gm-award-msg', waitingOf() || sendGives(awardDraft) ? '' : 'Select who gets it, then tap Send award.');
   }
   function doAward() {
     const g = sendGives(awardDraft);
@@ -2145,8 +2145,12 @@ export function register(app) {
       const storyPill = $('#gm-story-pill'); if (storyPill) storyPill.hidden = running(S().storyRuns).length === 0;
       const ksJump = root.querySelector('[data-prep-go="keystones"]'); if (ksJump) ksJump.hidden = !app.rules().fight.keystone.on;
       if (awardDraft.at === 'opening') openDraft();
-      // the drop the form holds was set aside or given elsewhere, or its waiting reward was answered: the form lets it go
-      if (awardDraft.at === 'tied' && !tiedDrop() && !waitingOf()) draft({ type: 'gone' });
+      // the drop, pending reward, or shelf recipient the form holds is gone: the form lets it go
+      if (awardDraft.at === 'tied' && !tieStands(awardDraft, {
+        drop: () => !!tiedDrop(),
+        pending: () => !!waitingOf(),
+        shelf: to => (parseSheetKey(to) ? remotes().some(r => r.key === to) : !!store.hunter(to)),
+      })) draft({ type: 'gone' });
       showTie();
       const csig = JSON.stringify([ov(), S().library.statuses]), cs = $('#gm-cheat'); if (cs.dataset.sig !== csig) { cs.dataset.sig = csig; cs.innerHTML = cheatSheet(); }
       renderBoard(); renderTargets(); renderWaiting();

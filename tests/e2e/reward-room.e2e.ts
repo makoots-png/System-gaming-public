@@ -377,3 +377,37 @@ test('a held Give whose room changes before the hold fires writes its refusal vi
   await expect(gm.locator('#gm-board-msg')).toContainText('Not given. The room changed before Held the Mask was sent.', { timeout: 6_000 });
   await expect(gm.locator('#gm-board-msg')).toHaveClass(/\bbad\b/);
 });
+
+test('a room save update and redraw while a shelf award is open in the Award form keeps the shelf tie and Give button intact', async ({ device }) => {
+  const gm = (await device('gm-tie')).page, player = (await device('p-tie')).page;
+  const shelf = gm.locator('.sys-overlay.show.gs-ov');
+  await onboardGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Sora Tie', code);
+  await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await dismissAll(player, 4);
+  await go(gm, 'gm');
+  await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Sora Tie' })).toHaveCount(1, { timeout: 20_000 });
+
+  const own = await inspectHunter(gm, { remote: false });
+  await own.locator('[data-ggive]').tap();
+  await shelf.locator('[data-group="lie"] [data-give="seed-straight-face"]').tap();
+  await expect(gm.locator('#gm-award-tie')).toBeVisible();
+  await expect(gm.locator('#gm-award-go')).toHaveText('Give');
+  await expect(gm.locator('#gm-award-msg')).toHaveText('');
+
+  // Simulate a room poll / store change landing while the GM is looking at the Award form.
+  await gm.evaluate(() => {
+    hunterApp.store.update((s: any) => { s.settings.sync.cursor = (s.settings.sync.cursor || 0) + 1; }, 'sync-page');
+  });
+  await gm.waitForTimeout(100);
+
+  await expect(gm.locator('#gm-award-tie')).toBeVisible();
+  await expect(gm.locator('#gm-award-go')).toHaveText('Give');
+  await gm.locator('#gm-award-go', { hasText: 'Give' }).tap();
+  const win = gm.locator('.sys-overlay.show', { hasText: 'THE SYSTEM BELIEVED YOU TOO' });
+  await expect(win).toBeVisible();
+  await answerWindow(gm, 'THE SYSTEM BELIEVED YOU TOO');
+  const facts = await gm.evaluate(() => hunterApp.store.get().hunters.flatMap((h: any) => h.chronicle.facts.filter((f: any) => f.kind === 'given').map((f: any) => f.key)));
+  expect(facts).toEqual(['seed-straight-face']);
+});

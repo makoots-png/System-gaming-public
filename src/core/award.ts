@@ -264,3 +264,23 @@ export function sendDeals(draft: AwardDraft, unreached: number): { readonly deal
 export const sendGives = (draft: AwardDraft): Extract<DraftTie, { kind: 'shelf' }> | null => (draft.at === 'tied' && draft.tie.kind === 'shelf' ? draft.tie : null);
 /** The waiting reward a send from `draft` approves in its write (hunter/pending.ts `pendingApproved`), or null. */
 export const sendApproves = (draft: AwardDraft): EventId | null => (draft.at === 'tied' && draft.tie.kind === 'pending' ? draft.tie.id : null);
+/**
+ * Whether `draft`'s tie still stands on a redraw: a fight's drop while it still waits, a pending reward while it still
+ * waits, or a shelf award while its recipient is still at the table. Exhaustive over `DraftTie`, so a new tie kind
+ * cannot be silently dropped on redraw.
+ */
+export function tieStands(
+  draft: AwardDraft,
+  has: {
+    readonly drop: (fight: FightId) => boolean;
+    readonly pending: (id: EventId) => boolean;
+    readonly shelf: (to: string) => boolean;
+  },
+): boolean {
+  if (draft.at !== 'tied') return true;
+  switch (draft.tie.kind) {
+    case 'drop': return has.drop(draft.tie.fight);
+    case 'pending': return has.pending(draft.tie.id);
+    case 'shelf': return has.shelf(draft.tie.to);
+  }
+}

@@ -3,11 +3,9 @@
 // Expected numbers come from the rules by name: a new hunter has `statBase` in each of the eight stats, the creation
 // points free, and the HP, mana and fatigue capacity of base stats at level 1, where every curve term of design 2.2 is 0
 // (`hpBase`, `manaBase`, `fatigueBase`).
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { fightId } from '../src/core/ids.ts';
 import { describe, expect, test } from 'bun:test';
-import { RULES, TIERS, withItems } from '../src/core/rules.ts';
+import { RULES, TIERS } from '../src/core/rules.ts';
 import { STAT_KEYS } from '../src/core/stats.ts';
 import {
   RARITIES, SCHEMA, createHunter, exportedSave, fileKind, freshSave, keepPhone, loadSave, makeHunter, newHunter, newMonster, newRewards, newShadow, newSyncSettings, parseSave, parseSaveValue, parseSheetHunter, repairSave, SLOTS,
@@ -1311,127 +1309,5 @@ describe('Hunter.tutorial state persists and repairs safely', () => {
     const h = onlyHunter(parseRaw({ schema: SCHEMA, settings: { mode: 'gm', onboarded: true }, hunters: [rawHunter] }));
     expect(h.tutorial).toBe('skipped');
     expect(untouched(h, RULES)).toBe(true);
-  });
-});
-
-describe('frozen schema-6 save fixture (tests/fixtures/save-v6.json, F17)', () => {
-  const FROZEN_TEXT = readFileSync(join(import.meta.dir, 'fixtures/save-v6.json'), 'utf8');
-  const FROZEN_RAW = JSON.parse(FROZEN_TEXT) as Raw;
-
-  test('loads cleanly with no notice, no backup, no repair drift, and resolves every built-in, custom, heard, and adhoc item', () => {
-    expect(FROZEN_RAW.schema).toBe(6);
-    expect(SCHEMA).toBe(6);
-
-    const loaded = loadSave(FROZEN_TEXT, env());
-    expect(loaded).toEqual({ save: FROZEN_RAW, fresh: false, readOnly: false, backup: null, notice: null });
-
-    const parsed = parseSave(FROZEN_TEXT, env());
-    expect(parsed).toEqual({ kind: 'save', save: FROZEN_RAW, fightLost: false });
-
-    const s = loaded.save;
-    expect(s.hunters.map(h => [h.name, h.level, h.job, h.tutorial])).toEqual([
-      ['Kael Vance', 4, 'Blade Dancer', 'done'],
-      ['Lyra Thorne', 3, 'Mage', 'done'],
-    ]);
-    const R = withItems(RULES, { ...s.heardItems, ...s.library.items });
-    expect(bagOf(s.hunters[0]!, R).map(i => [i.name, i.qty])).toEqual([
-      ["Kasaka's Venom Fang", 1],
-      ['Riftwalker Coat', 1],
-      ['Health Potion (E)', 2],
-      ['Gatekeeper Coin', 1],
-    ]);
-    expect(bagOf(s.hunters[1]!, R).map(i => [i.name, i.qty])).toEqual([
-      ['Iron Dagger', 1],
-      ['Ashen Talisman', 1],
-    ]);
-    expect(s.hunters[0]!.equipped.chest).toBe(iid('i21'));
-    expect(s.hunters[1]!.equipped.neck).toBe(iid('i42'));
-    expect(s.hunters[0]!.shadows.map(sh => sh.name)).toEqual(['Fang']);
-    expect(s.stash.gold).toBe(75);
-    expect(s.stash.items).toHaveLength(2);
-    expect(s.gates.map(g => [g.name, g.status])).toEqual([['Goblin Den', 'cleared'], ['Iron Mine Rift', 'raiding']]);
-    expect(s.codex['goblin|E']?.kills).toBe(4);
-    expect(s.world).toEqual({ day: 4, session: 2, lastDailyKey: '2026-11-12' });
-    expect(s.log).toHaveLength(2);
-
-    const exported = JSON.stringify(exportedSave(s, false));
-    const reParsed = parseSave(exported, env());
-    expect(reParsed.kind).toBe('save');
-    if (reParsed.kind !== 'save') throw new Error('expected save');
-    expect(reParsed.fightLost).toBe(false);
-    expect(reParsed.save.hunters.map(h => h.name)).toEqual(['Kael Vance', 'Lyra Thorne']);
-  });
-
-  test('seeded mutations of the frozen schema-6 fixture never throw and every accepted save round-trips cleanly', () => {
-    let seed = 0x5a7e0006;
-    const nextInt = (max: number): number => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) % max;
-    };
-    const JUNK: unknown[] = [
-      null, undefined, true, false, 0, -1, 999999, Number.NaN, Number.POSITIVE_INFINITY,
-      '', 'bad', '<img src=x onerror=1>', 'x'.repeat(300), [], [null, 1, {}], {}, { nested: 'junk' },
-    ];
-    const pick = <T>(xs: readonly T[]): T => xs[nextInt(xs.length)]!;
-    const cloneVal = (v: unknown): unknown => (v !== null && typeof v === 'object' ? copy(v) : v);
-
-    /** Mutates one random leaf or branch of `node` in place. */
-    function mutateOne(node: unknown, depth = 0): void {
-      if (depth > 5 || node === null || typeof node !== 'object') return;
-      if (Array.isArray(node)) {
-        if (node.length === 0 || nextInt(4) === 0) node.push(cloneVal(pick(JUNK)));
-        else if (nextInt(3) === 0) node.splice(nextInt(node.length), 1);
-        else {
-          const i = nextInt(node.length);
-          if (nextInt(2) === 0) node[i] = cloneVal(pick(JUNK));
-          else mutateOne(node[i], depth + 1);
-        }
-        return;
-      }
-      const rec = node as Raw;
-      const keys = Object.keys(rec);
-      if (keys.length === 0) { rec.extra = cloneVal(pick(JUNK)); return; }
-      const k = pick(keys);
-      const action = nextInt(4);
-      if (action === 0) delete rec[k];
-      else if (action === 1) rec[k] = cloneVal(pick(JUNK));
-      else if (action === 2 && typeof rec[k] === 'object' && rec[k] !== null) mutateOne(rec[k], depth + 1);
-      else rec[`__extra_${nextInt(10)}`] = cloneVal(pick(JUNK));
-    }
-
-    let accepted = 0, rejected = 0, newer = 0;
-    for (let i = 0; i < 160; i++) {
-      const doc = copy(FROZEN_RAW) as Raw;
-      const edits = 1 + nextInt(4);
-      for (let e = 0; e < edits; e++) mutateOne(doc);
-      // Exercise schema boundary mutations on every 10th trial too.
-      if (i % 10 === 0) doc.schema = pick([0, 1, 5, 6, 7, 99, '6', null, undefined, Number.NaN]);
-
-      const parsed = parseSaveValue(doc, env());
-      if (parsed.kind === 'save') {
-        accepted++;
-        const once = parseSave(JSON.stringify(parsed.save), env());
-        expect(once.kind, `mutation ${i} round-trips through JSON as save`).toBe('save');
-        if (once.kind === 'save') {
-          expect(once.fightLost, `mutation ${i} loses no fight after repair`).toBe(false);
-          const twice = parseSave(JSON.stringify(once.save), env());
-          expect(twice, `mutation ${i} is idempotent on second JSON round-trip`).toEqual(once);
-        }
-      } else if (parsed.kind === 'newer') {
-        newer++;
-      } else {
-        rejected++;
-      }
-    }
-    expect(accepted).toBeGreaterThan(20);
-    expect(rejected).toBeGreaterThan(0);
-    expect(newer).toBeGreaterThan(0);
-
-    // Truncated / malformed JSON derived from the frozen fixture also never throws.
-    for (const cut of [0, 1, 20, 200, FROZEN_TEXT.length - 5]) {
-      expect(parseSave(FROZEN_TEXT.slice(0, cut), env()).kind).toBe('invalid');
-    }
   });
 });

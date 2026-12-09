@@ -1,6 +1,6 @@
 // What one of the GM view's actions writes (src/core/award.ts): its change, its posts and its log line in one answer.
 import { describe, expect, test } from 'bun:test';
-import { AWARD_DRAFT_EVENTS, AWARD_DRAFT_STATES, BLANK_DRAFT, awardKeepsPending, awardSaid, draftStep, gmAward, sendApproves, sendDeals, sendGives, sent } from '../src/core/award.ts';
+import { AWARD_DRAFT_EVENTS, AWARD_DRAFT_STATES, BLANK_DRAFT, awardKeepsPending, awardSaid, draftStep, gmAward, sendApproves, sendDeals, sendGives, sent, tieStands } from '../src/core/award.ts';
 import type { AwardDraft, AwardDraftEvent } from '../src/core/award.ts';
 import { dropDealt } from '../src/core/gates/pay.ts';
 import { isRefused } from '../src/core/save-step.ts';
@@ -125,6 +125,23 @@ describe('the Award form\'s tie to a fight\'s drop (SMX-gates-1, SMX-views-11)',
   test('a send of the loot that would leave a picked player without it (no room) is refused whole, so nothing is written and the loot waits (SMX-gates-1.1)', () => {
     expect(sendDeals(STATES.tied, 1)).toEqual({ ok: false, why: 'unreached' });
     expect(sendDeals(BLANK_DRAFT, 1), 'an award that is not the loot goes to whom it reaches, as before').toEqual({ deals: null });
+  });
+
+  test('tieStands keeps a shelf tie standing across redraws while its recipient is still at the table, and drops only the tie kind that actually left', () => {
+    const ID = parseEventId('d-p1-1abc-wxyz')!;
+    const given = { key: 'seed-straight-face', name: 'Straight Face', window: null };
+    const shelfTie: AwardDraft = { at: 'tied', tie: { kind: 'shelf', given, to: 'h1' } };
+    const pendingTie: AwardDraft = { at: 'tied', tie: { kind: 'pending', id: ID } };
+    const none = { drop: () => false, pending: () => false, shelf: () => false };
+
+    expect(tieStands(BLANK_DRAFT, none)).toBe(true);
+    expect(tieStands(STATES.opening, none)).toBe(true);
+    expect(tieStands(STATES.tied, { ...none, drop: f => f === F })).toBe(true);
+    expect(tieStands(STATES.tied, none)).toBe(false);
+    expect(tieStands(pendingTie, { ...none, pending: id => id === ID })).toBe(true);
+    expect(tieStands(pendingTie, none)).toBe(false);
+    expect(tieStands(shelfTie, { ...none, shelf: to => to === 'h1' })).toBe(true);
+    expect(tieStands(shelfTie, none)).toBe(false);
   });
 });
 
