@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "generator": "Nano Banana 3 via Antigravity",
+  "postprocessScript": "scripts/sprite-postprocess.py",
+  "maxFileBytes": 8192,
+  "figures": [
+    {
+      "id": "enemy-tunnel-rat",
+      "label": "Tunnel Rat",
+      "seeds": ["tunnel-rat"],
+      "publicPath": "sprites/original/tunnel-rat.png",
+      "rawName": "tunnel-rat.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Tunnel Rat: one dog-sized hunched dungeon sewer rat on all fours, scruffy dark brown and charcoal-gray matted fur, long curved pale gray-pink scaly tail, hunched spiny back, bared yellowed fangs, small sharp claws, in an aggressive mid-scurry quadruped pose facing 3/4 to the right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between shadows and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "postprocess": {
+        "targetH": 28,
+        "maxW": 44,
+        "colors": 28,
+        "alphaCut": 0.28,
+        "erode": 2,
+        "centerMode": "bbox"
+      }
+    },
+    {
+      "id": "enemy-goblin",
+      "label": "Goblin",
+      "seeds": ["goblin"],
+      "publicPath": "sprites/original/goblin.png",
+      "rawName": "goblin.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Goblin: one small wiry dungeon goblin skirmisher, olive-green skin, large pointed ears, hunched nimble combat stance facing 3/4 to the right, wearing patched dark brown leather rags and shin wraps, gripping a notched rusted iron dagger forward in its right hand. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 37,
+        "maxW": 38,
+        "colors": 28,
+        "alphaCut": 0.35,
+        "erode": 2,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-gob-shaman",
+      "label": "Goblin Shaman",
+      "seeds": ["goblin-shaman"],
+      "publicPath": "sprites/original/goblin-shaman.png",
+      "rawName": "goblin-shaman.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Goblin Shaman: one small hunched dungeon goblin spellcaster, olive-green skin, pointed ears poking out from a tattered dark slate-blue hooded cloak over weathered charcoal robes, facing 3/4 to the right, gripping a tall crooked gnarled wooden staff topped with a dull pale carved bone charm. No magic glow, no energy aura, no sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 40,
+        "maxW": 40,
+        "colors": 28,
+        "alphaCut": 0.26,
+        "erode": 2,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-brine-gob",
+      "label": "Brine Scrapper",
+      "seeds": ["brine-goblin-scrapper"],
+      "publicPath": "sprites/original/brine-goblin-scrapper.png",
+      "rawName": "brine-goblin-scrapper.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Brine Goblin Scrapper: one stocky sea-weathered dockyard goblin brawler, pale muted sea-green skin, pointed ears, wearing a salt-stained dark oiled-canvas apron, frayed rope belt, and heavy boots, aggressive low brawler stance facing 3/4 to the right, swinging a heavy rusted iron dockyard gaff hook forward. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 38,
+        "maxW": 44,
+        "colors": 28,
+        "alphaCut": 0.30,
+        "erode": 2,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-gob-harpoon",
+      "label": "Harpoon Goblin",
+      "seeds": ["harpoon-skirmisher"],
+      "publicPath": "sprites/original/harpoon-skirmisher.png",
+      "rawName": "harpoon-skirmisher.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Harpoon Skirmisher: one lean coastal dockyard goblin ranged fighter, pale muted olive-green skin, pointed ears, wearing a weathered dark gray-brown oilskin poncho scarf and a coil of hemp rope at its hip, crouched throwing/aiming stance facing 3/4 to the right, holding a long diagonal barbed iron harpoon angled forward-right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full harpoon completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 40,
+        "maxW": 50,
+        "colors": 28,
+        "alphaCut": 0.20,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-pack-brute",
+      "label": "Packing Brute",
+      "seeds": ["packing-brute"],
+      "publicPath": "sprites/original/packing-brute.png",
+      "rawName": "packing-brute.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Packing Brute: one massive, wide-shouldered, hulking heavy dockyard goblin brute with a thick muscular chest, hunched broad back, heavy arms, dark mossy-green skin, pointed ears, wearing a thick studded brown leather cannery apron and iron gauntlets, sturdy heavy stance facing 3/4 to the right, resting a huge heavy iron cargo mallet and hook-maul across its shoulder. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 47,
+        "maxW": 50,
+        "colors": 28,
+        "alphaCut": 0.32,
+        "erode": 2,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-bone-shaman",
+      "label": "Bone Shaman",
+      "seeds": ["bone-shaman"],
+      "publicPath": "sprites/original/bone-shaman.png",
+      "rawName": "bone-shaman.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Bone Shaman: one hunched goblin curse-caster, pale gray-green skin, wearing a distinct bleached ivory-white horned animal skull mask headdress and a shawl of pale ribs and bone charms over dark charcoal tattered robes, facing 3/4 to the right, gripping a crooked bone rattle staff topped with small skulls. No magic glow, no aura, no sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 42,
+        "maxW": 42,
+        "colors": 28,
+        "alphaCut": 0.26,
+        "erode": 2,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-gob-chief",
+      "label": "Goblin Chief",
+      "seeds": ["ledger-goblin-chief", "goblin-chief"],
+      "publicPath": "sprites/original/goblin-chief.png",
+      "rawName": "goblin-chief.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Goblin Chief: one commanding, broad-shouldered goblin warlord boss, deep olive-green skin, fierce snarling face, wearing spiked dark-iron shoulder pauldrons, a jagged iron-and-bone war crown helm, dark chainmail, and a tattered deep crimson war-cloak, wide imposing stance facing 3/4 to the right, gripping a huge broad notched iron cleaver forward. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+      "postprocess": {
+        "targetH": 49,
+        "maxW": 52,
+        "colors": 28,
+        "alphaCut": 0.32,
+        "erode": 2,
+        "centerMode": "feet"
+      }
+    }
+  ]
+}

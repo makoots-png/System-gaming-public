@@ -34,6 +34,18 @@ export type SpritePngProvenanceRow = {
   readonly docs: readonly string[];
 };
 
+/** Provenance record for one original PNG sprite created for this project under `public/sprites/original/`. */
+export type SpritePngOriginalRow = {
+  readonly source: 'original';
+  readonly publicPath: string;
+  readonly sha256: string;
+  readonly generator: string;
+  readonly prompt: string;
+  readonly createdDate: string;
+  readonly drawEffects: string;
+  readonly docs: readonly string[];
+};
+
 /** Provenance record for one served notice or license file shipped under `public/sprites/`. */
 export type SpritePngNoticeRow = {
   readonly publicPath: string;
@@ -48,7 +60,7 @@ export const PNG_NOTICES: readonly SpritePngNoticeRow[] = [
   },
   {
     publicPath: "sprites/CREDITS.txt",
-    sha256: "b3815e8677edaf0b60374b0a409628353f82053c61cbcfa1d26f84297b4fe25b",
+    sha256: "2d61adc671f3e558a52401076c60f22549bc316ab3bd82ae5ed248bdd81cd765",
   },
   {
     publicPath: "sprites/dcss-6c740408/LICENSE",
@@ -2312,12 +2324,100 @@ export const PNG_PROVENANCE: readonly SpritePngProvenanceRow[] = [
   },
 ];
 
-/** Formats the deterministic plain-text `public/sprites/CREDITS.txt` file from provenance rows. */
-export function formatPngCredits(rows: readonly SpritePngProvenanceRow[]): string {
+/** One provenance row per original PNG sprite under `public/sprites/original/`, sorted by `publicPath`. */
+export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
+  {
+    source: "original",
+    publicPath: "sprites/original/bone-shaman.png",
+    sha256: "5bbb30dd28bc0865237d810033fa051095fbff6cdbf4a463ce2cd0e98c76d827",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Bone Shaman: one hunched goblin curse-caster, pale gray-green skin, wearing a distinct bleached ivory-white horned animal skull mask headdress and a shawl of pale ribs and bone charms over dark charcoal tattered robes, facing 3/4 to the right, gripping a crooked bone rattle staff topped with small skulls. No magic glow, no aura, no sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-bone-shaman"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/brine-goblin-scrapper.png",
+    sha256: "4b2b65a2a75a5b8c0180291980240fec71550f8f2f509e88f8590cb8dc912909",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Brine Goblin Scrapper: one stocky sea-weathered dockyard goblin brawler, pale muted sea-green skin, pointed ears, wearing a salt-stained dark oiled-canvas apron, frayed rope belt, and heavy boots, aggressive low brawler stance facing 3/4 to the right, swinging a heavy rusted iron dockyard gaff hook forward. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-brine-gob"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/goblin-chief.png",
+    sha256: "b781ba8b4d7062b03b80384e8668155d245b1f01ce7f12aedeb0e99e120d62ec",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Goblin Chief: one commanding, broad-shouldered goblin warlord boss, deep olive-green skin, fierce snarling face, wearing spiked dark-iron shoulder pauldrons, a jagged iron-and-bone war crown helm, dark chainmail, and a tattered deep crimson war-cloak, wide imposing stance facing 3/4 to the right, gripping a huge broad notched iron cleaver forward. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-gob-chief"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/goblin-shaman.png",
+    sha256: "b9064d27239255724753d234e7495c6d98bd7866692c75850b4df45d4dab7cb3",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Goblin Shaman: one small hunched dungeon goblin spellcaster, olive-green skin, pointed ears poking out from a tattered dark slate-blue hooded cloak over weathered charcoal robes, facing 3/4 to the right, gripping a tall crooked gnarled wooden staff topped with a dull pale carved bone charm. No magic glow, no energy aura, no sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-gob-shaman"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/goblin.png",
+    sha256: "cf968d674fca8ea9daeed34297a0467ca9c67c8556a4111e67be5d833a8d6903",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Goblin: one small wiry dungeon goblin skirmisher, olive-green skin, large pointed ears, hunched nimble combat stance facing 3/4 to the right, wearing patched dark brown leather rags and shin wraps, gripping a notched rusted iron dagger forward in its right hand. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-goblin"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/harpoon-skirmisher.png",
+    sha256: "759a35dc4ea4de6ec3fc6b8bf5ec8790875587003f847e4301607f84c0d499f3",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Harpoon Skirmisher: one lean coastal dockyard goblin ranged fighter, pale muted olive-green skin, pointed ears, wearing a weathered dark gray-brown oilskin poncho scarf and a coil of hemp rope at its hip, crouched throwing/aiming stance facing 3/4 to the right, holding a long diagonal barbed iron harpoon angled forward-right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full harpoon completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-gob-harpoon"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/packing-brute.png",
+    sha256: "dfa435ac51d223e43d2053ae0f388b666464705e071f0673ef5cc4454d52c0ea",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Packing Brute: one massive, wide-shouldered, hulking heavy dockyard goblin brute with a thick muscular chest, hunched broad back, heavy arms, dark mossy-green skin, pointed ears, wearing a thick studded brown leather cannery apron and iron gauntlets, sturdy heavy stance facing 3/4 to the right, resting a huge heavy iron cargo mallet and hook-maul across its shoulder. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-pack-brute"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/tunnel-rat.png",
+    sha256: "42697feb4ddb588b3aa278f1213f48f876516082be3cfc0743e1a27253f64794",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Tunnel Rat: one dog-sized hunched dungeon sewer rat on all fours, scruffy dark brown and charcoal-gray matted fur, long curved pale gray-pink scaly tail, hunched spiny back, bared yellowed fangs, small sharp claws, in an aggressive mid-scurry quadruped pose facing 3/4 to the right. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between shadows and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-tunnel-rat"],
+  },
+];
+
+/** Formats the deterministic plain-text `public/sprites/CREDITS.txt` file from upstream and original provenance rows. */
+export function formatPngCredits(
+  rows: readonly SpritePngProvenanceRow[],
+  originals: readonly SpritePngOriginalRow[] = PNG_ORIGINAL_PROVENANCE,
+): string {
   const out: string[] = [
-    'THE HUNTER SYSTEM: UPSTREAM SPRITE CREDITS',
+    'THE HUNTER SYSTEM: SPRITE CREDITS',
     'Generated from src/core/registry/sprites/png-provenance.ts. Do not edit by hand.',
-    'Every PNG under public/sprites/ is an unchanged upstream file. Each keeps its own upstream license.',
+    'Upstream PNGs under public/sprites/wesnoth-7284df50/ and public/sprites/dcss-6c740408/ are unchanged upstream files. Each keeps its own upstream license.',
+    'Original PNGs under public/sprites/original/ were created for this app with Nano Banana 3 via Antigravity.',
     'License texts beside this file: licenses/GPL-2.0.txt and licenses/CC-BY-SA-4.0.txt.',
     'Upstream notices beside this file: wesnoth-7284df50/copyright, dcss-6c740408/LICENSE, and crawl-tiles-a6ea1655/ARTISTS.md.',
     '',
@@ -2328,6 +2428,14 @@ export function formatPngCredits(rows: readonly SpritePngProvenanceRow[]): strin
     out.push(
       `${row.publicPath} | artist: ${row.artist} | license: ${row.license} (${licenseUrl}) | upstream: ${upstreamUrl} | changes: ${row.drawEffects}`,
     );
+  }
+  if (originals.length > 0) {
+    out.push('', 'ORIGINAL SPRITE ART');
+    for (const row of originals) {
+      out.push(
+        `${row.publicPath} | source: ${row.generator} | date: ${row.createdDate} | prompt: ${row.prompt} | changes: ${row.drawEffects}`,
+      );
+    }
   }
   return `${out.join('\n')}\n`;
 }

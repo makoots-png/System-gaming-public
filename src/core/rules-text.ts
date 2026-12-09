@@ -426,7 +426,7 @@ export const SPRITE_CREDIT = {
 
 /** The sentence at the Rules page's foot that links the map figures' credits and license texts, as plain words. */
 export const spriteCreditLine = (): string =>
-  `Map figures come from upstream art under ${SPRITE_CREDIT.gpl.text} and ${SPRITE_CREDIT.cc.text}. See ${SPRITE_CREDIT.credits.text}.`;
+  `Map figures use original art and upstream art under ${SPRITE_CREDIT.gpl.text} and ${SPRITE_CREDIT.cc.text}. See ${SPRITE_CREDIT.credits.text}.`;
 
 /**
  * How a mythic fights, as the Rules page states it (notes-11-keystones.md B.5, unit MY7): phases that each hold part of its

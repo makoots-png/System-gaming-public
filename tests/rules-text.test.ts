@@ -422,7 +422,7 @@ describe('the icons\' credit', () => {
     expect(SPRITE_CREDIT.credits.url).toBe('sprites/CREDITS.txt');
     expect(SPRITE_CREDIT.gpl.url).toBe('sprites/licenses/GPL-2.0.txt');
     expect(SPRITE_CREDIT.cc.url).toBe('sprites/licenses/CC-BY-SA-4.0.txt');
-    expect(spriteCreditLine()).toBe('Map figures come from upstream art under GPL-2.0 and CC BY-SA 4.0. See sprite credits.');
+    expect(spriteCreditLine()).toBe('Map figures use original art and upstream art under GPL-2.0 and CC BY-SA 4.0. See sprite credits.');
   });
 });
 

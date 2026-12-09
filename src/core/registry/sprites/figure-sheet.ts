@@ -73,7 +73,7 @@ export const HUNTER_FIGURE_LABELS: Readonly<Record<PngHunterWardrobeId, string>>
   'hunter-shocktrooper': 'Shocktrooper',
 };
 
-/** Plain labels for the 7 PNG enemy figures in the GM bestiary and fight sprite pickers. */
+/** Plain labels for the PNG enemy figures in the GM bestiary and fight sprite pickers. */
 export const ENEMY_FIGURE_LABELS: Readonly<Record<PngEnemyDocId, string>> = {
   'enemy-nightgaunt': 'Nightgaunt',
   'enemy-igris': 'Death Knight',
@@ -82,9 +82,17 @@ export const ENEMY_FIGURE_LABELS: Readonly<Record<PngEnemyDocId, string>> = {
   'enemy-kamish': 'Bone Dragon',
   'enemy-flayed-ghost': 'Flayed Ghost',
   'enemy-beru': 'Shadow Ant',
+  'enemy-tunnel-rat': 'Tunnel Rat',
+  'enemy-goblin': 'Goblin',
+  'enemy-gob-shaman': 'Goblin Shaman',
+  'enemy-brine-gob': 'Brine Scrapper',
+  'enemy-gob-harpoon': 'Harpoon Goblin',
+  'enemy-pack-brute': 'Packing Brute',
+  'enemy-bone-shaman': 'Bone Shaman',
+  'enemy-gob-chief': 'Goblin Chief',
 };
 
-/** Plain labels for all 15 PNG-backed map figures (hunters and enemies). */
+/** Plain labels for all PNG-backed map figures (hunters and enemies). */
 export const FIGURE_LABELS: Readonly<Record<SpritePngId, string>> = {
   ...HUNTER_FIGURE_LABELS,
   ...ENEMY_FIGURE_LABELS,

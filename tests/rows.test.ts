@@ -311,7 +311,7 @@ describe('a monster', () => {
   test('its seed\'s tweak scales its HP, adds to its stats and carries its traits', () => {
     const tweak = { hp: 0.7, stats: { ins: 8 }, traits: ['slow' as const] };
     const [r] = monsterRows(monster({ archetype: 'caster', tweak }), [id('m1')], R);
-    expect(r!.origin).toEqual({ kind: 'monster', name: 'Goblin', rank: 'E', archetype: 'caster', monsterKind: 'normal', tweak: { ...tweak, dealt: 1 } });
+    expect(r!.origin).toEqual({ kind: 'monster', name: 'Goblin', rank: 'E', archetype: 'caster', monsterKind: 'normal', tweak: { ...tweak, dealt: 1 }, figure: 'enemy-goblin' });
     expect(rowHp(r!)).toBe(monsterSheet('E', 'caster', 'normal', RULES, [], { ...tweak, dealt: 1 }).hpMax);
     expect(rowHp(r!)).toBeLessThan(monsterSheet('E', 'caster', 'normal', RULES).hpMax);
   });

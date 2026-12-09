@@ -2766,10 +2766,490 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
       "alpha": "soft",
       "wesnothShadow": "keep"
     }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-tunnel-rat",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 14,
+      "maxX": 57,
+      "minY": 31,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 14,
+      "maxX": 57,
+      "minY": 31,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/tunnel-rat.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-goblin",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 24,
+      "maxX": 50,
+      "minY": 22,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 24,
+      "maxX": 50,
+      "minY": 22,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/goblin.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-gob-shaman",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 23,
+      "maxX": 51,
+      "minY": 19,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 23,
+      "maxX": 51,
+      "minY": 19,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/goblin-shaman.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-brine-gob",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 22,
+      "maxX": 61,
+      "minY": 21,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 22,
+      "maxX": 61,
+      "minY": 21,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/brine-goblin-scrapper.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-gob-harpoon",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 16,
+      "maxX": 61,
+      "minY": 19,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 16,
+      "maxX": 61,
+      "minY": 19,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/harpoon-skirmisher.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-pack-brute",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 20,
+      "maxX": 60,
+      "minY": 12,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 20,
+      "maxX": 60,
+      "minY": 12,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/packing-brute.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-bone-shaman",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 26,
+      "maxX": 53,
+      "minY": 18,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 26,
+      "maxX": 53,
+      "minY": 18,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/bone-shaman.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-gob-chief",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 13,
+      "maxX": 64,
+      "minY": 12,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 13,
+      "maxX": 64,
+      "minY": 12,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/goblin-chief.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
   }
 ];
 
-/** All 15 PNG-backed sprite documents (8 hunters + 7 enemies). */
+/** All PNG-backed sprite documents (8 hunters + 15 enemies). */
 export const PNG_SPRITE_DOCS: readonly SpritePngDoc[] = [...PNG_HUNTER_DOCS, ...PNG_ENEMY_DOCS];
 
 /** Lookup map from PNG sprite document id to document manifest entry. */
@@ -2801,6 +3281,14 @@ export const PNG_ENEMY_IDS = [
   'enemy-kamish',
   'enemy-flayed-ghost',
   'enemy-beru',
+  'enemy-tunnel-rat',
+  'enemy-goblin',
+  'enemy-gob-shaman',
+  'enemy-brine-gob',
+  'enemy-gob-harpoon',
+  'enemy-pack-brute',
+  'enemy-bone-shaman',
+  'enemy-gob-chief',
 ] as const;
 
 /** One enemy document id from the PNG-backed set. */
@@ -2850,12 +3338,12 @@ export const PNG_CLASS_DEFAULTS: Readonly<Record<ClassName, PngHunterWardrobeId>
   Godfist: 'hunter-shocktrooper',
 };
 
-/** Bestiary seed slug to PNG enemy document id, or `icon` when no horror sprite is locked yet (all 43 SEEDS). */
+/** Bestiary seed slug to PNG enemy document id, or `icon` when no figure is locked yet (all 43 SEEDS). */
 export const PNG_SEED_TABLE: Readonly<Record<string, PngEnemyDocId | 'icon'>> = {
-  goblin: 'icon',
-  'goblin-shaman': 'icon',
+  goblin: 'enemy-goblin',
+  'goblin-shaman': 'enemy-gob-shaman',
   'giant-centipede': 'icon',
-  'tunnel-rat': 'icon',
+  'tunnel-rat': 'enemy-tunnel-rat',
   'mire-stalker': 'enemy-beru',
   'hollow-thrall': 'enemy-igris',
   'ash-wisp': 'enemy-flayed-ghost',
@@ -2864,12 +3352,12 @@ export const PNG_SEED_TABLE: Readonly<Record<string, PngEnemyDocId | 'icon'>> = 
   'broodmother-centipede': 'enemy-beru',
   'crypt-warden': 'enemy-igris',
   'sump-troll': 'enemy-giant',
-  'brine-goblin-scrapper': 'icon',
-  'harpoon-skirmisher': 'icon',
-  'packing-brute': 'icon',
-  'bone-shaman': 'icon',
-  'ledger-goblin-chief': 'icon',
-  'goblin-chief': 'icon',
+  'brine-goblin-scrapper': 'enemy-brine-gob',
+  'harpoon-skirmisher': 'enemy-gob-harpoon',
+  'packing-brute': 'enemy-pack-brute',
+  'bone-shaman': 'enemy-bone-shaman',
+  'ledger-goblin-chief': 'enemy-gob-chief',
+  'goblin-chief': 'enemy-gob-chief',
   usher: 'enemy-flayed-ghost',
   'head-usher': 'enemy-nightgaunt',
   'steel-fanged-lycan': 'icon',

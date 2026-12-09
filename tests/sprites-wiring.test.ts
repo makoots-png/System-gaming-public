@@ -176,8 +176,19 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure(seedBySlug('gate-troll'))).toBe('enemy-giant');
     expect(monsterFigure(seedBySlug('kamish'))).toBe('enemy-kamish');
 
+    // Newly wired A1 original E-rank monster figures (Tunnel Rat + goblin family)
+    expect(monsterFigure(seedBySlug('tunnel-rat'))).toBe('enemy-tunnel-rat');
+    expect(monsterFigure(seedBySlug('goblin'))).toBe('enemy-goblin');
+    expect(monsterFigure(seedBySlug('goblin-shaman'))).toBe('enemy-gob-shaman');
+    expect(monsterFigure(seedBySlug('brine-goblin-scrapper'))).toBe('enemy-brine-gob');
+    expect(monsterFigure(seedBySlug('harpoon-skirmisher'))).toBe('enemy-gob-harpoon');
+    expect(monsterFigure(seedBySlug('packing-brute'))).toBe('enemy-pack-brute');
+    expect(monsterFigure(seedBySlug('bone-shaman'))).toBe('enemy-bone-shaman');
+    expect(monsterFigure(seedBySlug('ledger-goblin-chief'))).toBe('enemy-gob-chief');
+    expect(monsterFigure(seedBySlug('goblin-chief'))).toBe('enemy-gob-chief');
+
     // Seeded 'icon' monsters stay null even when their type has a PNG_TYPE_TABLE entry (e.g. Demon/Insect)
-    expect(monsterFigure(seedBySlug('goblin'))).toBeNull();
+    expect(monsterFigure(seedBySlug('hobgoblin'))).toBeNull();
     expect(monsterFigure(seedBySlug('vulcan'))).toBeNull();
     const { id: _vulcanId, ...vulcanNoId } = seedBySlug('vulcan');
     expect(monsterFigure(vulcanNoId)).toBeNull();
@@ -204,13 +215,15 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     const giantRow = monsterRows(seedBySlug('giant'), [combatantId('c3')], RULES)[0]!;
     const kamishRow = monsterRows(seedBySlug('kamish'), [combatantId('c4')], RULES)[0]!;
     const goblinRow = monsterRows(seedBySlug('goblin'), [combatantId('c5')], RULES)[0]!;
+    const hobgoblinRow = monsterRows(seedBySlug('hobgoblin'), [combatantId('c9')], RULES)[0]!;
     const sRow = shadowRow({ id: saveId('sh', 1), name: 'Igris Shadow', rank: 'A', archetype: 'brute', grade: 'Elite', hp: 20 }, h.id, combatantId('c1'), combatantId('c6'), RULES);
     const nRow = npcRows({ name: 'Captain', rank: 'B', archetype: 'brute', tier: 'elite', tweak: NO_TWEAK, defaultSide: 'party', skill: 3, abilities: [], statuses: [] }, [combatantId('c7')], RULES)[0]!;
 
     expect(rowFigure(hRow, h)).toEqual({ figure: 'hunter-adept', color: '#4dd8ff' });
     expect(rowFigure(hRow, null)).toBeNull();
     expect(rowFigure(igrisRow, null)).toEqual({ figure: 'enemy-igris', color: null });
-    expect(rowFigure(goblinRow, null)).toBeNull();
+    expect(rowFigure(goblinRow, null)).toEqual({ figure: 'enemy-goblin', color: null });
+    expect(rowFigure(hobgoblinRow, null)).toBeNull();
 
     // Large seed rows carry their real footprint and resolve to their large figures directly from row.foot.
     expect(trollRow.origin.kind === 'monster' && trollRow.origin.figure).toBe('enemy-giant');
@@ -1055,7 +1068,7 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     expect(isFigureColor('#9e222a')).toBe(true);
     expect(isFigureColor('#123456')).toBe(false);
 
-    expect(figuresForFootprint(null)).toHaveLength(13);
+    expect(figuresForFootprint(null)).toHaveLength(21);
     expect(figuresForFootprint({ w: 2, h: 2 })).toEqual(['enemy-giant']);
     expect(figuresForFootprint({ w: 3, h: 3 })).toEqual(['enemy-kamish']);
     expect(figuresForFootprint({ w: 4, h: 4 })).toEqual([]);
@@ -1065,8 +1078,10 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     expect(figureCanRecolor('enemy-kamish')).toBe(false);
     expect(figureCanRecolor('enemy-flayed-ghost')).toBe(false);
     expect(figureCanRecolor('enemy-beru')).toBe(false);
+    expect(figureCanRecolor('enemy-goblin')).toBe(false);
+    expect(figureCanRecolor('enemy-tunnel-rat')).toBe(false);
     expect(Object.keys(ENEMY_FIGURE_LABELS)).toHaveLength(PNG_ENEMY_IDS.length);
-    expect(Object.keys(FIGURE_LABELS)).toHaveLength(15);
+    expect(Object.keys(FIGURE_LABELS)).toHaveLength(23);
 
     expect(HUNTER_LOOK_PRESETS).toHaveLength(6);
     for (const p of HUNTER_LOOK_PRESETS) {

@@ -64,7 +64,7 @@ function runOdds(foes: readonly { slug: string; count: number; role: 'pack' | 'b
 describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
   test('all 9 new E-rank seeds carry expected kinds, footprints, non-scripted status, and PNG figure mappings', () => {
     const expected: readonly [string, 'normal' | 'elite' | 'boss', SpritePngId | null, { w: number; h: number } | undefined][] = [
-      ['tunnel-rat', 'normal', null, undefined],
+      ['tunnel-rat', 'normal', 'enemy-tunnel-rat', undefined],
       ['mire-stalker', 'normal', 'enemy-beru', undefined],
       ['hollow-thrall', 'normal', 'enemy-igris', undefined],
       ['ash-wisp', 'normal', 'enemy-flayed-ghost', undefined],

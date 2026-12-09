@@ -356,8 +356,8 @@ export type SpritePngAccent =
   | { readonly kind: 'team'; readonly overrides?: SpriteTeamOverride }
   | { readonly kind: 'enemy-ramp'; readonly ramp: SpriteEnemyRampId; readonly overrides?: SpriteTeamOverride };
 
-/** Upstream source pin identifier naming the folder under `public/sprites/<source>/`. */
-export type SpritePngSourceId = 'wesnoth-7284df50' | 'dcss-6c740408';
+/** Source pin identifier naming the folder under `public/sprites/<source>/` (`original` for project-made art). */
+export type SpritePngSourceId = 'wesnoth-7284df50' | 'dcss-6c740408' | 'original';
 
 /** Whether a PNG-backed document is a playable hunter body or an enemy body. */
 export type SpritePngRole = 'hunter' | 'enemy';

@@ -50,8 +50,13 @@ import {
   PNG_TYPE_TABLE,
 } from '../src/core/registry/sprites/png-manifest.ts';
 import {
+  ORIGINAL_PNG_MAX_BYTES,
+  loadOriginalArtSpec,
+} from '../scripts/sprite-original.ts';
+import {
   PNG_ALLOWED_LICENSES,
   PNG_NOTICES,
+  PNG_ORIGINAL_PROVENANCE,
   PNG_PROVENANCE,
   formatPngCredits,
 } from '../src/core/registry/sprites/png-provenance.ts';
@@ -154,14 +159,16 @@ function injectChunkBeforeIend(pngBytes: Uint8Array, extraChunk: Uint8Array): Ui
 }
 
 describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
-  test('every file under public/sprites/ is a provenanced PNG or one of the six served notices, with exact SHA-256 and no orphans (L11)', async () => {
+  test('every file under public/sprites/ is a provenanced upstream PNG, a provenanced original PNG, or one of the six served notices, with exact SHA-256 and no orphans (L11)', async () => {
     const allDiskFiles = walkAllFiles(PUBLIC_SPRITES_DIR);
     expect(PNG_PROVENANCE.length).toBe(140);
+    expect(PNG_ORIGINAL_PROVENANCE.length).toBe(8);
     expect(PNG_NOTICES.length).toBe(SERVED_SPRITE_NOTICE_PATHS.length);
     expect(PNG_NOTICES.length).toBe(6);
-    expect(allDiskFiles.length).toBe(PNG_PROVENANCE.length + PNG_NOTICES.length);
+    expect(allDiskFiles.length).toBe(PNG_PROVENANCE.length + PNG_ORIGINAL_PROVENANCE.length + PNG_NOTICES.length);
 
     const provByPath = new Map(PNG_PROVENANCE.map(row => [row.publicPath, row]));
+    const origByPath = new Map(PNG_ORIGINAL_PROVENANCE.map(row => [row.publicPath, row]));
     const noticeByPath = new Map(PNG_NOTICES.map(row => [row.publicPath, row]));
     const referencedFiles = new Set<string>();
     for (const doc of PNG_SPRITE_DOCS) {
@@ -169,20 +176,33 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     }
 
     const publicPrefix = `${join(PNG_REPO_ROOT, 'public').replace(/\\/g, '/')}/`;
-    let seenPngs = 0;
+    let seenUpstreamPngs = 0;
+    let seenOriginalPngs = 0;
     let seenNotices = 0;
     for (const abs of allDiskFiles) {
       const normalized = abs.replace(/\\/g, '/');
       const publicPath = normalized.startsWith(publicPrefix) ? normalized.slice(publicPrefix.length) : normalized;
       const bytes = new Uint8Array(readFileSync(abs));
       const pngRow = provByPath.get(publicPath);
+      const origRow = origByPath.get(publicPath);
       const noticeRow = noticeByPath.get(publicPath);
-      expect(pngRow !== undefined || noticeRow !== undefined, `orphan file under public/sprites: ${publicPath}`).toBe(true);
+      expect(
+        pngRow !== undefined || origRow !== undefined || noticeRow !== undefined,
+        `orphan file under public/sprites: ${publicPath}`,
+      ).toBe(true);
       if (pngRow) {
-        seenPngs += 1;
+        seenUpstreamPngs += 1;
         expect(referencedFiles.has(publicPath), `orphan PNG not referenced by any doc: ${publicPath}`).toBe(true);
         expect(sha256Hex(bytes), `SHA-256 drift on ${publicPath}`).toBe(pngRow.sha256);
         expect(PNG_ALLOWED_LICENSES as readonly string[]).toContain(pngRow.license);
+      } else if (origRow) {
+        seenOriginalPngs += 1;
+        expect(publicPath.startsWith('sprites/original/'), `original PNG outside sprites/original/: ${publicPath}`).toBe(true);
+        expect(referencedFiles.has(publicPath), `orphan original PNG not referenced by any doc: ${publicPath}`).toBe(true);
+        expect(sha256Hex(bytes), `SHA-256 drift on original ${publicPath}`).toBe(origRow.sha256);
+        expect(bytes.byteLength, `original PNG exceeds ${ORIGINAL_PNG_MAX_BYTES} bytes: ${publicPath}`).toBeLessThanOrEqual(
+          ORIGINAL_PNG_MAX_BYTES,
+        );
       } else if (noticeRow) {
         seenNotices += 1;
         expect(sha256Hex(bytes), `SHA-256 drift on notice ${publicPath}`).toBe(noticeRow.sha256);
@@ -190,12 +210,17 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
         expect(bytes.byteLength).toBeGreaterThan(0);
       }
     }
-    expect(seenPngs).toBe(140);
+    expect(seenUpstreamPngs).toBe(140);
+    expect(seenOriginalPngs).toBe(PNG_ORIGINAL_PROVENANCE.length);
     expect(seenNotices).toBe(6);
 
     for (const doc of PNG_SPRITE_DOCS) {
       for (const f of doc.files) {
-        expect(provByPath.has(f), `${doc.id} references file without provenance row: ${f}`).toBe(true);
+        if (doc.source === 'original') {
+          expect(origByPath.has(f), `${doc.id} references original file without provenance row: ${f}`).toBe(true);
+        } else {
+          expect(provByPath.has(f), `${doc.id} references file without provenance row: ${f}`).toBe(true);
+        }
       }
     }
 
@@ -282,9 +307,9 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     expect(() => readPngMetadata(conflictPng)).toThrow(/Conflicting Artist/);
   });
 
-  test('public/sprites/CREDITS.txt matches formatPngCredits(PNG_PROVENANCE) byte-for-byte with license header and mirrored draw note', () => {
+  test('public/sprites/CREDITS.txt matches formatPngCredits(PNG_PROVENANCE, PNG_ORIGINAL_PROVENANCE) byte-for-byte with license header, original art rows, and mirrored draw note', () => {
     const diskCredits = readFileSync(SPRITE_CREDITS_PATH, 'utf8');
-    const expected = formatPngCredits(PNG_PROVENANCE);
+    const expected = formatPngCredits(PNG_PROVENANCE, PNG_ORIGINAL_PROVENANCE);
     expect(diskCredits).toBe(expected);
     expect(diskCredits).not.toContain('TODO(copy)');
     expect(diskCredits).toContain('licenses/GPL-2.0.txt');
@@ -297,6 +322,26 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       expect(diskCredits).toContain(row.license);
       expect(diskCredits).toContain(`${row.repo}/blob/${row.commit}/${row.upstreamPath}`);
       expect(row.drawEffects).toContain('and may be mirrored');
+    }
+    expect(diskCredits).toContain('ORIGINAL SPRITE ART');
+    for (const row of PNG_ORIGINAL_PROVENANCE) {
+      expect(diskCredits).toContain(row.publicPath);
+      expect(diskCredits).toContain(row.generator);
+      expect(diskCredits).toContain(row.createdDate);
+      expect(row.createdDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(row.prompt.trim().length).toBeGreaterThan(20);
+      expect(row.drawEffects).toContain('and may be mirrored');
+    }
+
+    // Reproducible prompts catalog matches every original provenance row.
+    const spec = loadOriginalArtSpec();
+    expect(spec.figures.length).toBe(PNG_ORIGINAL_PROVENANCE.length);
+    for (const fig of spec.figures) {
+      const prov = PNG_ORIGINAL_PROVENANCE.find(r => r.publicPath === fig.publicPath);
+      expect(prov, `missing original provenance row for ${fig.id}`).toBeDefined();
+      expect(prov?.docs).toContain(fig.id);
+      expect(prov?.prompt).toBe(fig.prompt);
+      expect(prov?.createdDate).toBe(fig.createdDate);
     }
   });
 
@@ -335,10 +380,10 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     ).toThrow(/does not link sprites\/CREDITS\.txt/);
   });
 
-  test('all 15 documents pass Reading B box, Rule 27 contact, clip caps, and feel defaults (scale 1, soft alpha)', async () => {
+  test('all PNG documents pass Reading B box, Rule 27 contact, clip caps, and feel defaults (scale 1, soft alpha)', async () => {
     expect(PNG_HUNTER_DOCS.length).toBe(8);
-    expect(PNG_ENEMY_DOCS.length).toBe(7);
-    expect(PNG_SPRITE_DOCS.length).toBe(15);
+    expect(PNG_ENEMY_DOCS.length).toBe(15);
+    expect(PNG_SPRITE_DOCS.length).toBe(23);
 
     const ids = new Set<string>();
     for (const doc of PNG_SPRITE_DOCS) {
@@ -455,7 +500,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     );
   });
 
-  test('L9 (unit part): core PNG decoder + recolorPngRgba match checker decode byte-for-byte across all 140 files', async () => {
+  test('L9 (unit part): core PNG decoder + recolorPngRgba match checker decode byte-for-byte across all 148 files', async () => {
     const seen = new Set<string>();
     const edgeInflate = async (zlibBytes: Uint8Array): Promise<Uint8Array> => {
       const ds = new DecompressionStream('deflate');
@@ -497,7 +542,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
         seen.add(relPath);
       }
     }
-    expect(seen.size).toBe(140);
+    expect(seen.size).toBe(PNG_PROVENANCE.length + PNG_ORIGINAL_PROVENANCE.length);
   });
 
   test('validatePngDoc refuses out-of-box frames, undersized dragon footprint, Rule 27 violations, and >32-entry clips', async () => {
