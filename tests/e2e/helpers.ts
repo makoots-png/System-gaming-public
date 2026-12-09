@@ -111,13 +111,25 @@ export const test = base.extend<Fixtures>({
           localStorage.setItem('__seeded', '1');
         }, options.seed);
       }
+      if (options.pinTo) {
+        // Playwright's fake clock stubs `performance.getEntriesByType` to `() => []`, hiding the server's
+        // `hunter-api` Server-Timing tag (`src/edge/sync.ts`) on a fresh save. Preserve the real reader.
+        // Relies on context init scripts running before page init scripts (undocumented in Playwright; holds in 1.49.1, and fails loudly if a Playwright upgrade flips the order).
+        await ctx.addInitScript(() => { (globalThis as any).__realGetEntriesByType = performance.getEntriesByType.bind(performance); });
+      }
       const page = await ctx.newPage();
       const errors: string[] = [];
       page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
       page.on('pageerror', e => errors.push(`[pageerror] ${e.message}`));
       page.on('response', r => logApi(label, r.request().method(), r.url(), r.status()));
       page.on('requestfailed', r => logApi(label, r.method(), r.url(), `FAILED ${r.failure()?.errorText ?? ''}`));
-      if (options.pinTo) await page.clock.setFixedTime(new Date(options.pinTo));
+      if (options.pinTo) {
+        await page.clock.setFixedTime(new Date(options.pinTo));
+        await page.addInitScript(() => {
+          const real = (globalThis as any).__realGetEntriesByType;
+          if (real) performance.getEntriesByType = real;
+        });
+      }
       const device = { label, page, ctx, errors };
       made.push({ device, allow });
       return device;

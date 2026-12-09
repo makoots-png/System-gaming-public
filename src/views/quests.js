@@ -12,7 +12,7 @@ import { isEmptyReward, newRewards, rewardLines as linesOf } from '../core/rewar
 import { PENDING_WORDS, rewardWaits } from '../core/hunter/pending.ts';
 import { atHunter } from '../core/save-step.ts';
 import { objectivesSum, questUpdateSaid, told } from '../core/session-log.ts';
-import { chained, completeQuest, dailiesFollow, deleteQuest as questDeleted, editQuest, issueQuest, nextWake, overdue, questNews, questOffer, questTold, reopenQuest, rolloverDue, rolloverRetry, setProgress as progressSet, tracked as penalizable, withTold } from '../core/hunter/quests.ts';
+import { chained, completeQuest, dailiesFollow, deleteQuest as questDeleted, editQuest, issueQuest, mayFollowDailies, nextWake, overdue, questNews, questOffer, questTold, reopenQuest, rolloverDue, rolloverRetry, setProgress as progressSet, tracked as penalizable, withTold } from '../core/hunter/quests.ts';
 import { fillTo } from './motion.ts';
 import { QUEST_FORM_CLOSED, questFormStep } from '../core/hunter/quest-form.ts';
 import { compareTimes, stepTime } from '../core/day.ts';
@@ -356,9 +356,10 @@ export function register(app) {
     app.api.gates.tick();
     const now = new Date(), key = stepTime(store.get(), now).today, nowMs = now.getTime();
     if (!rolloverDue(store.get(), key, nowMs)) { arm(); return; }
-    const room = app.seat() === 'player' ? app.api.sync.room() : null;
+    const seat = app.seat(), room = seat === 'player' ? app.api.sync.room() : null;
+    const follow = mayFollowDailies(seat, Boolean(app.api.sync.doc('rules')));
     const out = app.api.hunter.grantWrite('daily-check', s => {
-      const r = rolledOver(s, { today: key, at: now.toISOString(), nowMs, gm: app.isGM(), R: app.rules(), vitals: hid => (app.api.hunter.fightOf({ hid }) ? 'fight' : 'sheet'), room });
+      const r = rolledOver(s, { today: key, at: now.toISOString(), nowMs, gm: app.isGM(), R: app.rules(), vitals: hid => (app.api.hunter.fightOf({ hid }) ? 'fight' : 'sheet'), room, follow });
       return { ...r, save: told(r.save, stamp(), ...r.said), held: r.failed.map(f => ({ who: { hid: f.hid }, ...f.granted.fight })) };
     });
     if (isRefused(out)) { arm(rolloverRetry(now)); return; }
@@ -720,8 +721,9 @@ export function register(app) {
   });
   /**
    * Syncs uncompleted System dailies to the room's rules once a seated player phone hears the room's `rules` doc:
-   * `checkDaily` runs on `ready` before the first poll, when room docs are empty and `app.rules()` answers shipped
-   * defaults. `dailiesFollow` returns the same save reference when rewards already match, so later polls write nothing.
+   * `checkDaily` runs on `ready` before the first poll while room docs are empty, so it skips `dailiesFollow` and
+   * never stamps shipped placeholder rewards. `dailiesFollow` returns the same save reference when rewards already
+   * match, so later polls write nothing.
    */
   function syncRoomDailies() {
     if (store.readOnly || app.seat() !== 'player' || !app.api.sync.doc('rules')) return;

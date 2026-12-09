@@ -27,7 +27,7 @@ import { SECRET_WORDS, questReaches } from '../core/hunter/quest-secret.ts';
 import { pickables, sheetName, visibleLocalHunters } from '../core/party.ts';
 import { tapWords } from '../core/sync/taps.ts';
 import { damageTypeSet, featsSwitched, primerRuleSet, resetRuleNumbers, resetTable, writeTable } from '../core/rules.ts';
-import { RULE_SAVE_WORDS, roomRulesFits, rulesSaved } from '../core/hunter/build.ts';
+import { RULE_SAVE_WORDS, roomRulesFits, rulesSaved, rulesWritten } from '../core/hunter/build.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
 import { DAMAGE_HELP_LINE, DAMAGE_SHORT, DAMAGE_TYPES, DAMAGE_WORD, damageTypeOf, isDamage } from '../core/combat/damage-type.ts';
 import { DEFAULT_GRIEVOUS_PCT, GRIEVOUS_MIN, grievousCapPct, grievousCutOf, hasTieredGrievousCut, parseGrievousCut, withGrievousCut } from '../core/combat/grievous.ts';
@@ -1648,7 +1648,7 @@ export function register(app) {
   const rulesJson = () => JSON.stringify(ovPublic(), null, 2);
   function saveRules() {
     const r = checkRules(); if (r.err) return liveRules();
-    if (!gmWrite('gm-rules', d => rulesSaved(d, r.parsed), [], [line('system', 'Rules overrides saved', `${r.diff} setting${r.diff === 1 ? '' : 's'} differ${r.diff === 1 ? 's' : ''} from the defaults.`)], RULE_SAVE_WORDS)) return;
+    if (!gmWrite('gm-rules', d => rulesWritten(d, s => rulesSaved(s, r.parsed)), [], [line('system', 'Rules overrides saved', `${r.diff} setting${r.diff === 1 ? '' : 's'} differ${r.diff === 1 ? 's' : ''} from the defaults.`)], RULE_SAVE_WORDS)) return;
     const ta = $('#gm-r-text'); ta.dataset.dirty = ''; ta.value = rulesJson();
     say('#gm-r-msg', `Saved. ${r.diff} setting${r.diff === 1 ? '' : 's'} overridden.`);
   }
@@ -1763,7 +1763,7 @@ export function register(app) {
   async function resetRules() {
     if (!await ui.confirm({ title: 'Reset rules?', body: 'Every rule number goes back to its default. Your roll tables and everything in the Workshop stay.', danger: true, confirmLabel: 'Reset rules' })) return;
     // the GM's statuses live in the library, which a reset of the rule numbers keeps
-    if (!setOv(resetRuleNumbers, [line('system', 'Rules reset', 'Every rule number is back to its default.')])) return;
+    if (!gmWrite('gm-rules', d => rulesWritten(d, s => ({ ...s, rulesOverrides: resetRuleNumbers(isObj(s.rulesOverrides) ? s.rulesOverrides : {}) })), [], [line('system', 'Rules reset', 'Every rule number is back to its default.')])) return;
     const ta = $('#gm-r-text'); ta.dataset.dirty = ''; ta.value = rulesJson(); liveRules();
     say('#gm-r-msg', 'Every rule number is back to its default.');
   }

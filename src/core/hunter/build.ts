@@ -1,14 +1,15 @@
 // build.ts: the GM's keystone switch (`rulesOverrides.fight.keystone.on`), the room's `rules` doc (`roomRulesOf`,
-// `withRoomRules`) carrying sparse table-owned overrides (`RULE_OWNER`), and the rule-edit `DOC_MAX` guard
-// (`roomRulesFits`, `rulesSaved`). Pure.
+// `withRoomRules`) carrying sparse table-owned overrides (`RULE_OWNER`), and the rule-edit `DOC_MAX` guard and
+// daily-reward sync (`roomRulesFits`, `rulesSaved`, `rulesWritten`). Pure.
 import { EMPTY_ITEM_BOOK, RULE_OWNER, rulesOf, saveRuleNumbers } from '../rules.ts';
 import type { Rank, Rules } from '../rules.ts';
 import type { Save } from '../save.ts';
 import { parseOverrides, tableOverrides } from '../overrides.ts';
 import { DOC_MAX } from '../protocol.ts';
 import type { RoomRules } from '../protocol.ts';
-import { refuse } from '../save-step.ts';
+import { isRefused, refuse } from '../save-step.ts';
 import type { Refused } from '../save-step.ts';
+import { dailiesFollow } from './quests.ts';
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -50,6 +51,18 @@ export function rulesSaved<S extends Pick<Save, 'rulesOverrides'>>(
   const next = saveRuleNumbers(cur, parsed);
   if (!roomRulesFits(next, max)) return refuse('too-big');
   return { ...save, rulesOverrides: next };
+}
+
+/**
+ * Runs a rule-override write `write` on `save` and syncs uncompleted System dailies (`dailiesFollow`) to the
+ * resulting `rulesOverrides`. A refused write passes through untouched.
+ */
+export function rulesWritten<S extends Pick<Save, 'rulesOverrides' | 'hunters'>, W extends string = never>(
+  save: S,
+  write: (save: S) => S | Refused<W>,
+): S | Refused<W> {
+  const next = write(save);
+  return isRefused(next) ? next : dailiesFollow(next, rulesOf(next.rulesOverrides));
 }
 
 /**

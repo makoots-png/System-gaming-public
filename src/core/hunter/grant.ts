@@ -519,10 +519,11 @@ export type RolledOver = { save: Save; said: Said[]; penalties: Rollover['penalt
  * The daily rollover (`rollover`, quests.ts) with what each quest it failed for being past due costs, given by `grant` in
  * the same step: the one place an overdue quest's cost is paid, as `questFailed` is for a tapped Fail. `vitals` says
  * where each hunter's vitals are now; `room` is the room this phone is a player in (null alone or on the GM's phone),
- * told of the quests the GM issued when `ROOM_HEARS.overdue`. The Quests view shows its windows only once its write is saved.
+ * told of the quests the GM issued when `ROOM_HEARS.overdue`; `follow` defaults to `true` and is `false` on a seated
+ * player phone that has not yet heard the room's `rules` doc (`mayFollowDailies`). The Quests view shows its windows only once its write is saved.
  */
-export function rolledOver(save: Save, o: Day & { nowMs: number; gm: boolean; vitals: (hid: string) => VitalsAt; room: RoomCode | null }): RolledOver {
-  const r = rollover(save, { today: o.today, at: o.at, nowMs: o.nowMs, gm: o.gm, R: o.R });
+export function rolledOver(save: Save, o: Day & { nowMs: number; gm: boolean; vitals: (hid: string) => VitalsAt; room: RoomCode | null; follow?: boolean }): RolledOver {
+  const r = rollover(save, { today: o.today, at: o.at, nowMs: o.nowMs, gm: o.gm, R: o.R, ...(o.follow === undefined ? {} : { follow: o.follow }) });
   let s = r.save;
   const failed: RolledOver['failed'] = [];
   for (const f of r.told.failed) {

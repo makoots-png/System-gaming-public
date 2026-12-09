@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
-  QUEST_EVENTS, QUEST_PHASES, TABLE, chained, cleanObjectives, completeQuest, dailiesFollow, deleteQuest, editQuest, failQuest, issueQuest, nextWake, overdue, pastDue, questNews, questOf, questPhase, questStep, questTold,
+  QUEST_EVENTS, QUEST_PHASES, TABLE, chained, cleanObjectives, completeQuest, dailiesFollow, deleteQuest, editQuest, failQuest, issueQuest, mayFollowDailies, nextWake, overdue, pastDue, questNews, questOf, questPhase, questStep, questTold,
   questOffer, reopenQuest, rollover, rolloverDue, rolloverRetry, setProgress, tracked, withTold,
 } from '../src/core/hunter/quests.ts';
 import type { QuestEvent, QuestPhase } from '../src/core/hunter/quests.ts';
 import { freshSave, newHunter, newRewards, repairSave } from '../src/core/save.ts';
 import type { Hunter, Objective, Quest, QuestStatus, Save } from '../src/core/save.ts';
-import { RULES } from '../src/core/rules.ts';
+import { RULES, resetRuleNumbers } from '../src/core/rules.ts';
+import { rulesSaved, rulesWritten } from '../src/core/hunter/build.ts';
 import { isRefused } from '../src/core/save-step.ts';
 import type { Refused } from '../src/core/save-step.ts';
 import { questAt, questIn } from './models/quest-events.ts';
@@ -422,6 +423,81 @@ describe('the daily rollover', () => {
     expect(next.quests[1]!.rewards).toEqual(RULES.dailyTemplate.rewards);
     expect(next.quests[2]!.rewards).toEqual(oldShipped);
     expect(next.quests[3]!.rewards).toEqual(oldShipped);
+  });
+  test('mayFollowDailies follows alone and as GM, and waits for the room rules doc as a seated player', () => {
+    expect(mayFollowDailies('alone', false)).toBe(true);
+    expect(mayFollowDailies('alone', true)).toBe(true);
+    expect(mayFollowDailies('gm', false)).toBe(true);
+    expect(mayFollowDailies('gm', true)).toBe(true);
+    expect(mayFollowDailies('player', false)).toBe(false);
+    expect(mayFollowDailies('player', true)).toBe(true);
+  });
+  test('rollover with follow: false skips dailiesFollow so a pre-poll seated phone keeps yesterday\'s and renamed old rewards until room rules land', () => {
+    const oldShipped = { ...newRewards(), xp: 25, points: 1 };
+    const tableRewards = { ...newRewards(), xp: 40, gold: 15, points: 0 };
+    const tableR = { ...RULES, dailyTemplate: { ...RULES.dailyTemplate, rewards: tableRewards } };
+    const renamedOldDone = systemDaily({
+      id: qid('q140'), title: 'Morning Sword Drills', status: 'done', doneAt: '2026-11-13T18:00:00.000Z', told: true,
+      objectives: RULES.dailyTemplate.objectives.map(x => ({ ...x, progress: x.target })),
+      rewards: oldShipped,
+    });
+    const tableDone = systemDaily({
+      id: qid('q141'), status: 'done', doneAt: '2026-11-13T18:00:00.000Z', told: true,
+      objectives: RULES.dailyTemplate.objectives.map(x => ({ ...x, progress: x.target })),
+      rewards: tableRewards,
+    });
+    const h: Hunter = {
+      ...hunterWith(renamedOldDone, tableDone),
+      daily: { streak: 2, lastCompleteKey: day('2026-11-13'), lastCheckedKey: day('2026-11-13') },
+    };
+    // Pre-poll rollover on a seated player phone runs against shipped RULES with follow: false.
+    const r = rolledOver(save(h), {
+      today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false, R: RULES, vitals: () => 'sheet', room: parseRoomCode('ABC123'), follow: false,
+    });
+    const prePoll = r.save.hunters[0]!;
+    expect(prePoll.penalty).toBeNull();
+    expect(prePoll.daily.streak).toBe(2);
+    expect(prePoll.quests[0]).toMatchObject({ status: 'active', rewards: oldShipped });
+    expect(prePoll.quests[1]).toMatchObject({ status: 'active', rewards: tableRewards });
+    // If the seated player completes their table daily offline, it pays yesterday's table rewards instead of shipped defaults.
+    const offlineDone = ok(finishQuest(r.save, 'h1', 'q141', { at: AT, today: day('2026-11-14'), R: RULES, vitals: 'sheet' }));
+    expect([offlineDone.save.hunters[0]!.xp, offlineDone.save.hunters[0]!.gold]).toEqual([40, 15]);
+    // When the room's rules doc lands on the pre-poll save, the renamed old daily adopts the table's rewards.
+    const afterDoc = dailiesFollow(r.save, tableR);
+    expect(afterDoc.hunters[0]!.quests[0]!.rewards).toEqual(tableRewards);
+    expect(afterDoc.hunters[0]!.quests[1]!.rewards).toEqual(tableRewards);
+    // Once synced, another landing with the same table rules is a no-op (same reference).
+    expect(dailiesFollow(afterDoc, tableR)).toBe(afterDoc);
+  });
+  test('a hunter already checked today still follows updated dailyTemplate rewards on a mid-day rollover or GM rules save, while skipping done dailies and follow: false', () => {
+    const tableRewards = { ...newRewards(), xp: 55, gold: 20, points: 0 };
+    const tableR = { ...RULES, dailyTemplate: { ...RULES.dailyTemplate, rewards: tableRewards } };
+    const urgent = { ...questIn('active', 'urgent'), id: qid('q150'), dueAt: '2026-11-14T09:00:00.000Z' };
+    const activeDaily = systemDaily({ id: qid('q151'), rewards: { ...newRewards(), xp: 25, points: 0 } });
+    const doneDaily = systemDaily({ id: qid('q152'), status: 'done', doneAt: '2026-11-14T08:00:00.000Z', told: true, rewards: { ...newRewards(), xp: 25, points: 0 } });
+    const h: Hunter = {
+      ...hunterWith(urgent, activeDaily, doneDaily),
+      daily: { streak: 1, lastCompleteKey: day('2026-11-13'), lastCheckedKey: day('2026-11-14') },
+    };
+    const base = { ...save(h), world: { day: 1, lastDailyKey: day('2026-11-14'), session: 0 } };
+    // Mid-day rollover with follow: false fails the overdue urgent quest without touching dailies.
+    const skipped = rollover(base, { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: false, R: tableR, follow: false });
+    expect(skipped.save.hunters[0]!.quests[0]!.status).toBe('failed');
+    expect(skipped.save.hunters[0]!.quests[1]!.rewards).toEqual(activeDaily.rewards);
+    expect(skipped.save.hunters[0]!.quests[2]!.rewards).toEqual(doneDaily.rewards);
+    // Mid-day rollover with default follow: true updates the active daily on the already-checked hunter and skips the done one.
+    const followed = rollover(base, { today: day('2026-11-14'), at: AT, nowMs: Date.parse(AT), gm: true, R: tableR });
+    expect(followed.save.hunters[0]!.quests[0]!.status).toBe('failed');
+    expect(followed.save.hunters[0]!.quests[1]!.rewards).toEqual(tableRewards);
+    expect(followed.save.hunters[0]!.quests[2]!.rewards).toEqual(doneDaily.rewards);
+    // Direct dailiesFollow and rulesWritten (as on GM rules save/reset) update the active daily immediately on a hunter already checked today, and pass refusals through.
+    const saved = ok(rulesWritten(base, s => rulesSaved(s, { dailyTemplate: { rewards: tableRewards } })));
+    expect(saved.hunters[0]!.quests[1]!.rewards).toEqual(tableRewards);
+    expect(saved.hunters[0]!.quests[2]!.rewards).toEqual(doneDaily.rewards);
+    const reset = ok(rulesWritten(saved, s => ({ ...s, rulesOverrides: resetRuleNumbers(s.rulesOverrides) })));
+    expect(reset.hunters[0]!.quests[1]!.rewards).toEqual(RULES.dailyTemplate.rewards);
+    expect(reset.hunters[0]!.quests[2]!.rewards).toEqual(doneDaily.rewards);
+    expect(rulesWritten(base, s => rulesSaved(s, { dailyTemplate: { rewards: tableRewards } }, 1))).toEqual({ ok: false, why: 'too-big' });
   });
 });
 

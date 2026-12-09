@@ -1635,8 +1635,9 @@ test('an existing hunter adopts updated daily rewards on rollover, keeps past po
   });
 });
 
-test('a seated player phone that rolls over before its first poll adopts the table\'s custom daily rewards once the room rules arrive', async ({ device }) => {
-  const gm = (await device('gm')).page, player = (await device('player', { blockServiceWorker: true })).page;
+test('a seated player phone that rolls over before its first poll keeps yesterday\'s table rewards until room rules arrive, then adopts updates', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  const player = (await device('player', { blockServiceWorker: true, pinTo: '2026-11-11T12:00:00.000Z' })).page;
   await setupGoblinDenGM(gm);
   await gm.evaluate(() => hunterApp.store.update((d: any) => {
     d.rulesOverrides = { ...d.rulesOverrides, dailyTemplate: { rewards: { xp: 40, gold: 15, points: 0 } } };
@@ -1651,7 +1652,8 @@ test('a seated player phone that rolls over before its first poll adopts the tab
   await expect.poll(async () => (await activeHunter(player)).quests.find((q: any) => q.kind === 'daily').rewards)
     .toMatchObject({ xp: 40, gold: 15, points: 0 });
 
-  await test.step('seed yesterday\'s completed daily, hold the first poll across reload so rollover runs on shipped defaults first', async () => {
+  await test.step('seed yesterday\'s completed daily, hold the first poll across reload so rollover skips dailiesFollow before rules land', async () => {
+    await expect.poll(() => player.evaluate(() => !hunterApp.api.sync.detail().unsent)).toBe(true);
     let releasePoll!: () => void;
     const gate = new Promise<void>(resolve => { releasePoll = resolve; });
     const isPoll = (url: URL) => url.pathname === `/api/rooms/${code}` && url.searchParams.has('after');
@@ -1677,20 +1679,110 @@ test('a seated player phone that rolls over before its first poll adopts the tab
     await player.reload({ waitUntil: 'domcontentloaded' });
     await player.waitForFunction(() => Boolean((window as any).hunterApp && hunterApp.api.quests));
 
-    // Before the first poll lands, ready's rollover already ran against shipped RULES (25 XP, 0 gold).
+    // Before the first poll lands, ready's rollover resets the daily with no penalty and keeps yesterday's table rewards (no flash of shipped 25 XP).
     await expect.poll(async () => {
       const h = await activeHunter(player);
       const q = h.quests.find((x: any) => x.kind === 'daily');
       const hasRulesDoc = await player.evaluate(() => Boolean(hunterApp.api.sync.doc('rules')));
-      return { hasRulesDoc, status: q.status, xp: q.rewards.xp, gold: q.rewards.gold, points: q.rewards.points, progress: q.objectives[0].progress };
-    }).toEqual({ hasRulesDoc: false, status: 'active', xp: 25, gold: 0, points: 0, progress: 0 });
+      return {
+        hasRulesDoc, penalty: h.penalty, streak: h.daily.streak,
+        status: q.status, xp: q.rewards.xp, gold: q.rewards.gold, points: q.rewards.points, progress: q.objectives[0].progress,
+      };
+    }).toEqual({ hasRulesDoc: false, penalty: null, streak: 2, status: 'active', xp: 40, gold: 15, points: 0, progress: 0 });
 
-    // Release the first poll so the room's rules doc arrives and dailiesFollow adopts the table's custom rewards.
+    // GM updates the table's daily rewards mid-day via Rules save: GM's local hunter updates immediately too.
+    await go(gm, 'gm');
+    await gmSection(gm, 'rules');
+    await gm.locator('#gm-r-text').fill(JSON.stringify({ dailyTemplate: { rewards: { xp: 55, gold: 20, points: 0 } } }));
+    await gm.locator('#gm-r-save').tap();
+    await expect.poll(async () => (await activeHunter(gm)).quests.find((q: any) => q.kind === 'daily').rewards)
+      .toMatchObject({ xp: 55, gold: 20, points: 0 });
+
+    // Release the first poll so the room's updated rules doc arrives and syncRoomDailies adopts 55 XP, 20 gold.
     releasePoll();
     await player.unroute(isPoll);
   });
 
-  await test.step('once the room rules doc lands, the daily shows and pays the table\'s custom rewards', async () => {
+  await test.step('once the room rules doc lands, the daily shows and pays the table\'s updated rewards', async () => {
+    await expect.poll(() => player.evaluate(() => hunterApp.api.sync.doc('rules')?.ov?.dailyTemplate?.rewards ?? null))
+      .toMatchObject({ xp: 55, gold: 20 });
+    await expect.poll(async () => (await activeHunter(player)).quests.find((q: any) => q.kind === 'daily').rewards)
+      .toMatchObject({ xp: 55, gold: 20, points: 0 });
+
+    await go(player, 'quests');
+    await player.locator('#view-quests [data-tab="active"]').tap();
+    const dailyCard = player.locator('#view-quests .qc.kind-daily');
+    await expect(dailyCard.locator('.qr span')).toHaveText(['+55 XP', '+20 gold']);
+
+    const before = await activeHunter(player);
+    await completeQuest(player, 'daily');
+    await expect(topWindow(player)).toContainText('DAILY QUEST COMPLETE');
+    await dismissAll(player);
+    const after = await activeHunter(player);
+    expect([after.xp - before.xp, after.gold - before.gold, after.bonusPoints - before.bonusPoints]).toEqual([55, 20, 0]);
+  });
+});
+
+test('a seated player phone rolling over before its first poll keeps a renamed old daily\'s rewards until room rules arrive, then adopts the table\'s rewards', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  const player = (await device('player', { blockServiceWorker: true, pinTo: '2026-11-11T12:00:00.000Z' })).page;
+  await setupGoblinDenGM(gm);
+  await gm.evaluate(() => hunterApp.store.update((d: any) => {
+    d.rulesOverrides = { ...d.rulesOverrides, dailyTemplate: { rewards: { xp: 40, gold: 15, points: 0 } } };
+  }, 'test-setup-table-daily-renamed'));
+  const code = await createRoom(gm);
+  expect(code).toMatch(ROOM_CODE);
+
+  await onboardPlayer(player, 'Renamed Kai', code);
+  await dismissAll(player, 4);
+  await expect.poll(() => player.evaluate(() => hunterApp.api.sync.doc('rules')?.ov?.dailyTemplate?.rewards ?? null))
+    .toMatchObject({ xp: 40, gold: 15 });
+
+  await test.step('seed yesterday\'s renamed pre-D11 daily (25 XP, 1 point) and hold the first poll across reload', async () => {
+    await expect.poll(() => player.evaluate(() => !hunterApp.api.sync.detail().unsent)).toBe(true);
+    let releasePoll!: () => void;
+    const gate = new Promise<void>(resolve => { releasePoll = resolve; });
+    const isPoll = (url: URL) => url.pathname === `/api/rooms/${code}` && url.searchParams.has('after');
+    await player.route(isPoll, async route => {
+      await gate;
+      await route.continue();
+    });
+
+    await player.evaluate(() => {
+      const d = JSON.parse(JSON.stringify(hunterApp.store.get()));
+      const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+      const q = h.quests.find((x: any) => x.kind === 'daily');
+      q.title = 'Morning Sword Drills';
+      q.from = 'system';
+      q.rewards = { ...q.rewards, xp: 25, gold: 0, points: 1 };
+      q.status = 'done';
+      q.doneAt = '2026-11-10T18:00:00.000Z';
+      q.told = true;
+      for (const o of q.objectives) o.progress = o.target;
+      h.daily = { streak: 2, lastCompleteKey: '2026-11-10', lastCheckedKey: '2026-11-10' };
+      d.world.lastDailyKey = '2026-11-10';
+      localStorage.setItem('hunter-system-v5', JSON.stringify(d));
+    });
+
+    await player.reload({ waitUntil: 'domcontentloaded' });
+    await player.waitForFunction(() => Boolean((window as any).hunterApp && hunterApp.api.quests));
+
+    // Pre-poll rollover skips dailiesFollow, so the renamed old daily keeps 25 XP, 1 point instead of being stamped to 25 XP, 0 points.
+    await expect.poll(async () => {
+      const h = await activeHunter(player);
+      const q = h.quests.find((x: any) => x.kind === 'daily');
+      const hasRulesDoc = await player.evaluate(() => Boolean(hunterApp.api.sync.doc('rules')));
+      return {
+        hasRulesDoc, penalty: h.penalty, streak: h.daily.streak, title: q.title,
+        status: q.status, xp: q.rewards.xp, gold: q.rewards.gold, points: q.rewards.points, progress: q.objectives[0].progress,
+      };
+    }).toEqual({ hasRulesDoc: false, penalty: null, streak: 2, title: 'Morning Sword Drills', status: 'active', xp: 25, gold: 0, points: 1, progress: 0 });
+
+    releasePoll();
+    await player.unroute(isPoll);
+  });
+
+  await test.step('once the room rules doc lands, the renamed old daily adopts and pays the table\'s rewards', async () => {
     await expect.poll(() => player.evaluate(() => Boolean(hunterApp.api.sync.doc('rules')))).toBe(true);
     await expect.poll(async () => (await activeHunter(player)).quests.find((q: any) => q.kind === 'daily').rewards)
       .toMatchObject({ xp: 40, gold: 15, points: 0 });
@@ -1698,6 +1790,7 @@ test('a seated player phone that rolls over before its first poll adopts the tab
     await go(player, 'quests');
     await player.locator('#view-quests [data-tab="active"]').tap();
     const dailyCard = player.locator('#view-quests .qc.kind-daily');
+    await expect(dailyCard.locator('.qc-title')).toHaveText('Morning Sword Drills');
     await expect(dailyCard.locator('.qr span')).toHaveText(['+40 XP', '+15 gold']);
 
     const before = await activeHunter(player);

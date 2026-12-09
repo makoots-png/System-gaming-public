@@ -10,7 +10,7 @@ import type { ChainEffect, ChainEvent, ChainStepRefusal } from './job-chain.ts';
 import { systemCounts } from './quest-rights.ts';
 import { missedDays, penaltyAfter, penaltyQuest } from './penalty.ts';
 import type { PenaltyEffect, PenaltyEvent } from './penalty.ts';
-import type { Role } from '../role.ts';
+import type { Role, Seat } from '../role.ts';
 import { QUEST_KINDS, QUEST_SOURCES, QUEST_STATUSES, questState } from './hunter.ts';
 import type { Hunter, Objective, Quest, QuestKind, QuestSource, QuestState, Save } from '../save.ts';
 import { copyRewards, newRewards, parseRewards, rewardsEqual } from '../rewards.ts';
@@ -315,6 +315,12 @@ function followsDailyTemplate(q: Quest, template: Rules['dailyTemplate']): boole
   return matchesDailyTemplate(q, template) || rewardsEqual(q.rewards, OLD_SHIPPED_DAILY_REWARDS);
 }
 /**
+ * Whether this phone may sync System daily rewards to the current rules (`dailiesFollow`):
+ * alone and as GM the phone owns its rules; as a seated player it waits until the room's `rules` doc has arrived,
+ * so a pre-poll or offline rollover never stamps shipped placeholder rewards over yesterday's or pre-D11 rewards.
+ */
+export const mayFollowDailies = (seat: Seat, hasRulesDoc: boolean): boolean => seat !== 'player' || hasRulesDoc;
+/**
  * Syncs each uncompleted System daily (`from: 'system'`, not `done`) whose title and objectives still match
  * `R.dailyTemplate`, or whose rewards still equal the pre-D11 shipped rewards (25 XP, 1 point), to an independent
  * copy of `R.dailyTemplate.rewards`. Answers `save` unchanged (same reference) when no quest's rewards move.
@@ -336,12 +342,13 @@ export function dailiesFollow<S extends Pick<Save, 'hunters'>>(save: S, R: Pick<
 }
 /**
  * The daily rollover on day `today` at time `at` (`nowMs` its time in ms): each hunter not yet checked today has its
- * dailies reset; `dailiesFollow` then syncs matching System dailies to `o.R.dailyTemplate.rewards`; days with a daily
- * left undone since its last check reset the streak and raise the penalty (only for a `tracked` hunter: on the GM's
- * phone, one that has completed a daily once); an urgent quest past its due time fails. A Penalty Zone quest takes its
- * id from the save's `seq`. Answers the save, what to log, and what to tell the player.
+ * dailies reset, and days with a daily left undone since its last check reset the streak and raise the penalty (only
+ * for a `tracked` hunter: on the GM's phone, one that has completed a daily once); each urgent quest past its due time
+ * fails; finally, unless `o.follow` is `false` (a seated player phone that has not yet heard the room's `rules` doc),
+ * `dailiesFollow` runs over every hunter to sync uncompleted System dailies to `o.R.dailyTemplate.rewards`. A Penalty
+ * Zone quest takes its id from the save's `seq`. Answers the save, what to log, and what to tell the player.
  */
-export function rollover<S extends Pick<Save, 'hunters' | 'world' | 'seq'>>(save: S, o: { today: DayKey; at: string; nowMs: number; gm: boolean; R: Pick<Rules, 'dailyTemplate'> }): { save: S; said: Said[]; told: Rollover } {
+export function rollover<S extends Pick<Save, 'hunters' | 'world' | 'seq'>>(save: S, o: { today: DayKey; at: string; nowMs: number; gm: boolean; R: Pick<Rules, 'dailyTemplate'>; follow?: boolean }): { save: S; said: Said[]; told: Rollover } {
   const said: Said[] = [], told: Rollover = { penalties: [], failed: [] };
   let seq = save.seq;
   const hunters = save.hunters.map(h0 => {
@@ -379,7 +386,7 @@ export function rollover<S extends Pick<Save, 'hunters' | 'world' | 'seq'>>(save
     return h;
   });
   const next = { ...save, seq, hunters, world: { ...save.world, lastDailyKey: o.today } };
-  return { save: dailiesFollow(next, o.R), said, told };
+  return { save: o.follow === false ? next : dailiesFollow(next, o.R), said, told };
 }
 
 /**
