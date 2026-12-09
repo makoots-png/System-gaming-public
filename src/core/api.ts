@@ -44,7 +44,7 @@ import type { MapInput, SaidLog, ViewAs } from './combat/map-view.ts';
 import type { Ability, AbilityId, AbilityKind, CombatantId } from './combat/ability-types.ts';
 import type { Foot, Place } from './combat/space.ts';
 import type { SpritePngId } from './registry/sprites/figure-sheet.ts';
-import type { PngHunterWardrobeId } from './registry/sprites/png-manifest.ts';
+import type { PngHunterWardrobeId } from './registry/sprites/figures.ts';
 import type { Tick } from './combat/timeline.ts';
 import type { BattleMap } from './registry/maps.ts';
 import type { Terrain } from './combat/space.ts';

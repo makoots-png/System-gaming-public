@@ -14,7 +14,7 @@ import { NPC_NAME_SEEDS } from '../registry/npcs.ts';
 import { SKILL_SEEDS, STARTER_SKILLS, skillOf } from '../registry/skills.ts';
 import type { SkillDef } from '../registry/skills.ts';
 import { isHunterFigureId } from '../registry/sprites/figure-sheet.ts';
-import type { PngHunterWardrobeId } from '../registry/sprites/png-manifest.ts';
+import type { PngHunterWardrobeId } from '../registry/sprites/figures.ts';
 import { HUNTER_COLORS } from '../rules.ts';
 import type { Rules } from '../rules.ts';
 import { newHunter } from '../save.ts';

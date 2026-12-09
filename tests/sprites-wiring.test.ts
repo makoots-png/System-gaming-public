@@ -65,7 +65,7 @@ import {
   isSpritePngId,
   resolveFigureClip,
 } from '../src/core/registry/sprites/figure-sheet.ts';
-import { PNG_CLASS_DEFAULTS, PNG_ENEMY_IDS, PNG_HUNTER_WARDROBE, PNG_SPRITE_BY_ID } from '../src/core/registry/sprites/png-manifest.ts';
+import { PNG_CLASS_DEFAULTS, PNG_ENEMY_IDS, PNG_HUNTER_WARDROBE, PNG_SPRITE_BY_ID } from '../src/core/registry/sprites/figures.ts';
 import { MONSTER_FIGURE_COLORS, isFigureColor, isMonsterFigureColor, recolorPngRgba } from '../src/core/registry/sprites/palettes.ts';
 import { HUNTER_LOOK_PRESETS, randomHunterLook, randomMonsterLook } from '../src/core/registry/sprites/presets.ts';
 import { isIconKey } from '../src/core/registry/icons.ts';
@@ -652,19 +652,23 @@ describe('Unit 5a: sprite loader, notices-first, failure reporting, LRU cache, b
     expect(revoked).toHaveLength(3);
   });
 
-  test('built app.js bundles edge/sprites.ts and png-manifest.ts but excludes png-provenance.ts and painted sprite docs', async () => {
+  test('built app.js bundles edge/sprites.ts, figures.ts, png-manifest.ts and png-original.ts but excludes provenance, credits, and painted sprite docs', async () => {
     const built = await buildApp();
     const appJs = new TextDecoder().decode(built.files.get('/app.js')!.body);
     const appMap = built.files.get('/app.js.map') ? new TextDecoder().decode(built.files.get('/app.js.map')!.body) : '';
 
-    // Manifest and edge loader are in the bundle.
+    // Manifest, original figures, and edge loader are in the bundle.
     expect(appJs).toContain('hunter-assassin');
+    expect(appJs).toContain('enemy-tunnel-rat');
     expect(appJs).toContain('sprites/CREDITS.txt');
 
-    // Provenance and legacy painted docs must NOT be bundled into app.js.
+    // Provenance, credits formatter, and legacy painted docs must NOT be bundled into app.js.
     for (const forbidden of [
       'png-provenance.ts',
       'PNG_PROVENANCE',
+      'png-original-provenance.ts',
+      'PNG_ORIGINAL_PROVENANCE',
+      'sprites/credits.ts',
       'formatPngCredits',
       'HUNTER_BODY_PARTS',
       'ENEMY_SPRITE_DOCS',

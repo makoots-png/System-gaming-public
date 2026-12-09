@@ -21,6 +21,7 @@ import {
   WESNOTH_ANIMATION_MACROS_PATH,
   WESNOTH_COMMIT,
   WESNOTH_UPSTREAM_DIR,
+  buildUpstreamSpriteModules,
   decodePngRgba,
   deriveWesnothClipFromCfg,
   expandWmlMacros,
@@ -30,11 +31,14 @@ import {
   parseWmlMacroDefs,
   parseWmlTree,
   readPngMetadata,
+  renderPngManifestTs,
+  renderPngProvenanceTs,
   sha256Hex,
   shouldDropShadowForMeasure,
   validatePngDoc,
   zlibInflate,
 } from '../scripts/sprite-png.ts';
+import { writeSpriteCredits } from '../scripts/sprite-credits.ts';
 import { decodePngRgba as decodePngCore } from '../src/core/registry/sprites/png-decode.ts';
 import { CLASS_NAMES } from '../src/core/registry/jobs.ts';
 import { MONSTER_TYPES, type MonsterType } from '../src/core/registry/monster-types.ts';
@@ -44,22 +48,27 @@ import {
   PNG_ENEMY_DOCS,
   PNG_HUNTER_DOCS,
   PNG_HUNTER_WARDROBE,
+  PNG_ORIGINAL_DOCS,
   PNG_SEED_TABLE,
   PNG_SPRITE_BY_ID,
   PNG_SPRITE_DOCS,
   PNG_TYPE_TABLE,
-} from '../src/core/registry/sprites/png-manifest.ts';
+  PNG_UPSTREAM_ENEMY_DOCS,
+} from '../src/core/registry/sprites/figures.ts';
 import {
   ORIGINAL_PNG_MAX_BYTES,
+  PNG_ORIGINAL_PATH,
+  PNG_ORIGINAL_PROVENANCE_PATH,
+  buildOriginalSpriteModules,
   loadOriginalArtSpec,
 } from '../scripts/sprite-original.ts';
 import {
   PNG_ALLOWED_LICENSES,
   PNG_NOTICES,
-  PNG_ORIGINAL_PROVENANCE,
   PNG_PROVENANCE,
-  formatPngCredits,
 } from '../src/core/registry/sprites/png-provenance.ts';
+import { PNG_ORIGINAL_PROVENANCE } from '../src/core/registry/sprites/png-original-provenance.ts';
+import { formatPngCredits } from '../src/core/registry/sprites/credits.ts';
 import {
   DEFAULT_SPRITE_LOOK,
   SPRITE_ENEMY_RAMPS,
@@ -163,13 +172,16 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     const allDiskFiles = walkAllFiles(PUBLIC_SPRITES_DIR);
     expect(PNG_PROVENANCE.length).toBe(140);
     expect(PNG_ORIGINAL_PROVENANCE.length).toBe(37);
-    expect(PNG_NOTICES.length).toBe(SERVED_SPRITE_NOTICE_PATHS.length);
-    expect(PNG_NOTICES.length).toBe(6);
-    expect(allDiskFiles.length).toBe(PNG_PROVENANCE.length + PNG_ORIGINAL_PROVENANCE.length + PNG_NOTICES.length);
+    // PNG_NOTICES holds the 5 verbatim upstream notices; generated CREDITS.txt is pinned byte-for-byte separately (Fable review-5 ruling (a)).
+    expect(PNG_NOTICES.length).toBe(SERVED_SPRITE_NOTICE_PATHS.length - 1);
+    expect(PNG_NOTICES.length).toBe(5);
+    expect(PNG_NOTICES.some(n => n.publicPath === 'sprites/CREDITS.txt')).toBe(false);
+    expect(allDiskFiles.length).toBe(PNG_PROVENANCE.length + PNG_ORIGINAL_PROVENANCE.length + PNG_NOTICES.length + 1);
 
     const provByPath = new Map(PNG_PROVENANCE.map(row => [row.publicPath, row]));
     const origByPath = new Map(PNG_ORIGINAL_PROVENANCE.map(row => [row.publicPath, row]));
     const noticeByPath = new Map(PNG_NOTICES.map(row => [row.publicPath, row]));
+    const expectedCredits = formatPngCredits(PNG_PROVENANCE, PNG_ORIGINAL_PROVENANCE);
     const referencedFiles = new Set<string>();
     for (const doc of PNG_SPRITE_DOCS) {
       for (const f of doc.files) referencedFiles.add(f);
@@ -186,8 +198,9 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       const pngRow = provByPath.get(publicPath);
       const origRow = origByPath.get(publicPath);
       const noticeRow = noticeByPath.get(publicPath);
+      const isCredits = publicPath === 'sprites/CREDITS.txt';
       expect(
-        pngRow !== undefined || origRow !== undefined || noticeRow !== undefined,
+        pngRow !== undefined || origRow !== undefined || noticeRow !== undefined || isCredits,
         `orphan file under public/sprites: ${publicPath}`,
       ).toBe(true);
       if (pngRow) {
@@ -208,11 +221,15 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
         expect(sha256Hex(bytes), `SHA-256 drift on notice ${publicPath}`).toBe(noticeRow.sha256);
         expect(() => UTF8_STRICT.decode(bytes), `invalid UTF-8 in notice ${publicPath}`).not.toThrow();
         expect(bytes.byteLength).toBeGreaterThan(0);
+      } else if (isCredits) {
+        seenNotices += 1;
+        expect(UTF8_STRICT.decode(bytes)).toBe(expectedCredits);
+        expect(bytes.byteLength).toBeGreaterThan(0);
       }
     }
     expect(seenUpstreamPngs).toBe(140);
     expect(seenOriginalPngs).toBe(PNG_ORIGINAL_PROVENANCE.length);
-    expect(seenNotices).toBe(6);
+    expect(seenNotices).toBe(SERVED_SPRITE_NOTICE_PATHS.length);
 
     for (const doc of PNG_SPRITE_DOCS) {
       for (const f of doc.files) {
@@ -345,15 +362,18 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     }
   });
 
-  test('credits gate (Fable r29): src/ cannot import png-manifest unless build serves all six notices and rulesref links CREDITS.txt', async () => {
+  test('credits gate (Fable r29): src/ cannot import sprite figure manifests unless build serves all six notices and rulesref links CREDITS.txt', async () => {
     const { files } = await buildApp();
     const rulesrefSource = readFileSync(join(PNG_REPO_ROOT, 'src/views/rulesref.js'), 'utf8');
     const rulesTextSource = readFileSync(join(PNG_REPO_ROOT, 'src/core/rules-text.ts'), 'utf8');
 
     const srcFiles = walkAllFiles(join(PNG_REPO_ROOT, 'src')).filter(p => /\.(?:ts|js)$/.test(p));
-    const srcImportsManifest = srcFiles.some(
-      p => !p.replace(/\\/g, '/').includes('/src/core/registry/sprites/') && readFileSync(p, 'utf8').includes('png-manifest'),
-    );
+    const srcImportsManifest = srcFiles.some(p => {
+      if (p.replace(/\\/g, '/').includes('/src/core/registry/sprites/')) return false;
+      const src = readFileSync(p, 'utf8');
+      return /sprites\/(?:figures|png-manifest|png-original)\.ts/.test(src);
+    });
+    expect(srcImportsManifest).toBe(true);
 
     // Live repo check (runs both unconditionally on the served notices and when src imports png-manifest).
     expect(() =>
@@ -1038,9 +1058,63 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     }
   });
 
+  test('generator parity and one-writer isolation (Fable review-5 ruling (a)): png-original*.ts and png-manifest/provenance match their generators, and sprite-png.ts never touches originals', async () => {
+    // 1. Original generator parity (runs anywhere, no upstream mirror required).
+    const builtOrig = await buildOriginalSpriteModules();
+    expect(builtOrig.docs.length).toBe(PNG_ORIGINAL_DOCS.length);
+    expect(builtOrig.rows.length).toBe(PNG_ORIGINAL_PROVENANCE.length);
+    expect(readFileSync(PNG_ORIGINAL_PATH, 'utf8')).toBe(builtOrig.originalTs);
+    expect(readFileSync(PNG_ORIGINAL_PROVENANCE_PATH, 'utf8')).toBe(builtOrig.provenanceTs);
+
+    // 2. Upstream renderer parity against committed png-manifest.ts and png-provenance.ts (no mirror required).
+    const spritesSrcDir = join(PNG_REPO_ROOT, 'src/core/registry/sprites');
+    expect(readFileSync(join(spritesSrcDir, 'png-manifest.ts'), 'utf8')).toBe(
+      renderPngManifestTs([...PNG_HUNTER_DOCS, ...PNG_UPSTREAM_ENEMY_DOCS]),
+    );
+    expect(readFileSync(join(spritesSrcDir, 'png-provenance.ts'), 'utf8')).toBe(
+      renderPngProvenanceTs(PNG_PROVENANCE, PNG_NOTICES),
+    );
+
+    // 3. One-writer isolation: scripts/sprite-png.ts targets only png-manifest.ts, png-provenance.ts, and shared writeSpriteCredits.
+    const spritePngSrc = readFileSync(join(PNG_REPO_ROOT, 'scripts/sprite-png.ts'), 'utf8');
+    for (const forbidden of [
+      'png-original.ts',
+      'png-original-provenance.ts',
+      'PNG_ORIGINAL_PROVENANCE',
+      'PNG_ORIGINAL_DOCS',
+      'SpritePngOriginalRow',
+      'sprites/figures.ts',
+      "'figures.ts'",
+      'sprites/credits.ts',
+      "'credits.ts'",
+      'public/sprites/original',
+      'writeFileSync(SPRITE_CREDITS_PATH',
+    ]) {
+      expect(spritePngSrc, `scripts/sprite-png.ts must not reference ${forbidden}`).not.toContain(forbidden);
+    }
+    const srcWrites = [...spritePngSrc.matchAll(/writeFileSync\(join\(spritesSrcDir,\s*'([^']+)'\)/g)].map(m => m[1]);
+    expect(srcWrites.sort()).toEqual(['png-manifest.ts', 'png-provenance.ts']);
+    const provWriteIdx = spritePngSrc.indexOf("writeFileSync(join(spritesSrcDir, 'png-provenance.ts')");
+    const manWriteIdx = spritePngSrc.indexOf("writeFileSync(join(spritesSrcDir, 'png-manifest.ts')");
+    const creditsCallIdx = spritePngSrc.indexOf('writeSpriteCredits({ upstream: data.provRows })');
+    expect(provWriteIdx).toBeGreaterThan(-1);
+    expect(manWriteIdx).toBeGreaterThan(-1);
+    expect(creditsCallIdx).toBeGreaterThan(provWriteIdx);
+    expect(creditsCallIdx).toBeGreaterThan(manWriteIdx);
+
+    // 4. Shared CREDITS writer called from upstream side keeps all 140 upstream + 37 original rows byte-identical.
+    const tmpCredits = `/tmp/sg-credits-parity-${Date.now()}-${Math.random().toString(16).slice(2)}.txt`;
+    try {
+      writeSpriteCredits({ upstream: PNG_PROVENANCE, outPath: tmpCredits });
+      expect(readFileSync(tmpCredits, 'utf8')).toBe(readFileSync(SPRITE_CREDITS_PATH, 'utf8'));
+    } finally {
+      rmSync(tmpCredits, { force: true });
+    }
+  });
+
   const MIRROR_DIR = ossRefsDir();
   test.skipIf(!MIRROR_DIR)(
-    'every PNG and copied licence/notice matches upstream SPRITE_OSS_REFS mirror byte-for-byte (L4)',
+    'every PNG and copied licence/notice matches upstream SPRITE_OSS_REFS mirror byte-for-byte, and upstream generator matches png-manifest.ts + png-provenance.ts (L4)',
     async () => {
       const lookWide = join(MIRROR_DIR!, 'look-wide');
       for (const row of PNG_PROVENANCE) {
@@ -1076,6 +1150,11 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
         expect(dstBytes.length, `byte length mismatch for ${item.to}`).toBe(srcBytes.length);
         expect(sha256Hex(dstBytes), `byte-for-byte SHA-256 mismatch for ${item.to}`).toBe(sha256Hex(srcBytes));
       }
+
+      const builtUpstream = await buildUpstreamSpriteModules(MIRROR_DIR!);
+      const spritesSrcDir = join(PNG_REPO_ROOT, 'src/core/registry/sprites');
+      expect(readFileSync(join(spritesSrcDir, 'png-manifest.ts'), 'utf8')).toBe(builtUpstream.manifestTs);
+      expect(readFileSync(join(spritesSrcDir, 'png-provenance.ts'), 'utf8')).toBe(builtUpstream.provenanceTs);
     },
   );
 });

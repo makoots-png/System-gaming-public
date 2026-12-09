@@ -1,7 +1,7 @@
 // sprites-map.e2e.ts: Unit 5b browser tests for standing cut 1 figures on the battle map at 360 phone and 1280
 // desktop widths (figure mount, disc fallback, failed-fetch single report, grounded rings and overlays, paint order,
 // row-0 top margin, multi-frame idle with per-id phase vs 1-frame idle vs reduced motion, down look, and targeting).
-import { PNG_SPRITE_BY_ID } from '../../src/core/registry/sprites/png-manifest.ts';
+import { PNG_SPRITE_BY_ID } from '../../src/core/registry/sprites/figures.ts';
 import { decodePngRgba } from '../../src/core/registry/sprites/png-decode.ts';
 import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { tiles } from '../../src/core/combat/space.ts';

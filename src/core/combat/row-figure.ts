@@ -13,7 +13,7 @@ import {
   PNG_SEED_TABLE,
   PNG_TYPE_TABLE,
   type PngHunterWardrobeId,
-} from '../registry/sprites/png-manifest.ts';
+} from '../registry/sprites/figures.ts';
 import {
   figureCanRecolor,
   figureFitsFootprint,

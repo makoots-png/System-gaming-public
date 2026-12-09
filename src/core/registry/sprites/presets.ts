@@ -4,7 +4,7 @@ import type { IconKey } from '../icons.ts';
 import { HUNTER_COLORS } from '../../rules.ts';
 import { figureCanRecolor, figuresForFootprint, type SpritePngId } from './figure-sheet.ts';
 import { MONSTER_FIGURE_COLORS } from './palettes.ts';
-import { PNG_HUNTER_WARDROBE, type PngHunterWardrobeId } from './png-manifest.ts';
+import { PNG_HUNTER_WARDROBE, type PngHunterWardrobeId } from './figures.ts';
 import type { SpriteFootprint } from './types.ts';
 
 /** One 1-tap curated hunter appearance preset setting figure, color, and emblem together. */

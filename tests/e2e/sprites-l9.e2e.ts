@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodePngRgba } from '../../scripts/sprite-png.ts';
-import { PNG_SPRITE_BY_ID } from '../../src/core/registry/sprites/png-manifest.ts';
+import { PNG_SPRITE_BY_ID } from '../../src/core/registry/sprites/figures.ts';
 import { PNG_PROVENANCE } from '../../src/core/registry/sprites/png-provenance.ts';
 import { SPRITE_NOTICE_PATHS } from '../../src/edge/sprites.ts';
 import { expect, test } from './helpers.ts';

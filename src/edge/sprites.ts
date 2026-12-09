@@ -18,7 +18,7 @@ import {
 } from '../core/registry/sprites/figure-sheet.ts';
 import { DEFAULT_SPRITE_LOOK, recolorPngRgba } from '../core/registry/sprites/palettes.ts';
 import { decodePngRgba, type DecodedPng, type PngInflate } from '../core/registry/sprites/png-decode.ts';
-import { PNG_SPRITE_BY_ID } from '../core/registry/sprites/png-manifest.ts';
+import { PNG_SPRITE_BY_ID } from '../core/registry/sprites/figures.ts';
 import { reported } from './report.ts';
 
 /** The six served notice and license files fetched before the first sprite PNG (Fable r29). */

@@ -27,7 +27,7 @@ import {
   resolveFigureClip,
 } from '../core/registry/sprites/figure-sheet.ts';
 import { DEFAULT_SPRITE_LOOK, MONSTER_FIGURE_COLORS, isMonsterFigureColor } from '../core/registry/sprites/palettes.ts';
-import { PNG_HUNTER_WARDROBE } from '../core/registry/sprites/png-manifest.ts';
+import { PNG_HUNTER_WARDROBE } from '../core/registry/sprites/figures.ts';
 import { HUNTER_LOOK_PRESETS, randomHunterLook, randomMonsterLook } from '../core/registry/sprites/presets.ts';
 import { LOADOUT_WORDS, fits, loadoutCap, overwriteLoadout, removeLoadout, renameLoadout, saveLoadout, swapLoadout } from '../core/hunter/loadouts.ts';
 import { keystoneSwitched, roomRulesOf } from '../core/hunter/build.ts';

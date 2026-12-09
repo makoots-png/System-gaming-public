@@ -29,7 +29,7 @@ import { PACK_KINDS } from '../src/core/pack.ts';
 import { domainOf, inDomain, RULES } from '../src/core/rules.ts';
 import { BUILT_IN_CLASSES } from '../src/core/registry/jobs.ts';
 import { SEEDS, seedMonsters } from '../src/core/registry/monsters.ts';
-import { PNG_SEED_TABLE, PNG_SPRITE_BY_ID, PNG_TYPE_TABLE } from '../src/core/registry/sprites/png-manifest.ts';
+import { PNG_SEED_TABLE, PNG_SPRITE_BY_ID, PNG_TYPE_TABLE } from '../src/core/registry/sprites/figures.ts';
 import { ONE } from '../src/core/combat/space.ts';
 import { monsterFigure } from '../src/core/combat/row-figure.ts';
 import { E2E_MAKER_IDS, MAKER_OPEN_EXEMPTIONS, ROUNDTRIP_REGISTRY, UNIT_MAKER_IDS } from './fixtures/maker-registry.ts';

@@ -9,7 +9,7 @@ import {
   PNG_SPRITE_BY_ID,
   type PngEnemyDocId,
   type PngHunterWardrobeId,
-} from './png-manifest.ts';
+} from './figures.ts';
 import {
   SPRITE_ATTACK_CLIPS,
   SPRITE_FEET_WORLD_Y,
