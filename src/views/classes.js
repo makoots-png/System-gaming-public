@@ -58,6 +58,7 @@ import {
   swapRefusalWords,
 } from '../core/hunter/class-view.ts';
 import { undoableTotal } from '../core/hunter/progress.ts';
+import { fitted } from '../core/hunter/sheet.ts';
 import { atHunter, isRefused } from '../core/save-step.ts';
 import { logLine, logged } from '../core/session-log.ts';
 import { enter } from './motion.ts';
@@ -220,7 +221,12 @@ export function register(app) {
 
   function applyJob(hid, raw) {
     const clean = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, CLASS_NAME_MAX);
-    const w = store.apply('class-job', s => atHunter(hid, h => setJob(h, clean || null, { held: isHeld(s, { hid }), dead: h.life.at === 'dead' }))(s));
+    const R = app.rules();
+    const at = new Date().toISOString();
+    const w = store.apply('class-job', s => atHunter(hid, h => {
+      const next = setJob(h, clean || null, { held: isHeld(s, { hid }), dead: h.life.at === 'dead', at });
+      return isRefused(next) ? next : fitted(next, R);
+    })(s));
     if (!ui.wrote('! Class', w, jobRefusalWords(app.isGM() ? 'gm' : 'player'))) return;
     ui.toast('! Class', W.jobSetToast(store.hunter(hid)?.job ?? null), { kind: 'info' });
   }

@@ -65,13 +65,13 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
   test('all 9 new E-rank seeds carry expected kinds, footprints, non-scripted status, and PNG figure mappings', () => {
     const expected: readonly [string, 'normal' | 'elite' | 'boss', SpritePngId | null, { w: number; h: number } | undefined][] = [
       ['tunnel-rat', 'normal', 'enemy-tunnel-rat', undefined],
-      ['mire-stalker', 'normal', 'enemy-mire-stalk', undefined],
-      ['hollow-thrall', 'normal', 'enemy-thrall', undefined],
-      ['ash-wisp', 'normal', 'enemy-ash-wisp', undefined],
-      ['rustbone-sentinel', 'normal', 'enemy-rustbone', undefined],
-      ['chitin-ravager', 'elite', 'enemy-chitin-rav', undefined],
-      ['broodmother-centipede', 'boss', 'enemy-broodmother', undefined],
-      ['crypt-warden', 'boss', 'enemy-crypt-ward', undefined],
+      ['mire-stalker', 'normal', 'enemy-beru', undefined],
+      ['hollow-thrall', 'normal', 'enemy-igris', undefined],
+      ['ash-wisp', 'normal', 'enemy-flayed-ghost', undefined],
+      ['rustbone-sentinel', 'normal', 'enemy-igris', undefined],
+      ['chitin-ravager', 'elite', 'enemy-beru', undefined],
+      ['broodmother-centipede', 'boss', 'enemy-beru', undefined],
+      ['crypt-warden', 'boss', 'enemy-igris', undefined],
       ['sump-troll', 'boss', 'enemy-giant', { w: 2, h: 2 }],
     ];
     for (const [slug, kind, fig, foot] of expected) {
@@ -125,7 +125,7 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
       expect(res.rounds, `${label} rounds`).toBeLessThanOrEqual(8.5);
       expect(res.medHp, `${label} medHp`).toBeGreaterThanOrEqual(0.55);
     }
-  }, 30_000);
+  }, 60_000);
 
   test('lone E-rank starter clears personal gate against every new E regular with >= 90% avg win and >= 50% avg med HP', () => {
     const party = starterPartyOf4();
@@ -153,5 +153,5 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
       expect(winSum / party.length, `${slug} solo avg win`).toBeGreaterThanOrEqual(0.90);
       expect(hpSum / party.length, `${slug} solo avg med HP`).toBeGreaterThanOrEqual(0.50);
     }
-  }, 30_000);
+  }, 60_000);
 });

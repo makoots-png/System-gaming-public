@@ -22,6 +22,8 @@ import { EMPTY_SEAT_NAME, emptySeatStory } from '../src/core/empty-seat.ts';
 import { LIMITS, createHunter, freshSave, repairSave } from '../src/core/save.ts';
 import type { ParseEnv, Save } from '../src/core/save.ts';
 import { RULES } from '../src/core/rules.ts';
+import { activeClass } from '../src/core/hunter/class-locker.ts';
+import { classPowers } from '../src/core/registry/class-powers.ts';
 import { dayKey } from '../src/core/day.ts';
 import { hunterSheet } from '../src/core/hunter/sheet.ts';
 import { available, capDisplayChip } from '../src/core/hunter/progress.ts';
@@ -74,6 +76,10 @@ describe('the starter campaign, one atomic step', () => {
     for (const [i, p] of PREGENS.entries()) {
       const h = s.hunters[i]!, sheet = hunterSheet(h, RULES).sheet;
       expect(h.job).toBe(p.job);
+      expect(h.jobDone).toBe(p.job);
+      expect(activeClass(h)).toMatchObject({ kind: 'earned', name: p.job });
+      expect(h.classes[p.job]?.unlockedAt).toBe(stamp.at);
+      expect(classPowers(h, RULES).actives).toHaveLength(1);
       expect(h.capDisplay).toBe('E');
       expect(capDisplayChip(h.capDisplay, RULES)).toBe('Cap: 9');
       expect(h.skills.map(k => k.name)).toEqual(p.skills.map(k => k.name));

@@ -243,7 +243,7 @@ function buildLegacyGoblinDenSave(
   for (const p of LEGACY_PREGENS) {
     const created = makeHunter({ seq, settings: base.settings }, p.name, R, now);
     seq = created.seq;
-    const jobbed = setJob(created.hunter, p.job, { held: false, dead: false });
+    const jobbed = setJob(created.hunter, p.job, { held: false, dead: false, at: stamp.at });
     const item: ItemGrant = { kind: 'ref', defId: p.item.defId, qty: 1 };
     if (isRefused(jobbed)) throw new Error(`legacy Goblin Den fixture pregen failed: ${p.name}`);
     const raised = raiseMany(jobbed, p.stats, R);

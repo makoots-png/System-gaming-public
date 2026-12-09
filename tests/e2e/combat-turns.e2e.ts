@@ -227,9 +227,13 @@ test('a caster rat\'s Curse tapped on its card hurts Brakk by what the damage ru
     const f = d.fight, rat = f.rows.find((r: any) => r.kind === 'monster'), brakk = f.rows.find((r: any) => r.kind === 'hunter');
     rat.place = { x: 2, y: 3 }; brakk.place = { x: 2, y: 2 };
     rat.at = f.now; rat.tie = 0; brakk.at = f.now + 1; brakk.tie = 0; f.currentId = rat.id; f.log = [];
+    // Brakk is an earned Tanker from day 1: his worn Iron Guard (8% less damage taken, a round shield) is not the rule this
+    // test checks, so it comes off for the one hit
+    brakk.statuses = (brakk.statuses ?? []).filter((x: any) => !x.worn); delete brakk.shield;
   }, 'test-setup'));
   await expect(currentRow(page)).toContainText('Cave Rat');
   const rat = await fightRow(page, 'Cave Rat'), brakk = await fightRow(page, 'Brakk Ironhide');
+  expect(brakk.statuses.filter((x: any) => x.worn)).toEqual([]);
   const F = await page.evaluate(() => hunterApp.rules().fight);
   // A caster's Curse is 1d8 + mag, arcane, direct (src/core/registry/abilities.ts). With every die on 1 the reaction d20
   // is 1: under the resist DC, so caught, and within the rat's crit faces, so a crit (design 3.1 rules 8b and 9). Rule
