@@ -34,7 +34,9 @@ const highestDice = (page: Page) => page.evaluate(() =>
   Object.defineProperty(crypto, 'getRandomValues', { configurable: true, value: (a: Uint32Array) => a.fill(0xffffffff) }));
 const pauseClock = async (page: Page) => {
   await page.clock.install();
-  await page.clock.pauseAt(Date.now());
+  // the page's clock keeps running while this call travels; a time taken here can already be past there under load
+  // ("Cannot fast-forward to the past", CI runs 47841693744 and 48202163076), so pause a second ahead
+  await page.clock.pauseAt(Date.now() + 1000);
 };
 
 async function seedNpcs(gm: Page) {
