@@ -504,3 +504,17 @@ describe('agent-only no-bypass hook (.claude/hooks/no-bypass.py)', () => {
     }
   });
 });
+
+describe('frozen save fixtures (F17)', () => {
+  const FROZEN_V6_SHA256 = '8fae60bd4c717e99e08dbaf0845a4715d6de40f35c593302ff6897f35e03262a';
+
+  test('tests/fixtures/save-v6.json matches its pinned sha256 and is never edited or regenerated', async () => {
+    const bytes = new Uint8Array(readFileSync(join(ROOT, 'tests/fixtures/save-v6.json')));
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const actual = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    expect(
+      actual,
+      'tests/fixtures/save-v6.json is a frozen schema-6 save fixture and must never be edited or regenerated; fix the save reader/defaults instead of modifying the fixture',
+    ).toBe(FROZEN_V6_SHA256);
+  });
+});

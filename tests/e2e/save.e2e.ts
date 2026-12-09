@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { SCHEMA, createHunter, freshSave } from '../../src/core/save.ts';
-import { RULES } from '../../src/core/rules.ts';
+import { SCHEMA, freshSave, loadSave, parseSave } from '../../src/core/save.ts';
 import { parseItem } from '../../src/core/registry/items.ts';
 import { itemDefDataOf } from '../../src/core/registry/item-book.ts';
 import { parseDeviceId, saveId } from '../../src/core/ids.ts';
@@ -9,6 +8,7 @@ import { returnNotice } from '../../src/core/hunter/penalty.ts';
 import { test, expect, openApp, onboardPlayer, dismissAll, editIdentity, go, statusTab, save, answerWindow, noonDate, type Page } from './helpers.ts';
 
 const V1 = 'hunter-system-v1', V2 = 'hunter-system-v2', V3 = 'hunter-system-v3', V4 = 'hunter-system-v4', V5 = 'hunter-system-v5', BACKUPS = 'hunter-system-backups';
+const FROZEN_V6_PATH = 'tests/fixtures/save-v6.json';
 const OLD_IMPORT = 'This save is from an older version and cannot be imported. Start a fresh campaign or import a current save.';
 const OLD_PACK_IMPORT = 'This file is from an older version and cannot be imported. Export it again from the current version, or create it fresh in the Workshop.';
 const OLD_BACKUP_RESTORE = 'That backup is from an older version and cannot be restored. Keep your current save or use Reset campaign to start fresh.';
@@ -27,12 +27,80 @@ function playerSaveText(): string {
   h.items = [{ kind: 'adhoc', id: saveId('i', 10), qty: 2, item: itemDefDataOf(parseItem({ name: 'Player Charm', rar: 'common', type: 'misc' })!) }];
   return JSON.stringify(s);
 }
-/** A current-schema campaign save with two hunters for export/import round-trip tests. */
-function exportSaveText(): string {
-  const base = JSON.parse(playerSaveText());
-  const { save: withTwo } = createHunter(base, 'Brakk Ironhide', RULES, noonDate());
-  withTwo.settings.activeHunterId = base.hunters[0].id;
-  return JSON.stringify(withTwo);
+/** One recorded `localStorage.setItem` call captured from before app boot (F19). */
+type RecordedWrite = {
+  readonly key: string;
+  readonly value: string;
+  readonly readOnly: boolean | null;
+  readonly life: string | null;
+  readonly threw: boolean;
+};
+
+/**
+ * Installs a `Storage.prototype.setItem` recorder on `ctx` before app boot (after `device()`'s seed script).
+ * Every `localStorage.setItem` call is logged with `store.readOnly` and `store.life().at` at the moment of the write
+ * (`null` when `window.hunterApp` is not yet mounted during store boot).
+ */
+async function recordSetItem(ctx: import('@playwright/test').BrowserContext): Promise<void> {
+  await ctx.addInitScript(() => {
+    const w = window as any;
+    if (w.__e2eSetItemInstalled) return;
+    w.__e2eSetItemInstalled = true;
+    const log: RecordedWrite[] = [];
+    w.__e2eSetItemLog = log;
+    const orig = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      const isLocal = this === window.localStorage;
+      const st = w.hunterApp?.store;
+      const entry: RecordedWrite = {
+        key: String(k),
+        value: String(v),
+        readOnly: typeof st?.readOnly === 'boolean' ? st.readOnly : null,
+        life: typeof st?.life === 'function' ? String(st.life().at) : null,
+        threw: false,
+      };
+      try {
+        return orig.call(this, k, v);
+      } catch (err) {
+        (entry as { threw: boolean }).threw = true;
+        throw err;
+      } finally {
+        if (isLocal) log.push(entry);
+      }
+    };
+  });
+}
+
+const recordedWrites = (page: Page): Promise<RecordedWrite[]> =>
+  page.evaluate(() => ((window as any).__e2eSetItemLog ?? []) as RecordedWrite[]);
+
+/**
+ * Verifies every recorded `localStorage.setItem('hunter-system-v5', ...)` call:
+ *   - zero writes occurred while `store.readOnly` was true;
+ *   - every succeeded write parses via `loadSave` with no notice, no backup, and `readOnly: false`;
+ *   - matches `'some'` (writable path recorded at least one write) or `'none'` (read-only path recorded zero writes).
+ */
+function assertSaveWrites(writes: readonly RecordedWrite[], mode: 'some' | 'none', label: string): void {
+  const saveWrites = writes.filter(w => w.key === V5);
+  const readOnlyWrites = saveWrites.filter(w => w.readOnly === true);
+  expect(readOnlyWrites, `${label}: zero hunter-system-v5 writes while store.readOnly`).toEqual([]);
+  if (mode === 'none') {
+    expect(saveWrites, `${label}: zero hunter-system-v5 writes in read-only mode`).toEqual([]);
+    return;
+  }
+  const okWrites = saveWrites.filter(w => !w.threw);
+  expect(okWrites.length, `${label}: recorder observed at least one hunter-system-v5 write`).toBeGreaterThan(0);
+  for (let i = 0; i < okWrites.length; i++) {
+    const w = okWrites[i]!;
+    const loaded = loadSave(w.value, testEnv('d-e2e-rec'));
+    expect(
+      { fresh: loaded.fresh, readOnly: loaded.readOnly, backup: loaded.backup, notice: loaded.notice },
+      `${label}: recorded save write #${i + 1} (${w.life ?? 'boot'}) parses cleanly with no notice`,
+    ).toEqual({ fresh: false, readOnly: false, backup: null, notice: null });
+    const parsed = parseSave(w.value, testEnv('d-e2e-rec'));
+    expect(parsed.kind, `${label}: recorded save write #${i + 1} is a valid schema-6 save`).toBe('save');
+    if (parsed.kind === 'save') expect(parsed.fightLost).toBe(false);
+  }
 }
 
 const stored = (page: Page, key: string): Promise<string | null> => page.evaluate(k => localStorage.getItem(k), key);
@@ -42,14 +110,12 @@ const backedUp = (page: Page, reason: string): Promise<string[]> => page.evaluat
   return ring.filter(b => b.reason === wanted).map(b => b.data);
 }, [BACKUPS, reason]);
 
-/** A save's bag line by what it is: an ad hoc item by its own name, a reference by its def id. */
-const heldKey = (i: any): string => (i.kind === 'adhoc' ? i.item.name : i.defId);
-/** A bag line of save `s` by name: an ad hoc item's own, a reference's from the save's library. */
-const heldName = (s: any, i: any): string => (i.kind === 'adhoc' ? i.item.name : s.library.items[i.defId]?.name ?? i.defId);
-/** The part of a hunter a player would miss if it changed. */
-const whatPlayersKeep = (h: any) => ({
+/** A bag line of save `s` by name: an ad hoc item's own, a reference's from the save's library or heardItems. */
+const heldName = (s: any, i: any): string => (i.kind === 'adhoc' ? i.item.name : s.library.items[i.defId]?.name ?? s.heardItems?.[i.defId]?.name ?? i.defId);
+/** The part of a hunter a player would miss if it changed (built-in refs by defId; custom/heard/adhoc by resolved name, since importRekey mints a fresh catalogId). */
+const whatPlayersKeep = (s: any, h: any) => ({
   name: h.name, level: h.level, xp: h.xp, job: h.job, rank: h.rank, stats: h.stats, gold: h.gold,
-  items: h.items.map((i: any) => [heldKey(i), i.qty]),
+  items: h.items.map((i: any) => [i.kind === 'ref' && String(i.defId).startsWith('b:') ? i.defId : heldName(s, i), i.qty]),
   skills: h.skills.map((k: any) => k.name),
   quests: h.quests.map((q: any) => [q.title, q.status]),
 });
@@ -75,8 +141,11 @@ async function expectSheetShows(page: Page, h: { name: string; level: number; xp
   await expect(sheet.locator('[data-panel="skills"] .skill .s-title')).toHaveText(h.skills);
 }
 
-async function expectHuntersMatch(page: Page, hunters: any[]): Promise<void> {
-  await expect.poll(async () => (await save(page)).hunters.map(whatPlayersKeep)).toEqual(hunters.map(whatPlayersKeep));
+async function expectHuntersMatch(page: Page, expectedSave: any): Promise<void> {
+  await expect.poll(async () => {
+    const s = await save(page);
+    return s.hunters.map((h: any) => whatPlayersKeep(s, h));
+  }).toEqual(expectedSave.hunters.map((h: any) => whatPlayersKeep(expectedSave, h)));
 }
 
 async function importThroughDataPanel(page: Page, file: string): Promise<void> {
@@ -148,21 +217,32 @@ test('old storage keys boot cleanly into fresh onboarding, and an older-schema f
 });
 
 test('a campaign exported from the Data panel and imported on another phone brings the same hunters back', async ({ device }) => {
-  const text = exportSaveText(), fixture = JSON.parse(text);
+  const text = await readFile(FROZEN_V6_PATH, 'utf8'), fixture = JSON.parse(text);
   const pinTo = pinAfter(text);
-  const first = (await device('first phone', { seed: { [V5]: text }, pinTo })).page, second = (await device('second phone', { pinTo })).page;
-  let exported = '', hunters: any[] = [];
+  const firstDev = await device('first phone', { seed: { [V5]: text }, pinTo });
+  const secondDev = await device('second phone', { pinTo });
+  const first = firstDev.page, second = secondDev.page;
+  await recordSetItem(firstDev.ctx);
+  await recordSetItem(secondDev.ctx);
+  let exported = '', firstSave: any = null, hunters: any[] = [];
 
-  await test.step('the first phone opens the campaign and exports it', async () => {
+  await test.step('the first phone opens the frozen schema-6 campaign fixture with no error and exports it', async () => {
     await openApp(first);
     await expectNoErrorWindow(first);
-    hunters = (await save(first)).hunters;
+    firstSave = await save(first);
+    hunters = firstSave.hunters;
     expect(hunters.map((h: any) => h.name)).toEqual(fixture.hunters.map((h: any) => h.name));
+    expect(hunters.map((h: any) => whatPlayersKeep(firstSave, h))).toEqual(fixture.hunters.map((h: any) => whatPlayersKeep(fixture, h)));
+    expect(firstSave.stash.gold).toBe(fixture.stash.gold);
+    expect(firstSave.stash.items.map((i: any) => [heldName(firstSave, i), i.qty])).toEqual(fixture.stash.items.map((i: any) => [heldName(fixture, i), i.qty]));
+    expect(firstSave.gates.map((g: any) => [g.name, g.status])).toEqual(fixture.gates.map((g: any) => [g.name, g.status]));
+    expect(firstSave.world.day).toBe(fixture.world.day);
     await go(first, 'data');
     const download = first.waitForEvent('download');
     await first.locator('#view-settings [data-export]').tap();
     exported = (await (await download).path()) ?? '';
     expect(exported).not.toBe('');
+    assertSaveWrites(await recordedWrites(first), 'some', 'first phone frozen schema-6 export');
   });
 
   await test.step('the file carries no identity of the first phone: no device id, no device token, no GM key', async () => {
@@ -175,7 +255,7 @@ test('a campaign exported from the Data panel and imported on another phone brin
     expect(Object.keys(file.settings.sync).filter(k => !['room', 'cursor', 'lastRoom', 'boundHunterId'].includes(k))).toEqual([]);
   });
 
-  await test.step('a fresh second phone imports that file and has the same hunters', async () => {
+  await test.step('a fresh second phone imports that file and has the same hunters, custom items, and stash', async () => {
     await onboardPlayer(second, 'Second Phone');
     await dismissAll(second, 4);
     const identity = () => second.evaluate(() => { const s = hunterApp.store.get().settings; return [s.deviceId, s.sync.deviceToken]; });
@@ -184,12 +264,19 @@ test('a campaign exported from the Data panel and imported on another phone brin
     const mine = await identity(), rooms = await ownRooms();
     expect(rooms).toEqual([{ ABCDEF: 'k'.repeat(32) }, ['e-landed-here']]);
     await importThroughDataPanel(second, exported);
-    await expectHuntersMatch(second, hunters);
+    await expectHuntersMatch(second, firstSave);
+    const secondSave = await save(second);
+    expect(secondSave.stash.gold).toBe(fixture.stash.gold);
+    expect(
+      secondSave.stash.items.map((i: any) => [heldName(secondSave, i), i.qty]),
+      'stash refs (including custom catalog items) resolve to the same names after importRekey',
+    ).toEqual(fixture.stash.items.map((i: any) => [heldName(fixture, i), i.qty]));
     expect(await identity(), 'the second phone is still itself to the room').toEqual(mine);
     expect(await ownRooms(), 'the second phone keeps its GM keys and what landed on it').toEqual(rooms);
     const active = hunters.find((h: any) => h.id === fixture.settings.activeHunterId);
     const bag = await first.evaluate(id => hunterApp.api.inventory.bag(hunterApp.store.hunter(id)).map((i: any) => [i.name, i.qty]), active.id as string);
     await expectSheetShows(second, { ...active, items: bag, skills: active.skills.map((k: any) => k.name) });
+    assertSaveWrites(await recordedWrites(second), 'some', 'second phone frozen schema-6 import');
   });
 });
 
@@ -245,7 +332,8 @@ test('a player who opens the app days after their last daily sees a calm return 
 
 test('a save from a newer app opens read-only: the blocking takeover screen stops edits without Take over here, and nothing is overwritten', async ({ device }) => {
   const text = JSON.stringify({ ...JSON.parse(playerSaveText()), schema: 99 });
-  const { page } = await device('phone', { seed: { [V5]: text }, pinTo: pinAfter(text) });
+  const { page, ctx } = await device('phone', { seed: { [V5]: text }, pinTo: pinAfter(text) });
+  await recordSetItem(ctx);
   await openApp(page);
   const win = page.locator('.tk-overlay.show .tk-win');
   await expect(win).toContainText(TAKEOVER_WORDS.causes.newer.heading);
@@ -257,15 +345,30 @@ test('a save from a newer app opens read-only: the blocking takeover screen stop
   expect((await save(page)).hunters[0].name).toBe('Mira Fixture');
   expect(await stored(page, V5)).toBe(text);
 
+  // Attempting store mutations, takeOver, Export backup, and pagehide while read-only triggers zero setItem(V5) writes.
+  const blocked = await page.evaluate(() => {
+    const applied = hunterApp.store.apply('e2e-read-only-probe', (s: any) => ({ ...s, seq: s.seq + 1 }));
+    const took = hunterApp.store.takeOver();
+    window.dispatchEvent(new Event('pagehide'));
+    return { readOnly: hunterApp.store.readOnly, applied, took };
+  });
+  expect(blocked).toEqual({ readOnly: true, applied: { ok: false, why: 'read-only' }, took: false });
+  const download = page.waitForEvent('download');
+  await win.getByRole('button', { name: TAKEOVER_WORDS.exportBackup }).tap();
+  expect((await (await download).path()) ?? '').not.toBe('');
+  assertSaveWrites(await recordedWrites(page), 'none', 'newer schema read-only before reload');
+
   await openApp(page);
   await expect(win).toContainText(TAKEOVER_WORDS.causes.newer.heading);
   await expect(page.locator('#view-status [data-idname]')).toHaveText('Mira Fixture');
   expect(await stored(page, V5)).toBe(text);
+  assertSaveWrites(await recordedWrites(page), 'none', 'newer schema read-only after reload');
 });
 
 test('a renamed hunter and a newly stored item are still there after reloading the page', async ({ device }) => {
   const text = playerSaveText();
-  const { page } = await device('phone', { seed: { [V5]: text }, pinTo: pinAfter(text) });
+  const { page, ctx } = await device('phone', { seed: { [V5]: text }, pinTo: pinAfter(text) });
+  await recordSetItem(ctx);
   await openApp(page);
   await go(page, 'status');
   await editIdentity(page, 'name', 'Mira Renamed');
@@ -274,9 +377,12 @@ test('a renamed hunter and a newly stored item are still there after reloading t
   await inventory.locator('[data-form] [name="name"]').fill('Reload Charm');
   await inventory.locator('[data-form] button[type="submit"]').tap();
   await expect(inventory.locator('.inv-card .i-name')).toHaveText(['Player Charm', 'Reload Charm']);
+  await expect.poll(async () => (await recordedWrites(page)).filter(w => w.key === V5 && !w.threw).length).toBeGreaterThanOrEqual(2);
+  assertSaveWrites(await recordedWrites(page), 'some', 'rename and add item before reload');
 
   await openApp(page);
   await expectSheetShows(page, { name: 'Mira Renamed', level: 1, xp: 0, gold: 0, items: [['Player Charm', 2], ['Reload Charm', 1]], skills: [] });
+  assertSaveWrites(await recordedWrites(page), 'some', 'rename and add item after reload');
 });
 
 /** From now on this page's storage refuses every write of these keys, as a full or blocked storage does; `free` lets them through again. */
@@ -387,6 +493,7 @@ test('another tab\'s save shows in this tab while this tab has nothing unsaved',
 test('another tab saving while this tab holds a change storage refused: this tab says so, keeps its change in Backups and stops saving over the other', async ({ device }) => {
   const text = playerSaveText();
   const { page, ctx } = await device('first tab', { seed: { [V5]: text }, pinTo: pinAfter(text) });
+  await recordSetItem(ctx);
   await openApp(page);
   const other = await ctx.newPage();
   await openApp(other);
@@ -407,6 +514,17 @@ test('another tab saving while this tab holds a change storage refused: this tab
     await expect(page.locator('#view-status [data-idname]')).toHaveText('Named In The Other Tab');
     expect(await page.evaluate(() => (document.getElementById('main') as HTMLElement).inert)).toBe(true);
     await free(page);
+    const writesAtReadOnly = (await recordedWrites(page)).filter(w => w.key === V5).length;
+    const probe = await page.evaluate(() => {
+      const applied = hunterApp.store.apply('e2e-other-tab-probe', (s: any) => ({ ...s, seq: s.seq + 1 }));
+      window.dispatchEvent(new Event('pagehide'));
+      return { readOnly: hunterApp.store.readOnly, applied };
+    });
+    expect(probe).toEqual({ readOnly: true, applied: { ok: false, why: 'read-only' } });
+    const afterProbe = await recordedWrites(page);
+    expect(afterProbe.filter(w => w.key === V5).length, 'no new V5 writes after entering otherTab read-only').toBe(writesAtReadOnly);
+    assertSaveWrites(afterProbe, 'some', 'first tab before otherTab read-only');
+    assertSaveWrites(await recordedWrites(other), 'some', 'second tab writes');
     expect(await storedName(page)).toBe('Named In The Other Tab');
   });
 
@@ -456,6 +574,7 @@ test('a save the app cannot open, when storage is too full to back it up, is nev
       return set.call(this, k, v);
     };
   }, BACKUPS);
+  await recordSetItem(ctx);
   await openApp(page);
   const win = page.locator('.tk-overlay.show .tk-win');
   await expect(win).toContainText(TAKEOVER_WORDS.causes.loadUnkept.heading);
@@ -464,6 +583,7 @@ test('a save the app cannot open, when storage is too full to back it up, is nev
   await expect(page.locator('#banners .banner')).toHaveCount(0);
   expect(await page.evaluate(() => (document.getElementById('main') as HTMLElement).inert)).toBe(true);
   expect(await stored(page, V5)).toBe(junk);
+  assertSaveWrites(await recordedWrites(page), 'none', 'loadUnkept read-only');
 });
 
 test('a save that opens whole but for its damaged fight, when storage is too full to back it up, says the fight could not be read, not that the save could not be opened', async ({ device }) => {
@@ -479,6 +599,7 @@ test('a save that opens whole but for its damaged fight, when storage is too ful
       return set.call(this, k, v);
     };
   }, BACKUPS);
+  await recordSetItem(ctx);
   await openApp(page);
   const win = page.locator('.tk-overlay.show .tk-win');
   await expect(win).toContainText(TAKEOVER_WORDS.causes.fightUnkept.heading);
@@ -488,6 +609,7 @@ test('a save that opens whole but for its damaged fight, when storage is too ful
   await expect(page.locator('#view-status [data-idname]')).toHaveText('Intact Hero');
   expect(await page.evaluate(() => (document.getElementById('main') as HTMLElement).inert)).toBe(true);
   expect(await stored(page, V5)).toBe(text);
+  assertSaveWrites(await recordedWrites(page), 'none', 'fightUnkept read-only');
 });
 
 test('a reset that cannot back up the campaign first asks before it goes on, and Cancel keeps the campaign', async ({ device }) => {

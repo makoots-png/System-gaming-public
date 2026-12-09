@@ -1,0 +1,937 @@
+{
+  "schema": 6,
+  "savedAt": "2026-11-12T12:00:00.000Z",
+  "seq": 108,
+  "settings": {
+    "mode": "gm",
+    "activeHunterId": "h1",
+    "dailyResetHour": 0,
+    "onboarded": true,
+    "sound": false,
+    "deviceId": "d-fixv6",
+    "sync": {
+      "room": null,
+      "cursor": 0,
+      "serverOk": false,
+      "deviceToken": "fixture-v6-token-0123456789abcde",
+      "catalogKeys": {
+        "cat-0b2e3cf29cdfeba6a4fb": "ck_fixture_v6_key_0123456789abcdef"
+      }
+    }
+  },
+  "rulesOverrides": {
+    "solo": {
+      "personal": false
+    }
+  },
+  "world": {
+    "day": 4,
+    "session": 2,
+    "lastDailyKey": "2026-11-12"
+  },
+  "hunters": [
+    {
+      "level": 4,
+      "xp": 240,
+      "peakLevel": 4,
+      "bonusPoints": 0,
+      "spent": {},
+      "pending": {},
+      "life": {
+        "at": "up",
+        "hp": 52
+      },
+      "mana": 36,
+      "fatigue": 0,
+      "collapsed": false,
+      "used": {},
+      "id": "h1",
+      "name": "Kael Vance",
+      "job": "Blade Dancer",
+      "jobDone": null,
+      "classes": {},
+      "rank": "E",
+      "rankBy": "level",
+      "capDisplay": null,
+      "gold": 185,
+      "crystal": 0,
+      "guild": null,
+      "stats": {
+        "str": 12,
+        "agi": 14,
+        "vit": 11,
+        "int": 10,
+        "ins": 11,
+        "per": 10,
+        "cha": 10,
+        "ctl": 10,
+        "dis": 10,
+        "pre": 10,
+        "pow": 10
+      },
+      "hpAdj": 0,
+      "manaAdj": 0,
+      "conditions": [
+        {
+          "key": "poisoned",
+          "def": {
+            "label": "Poisoned",
+            "desc": "Takes true damage every round and has lower Control, reducing Accuracy.",
+            "ops": [
+              {
+                "op": "damage",
+                "type": "true",
+                "amount": [
+                  {
+                    "kind": "dice",
+                    "count": 1,
+                    "sides": 4
+                  },
+                  {
+                    "kind": "dice",
+                    "count": 1,
+                    "sides": 4
+                  },
+                  {
+                    "kind": "dice",
+                    "count": 1,
+                    "sides": 6
+                  },
+                  {
+                    "kind": "dice",
+                    "count": 1,
+                    "sides": 8
+                  },
+                  {
+                    "kind": "dice",
+                    "count": 1,
+                    "sides": 10
+                  },
+                  {
+                    "kind": "dice",
+                    "count": 1,
+                    "sides": 12
+                  }
+                ],
+                "when": "turn"
+              },
+              {
+                "op": "stat",
+                "key": "ctl",
+                "amount": [
+                  {
+                    "kind": "number",
+                    "value": -8
+                  },
+                  {
+                    "kind": "number",
+                    "value": -12
+                  },
+                  {
+                    "kind": "number",
+                    "value": -16
+                  },
+                  {
+                    "kind": "number",
+                    "value": -20
+                  },
+                  {
+                    "kind": "number",
+                    "value": -24
+                  },
+                  {
+                    "kind": "number",
+                    "value": -32
+                  }
+                ]
+              }
+            ]
+          },
+          "source": {
+            "id": null,
+            "tier": 1
+          },
+          "rounds": 2
+        }
+      ],
+      "titleId": "t1",
+      "titles": [
+        {
+          "id": "t1",
+          "name": "Wolf Slayer",
+          "desc": "Cleared your first den.",
+          "bonus": {
+            "str": 1
+          },
+          "seedKey": "wolf-slayer"
+        }
+      ],
+      "quests": [
+        {
+          "id": "q101",
+          "kind": "daily",
+          "title": "Strength Training",
+          "desc": "Finish the daily training before the day resets.",
+          "objectives": [
+            {
+              "label": "Push-ups",
+              "target": 100,
+              "progress": 0
+            },
+            {
+              "label": "Sit-ups",
+              "target": 100,
+              "progress": 0
+            },
+            {
+              "label": "Squats",
+              "target": 100,
+              "progress": 0
+            },
+            {
+              "label": "Running (km)",
+              "target": 10,
+              "progress": 0
+            }
+          ],
+          "rewards": {
+            "xp": 25,
+            "points": 0,
+            "gold": 0,
+            "crystal": 0,
+            "items": [],
+            "title": null,
+            "job": null,
+            "skills": [],
+            "statuses": [],
+            "boons": []
+          },
+          "status": "active",
+          "issuedAt": "2026-11-12T12:00:00.000Z",
+          "doneAt": null,
+          "dueAt": null,
+          "from": "system",
+          "penaltyText": "",
+          "onFail": {
+            "xp": 0,
+            "points": 0,
+            "gold": 0,
+            "crystal": 0,
+            "items": [],
+            "title": null,
+            "job": null,
+            "skills": [],
+            "statuses": [],
+            "boons": []
+          },
+          "secret": false
+        },
+        {
+          "id": "q32",
+          "kind": "side",
+          "title": "Clear the Iron Mine Gate",
+          "desc": "Close the E-rank rift before nightfall.",
+          "objectives": [],
+          "rewards": {
+            "xp": 150,
+            "points": 0,
+            "gold": 40,
+            "crystal": 0,
+            "items": [],
+            "title": null,
+            "job": null,
+            "skills": [],
+            "statuses": [],
+            "boons": []
+          },
+          "status": "active",
+          "issuedAt": "2026-11-12T12:00:00.000Z",
+          "doneAt": null,
+          "dueAt": null,
+          "from": "self",
+          "penaltyText": "",
+          "onFail": {
+            "xp": 0,
+            "points": 0,
+            "gold": 0,
+            "crystal": 0,
+            "items": [],
+            "title": null,
+            "job": null,
+            "skills": [],
+            "statuses": [],
+            "boons": []
+          },
+          "secret": false
+        }
+      ],
+      "skills": [
+        {
+          "name": "Sprint",
+          "level": 1,
+          "label": null,
+          "desc": "You are Hasted for a round.",
+          "type": "active",
+          "ability": {
+            "id": "sprint",
+            "name": "Sprint",
+            "kind": "support",
+            "cost": {
+              "fatigue": 6,
+              "mana": 0,
+              "time": 70,
+              "cooldown": 3000
+            },
+            "aim": "self",
+            "range": 0,
+            "shape": {
+              "kind": "self"
+            },
+            "delivery": {
+              "kind": "sure"
+            },
+            "foesOnly": false,
+            "effect": null,
+            "ops": [
+              {
+                "op": "applyStatus",
+                "key": "hasted",
+                "def": {
+                  "label": "Hasted",
+                  "desc": "Moves and acts faster, and sometimes gets part of an action back.",
+                  "ops": [
+                    {
+                      "op": "speed",
+                      "pct": [
+                        20,
+                        25,
+                        30,
+                        35,
+                        40,
+                        50
+                      ]
+                    },
+                    {
+                      "op": "refund",
+                      "pct": 50,
+                      "chance": 25
+                    }
+                  ]
+                },
+                "duration": 1000
+              }
+            ],
+            "channel": null
+          },
+          "id": "s10"
+        },
+        {
+          "name": "Bloodlust",
+          "level": 1,
+          "label": null,
+          "desc": "Adds 1 Strength.",
+          "type": "passive",
+          "bonus": {
+            "str": 1
+          },
+          "id": "s11"
+        }
+      ],
+      "items": [
+        {
+          "kind": "ref",
+          "defId": "b:kasakas-venom-fang",
+          "qty": 1,
+          "id": "i20"
+        },
+        {
+          "kind": "ref",
+          "defId": "c:cat-0b2e3cf29cdfeba6a4fb:v6armor000000001",
+          "qty": 1,
+          "id": "i21"
+        },
+        {
+          "kind": "ref",
+          "defId": "b:health-potion-e",
+          "qty": 2,
+          "id": "i22"
+        },
+        {
+          "kind": "adhoc",
+          "qty": 1,
+          "item": {
+            "name": "Gatekeeper Coin",
+            "rar": "common",
+            "type": "misc",
+            "slot": null,
+            "dice": "",
+            "bonus": {},
+            "desc": "A battered brass token from Session 1.",
+            "armor": 0,
+            "resist": 0
+          },
+          "id": "i23"
+        }
+      ],
+      "equipped": {
+        "weapon": "i20",
+        "offhand": null,
+        "head": null,
+        "chest": "i21",
+        "neck": null,
+        "legs": null,
+        "feet": null,
+        "orb": null,
+        "ring1": null,
+        "ring2": null
+      },
+      "shadows": [
+        {
+          "id": "sh30",
+          "name": "Fang",
+          "monster": null,
+          "rank": "E",
+          "archetype": "skirmisher",
+          "grade": "Normal",
+          "hp": 38,
+          "summoned": false,
+          "notes": "Extracted in the Den."
+        }
+      ],
+      "daily": {
+        "streak": 0,
+        "lastCompleteKey": null,
+        "lastCheckedKey": "2026-11-12"
+      },
+      "penalty": null,
+      "jobChain": null,
+      "notes": "",
+      "updatedAt": "",
+      "emblem": "",
+      "color": "",
+      "figure": "",
+      "loadouts": [],
+      "boons": [
+        {
+          "id": "b31",
+          "name": "Guild Favor",
+          "text": "+1 on city checks.",
+          "at": ""
+        }
+      ],
+      "restsTaken": 0,
+      "reviveLeft": "free",
+      "debt": 0,
+      "solo": {
+        "clock": {
+          "at": "off"
+        },
+        "gates": []
+      },
+      "chronicle": {
+        "inbox": [],
+        "facts": [],
+        "tally": {
+          "fights": 0,
+          "won": 0,
+          "kills": 0,
+          "bosses": 0,
+          "crits": 0,
+          "struck": 0,
+          "avoided": 0,
+          "healed": 0,
+          "gates": 0,
+          "soloWon": 0,
+          "soloLost": 0,
+          "retreats": 0,
+          "quests": 0,
+          "questsFailed": 0,
+          "dailies": 0,
+          "streaksLost": 0,
+          "penalties": 0,
+          "penaltyDays": 0,
+          "died": 0,
+          "revived": 0,
+          "levels": 0,
+          "titles": 0,
+          "feats": 0,
+          "hiddenFeats": 0,
+          "given": 0,
+          "shadows": 0,
+          "coinsWon": 0,
+          "coinsLost": 0,
+          "nat20": 0,
+          "nat1": 0,
+          "rests": 0,
+          "bought": 0,
+          "sold": 0,
+          "used": 0
+        },
+        "feats": {}
+      },
+      "journal": [],
+      "tutorial": "done"
+    },
+    {
+      "level": 3,
+      "xp": 95,
+      "peakLevel": 3,
+      "bonusPoints": 0,
+      "spent": {},
+      "pending": {},
+      "life": {
+        "at": "up",
+        "hp": 45
+      },
+      "mana": 10,
+      "fatigue": 0,
+      "collapsed": false,
+      "used": {},
+      "id": "h107",
+      "name": "Lyra Thorne",
+      "job": "Mage",
+      "jobDone": null,
+      "classes": {},
+      "rank": "E",
+      "rankBy": "level",
+      "capDisplay": null,
+      "gold": 60,
+      "crystal": 0,
+      "guild": null,
+      "stats": {
+        "str": 10,
+        "agi": 10,
+        "vit": 10,
+        "ins": 10,
+        "dis": 10,
+        "pre": 10,
+        "pow": 10,
+        "ctl": 10
+      },
+      "hpAdj": 0,
+      "manaAdj": 0,
+      "conditions": [],
+      "titleId": null,
+      "titles": [],
+      "quests": [
+        {
+          "id": "q108",
+          "kind": "daily",
+          "title": "Strength Training",
+          "desc": "Finish the daily training before the day resets.",
+          "objectives": [
+            {
+              "label": "Push-ups",
+              "target": 100,
+              "progress": 0
+            },
+            {
+              "label": "Sit-ups",
+              "target": 100,
+              "progress": 0
+            },
+            {
+              "label": "Squats",
+              "target": 100,
+              "progress": 0
+            },
+            {
+              "label": "Running (km)",
+              "target": 10,
+              "progress": 0
+            }
+          ],
+          "rewards": {
+            "xp": 25,
+            "points": 0,
+            "gold": 0,
+            "crystal": 0,
+            "items": [],
+            "title": null,
+            "job": null,
+            "skills": [],
+            "statuses": [],
+            "boons": []
+          },
+          "status": "active",
+          "issuedAt": "2026-11-12T12:00:00.000Z",
+          "doneAt": null,
+          "dueAt": null,
+          "from": "system",
+          "penaltyText": "",
+          "onFail": {
+            "xp": 0,
+            "points": 0,
+            "gold": 0,
+            "crystal": 0,
+            "items": [],
+            "title": null,
+            "job": null,
+            "skills": [],
+            "statuses": [],
+            "boons": []
+          },
+          "secret": false
+        }
+      ],
+      "skills": [
+        {
+          "name": "Sprint",
+          "level": 1,
+          "label": null,
+          "desc": "You are Hasted for a round.",
+          "type": "active",
+          "ability": {
+            "id": "sprint",
+            "name": "Sprint",
+            "kind": "support",
+            "cost": {
+              "fatigue": 6,
+              "mana": 0,
+              "time": 70,
+              "cooldown": 3000
+            },
+            "aim": "self",
+            "range": 0,
+            "shape": {
+              "kind": "self"
+            },
+            "delivery": {
+              "kind": "sure"
+            },
+            "foesOnly": false,
+            "effect": null,
+            "ops": [
+              {
+                "op": "applyStatus",
+                "key": "hasted",
+                "def": {
+                  "label": "Hasted",
+                  "desc": "Moves and acts faster, and sometimes gets part of an action back.",
+                  "ops": [
+                    {
+                      "op": "speed",
+                      "pct": [
+                        20,
+                        25,
+                        30,
+                        35,
+                        40,
+                        50
+                      ]
+                    },
+                    {
+                      "op": "refund",
+                      "pct": 50,
+                      "chance": 25
+                    }
+                  ]
+                },
+                "duration": 1000
+              }
+            ],
+            "channel": null
+          },
+          "id": "s40"
+        }
+      ],
+      "items": [
+        {
+          "kind": "ref",
+          "defId": "b:iron-dagger",
+          "qty": 1,
+          "id": "i41"
+        },
+        {
+          "kind": "ref",
+          "defId": "c:cat-fd41e7a8018b05d4562b:v6charm000000002",
+          "qty": 1,
+          "id": "i42"
+        }
+      ],
+      "equipped": {
+        "weapon": "i41",
+        "offhand": null,
+        "head": null,
+        "chest": null,
+        "neck": "i42",
+        "legs": null,
+        "feet": null,
+        "orb": null,
+        "ring1": null,
+        "ring2": null
+      },
+      "shadows": [],
+      "daily": {
+        "streak": 0,
+        "lastCompleteKey": null,
+        "lastCheckedKey": "2026-11-12"
+      },
+      "penalty": null,
+      "jobChain": null,
+      "notes": "",
+      "updatedAt": "",
+      "emblem": "",
+      "color": "",
+      "figure": "",
+      "loadouts": [],
+      "boons": [],
+      "restsTaken": 0,
+      "reviveLeft": "free",
+      "debt": 0,
+      "solo": {
+        "clock": {
+          "at": "off"
+        },
+        "gates": []
+      },
+      "chronicle": {
+        "inbox": [],
+        "facts": [],
+        "tally": {
+          "fights": 0,
+          "won": 0,
+          "kills": 0,
+          "bosses": 0,
+          "crits": 0,
+          "struck": 0,
+          "avoided": 0,
+          "healed": 0,
+          "gates": 0,
+          "soloWon": 0,
+          "soloLost": 0,
+          "retreats": 0,
+          "quests": 0,
+          "questsFailed": 0,
+          "dailies": 0,
+          "streaksLost": 0,
+          "penalties": 0,
+          "penaltyDays": 0,
+          "died": 0,
+          "revived": 0,
+          "levels": 0,
+          "titles": 0,
+          "feats": 0,
+          "hiddenFeats": 0,
+          "given": 0,
+          "shadows": 0,
+          "coinsWon": 0,
+          "coinsLost": 0,
+          "nat20": 0,
+          "nat1": 0,
+          "rests": 0,
+          "bought": 0,
+          "sold": 0,
+          "used": 0
+        },
+        "feats": {}
+      },
+      "journal": [],
+      "tutorial": "done"
+    }
+  ],
+  "gates": [
+    {
+      "id": "g60",
+      "name": "Goblin Den",
+      "rank": "E",
+      "type": "normal",
+      "breakDay": 1,
+      "monsters": [],
+      "bossId": null,
+      "npcs": [],
+      "notes": "",
+      "createdDay": 1,
+      "xpPaid": 120,
+      "mapId": null,
+      "fought": [],
+      "solo": false,
+      "preset": {
+        "at": "none"
+      },
+      "difficulty": {
+        "gate": {
+          "at": "default"
+        },
+        "boss": {
+          "at": "follows"
+        }
+      },
+      "classOffer": false,
+      "bossFell": false,
+      "status": "cleared",
+      "clearedDay": 2
+    },
+    {
+      "id": "g61",
+      "name": "Iron Mine Rift",
+      "rank": "E",
+      "type": "normal",
+      "breakDay": 7,
+      "monsters": [],
+      "bossId": null,
+      "npcs": [],
+      "notes": "",
+      "createdDay": 3,
+      "xpPaid": 0,
+      "mapId": null,
+      "fought": [],
+      "solo": false,
+      "preset": {
+        "at": "none"
+      },
+      "difficulty": {
+        "gate": {
+          "at": "default"
+        },
+        "boss": {
+          "at": "follows"
+        }
+      },
+      "classOffer": false,
+      "bossFell": false,
+      "status": "raiding"
+    }
+  ],
+  "monsters": [
+    {
+      "name": "Goblin",
+      "rank": "E",
+      "type": "Humanoid",
+      "archetype": "skirmisher",
+      "kind": "normal",
+      "tweak": {},
+      "abilities": [],
+      "notes": [
+        "Nimble Escape: slips out of melee easily",
+        "Pack Tactics: advantage when an ally is adjacent"
+      ],
+      "xp": 125,
+      "extractable": true,
+      "desc": "Green-skinned scavengers with rusted knives. They come in large groups in low-rank gates.",
+      "statuses": [],
+      "loot": {
+        "gold": 0,
+        "items": []
+      },
+      "id": "seed:goblin"
+    }
+  ],
+  "library": {
+    "items": {
+      "c:cat-0b2e3cf29cdfeba6a4fb:v6armor000000001": {
+        "name": "Riftwalker Coat",
+        "rar": "rare",
+        "type": "armor",
+        "slot": "chest",
+        "dice": "",
+        "bonus": {
+          "agi": 2
+        },
+        "desc": "Woven from E-rank gate threads.",
+        "armor": 4,
+        "resist": 2,
+        "grade": 1
+      }
+    },
+    "catalogId": "cat-0b2e3cf29cdfeba6a4fb",
+    "statuses": {},
+    "skills": [],
+    "rewards": [],
+    "maps": [],
+    "feats": {},
+    "stories": [],
+    "npcs": []
+  },
+  "shop": null,
+  "heardItems": {
+    "c:cat-fd41e7a8018b05d4562b:v6charm000000002": {
+      "name": "Ashen Talisman",
+      "rar": "uncommon",
+      "type": "accessory",
+      "slot": "neck",
+      "dice": "",
+      "bonus": {
+        "ins": 1
+      },
+      "desc": "Carried over from an allied guild.",
+      "armor": 0,
+      "resist": 0
+    }
+  },
+  "fight": null,
+  "loot": {
+    "at": "none"
+  },
+  "log": [
+    {
+      "id": "l70",
+      "at": "2026-11-11T19:00:00.000Z",
+      "kind": "gate",
+      "hunterId": null,
+      "title": "",
+      "text": "Cleared Goblin Den (E-rank)."
+    },
+    {
+      "id": "l71",
+      "at": "2026-11-12T11:30:00.000Z",
+      "kind": "award",
+      "hunterId": "h1",
+      "title": "",
+      "text": "Awarded 40 gold to Kael Vance."
+    }
+  ],
+  "rolls": [],
+  "codex": {
+    "goblin|E": {
+      "name": "Goblin",
+      "rank": "E",
+      "kills": 4,
+      "firstAt": "2026-11-10T18:00:00.000Z",
+      "lastAt": "2026-11-11T20:00:00.000Z",
+      "monsterId": null,
+      "info": {
+        "hpMax": 30,
+        "armor": 4,
+        "resist": 2,
+        "speed": 110,
+        "abilities": [
+          "Slash"
+        ]
+      }
+    }
+  },
+  "codexSeen": [],
+  "coins": [],
+  "calls": [],
+  "storyRuns": [],
+  "tableWeight": {
+    "hunters": 0,
+    "own": {},
+    "forced": {}
+  },
+  "stash": {
+    "gold": 75,
+    "items": [
+      {
+        "kind": "ref",
+        "id": "i50",
+        "defId": "b:health-potion-e",
+        "qty": 3
+      },
+      {
+        "kind": "ref",
+        "id": "i51",
+        "defId": "c:cat-0b2e3cf29cdfeba6a4fb:v6armor000000001",
+        "qty": 1
+      }
+    ]
+  },
+  "classHolders": {
+    "registryId": "d-fixv6-mwdhx1c0",
+    "held": {}
+  },
+  "classOffer": null,
+  "ledger": null,
+  "sentCards": []
+}
