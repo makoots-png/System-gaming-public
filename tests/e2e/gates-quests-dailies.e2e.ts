@@ -1319,3 +1319,85 @@ test('gate NPC raid roster: Add NPC to raid places NPCs into the right waves, sc
     expect(vanceB.hpMax, 'foe NPC scales up at gate difficulty 9').toBeGreaterThan(foeBaseHp);
   });
 });
+
+test('GM clones a ready gate from Ready gates (10), reuses its paired map, edits it, and players never see GM template details', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  const player = (await device('player')).page;
+  await setupGoblinDenGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Sora Han', code);
+  await dismissAll(gm);
+  await dismissAll(player);
+
+  await test.step('Ready gates fold starts collapsed, filters by rank, and clones gate + map in one tap', async () => {
+    await go(gm, 'gates');
+    const fold = gm.locator('#view-gates #gt-tpls');
+    await expect(fold).toBeVisible();
+    await expect(fold.locator('summary')).toContainText('Ready gates (10)');
+    expect(await fold.evaluate(el => (el as HTMLDetailsElement).open)).toBe(false);
+
+    await fold.locator('summary').tap();
+    await expect(fold.locator('[data-tpl-card]')).toHaveCount(10);
+
+    await fold.locator('[data-tpl-rank="E"]').tap();
+    await expect(fold.locator('[data-tpl-card]')).toHaveCount(4);
+    await fold.locator('[data-tpl-rank="A"]').tap();
+    await expect(fold.locator('[data-tpl-card]')).toHaveCount(1);
+    await fold.locator('[data-tpl-rank="all"]').tap();
+    await expect(fold.locator('[data-tpl-card]')).toHaveCount(10);
+
+    const mapsBefore = await gm.evaluate(() => hunterApp.store.get().library.maps.length);
+    await fold.locator('[data-tpl-card="drainage-culvert-crawl"] [data-act="tpl-clone"]').tap();
+    const afterFirst = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      const g = s.gates.find((x: any) => x.name === 'Drainage Culvert Crawl');
+      return {
+        maps: s.library.maps.length,
+        gateId: g?.id ?? null,
+        mapId: g?.mapId ?? null,
+        mapName: s.library.maps.find((m: any) => m.id === g?.mapId)?.name ?? null,
+      };
+    });
+    expect(afterFirst.maps).toBe(mapsBefore + 1);
+    expect(afterFirst.mapName).toBe('Drainage Culvert');
+    expect(afterFirst.gateId).toBeTruthy();
+
+    // Cloning the same template a second time reuses the map by name rather than copying it twice.
+    await fold.locator('[data-tpl-card="drainage-culvert-crawl"] [data-act="tpl-clone"]').tap();
+    const afterSecond = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      const matching = s.gates.filter((x: any) => x.name === 'Drainage Culvert Crawl');
+      return {
+        maps: s.library.maps.length,
+        gateCount: matching.length,
+        sameMap: matching.length === 2 && matching[0].mapId === matching[1].mapId,
+      };
+    });
+    expect(afterSecond).toEqual({ maps: mapsBefore + 1, gateCount: 2, sameMap: true });
+
+    // The cloned gate is a standard editable gate showing its waves and paired map.
+    const clonedCard = gateCard(gm, afterFirst.gateId!);
+    await expect(clonedCard).toContainText('Map: Drainage Culvert');
+    await expect(clonedCard).toContainText('Wave 1');
+    await expect(clonedCard).toContainText('Wave 2');
+    await expect(clonedCard).toContainText('Sump Troll');
+    await clonedCard.locator('[data-act="edit"]').tap();
+    const editForm = clonedCard.locator('.gt-panel[data-form="edit"]');
+    await expect(editForm).toBeVisible();
+    await editForm.locator('input[name="name"]').fill('Culvert Patrol');
+    await editForm.locator('button[type="submit"]').tap();
+    await expect(clonedCard.locator('.gt-name')).toHaveText('Culvert Patrol');
+  });
+
+  await test.step('player phone never sees Ready gates fold or GM-only template map and monster details', async () => {
+    await go(player, 'gates');
+    await expect(player.locator('#view-gates .gate', { hasText: 'Culvert Patrol' })).toBeVisible({ timeout: 15_000 });
+    await expect(player.locator('#view-gates #gt-tpls')).toBeHidden();
+    const playerText = await player.locator('#view-gates').innerText();
+    expect(playerText).not.toContain('Ready gates');
+    expect(playerText).not.toContain('Add to gates');
+    expect(playerText).not.toContain('Map:');
+    expect(playerText).not.toContain('Tunnel Rat');
+    expect(playerText).not.toContain('Sump Troll');
+  });
+});

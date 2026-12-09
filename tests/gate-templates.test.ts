@@ -1,0 +1,269 @@
+// Unit and deterministic balance tests for the 10 ready-to-run gate templates (src/core/gates/templates.ts).
+import { describe, expect, test } from 'bun:test';
+import { RULES } from '../src/core/rules.ts';
+import type { Rank } from '../src/core/rules.ts';
+import { LIMITS, freshSave } from '../src/core/save.ts';
+import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate, gateTemplateBySlug } from '../src/core/gates/templates.ts';
+import { SPAWN_TYPES, hasGateWaves, waveRoster } from '../src/core/gates/gate.ts';
+import { worldDoc } from '../src/core/gates/world.ts';
+import { exampleMapBySlug, fightMapOf, gridOfMap, mapId, parseBattleMap } from '../src/core/registry/maps.ts';
+import { seedMonsters } from '../src/core/registry/monsters.ts';
+import { scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
+import { fits } from '../src/core/combat/space.ts';
+import { reduce } from '../src/core/combat/fight.ts';
+import { fightDoc } from '../src/core/combat/fight-doc.ts';
+import { DOC_MAX } from '../src/core/protocol.ts';
+import { hunterRow, monsterRows } from '../src/core/combat/rows.ts';
+import { combatantId } from '../src/core/combat/ability-types.ts';
+import { IDLE, oddsStep, readOdds } from '../src/core/combat/odds.ts';
+import type { OddsRun } from '../src/core/combat/odds.ts';
+import { fightId, parseGateId } from '../src/core/ids.ts';
+import { isRefused } from '../src/core/save-step.ts';
+import { PREGENS, starterCampaign } from '../src/core/starter.ts';
+import { confirm, raiseMany } from '../src/core/hunter/progress.ts';
+import { refill } from '../src/core/hunter/vitals.ts';
+import { hunterSheet } from '../src/core/hunter/sheet.ts';
+import { geared } from './models/fight-sim.ts';
+import { dev } from './fixtures/ids.ts';
+
+const AT = '2026-12-08T12:00:00.000Z';
+const STAMP = { at: AT, cap: RULES.logCap };
+const ENV = { now: new Date(AT), newDeviceId: () => dev('d-tpl'), newDeviceToken: () => 'tok-tpl-1234567890' };
+const MONSTERS = seedMonsters(RULES);
+const monsterById = new Map(MONSTERS.map(m => [m.id, m]));
+
+const makeIds = () => {
+  let g = 100, m = 100;
+  return {
+    gateId: () => parseGateId(`g_${++g}`)!,
+    mapId: () => mapId(`mp_${++m}`),
+  };
+};
+
+describe('GATE_TEMPLATES data and map/bestiary integrity', () => {
+  test('ships 10 unique E to A gate templates referencing only existing non-scripted seeds and shipped example maps', () => {
+    expect(GATE_TEMPLATES).toHaveLength(10);
+    expect(new Set(GATE_TEMPLATES.map(t => t.slug)).size).toBe(10);
+    expect(new Set(GATE_TEMPLATES.map(t => t.name)).size).toBe(10);
+    expect(GATE_TEMPLATES.filter(t => t.rank === 'E')).toHaveLength(4);
+    expect(GATE_TEMPLATES.filter(t => t.rank === 'D')).toHaveLength(2);
+    expect(GATE_TEMPLATES.filter(t => t.rank === 'C')).toHaveLength(2);
+    expect(GATE_TEMPLATES.filter(t => t.rank === 'B')).toHaveLength(1);
+    expect(GATE_TEMPLATES.filter(t => t.rank === 'A')).toHaveLength(1);
+
+    for (const tpl of GATE_TEMPLATES) {
+      expect(TEMPLATE_RANKS).toContain(tpl.rank);
+      expect(SPAWN_TYPES as readonly string[]).toContain(tpl.type);
+      expect(tpl.name.length).toBeGreaterThan(0);
+      expect(tpl.name.length).toBeLessThanOrEqual(60);
+      expect(tpl.notes.length).toBeGreaterThan(0);
+      expect(tpl.notes.length).toBeLessThanOrEqual(500);
+      expect(gateTemplateBySlug(tpl.slug)).toEqual(tpl);
+
+      const ex = exampleMapBySlug(tpl.mapSlug, RULES);
+      expect(ex, `map ${tpl.mapSlug} exists for ${tpl.slug}`).not.toBeNull();
+      const grid = gridOfMap(ex!.map);
+
+      for (const line of tpl.monsters) {
+        const mo = monsterById.get(line.monsterId);
+        expect(mo, `monster ${line.monsterId} exists in SEEDS for ${tpl.slug}`).toBeDefined();
+        expect(mo!.scripted, `${line.monsterId} is not a scripted seed`).not.toBe(true);
+        expect(line.count).toBeGreaterThanOrEqual(1);
+        if (mo!.foot) {
+          const canPlace = ex!.map.starts.foe.some(p => fits(grid, p, mo!.foot!, []));
+          expect(canPlace, `${mo!.name} fits foe starts on ${ex!.map.name}`).toBe(true);
+        }
+      }
+      if (tpl.bossId) {
+        const boss = monsterById.get(tpl.bossId);
+        expect(boss, `boss ${tpl.bossId} exists in SEEDS for ${tpl.slug}`).toBeDefined();
+        expect(boss!.scripted, `${tpl.bossId} is not a scripted seed`).not.toBe(true);
+        if (boss!.foot) {
+          const canPlace = ex!.map.starts.foe.some(p => fits(grid, p, boss!.foot!, []));
+          expect(canPlace, `${boss!.name} fits foe starts on ${ex!.map.name}`).toBe(true);
+        }
+      }
+    }
+    expect(gateTemplateBySlug('no-such-template')).toBeNull();
+  });
+
+  test('every template wave produces a valid fightDoc well within DOC_MAX', () => {
+    const party = (['tank', 'bruiser', 'cannon', 'speed'] as const).map((a, i) => geared(a, 'E', `p-${i}`, RULES).row);
+    for (const tpl of GATE_TEMPLATES) {
+      const ex = exampleMapBySlug(tpl.mapSlug, RULES)!;
+      const fm = fightMapOf(ex.map);
+      const waved = hasGateWaves({ monsters: [...tpl.monsters], bossId: tpl.bossId });
+      const picks = waved ? ([1, 2] as const) : (['all'] as const);
+      for (const pick of picks) {
+        const slice = waveRoster({ monsters: [...tpl.monsters], bossId: tpl.bossId }, pick);
+        const foes = [
+          ...slice.monsters.flatMap((line, gi) =>
+            monsterRows(monsterById.get(line.monsterId)!, Array.from({ length: line.count }, (_, i) => combatantId(`f-${gi}-${i}`)), RULES),
+          ),
+          ...(slice.bossId ? monsterRows(monsterById.get(slice.bossId)!, [combatantId('boss-0')], RULES) : []),
+        ];
+        const added = reduce(null, { type: 'add', fightId: fightId(`doc-${tpl.slug}-${pick}`), rows: [...party, ...foes], openings: [], ...fm }, { rules: RULES });
+        expect(added.fight?.phase, `${tpl.slug} wave ${pick} enters setup`).toBe('setup');
+        const doc = fightDoc(added.fight!, RULES, { by: dev('d-gm'), at: AT, was: null, keyOf: () => null });
+        expect(JSON.stringify(doc).length, `${tpl.slug} wave ${pick} doc fits DOC_MAX`).toBeLessThan(DOC_MAX / 4);
+      }
+    }
+  });
+});
+
+describe('cloneGateTemplate atomic step', () => {
+  test('clones gate + paired map in one step, reuses existing map by case-insensitive name, and keeps worldDoc clean', () => {
+    const ids = makeIds();
+    const base = freshSave(ENV, { onboarded: true });
+    const first = cloneGateTemplate(base, 'drainage-culvert-crawl', ids, STAMP, RULES);
+    expect(isRefused(first)).toBe(false);
+    if (isRefused(first)) return;
+
+    expect(first.mapAdded).toBe(true);
+    expect(first.mapReused).toBe(false);
+    expect(first.mapSkippedFull).toBe(false);
+    expect(first.mapName).toBe('Drainage Culvert');
+    expect(first.save.gates).toHaveLength(1);
+    expect(first.save.library.maps).toHaveLength(1);
+    expect(first.gate.name).toBe('Drainage Culvert Crawl');
+    expect(first.gate.rank).toBe('E');
+    expect(first.gate.type).toBe('normal');
+    expect(first.gate.status).toBe('detected');
+    expect(first.gate.breakDay).toBe(base.world.day + RULES.rankTable.E.breakDays);
+    expect(first.gate.mapId).toBe(first.save.library.maps[0]!.id);
+    expect(hasGateWaves(first.gate)).toBe(true);
+    expect(first.save.log[0]?.title).toBe('Gate detected');
+
+    // Second clone of the same template reuses the existing map without duplicating it in library.maps.
+    const second = cloneGateTemplate(first.save, 'drainage-culvert-crawl', ids, STAMP, RULES);
+    expect(isRefused(second)).toBe(false);
+    if (isRefused(second)) return;
+    expect(second.mapAdded).toBe(false);
+    expect(second.mapReused).toBe(true);
+    expect(second.mapSkippedFull).toBe(false);
+    expect(second.save.gates).toHaveLength(2);
+    expect(second.save.library.maps).toHaveLength(1);
+    expect(second.gate.mapId).toBe(first.gate.mapId);
+    expect(second.gate.id).not.toBe(first.gate.id);
+
+    // Case-insensitive reuse preserves an already-edited map rather than overwriting it.
+    const customMap = parseBattleMap({ id: 'mp_custom', name: 'sunken crypt', w: 10, h: 10, tiles: '.'.repeat(100), fog: false, sight: 12 }, RULES)!;
+    const withEdited = { ...second.save, library: { ...second.save.library, maps: [...second.save.library.maps, customMap] } };
+    const crypt = cloneGateTemplate(withEdited, 'sunken-crypt-of-ledger-row', ids, STAMP, RULES);
+    expect(isRefused(crypt)).toBe(false);
+    if (isRefused(crypt)) return;
+    expect(crypt.mapReused).toBe(true);
+    expect(crypt.gate.mapId).toBe(customMap.id);
+    expect(crypt.gate.difficulty.boss).toEqual({ at: 'own', level: 1 });
+    expect(crypt.save.library.maps.find(m => m.id === customMap.id)?.sight).toBe(12);
+
+    // Player-visible worldDoc never leaks mapId, monsters, bossId, notes, or difficulty.
+    const wd = worldDoc(crypt.save, crypt.save.world.day, new Set(), crypt.save.world.session);
+    const raw = JSON.stringify(wd);
+    expect(raw).not.toContain('mapId');
+    expect(raw).not.toContain('Sump Troll');
+    expect(raw).not.toContain('Crypt Warden');
+    expect(raw).not.toContain('bossDifficulty');
+    expect(raw).not.toContain('Drainage Culvert"');
+  });
+
+  test('respects LIMITS.libraryMaps when library is full and refuses unknown slugs', () => {
+    const ids = makeIds();
+    const base = freshSave(ENV, { onboarded: true });
+    const filledMaps = Array.from({ length: LIMITS.libraryMaps }, (_, i) =>
+      parseBattleMap({ id: `mp_fill_${i}`, name: `Filler Map ${i + 1}`, w: 8, h: 8, tiles: '.'.repeat(64) }, RULES)!,
+    );
+    const fullSave = { ...base, library: { ...base.library, maps: filledMaps } };
+    const res = cloneGateTemplate(fullSave, 'bart-line-nine-outage', ids, STAMP, RULES);
+    expect(isRefused(res)).toBe(false);
+    if (isRefused(res)) return;
+
+    expect(res.mapAdded).toBe(false);
+    expect(res.mapReused).toBe(false);
+    expect(res.mapSkippedFull).toBe(true);
+    expect(res.save.library.maps).toHaveLength(LIMITS.libraryMaps);
+    expect(res.gate.mapId).toBeNull();
+    expect(res.gate.type).toBe('red');
+    expect(hasGateWaves(res.gate)).toBe(false);
+    expect(GATE_TEMPLATE_WORDS.addedToast(res.gate.name, res.mapName, {
+      mapAdded: res.mapAdded,
+      mapSkippedFull: res.mapSkippedFull,
+      mapCap: LIMITS.libraryMaps,
+    })).toContain(`${LIMITS.libraryMaps} maps`);
+
+    expect(cloneGateTemplate(base, 'does-not-exist', ids, STAMP, RULES)).toEqual({ ok: false, why: 'missing' });
+  });
+});
+
+describe('GATE_TEMPLATES deterministic balance bands', () => {
+  const loaded = starterCampaign(freshSave(ENV, { onboarded: false }), STAMP, RULES);
+  if (isRefused(loaded)) throw new Error(loaded.why);
+  const pregenNames = new Set(PREGENS.map(p => p.name));
+  const fourEStarters = loaded.hunters.filter(h => pregenNames.has(h.name)).map(h => {
+    if (h.name !== 'Tessa Corbin') return h;
+    const raised = raiseMany(h, { pow: 8, ctl: 4 }, RULES);
+    if (isRefused(raised)) throw new Error(raised.why);
+    const done = confirm(raised);
+    return { ...done, ...refill(done, hunterSheet(done, RULES).sheet) };
+  });
+
+  function simWave(slug: string, pick: 1 | 2 | 'all', partyRows: ReturnType<typeof hunterRow>[], runs = 20) {
+    const ids = makeIds();
+    const cloned = cloneGateTemplate(freshSave(ENV, { onboarded: true }), slug, ids, STAMP, RULES);
+    if (isRefused(cloned)) throw new Error(cloned.why);
+    const g = cloned.gate;
+    const ex = exampleMapBySlug(gateTemplateBySlug(slug)!.mapSlug, RULES)!;
+    const slice = waveRoster(g, pick);
+    const foes = [
+      ...slice.monsters.flatMap((line, gi) => {
+        const m = scaleMonsterForParty(monsterById.get(line.monsterId)!, g, 'pack', 4, RULES);
+        return monsterRows(m, Array.from({ length: line.count }, (_, i) => combatantId(`f-${gi}-${i}`)), RULES);
+      }),
+      ...(slice.bossId ? monsterRows(scaleMonsterForParty(monsterById.get(slice.bossId)!, g, 'boss', 4, RULES), [combatantId('boss-0')], RULES) : []),
+    ];
+    const added = reduce(null, { type: 'add', fightId: fightId(`bal-${slug}-${pick}`), rows: [...partyRows, ...foes], openings: [], ...fightMapOf(ex.map) }, { rules: RULES });
+    if (!added.fight || added.fight.phase !== 'setup') throw new Error(`setup failed for ${slug} ${pick}`);
+    let r: OddsRun = oddsStep(IDLE, { type: 'ask', fight: added.fight, seed: 2026, of: runs }, RULES);
+    while (r.state === 'running') r = oddsStep(r, { type: 'step', commands: 500 }, RULES);
+    if (r.state !== 'done') throw new Error(`odds failed for ${slug} ${pick}`);
+    const rd = readOdds(r.odds);
+    const avgMedHp = rd.party.reduce((s, p) => s + p.hp.mid / p.hpMax, 0) / rd.party.length;
+    return { won: rd.won, rounds: rd.rounds.mid, avgMedHp, stalled: rd.stalled };
+  }
+
+  test('all 4 E-rank templates hold clear win, round, HP, and zero-stall bands for 4 E starters', () => {
+    const eParty = fourEStarters.map((h, i) => hunterRow(h, combatantId(`e-${i}`), RULES));
+    for (const tpl of GATE_TEMPLATES.filter(t => t.rank === 'E')) {
+      const waved = hasGateWaves({ monsters: [...tpl.monsters], bossId: tpl.bossId });
+      if (waved) {
+        const w1 = simWave(tpl.slug, 1, eParty, 20);
+        expect(w1.won, `${tpl.slug} W1 win`).toBeGreaterThanOrEqual(0.95);
+        expect(w1.rounds, `${tpl.slug} W1 rounds`).toBeLessThanOrEqual(6.5);
+        expect(w1.avgMedHp, `${tpl.slug} W1 medHP`).toBeGreaterThanOrEqual(0.70);
+        expect(w1.stalled, `${tpl.slug} W1 stalled`).toBe(0);
+
+        const w2 = simWave(tpl.slug, 2, eParty, 20);
+        expect(w2.won, `${tpl.slug} W2 win`).toBeGreaterThanOrEqual(0.85);
+        expect(w2.rounds, `${tpl.slug} W2 rounds`).toBeLessThanOrEqual(8.8);
+        expect(w2.avgMedHp, `${tpl.slug} W2 medHP`).toBeGreaterThanOrEqual(0.55);
+        expect(w2.stalled, `${tpl.slug} W2 stalled`).toBe(0);
+      } else {
+        const all = simWave(tpl.slug, 'all', eParty, 20);
+        expect(all.won, `${tpl.slug} win`).toBeGreaterThanOrEqual(0.85);
+        expect(all.rounds, `${tpl.slug} rounds`).toBeLessThanOrEqual(8.5);
+        expect(all.avgMedHp, `${tpl.slug} medHP`).toBeGreaterThanOrEqual(0.55);
+        expect(all.stalled, `${tpl.slug} stalled`).toBe(0);
+      }
+    }
+  });
+
+  test('D to A template Wave 1 packs hold >= 90% win, <= 7 rounds, and 0% stalled for geared 4-hunter parties', () => {
+    const partyOf = (rank: Rank) => (['tank', 'bruiser', 'cannon', 'speed'] as const).map((a, i) => geared(a, rank, `${rank}-${i}`, RULES).row);
+    for (const tpl of GATE_TEMPLATES.filter(t => t.rank !== 'E')) {
+      const w1 = simWave(tpl.slug, 1, partyOf(tpl.rank), 15);
+      expect(w1.won, `${tpl.slug} W1 win`).toBeGreaterThanOrEqual(0.90);
+      expect(w1.rounds, `${tpl.slug} W1 rounds`).toBeLessThanOrEqual(7.0);
+      expect(w1.stalled, `${tpl.slug} W1 stalled`).toBe(0);
+    }
+  });
+});

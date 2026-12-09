@@ -10,7 +10,9 @@ import { PARTY_SCALE_WORDS, gateNpcHeadcountRows, partyHeadcount, scaleMonsterFo
 import { defaultParty } from '../core/party.ts';
 import { bossDifficultyHtml, difficultySliderHtml, readEditDifficultyEvents, wireDifficultyLive } from './difficulty-control.js';
 import { editToggleHtml } from './edit-guard.ts';
-import { RANKS } from '../core/save.ts';
+import { LIMITS, RANKS } from '../core/save.ts';
+import { exampleMapBySlug, mapId } from '../core/registry/maps.ts';
+import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate } from '../core/gates/templates.ts';
 import { cryptoRandom } from '../edge/roll.ts';
 import { clearCrystalFor, settleClear, settleClearPreset, shareEach } from '../core/gates/pay.ts';
 import { REWARD_BOUNDS } from '../core/rewards.ts';
@@ -584,6 +586,16 @@ export function register(app) {
 .gt-solo [data-solorun]{margin-top:10px}
 .gt-done{margin-top:18px}.gt-done summary{cursor:pointer;color:var(--cyan-dim);min-height:40px;display:flex;align-items:center}
 @media (pointer:coarse),(max-width:720px){.gt-done summary{min-height:44px}}
+.gt-tpls{margin-top:14px;border-top:1px solid var(--line);padding-top:4px}
+.gt-tpls summary{cursor:pointer;color:var(--cyan);min-height:40px;display:flex;align-items:center;font-weight:600}
+@media (pointer:coarse),(max-width:720px){.gt-tpls summary{min-height:44px}}
+.gt-tpl-filter{margin-top:8px;gap:6px}
+.gt-tpl-filter>button{flex:0 1 auto;min-width:44px;min-height:var(--ctl-h)}
+.gt-tpl-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:10px}
+.gt-tpl{border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-2);padding:12px 14px;min-width:0}
+.gt-tpl.t-red{border-color:var(--red)}.gt-tpl.t-double{border-color:var(--purple)}
+.gt-tpl-name{font-family:var(--font-display);font-weight:700;font-size:16px;letter-spacing:.04em;color:var(--ice);overflow-wrap:anywhere;flex:1 1 140px;min-width:0}
+.gt-tpl-waves{font-size:12px;color:var(--cyan-dim);white-space:nowrap}
 .gt-spawn .diff-ctl{flex:1 1 100%}
 .diff-reset{min-height:var(--ctl-h);font-size:12px}
 .diff-boss{gap:8px}
@@ -594,9 +606,11 @@ export function register(app) {
   #view-gates .win:has(> .gt-spawn:not([hidden])) > :is(.gt-top,.gt-switch,.gt-spawn){float:left;clear:left;width:var(--gt-side)}
   #view-gates .win:has(> .gt-spawn:not([hidden])) > :is(.gt-switch,.gt-spawn){padding-top:12px;border-top:1px solid var(--line)}
   #view-gates .win:has(> .gt-spawn:not([hidden])) .gt-spawn > .field{flex:1 1 140px}
-  #view-gates .win:has(> .gt-spawn:not([hidden])) > :is(.gt-solo,.gt-list,.gt-done){margin-left:calc(var(--gt-side) + 18px)}
-  #view-gates .win:has(> .gt-spawn:not([hidden])) > .gt-solo{margin-top:0}
-  #view-gates .win:has(> .gt-spawn:not([hidden])) > .gt-solo[hidden] + .gt-list{margin-top:0}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > :is(.gt-tpls,.gt-solo,.gt-list,.gt-done){margin-left:calc(var(--gt-side) + 18px)}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > .gt-tpls{margin-top:0;border-top:0;padding-top:0}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > .gt-tpls + .gt-solo:not([hidden]){margin-top:14px}
+  #view-gates .win:has(> .gt-spawn:not([hidden])) > .gt-tpls + .gt-solo[hidden] + .gt-list{margin-top:14px}
+  #view-gates .gt-tpl-list{grid-template-columns:repeat(auto-fill,minmax(320px,1fr));align-items:start}
   #view-gates .win:has(> .gt-spawn:not([hidden])) .gt-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
   #view-gates .win:has(> .gt-spawn:not([hidden])) .gt-solo{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
   /* Player view: card grid with each card capped at 680px */
@@ -629,6 +643,10 @@ export function register(app) {
           ${ui.field('Gate type', `<select name="type">${opts([['', 'Random'], ...SPAWN_TYPES.map(t => [t, t[0].toUpperCase() + t.slice(1)])])}</select>`)}
           ${difficultySliderHtml({ idPrefix: 'gt-sp', name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: app.rules().fight.difficulty.default, R: app.rules() })}
           <button type="submit" class="primary">Spawn gate</button></form>
+        <details class="gt-tpls" id="gt-tpls" data-gm><summary>${esc(GATE_TEMPLATE_WORDS.foldTitle(GATE_TEMPLATES.length))}</summary>
+          <div class="seg gt-tpl-filter" role="group" aria-label="${esc(GATE_TEMPLATE_WORDS.filterLabel)}">
+            <button type="button" data-tpl-rank="all" aria-pressed="true">${esc(GATE_TEMPLATE_WORDS.filterAll)}</button>${TEMPLATE_RANKS.map(r => `<button type="button" data-tpl-rank="${esc(r)}" aria-pressed="false">${esc(r)}</button>`).join('')}</div>
+          <div class="gt-tpl-list" id="gt-tpl-list"></div></details>
         <section class="gt-solo" id="gt-solo" aria-label="${esc(SOLO_WORDS.room)}" hidden></section>
         <div class="gt-list" id="gt-list"></div>
         <details class="gt-done" id="gt-done"><summary>Finished gates (<span id="gt-done-n">0</span>)</summary><div class="gt-list" id="gt-done-list"></div></details>
@@ -944,9 +962,43 @@ export function register(app) {
         const el = card && card.querySelector('[data-solorun]');
         if (el) motion.progress(el, null, SOLO_WORDS.running(at.round, at.moves));
       }
+      /** Renders the GM-only Ready gates fold list filtered by the pressed rank button (cleared for players). */
+      function renderTemplates() {
+        const box = q('#gt-tpl-list');
+        if (!box) return;
+        if (!app.isGM()) { if (box.dataset.sig) { delete box.dataset.sig; box.replaceChildren(); } return; }
+        const R = app.rules();
+        const activeBtn = el.querySelector('#gt-tpls [data-tpl-rank][aria-pressed="true"]');
+        const filterRank = activeBtn ? activeBtn.dataset.tplRank : 'all';
+        const list = filterRank === 'all' ? GATE_TEMPLATES : GATE_TEMPLATES.filter(t => t.rank === filterRank);
+        const monLi = m => { const mo = monsterOf(m.monsterId); return `<li><span class="cnt">×${esc(m.count)}</span><span>${esc(mo ? mo.name : 'Unknown monster')}</span></li>`; };
+        const html = list.map(t => {
+          const ex = exampleMapBySlug(t.mapSlug, R);
+          const boss = t.bossId ? monsterOf(t.bossId) : null;
+          const bossLi = t.bossId ? `<li class="boss"><span>Boss</span><span>${esc(boss ? boss.name : 'Unknown boss')}</span></li>` : '';
+          const waved = hasGateWaves({ monsters: [...t.monsters], bossId: t.bossId });
+          const roster = waved
+            ? (() => {
+                const w1 = waveRoster({ monsters: [...t.monsters], bossId: t.bossId }, 1);
+                const w2 = waveRoster({ monsters: [...t.monsters], bossId: t.bossId }, 2);
+                return `<li class="gt-wave-h">Wave 1</li>${w1.monsters.map(monLi).join('')}`
+                  + `<li class="gt-wave-h">Wave 2</li>${w2.monsters.map(monLi).join('')}${bossLi}`;
+              })()
+            : `${t.monsters.map(monLi).join('')}${bossLi}`;
+          return `<article class="gt-tpl t-${esc(t.type)}" data-tpl-card="${esc(t.slug)}" aria-label="${esc(t.rank)}-rank ${esc(typeChip(t.type))} ${esc(t.name)}">
+            <div class="gt-head">${ui.rankBadge(t.rank)}<span class="gt-tpl-name">${esc(t.name)}</span>
+              <span class="gt-chip ty-${esc(t.type)}">${esc(typeChip(t.type))}</span><span class="gt-tpl-waves">${esc(waved ? GATE_TEMPLATE_WORDS.twoWaves : GATE_TEMPLATE_WORDS.singleFight)}</span></div>
+            ${ex ? `<div class="gt-notes">${esc(GATE_TEMPLATE_WORDS.mapLine(ex.map.name, ex.map.w, ex.map.h, ex.map.fog))}</div>` : ''}
+            <ul class="gt-mons" aria-label="Monsters">${roster}</ul>
+            <div class="gt-notes">${esc(t.notes)}</div>
+            <div class="gt-acts"><button type="button" class="primary" data-act="tpl-clone" data-tpl-slug="${esc(t.slug)}">${esc(GATE_TEMPLATE_WORDS.addButton)}</button></div></article>`;
+        }).join('');
+        if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+      }
       function render() {
         const gm = app.isGM();
         el.querySelectorAll('[data-gm]').forEach(n => { n.hidden = !gm; });
+        renderTemplates();
         const S = app.rules().solo;
         el.querySelectorAll('[data-act=solo-on],[data-act=solo-off]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.act === 'solo-on') === S.personal)));
         const hours = q('[data-solohours]');
@@ -1005,9 +1057,32 @@ export function register(app) {
           if (h) await enterAlone(kind === 'personal' ? { kind: 'personal', id } : { kind: 'world', id }, h.id);
           return;
         }
+        const rankBtn = e.target.closest('[data-tpl-rank]');
+        if (rankBtn && app.isGM()) {
+          el.querySelectorAll('#gt-tpls [data-tpl-rank]').forEach(x => x.setAttribute('aria-pressed', String(x === rankBtn)));
+          renderTemplates();
+          return;
+        }
         const b = e.target.closest('[data-act]'); if (!b) return;
         const act = b.dataset.act, card = b.closest('.gate'), id = card && card.dataset.id;
         if (!app.isGM()) return;
+        if (act === 'tpl-clone') {
+          const slug = b.dataset.tplSlug || '';
+          const cloned = { res: null };
+          const w = store.apply('gate-template-clone', s => {
+            const r = cloneGateTemplate(s, slug, { gateId: () => store.id('g'), mapId: () => mapId(store.id('mp')) }, stamp(), app.rules());
+            if (isRefused(r)) return r;
+            cloned.res = r;
+            return r.save;
+          });
+          if (!ui.wrote('! Gate', w) || !cloned.res) return;
+          ui.toast('Gates', GATE_TEMPLATE_WORDS.addedToast(cloned.res.gate.name, cloned.res.mapName, {
+            mapAdded: cloned.res.mapAdded,
+            mapSkippedFull: cloned.res.mapSkippedFull,
+            mapCap: LIMITS.libraryMaps,
+          }), { kind: cloned.res.mapSkippedFull ? 'warning' : 'info' });
+          return;
+        }
         if (act === 'solo-on' || act === 'solo-off') { ui.wrote('Gates', store.apply('gm-rules', s => soloRuleSet(s, { personal: act === 'solo-on' }))); return; }
         if (act === 'day') ui.wrote('Gates', advanceDay(Number(b.dataset.n)));
         else if (act === 'day-n') { const n = await ui.promptNum({ title: 'Advance world day', label: 'Days to advance (use a negative number to go back)', value: 5, min: -30, max: 365 }); if (n) ui.wrote('Gates', advanceDay(n)); }
