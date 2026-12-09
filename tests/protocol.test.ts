@@ -1785,9 +1785,10 @@ describe('the other room docs', () => {
     ));
     const built = soloDoc({ gates, monsters: [], library: { npcs: sampleNpcs } }, RULES, DOC_MAX), wire = JSON.stringify(built.doc);
     console.log(`the worst-case solo doc of built-in monsters + full NPCs: ${wire.length} characters (${((wire.length / DOC_MAX) * 100).toFixed(1)}% of DOC_MAX; gates ${JSON.stringify(built.doc.gates).length}, monsters ${JSON.stringify(built.doc.monsters).length}, statuses ${JSON.stringify(built.doc.statuses).length}, ${Object.keys(built.doc.monsters).length} bodies; largest ${Math.max(...Object.values(built.doc.monsters).map(m => JSON.stringify(m).length))})`);
+    expect(Object.keys(built.doc.monsters).filter(k => k.startsWith('seed:'))).toEqual([]);
     expect(built.left).toEqual([]);
-    // Measured: 40 gates + 43 built-in monsters (34 prior + 9 B1b E-rank seeds) + 2 full 4-ability NPC bodies + statuses = 60,570 chars (94.6% of DOC_MAX), leaving 3,430 chars under DOC_MAX.
-    expect(wire.length, 'the built-in monsters + full NPC bodies fit under 96% of DOC_MAX').toBeLessThanOrEqual(DOC_MAX * 0.96);
+    // Measured: 40 gates over all 43 built-in monsters (by id) + 2 full 4-ability NPC bodies + statuses = 16,398 chars (25.6% of DOC_MAX; gates 11,945, monsters 3,333, statuses 1,086, 2 bodies, largest 1,658).
+    expect(wire.length, '40 solo gates over all built-in monsters + full NPC bodies fit under 35% of DOC_MAX').toBeLessThanOrEqual(DOC_MAX * 0.35);
     // Non-boss lines omit per-line hp/dealt and share gate-level hp/dealt; NPC lines carry skill and full bodies.
     const g1 = built.doc.gates[0]!;
     expect(g1.hp).toBeDefined();
@@ -1795,6 +1796,21 @@ describe('the other room docs', () => {
     expect(g1.lines.filter(l => l.as !== undefined).every(l => l.hp === undefined && l.dealt === undefined && l.skill !== undefined)).toBe(true);
     expect(built.doc.monsters[sampleNpcs[1]!.id]!.abilities).toHaveLength(4);
     expect(DOCS.solo(JSON.parse(wire))).toEqual(built.doc);
+
+    // Second measure: doubling seed references via synthetic gate lines (6 lines + boss across 40 gates) adds zero seed bodies to doc.monsters, proving size does not track seed count.
+    const doubledGates = many(40, i => gate(
+      i,
+      [0, 1, 2, 3, 4, 5].map(k => ({ monsterId: seeds[(6 * i + k) % seeds.length]!.id, count: 26 })),
+      seeds[i % seeds.length]!.id,
+      i === 0 ? [{ npcId: sampleNpcs[0]!.id, count: 1, side: 'party' as const }, { npcId: sampleNpcs[1]!.id, count: 2, side: 'foe' as const }] : [],
+    ));
+    const doubled = soloDoc({ gates: doubledGates, monsters: [], library: { npcs: sampleNpcs } }, RULES, DOC_MAX);
+    const doubledWire = JSON.stringify(doubled.doc);
+    console.log(`doubled synthetic seed lines solo doc: ${doubledWire.length} characters (${((doubledWire.length / DOC_MAX) * 100).toFixed(1)}% of DOC_MAX; gates ${JSON.stringify(doubled.doc.gates).length}, monsters ${JSON.stringify(doubled.doc.monsters).length}, statuses ${JSON.stringify(doubled.doc.statuses).length}, ${Object.keys(doubled.doc.monsters).length} bodies)`);
+    expect(Object.keys(doubled.doc.monsters).filter(k => k.startsWith('seed:'))).toEqual([]);
+    expect(doubled.left).toEqual([]);
+    expect(JSON.stringify(doubled.doc.monsters).length).toBe(JSON.stringify(built.doc.monsters).length);
+    expect(DOCS.solo(JSON.parse(doubledWire))).toEqual(doubled.doc);
 
     // A gate whose computed scale exceeds SOLO_SCALE_MAX (100) is left out via `left` while valid gates still publish and pass DOCS.solo.
     const extremeRules = rulesOf({ fight: { partyScale: { hpStep: 5, packHpStep: 5, allyWeight: { boss: 2 } } } });

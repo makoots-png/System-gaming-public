@@ -1305,20 +1305,25 @@ export type SoloDocGate = { id: GateId; name: string; rank: Rank; boss: boolean;
 /** Maximum HP or damage multiplier allowed on a solo doc gate or line; gates above it are left out of the solo doc. */
 export const SOLO_SCALE_MAX = 100;
 /**
- * What a player's phone needs to play the room's solo gates (gates/solo.ts `soloDoc`): each gate's roster, each body
- * once by value as `parseMonster` reads it (its text fields left out), and the GM's statuses those bodies name.
+ * What a player's phone needs to play the room's solo gates (gates/solo.ts `soloDoc`): each gate's roster, inline
+ * bodies (`monsters`) for custom monsters, NPCs, and any built-in monster whose body under the GM's rules differs from
+ * the shipped `RULES` (`docMonster`, text fields, loot, and XP left out; unchanged built-in seeds travel by id and
+ * resolve from `SHIPPED_BODIES`), and the GM's statuses those bodies name.
  */
 export type SoloDoc = { gates: SoloDocGate[]; monsters: Record<string, MonsterTemplate>; statuses: Record<string, StatusDef> };
 /*
  * The solo doc's size against `DOC_MAX`. Its builder (`soloDoc`) adds a gate whole only while the doc's JSON stays
- * within `DOC_MAX`, so the doc is never longer by construction, and the reader refuses a longer one. What decides how
- * many gates fit is the monsters, each sent once. Measured (tests/protocol.test.ts, "the worst-case solo doc on the
- * wire"): 40 gates of 60-character names, three lines of 26 copies and a boss each, naming every one of the 22 built-in
- * monsters, are 31,664 characters: 9,466 of gates (about 237 a gate) and 21,877 of monsters (about 994 a monster, the
- * largest 2,059), about half of `DOC_MAX` (the test holds them to 55%; a built-in status's `stat` op holds six formulas
- * since item-stats.md 6.2, `{"kind":"number","value":-8}` where a number was). A GM's monster at its bounds is far larger (11 abilities with their ops and
- * nested status defs), so one gate of many of them can pass `DOC_MAX` alone: such a gate is never sent, the world doc
- * does not mark it solo, and the GM's card says so (the same test builds one of 50 such monsters and sees it left out).
+ * within `DOC_MAX`, so the doc is never longer by construction, and the reader refuses a longer one. Unchanged shipped
+ * built-in seeds travel by id (omitted from `monsters`), so bestiary growth does not grow the doc; what decides how
+ * many gates fit is the gate lines, NPCs, custom monsters, and any seeds whose fight body changed under GM rule or
+ * status overrides. Measured (tests/protocol.test.ts, "the worst-case solo doc on the wire"): 40 gates of 60-character
+ * names, three lines of 26 copies and a boss each naming every one of the 43 built-in monsters plus two 4-ability NPC
+ * bodies, are 16,398 characters (25.6% of `DOC_MAX`; the test holds them to 35%): 11,945 of gates, 3,333 of monsters
+ * (2 NPC bodies, largest 1,658; 0 built-in seeds), and 1,086 of statuses. Doubling the seed lines to six plus a boss
+ * per gate (280 lines) leaves `monsters` unchanged at 3,333 characters (21,204 total, 33.1% of `DOC_MAX`). A GM's
+ * custom monster at its bounds is far larger (11 abilities with their ops and nested status defs), so one gate of many
+ * of them can pass `DOC_MAX` alone: such a gate is never sent, the world doc does not mark it solo, and the GM's card
+ * says so (the same test builds one of 50 such monsters and sees it left out).
  */
 /** The bounds of the solo doc's reader besides `DOC_MAX`: roster lines a gate (monsters, boss, and companions), monsters, statuses. */
 export const SOLO_DOC = { lines: 101, monsters: 400, statuses: 400 } as const;

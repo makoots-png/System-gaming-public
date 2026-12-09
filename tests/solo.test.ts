@@ -6,7 +6,8 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { RULES, rulesOf } from '../src/core/rules.ts';
 import type { StatusDef } from '../src/core/combat/effect-ops.ts';
 import { statusKey } from '../src/core/combat/effect-ops.ts';
-import { seedMonsters } from '../src/core/registry/monsters.ts';
+import { parseMonster, seedMonsters } from '../src/core/registry/monsters.ts';
+import type { Monster, MonsterTemplate } from '../src/core/registry/monsters.ts';
 import type { Rules } from '../src/core/rules.ts';
 import { freshSave, newHunter } from '../src/core/save.ts';
 import type { Hunter, ParseEnv, Save } from '../src/core/save.ts';
@@ -41,7 +42,7 @@ import { nextWake } from '../src/core/hunter/quests.ts';
 import { dayKey } from '../src/core/day.ts';
 import { SHOP_ITEMS, parseItem } from '../src/core/registry/items.ts';
 import { gatePreset } from '../src/core/gates/preset.ts';
-import { DEFAULT_DIFFICULTY, difficultyFactor, withDifficulty } from '../src/core/gates/difficulty.ts';
+import { DEFAULT_DIFFICULTY, difficultyFactor, scaleRowMonster, withDifficulty } from '../src/core/gates/difficulty.ts';
 import { gateFoeScale, partyScaleFactor, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
 import { STARTER_TEMPLATES, buildStarterHunter } from '../src/core/hunter/templates.ts';
 import { newNpc, npcTierPreset, npcXp } from '../src/core/registry/npcs.ts';
@@ -50,7 +51,7 @@ import { bagOf, putItem } from '../src/core/hunter/inventory.ts';
 import { itemDefDataOf, refGrant, resolveGrant } from '../src/core/registry/item-book.ts';
 import type { HeldItem, ItemGrant } from '../src/core/registry/item-book.ts';
 import { seedId } from '../src/core/ids.ts';
-import type { GateId, HunterId, MonsterId } from '../src/core/ids.ts';
+import type { GateId, HunterId, MonsterId, NpcId } from '../src/core/ids.ts';
 import { den } from './models/gate-events.ts';
 import { dev, gmKey, hid, iid, room, skid } from './fixtures/ids.ts';
 import { lifeAt } from './fixtures/life.ts';
@@ -809,9 +810,9 @@ describe('a world gate open to solo runs, in a room', () => {
     expect(readyHard.target.monsters[1]!.monster.tweak.hp).toBeCloseTo(0.9 * bossScale10.hp, 5);
     expect(readyHard.target.monsters[1]!.monster.tweak.dealt).toBeCloseTo(bossScale10.dealt, 5);
 
-    // Remote soloDoc sends Kasaka once unscaled in doc.monsters, with per-line hp/dealt on each gate (headcount = 1)
+    // Remote soloDoc omits unchanged shipped Kasaka from doc.monsters (by-id ref), with per-line hp/dealt on each gate (headcount = 1)
     const built = soloDoc(s, RULES, DOC_MAX).doc;
-    expect(built.monsters[kasakaId]!.tweak.hp).toBe(0.9);
+    expect(built.monsters[kasakaId]).toBeUndefined();
     const wire = JSON.parse(JSON.stringify(built));
     const parsedSolo = DOCS.solo(wire)!;
     const world = worldDoc(s, 1, new Set(built.gates.map(g => g.id)), 0);
@@ -971,5 +972,163 @@ describe('the words of a solo run name the way back and speak to one hunter', ()
     expect(line).toContain(confirm[2]!);
     expect(confirm[2]).toBe('Reaches 0 HP in 50% of simulated fights.');
     expect(line).not.toContain('party');
+  });
+});
+
+describe('solo doc built-in monsters travel by id (solo-doc-design.md section 5)', () => {
+  const expectedDocMonster = (m: Monster): MonsterTemplate => {
+    const { auto: _auto, placeholder: _placeholder, scripted: _scripted, xp: _xp, ...fight } =
+      parseMonster({ ...m, notes: [], desc: '', loot: { gold: 0, items: [] } })!;
+    return fight;
+  };
+  const roundTrip = (save: Pick<Save, 'gates' | 'monsters'> & { readonly library?: Pick<Save['library'], 'npcs'> }, R: Rules) => {
+    const built = soloDoc(save, R, DOC_MAX);
+    const parsedSolo = DOCS.solo(JSON.parse(JSON.stringify(built.doc)))!;
+    const world = worldDoc({ gates: save.gates }, 1, new Set(built.doc.gates.map(g => g.id)), 0);
+    const parsedWorld = DOCS.world(JSON.parse(JSON.stringify(world)))!;
+    return { built, parsedSolo, parsedWorld };
+  };
+
+  test('property: for every seed across four rule sets, soloTargets yields the GM seed body after DOCS.solo round trip (and XP overrides send nothing inline)', () => {
+    const ruleSets: readonly { readonly name: string; readonly R: Rules; readonly expectEmptyInline: boolean }[] = [
+      { name: 'shipped', R: RULES, expectEmptyInline: true },
+      { name: 'fight.round changed', R: rulesOf({ fight: { round: 200 } }), expectEmptyInline: false },
+      { name: 'edited built-in poisoned status', R: rulesOf({}, { poisoned: { label: 'Poisoned', desc: 'Edited poison.', ops: [] } }), expectEmptyInline: false },
+      { name: 'XP table changed', R: rulesOf({ rankTable: { E: { xp: 999 }, D: { xp: 1999 }, C: { xp: 2999 }, B: { xp: 3999 }, A: { xp: 4999 }, S: { xp: 5999 } } }), expectEmptyInline: true },
+    ];
+    for (const { name, R, expectEmptyInline } of ruleSets) {
+      const seeds = seedMonsters(R);
+      let inlineCount = 0;
+      for (const seed of seeds) {
+        const g = { ...worldGate, id: `g-${seed.id}` as GateId, rank: seed.rank, monsters: [{ monsterId: seed.id, count: 1 }], bossId: null, solo: true };
+        const { built, parsedSolo, parsedWorld } = roundTrip({ gates: [g], monsters: [] }, R);
+        expect(built.left, `${name}: ${seed.id} fits`).toEqual([]);
+        expect(parsedSolo, `${name}: ${seed.id} parses`).not.toBeNull();
+        const inlineKeys = Object.keys(built.doc.monsters);
+        if (expectEmptyInline) {
+          expect(inlineKeys, `${name}: ${seed.id} sent by id, not inline`).toEqual([]);
+        } else if (inlineKeys.length > 0) {
+          inlineCount += inlineKeys.length;
+        }
+        const expected = expectedDocMonster(seed);
+        expect('xp' in expected, `${name}: ${seed.id} docMonster omits xp`).toBe(false);
+
+        // Scaled round-trip through soloTargets on a player phone running bare RULES
+        const targets = soloTargets(parsedWorld, parsedSolo, RULES);
+        expect(targets, `${name}: ${seed.id} produces one target`).toHaveLength(1);
+        const wireGate = parsedSolo.gates[0]!, wireLine = wireGate.lines[0]!;
+        const scale = wireLine.hp !== undefined || wireLine.dealt !== undefined
+          ? { hp: wireLine.hp ?? 1, dealt: wireLine.dealt ?? 1 }
+          : (wireGate.hp !== undefined || wireGate.dealt !== undefined ? { hp: wireGate.hp ?? 1, dealt: wireGate.dealt ?? 1 } : undefined);
+        expect(targets[0]!.monsters[0]!.monster, `${name}: ${seed.id} scaled body matches GM seed`).toEqual(scale ? scaleRowMonster(expected, scale) : expected);
+
+        // Unscaled soloTargets lookup equals docMonster of the GM's seed directly
+        const unscaledSolo = {
+          ...parsedSolo,
+          gates: parsedSolo.gates.map(({ hp: _hp, dealt: _dealt, lines, ...rest }) => ({
+            ...rest,
+            lines: lines.map(({ hp: _lhp, dealt: _ldealt, ...lrest }) => lrest),
+          })),
+        };
+        const unscaledTarget = soloTargets(parsedWorld, unscaledSolo, RULES)[0]!;
+        expect(unscaledTarget.monsters[0]!.monster, `${name}: ${seed.id} exact body matches docMonster`).toEqual(expected);
+        expect('xp' in unscaledTarget.monsters[0]!.monster).toBe(false);
+      }
+      if (!expectEmptyInline) {
+        expect(inlineCount, `${name}: affected seeds go inline`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  test('case 1: a custom monster with a shipped seed id is shadowed by the seed on both phones', () => {
+    const shippedGoblin = seedMonsters(RULES).find(m => m.id === goblin)!;
+    const shadowCustom: Monster = { ...shippedGoblin, name: 'Shadowed Custom Goblin', tweak: { hp: 3.5 } };
+    const base = alone();
+    const save = { ...base, gates: [worldGate], monsters: [shadowCustom] };
+    const { built, parsedSolo, parsedWorld } = roundTrip(save, RULES);
+    expect(built.doc.monsters).toEqual({});
+    const remote = soloTargets(parsedWorld, parsedSolo, RULES)[0]!;
+    const local = ok(soloReady(save, H1, WORLD, ctx()));
+    expect(remote.monsters[0]!.monster.name).toBe(shippedGoblin.name);
+    expect(remote.monsters[0]!.monster.name).toBe(local.target.monsters[0]!.monster.name);
+    expect(remote.monsters[0]!.monster.tweak.hp).toBeCloseTo(local.target.monsters[0]!.monster.tweak.hp ?? 1, 2);
+  });
+
+  test('case 2: a custom monster with an unknown seed: id goes inline and resolves on the player phone', () => {
+    const customSeedId = 'seed:phantom-hound' as MonsterId;
+    const shippedGoblin = seedMonsters(RULES).find(m => m.id === goblin)!;
+    const custom: Monster = { ...shippedGoblin, id: customSeedId, name: 'Phantom Hound', tweak: { hp: 1.4 } };
+    const g = { ...worldGate, id: 'g-custom-seed' as GateId, monsters: [{ monsterId: customSeedId, count: 2 }] };
+    const { built, parsedSolo, parsedWorld } = roundTrip({ gates: [g], monsters: [custom] }, RULES);
+    expect(Object.hasOwn(built.doc.monsters, customSeedId)).toBe(true);
+    expect('xp' in built.doc.monsters[customSeedId]!).toBe(false);
+    const target = soloTargets(parsedWorld, parsedSolo, RULES)[0]!;
+    expect(target.monsters).toHaveLength(1);
+    expect(target.monsters[0]!.id).toBe(customSeedId);
+    expect(target.monsters[0]!.monster.name).toBe('Phantom Hound');
+  });
+
+  test('case 3: an old-shape doc with inline seeds uses the inline body over SHIPPED_BODIES', () => {
+    const shippedGoblin = seedMonsters(RULES).find(m => m.id === goblin)!;
+    const inlineBody: MonsterTemplate = { ...expectedDocMonster(shippedGoblin), name: 'Legacy Inline Goblin', tweak: { hp: 1.75 } };
+    const oldDoc = {
+      gates: [{ id: worldGate.id, name: worldGate.name, rank: worldGate.rank, boss: false, lines: [{ m: goblin as string, n: 2 }] }],
+      monsters: { [goblin]: inlineBody },
+      statuses: {},
+    };
+    const parsedSolo = DOCS.solo(JSON.parse(JSON.stringify(oldDoc)))!;
+    const world = DOCS.world(JSON.parse(JSON.stringify(worldDoc({ gates: [worldGate] }, 1, new Set([worldGate.id]), 0))))!;
+    const target = soloTargets(world, parsedSolo, RULES)[0]!;
+    expect(target.monsters).toHaveLength(1);
+    expect(target.monsters[0]!.monster.name).toBe('Legacy Inline Goblin');
+    expect(target.monsters[0]!.monster.tweak.hp).toBe(1.75);
+  });
+
+  test('case 4: an unknown ref (or prototype key) is skipped; a gate with only unknown refs refuses as empty', () => {
+    const mixedId = 'g-mixed' as GateId, orphanId = 'g-orphan' as GateId;
+    const gMixed = { ...worldGate, id: mixedId };
+    const gOrphan = { ...worldGate, id: orphanId };
+    const doc = {
+      gates: [
+        { id: mixedId, name: 'Mixed', rank: 'E' as const, boss: false, lines: [{ m: 'seed:does-not-exist', n: 2 }, { m: 'toString', n: 1 }, { m: goblin as string, n: 1 }] },
+        { id: orphanId, name: 'Orphan', rank: 'E' as const, boss: false, lines: [{ m: 'seed:removed-seed', n: 2 }] },
+      ],
+      monsters: {},
+      statuses: {},
+    };
+    const parsedSolo = DOCS.solo(JSON.parse(JSON.stringify(doc)))!;
+    const world = DOCS.world(JSON.parse(JSON.stringify(worldDoc({ gates: [gMixed, gOrphan] }, 1, new Set([mixedId, orphanId]), 0))))!;
+    const targets = soloTargets(world, parsedSolo, RULES);
+    const tMixed = targets.find(t => t.gate.id === mixedId)!;
+    const tOrphan = targets.find(t => t.gate.id === orphanId)!;
+    expect(tMixed.monsters.map(m => m.id)).toEqual([goblin]);
+    expect(tOrphan.monsters).toEqual([]);
+    const p = { ...alone(), gates: [] };
+    expect(soloReady(p, H1, { kind: 'world', id: orphanId }, ctx({ route: IN_ROOM, bound: H1, room: { targets, waiting: [] } }))).toEqual({ ok: false, why: 'empty' });
+  });
+
+  test('case 5: an NPC line whose id is a shipped seed id never resolves through SHIPPED_BODIES and stays inline', () => {
+    const npcSeedId = goblin as unknown as NpcId;
+    const npc = { ...newNpc({ name: 'Goblin Scout Ally', rank: 'E', defaultSide: 'foe', skill: 4 }), id: npcSeedId };
+    const g = {
+      ...worldGate,
+      id: 'g-npc-seed' as GateId,
+      monsters: [],
+      bossId: null,
+      npcs: [{ npcId: npc.id, count: 1, side: 'foe' as const }],
+    };
+    const base = alone();
+    const save = { ...base, gates: [g], library: { ...base.library, npcs: [npc] } };
+    const { built, parsedSolo, parsedWorld } = roundTrip(save, RULES);
+    expect(Object.hasOwn(built.doc.monsters, goblin)).toBe(true);
+    const resolved = soloTargets(parsedWorld, parsedSolo, RULES)[0]!;
+    expect(resolved.npcs).toHaveLength(1);
+    expect(resolved.npcs![0]!.npc.name).toBe('Goblin Scout Ally');
+
+    // If doc.monsters lacks that key, an NPC line (`as` present) must NOT fall back to SHIPPED_BODIES
+    const strippedSolo = { ...parsedSolo, monsters: {} };
+    const stripped = soloTargets(parsedWorld, strippedSolo, RULES)[0]!;
+    expect(stripped.npcs).toBeUndefined();
+    expect(stripped.monsters).toEqual([]);
   });
 });

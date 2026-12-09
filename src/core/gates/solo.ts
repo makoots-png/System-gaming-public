@@ -491,11 +491,18 @@ export function soloRunBody(h: Hunter, run: SoloRun, t: SoloTarget, by: SheetKey
 }
 
 // ── the room: a world gate marked solo (notes-2-solo.md section 4) ──
-/** A monster as the solo doc carries it: as `parseMonster` reads it, its text fields (notes, description) and loot left out. */
+/** A monster as the solo doc carries it: as `parseMonster` reads it, its text fields (notes, description), loot, and XP left out. */
 const docMonster = (m: Monster): MonsterTemplate => {
-  const { auto: _auto, placeholder: _placeholder, scripted: _scripted, ...fight } = parseMonster({ ...m, notes: [], desc: '', loot: { gold: 0, items: [] } })!;
+  const { auto: _auto, placeholder: _placeholder, scripted: _scripted, xp: _xp, ...fight } = parseMonster({ ...m, notes: [], desc: '', loot: { gold: 0, items: [] } })!;
   return fight;
 };
+/** Every shipped seed's solo body under the bare shipped `RULES`, and its JSON for equality: unchanged seeds travel by id. */
+const SHIPPED_BODIES: ReadonlyMap<string, { readonly body: MonsterTemplate; readonly json: string }> = new Map(
+  seedMonsters(RULES).map(m => {
+    const body = docMonster(m);
+    return [m.id, { body, json: JSON.stringify(body) }] as const;
+  }),
+);
 /**
  * An NPC as the solo doc carries it: its full fight body (tier, tweak, abilities, starting statuses, optional icon) so
  * the player's phone plays the exact same fight as local solo runs, with GM-only notes left out. Solo views keep
@@ -529,11 +536,12 @@ const validWireScale = (hp: number, dealt: number): boolean =>
 /**
  * The room's solo doc as the GM's phone publishes it: the gates of the world doc open to solo runs that can still be
  * cleared, in its order, each with its roster as body keys and counts (monsters, boss, and gate companions counted
- * through weighted `partyHeadcount`). Foes matching the gate's non-boss scale share one gate-level `hp`/`dealt`; any
- * line whose scale differs (bosses, or a non-boss monster in the boss slot with its own difficulty) carries its own
- * `hp`/`dealt`. NPC bodies carry their full fight body (with GM notes stripped) and line `skill`, matching monsters;
- * solo views display only name and side. A gate whose scale exceeds `SOLO_SCALE_MAX` or whose addition exceeds `max`
- * (`DOC_MAX`) is left out in `left` so `DOCS.solo` never rejects the whole doc.
+ * through weighted `partyHeadcount`). Unchanged shipped built-in seeds travel by id (omitted from `doc.monsters`);
+ * custom monsters, seeds altered by GM rules or statuses, and NPCs (with GM notes stripped) travel inline. Foes
+ * matching the gate's non-boss scale share one gate-level `hp`/`dealt`; any line whose scale differs (bosses, or a
+ * non-boss monster in the boss slot with its own difficulty) carries its own `hp`/`dealt`. Solo views display only
+ * name and side for NPCs. A gate whose scale exceeds `SOLO_SCALE_MAX` or whose addition exceeds `max` (`DOC_MAX`) is
+ * left out in `left` so `DOCS.solo` never rejects the whole doc.
  */
 export function soloDoc(
   save: Pick<Save, 'gates' | 'monsters'> & { readonly library?: Pick<Save['library'], 'npcs'> },
@@ -613,7 +621,10 @@ export function soloDoc(
       }],
       monsters: {
         ...doc.monsters,
-        ...Object.fromEntries(found.map(m => [m.id, docMonster(m)])),
+        ...Object.fromEntries(found.flatMap(m => {
+          const body = docMonster(m);
+          return SHIPPED_BODIES.get(m.id)?.json === JSON.stringify(body) ? [] : [[m.id, body] as const];
+        })),
         ...Object.fromEntries(foundNpcs.map(n => [n.id, docNpcBody(n)])),
       },
       statuses: Object.assign({}, doc.statuses, ...found.map(m => namedStatuses(m, R)), ...foundNpcs.map(n => namedStatuses(n, R))),
@@ -625,7 +636,8 @@ export function soloDoc(
 
 /**
  * The room's solo gates as a player's phone plays them: each gate the world doc marks solo and that can still be
- * cleared, with its roster from the solo doc (each foe scaled by its per-line scale when present, else the gate's
+ * cleared, with its roster from the solo doc (inline `doc.monsters` entry wins; else for a monster line, the shipped
+ * body from `SHIPPED_BODIES`; else skipped; each foe scaled by its per-line scale when present, else the gate's
  * `hp`/`dealt`, allies never scaled) and the doc's statuses. NPC lines read their carried `skill`, falling back to
  * `R.fight.npc.defaultSkill` for older docs.
  */
@@ -639,7 +651,7 @@ export function soloTargets(world: WorldDoc | null, doc: SoloDoc | null, R: Pick
     const monsters: { id: MonsterId; monster: RowMonster; count: number }[] = [];
     const npcs: SoloTargetNpc[] = [];
     for (const l of g.lines) {
-      const m = doc.monsters[l.m];
+      const m = Object.hasOwn(doc.monsters, l.m) ? doc.monsters[l.m] : (l.as === undefined ? SHIPPED_BODIES.get(l.m)?.body : undefined);
       if (!m) continue;
       const lineScale = l.hp !== undefined || l.dealt !== undefined ? { hp: l.hp ?? 1, dealt: l.dealt ?? 1 } : undefined;
       if (l.as !== undefined) {
@@ -806,7 +818,7 @@ export const SOLO_WORDS = {
   running: (round: number, moves: number): string => `Round ${round}, ${moves} move${moves === 1 ? '' : 's'} played`,
   open: 'Open to solo runs',
   openNpcNote: 'Solo gate cards show players only an NPC\'s name and side. GM notes stay on your phone.',
-  tooBig: 'Too many custom monsters to sync to players. Open fewer gates to solo runs, or use fewer custom monsters in this gate.',
+  tooBig: 'Too large to share with players. Open fewer gates to solo runs, or use fewer custom monsters, NPCs, or rule changes.',
   none: 'No personal gate is open. The System opens one every few hours.',
   dismiss: 'Dismiss',
   switch: 'Timed personal gates',
