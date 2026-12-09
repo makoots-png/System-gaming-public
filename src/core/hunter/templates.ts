@@ -266,12 +266,11 @@ export function buildStarterHunter(
   seqStart: number,
   draft: TemplateBuildDraft,
   R: Rules,
-  at = '',
 ): { readonly hunter: Hunter; readonly seq: number } {
   const tpl = starterTemplateById(draft.templateId) ?? STARTER_TEMPLATES[0]!;
   const name = draft.name.trim() || 'Hunter';
-  let h = neutralSeed(base, name, tpl.job, at);
-  const jobbed = setJob(h, tpl.job, { held: false, dead: false, at });
+  let h = neutralSeed(base, name, tpl.job);
+  const jobbed = setJob(h, tpl.job, { held: false, dead: false });
   if (!isRefused(jobbed)) h = jobbed;
 
   const look = cleanLook({ ...tpl.look, ...draft.look });
@@ -296,13 +295,12 @@ export function buildScratchHunter(
   seqStart: number,
   draft: ScratchBuildDraft,
   R: Rules,
-  at = '',
 ): { readonly hunter: Hunter; readonly seq: number } {
   const name = draft.name.trim() || 'Hunter';
   const job: CommonClassName | '' = draft.job && isJobName(draft.job) ? draft.job : '';
-  let h = neutralSeed(base, name, job, at);
+  let h = neutralSeed(base, name, job);
   if (job) {
-    const jobbed = setJob(h, job, { held: false, dead: false, at });
+    const jobbed = setJob(h, job, { held: false, dead: false });
     if (!isRefused(jobbed)) h = jobbed;
   }
 
@@ -343,10 +341,10 @@ export function previewStarterHunter(
  * (name, class, look, confirmed creation points, equipped E-rank gear + potion, starting active skills, full vitals).
  * Returns `save` unchanged when no seed hunter is present.
  */
-export function applyStarterTemplate(save: Save, draft: TemplateBuildDraft, R: Rules, at = ''): Save {
+export function applyStarterTemplate(save: Save, draft: TemplateBuildDraft, R: Rules): Save {
   const seed = save.hunters.find(h => h.seed === true) ?? null;
   if (!seed) return save;
-  const built = buildStarterHunter(seed, save.seq, draft, R, at);
+  const built = buildStarterHunter(seed, save.seq, draft, R);
   return {
     ...save,
     seq: built.seq,
@@ -358,10 +356,10 @@ export function applyStarterTemplate(save: Save, draft: TemplateBuildDraft, R: R
  * Atomic save step: turns the onboarding seed hunter into a From Scratch hunter with parity starter gear
  * and any chosen class, custom point allocation, and look. Returns `save` unchanged when no seed hunter is present.
  */
-export function applyScratchHunter(save: Save, draft: ScratchBuildDraft, R: Rules, at = ''): Save {
+export function applyScratchHunter(save: Save, draft: ScratchBuildDraft, R: Rules): Save {
   const seed = save.hunters.find(h => h.seed === true) ?? null;
   if (!seed) return save;
-  const built = buildScratchHunter(seed, save.seq, draft, R, at);
+  const built = buildScratchHunter(seed, save.seq, draft, R);
   return {
     ...save,
     seq: built.seq,

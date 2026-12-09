@@ -20,7 +20,7 @@ test('player class locker enforces setJob refusals, free vs paid swapClass, shor
   const jobInput = panel.locator('[data-cls-job]');
   const setBtn = panel.locator('[data-cls-job-set]');
 
-  await test.step('setJob refuses unique names, Shadow Monarch alias, and unearned Rare names with CLASS_REFUSAL_WORDS, keeps custom labels clearable, and earns Fighter on an empty locker', async () => {
+  await test.step('setJob refuses unique names, Shadow Monarch alias, and unearned Rare names with CLASS_REFUSAL_WORDS, while allowing Fighter', async () => {
     for (const bad of ['Hemomancer', 'Necromancer', 'Shadow Monarch']) {
       await jobInput.fill(bad);
       await setBtn.tap();
@@ -30,28 +30,11 @@ test('player class locker enforces setJob refusals, free vs paid swapClass, shor
     await setBtn.tap();
     await expect(page.locator('#toasts .toast-warning').last()).toContainText(CLASS_REFUSAL_WORDS['not-earned']);
 
-    // Custom non-built-in label stays label-only with Clear job button
-    await jobInput.fill('Rune Chef');
-    await jobInput.press('Enter');
-    await expect(panel.locator('[data-cls-active]')).toContainText('Rune Chef');
-    await expect(panel.locator('[data-cls-active]')).toContainText(CLASS_UI_WORDS.labelBadge);
-    await expect(panel.locator('[data-cls-job-clear]')).toBeVisible();
-    await panel.locator('[data-cls-job-clear]').tap();
-    await expect(panel.locator('[data-cls-job-clear]')).toHaveCount(0);
-
-    // Common starter earns, awakens, hides starter input, and opens its 12-node skill tree on day 1
     await jobInput.fill('Fighter');
     await jobInput.press('Enter');
     await expect(panel.locator('[data-cls-active]')).toContainText('Fighter');
-    await expect(panel.locator('[data-cls-active]')).toContainText(CLASS_UI_WORDS.awakenedBadge);
-    await expect(panel.locator('[data-cls-starter]')).toHaveCount(0);
-    await expect(panel.locator('[data-cls-entry="Fighter"]')).toBeVisible();
-    await expect(panel.locator('[data-cls-tree="Fighter"]')).toBeVisible();
-    expect(await page.evaluate(() => ({
-      job: hunterApp.store.active().job,
-      jobDone: hunterApp.store.active().jobDone,
-      classes: Object.keys(hunterApp.store.active().classes),
-    }))).toEqual({ job: 'Fighter', jobDone: 'Fighter', classes: ['Fighter'] });
+    await expect(panel.locator('[data-cls-job-clear]')).toBeVisible();
+    expect(await page.evaluate(() => hunterApp.store.active().job)).toBe('Fighter');
   });
 
   await test.step('swapping between earned classes is free before first fight, then charges 25 gold at E rank with ui.warn confirm', async () => {
@@ -111,7 +94,7 @@ test('player class locker enforces setJob refusals, free vs paid swapClass, shor
     });
   });
 
-  await test.step('once locker has earned classes, Classes hides starter job and Identity Edit Job refuses earned and unearned Common classes', async () => {
+  await test.step('once locker has earned classes, Classes hides starter job and Identity Edit Job refuses earned classes', async () => {
     await expect(panel.locator('[data-cls-starter]')).toHaveCount(0);
     await statusTab(page, 'live');
     const statusWin = page.locator('#view-status [data-panel="status-window"]');
@@ -120,9 +103,6 @@ test('player class locker enforces setJob refusals, free vs paid swapClass, shor
     await idJob.fill('Mage');
     await idJob.press('Enter');
     await expect(page.locator('#toasts .toast-warning').last()).toContainText(CLASS_REFUSAL_WORDS['earned-class']);
-    await idJob.fill('Ranger');
-    await idJob.press('Enter');
-    await expect(page.locator('#toasts .toast-warning').last()).toContainText(CLASS_REFUSAL_WORDS['not-earned']);
     await statusWin.locator('[data-iddone]').tap();
   });
 });
@@ -897,16 +877,13 @@ test('GM alone grants Berserker at level 1 via Award Job, shows GM typing hint, 
     return [hs[0].name as string, hs[1].name as string];
   });
 
-  await test.step('GM typing an unearned Rare name in Identity Edit Job shows the Award hint without adding Berserker', async () => {
-    await statusTab(page, 'live');
-    const statusWin = page.locator('#view-status [data-panel="status-window"]');
-    await statusWin.locator('[data-idedit]').tap();
-    const idJob = statusWin.locator('[data-f="job"]');
-    await idJob.fill('Berserker');
-    await idJob.press('Enter');
+  await test.step('GM typing an unearned Rare name in the Classes job box shows the Award hint', async () => {
+    await statusTab(page, 'build');
+    const panel = page.locator('#view-status [data-panel="classes"]');
+    await panel.locator('[data-cls-job]').fill('Berserker');
+    await panel.locator('[data-cls-job-set]').tap();
     await expect(page.locator('#toasts .toast-warning').last()).toContainText(jobRefusalWords('gm')['not-earned']);
-    await statusWin.locator('[data-iddone]').tap();
-    expect(await page.evaluate(() => Object.keys(hunterApp.store.active().classes))).toEqual(['Tanker']);
+    expect(await page.evaluate(() => hunterApp.store.active().classes)).toEqual({});
   });
 
   await test.step('GM awards Berserker to a level 1 local hunter via Award Job; Classes panel shows Berserker, Rare, Awakened, locker row, and tree', async () => {

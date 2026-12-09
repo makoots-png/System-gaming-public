@@ -187,6 +187,16 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure(seedBySlug('ledger-goblin-chief'))).toBe('enemy-gob-chief');
     expect(monsterFigure(seedBySlug('goblin-chief'))).toBe('enemy-gob-chief');
 
+    // Newly wired A2 original E-rank monster figures (insects, undead, Ash Wisp)
+    expect(monsterFigure(seedBySlug('giant-centipede'))).toBe('enemy-centipede');
+    expect(monsterFigure(seedBySlug('mire-stalker'))).toBe('enemy-mire-stalk');
+    expect(monsterFigure(seedBySlug('chitin-ravager'))).toBe('enemy-chitin-rav');
+    expect(monsterFigure(seedBySlug('broodmother-centipede'))).toBe('enemy-broodmother');
+    expect(monsterFigure(seedBySlug('hollow-thrall'))).toBe('enemy-thrall');
+    expect(monsterFigure(seedBySlug('rustbone-sentinel'))).toBe('enemy-rustbone');
+    expect(monsterFigure(seedBySlug('crypt-warden'))).toBe('enemy-crypt-ward');
+    expect(monsterFigure(seedBySlug('ash-wisp'))).toBe('enemy-ash-wisp');
+
     // Seeded 'icon' monsters stay null even when their type has a PNG_TYPE_TABLE entry (e.g. Demon/Insect)
     expect(monsterFigure(seedBySlug('hobgoblin'))).toBeNull();
     expect(monsterFigure(seedBySlug('vulcan'))).toBeNull();
@@ -1068,7 +1078,7 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     expect(isFigureColor('#9e222a')).toBe(true);
     expect(isFigureColor('#123456')).toBe(false);
 
-    expect(figuresForFootprint(null)).toHaveLength(21);
+    expect(figuresForFootprint(null)).toHaveLength(29);
     expect(figuresForFootprint({ w: 2, h: 2 })).toEqual(['enemy-giant']);
     expect(figuresForFootprint({ w: 3, h: 3 })).toEqual(['enemy-kamish']);
     expect(figuresForFootprint({ w: 4, h: 4 })).toEqual([]);
@@ -1080,8 +1090,10 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     expect(figureCanRecolor('enemy-beru')).toBe(false);
     expect(figureCanRecolor('enemy-goblin')).toBe(false);
     expect(figureCanRecolor('enemy-tunnel-rat')).toBe(false);
+    expect(figureCanRecolor('enemy-centipede')).toBe(false);
+    expect(figureCanRecolor('enemy-ash-wisp')).toBe(false);
     expect(Object.keys(ENEMY_FIGURE_LABELS)).toHaveLength(PNG_ENEMY_IDS.length);
-    expect(Object.keys(FIGURE_LABELS)).toHaveLength(23);
+    expect(Object.keys(FIGURE_LABELS)).toHaveLength(31);
 
     expect(HUNTER_LOOK_PRESETS).toHaveLength(6);
     for (const p of HUNTER_LOOK_PRESETS) {

@@ -675,12 +675,12 @@ test('ability points and the HP refill cannot be farmed by gaining levels, spend
   expect(again.level).toBe(levelled.level);
   expect(again.str + again.points, 'STR plus unspent points').toBe(spent.str + spent.points);
   // Level 1 clamped HP to the level 1 maximum. Regaining levels 2 and 3 does not refill, so HP stays there. Brakk's
-  // Vitality is 18, Iron Skin's 2 and his earned Tanker signature's 1, so 21, and a level 1 body has 52 HP
-  // (`hpBase` 45, `hpVitCap` 0.9, `half` 40). Level 3 grows that by 1 + 2/24 (`growthDiv` 24) to 56.
+  // Vitality is 18 and Iron Skin's 2, so 20: x(20) = 7.41 and a level 1 body has 45 * (1 + 0.9 * 7.41 / 47.41) = 51.33
+  // HP (`hpBase` 45, `hpVitCap` 0.9, `half` 40), 51. Level 3 has 51.33 * (1 + 2/24) = 55.61, 56 (`growthDiv` 24).
   // Mana does not grow with level (`manaBase`), so it stays full.
   const [hp, hpMax] = again.hp.replace(/[,\s]/g, '').split('/').map(Number);
   const [mana, manaMax] = again.mana.replace(/[,\s]/g, '').split('/').map(Number);
-  expect({ hp, hpMax, mana }, 'HP and mana after regaining lost levels').toEqual({ hp: 52, hpMax: 56, mana: manaMax });
+  expect({ hp, hpMax, mana }, 'HP and mana after regaining lost levels').toEqual({ hp: 51, hpMax: 56, mana: manaMax });
 });
 
 const strCheck = async (page: Page): Promise<number> => {

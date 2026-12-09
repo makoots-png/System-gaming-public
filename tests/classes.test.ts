@@ -11,10 +11,9 @@ import { issueQuest } from '../src/core/hunter/quests.ts';
 import { setRank } from '../src/core/hunter/record.ts';
 import { SHEET_MAX } from '../src/core/protocol.ts';
 import { CLASS_LOCKER_CAP } from '../src/core/registry/class-trees.ts';
-import { RARE_CHAIN_LEVEL, canonicalCommonClass, canonicalRareClass } from '../src/core/registry/jobs.ts';
+import { RARE_CHAIN_LEVEL, canonicalRareClass } from '../src/core/registry/jobs.ts';
 import { classPowers } from '../src/core/registry/class-powers.ts';
 import { activeClass } from '../src/core/hunter/class-locker.ts';
-import { lockerView } from '../src/core/hunter/class-view.ts';
 import { keystoneBasis } from '../src/core/hunter/keystones.ts';
 import { holderOf } from '../src/core/hunter/class-holders.ts';
 import {
@@ -128,49 +127,21 @@ describe('setJob, earnClass, swapClass, buyClassNode, flipClassFork, pushedClass
     expect(setJob(h, '  PYROMANCER  ', free)).toEqual({ ok: false, why: 'not-earned' });
     expect(setJob(h, 'Pyromancer', free)).toEqual({ ok: false, why: 'not-earned' });
 
-    // Common starter on an empty locker earns, activates, and awakens it (case-canonicalized)
-    const ok = setJob(h, 'Fighter', { ...free, at: AT });
+    const ok = setJob(h, 'Fighter', free);
     expect(isRefused(ok)).toBe(false);
     if (!isRefused(ok)) {
       expect(ok.job).toBe('Fighter');
-      expect(ok.jobDone).toBe('Fighter');
-      expect(ok.classes.Fighter).toEqual({ unlockedAt: AT, nodes: [] });
-      // Anti-loophole: once locker is non-empty, another Common starter is refused not-earned unless grant: true
-      expect(setJob(ok, 'Mage', free)).toEqual({ ok: false, why: 'not-earned' });
-      expect(setJob(ok, '  mage  ', free)).toEqual({ ok: false, why: 'not-earned' });
-      // Re-typing active Common (even lowercase) is a safe no-op
-      expect(setJob(ok, 'fighter', free)).toBe(ok);
-      // GM grant: true can still earn a second Common starter and keeps existing locker entries
-      const granted = setJob(ok, 'mage', { ...free, at: AT, grant: true });
-      expect(isRefused(granted)).toBe(false);
-      if (!isRefused(granted)) {
-        expect(granted.job).toBe('Mage');
-        expect(granted.jobDone).toBe('Mage');
-        expect(Object.keys(granted.classes).sort()).toEqual(['Fighter', 'Mage']);
-      }
-    }
-    const lowerCommon = setJob(h, '  ranger  ', { ...free, at: AT });
-    expect(isRefused(lowerCommon)).toBe(false);
-    if (!isRefused(lowerCommon)) {
-      expect(lowerCommon.job).toBe('Ranger');
-      expect(lowerCommon.jobDone).toBe('Ranger');
-      expect(lowerCommon.classes.Ranger).toEqual({ unlockedAt: AT, nodes: [] });
+      expect(ok.jobDone).toBeNull();
     }
     const custom = setJob(h, 'Rune Chef', free);
     expect(isRefused(custom)).toBe(false);
-    if (!isRefused(custom)) {
-      expect(custom.job).toBe('Rune Chef');
-      expect(custom.jobDone).toBeNull();
-      expect(custom.classes).toEqual({});
-    }
 
-    // Earned non-active class must go through swapClass, never free-text setJob (including lowercase Common)
+    // Earned non-active class must go through swapClass, never free-text setJob
     const withTwo1 = earnClass(h, 'Fighter', { at: AT, R: RULES });
     if (isRefused(withTwo1)) throw new Error(withTwo1.why);
     const withTwo2 = earnClass(withTwo1, 'Mage', { at: AT, R: RULES });
     if (isRefused(withTwo2)) throw new Error(withTwo2.why);
     expect(setJob(withTwo2, 'Fighter', free)).toEqual({ ok: false, why: 'earned-class' });
-    expect(setJob(withTwo2, 'fighter', free)).toEqual({ ok: false, why: 'earned-class' });
     // Re-typing the already active earned class is a safe no-op that preserves jobDone
     const same = setJob(withTwo2, 'Mage', free);
     expect(same).toBe(withTwo2);
@@ -555,32 +526,13 @@ describe('grantRareClass and Rare Award grants at level 1 (PNV-14)', () => {
     expect(mixedFull.jobWhy).toBe('locker-full');
     expect(mixedFull.lines).toContain('Job not taken: Berserker (your class locker is full)');
 
-    // Common job awarded via GM grant earns and awakens the class (including lowercase and on a non-empty locker)
+    // Common job stays a label (not added to locker, jobDone stays null)
     const common = grant(base, h.id, { ...newRewards(), job: 'Fighter' }, dayCtx);
     if (isRefused(common)) throw new Error(common.why);
     expect(common.job).toBe('Fighter');
     expect(common.save.hunters[0]!.job).toBe('Fighter');
-    expect(common.save.hunters[0]!.jobDone).toBe('Fighter');
-    expect(common.save.hunters[0]!.classes).toEqual({ Fighter: { unlockedAt: AT, nodes: [] } });
-    const commonSecond = grant(common.save, h.id, { ...newRewards(), job: '  mage  ' }, dayCtx);
-    if (isRefused(commonSecond)) throw new Error(commonSecond.why);
-    expect(commonSecond.job).toBe('Mage');
-    expect(commonSecond.save.hunters[0]!.jobDone).toBe('Mage');
-    expect(Object.keys(commonSecond.save.hunters[0]!.classes).sort()).toEqual(['Fighter', 'Mage']);
-    const commonFull = grant(fullSave, h.id, { ...newRewards(), job: 'Fighter' }, dayCtx);
-    if (isRefused(commonFull)) throw new Error(commonFull.why);
-    expect(commonFull.job).toBeNull();
-    expect(commonFull.jobWhy).toBe('locker-full');
-    expect(commonFull.lines).toContain('Job not taken: Fighter (your class locker is full)');
-
-    // Custom GM job stays a label (not added to locker, jobDone stays null)
-    const custom = grant(base, h.id, { ...newRewards(), job: 'Rune Chef' }, dayCtx);
-    if (isRefused(custom)) throw new Error(custom.why);
-    expect(custom.job).toBe('Rune Chef');
-    expect(custom.save.hunters[0]!.job).toBe('Rune Chef');
-    expect(custom.save.hunters[0]!.jobDone).toBeNull();
-    expect(custom.save.hunters[0]!.classes).toEqual({});
-    expect(canonicalCommonClass('fighter')).toBe('Fighter');
+    expect(common.save.hunters[0]!.jobDone).toBeNull();
+    expect(common.save.hunters[0]!.classes).toEqual({});
 
     // Unique path unchanged: GM save claims unique registry; player save refuses not-gm
     const gmSave = { ...base, settings: { ...base.settings, mode: 'gm' as const } };
@@ -639,18 +591,5 @@ describe('grantRareClass and Rare Award grants at level 1 (PNV-14)', () => {
     const step1 = issued.save.hunters[0]!.quests.find(q => q.kind === 'job' && q.status === 'active');
     expect(step1?.objectives[0]?.target).toBe(20);
     expect(step1?.objectives[0]?.label).toContain('20');
-  });
-
-  test('setJob earns and awakens a Common starter class on an empty locker so its skill tree and signature kit unlock on day 1', () => {
-    const h = makeSave().hunters[0]!;
-    const res = setJob(h, 'Fighter', { held: false, dead: false });
-    expect(isRefused(res)).toBe(false);
-    if (isRefused(res)) throw new Error(res.why);
-
-    expect(activeClass(res)).toMatchObject({ kind: 'earned', name: 'Fighter' });
-    const vm = lockerView(res, { role: 'player', held: false, R: RULES, activeRegistryId: null });
-    expect(vm.tree).not.toBeNull();
-    expect(vm.tree?.className).toBe('Fighter');
-    expect(classPowers(res, RULES).actives).toHaveLength(1);
   });
 });

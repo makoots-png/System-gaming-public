@@ -79,8 +79,7 @@ test('a goblin uses its Venom Spit on a hunter: the hunter\'s row shows Poisoned
   await tapCombat(page, '.cmb-card [data-ab]', 'Venom Spit');
   await answerWindow(page, 'Use Venom Spit on', 'Brakk Ironhide');
 
-  // Brakk is an earned Tanker from day 1, so his worn Iron Guard passive sits in his statuses too; only the dealt ones count
-  await expect.poll(async () => (await rowOf(page, 'Brakk Ironhide')).statuses.filter((x: any) => !x.worn).map((x: any) => x.key)).toEqual(['poisoned']);
+  await expect.poll(async () => (await rowOf(page, 'Brakk Ironhide')).statuses.map((x: any) => x.key)).toEqual(['poisoned']);
   await expect(combat(page).locator('.cmb-row', { hasText: 'Brakk Ironhide' }).locator('.cmb-cs')).toContainText('Poisoned');
 });
 
@@ -160,7 +159,7 @@ test('a bomb used from the bag in a running fight asks the GM whom it hits, and 
   const goblin = ((await picker.locator('.sys-actions button.primary').innerText()).split(' · ')[0] ?? '').trim(), before = (await rowOf(page, goblin)).hp;
   await answerWindow(page, 'Use Flash Bomb on');
   await bombed(page, goblin, before);
-  expect((await rowOf(page, 'Brakk Ironhide')).statuses.filter((x: any) => !x.worn)).toEqual([]);
+  expect((await rowOf(page, 'Brakk Ironhide')).statuses).toEqual([]);
   expect(await bombs(page)).toBe(1);
 });
 

@@ -9,7 +9,7 @@
 import { claimRemoteRewardJob, grant } from './hunter/grant.ts';
 import type { Day, Granted, UniqueJobRefusal, VitalsAt } from './hunter/grant.ts';
 import type { EventStamp, GivenBundle, RewardFrom, RoomCode, RoomEvent, SheetKey } from './protocol.ts';
-import { canonicalCommonClass, canonicalRareClass, canonicalUniqueClass } from './registry/jobs.ts';
+import { canonicalRareClass, canonicalUniqueClass } from './registry/jobs.ts';
 import type { RareClassName } from './registry/jobs.ts';
 import { record } from './hunter/chronicle.ts';
 import { isEmptyReward, jobLine, rewardLines, stripRewardJob } from './rewards.ts';
@@ -86,7 +86,7 @@ export function awardSaid(o: {
     const rest = isEmptyReward(stripped) ? '' : (o.bundle ?? rewardLines(o.R, stripped).join(', '));
     return [
       ...(rest ? [o.line(rest, all)] : []),
-      ...(tookNames.length ? [o.line(jobLine(canonicalRareClass(job) ?? canonicalCommonClass(job) ?? job), tookNames)] : []),
+      ...(tookNames.length ? [o.line(jobLine(canonicalRareClass(job) ?? job), tookNames)] : []),
     ];
   };
 }

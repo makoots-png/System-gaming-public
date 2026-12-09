@@ -136,10 +136,8 @@ export function practiceAttackAbility(f: Fight): Ability {
 export function practiceSupportAbility(f: Fight, role: PracticeRole): Ability | null {
   const row = findRow(f, PRACTICE_HUNTER_ID);
   if (!row) return null;
-  const named = (name: string): Ability | null =>
-    row.abilities.find(a => a.name === name) ?? row.abilities.find(a => a.kind === 'support') ?? null;
-  if (role === 'tanker') return named('Shield Wall');
-  if (role === 'healer') return named('Mending Aura');
+  if (role === 'tanker') return row.abilities.find(a => a.name === 'Shield Wall' || a.kind === 'support') ?? null;
+  if (role === 'healer') return row.abilities.find(a => a.name === 'Mending Aura' || a.kind === 'support') ?? null;
   return null;
 }
 
