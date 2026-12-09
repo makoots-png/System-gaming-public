@@ -585,7 +585,7 @@ export function starterCampaign(
   for (const p of missing.pregens) {
     const created = makeHunter({ seq, settings: save.settings }, p.name, R, now);
     seq = created.seq;
-    const jobbed = setJob(created.hunter, p.job, { held: false, dead: false });
+    const jobbed = setJob(created.hunter, p.job, { held: false, dead: false, at: stamp.at });
     if (isRefused(jobbed)) return refuse('pregen');
     let h: Hunter = jobbed;
     if (Object.keys(p.stats).length > 0) {

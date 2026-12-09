@@ -29,11 +29,14 @@ describe('name, job and rank', () => {
     expect(cleanName(null)).toBe('');
   });
 
-  test('round trip: a job set and set back is what it was; no job is null, from a blank or the old word "None"', () => {
+  test('round trip: a custom label set and set back is what it was; a Common starter earns into classes; no job is null from a blank or "None"', () => {
     const h = hunter();
     expect(h.job, 'a new hunter has none').toBeNull();
-    expect(ok(setJob(ok(setJob(h, 'Tanker', { held: false, dead: false })), h.job, { held: false, dead: false }))).toEqual(h);
-    expect(ok(setJob(ok(setJob(h, 'Tanker', { held: false, dead: false })), ' ', { held: false, dead: false })).job).toBeNull();
+    expect(ok(setJob(ok(setJob(h, 'Rune Chef', { held: false, dead: false })), h.job, { held: false, dead: false }))).toEqual(h);
+    const earned = ok(setJob(h, 'Tanker', { held: false, dead: false }));
+    expect([earned.job, earned.jobDone, Object.keys(earned.classes)]).toEqual(['Tanker', 'Tanker', ['Tanker']]);
+    const cleared = ok(setJob(earned, ' ', { held: false, dead: false }));
+    expect([cleared.job, cleared.jobDone, Object.keys(cleared.classes)]).toEqual([null, null, ['Tanker']]);
     expect([jobOf('None'), jobOf('  Shadow  Monarch '), jobOf(7)]).toEqual([null, 'Shadow Monarch', null]);
   });
 

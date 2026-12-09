@@ -205,5 +205,5 @@ describe('example battle maps', () => {
     const caldera = run('shattered-caldera', [...partyS, ...monsterRows(kamish, [combatantId('kamish')], RULES)]);
     expect(caldera.stalled).toBe(0);
     expect(caldera.won).toBeGreaterThanOrEqual(0.9);
-  }, 30_000); // the driven sims take about 2 s here and over 5 s on the 4-way parallel CI runner
+  }, 30_000);
 });

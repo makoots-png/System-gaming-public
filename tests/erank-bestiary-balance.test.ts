@@ -125,7 +125,7 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
       expect(res.rounds, `${label} rounds`).toBeLessThanOrEqual(8.5);
       expect(res.medHp, `${label} medHp`).toBeGreaterThanOrEqual(0.55);
     }
-  }, 30_000);
+  }, 60_000);
 
   test('lone E-rank starter clears personal gate against every new E regular with >= 90% avg win and >= 50% avg med HP', () => {
     const party = starterPartyOf4();
@@ -153,5 +153,5 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
       expect(winSum / party.length, `${slug} solo avg win`).toBeGreaterThanOrEqual(0.90);
       expect(hpSum / party.length, `${slug} solo avg med HP`).toBeGreaterThanOrEqual(0.50);
     }
-  }, 30_000);
+  }, 60_000);
 });

@@ -20,13 +20,13 @@ export const withFigure = (h: Hunter, figure: string): Hunter => ({ ...h, figure
  * The never-touched canon seed hunter as a neutral one: the name given (or "Hunter"), no titles, items or skills,
  * nothing worn, only the daily quests, and the job when one is given.
  */
-export function neutralSeed(h: Hunter, name: string, job?: string): Hunter {
+export function neutralSeed(h: Hunter, name: string, job?: string, at = ''): Hunter {
   const { seed: _seed, ...rest } = h;
   const base: Hunter = {
     ...rest, name: name.slice(0, NAME_MAX) || 'Hunter', titles: [], titleId: null, items: [], skills: [], equipped: newEquipped(),
     quests: h.quests.filter(q => q.kind === 'daily'),
   };
   if (!job) return base;
-  const jobbed = setJob(base, job, { held: false, dead: false });
+  const jobbed = setJob(base, job, { held: false, dead: false, at });
   return isRefused(jobbed) ? base : jobbed;
 }
