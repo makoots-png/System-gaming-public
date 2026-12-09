@@ -2,24 +2,33 @@
 // the feats), as a machine. Pure. `publishStep(p, event)` answers the next state and the effects src/edge/sync.ts carries
 // out; sync.ts keeps one state per doc.
 //
-// The machine remembers nothing of what was sent: when a put is due the edge builds the doc and puts it only when it
-// differs from the room's, so a failed put is tried again at the next change or poll. What the machine holds is that at
-// most one put of a doc is out at a time. A change while one is out waits for its answer, then the doc is built again
-// and put. Before, a change while a put was out set a second put going beside it, and the older answer could land
-// last: the room and this phone held the older doc until the next change (audit SM-sync-3, BUG-sync-8).
+// The machine itself remembers nothing of what was sent: at most one put of a doc is out at a time, and a change while
+// one is out waits for its answer before building and putting again. Before, a change while a put was out set a second
+// put going beside it, and the older answer could land last: the room and this phone held the older doc until the next
+// change (audit SM-sync-3, BUG-sync-8).
+//
+// `mayPut` decides whether a built doc may overwrite the room's copy when a put is due: never when the room already
+// holds the same canonical text, and never only because a poll found another live GM phone's differing copy (which
+// otherwise made two GM phones with different saves overwrite each other at wake speed). A missing doc, this phone's
+// own doc, a local edit since this phone last looked in this stretch, or a writer that has not polled for two poll
+// periods (a replaced GM phone) may put.
 //
 // A timer and a put belong to the stretch of the link they were set going in (link.ts `Gen`). Leaving it (`left`) drops
 // them and the too-big mark, and an answer of an old stretch moves nothing. Before, a put to a room the GM had left
 // held the doc back in the next room for up to 20 s, and its 413 put the shorter doc into the next room. A too-big
 // mark also stayed on the pill after the fight closed until the room was left; nothing to put now clears it
 // (`tooBigAfter`; audit SMX-sync-3).
+import { POLL_MS } from './link.ts';
 import type { Gen } from './link.ts';
+import type { DeviceId } from '../ids.ts';
 
 // ── numbers ──
 /** A GM's room docs follow a burst of changes this long after it ends. */
 export const PUBLISH_MS = 800;
 /** The fight doc follows sooner: a player's phone waits on it to see its own move (link.ts `CHASE_MS`), and a fight's changes come one tap at a time. */
 export const PUBLISH_FIGHT_MS = 50;
+/** A GM phone that wrote a room doc is treated as gone after two normal poll periods (10 s), so a replaced GM phone takes over. */
+export const WRITER_STALE_MS = POLL_MS * 2;
 /** The wait from a change of doc `name` to its put: fight, classOffer, holders, and ledger publish fast for live table interaction. */
 export const publishWait = (name: string): number =>
   (name === 'fight' || name === 'classOffer' || name === 'holders' || name === 'ledger' ? PUBLISH_FIGHT_MS : PUBLISH_MS);
@@ -97,4 +106,41 @@ export function publishStep(p: Publish, event: PublishEvent): PublishResult {
   const status: readonly PublishEffect[] = tooBig !== p.tooBig ? [{ type: 'status' }] : [];
   if (to === 'idle' || event.type === 'left') return { state: { at: 'idle', tooBig }, effects: status };
   return { state: { at: to, gen: event.gen, tooBig }, effects: [...ON_ENTRY[to](event.gen), ...status] };
+}
+
+// ── who may put over the room's copy ──
+/** The room's current copy of a doc, as its canonical text and the device that wrote it. */
+export type RoomDocCopy = { readonly text: string; readonly from: DeviceId };
+/** Inputs to `mayPut`: whether this GM phone should put its doc over the room's copy. */
+export type MayPutInput = {
+  /** This phone's canonical `SAME[name](want)` text for the doc right now. */
+  readonly want: string;
+  /** The last canonical text this phone saw for this doc in this stretch, or null before its first look. */
+  readonly seen: string | null;
+  /** The room's stored copy of this doc, or null when the room holds none. */
+  readonly room: RoomDocCopy | null;
+  /** This phone's device id. */
+  readonly self: DeviceId;
+  /** The room's presence map (`deviceId -> ISO poll time`) from the GM's last poll, or null when the server sent none. */
+  readonly presence: Readonly<Record<string, string>> | null;
+  /** Server-adjusted current epoch ms (for comparing against `presence`). */
+  readonly now: number;
+};
+
+/**
+ * Whether this GM phone should put its current doc into the room. Pure.
+ * Puts when the room has no copy, the room's copy is from this device, this phone's doc changed since it last looked
+ * (a local edit wins), or the room's presence shows the writer has not polled for at least `WRITER_STALE_MS` (about
+ * two poll periods, so a replaced phone takes over). Never puts when the room already holds the same canonical text,
+ * nor only because a poll found another live GM phone's differing copy.
+ */
+export function mayPut(input: MayPutInput): boolean {
+  const { want, seen, room, self, presence, now } = input;
+  if (room === null) return true;
+  if (want === room.text) return false;
+  if (room.from === self) return true;
+  if (seen !== null && want !== seen) return true;
+  if (presence === null) return false;
+  const polled = Date.parse(presence[room.from] ?? '');
+  return !Number.isFinite(polled) || now - polled >= WRITER_STALE_MS;
 }

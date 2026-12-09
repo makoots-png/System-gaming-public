@@ -35,7 +35,8 @@
 // and these containers, each named where it is made: `queue` (events raised while effects run), `inflight` (open
 // requests by gen: the link's, each doc's put and each outbox send), `timers` (one per name: poll, push, catalog, intro,
 // wake debounce, stream reconnect backoff), `peeked` (the Room view's 30 s code check cache), `publishers`, `publishing`
-// (each room doc's publish machine on the GM's phone, src/core/sync/publish.ts).
+// (each room doc's publish machine on the GM's phone, src/core/sync/publish.ts), `docSeen` (the last canonical
+// `SAME[name](want)` text each GM publisher saw in this stretch, cleared in `stretchLeft`, for `publish.ts` `mayPut`).
 // The save fields `room`, `cursor`, `lastRoom`, `gmKey` and `seen` (where this phone stopped reading a room it went out
 // of, src/core/sync/seen.ts) are written only by the link's `save` effect, here; a poll page's cursor is written in the
 // same write as what the page's events land on a player's phone and what the page says of offers on every phone (`apply`,
@@ -95,7 +96,7 @@ import { recordSentLandings, stampSentCards } from '../core/sent-cards.ts';
 import type { ReceiptSheet } from '../core/sent-cards.ts';
 import { PUSH_OFF, reduce as pushReduce } from '../core/sync/push.ts';
 import type { Push, PushEffect, PushEvent, RefusedWhy } from '../core/sync/push.ts';
-import { PUBLISH_IDLE, publishStep, publishWait } from '../core/sync/publish.ts';
+import { PUBLISH_IDLE, mayPut, publishStep, publishWait } from '../core/sync/publish.ts';
 import type { Publish, PublishEvent, PutAnswer } from '../core/sync/publish.ts';
 import { INTRO_WRITE_IDLE, introPollStamp, introWriteStep, keepLocalIntro } from '../core/sync/intro-write.ts';
 import type { IntroPollStamp, IntroWrite, IntroWriteEvent } from '../core/sync/intro-write.ts';
@@ -158,10 +159,8 @@ const SAME: { [K in PublishedDoc]: (d: DocOf<K>) => unknown } = {
   ledger: d => (d.active ? { ...d, at: '', choiceLeftMs: null } : { active: false, at: '' }),
 };
 const offerStamp = (docs: RoomDocs): string => `${docs.classOffer?.data.at ?? ''}|${docs.holders?.data.at ?? ''}`;
-const sameDoc = <K extends PublishedDoc>(name: K, a: DocOf<K>, b: DocOf<K>): boolean => {
-  const same = SAME[name] as (d: DocOf<K>) => unknown;
-  return JSON.stringify(same(a)) === JSON.stringify(same(b));
-};
+const docText = <K extends PublishedDoc>(name: K, d: DocOf<K>): string =>
+  JSON.stringify((SAME[name] as (d: DocOf<K>) => unknown)(d));
 
 /** A server answer: its status and its JSON body, or the request never got one. */
 type Answer = { status: number; data: unknown };
@@ -429,6 +428,7 @@ export function register(app: SyncHost): void {
   function stretchLeft(): void {
     lastPollAt = 0;
     closeStream();
+    docSeen.clear();
     for (const name of publishing.keys()) publishDo(name, { type: 'left' });
     introWriteDo({ type: 'left' });
     unheard();
@@ -696,6 +696,7 @@ export function register(app: SyncHost): void {
     heard();
     app.emit('sync:sheets', { sheets: shown.sheets });
     app.emit('sync:docs', { docs: shown.docs });
+    if (gmRoom()) seedDocSeen();
     republish();
     if (!player) void maybeLinkCatalog();
     flush();
@@ -1209,6 +1210,23 @@ export function register(app: SyncHost): void {
   ]);
   /** Each doc's publish machine (src/core/sync/publish.ts): at most one put of a doc out at a time. A doc not in it is idle. */
   const publishing = new Map<PublishedDoc, Publish>();
+  /** The last canonical `SAME[name](want)` text each GM publisher saw in this stretch (`''` when it built null); cleared in `stretchLeft`. */
+  const docSeen = new Map<PublishedDoc, string>();
+  /** Builds and validates doc `name` from its publisher, returning `{ data, text }` or null when there is no doc to put. */
+  function buildDoc<K extends PublishedDoc>(name: K): { data: unknown; text: string } | null {
+    const data = publishers.get(name)!(), want = data === null ? null : (DOCS[name](data) as DocOf<K> | null);
+    return want ? { data, text: docText(name, want) } : null;
+  }
+  /** Records the initial canonical text of each doc once per stretch after the GM's first poll so an immediate local edit wins. */
+  function seedDocSeen(): void {
+    for (const name of publishers.keys()) {
+      if (docSeen.has(name)) continue;
+      try {
+        const built = buildDoc(name);
+        docSeen.set(name, built ? built.text : '');
+      } catch (e) { reported('sync:publish', e); }
+    }
+  }
   /** One event of doc `name`'s publish machine; its effects carried out here. */
   function publishDo(name: PublishedDoc, event: PublishEvent): void {
     const { state, effects } = publishStep(publishing.get(name) ?? PUBLISH_IDLE, event);
@@ -1233,27 +1251,29 @@ export function register(app: SyncHost): void {
   }
   /** The doc without what a player can do without, for a second put after the room refused the first as too big: the fight's log. */
   const shorter = (data: unknown): unknown => (isObj(data) && Array.isArray(data.log) && data.log.length ? { ...data, log: [] } : null);
-  /** The put of doc `name` its machine asked for in stretch `gen`: built now, and put only when it differs from the room's. */
+  /** The put of doc `name` its machine asked for in stretch `gen`: built now, and put only when `mayPut` allows it. */
   async function publishNow<K extends PublishedDoc>(name: K, gen: Gen): Promise<PutAnswer> {
     if (link.gen !== gen || !gmRoom() || shown.gen !== gen) return 'unsent';
-    const data = publishers.get(name)!(), want = data === null ? null : (DOCS[name](data) as DocOf<K> | null);
-    if (!want) return 'unsent';
-    const have = view().docs[name]?.data as DocOf<K> | undefined;
-    if (have && sameDoc(name, want, have)) return 'unsent';
-    // A second GM device with an empty unique-class registry must not overwrite another GM device's holders doc on poll.
-    if (name === 'holders' && have && view().docs.holders?.from !== deviceId()) {
-      const hHave = have as DocOf<'holders'>, hWant = want as DocOf<'holders'>;
-      if (hHave.registryId !== hWant.registryId && Object.keys(hWant.held).length === 0) return 'unsent';
+    const built = buildDoc(name);
+    if (!built) { docSeen.set(name, ''); return 'unsent'; }
+    const stored = view().docs[name] as Stored<DocOf<K>> | undefined;
+    const room = stored ? { text: docText(name, stored.data), from: stored.from } : null;
+    if (!mayPut({ want: built.text, seen: docSeen.get(name) ?? null, room, self: deviceId(), presence: view().presenceOk ? view().presence : null, now: serverNow() })) {
+      docSeen.set(name, built.text);
+      return 'unsent';
     }
-    let put = await putDoc(name, data, gen);
-    const short = put === 'tooBig' ? shorter(data) : null;
+    let put = await putDoc(name, built.data, gen);
+    const short = put === 'tooBig' ? shorter(built.data) : null;
     if (short !== null) {
       console.info(`[sync] the room refused the ${name} doc as too big; putting it again without its log`);
       put = await putDoc(name, short, gen);
     }
-    // a fight, class offer, or Ledger run that began or ended sets how often this phone polls
-    if (put === 'stored' && (name === 'fight' || name === 'classOffer' || name === 'ledger') && link.gen === gen) {
-      linkDo({ type: 'paced', pace: paceOf(doc('fight'), true, deviceId(), doc('classOffer')?.active === true, doc('intro')?.intro != null, doc('ledger')?.active === true) });
+    if (put === 'stored' && link.gen === gen) {
+      docSeen.set(name, built.text);
+      // a fight, class offer, or Ledger run that began or ended sets how often this phone polls
+      if (name === 'fight' || name === 'classOffer' || name === 'ledger') {
+        linkDo({ type: 'paced', pace: paceOf(doc('fight'), true, deviceId(), doc('classOffer')?.active === true, doc('intro')?.intro != null, doc('ledger')?.active === true) });
+      }
     }
     return put;
   }

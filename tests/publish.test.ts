@@ -3,9 +3,10 @@
 // the link, the doc as it was at the last change is put after that change, and nothing of a stretch the link left moves
 // the doc in the next.
 import { describe, expect, test } from 'bun:test';
-import { PUBLISH_EVENTS, PUBLISH_IDLE, PUBLISH_STATES, publishStep, publishWait } from '../src/core/sync/publish.ts';
-import type { Publish, PublishAt, PublishEffect, PublishEvent, PublishEventType, PutAnswer } from '../src/core/sync/publish.ts';
+import { PUBLISH_EVENTS, PUBLISH_IDLE, PUBLISH_STATES, WRITER_STALE_MS, mayPut, publishStep, publishWait } from '../src/core/sync/publish.ts';
+import type { MayPutInput, Publish, PublishAt, PublishEffect, PublishEvent, PublishEventType, PutAnswer } from '../src/core/sync/publish.ts';
 import type { Gen } from '../src/core/sync/link.ts';
+import type { DeviceId } from '../src/core/ids.ts';
 
 const G = 3 as Gen, G2 = 4 as Gen;
 function run(state: Publish = PUBLISH_IDLE) {
@@ -165,5 +166,60 @@ describe('random changes, timers, answers and leaves', () => {
       expect(state.at).toBe('idle');
       if (version > 0) expect(built, `walk ${walk}: the last put was built after the last change (puts ${putVersions.join(',')})`).toBe(version);
     }
+  });
+});
+
+describe('mayPut: two GM phones settle instead of overwriting each other', () => {
+  const GM1 = 'd-gm1' as DeviceId, GM2 = 'd-gm2' as DeviceId;
+  const T0 = Date.parse('2026-12-09T12:00:00.000Z');
+  const iso = (ms: number): string => new Date(ms).toISOString();
+  const base = (over: Partial<MayPutInput> = {}): MayPutInput => ({
+    want: '{"gold":999}',
+    seen: '{"gold":999}',
+    room: { text: '{"gold":500}', from: GM1 },
+    self: GM2,
+    presence: { [GM1]: iso(T0 - 1000), [GM2]: iso(T0) },
+    now: T0,
+    ...over,
+  });
+
+  test('puts when the room has no copy yet, even on the first look', () => {
+    expect(mayPut(base({ seen: null, room: null }))).toBe(true);
+  });
+
+  test('never puts when the room already holds the same canonical text', () => {
+    expect(mayPut(base({ want: '{"gold":500}', seen: null }))).toBe(false);
+    expect(mayPut(base({ want: '{"gold":500}', seen: '{"gold":400}', room: { text: '{"gold":500}', from: GM2 }, self: GM2 }))).toBe(false);
+    expect(mayPut(base({ want: '{"gold":500}', presence: { [GM1]: iso(T0 - WRITER_STALE_MS * 2) } }))).toBe(false);
+  });
+
+  test('puts when the room copy is from this device and differs (e.g. reload after offline edit)', () => {
+    expect(mayPut(base({ seen: null, room: { text: '{"gold":500}', from: GM2 }, self: GM2 }))).toBe(true);
+  });
+
+  test('a fresh second GM (first look) puts nothing when another live GM wrote a differing copy', () => {
+    expect(mayPut(base({ seen: null }))).toBe(false);
+  });
+
+  test('never puts only because a poll found another live GM phone\'s differing copy', () => {
+    expect(mayPut(base({ seen: '{"gold":999}', want: '{"gold":999}' }))).toBe(false);
+    // clock skew where the other GM's presence stamp is slightly ahead of local serverNow still counts as live
+    expect(mayPut(base({ presence: { [GM1]: iso(T0 + 500) } }))).toBe(false);
+    // missing presence map (older server / non-GM poll) is conservative and does not overwrite
+    expect(mayPut(base({ presence: null }))).toBe(false);
+  });
+
+  test('a local edit since the last look wins over another live GM phone\'s copy', () => {
+    expect(mayPut(base({ seen: '{"gold":999}', want: '{"gold":1050}' }))).toBe(true);
+    // transitioning from no doc (`''` recorded earlier in this stretch) to a newly created doc counts as a local edit
+    expect(mayPut(base({ seen: '', want: '{"active":true}' }))).toBe(true);
+  });
+
+  test('a replaced GM phone takes over once the previous writer has not polled for two poll periods', () => {
+    expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS + 1) } }))).toBe(false);
+    expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS) } }))).toBe(true);
+    expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS - 5000) } }))).toBe(true);
+    // writer absent from presence map (e.g. after server restart when old GM is gone) also allows takeover
+    expect(mayPut(base({ presence: { [GM2]: iso(T0) } }))).toBe(true);
   });
 });

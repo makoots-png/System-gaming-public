@@ -3,11 +3,13 @@
 // and the state charts (scripts/charts/link.ts), so both walk the same thing.
 // The edge is modelled as the brief describes it: a request is out until its reply or an `abort` of its gen, a timer is
 // set until it fires or is cleared, and the link's `push` effects go to the push.
-import { boot, reduce as linkReduce } from '../../src/core/sync/link.ts';
+import { POLL_MS, boot, reduce as linkReduce } from '../../src/core/sync/link.ts';
 import type { BootInput, Gen, GmKey, Link, LinkEffect, LinkEvent } from '../../src/core/sync/link.ts';
 import { PUSH_OFF, reduce as pushReduce } from '../../src/core/sync/push.ts';
 import type { Push, PushEffect, PushEvent } from '../../src/core/sync/push.ts';
-import type { RoomCode } from '../../src/core/protocol.ts';
+import { PUBLISH_IDLE, mayPut, publishStep } from '../../src/core/sync/publish.ts';
+import type { Publish, PublishEvent, PutAnswer, RoomDocCopy } from '../../src/core/sync/publish.ts';
+import type { DeviceId, RoomCode } from '../../src/core/protocol.ts';
 
 export const A = 'ABC234' as RoomCode, B = 'XYZ789' as RoomCode;
 export const KEY = 'key-a' as GmKey;
@@ -142,3 +144,153 @@ export const BOOTS: BootInput[] = [
   { server: true, room: { code: A, key: null, cursor: 0 }, last: null },
   { server: true, room: { code: A, key: KEY, cursor: 0 }, last: { code: B, why: 'left' } },
 ];
+
+// ── two GM phones publishing one room doc (mirrors src/edge/sync.ts publishDo / publishNow / docSeen / stretchLeft) ──
+export type GmId = 0 | 1;
+export type GmPhone = {
+  readonly device: DeviceId;
+  gen: Gen;
+  /** Local canonical doc text (`SAME[name](want)`), or `''` when the publisher returns null. */
+  want: string;
+  /** Last canonical doc text seen in this stretch (`docSeen`), or null before the stretch's first poll. */
+  seen: string | null;
+  pub: Publish;
+  shownGen: Gen | null;
+  shownDoc: RoomDocCopy | null;
+  shownPresence: Record<string, string>;
+  timerDue: boolean;
+  inflight: { readonly gen: Gen; readonly text: string } | null;
+  wakePending: boolean;
+};
+export type TwoGmWorld = {
+  now: number;
+  doc: RoomDocCopy | null;
+  presence: Record<string, string>;
+  phones: [GmPhone, GmPhone];
+  puts: { readonly from: DeviceId; readonly text: string; readonly at: number }[];
+};
+
+const gmPhone = (device: DeviceId, want: string): GmPhone => ({
+  device, gen: 1 as Gen, want, seen: null, pub: PUBLISH_IDLE,
+  shownGen: null, shownDoc: null, shownPresence: {}, timerDue: false, inflight: null, wakePending: false,
+});
+
+/** Starts a two-GM world with two different local saves and an empty room at virtual time `t0`. */
+export function twoGmStart(want0: string, want1: string, t0 = Date.parse('2026-12-09T12:00:00.000Z')): TwoGmWorld {
+  return {
+    now: t0,
+    doc: null,
+    presence: {},
+    phones: [gmPhone('d-gm1' as DeviceId, want0), gmPhone('d-gm2' as DeviceId, want1)],
+    puts: [],
+  };
+}
+
+function twoGmPublishDo(w: TwoGmWorld, who: GmId, ev: PublishEvent): void {
+  const p = w.phones[who];
+  const r = publishStep(p.pub, ev);
+  p.pub = r.state;
+  for (const fx of r.effects) {
+    if (fx.type === 'setTimer') p.timerDue = true;
+    else if (fx.type === 'put') twoGmBeginPut(w, who, fx.gen);
+  }
+}
+
+function twoGmBeginPut(w: TwoGmWorld, who: GmId, gen: Gen): void {
+  const p = w.phones[who];
+  if (p.gen !== gen || p.shownGen !== gen) { twoGmPublishDo(w, who, { type: 'answered', gen, put: 'unsent' }); return; }
+  if (!p.want) { p.seen = ''; twoGmPublishDo(w, who, { type: 'answered', gen, put: 'unsent' }); return; }
+  const allow = mayPut({
+    want: p.want,
+    seen: p.seen,
+    room: p.shownDoc,
+    self: p.device,
+    presence: p.shownPresence,
+    now: w.now,
+  });
+  if (!allow) {
+    p.seen = p.want;
+    twoGmPublishDo(w, who, { type: 'answered', gen, put: 'unsent' });
+    return;
+  }
+  p.inflight = { gen, text: p.want };
+}
+
+/** One GM phone polls the room: records server presence, reads the room doc, seeds `seen` once per stretch, and republishes. */
+export function twoGmPoll(w: TwoGmWorld, who: GmId): void {
+  const p = w.phones[who];
+  p.wakePending = false;
+  w.presence[p.device] = new Date(w.now).toISOString();
+  p.shownGen = p.gen;
+  p.shownDoc = w.doc ? { ...w.doc } : null;
+  p.shownPresence = { ...w.presence };
+  if (p.seen === null) p.seen = p.want;
+  twoGmPublishDo(w, who, { type: 'changed', gen: p.gen });
+}
+
+/** One GM phone edits its local save, raising `changed` on its publisher. */
+export function twoGmEdit(w: TwoGmWorld, who: GmId, nextWant: string): void {
+  const p = w.phones[who];
+  p.want = nextWant;
+  twoGmPublishDo(w, who, { type: 'changed', gen: p.gen });
+}
+
+/** Fires the pending publish debounce timer on GM phone `who`. */
+export function twoGmTimer(w: TwoGmWorld, who: GmId): void {
+  const p = w.phones[who];
+  if (!p.timerDue) return;
+  p.timerDue = false;
+  twoGmPublishDo(w, who, { type: 'due', gen: p.gen });
+}
+
+/** Delivers the server's answer to GM phone `who`'s in-flight PUT (waking the other GM on `'stored'`). */
+export function twoGmDeliverPut(w: TwoGmWorld, who: GmId, answer: Exclude<PutAnswer, 'unsent'> = 'stored'): void {
+  const p = w.phones[who], req = p.inflight;
+  if (!req) return;
+  p.inflight = null;
+  if (answer === 'stored') {
+    const stored: RoomDocCopy = { text: req.text, from: p.device };
+    w.doc = stored;
+    w.puts.push({ from: p.device, text: req.text, at: w.now });
+    if (p.shownGen === req.gen && p.gen === req.gen) p.shownDoc = { ...stored };
+    if (p.gen === req.gen) p.seen = req.text;
+    w.phones[who === 0 ? 1 : 0].wakePending = true;
+  }
+  twoGmPublishDo(w, who, { type: 'answered', gen: req.gen, put: answer });
+}
+
+/** GM phone `who` leaves its stretch and starts a fresh one (mirrors `stretchLeft`: clears `seen`, drops timers/requests). */
+export function twoGmRestartStretch(w: TwoGmWorld, who: GmId): void {
+  const p = w.phones[who];
+  p.seen = null;
+  p.timerDue = false;
+  p.inflight = null;
+  p.wakePending = false;
+  twoGmPublishDo(w, who, { type: 'left' });
+  p.gen = (p.gen + 1) as Gen;
+}
+
+/** Drives wakes, debounce timers, and in-flight puts until quiescent, failing if puts do not settle within `maxSteps`. */
+export function twoGmSettle(w: TwoGmWorld, maxSteps = 40): number {
+  let steps = 0;
+  while (steps < maxSteps) {
+    let moved = false;
+    for (const who of [0, 1] as const) {
+      const p = w.phones[who];
+      if (p.inflight) { twoGmDeliverPut(w, who, 'stored'); moved = true; steps++; }
+      else if (p.timerDue) { twoGmTimer(w, who); moved = true; steps++; }
+      else if (p.wakePending) { w.now += 40; twoGmPoll(w, who); moved = true; steps++; }
+    }
+    if (!moved) return steps;
+  }
+  throw new Error(`two-GM publish world did not settle within ${maxSteps} steps (puts=${w.puts.length})`);
+}
+
+/** Runs `rounds` normal periodic poll ticks (each `POLL_MS` apart) on active GMs and settles after each. */
+export function twoGmPollRounds(w: TwoGmWorld, active: readonly GmId[], rounds: number): void {
+  for (let i = 0; i < rounds; i++) {
+    w.now += POLL_MS;
+    for (const who of active) twoGmPoll(w, who);
+    twoGmSettle(w);
+  }
+}
