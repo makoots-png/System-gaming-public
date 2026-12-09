@@ -215,6 +215,8 @@ const LEGACY_PREGENS: readonly { name: string; job: string; stats: StatPoints; s
   { name: 'Eldrin Voss', job: 'Mage', stats: { pow: 8, ctl: 4 }, skills: [STARTER_SKILLS.arcBolt, STARTER_SKILLS.manaSense], item: STARTER_GEAR.manaPotion },
 ];
 
+/** The E monsters the Goblin Den fixture rolls from: the bestiary's non-scripted E seeds when the fixture was written. */
+const LEGACY_E_BESTIARY: readonly string[] = ['seed:goblin', 'seed:goblin-shaman', 'seed:giant-centipede'];
 const LEGACY_GATES: readonly { name: string; rank: Rank; type: GateType; classOffer?: true }[] = [
   { name: 'Goblin Den', rank: 'E', type: 'normal', classOffer: true },
   { name: 'Double Dungeon (hidden)', rank: 'D', type: 'double' },
@@ -291,14 +293,19 @@ function buildLegacyGoblinDenSave(
  */
 export async function setupGoblinDenGM(page: Page, path = '/'): Promise<void> {
   await openApp(page, path);
-  const { base, gates, nowIso } = await page.evaluate(specs => {
-    const rolled = specs.map(g => hunterApp.api.gates.roll(g));
+  const { base, gates, nowIso } = await page.evaluate(([specs, legacy]) => {
+    // the fixture's gates roll from the bestiary they were written against (three E regulars and a placeholder boss), not
+    // from every seed shipped since: an E monster that leaves no corpse, or a real 2x2 boss, would change the fights
+    const bestiary = hunterApp.api.bestiary, list = bestiary.list;
+    bestiary.list = () => list().filter((m: { id: string; rank: string; kind?: string }) => m.kind !== 'boss' && (m.rank !== 'E' || legacy.includes(m.id)));
+    let rolled;
+    try { rolled = specs.map(g => hunterApp.api.gates.roll(g)); } finally { bestiary.list = list; }
     return {
       base: JSON.parse(JSON.stringify(hunterApp.store.get())) as Save,
       gates: JSON.parse(JSON.stringify(rolled)) as { gate: Gate; monsters: Monster[] }[],
       nowIso: new Date().toISOString(),
     };
-  }, LEGACY_GATES);
+  }, [LEGACY_GATES, LEGACY_E_BESTIARY] as const);
   const R = rulesOf(base.rulesOverrides, base.library.statuses);
   const built = buildLegacyGoblinDenSave(base, gates, { at: nowIso, cap: R.logCap }, R);
   await page.evaluate(([next, setHash]) => {
