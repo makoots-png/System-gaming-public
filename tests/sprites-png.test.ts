@@ -162,7 +162,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
   test('every file under public/sprites/ is a provenanced upstream PNG, a provenanced original PNG, or one of the six served notices, with exact SHA-256 and no orphans (L11)', async () => {
     const allDiskFiles = walkAllFiles(PUBLIC_SPRITES_DIR);
     expect(PNG_PROVENANCE.length).toBe(140);
-    expect(PNG_ORIGINAL_PROVENANCE.length).toBe(24);
+    expect(PNG_ORIGINAL_PROVENANCE.length).toBe(32);
     expect(PNG_NOTICES.length).toBe(SERVED_SPRITE_NOTICE_PATHS.length);
     expect(PNG_NOTICES.length).toBe(6);
     expect(allDiskFiles.length).toBe(PNG_PROVENANCE.length + PNG_ORIGINAL_PROVENANCE.length + PNG_NOTICES.length);
@@ -382,8 +382,8 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
 
   test('all PNG documents pass Reading B box, Rule 27 contact, clip caps, and feel defaults (scale 1, soft alpha)', async () => {
     expect(PNG_HUNTER_DOCS.length).toBe(8);
-    expect(PNG_ENEMY_DOCS.length).toBe(31);
-    expect(PNG_SPRITE_DOCS.length).toBe(39);
+    expect(PNG_ENEMY_DOCS.length).toBe(39);
+    expect(PNG_SPRITE_DOCS.length).toBe(47);
 
     const ids = new Set<string>();
     for (const doc of PNG_SPRITE_DOCS) {
@@ -904,15 +904,14 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       expect(doc?.footprint).toEqual({ w: 1, h: 1 });
     }
 
-    // 2. All 43 bestiary SEEDS.
+    // 2. All 43 bestiary SEEDS have their own PNG figure (zero 'icon' rows remain after art unit A4).
     const seedSlugs = new Set(SEEDS.map(s => s[0]));
     expect(Object.keys(PNG_SEED_TABLE).length).toBe(seedSlugs.size);
     for (const slug of seedSlugs) {
       const target = PNG_SEED_TABLE[slug];
       expect(target, `missing PNG_SEED_TABLE row for seed '${slug}'`).toBeDefined();
-      if (target !== 'icon') {
-        expect(PNG_SPRITE_BY_ID[target!]?.role, `seed '${slug}' -> '${target}'`).toBe('enemy');
-      }
+      expect(target, `seed '${slug}' must map to a PNG figure, not 'icon'`).not.toBe('icon');
+      expect(PNG_SPRITE_BY_ID[target!]?.role, `seed '${slug}' -> '${target}'`).toBe('enemy');
     }
 
     // 3. All 16 MonsterTypes (each row is either a 1x1 enemy doc or 'icon').

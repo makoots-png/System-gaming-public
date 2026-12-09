@@ -207,13 +207,22 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure(seedBySlug('high-orc'))).toBe('enemy-high-orc');
     expect(monsterFigure(seedBySlug('cerberus'))).toBe('enemy-cerberus');
 
-    // Seeded 'icon' monsters stay null even when their type has a PNG_TYPE_TABLE entry (e.g. Demon/Insect)
-    expect(monsterFigure(seedBySlug('red-gate-ice-bear'))).toBeNull();
-    expect(monsterFigure(seedBySlug('vulcan'))).toBeNull();
+    // Newly wired A4 original B-, A-, and S-rank monster figures (zero 'icon' seeds remain)
+    expect(monsterFigure(seedBySlug('red-gate-ice-bear'))).toBe('enemy-ice-bear');
+    expect(monsterFigure(seedBySlug('vulcan'))).toBe('enemy-vulcan');
     const { id: _vulcanId, ...vulcanNoId } = seedBySlug('vulcan');
-    expect(monsterFigure(vulcanNoId)).toBeNull();
-    expect(monsterFigure(seedBySlug('baran'))).toBeNull();
-    expect(monsterFigure(seedBySlug('ant-soldier'))).toBeNull();
+    expect(monsterFigure(vulcanNoId)).toBe('enemy-vulcan');
+    expect(monsterFigure(seedBySlug('ant-soldier'))).toBe('enemy-ant-soldier');
+    expect(monsterFigure(seedBySlug('ant-royal-guard'))).toBe('enemy-ant-guard');
+    expect(monsterFigure(seedBySlug('ashen-drake'))).toBe('enemy-ashen-drake');
+    expect(monsterFigure(seedBySlug('baran'))).toBe('enemy-baran');
+    expect(monsterFigure(seedBySlug('angel-of-the-last-trumpet'))).toBe('enemy-last-angel');
+    expect(monsterFigure(seedBySlug('zaratan-the-island-that-wakes'))).toBe('enemy-zaratan');
+
+    // Every bestiary seed resolves to its own PNG figure (none fall back to an icon disc)
+    for (const seed of SEEDS_LIST) {
+      expect(monsterFigure(seed), `seed ${seed.id} must resolve to a PNG figure`).not.toBeNull();
+    }
 
     // Custom monster without GM icon falls back to PNG_TYPE_TABLE
     expect(monsterFigure({ name: 'Crypt Reaver', type: 'Undead' })).toBe('enemy-igris');
@@ -245,7 +254,7 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(rowFigure(igrisRow, null)).toEqual({ figure: 'enemy-igris', color: null });
     expect(rowFigure(goblinRow, null)).toEqual({ figure: 'enemy-goblin', color: null });
     expect(rowFigure(hobgoblinRow, null)).toEqual({ figure: 'enemy-hobgoblin', color: null });
-    expect(rowFigure(iceBearRow, null)).toBeNull();
+    expect(rowFigure(iceBearRow, null)).toEqual({ figure: 'enemy-ice-bear', color: null });
 
     // Large seed rows carry their real footprint and resolve to their large figures directly from row.foot.
     expect(trollRow.origin.kind === 'monster' && trollRow.origin.figure).toBe('enemy-giant');
@@ -1090,7 +1099,7 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     expect(isFigureColor('#9e222a')).toBe(true);
     expect(isFigureColor('#123456')).toBe(false);
 
-    expect(figuresForFootprint(null)).toHaveLength(37);
+    expect(figuresForFootprint(null)).toHaveLength(45);
     expect(figuresForFootprint({ w: 2, h: 2 })).toEqual(['enemy-giant']);
     expect(figuresForFootprint({ w: 3, h: 3 })).toEqual(['enemy-kamish']);
     expect(figuresForFootprint({ w: 4, h: 4 })).toEqual([]);
@@ -1107,8 +1116,12 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     expect(figureCanRecolor('enemy-hobgoblin')).toBe(false);
     expect(figureCanRecolor('enemy-kasaka')).toBe(false);
     expect(figureCanRecolor('enemy-cerberus')).toBe(false);
+    expect(figureCanRecolor('enemy-vulcan')).toBe(false);
+    expect(figureCanRecolor('enemy-baran')).toBe(false);
+    expect(figureCanRecolor('enemy-last-angel')).toBe(false);
+    expect(figureCanRecolor('enemy-zaratan')).toBe(false);
     expect(Object.keys(ENEMY_FIGURE_LABELS)).toHaveLength(PNG_ENEMY_IDS.length);
-    expect(Object.keys(FIGURE_LABELS)).toHaveLength(39);
+    expect(Object.keys(FIGURE_LABELS)).toHaveLength(47);
 
     expect(HUNTER_LOOK_PRESETS).toHaveLength(6);
     for (const p of HUNTER_LOOK_PRESETS) {

@@ -413,6 +413,146 @@
         "noDarkEdge": true,
         "centerMode": "feet"
       }
+    },
+    {
+      "id": "enemy-ice-bear",
+      "label": "Red Gate Ice Bear",
+      "seeds": ["red-gate-ice-bear"],
+      "publicPath": "sprites/original/red-gate-ice-bear.png",
+      "rawName": "red-gate-ice-bear.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Red Gate Ice Bear: one huge muscular arctic dungeon bear in a heavy menacing combat lunge facing 3/4 to the right on sturdy planted paws with front left paw raised to maul, thick shaggy frost-white and pale glacier-gray fur with darker slate-blue shadows, jagged matte pale-blue frozen rime-ice plates crusted across its broad hunched shoulders and brow, wide snarling dark muzzle showing sharp ivory fangs, massive dark-clawed paws. Read cold purely by white-and-glacier-blue fur and matte rime plates. Strictly NO glow, NO light halo, NO frost mist, NO sparkles, NO floating snowflakes. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, midtones, and highlights, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
+      "postprocess": {
+        "targetH": 46,
+        "maxW": 54,
+        "colors": 28,
+        "alphaCut": 0.22,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-vulcan",
+      "label": "Vulcan",
+      "seeds": ["vulcan"],
+      "publicPath": "sprites/original/vulcan.png",
+      "rawName": "vulcan.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Vulcan: one towering broad-shouldered volcanic fire-giant demon smith boss standing in an imposing heavy warrior stance facing 3/4 to the right, muscular scorched-charcoal and deep dark-crimson demonic giant hide with BOLD WIDE chunky matte burnt-orange and forge-ochre volcanic magma bands across his broad chest, shoulders, and forearms (thick bold color blocks that stay clearly visible at tiny pixel-art scale), thick curved blackened-iron bull horns on a fierce dark-bearded demon face, wearing a heavy riveted blackened-iron blacksmith apron over dark chains and heavy bronze-iron shoulder pauldrons, gripping a massive forge-heated war-hammer whose heavy iron hammerhead is colored bright solid matte vermilion-orange and golden-ochre from the forge in his right hand, and a thick coiled dark-iron whip-chain with a broad matte bright orange-ochre heated iron barb in his left hand. Read volcanic heat strongly by bold charcoal, deep crimson, bright burnt-orange, and ochre-yellow palette ONLY. Strictly NO flames, NO fire aura, NO glow, NO bloom, NO light halo, NO sparks, NO embers, NO smoke wisps. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear high-contrast color blocks, full body and weapons completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+      "postprocess": {
+        "targetH": 52,
+        "maxW": 54,
+        "colors": 32,
+        "alphaCut": 0.22,
+        "erode": 1,
+        "contrast": 0.92,
+        "noDarkEdge": true,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-ant-soldier",
+      "label": "Ant Soldier",
+      "seeds": ["ant-soldier"],
+      "publicPath": "sprites/original/ant-soldier.png",
+      "rawName": "ant-soldier.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Ant Soldier: one fierce semi-upright armored giant dungeon soldier ant in an agile aggressive combat crouch facing 3/4 to the right, hard segmented deep burgundy-crimson and dark rust-maroon chitin exoskeleton with charcoal-black joints, curved segmented ant abdomen behind, narrow fierce ant head with bent antennae and large serrated pale-ivory shearing pincer mandibles snapping forward, four planted spiked lower legs and two raised sharp hooked forelimbs. Reads clearly as a fast burgundy soldier ant, completely distinct from purple shadow bugs, brown beetles, green mantises, and centipedes. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, crimson carapace, and pale bone mandibles, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "postprocess": {
+        "targetH": 43,
+        "maxW": 48,
+        "colors": 28,
+        "alphaCut": 0.20,
+        "erode": 1,
+        "centerMode": "bbox"
+      }
+    },
+    {
+      "id": "enemy-ant-guard",
+      "label": "Ant Royal Guard",
+      "seeds": ["ant-royal-guard"],
+      "publicPath": "sprites/original/ant-royal-guard.png",
+      "rawName": "ant-royal-guard.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Ant Royal Guard: one massive towering upright elite armored giant ant royal bodyguard in a commanding heavy guard stance facing 3/4 to the right, clearly larger, bulkier, and more ornate than a common soldier ant, clad in thick overlapping blackened-garnet and dark obsidian-crimson heavy carapace armor trimmed with tarnished antique-gold ridge crests and tall flared spiked shoulder carapace plates, an imposing horned royal ant-crest head with stern mandibles and swept antennae, and TWO huge curved elongated pale-steel serrated scythe-blade forearms raised wide in a lethal guard pose, supported by thick armored hind legs and a heavy spiked tail abdomen. Commanding elite royal insect silhouette completely distinct from purple shadow ants and brown beetles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark carapace, antique-gold ridges, and pale steel scythe blades, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, zero glow, zero sparkles, single creature only.",
+      "postprocess": {
+        "targetH": 51,
+        "maxW": 56,
+        "colors": 28,
+        "alphaCut": 0.22,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-ashen-drake",
+      "label": "Ashen Drake",
+      "seeds": ["ashen-drake"],
+      "publicPath": "sprites/original/ashen-drake.png",
+      "rawName": "ashen-drake.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Ashen Drake: one fierce winged S-rank dark-ash lesser dragon crouching and rearing aggressively on sturdy clawed hind legs and braced foreclaws facing 3/4 to the right, muscular living scaled reptilian dragon body (NOT a skeleton) covered in weathered charcoal-ash and slate-gray overlapping dragon scales with dull matte rust-ochre and scorched-umber ridged chest plates, wide leathery dark soot-gray bat-like wings swept high and angled up behind its back for an unmistakable winged dragon silhouette, horned armored drake head with snarling toothed jaws, spiked dark-ash tail curling tightly behind. Completely distinct from bone-white skeletal dragon Kamish. Strictly NO flames, NO fire breath, NO glow, NO embers, NO smoke aura, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, ash-gray scales, and warm umber highlights, full body and full wings completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
+      "postprocess": {
+        "targetH": 54,
+        "maxW": 58,
+        "colors": 32,
+        "alphaCut": 0.20,
+        "erode": 1,
+        "contrast": 0.88,
+        "noDarkEdge": true,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-baran",
+      "label": "Baran",
+      "seeds": ["baran"],
+      "publicPath": "sprites/original/baran.png",
+      "rawName": "baran.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Baran: one towering regal S-rank Demon Monarch boss of the Frozen Castle standing in a commanding sovereign warrior stance facing 3/4 to the right, pale frost-gray stern demonic face framed by tall sweeping curved ivory-white monarch horns and a dark jagged blackened-iron crown, clad in ornate heavy midnight-indigo and cold frost-silver gothic plate armor with high jagged ice-blue shoulder pauldrons and a tattered deep navy-slate frost-trimmed sovereign war cape flowing down behind, gripping a massive broad jagged pale glacier-steel greatsword angled forward ready to cleave. Commanding S-rank demon monarch silhouette, read cold majesty purely by midnight-indigo, frost-silver, and ivory-horn palette ONLY. Strictly NO glow, NO lightning, NO ice aura, NO light halo, NO sparkles, NO floating frost particles. Clearly distinct from Vulcan, Demon Knight, Igris, and Ice Elf. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full sword completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+      "postprocess": {
+        "targetH": 54,
+        "maxW": 56,
+        "colors": 28,
+        "alphaCut": 0.22,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-last-angel",
+      "label": "Last Trumpet",
+      "seeds": ["angel-of-the-last-trumpet"],
+      "publicPath": "sprites/original/angel-of-the-last-trumpet.png",
+      "rawName": "angel-of-the-last-trumpet.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "The Angel of the Last Trumpet: one monumental solemn mythic celestial herald standing tall and rigid facing 3/4 to the right, clad in long draped alabaster-ivory and weathered bone-parchment cathedral robes over a tarnished antique-gold and bronze armored breastplate, solemn veiled smooth pale-gold featureless visage beneath a tall pointed tarnished-bronze herald hood-crest, FOUR tall majestic sculpted feathered wings in layered ivory-white and muted warm-ochre gray rising high and wide behind its shoulders, both gauntleted arms gripping a long straight ornate tarnished-brass judgment trumpet raised to its lips and angled upward-right. Reads as an awe-inspiring S-rank mythic purely by monumental winged silhouette, tall trumpet, and ivory-and-antique-gold palette ONLY. Strictly NO halo, NO light ring, NO glow, NO radiance, NO light beams, NO blur, NO sparkles, NO lens flare. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast between deep shadow folds, ivory feathers, and antique gold, full body, full wings, and full trumpet completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+      "postprocess": {
+        "targetH": 57,
+        "maxW": 62,
+        "colors": 28,
+        "alphaCut": 0.18,
+        "erode": 1,
+        "centerMode": "feet"
+      }
+    },
+    {
+      "id": "enemy-zaratan",
+      "label": "Zaratan",
+      "seeds": ["zaratan-the-island-that-wakes"],
+      "publicPath": "sprites/original/zaratan-the-island-that-wakes.png",
+      "rawName": "zaratan-the-island-that-wakes.jpg",
+      "createdDate": "2026-12-08",
+      "prompt": "Zaratan, the Island That Wakes: one colossal ancient mythic island sea turtle facing 3/4 to the right, heavy dark ocean-slate and weathered barnacle-gray armored reptilian turtle head thrust forward with wide jagged beak-like harbor jaws, thick scaly dark sea-gray clawed flipper-legs planted solidly underneath a massive tall domed craggy basalt-rock island shell, the rocky mountain shell topped with tiny miniature dark pine-green forest trees, mossy cliffs, and a small weathered pale-stone ruined coastal watchtower spire so it unmistakably reads as a living island on a giant turtle's back. Commanding S-rank aquatic mythic silhouette read purely by layered rocky-island-shell shape and ocean-slate, basalt-gray, dark pine-green, and weathered-stone palette ONLY. Strictly NO water puddle, NO ocean waves base, NO glow, NO magic aura, NO mist, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast, full body and full island spire completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
+      "postprocess": {
+        "targetH": 55,
+        "maxW": 60,
+        "colors": 32,
+        "alphaCut": 0.20,
+        "erode": 1,
+        "centerMode": "feet"
+      }
     }
   ]
 }

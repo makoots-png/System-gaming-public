@@ -106,6 +106,14 @@ export const ENEMY_FIGURE_LABELS: Readonly<Record<PngEnemyDocId, string>> = {
   'enemy-ice-elf': 'Ice Elf',
   'enemy-high-orc': 'High Orc',
   'enemy-cerberus': 'Cerberus',
+  'enemy-ice-bear': 'Red Gate Ice Bear',
+  'enemy-vulcan': 'Vulcan',
+  'enemy-ant-soldier': 'Ant Soldier',
+  'enemy-ant-guard': 'Ant Royal Guard',
+  'enemy-ashen-drake': 'Ashen Drake',
+  'enemy-baran': 'Baran',
+  'enemy-last-angel': 'Last Trumpet',
+  'enemy-zaratan': 'Zaratan',
 };
 
 /** Plain labels for all PNG-backed map figures (hunters and enemies). */

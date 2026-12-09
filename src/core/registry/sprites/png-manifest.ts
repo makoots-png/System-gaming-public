@@ -4206,10 +4206,490 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
       "alpha": "soft",
       "wesnothShadow": "keep"
     }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-ice-bear",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 18,
+      "maxX": 71,
+      "minY": 13,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 18,
+      "maxX": 71,
+      "minY": 13,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/red-gate-ice-bear.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-vulcan",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 12,
+      "maxX": 61,
+      "minY": 7,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 12,
+      "maxX": 61,
+      "minY": 7,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/vulcan.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-ant-soldier",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 13,
+      "maxX": 58,
+      "minY": 16,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 13,
+      "maxX": 58,
+      "minY": 16,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/ant-soldier.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-ant-guard",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 14,
+      "maxX": 62,
+      "minY": 8,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 14,
+      "maxX": 62,
+      "minY": 8,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/ant-royal-guard.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-ashen-drake",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 12,
+      "maxX": 63,
+      "minY": 5,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 12,
+      "maxX": 63,
+      "minY": 5,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/ashen-drake.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-baran",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 11,
+      "maxX": 64,
+      "minY": 6,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 11,
+      "maxX": 64,
+      "minY": 6,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/baran.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-last-angel",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 13,
+      "maxX": 64,
+      "minY": 2,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 13,
+      "maxX": 64,
+      "minY": 2,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/angel-of-the-last-trumpet.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-zaratan",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 6,
+      "maxX": 63,
+      "minY": 4,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 6,
+      "maxX": 63,
+      "minY": 4,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/zaratan-the-island-that-wakes.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
   }
 ];
 
-/** All PNG-backed sprite documents (8 hunters + 31 enemies). */
+/** All PNG-backed sprite documents (8 hunters + 39 enemies). */
 export const PNG_SPRITE_DOCS: readonly SpritePngDoc[] = [...PNG_HUNTER_DOCS, ...PNG_ENEMY_DOCS];
 
 /** Lookup map from PNG sprite document id to document manifest entry. */
@@ -4265,6 +4745,14 @@ export const PNG_ENEMY_IDS = [
   'enemy-ice-elf',
   'enemy-high-orc',
   'enemy-cerberus',
+  'enemy-ice-bear',
+  'enemy-vulcan',
+  'enemy-ant-soldier',
+  'enemy-ant-guard',
+  'enemy-ashen-drake',
+  'enemy-baran',
+  'enemy-last-angel',
+  'enemy-zaratan',
 ] as const;
 
 /** One enemy document id from the PNG-backed set. */
@@ -4344,20 +4832,20 @@ export const PNG_SEED_TABLE: Readonly<Record<string, PngEnemyDocId | 'icon'>> = 
   'ice-elf': 'enemy-ice-elf',
   'high-orc': 'enemy-high-orc',
   cerberus: 'enemy-cerberus',
-  'red-gate-ice-bear': 'icon',
+  'red-gate-ice-bear': 'enemy-ice-bear',
   'demon-knight': 'enemy-demon-knight',
   'gate-troll': 'enemy-giant',
-  vulcan: 'icon',
+  vulcan: 'enemy-vulcan',
   igris: 'enemy-igris',
   giant: 'enemy-giant',
-  'ant-soldier': 'icon',
-  'ant-royal-guard': 'icon',
-  'ashen-drake': 'icon',
+  'ant-soldier': 'enemy-ant-soldier',
+  'ant-royal-guard': 'enemy-ant-guard',
+  'ashen-drake': 'enemy-ashen-drake',
   beru: 'enemy-beru',
   kamish: 'enemy-kamish',
-  baran: 'icon',
-  'angel-of-the-last-trumpet': 'icon',
-  'zaratan-the-island-that-wakes': 'icon',
+  baran: 'enemy-baran',
+  'angel-of-the-last-trumpet': 'enemy-last-angel',
+  'zaratan-the-island-that-wakes': 'enemy-zaratan',
   'the-fourth-rider': 'enemy-nightgaunt',
 };
 
