@@ -800,7 +800,7 @@ test('the GM releases a hunter whose phone\'s device id does not start with d-',
   await expect(gm.locator('#toasts .toast', { hasText: 'Released. The player can now claim this hunter on a new device.' })).toBeVisible();
 });
 
-test('two GM phones in one room with different saves settle instead of looping on doc puts', async ({ device }) => {
+test('two GM phones in one room with different saves settle instead of looping on doc puts, and explicit claim moves the room over', async ({ device }) => {
   const gm1 = (await device('gm1')).page;
   const gm2 = (await device('gm2')).page;
 
@@ -809,7 +809,10 @@ test('two GM phones in one room with different saves settle instead of looping o
     hunterApp.store.update((d: any) => {
       d.stash.gold = 500;
       d.world.session = 2;
-      d.classHolders = { registryId: 'reg-gm1', held: { 'shadow-monarch': { holderKey: 'd1:h1', holderName: 'Jin', at: '2026-12-09T00:00:00.000Z', grantId: 'g1' } } };
+      d.classHolders = {
+        registryId: 'reg-gm1',
+        held: { Necromancer: { kind: 'remote', sheetKey: 'd-p1:h1', name: 'Jin', grantId: 'g1', claimedAt: '2026-12-09T00:00:00.000Z' } },
+      };
     }, 'gm1-two-gm-setup');
   });
   const code = await createRoom(gm1);
@@ -829,7 +832,10 @@ test('two GM phones in one room with different saves settle instead of looping o
     hunterApp.store.update((d: any) => {
       d.stash.gold = 999;
       d.world.session = 5;
-      d.classHolders = { registryId: 'reg-gm2', held: { 'frost-sovereign': { holderKey: 'd2:h2', holderName: 'Hae', at: '2026-12-09T00:00:00.000Z', grantId: 'g2' } } };
+      d.classHolders = {
+        registryId: 'reg-gm2',
+        held: { Dawnbringer: { kind: 'remote', sheetKey: 'd-p2:h2', name: 'Hae', grantId: 'g2', claimedAt: '2026-12-09T00:00:00.000Z' } },
+      };
     }, 'gm2-two-gm-setup');
   });
 
@@ -858,6 +864,11 @@ test('two GM phones in one room with different saves settle instead of looping o
   expect(puts.length, `doc PUTs while two GMs settled: ${JSON.stringify(puts)}`).toBeLessThanOrEqual(2);
   expect(await gm1.evaluate(() => hunterApp.api.sync.doc('stash')?.gold)).toBe(500);
 
+  // Claim card shows only on GM 2 (the phone whose local docs differ from the room's foreign copy), never on GM 1.
+  await expect(gm1.locator(`${roomView} [data-claimbox]`)).toBeHidden();
+  await expect(gm2.locator(`${roomView} [data-claimbox]`)).toBeVisible();
+  await expect(gm2.locator(`${roomView} [data-claimroom]`)).toHaveText("Use this device's campaign");
+
   // A local edit on GM 2 lands once and GM 1 does not overwrite it back.
   const stashPuts: string[] = [];
   const trackStash = (who: string, page: Page) => page.on('request', req => {
@@ -871,4 +882,145 @@ test('two GM phones in one room with different saves settle instead of looping o
   await expect.poll(() => gm1.evaluate(() => hunterApp.api.sync.doc('stash')?.gold)).toBe(1234);
   await gm1.waitForTimeout(1500);
   expect(stashPuts).toEqual(['gm2']);
+
+  // Tapping the explicit claim button on GM 2 asks first, then moves the differing docs over and hides the card on GM 2.
+  await expect(gm2.locator(`${roomView} [data-claimbox]`)).toBeVisible();
+  await gm2.locator(`${roomView} [data-claimroom]`).tap();
+  const confirm = gm2.locator('.sys-overlay.show', { hasText: "Use this device's campaign?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Use this campaign' }).tap();
+  await expect(confirm).toHaveCount(0);
+
+  await expect.poll(() => gm1.evaluate(() => ({
+    session: hunterApp.api.sync.doc('world')?.session ?? null,
+    holders: hunterApp.api.sync.doc('holders')?.registryId ?? null,
+    stash: hunterApp.api.sync.doc('stash')?.gold ?? null,
+  }))).toEqual({ session: 5, holders: 'reg-gm2', stash: 1234 });
+  await expect(gm2.locator(`${roomView} [data-claimbox]`)).toBeHidden();
+  await expect(gm1.locator(`${roomView} [data-claimbox]`)).toBeVisible();
+});
+
+test('a backup GM with an empty class registry claiming the room keeps room holders and ends a dead GM\'s active fight', async ({ device }) => {
+  const { gm: gm1, code } = await gmWithRoom(device);
+  const player = await playerInRoom(device, code);
+  const key = await gmKey(gm1);
+
+  await go(gm1, 'gm');
+  await expect(kaiCard(gm1)).toHaveCount(1);
+  const kaiKey = await gm1.evaluate(() => hunterApp.api.sync.remoteSheets()[0]?.key as string);
+  expect(kaiKey).toBeTruthy();
+
+  // GM 1 holds a unique class in its registry and starts an active fight holding Kai Test.
+  await gm1.evaluate(rk => {
+    hunterApp.store.update((d: any) => {
+      d.stash.gold = 300;
+      d.classHolders = {
+        registryId: 'reg-primary',
+        held: { Necromancer: { kind: 'remote', sheetKey: rk, name: 'Kai Test', grantId: 'cg1-0', claimedAt: '2026-12-09T00:00:00.000Z' } },
+      };
+    }, 'gm1-holders-setup');
+  }, kaiKey);
+  await chooseList(gm1);
+  await go(gm1, 'combat');
+  await gm1.locator('#view-combat [data-hsel]').selectOption({ label: 'Kai Test (player phone)' });
+  await gm1.locator('#view-combat [data-addh]').tap();
+  await gm1.locator('#view-combat [data-start]').tap();
+  await expect.poll(() => player.evaluate(() => {
+    const hid = hunterApp.store.get().settings.activeHunterId;
+    return hunterApp.api.hunter.fightOf({ hid })?.at ?? null;
+  })).toBe('gm');
+  await expect.poll(() => gm1.evaluate(() => hunterApp.api.sync.doc('holders')?.registryId ?? null)).toBe('reg-primary');
+
+  // Backup GM 2 has an empty class registry, no local fight, and a different stash.
+  const gm2 = (await device('gm2')).page;
+  await onboardGM(gm2);
+  await dismissAll(gm2, 4);
+  await gm2.evaluate(() => {
+    hunterApp.store.update((d: any) => { d.stash.gold = 777; }, 'gm2-backup-setup');
+  });
+  await go(gm2, 'room');
+  await gm2.locator(`${roomView} [data-s="key"] summary`).tap();
+  await gm2.locator(`${roomView} [data-rcode]`).fill(code);
+  await gm2.locator(`${roomView} [data-rkey]`).fill(key);
+  await gm2.locator(`${roomView} [data-rejoingm]`).tap();
+  await expect.poll(() => gm2.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await expect(gm2.locator(`${roomView} [data-claimbox]`)).toBeVisible();
+  await expect(gm2.locator(`${roomView} [data-claimnote]`)).toContainText('end the active fight');
+
+  // Claiming moves stash, ends GM 1's active fight so Kai is released, and leaves GM 1's non-empty holders intact.
+  await gm2.locator(`${roomView} [data-claimroom]`).tap();
+  const confirm = gm2.locator('.sys-overlay.show', { hasText: "Use this device's campaign?" });
+  await expect(confirm).toContainText('ends the active fight');
+  await expect(confirm.locator('.sys-window')).toHaveClass(/warn|danger|sys-warn|k-warn|k-warning/);
+  await confirm.getByRole('button', { name: 'Use this campaign' }).tap();
+  await expect(confirm).toHaveCount(0);
+
+  await expect.poll(() => gm2.evaluate(() => ({
+    stash: hunterApp.api.sync.doc('stash')?.gold ?? null,
+    fightEnded: hunterApp.api.sync.doc('fight')?.ended ?? null,
+    holders: hunterApp.api.sync.doc('holders')?.registryId ?? null,
+  }))).toEqual({ stash: 777, fightEnded: true, holders: 'reg-primary' });
+  await expect.poll(() => player.evaluate(() => {
+    const hid = hunterApp.store.get().settings.activeHunterId;
+    return hunterApp.api.hunter.fightOf({ hid });
+  })).toBeNull();
+  await expect(gm2.locator(`${roomView} [data-claimbox]`)).toBeHidden();
+
+  // Fable note 2: the room's fight doc is now ended (from GM 2), while GM 1 still holds its unended local fight.
+  // GM 1's claim card must NOT claim there is an active fight on the other device, and its confirm must not use danger chrome.
+  await go(gm1, 'room');
+  await expect(gm1.locator(`${roomView} [data-claimbox]`)).toBeVisible();
+  await expect(gm1.locator(`${roomView} [data-claimnote]`)).not.toContainText('active fight');
+  expect(await gm1.evaluate(() => hunterApp.api.sync.foreignDocs().find((d: any) => d.name === 'fight'))).toEqual({ name: 'fight', live: null });
+});
+
+test('a claim warns for an active Ledger run and never ends a fight started while the confirm dialog is open', async ({ device }) => {
+  const { gm: gm1, code } = await gmWithRoom(device);
+  const key = await gmKey(gm1);
+  await gm1.evaluate(() => {
+    hunterApp.store.update((d: any) => { d.stash.gold = 250; }, 'gm1-ledger-setup');
+    hunterApp.api.ledger.start();
+  });
+  await expect.poll(() => gm1.evaluate(() => hunterApp.api.sync.doc('ledger')?.active ?? false)).toBe(true);
+
+  const gm2 = (await device('gm2')).page;
+  await onboardGM(gm2);
+  await dismissAll(gm2, 4);
+  await gm2.evaluate(() => {
+    hunterApp.store.update((d: any) => { d.stash.gold = 888; }, 'gm2-ledger-setup');
+  });
+  await go(gm2, 'room');
+  await gm2.locator(`${roomView} [data-s="key"] summary`).tap();
+  await gm2.locator(`${roomView} [data-rcode]`).fill(code);
+  await gm2.locator(`${roomView} [data-rkey]`).fill(key);
+  await gm2.locator(`${roomView} [data-rejoingm]`).tap();
+  await expect.poll(() => gm2.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+  await expect(gm2.locator(`${roomView} [data-claimbox]`)).toBeVisible();
+  await expect(gm2.locator(`${roomView} [data-claimnote]`)).toContainText('end the active Ledger run');
+
+  // Open the confirm dialog on GM 2 (warns about Ledger, not a fight — no fight exists yet).
+  await gm2.locator(`${roomView} [data-claimroom]`).tap();
+  const confirm = gm2.locator('.sys-overlay.show', { hasText: "Use this device's campaign?" });
+  await expect(confirm).toContainText('ends the active Ledger run');
+  await expect(confirm).not.toContainText('active fight');
+
+  // While GM 2's confirm dialog is open, GM 1 starts a fight and publishes it to the room.
+  await chooseList(gm1);
+  await go(gm1, 'combat');
+  await gm1.locator('#view-combat [data-addparty]').tap();
+  await gm1.locator('#view-combat [data-start]').tap();
+  await expect.poll(() => gm2.evaluate(() => hunterApp.api.sync.doc('fight')?.ended === false)).toBe(true);
+
+  // GM 2 confirms the earlier dialog: Ledger and stash move over, but GM 1's newly started fight is NOT ended without warning.
+  await confirm.getByRole('button', { name: 'Use this campaign' }).tap();
+  await expect(confirm).toHaveCount(0);
+  await expect.poll(() => gm1.evaluate(() => ({
+    stash: hunterApp.api.sync.doc('stash')?.gold ?? null,
+    ledgerActive: hunterApp.api.sync.doc('ledger')?.active ?? null,
+    fightEnded: hunterApp.api.sync.doc('fight')?.ended ?? null,
+  }))).toEqual({ stash: 888, ledgerActive: false, fightEnded: false });
+
+  // The claim card remains visible on GM 2 now specifically warning about GM 1's newly started active fight.
+  await expect(gm2.locator(`${roomView} [data-claimbox]`)).toBeVisible();
+  await expect(gm2.locator(`${roomView} [data-claimnote]`)).toContainText('end the active fight');
 });

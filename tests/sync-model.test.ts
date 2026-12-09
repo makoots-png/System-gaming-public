@@ -7,10 +7,8 @@ import { describe, expect, test } from 'bun:test';
 import { reduce as linkReduce } from '../src/core/sync/link.ts';
 import type { BootInput, Link } from '../src/core/sync/link.ts';
 import { reduce as pushReduce } from '../src/core/sync/push.ts';
-import { A, ALL_REPLIES, BOOTS, KEY, L, deliver, g, key, moves, start, twoGmDeliverPut, twoGmEdit, twoGmPoll, twoGmPollRounds, twoGmRepublish, twoGmRestartStretch, twoGmSettle, twoGmStart, twoGmTimer } from './models/sync-world.ts';
+import { A, ALL_REPLIES, BOOTS, KEY, L, deliver, g, key, moves, start, twoGmClaim, twoGmDeliverPut, twoGmEdit, twoGmForeignDocs, twoGmPoll, twoGmPollRounds, twoGmRepublish, twoGmRestartStretch, twoGmSettle, twoGmStart, twoGmTimer } from './models/sync-world.ts';
 import type { Ev, World } from './models/sync-world.ts';
-import { HIDDEN_POLL_MS } from '../src/core/sync/link.ts';
-import { WRITER_STALE_MS } from '../src/core/sync/publish.ts';
 import { deadEnd } from './models/dead-ends.ts';
 
 // ── the rules ──
@@ -92,20 +90,22 @@ describe('what the model check found', () => {
   });
 });
 
-describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () => {
-  test('a fresh second GM with a different save puts nothing when the first GM is live', () => {
+describe('two GM phones publishing room docs (tests/models/sync-world.ts)', () => {
+  test('a fresh second GM with a different save puts nothing when the first GM wrote the room', () => {
     const w = twoGmStart('{"gold":500}', '{"gold":999}');
     twoGmPoll(w, 0);
     twoGmSettle(w);
     expect(w.puts).toHaveLength(1);
-    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
 
     // GM 2 joins the live room and polls repeatedly across 10 poll periods
     twoGmPoll(w, 1);
     twoGmSettle(w);
     twoGmPollRounds(w, [0, 1], 10);
     expect(w.puts).toHaveLength(1);
-    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+    expect(twoGmForeignDocs(w, 0)).toEqual([]);
+    expect(twoGmForeignDocs(w, 1)).toEqual(['stash']);
   });
 
   test('two GM phones with different saves racing into an empty room settle in at most two puts', () => {
@@ -116,12 +116,12 @@ describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () 
     twoGmSettle(w);
     expect(w.puts.length).toBeLessThanOrEqual(2);
     const settledPuts = w.puts.length;
-    const settledDoc = w.doc;
+    const settledDoc = w.docs.stash;
 
     // Repeated polls and wake cycles produce zero further puts
     twoGmPollRounds(w, [0, 1], 20);
     expect(w.puts).toHaveLength(settledPuts);
-    expect(w.doc).toEqual(settledDoc);
+    expect(w.docs.stash).toEqual(settledDoc);
   });
 
   test('a local edit on either GM phone lands and does not trigger a loop', () => {
@@ -136,7 +136,7 @@ describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () 
     twoGmEdit(w, 1, '{"gold":1050}');
     twoGmSettle(w);
     expect(w.puts).toHaveLength(2);
-    expect(w.doc).toEqual({ from: 'd-gm2', text: '{"gold":1050}' });
+    expect(w.docs.stash).toEqual({ from: 'd-gm2', text: '{"gold":1050}' });
     twoGmPollRounds(w, [0, 1], 5);
     expect(w.puts).toHaveLength(2);
 
@@ -144,7 +144,7 @@ describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () 
     twoGmEdit(w, 0, '{"gold":600}');
     twoGmSettle(w);
     expect(w.puts).toHaveLength(3);
-    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":600}' });
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":600}' });
     twoGmPollRounds(w, [0, 1], 5);
     expect(w.puts).toHaveLength(3);
   });
@@ -158,7 +158,7 @@ describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () 
     twoGmEdit(w, 1, '{"gold":1111}'); // edit before debounce timer fires
     twoGmSettle(w);
     expect(w.puts).toHaveLength(2);
-    expect(w.doc).toEqual({ from: 'd-gm2', text: '{"gold":1111}' });
+    expect(w.docs.stash).toEqual({ from: 'd-gm2', text: '{"gold":1111}' });
   });
 
   test('a failed PUT after a local edit retries on the next poll and lands once the network recovers', () => {
@@ -171,69 +171,126 @@ describe('two GM phones publishing a room doc (tests/models/sync-world.ts)', () 
     twoGmEdit(w, 1, '{"gold":1200}');
     twoGmTimer(w, 1);
     twoGmDeliverPut(w, 1, 'failed');
-    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
 
     // Next poll retries and succeeds because docSeen was not overwritten by the failed PUT
     twoGmPoll(w, 1);
     twoGmSettle(w);
-    expect(w.doc).toEqual({ from: 'd-gm2', text: '{"gold":1200}' });
+    expect(w.docs.stash).toEqual({ from: 'd-gm2', text: '{"gold":1200}' });
     expect(w.puts).toHaveLength(2);
   });
 
-  test('a replaced GM phone takes over once the first GM stops polling for WRITER_STALE_MS, and a returning GM does not fight back', () => {
-    const w = twoGmStart('{"gold":500}', '{"gold":999}');
+  test('a GM asleep for 20 minutes loses nothing and returns to 0 puts', () => {
+    const w = twoGmStart(
+      { stash: '{"gold":500}', world: '{"session":2}' },
+      { stash: '{"gold":999}', world: '{"session":5}' },
+    );
     twoGmPoll(w, 0);
     twoGmSettle(w);
     twoGmPoll(w, 1);
     twoGmSettle(w);
-    expect(w.puts).toHaveLength(1);
+    const initialPuts = w.puts.length;
+    expect(initialPuts).toBe(2);
 
-    // One dropped poll (10 s) or a hidden GM poll interval (30 s) does not hand over the room
-    w.now += HIDDEN_POLL_MS;
-    twoGmPoll(w, 1);
+    // GM 1 sleeps for 20 minutes while GM 2 polls and republishes repeatedly: 0 passive takeovers
+    for (let i = 0; i < 4; i++) {
+      w.now += 5 * 60_000;
+      twoGmPoll(w, 1);
+      twoGmRepublish(w, 1);
+      twoGmSettle(w);
+    }
+    expect(w.puts).toHaveLength(initialPuts);
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+    expect(w.docs.world).toEqual({ from: 'd-gm1', text: '{"session":2}' });
+
+    // GM 1 returns after 20 minutes (both in the same stretch and after reloading a fresh stretch): 0 puts
+    twoGmPoll(w, 0);
     twoGmSettle(w);
-    expect(w.puts).toHaveLength(1);
-    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
-
-    // GM 1 stays silent past WRITER_STALE_MS while GM 2 keeps polling
-    w.now += WRITER_STALE_MS - HIDDEN_POLL_MS;
-    twoGmPoll(w, 1);
-    twoGmSettle(w);
-    expect(w.puts).toHaveLength(2);
-    expect(w.doc).toEqual({ from: 'd-gm2', text: '{"gold":999}' });
-
-    // GM 1 later reloads / returns while GM 2 is live: GM 1 puts nothing
+    expect(w.puts).toHaveLength(initialPuts);
     twoGmRestartStretch(w, 0);
     twoGmPoll(w, 0);
     twoGmSettle(w);
     twoGmPollRounds(w, [0, 1], 5);
-    expect(w.puts).toHaveLength(2);
-    expect(w.doc).toEqual({ from: 'd-gm2', text: '{"gold":999}' });
+    expect(w.puts).toHaveLength(initialPuts);
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+    expect(w.docs.world).toEqual({ from: 'd-gm1', text: '{"session":2}' });
   });
 
-  test('changed raised late in a poll period or while GM 2 polls lag does not judge a live writer stale', () => {
+  test('an explicit claim puts once per differing doc, skips equal docs and empty holders over filled, and an edit after a claim stays', () => {
+    const filledHolders = '{"registryId":"r1","at":"","held":{"Necromancer":{"who":"d-p1:h1","grantId":"g1"}}}';
+    const emptyHolders = '{"registryId":"r2","at":"","held":{}}';
+    const w = twoGmStart(
+      { stash: '{"gold":500}', world: '{"session":2}', rules: '{"ov":{}}', holders: filledHolders },
+      { stash: '{"gold":999}', world: '{"session":5}', rules: '{"ov":{}}', holders: emptyHolders },
+    );
+    twoGmPoll(w, 0);
+    twoGmSettle(w);
+    twoGmPoll(w, 1);
+    twoGmSettle(w);
+    expect(w.puts).toHaveLength(4);
+    // Only stash and world differ and are claimable (rules matches; empty holders over filled is excluded by rule 3)
+    expect(twoGmForeignDocs(w, 1).sort()).toEqual(['stash', 'world']);
+
+    // Claiming on GM 2 puts exactly once per differing claimable doc (stash + world = 2 puts)
+    const beforeClaim = w.puts.length;
+    twoGmClaim(w, 1);
+    twoGmSettle(w);
+    const claimPuts = w.puts.slice(beforeClaim);
+    expect(claimPuts.map(p => `${p.from}:${p.name}`).sort()).toEqual(['d-gm2:stash', 'd-gm2:world']);
+    expect(w.docs.stash).toEqual({ from: 'd-gm2', text: '{"gold":999}' });
+    expect(w.docs.world).toEqual({ from: 'd-gm2', text: '{"session":5}' });
+    expect(w.docs.rules).toEqual({ from: 'd-gm1', text: '{"ov":{}}' });
+    expect(w.docs.holders).toEqual({ from: 'd-gm1', text: filledHolders });
+    expect(twoGmForeignDocs(w, 1)).toEqual([]);
+
+    // Repeated polls on both devices produce 0 further puts
+    twoGmPollRounds(w, [0, 1], 10);
+    expect(w.puts).toHaveLength(beforeClaim + 2);
+
+    // An edit after a claim lands once and stays (neither phone fights back)
+    twoGmEdit(w, 1, '{"gold":1400}', 'stash');
+    twoGmSettle(w);
+    expect(w.docs.stash).toEqual({ from: 'd-gm2', text: '{"gold":1400}' });
+    expect(w.puts).toHaveLength(beforeClaim + 3);
+    twoGmPollRounds(w, [0, 1], 5);
+    expect(w.puts).toHaveLength(beforeClaim + 3);
+    expect(w.docs.stash).toEqual({ from: 'd-gm2', text: '{"gold":1400}' });
+
+    // An edit on GM 1 also lands once and stays
+    twoGmEdit(w, 0, '{"gold":700}', 'stash');
+    twoGmSettle(w);
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":700}' });
+    expect(w.puts).toHaveLength(beforeClaim + 4);
+    twoGmPollRounds(w, [0, 1], 5);
+    expect(w.puts).toHaveLength(beforeClaim + 4);
+  });
+
+  test('a failed PUT during a claim retries on the next poll, and leaving the stretch clears the claim', () => {
     const w = twoGmStart('{"gold":500}', '{"gold":999}');
     twoGmPoll(w, 0);
     twoGmSettle(w);
-
-    // GM 2 polls late in GM 1's window (500 ms before WRITER_STALE_MS), then its 800 ms debounce fires after wall clock crosses WRITER_STALE_MS
-    w.now += WRITER_STALE_MS - 500;
     twoGmPoll(w, 1);
-    w.now += 800; // debounce delay crosses WRITER_STALE_MS on the current clock
-    twoGmPoll(w, 0); // GM 1 is still live
-    twoGmTimer(w, 1);
     twoGmSettle(w);
-    expect(w.puts).toHaveLength(1);
-    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
 
-    // GM 2 now stops polling (late/failing polls) while GM 1 stays live; an unrelated save or status change raises `changed` on GM 2 past WRITER_STALE_MS
-    w.now += WRITER_STALE_MS + 5000;
-    twoGmPoll(w, 0);
-    twoGmRepublish(w, 1);
+    twoGmClaim(w, 1);
     twoGmTimer(w, 1);
+    twoGmDeliverPut(w, 1, 'failed');
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+
+    // Next poll retries because the claim was not cleared on a failed PUT
+    twoGmPoll(w, 1);
     twoGmSettle(w);
-    expect(w.puts).toHaveLength(1);
-    expect(w.doc).toEqual({ from: 'd-gm1', text: '{"gold":500}' });
+    expect(w.docs.stash).toEqual({ from: 'd-gm2', text: '{"gold":999}' });
+    expect(w.puts).toHaveLength(2);
+
+    // Leaving the stretch drops a pending claim before its PUT lands
+    twoGmEdit(w, 0, '{"gold":600}');
+    twoGmSettle(w);
+    twoGmClaim(w, 1);
+    twoGmRestartStretch(w, 1);
+    twoGmPoll(w, 1);
+    twoGmSettle(w);
+    expect(w.docs.stash).toEqual({ from: 'd-gm1', text: '{"gold":600}' });
   });
 });
 

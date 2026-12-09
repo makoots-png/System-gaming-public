@@ -36,7 +36,9 @@
 // requests by gen: the link's, each doc's put and each outbox send), `timers` (one per name: poll, push, catalog, intro,
 // wake debounce, stream reconnect backoff), `peeked` (the Room view's 30 s code check cache), `publishers`, `publishing`
 // (each room doc's publish machine on the GM's phone, src/core/sync/publish.ts), `docSeen` (the last canonical
-// `SAME[name](want)` text each GM publisher saw in this stretch, cleared in `stretchLeft`, for `publish.ts` `mayPut`).
+// `SAME[name](want)` text each GM publisher saw in this stretch, cleared in `stretchLeft`, for `publish.ts` `mayPut`),
+// `docClaim` (published doc names explicitly claimed by the GM on this device, cleared in `stretchLeft` and per doc
+// once stored or equal).
 // The save fields `room`, `cursor`, `lastRoom`, `gmKey` and `seen` (where this phone stopped reading a room it went out
 // of, src/core/sync/seen.ts) are written only by the link's `save` effect, here; a poll page's cursor is written in the
 // same write as what the page's events land on a player's phone and what the page says of offers on every phone (`apply`,
@@ -73,7 +75,7 @@ import type { TableSeen } from '../core/sync/fight-heard.ts';
 import type { Bus } from './bus.ts';
 import type { Rules } from '../core/rules.ts';
 import type { Seat } from '../core/role.ts';
-import type { AppApi, RemoteSheet, RoomFace, SyncApi } from '../core/api.ts';
+import type { AppApi, ForeignDoc, RemoteSheet, RoomFace, SyncApi } from '../core/api.ts';
 import {
   API_ERRORS, CATALOG_MAX, DOCS, DOC_MAX, EMPTY_ROOM_RULES, REMOVED_MS, SHEET_MAX, catalogDoc, newEvent, parseApiError, parseCatalogDoc,
   parseCatalogPointer, parseCatalogRead, parseRoomCode, parseRoomState, stampTime,
@@ -186,8 +188,8 @@ const tapped = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => (...a: A)
 /** How the tap machine answers a tap's promise. */
 type Reply = { resolve(v: string): void; reject(e: TapError): void };
 /** The room data of one poll answer, for the link gen it was applied in. */
-type Shown = { gen: Gen | null; tag: string | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; presence: Record<string, string>; presenceOk: boolean; presenceAt: number | null; presenceSig: string; catalog: CatalogPointer | null };
-const NOTHING_SHOWN: Shown = { gen: null, tag: null, sheets: {}, docs: {}, presence: {}, presenceOk: false, presenceAt: null, presenceSig: '', catalog: null };
+type Shown = { gen: Gen | null; tag: string | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; presence: Record<string, string>; presenceOk: boolean; presenceSig: string; catalog: CatalogPointer | null };
+const NOTHING_SHOWN: Shown = { gen: null, tag: null, sheets: {}, docs: {}, presence: {}, presenceOk: false, presenceSig: '', catalog: null };
 /** A catalog read fetched during a player poll before docs and events are applied. */
 type CatFetched = { readonly read: CatalogRead; readonly asked: readonly ItemDefId[] };
 /** A reply and the room data that came with it, for the `apply` effect. */
@@ -429,6 +431,7 @@ export function register(app: SyncHost): void {
     lastPollAt = 0;
     closeStream();
     docSeen.clear();
+    docClaim.clear();
     for (const name of publishing.keys()) publishDo(name, { type: 'left' });
     introWriteDo({ type: 'left' });
     unheard();
@@ -687,8 +690,6 @@ export function register(app: SyncHost): void {
     const prevTag = shown.tag;
     const prevPresenceSig = prevGen === link.gen ? shown.presenceSig : '';
     const presenceOk = !!(r.gm && r.presence);
-    const pollNow = Date.parse(r.now);
-    const presenceAt = presenceOk && Number.isFinite(pollNow) ? pollNow : null;
     const keepIntro = keepLocalIntro(introWrite, introStamp);
     const sameStretch = prevGen === link.gen;
     const nextSheets = r.same ? (sameStretch ? shown.sheets : {}) : r.sheets;
@@ -696,7 +697,7 @@ export function register(app: SyncHost): void {
     const docs = !r.same && keepIntro && sameStretch && shown.docs.intro ? { ...rawDocs, intro: shown.docs.intro } : rawDocs;
     const nextTag = r.same && !sameStretch ? null : (r.tag ?? null);
     const boardChanged = prevGen !== link.gen || nextTag === null || nextTag !== prevTag;
-    shown = { gen: link.gen, tag: nextTag, sheets: nextSheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, presenceAt, presenceSig: prevPresenceSig, catalog: r.catalog ?? null };
+    shown = { gen: link.gen, tag: nextTag, sheets: nextSheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, presenceSig: prevPresenceSig, catalog: r.catalog ?? null };
     // a message the room took before this phone's join came while the phone was out of the room: it is told in one window
     const joined = link.at === 'live' && link.key === null ? joinedAt(sy(), link.code) : null;
     const page = r.events.filter(e => e.seq > after).sort((a, b) => a.seq - b.seq);
@@ -713,12 +714,16 @@ export function register(app: SyncHost): void {
     if (catActivated) { bindHeard(); app.emit('sync:catalog'); }
     lastPollAt = data.startedAt;
     heard();
+    const preEmit = gmRoom() && boardChanged ? snapshotCleanDocs() : null;
     if (boardChanged) {
       app.emit('sync:sheets', { sheets: shown.sheets });
       app.emit('sync:docs', { docs: shown.docs });
     }
     emitPresenceIfChanged(prevPresenceSig);
-    if (gmRoom()) seedDocSeen();
+    if (gmRoom()) {
+      if (preEmit) absorbMergeDocSeen(preEmit);
+      seedDocSeen();
+    }
     republish();
     if (!player) void maybeLinkCatalog();
     flush();
@@ -1235,10 +1240,95 @@ export function register(app: SyncHost): void {
   const publishing = new Map<PublishedDoc, Publish>();
   /** The last canonical `SAME[name](want)` text each GM publisher saw in this stretch (`''` when it built null); cleared in `stretchLeft`. */
   const docSeen = new Map<PublishedDoc, string>();
-  /** Builds and validates doc `name` from its publisher, returning `{ data, text }` or null when there is no doc to put. */
-  function buildDoc<K extends PublishedDoc>(name: K): { data: unknown; text: string } | null {
+  /** Published doc names explicitly claimed by the GM on this device (`claimRoom`), cleared in `stretchLeft` and per doc once stored or equal. */
+  const docClaim = new Set<PublishedDoc>();
+  /** True when `name` is `holders` and this device's unique-class registry is empty while the room's is not (rule 3). */
+  function emptyHoldersOverRoom(name: PublishedDoc): boolean {
+    if (name !== 'holders') return false;
+    const roomHeld = view().docs.holders?.data.held;
+    return !!roomHeld && Object.keys(roomHeld).length > 0 && Object.keys(store.get().classHolders.held).length === 0;
+  }
+  /** Builds and validates doc `name` from its publisher, returning `{ data, want, text }` (`data` is the wire payload for `putDoc`, `want` is parsed `DocOf<K>`) or null when there is no doc to put. */
+  function buildDoc<K extends PublishedDoc>(name: K): { data: unknown; want: DocOf<K>; text: string } | null {
     const data = publishers.get(name)!(), want = data === null ? null : (DOCS[name](data) as DocOf<K> | null);
-    return want ? { data, text: docText(name, want) } : null;
+    return want ? { data, want, text: docText(name, want) } : null;
+  }
+  /** What claiming doc `name` does to a live table activity on the other GM device, or null when the room copy is not an active fight, class offer, or Ledger run. */
+  function foreignLive<K extends PublishedDoc>(name: K, roomData: DocOf<K>, localData: DocOf<K> | null): 'end' | 'replace' | null {
+    if (name === 'fight') {
+      const r = roomData as DocOf<'fight'>;
+      if (r.ended) return null;
+      const l = localData as DocOf<'fight'> | null;
+      return !l || l.ended ? 'end' : 'replace';
+    }
+    if (name === 'classOffer') {
+      if (!(roomData as DocOf<'classOffer'>).active) return null;
+      return localData && (localData as DocOf<'classOffer'>).active ? 'replace' : 'end';
+    }
+    if (name === 'ledger') {
+      if (!(roomData as DocOf<'ledger'>).active) return null;
+      return localData && (localData as DocOf<'ledger'>).active ? 'replace' : 'end';
+    }
+    return null;
+  }
+  /** Returns a `ForeignDoc` entry if doc `name` in the room belongs to another GM device and differs from this phone's copy, else null. */
+  function foreignDocOf<K extends PublishedDoc>(name: K, s: Shown, self: DeviceId): ForeignDoc | null {
+    const stored = s.docs[name] as Stored<DocOf<K>> | undefined;
+    if (!stored || stored.from === self) return null;
+    if (emptyHoldersOverRoom(name)) return null;
+    let built: { data: unknown; want: DocOf<K>; text: string } | null = null;
+    try { built = buildDoc(name); } catch (e) { reported('sync:publish', e); return null; }
+    if (!built) {
+      return name === 'fight' && !(stored.data as DocOf<'fight'>).ended ? { name, live: 'end' } : null;
+    }
+    if (built.text === docText(name, stored.data)) return null;
+    return { name, live: foreignLive(name, stored.data, built.want) };
+  }
+  /** Published docs whose room copy is another GM device's and differs from this phone's copy, with whether claiming ends or replaces a live activity. */
+  function foreignDocs(): ForeignDoc[] {
+    if (!gmRoom() || shown.gen !== link.gen) return [];
+    const s = view(), self = deviceId(), out: ForeignDoc[] = [];
+    for (const name of publishers.keys()) {
+      const entry = foreignDocOf(name, s, self);
+      if (entry) out.push(entry);
+    }
+    return out;
+  }
+  /** Explicitly claims the live room for this GM device's campaign (or only the confirmed doc names in `only`, leaving out an empty holders registry over a filled one) and republishes. */
+  function claimRoom(only?: readonly PublishedDoc[]): boolean {
+    if (!gmRoom() || shown.gen !== link.gen) return false;
+    const allow = only ? new Set<PublishedDoc>(only) : null;
+    let added = 0;
+    for (const entry of foreignDocs()) {
+      if (allow && !allow.has(entry.name)) continue;
+      docClaim.add(entry.name);
+      added++;
+    }
+    if (!added) return false;
+    republish();
+    return true;
+  }
+  /** Snapshots which foreign GM docs had no pending local edit before `sync:docs` runs, so room-induced merges (e.g. `gates.js` `mergeWorld`) never count as local edits. */
+  function snapshotCleanDocs(): Set<PublishedDoc> {
+    const clean = new Set<PublishedDoc>();
+    for (const name of publishers.keys()) {
+      if (!docSeen.has(name)) continue;
+      const copy = view().docs[name]; if (!copy || copy.from === deviceId()) continue;
+      try {
+        const built = buildDoc(name);
+        if ((built ? built.text : '') === docSeen.get(name)) clean.add(name);
+      } catch (e) { reported('sync:publish', e); }
+    }
+    return clean;
+  }
+  /** Updates `docSeen` for docs that were clean before `sync:docs` and changed only because a `sync:docs` listener merged room data into the save. */
+  function absorbMergeDocSeen(clean: ReadonlySet<PublishedDoc>): void {
+    for (const name of clean) {
+      try {
+        const built = buildDoc(name);
+        docSeen.set(name, built ? built.text : '');
+      } catch (e) { reported('sync:publish', e); }
+    }
   }
   /** Records the initial canonical text of each doc once per stretch after the GM's first poll so an immediate local edit wins. */
   function seedDocSeen(): void {
@@ -1278,12 +1368,32 @@ export function register(app: SyncHost): void {
   async function publishNow<K extends PublishedDoc>(name: K, gen: Gen): Promise<PutAnswer> {
     if (link.gen !== gen || !gmRoom() || shown.gen !== gen) return 'unsent';
     const built = buildDoc(name);
-    if (!built) { docSeen.set(name, ''); return 'unsent'; }
+    if (!built) {
+      // An explicit claim on a device with no local fight ends an active fight left by another (e.g. dead) GM phone so players are released.
+      if (name === 'fight' && docClaim.has('fight')) {
+        const prev = view().docs.fight;
+        if (prev && prev.from !== deviceId() && !prev.data.ended) {
+          const ended: DocOf<'fight'> = { ended: true, active: false, id: prev.data.id, at: new Date().toISOString() };
+          const put = await putDoc('fight', ended, gen);
+          if (put === 'stored' && link.gen === gen) {
+            docClaim.delete('fight');
+            docSeen.set('fight', '');
+            linkDo({ type: 'paced', pace: paceOf(doc('fight'), true, deviceId(), doc('classOffer')?.active === true, doc('intro')?.intro != null, doc('ledger')?.active === true) });
+          }
+          return put;
+        }
+      }
+      docClaim.delete(name);
+      docSeen.set(name, '');
+      return 'unsent';
+    }
     const s = view();
     const stored = s.docs[name] as Stored<DocOf<K>> | undefined;
     const room = stored ? { text: docText(name, stored.data), from: stored.from } : null;
-    const hasPresence = s.presenceOk && s.presenceAt !== null;
-    if (!mayPut({ want: built.text, seen: docSeen.get(name) ?? null, room, self: deviceId(), presence: hasPresence ? s.presence : null, now: s.presenceAt ?? 0 })) {
+    const claimed = docClaim.has(name) && !emptyHoldersOverRoom(name);
+    if (docClaim.has(name) && !claimed) docClaim.delete(name);
+    if (!mayPut({ want: built.text, seen: docSeen.get(name) ?? null, room, self: deviceId(), claimed })) {
+      docClaim.delete(name);
       docSeen.set(name, built.text);
       return 'unsent';
     }
@@ -1294,6 +1404,7 @@ export function register(app: SyncHost): void {
       put = await putDoc(name, short, gen);
     }
     if (put === 'stored' && link.gen === gen) {
+      docClaim.delete(name);
       docSeen.set(name, built.text);
       // a fight, class offer, or Ledger run that began or ended sets how often this phone polls
       if (name === 'fight' || name === 'classOffer' || name === 'ledger') {
@@ -1628,6 +1739,7 @@ export function register(app: SyncHost): void {
     post: (ev, o) => (ev ? postLetter({ kind: 'event', event: ev }, o?.key ?? null) : { ok: false, why: 'notEvent' }),
     flush: (): void => { flush(); },
     publish: (name, build) => { publishers.set(name, build); },
+    claimRoom, foreignDocs,
     invite: () => invited, dropInvite: (): void => setInvite(null),
     create: tapped(create), parseInvite, check, joinRoom: tapped(joinRoom), rejoinGM: tapped(rejoinGM), roster, lastRoom, bound, switchTo, forgetKey,
     leave: (): void => linkDo({ type: 'leave' }),

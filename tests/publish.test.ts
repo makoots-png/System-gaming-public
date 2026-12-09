@@ -3,10 +3,13 @@
 // the link, the doc as it was at the last change is put after that change, and nothing of a stretch the link left moves
 // the doc in the next.
 import { describe, expect, test } from 'bun:test';
-import { PUBLISH_EVENTS, PUBLISH_IDLE, PUBLISH_STATES, WRITER_STALE_MS, mayPut, publishStep, publishWait } from '../src/core/sync/publish.ts';
+import { PUBLISH_EVENTS, PUBLISH_IDLE, PUBLISH_STATES, mayPut, publishStep, publishWait } from '../src/core/sync/publish.ts';
 import type { MayPutInput, Publish, PublishAt, PublishEffect, PublishEvent, PublishEventType, PutAnswer } from '../src/core/sync/publish.ts';
 import type { Gen } from '../src/core/sync/link.ts';
+import { parseSheetKey } from '../src/core/ids.ts';
 import type { DeviceId } from '../src/core/ids.ts';
+import { holdersDocOf } from '../src/core/hunter/class-holders.ts';
+import type { HoldersDoc } from '../src/core/protocol.ts';
 
 const G = 3 as Gen, G2 = 4 as Gen;
 function run(state: Publish = PUBLISH_IDLE) {
@@ -171,15 +174,12 @@ describe('random changes, timers, answers and leaves', () => {
 
 describe('mayPut: two GM phones settle instead of overwriting each other', () => {
   const GM1 = 'd-gm1' as DeviceId, GM2 = 'd-gm2' as DeviceId;
-  const T0 = Date.parse('2026-12-09T12:00:00.000Z');
-  const iso = (ms: number): string => new Date(ms).toISOString();
   const base = (over: Partial<MayPutInput> = {}): MayPutInput => ({
     want: '{"gold":999}',
     seen: '{"gold":999}',
     room: { text: '{"gold":500}', from: GM1 },
     self: GM2,
-    presence: { [GM1]: iso(T0 - 1000), [GM2]: iso(T0) },
-    now: T0,
+    claimed: false,
     ...over,
   });
 
@@ -190,40 +190,53 @@ describe('mayPut: two GM phones settle instead of overwriting each other', () =>
   test('never puts when the room already holds the same canonical text', () => {
     expect(mayPut(base({ want: '{"gold":500}', seen: null }))).toBe(false);
     expect(mayPut(base({ want: '{"gold":500}', seen: '{"gold":400}', room: { text: '{"gold":500}', from: GM2 }, self: GM2 }))).toBe(false);
-    expect(mayPut(base({ want: '{"gold":500}', presence: { [GM1]: iso(T0 - WRITER_STALE_MS * 2) } }))).toBe(false);
+    expect(mayPut(base({ want: '{"gold":500}', claimed: true }))).toBe(false);
   });
 
   test('puts when the room copy is from this device and differs (e.g. reload after offline edit)', () => {
     expect(mayPut(base({ seen: null, room: { text: '{"gold":500}', from: GM2 }, self: GM2 }))).toBe(true);
   });
 
-  test('a fresh second GM (first look) puts nothing when another live GM wrote a differing copy', () => {
+  test('a fresh second GM (first look) puts nothing when another GM wrote a differing copy', () => {
     expect(mayPut(base({ seen: null }))).toBe(false);
   });
 
-  test('never puts only because a poll found another live GM phone\'s differing copy', () => {
-    expect(mayPut(base({ seen: '{"gold":999}', want: '{"gold":999}' }))).toBe(false);
-    // clock skew where the other GM's presence stamp is slightly ahead of local serverNow still counts as live
-    expect(mayPut(base({ presence: { [GM1]: iso(T0 + 500) } }))).toBe(false);
-    // missing presence map (older server / non-GM poll) is conservative and does not overwrite
-    expect(mayPut(base({ presence: null }))).toBe(false);
+  test('never puts passively because another GM phone holds a differing copy', () => {
+    expect(mayPut(base({ seen: '{"gold":999}', want: '{"gold":999}', claimed: false }))).toBe(false);
   });
 
-  test('a local edit since the last look wins over another live GM phone\'s copy', () => {
+  test('a local edit since the last look wins over another GM phone\'s copy', () => {
     expect(mayPut(base({ seen: '{"gold":999}', want: '{"gold":1050}' }))).toBe(true);
     // transitioning from no doc (`''` recorded earlier in this stretch) to a newly created doc counts as a local edit
     expect(mayPut(base({ seen: '', want: '{"active":true}' }))).toBe(true);
   });
 
-  test('a replaced GM phone takes over once the previous writer has not polled for WRITER_STALE_MS (60 s, past ONLINE_MS and hidden polling)', () => {
-    expect(WRITER_STALE_MS).toBeGreaterThanOrEqual(15_000);
-    // one dropped poll (10 s gap) or a hidden GM poll (30 s) does not hand the room over
-    expect(mayPut(base({ presence: { [GM1]: iso(T0 - 10_000) } }))).toBe(false);
-    expect(mayPut(base({ presence: { [GM1]: iso(T0 - 30_000) } }))).toBe(false);
-    expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS + 1) } }))).toBe(false);
-    expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS) } }))).toBe(true);
-    expect(mayPut(base({ presence: { [GM1]: iso(T0 - WRITER_STALE_MS - 5000) } }))).toBe(true);
-    // writer absent from presence map (e.g. after server restart when old GM is gone) also allows takeover
-    expect(mayPut(base({ presence: { [GM2]: iso(T0) } }))).toBe(true);
+  test('an explicit claim puts when the texts differ, and still skips when equal', () => {
+    expect(mayPut(base({ claimed: true }))).toBe(true);
+    expect(mayPut(base({ seen: null, claimed: true }))).toBe(true);
+    expect(mayPut(base({ want: '{"gold":500}', seen: '{"gold":500}', claimed: true }))).toBe(false);
+  });
+
+  test('starting a fight on a backup device with an empty holders registry does not change holders text or trigger a put', () => {
+    const canonicalHolders = (d: HoldersDoc): string => JSON.stringify({
+      ...d,
+      at: '',
+      held: Object.fromEntries(Object.entries(d.held).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+    });
+    const backupSave = { classHolders: { registryId: 'reg-backup', held: {} } };
+    const playerKey = parseSheetKey('d-p1:h1')!;
+    const roomHolders = canonicalHolders(holdersDocOf(
+      { classHolders: { registryId: 'reg-gm1', held: { Necromancer: { kind: 'remote', sheetKey: playerKey, name: 'Kai', grantId: 'cg1-0', claimedAt: '2026-12-09T00:00:00.000Z' } } } },
+      '2026-12-09T00:00:00.000Z',
+      () => false,
+    ));
+
+    // Before fight on backup device: initial canonical text recorded as docSeen
+    const beforeFight = canonicalHolders(holdersDocOf(backupSave, '2026-12-09T00:01:00.000Z', () => false));
+    // After backup device starts a fight holding that player (heldRemote now returns true for every key)
+    const duringFight = canonicalHolders(holdersDocOf(backupSave, '2026-12-09T00:02:00.000Z', () => true));
+
+    expect(duringFight).toBe(beforeFight);
+    expect(mayPut({ want: duringFight, seen: beforeFight, room: { text: roomHolders, from: GM1 }, self: GM2, claimed: false })).toBe(false);
   });
 });

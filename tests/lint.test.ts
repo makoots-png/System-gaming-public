@@ -256,6 +256,7 @@ test('every module of src/edge names the state it keeps for the page: each let a
     'sync.ts publishers': 'what builds each doc the GM\'s phone publishes',
     'sync.ts publishing': 'each room doc\'s publish machine\'s state (src/core/sync/publish.ts)',
     'sync.ts docSeen': 'the last canonical SAME[name](want) text each GM publisher saw in this stretch, cleared in stretchLeft (publish.ts mayPut)',
+    'sync.ts docClaim': 'published doc names explicitly claimed by the GM on this device (claimRoom), cleared in stretchLeft and per doc once stored or equal',
     'sync.ts peeked': 'the Room view\'s code checks, reused for 30 s',
     'upgrade.ts watchers': 'what is told of the update machine\'s state (the pill and the takeover window)',
     'store.ts subs': 'the store\'s subscribers', 'store.ts noticeOf': 'the notice step\'s session and fight hold, bound by sync.ts (`bindNotice`)', 'report.ts seen': 'each error already reported, by place and message, so each is logged once',

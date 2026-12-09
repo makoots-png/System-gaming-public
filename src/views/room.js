@@ -164,6 +164,10 @@ export function register(app) {
       <section class="win rm-tablebar" data-gmtablebar hidden><span class="cb"></span>
         <div class="rm-tablebar-row"><span class="rm-joined" data-gmjoined></span><button type="button" class="primary" data-opentable>Open GM Table</button></div>
       </section>
+      <section class="win" data-claimbox hidden><span class="cb"></span><h2>Campaign on another device</h2>
+        <p class="rm-sub" data-claimnote></p>
+        <button type="button" class="primary rm-wide" data-claimroom>Use this device's campaign</button>
+      </section>
       <section class="win"><span class="cb"></span><h2>Room</h2>
         <p class="rm-state" role="status" data-state><span class="rm-mark" aria-hidden="true"></span><span data-statetxt></span></p>
         <div class="rm-codeline"><div class="rm-code" data-roomcode></div><button type="button" data-copycode>Copy code</button></div>
@@ -354,6 +358,22 @@ export function register(app) {
     });
     q.leave.addEventListener('click', () => { Y().leave(); window.scrollTo(0, 0); });
     q.opentable.addEventListener('click', () => { app.go('gm'); });
+    q.claimroom.addEventListener('click', async () => {
+      if (app.seat() !== 'gm') return;
+      const foreign = Y().foreignDocs();
+      if (!foreign.length) return;
+      const live = claimLiveCopy(foreign);
+      const yes = await ui.confirm({
+        title: "Use this device's campaign?",
+        body: `This updates the room for all players with this device's gates, stash, rules, and library.${live.warn}`,
+        danger: live.danger,
+        confirmLabel: 'Use this campaign',
+      });
+      if (!yes || app.seat() !== 'gm') return;
+      if (Y().claimRoom(foreign.map(d => d.name))) {
+        ui.toast('Room', "Updating the room with this device's campaign.", { kind: 'info' });
+      }
+    });
     q.roomledger.addEventListener('click', () => {
       if (app.seat() !== 'gm') return;
       app.api.ledger.start({ focus: true });
@@ -395,6 +415,27 @@ export function register(app) {
     else ui.toast('System', ok ? `${n} can rejoin now.` : `Could not allow ${n} back: ${whyNot(c)}.`, { kind: ok ? 'info' : 'warning' });
   }
   const sized = (svg, px) => svg.replace('<svg ', `<svg width="${px}" height="${px}" `);
+  /** Plain-English card note and confirm warning for any live fight, class offer, or Ledger run on another GM device. */
+  function claimLiveCopy(foreign) {
+    const label = name => (name === 'fight' ? 'the active fight' : name === 'classOffer' ? 'the open class offer' : 'the active Ledger run');
+    const join = xs => (xs.length <= 1 ? (xs[0] || '') : xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, -1).join(', ')}, and ${xs[xs.length - 1]}`);
+    const ended = foreign.filter(d => d.live === 'end').map(d => label(d.name));
+    const replaced = foreign.filter(d => d.live === 'replace').map(d => label(d.name));
+    if (!ended.length && !replaced.length) {
+      return {
+        danger: false,
+        note: "You are viewing a room set up from another GM device. Your edits still sync. Tap Use this device's campaign to switch the room to this device.",
+        warn: '',
+      };
+    }
+    const cardParts = [ended.length ? `end ${join(ended)}` : '', replaced.length ? `replace ${join(replaced)}` : ''].filter(Boolean);
+    const warnParts = [ended.length ? `ends ${join(ended)}` : '', replaced.length ? `replaces ${join(replaced)}` : ''].filter(Boolean);
+    return {
+      danger: true,
+      note: `You are viewing a room set up from another GM device. Tap Use this device's campaign to switch the room to this device and ${cardParts.join(' and ')}.`,
+      warn: ` This also ${warnParts.join(' and ')} from the other GM device.`,
+    };
+  }
 
   function place(node, host) { if (node.parentNode !== host) host.append(node); }
   function render() {
@@ -462,6 +503,7 @@ export function register(app) {
     q.state.dataset.conn = c; set(q.statetxt, (STATE[c] || STATE.reconnecting)[0]);
     setCode(q.roomcode, code);
     q.gmtablebar.hidden = !gm;
+    if (!gm) q.claimbox.hidden = true;
     q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.primerbox.hidden = !gm; q.tutorialbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
     place(q.sharebox, gm ? q.sharehost_g : q.sharehost_p);
     place(q.roomsbox, q.roomshost_c);
@@ -480,6 +522,10 @@ export function register(app) {
     // a player's word to the GM (src/views/words.js): the section shows while this phone plays a hunter in the room
     q.wordsec.hidden = gm; if (!gm) { app.api.words.player(q.words); q.wordsec.hidden = q.words.hidden; }
     if (!gm) return;
+    // explicit claim row when another GM device holds differing room docs
+    const foreign = A.foreignDocs();
+    q.claimbox.hidden = !foreign.length;
+    if (foreign.length) set(q.claimnote, claimLiveCopy(foreign).note);
     // roster: live Hunter Arrival Cards read from remoteSheets() with zero extra network calls
     const rs = A.roster(), on = rs.filter(r => r.state === 'online').length, away = rs.filter(r => r.state === 'away').length;
     const byKey = new Map(A.remoteSheets().map(s => [String(s.key), s.data]));

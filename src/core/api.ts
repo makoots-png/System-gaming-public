@@ -731,6 +731,12 @@ export type RoomFace = { key: SheetKey } & HunterFace['face'];
 
 /** What `sync.post` answers: the outbox entry's id and how many older messages a full outbox let go, or why nothing was posted. */
 export type Posting = { ok: true; id: string; dropped: number } | { ok: false; why: 'noRoom' | 'notEvent' };
+/** One published room doc owned by another GM device that differs from this device's copy, and what claiming it does to a live table activity. */
+export type ForeignDoc = {
+  readonly name: Exclude<DocName, 'kicked' | 'intro'>;
+  /** `'end'` closes a live foreign fight, class offer, or Ledger run; `'replace'` swaps in this device's active copy; `null` when the room copy is not active. */
+  readonly live: 'end' | 'replace' | null;
+};
 export type SyncApi = {
   status(): 'off' | 'offline' | 'connected';
   conn(): Connection;
@@ -782,6 +788,10 @@ export type SyncApi = {
   table(save: Save): TableSeen;
   /** On a GM's phone in a room, keeps the doc what `build` answers (null: leave it). Register once; sync.ts calls it after each change. */
   publish(name: Exclude<DocName, 'kicked' | 'intro'>, build: () => unknown): void;
+  /** Claims the live GM room for this device's differing docs (or only `only`, leaving out an empty holders registry over a filled one) and republishes. Answers whether any doc was claimed. */
+  claimRoom(only?: readonly Exclude<DocName, 'kicked' | 'intro'>[]): boolean;
+  /** Published docs whose room copy belongs to another GM device and differs from this device's copy, with whether claiming ends or replaces a live activity (empty when not live as GM). */
+  foreignDocs(): ForeignDoc[];
   inviteLink(code?: string | null): string;
   /** The room of the invite link this tab was opened with, until it is joined or dropped. */
   invite(): RoomCode | null;

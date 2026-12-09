@@ -145,149 +145,200 @@ export const BOOTS: BootInput[] = [
   { server: true, room: { code: A, key: KEY, cursor: 0 }, last: { code: B, why: 'left' } },
 ];
 
-// ── two GM phones publishing one room doc (mirrors src/edge/sync.ts publishDo / publishNow / docSeen / stretchLeft) ──
+// ── two GM phones publishing room docs (mirrors src/edge/sync.ts publishDo / publishNow / docSeen / docClaim / stretchLeft) ──
 export type GmId = 0 | 1;
-export type GmPhone = {
-  readonly device: DeviceId;
-  gen: Gen;
+export type GmDocSlot = {
   /** Local canonical doc text (`SAME[name](want)`), or `''` when the publisher returns null. */
   want: string;
   /** Last canonical doc text seen in this stretch (`docSeen`), or null before the stretch's first poll. */
   seen: string | null;
+  /** Explicit claim flag (`docClaim`), cleared in `stretchLeft` and once stored or equal. */
+  claimed: boolean;
   pub: Publish;
-  shownGen: Gen | null;
-  shownDoc: RoomDocCopy | null;
-  shownPresence: Record<string, string>;
-  shownPresenceAt: number | null;
   timerDue: boolean;
   inflight: { readonly gen: Gen; readonly text: string } | null;
+};
+export type GmPhone = {
+  readonly device: DeviceId;
+  gen: Gen;
+  shownGen: Gen | null;
+  shownDocs: Record<string, RoomDocCopy>;
+  slots: Record<string, GmDocSlot>;
   wakePending: boolean;
 };
 export type TwoGmWorld = {
   now: number;
-  doc: RoomDocCopy | null;
-  presence: Record<string, string>;
+  docs: Record<string, RoomDocCopy>;
   phones: [GmPhone, GmPhone];
-  puts: { readonly from: DeviceId; readonly text: string; readonly at: number }[];
+  puts: { readonly from: DeviceId; readonly name: string; readonly text: string; readonly at: number }[];
 };
 
-const gmPhone = (device: DeviceId, want: string): GmPhone => ({
-  device, gen: 1 as Gen, want, seen: null, pub: PUBLISH_IDLE,
-  shownGen: null, shownDoc: null, shownPresence: {}, shownPresenceAt: null, timerDue: false, inflight: null, wakePending: false,
+const DEFAULT_DOC = 'stash';
+const asDocMap = (w: string | Record<string, string>): Record<string, string> => (typeof w === 'string' ? { [DEFAULT_DOC]: w } : w);
+const gmDocSlot = (want: string): GmDocSlot => ({ want, seen: null, claimed: false, pub: PUBLISH_IDLE, timerDue: false, inflight: null });
+const gmPhone = (device: DeviceId, wants: Record<string, string>): GmPhone => ({
+  device,
+  gen: 1 as Gen,
+  shownGen: null,
+  shownDocs: {},
+  slots: Object.fromEntries(Object.entries(wants).map(([k, v]) => [k, gmDocSlot(v)])),
+  wakePending: false,
 });
 
-/** Starts a two-GM world with two different local saves and an empty room at virtual time `t0`. */
-export function twoGmStart(want0: string, want1: string, t0 = Date.parse('2026-12-09T12:00:00.000Z')): TwoGmWorld {
+/** True when `name` is `holders` and this phone's canonical holders doc has an empty `held` map while the room's is non-empty (rule 3). */
+function emptyHoldersOverFilled(name: string, wantText: string, roomCopy: RoomDocCopy | null): boolean {
+  if (name !== 'holders' || !wantText || !roomCopy) return false;
+  try {
+    const localHeld = (JSON.parse(wantText) as { held?: Record<string, unknown> }).held ?? {};
+    const roomHeld = (JSON.parse(roomCopy.text) as { held?: Record<string, unknown> }).held ?? {};
+    return Object.keys(localHeld).length === 0 && Object.keys(roomHeld).length > 0;
+  } catch { return false; }
+}
+
+/** Starts a two-GM world with two different local saves (one doc string or a map of docs) and an empty room at virtual time `t0`. */
+export function twoGmStart(want0: string | Record<string, string>, want1: string | Record<string, string>, t0 = Date.parse('2026-12-09T12:00:00.000Z')): TwoGmWorld {
+  const m0 = asDocMap(want0), m1 = asDocMap(want1);
+  const names = [...new Set([...Object.keys(m0), ...Object.keys(m1)])];
+  const fill = (m: Record<string, string>): Record<string, string> => Object.fromEntries(names.map(n => [n, m[n] ?? '']));
   return {
     now: t0,
-    doc: null,
-    presence: {},
-    phones: [gmPhone('d-gm1' as DeviceId, want0), gmPhone('d-gm2' as DeviceId, want1)],
+    docs: {},
+    phones: [gmPhone('d-gm1' as DeviceId, fill(m0)), gmPhone('d-gm2' as DeviceId, fill(m1))],
     puts: [],
   };
 }
 
-function twoGmPublishDo(w: TwoGmWorld, who: GmId, ev: PublishEvent): void {
-  const p = w.phones[who];
-  const r = publishStep(p.pub, ev);
-  p.pub = r.state;
+function twoGmPublishDo(w: TwoGmWorld, who: GmId, name: string, ev: PublishEvent): void {
+  const slot = w.phones[who].slots[name]!;
+  const r = publishStep(slot.pub, ev);
+  slot.pub = r.state;
   for (const fx of r.effects) {
-    if (fx.type === 'setTimer') p.timerDue = true;
-    else if (fx.type === 'put') twoGmBeginPut(w, who, fx.gen);
+    if (fx.type === 'setTimer') slot.timerDue = true;
+    else if (fx.type === 'put') twoGmBeginPut(w, who, name, fx.gen);
   }
 }
 
-function twoGmBeginPut(w: TwoGmWorld, who: GmId, gen: Gen): void {
-  const p = w.phones[who];
-  if (p.gen !== gen || p.shownGen !== gen) { twoGmPublishDo(w, who, { type: 'answered', gen, put: 'unsent' }); return; }
-  if (!p.want) { p.seen = ''; twoGmPublishDo(w, who, { type: 'answered', gen, put: 'unsent' }); return; }
+function twoGmBeginPut(w: TwoGmWorld, who: GmId, name: string, gen: Gen): void {
+  const p = w.phones[who], slot = p.slots[name]!;
+  if (p.gen !== gen || p.shownGen !== gen) { twoGmPublishDo(w, who, name, { type: 'answered', gen, put: 'unsent' }); return; }
+  if (!slot.want) { slot.claimed = false; slot.seen = ''; twoGmPublishDo(w, who, name, { type: 'answered', gen, put: 'unsent' }); return; }
+  const room = p.shownDocs[name] ?? null;
+  const claimed = slot.claimed && !emptyHoldersOverFilled(name, slot.want, room);
+  if (slot.claimed && !claimed) slot.claimed = false;
   const allow = mayPut({
-    want: p.want,
-    seen: p.seen,
-    room: p.shownDoc,
+    want: slot.want,
+    seen: slot.seen,
+    room,
     self: p.device,
-    presence: p.shownPresenceAt !== null ? p.shownPresence : null,
-    now: p.shownPresenceAt ?? 0,
+    claimed,
   });
   if (!allow) {
-    p.seen = p.want;
-    twoGmPublishDo(w, who, { type: 'answered', gen, put: 'unsent' });
+    slot.claimed = false;
+    slot.seen = slot.want;
+    twoGmPublishDo(w, who, name, { type: 'answered', gen, put: 'unsent' });
     return;
   }
-  p.inflight = { gen, text: p.want };
+  slot.inflight = { gen, text: slot.want };
 }
 
-/** One GM phone polls the room: records server presence, reads the room doc, seeds `seen` once per stretch, and republishes. */
+/** Doc names on phone `who` whose room copy is another GM device's and differs (mirrors `sync.ts` `foreignDocs`). */
+export function twoGmForeignDocs(w: TwoGmWorld, who: GmId): string[] {
+  const p = w.phones[who];
+  if (p.shownGen !== p.gen) return [];
+  const out: string[] = [];
+  for (const [name, slot] of Object.entries(p.slots)) {
+    const room = p.shownDocs[name] ?? null;
+    if (!room || room.from === p.device || !slot.want) continue;
+    if (emptyHoldersOverFilled(name, slot.want, room)) continue;
+    if (slot.want !== room.text) out.push(name);
+  }
+  return out;
+}
+
+/** Explicit GM claim on phone `who`: marks claimable foreign docs and republishes (mirrors `sync.ts` `claimRoom`). */
+export function twoGmClaim(w: TwoGmWorld, who: GmId): void {
+  const p = w.phones[who];
+  if (p.shownGen !== p.gen) return;
+  for (const name of twoGmForeignDocs(w, who)) p.slots[name]!.claimed = true;
+  for (const name of Object.keys(p.slots)) twoGmPublishDo(w, who, name, { type: 'changed', gen: p.gen });
+}
+
+/** One GM phone polls the room: reads the room docs, seeds `seen` once per stretch, and republishes. */
 export function twoGmPoll(w: TwoGmWorld, who: GmId): void {
   const p = w.phones[who];
   p.wakePending = false;
-  w.presence[p.device] = new Date(w.now).toISOString();
   p.shownGen = p.gen;
-  p.shownDoc = w.doc ? { ...w.doc } : null;
-  p.shownPresence = { ...w.presence };
-  p.shownPresenceAt = w.now;
-  if (p.seen === null) p.seen = p.want;
-  twoGmPublishDo(w, who, { type: 'changed', gen: p.gen });
+  p.shownDocs = Object.fromEntries(Object.entries(w.docs).map(([k, v]) => [k, { ...v }]));
+  for (const [name, slot] of Object.entries(p.slots)) {
+    if (slot.seen === null) slot.seen = slot.want;
+    twoGmPublishDo(w, who, name, { type: 'changed', gen: p.gen });
+  }
 }
 
-/** Raises `changed` on GM phone `who` without changing this doc (e.g. an unrelated save change or status change). */
+/** Raises `changed` on GM phone `who` without changing any doc (e.g. an unrelated save change or status change). */
 export function twoGmRepublish(w: TwoGmWorld, who: GmId): void {
   const p = w.phones[who];
-  twoGmPublishDo(w, who, { type: 'changed', gen: p.gen });
+  for (const name of Object.keys(p.slots)) twoGmPublishDo(w, who, name, { type: 'changed', gen: p.gen });
 }
 
-/** One GM phone edits its local save, raising `changed` on its publisher. */
-export function twoGmEdit(w: TwoGmWorld, who: GmId, nextWant: string): void {
+/** One GM phone edits its local save for `name` (default `'stash'`), raising `changed` on its publisher. */
+export function twoGmEdit(w: TwoGmWorld, who: GmId, nextWant: string, name = DEFAULT_DOC): void {
   const p = w.phones[who];
-  p.want = nextWant;
-  twoGmPublishDo(w, who, { type: 'changed', gen: p.gen });
+  p.slots[name]!.want = nextWant;
+  twoGmPublishDo(w, who, name, { type: 'changed', gen: p.gen });
 }
 
-/** Fires the pending publish debounce timer on GM phone `who`. */
-export function twoGmTimer(w: TwoGmWorld, who: GmId): void {
-  const p = w.phones[who];
-  if (!p.timerDue) return;
-  p.timerDue = false;
-  twoGmPublishDo(w, who, { type: 'due', gen: p.gen });
+/** Fires the pending publish debounce timer on GM phone `who` for `name` (default `'stash'`). */
+export function twoGmTimer(w: TwoGmWorld, who: GmId, name = DEFAULT_DOC): void {
+  const p = w.phones[who], slot = p.slots[name]!;
+  if (!slot.timerDue) return;
+  slot.timerDue = false;
+  twoGmPublishDo(w, who, name, { type: 'due', gen: p.gen });
 }
 
-/** Delivers the server's answer to GM phone `who`'s in-flight PUT (waking the other GM on `'stored'`). */
-export function twoGmDeliverPut(w: TwoGmWorld, who: GmId, answer: Exclude<PutAnswer, 'unsent'> = 'stored'): void {
-  const p = w.phones[who], req = p.inflight;
+/** Delivers the server's answer to GM phone `who`'s in-flight PUT for `name` (default `'stash'`). */
+export function twoGmDeliverPut(w: TwoGmWorld, who: GmId, answer: Exclude<PutAnswer, 'unsent'> = 'stored', name = DEFAULT_DOC): void {
+  const p = w.phones[who], slot = p.slots[name]!, req = slot.inflight;
   if (!req) return;
-  p.inflight = null;
+  slot.inflight = null;
   if (answer === 'stored') {
     const stored: RoomDocCopy = { text: req.text, from: p.device };
-    w.doc = stored;
-    w.puts.push({ from: p.device, text: req.text, at: w.now });
-    if (p.shownGen === req.gen && p.gen === req.gen) p.shownDoc = { ...stored };
-    if (p.gen === req.gen) p.seen = req.text;
+    w.docs[name] = stored;
+    w.puts.push({ from: p.device, name, text: req.text, at: w.now });
+    if (p.shownGen === req.gen && p.gen === req.gen) p.shownDocs[name] = { ...stored };
+    if (p.gen === req.gen) { slot.seen = req.text; slot.claimed = false; }
     w.phones[who === 0 ? 1 : 0].wakePending = true;
   }
-  twoGmPublishDo(w, who, { type: 'answered', gen: req.gen, put: answer });
+  twoGmPublishDo(w, who, name, { type: 'answered', gen: req.gen, put: answer });
 }
 
-/** GM phone `who` leaves its stretch and starts a fresh one (mirrors `stretchLeft`: clears `seen`, drops timers/requests). */
+/** GM phone `who` leaves its stretch and starts a fresh one (mirrors `stretchLeft`: clears `seen` and `claimed`, drops timers/requests). */
 export function twoGmRestartStretch(w: TwoGmWorld, who: GmId): void {
   const p = w.phones[who];
-  p.seen = null;
-  p.timerDue = false;
-  p.inflight = null;
   p.wakePending = false;
-  twoGmPublishDo(w, who, { type: 'left' });
+  for (const [name, slot] of Object.entries(p.slots)) {
+    slot.seen = null;
+    slot.claimed = false;
+    slot.timerDue = false;
+    slot.inflight = null;
+    twoGmPublishDo(w, who, name, { type: 'left' });
+  }
   p.gen = (p.gen + 1) as Gen;
 }
 
 /** Drives wakes, debounce timers, and in-flight puts until quiescent, failing if puts do not settle within `maxSteps`. */
-export function twoGmSettle(w: TwoGmWorld, maxSteps = 40): number {
+export function twoGmSettle(w: TwoGmWorld, maxSteps = 80): number {
   let steps = 0;
   while (steps < maxSteps) {
     let moved = false;
     for (const who of [0, 1] as const) {
       const p = w.phones[who];
-      if (p.inflight) { twoGmDeliverPut(w, who, 'stored'); moved = true; steps++; }
-      else if (p.timerDue) { twoGmTimer(w, who); moved = true; steps++; }
-      else if (p.wakePending) { w.now += 40; twoGmPoll(w, who); moved = true; steps++; }
+      for (const [name, slot] of Object.entries(p.slots)) {
+        if (slot.inflight) { twoGmDeliverPut(w, who, 'stored', name); moved = true; steps++; break; }
+        if (slot.timerDue) { twoGmTimer(w, who, name); moved = true; steps++; break; }
+      }
+      if (moved) break;
+      if (p.wakePending) { w.now += 40; twoGmPoll(w, who); moved = true; steps++; break; }
     }
     if (!moved) return steps;
   }

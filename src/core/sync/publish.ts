@@ -8,17 +8,16 @@
 // change (audit SM-sync-3, BUG-sync-8).
 //
 // `mayPut` decides whether a built doc may overwrite the room's copy when a put is due: never when the room already
-// holds the same canonical text, and never only because a poll found another live GM phone's differing copy (which
-// otherwise made two GM phones with different saves overwrite each other at wake speed). A missing doc, this phone's
-// own doc, a local edit since this phone last looked in this stretch, or a writer that has not polled for
-// `WRITER_STALE_MS` (60 s, two hidden poll periods: a replaced GM phone) may put.
+// holds the same canonical text, and never only because a poll found another GM phone's differing copy (which otherwise
+// made two GM phones with different saves overwrite each other at wake speed). A missing doc, this phone's own doc, a
+// local edit since this phone last looked in this stretch, or an explicit GM claim on this device (`claimed`) may put.
+// There is no passive takeover on silence.
 //
 // A timer and a put belong to the stretch of the link they were set going in (link.ts `Gen`). Leaving it (`left`) drops
 // them and the too-big mark, and an answer of an old stretch moves nothing. Before, a put to a room the GM had left
 // held the doc back in the next room for up to 20 s, and its 413 put the shorter doc into the next room. A too-big
 // mark also stayed on the pill after the fight closed until the room was left; nothing to put now clears it
 // (`tooBigAfter`; audit SMX-sync-3).
-import { HIDDEN_POLL_MS } from './link.ts';
 import type { Gen } from './link.ts';
 import type { DeviceId } from '../ids.ts';
 
@@ -27,8 +26,6 @@ import type { DeviceId } from '../ids.ts';
 export const PUBLISH_MS = 800;
 /** The fight doc follows sooner: a player's phone waits on it to see its own move (link.ts `CHASE_MS`), and a fight's changes come one tap at a time. */
 export const PUBLISH_FIGHT_MS = 50;
-/** A GM phone that wrote a room doc is treated as gone after two hidden poll periods (60 s, well past `ONLINE_MS` 15 s and a dropped or backgrounded poll), so a replaced GM phone takes over without flapping on a dropped poll or brief app switch. */
-export const WRITER_STALE_MS = HIDDEN_POLL_MS * 2;
 /** The wait from a change of doc `name` to its put: fight, classOffer, holders, and ledger publish fast for live table interaction. */
 export const publishWait = (name: string): number =>
   (name === 'fight' || name === 'classOffer' || name === 'holders' || name === 'ledger' ? PUBLISH_FIGHT_MS : PUBLISH_MS);
@@ -121,26 +118,21 @@ export type MayPutInput = {
   readonly room: RoomDocCopy | null;
   /** This phone's device id. */
   readonly self: DeviceId;
-  /** The room's presence map (`deviceId -> ISO poll time`) from the GM's last poll, or null when the server sent none. */
-  readonly presence: Readonly<Record<string, string>> | null;
-  /** Server epoch ms from the same poll as `presence` (for comparing against `presence`). */
-  readonly now: number;
+  /** True when the GM explicitly claimed this room on this device for this doc. */
+  readonly claimed: boolean;
 };
 
 /**
  * Whether this GM phone should put its current doc into the room. Pure.
  * Puts when the room has no copy, the room's copy is from this device, this phone's doc changed since it last looked
- * (a local edit wins), or the room's presence shows the writer has not polled for at least `WRITER_STALE_MS` (60 s,
- * two hidden poll periods, so a replaced phone takes over). Never puts when the room already holds the same canonical
- * text, nor only because a poll found another live GM phone's differing copy.
+ * (a local edit wins), or the GM explicitly claimed the room on this device (`claimed`). Never puts when the room
+ * already holds the same canonical text, nor passively because another GM phone went silent.
  */
 export function mayPut(input: MayPutInput): boolean {
-  const { want, seen, room, self, presence, now } = input;
+  const { want, seen, room, self, claimed } = input;
   if (room === null) return true;
   if (want === room.text) return false;
   if (room.from === self) return true;
-  if (seen !== null && want !== seen) return true;
-  if (presence === null) return false;
-  const polled = Date.parse(presence[room.from] ?? '');
-  return !Number.isFinite(polled) || now - polled >= WRITER_STALE_MS;
+  if (claimed) return true;
+  return seen !== null && want !== seen;
 }
