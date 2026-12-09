@@ -453,6 +453,10 @@ export const GOLDEN_PATHS: readonly GoldenPath[] = [
         title: 'a campaign exported from the Data panel and imported on another phone brings the same hunters back',
       },
       {
+        file: 'tests/e2e/save.e2e.ts',
+        title: 'a save from a newer app opens read-only: the blocking takeover screen stops edits without Take over here, and nothing is overwritten',
+      },
+      {
         file: 'tests/e2e/upgrade.e2e.ts',
         title: 'a phone with an old app updates itself and is back in the room',
       },
