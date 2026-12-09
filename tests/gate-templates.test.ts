@@ -255,7 +255,7 @@ describe('GATE_TEMPLATES deterministic balance bands', () => {
         expect(all.stalled, `${tpl.slug} stalled`).toBe(0);
       }
     }
-  });
+  }, 30_000); // the driven sims take about 3 s here and over 6 s on the 4-way parallel CI runner
 
   test('D to A template Wave 1 packs hold >= 90% win, <= 7 rounds, and 0% stalled for geared 4-hunter parties', () => {
     const partyOf = (rank: Rank) => (['tank', 'bruiser', 'cannon', 'speed'] as const).map((a, i) => geared(a, rank, `${rank}-${i}`, RULES).row);
@@ -265,5 +265,5 @@ describe('GATE_TEMPLATES deterministic balance bands', () => {
       expect(w1.rounds, `${tpl.slug} W1 rounds`).toBeLessThanOrEqual(7.0);
       expect(w1.stalled, `${tpl.slug} W1 stalled`).toBe(0);
     }
-  });
+  }, 30_000);
 });
