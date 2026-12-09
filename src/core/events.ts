@@ -45,7 +45,7 @@ export type AppEvents = {
   'sync:sheets': { sheets: Record<SheetKey, Stored<ServedSheet>> };
   /** sync.ts when the room's shared documents change. Views that read a document (bestiary, gates, rules) redraw. */
   'sync:docs': { docs: RoomDocs };
-  /** sync.ts when the GM's online/away roster presence changes (independent of sheet/doc redraws). */
+  /** sync.ts when what a roster view draws from presence changes (online/away state, age bucket, or recent kicks; independent of sheet/doc redraws). */
   'sync:presence': { online: number };
   /**
    * sync.ts when the room answered a message from the outbox (src/core/sync/outbox.ts): `id` is the entry's (an event's

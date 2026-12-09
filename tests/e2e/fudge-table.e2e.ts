@@ -19,10 +19,16 @@ const sumLine = (kept: number, bonus: number): string => `${kept} ${bonus < 0 ? 
  * A GM and a player in one room, the player's Dice view open. `before` runs on the GM's Party board before the player
  * joins. Answers the player's sheet key and the STR check's bonus, read from the hunter's sheet.
  */
-async function table(device: (label: string) => Promise<{ page: Page }>, before?: (gm: Page) => Promise<void>): Promise<{ gm: Page; player: Page; key: string; bonus: number }> {
+async function table(device: (label: string) => Promise<{ page: Page }>, before?: (gm: Page) => Promise<void>): Promise<{ gm: Page; player: Page; key: string; bonus: number; weighPosts: unknown[] }> {
   const gm = (await device('gm')).page, player = (await device('player')).page;
   await onboardGM(gm);
   const code = await createRoom(gm);
+  const weighPosts: unknown[] = [];
+  gm.on('request', r => {
+    if (r.method() !== 'POST' || !new RegExp(`/api/rooms/${code}/events$`).test(new URL(r.url()).pathname)) return;
+    const b = JSON.parse(r.postData() ?? '{}');
+    if (b?.type === 'weigh') weighPosts.push(b.payload);
+  });
   await go(gm, 'gm');
   if (before) await before(gm);
   await onboardPlayer(player, HUNTER, code);
@@ -35,7 +41,7 @@ async function table(device: (label: string) => Promise<{ page: Page }>, before?
   });
   await expect.poll(() => held(player), { message: 'the weight the GM\'s phone sent at the join' }).toEqual(before ? { total: 2, force: null } : { total: 0, force: null });
   await go(player, 'dice');
-  return { gm, player, key, bonus };
+  return { gm, player, key, bonus, weighPosts };
 }
 
 /** The weight the player's phone holds for its hunter. */
@@ -209,4 +215,10 @@ test('the player\'s page names no weight: its text for a weighted roll equals it
   const heavy = await text();
   expect(heavy).toEqual(plain);
   expect(await player.evaluate(() => (document.querySelector('#view-dice') as HTMLElement).innerText.split('\n').filter(l => /weigh/i.test(l)))).toEqual([]);
+});
+
+test('a player joining the room sends exactly one weigh event from the GM', async ({ device }) => {
+  const { gm, weighPosts } = await table(device);
+  await expect.poll(() => gm.evaluate(() => hunterApp.store.get().settings.sync.outbox.length)).toBe(0);
+  expect(weighPosts, 'one weigh POST per join, not a duplicate from change re-entry').toHaveLength(1);
 });

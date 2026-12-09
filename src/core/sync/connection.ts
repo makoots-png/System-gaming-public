@@ -96,3 +96,18 @@ export function rosterSignature(rows: readonly RosterEntry[], open: Iterable<str
   return rows.map(r => `${r.key}\0${r.name}\0${r.level}\0${r.job}\0${r.state}\0${rosterStatus(r.state, r.seenMs)}\0${busy(r.key) ? 1 : 0}`).join('\n')
     + '\x01' + [...open].join('\0');
 }
+
+/**
+ * Signature of everything a roster view draws from presence and clock time: each player's key, online/away state,
+ * display age bucket (`rosterStatus`), and the keys of currently active recent kicks (`Allow back` rows). Changes when
+ * an away player's age bucket moves or a kick ages out, and stays identical across healthy online polls.
+ */
+export function presenceSignature(
+  rows: readonly Pick<RosterEntry, 'key' | 'state' | 'seenMs'>[],
+  kickKeys: Iterable<string>,
+): string {
+  const kicks = [...kickKeys].sort();
+  if (!rows.length && !kicks.length) return '';
+  return rows.map(r => `${r.key}\0${r.state}\0${rosterStatus(r.state, r.seenMs)}`).join('\n')
+    + '\x01' + kicks.join('\0');
+}

@@ -100,7 +100,7 @@ import { PUBLISH_IDLE, mayPut, publishStep, publishWait } from '../core/sync/pub
 import type { Publish, PublishEvent, PutAnswer } from '../core/sync/publish.ts';
 import { INTRO_WRITE_IDLE, introPollStamp, introWriteStep, keepLocalIntro } from '../core/sync/intro-write.ts';
 import type { IntroPollStamp, IntroWrite, IntroWriteEvent } from '../core/sync/intro-write.ts';
-import { connection } from '../core/sync/connection.ts';
+import { connection, presenceSignature } from '../core/sync/connection.ts';
 import type { Connection } from '../core/sync/connection.ts';
 import { parseInvite } from '../core/sync/invite.ts';
 import type { TapKind } from '../core/sync/taps.ts';
@@ -563,7 +563,7 @@ export function register(app: SyncHost): void {
             const r = parseRoomState(a.data); if (!r) return one(failedServer);
             if (!first) {
               if (r.same) return one(failedServer);
-              first = { docs: r.docs!, now: r.now, ...(r.tag ? { tag: r.tag } : {}) };
+              first = { docs: r.docs, now: r.now, ...(r.tag ? { tag: r.tag } : {}) };
             }
             const binds = joinsFor();
             if (!r.more) return { events: [{ type: 'headed', gen, cursor: r.next, gm: r.gm, kicked: 'hunter' in binds && kickedAt(first.docs, first.now, myKey(binds.hunter)) !== null }], data: { kind: 'head', now: r.now } };
@@ -690,11 +690,11 @@ export function register(app: SyncHost): void {
     const pollNow = Date.parse(r.now);
     const presenceAt = presenceOk && Number.isFinite(pollNow) ? pollNow : null;
     const keepIntro = keepLocalIntro(introWrite, introStamp);
-    const sameBoard = r.same === true && prevGen === link.gen;
-    const nextSheets = sameBoard ? shown.sheets : r.sheets!;
-    const rawDocs = sameBoard ? shown.docs : r.docs!;
-    const docs = !sameBoard && keepIntro && prevGen === link.gen && shown.docs.intro ? { ...rawDocs, intro: shown.docs.intro } : rawDocs;
-    const nextTag = r.tag ?? null;
+    const sameStretch = prevGen === link.gen;
+    const nextSheets = r.same ? (sameStretch ? shown.sheets : {}) : r.sheets;
+    const rawDocs = r.same ? (sameStretch ? shown.docs : {}) : r.docs;
+    const docs = !r.same && keepIntro && sameStretch && shown.docs.intro ? { ...rawDocs, intro: shown.docs.intro } : rawDocs;
+    const nextTag = r.same && !sameStretch ? null : (r.tag ?? null);
     const boardChanged = prevGen !== link.gen || nextTag === null || nextTag !== prevTag;
     shown = { gen: link.gen, tag: nextTag, sheets: nextSheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, presenceAt, presenceSig: prevPresenceSig, catalog: r.catalog ?? null };
     // a message the room took before this phone's join came while the phone was out of the room: it is told in one window
@@ -1595,11 +1595,12 @@ export function register(app: SyncHost): void {
   const detail = () => ({ conn: conn(), room: room(), lastOk, online: navigator.onLine, unsent: unsent(), locked: locked(), waiting: waiting(box(), room()),
     joining: link.at === 'joining' ? link.code : null, heard: link.at === 'live' && shown.gen === link.gen });
   const nInt = (x: unknown, max = 99999): number => Math.max(-max, Math.min(max, Math.trunc(Number(x)) || 0));
-  /** Emits `sync:presence` when the GM's online/away roster state changes, without forcing full sheet/doc redraws. */
+  /** Emits `sync:presence` when what a roster view draws from presence changes, without forcing full sheet/doc redraws. */
   function emitPresenceIfChanged(prevSig: string): void {
     if (shown.gen !== link.gen) return;
     const rs = gmRoom() ? roster() : [];
-    const sig = rs.map(r => `${r.key}:${r.state}`).join('\n');
+    const kickKeys = gmRoom() ? recentKicks().map(k => k.key) : [];
+    const sig = presenceSignature(rs, kickKeys);
     if (sig === prevSig) return;
     shown = { ...shown, presenceSig: sig };
     app.emit('sync:presence', { online: rs.filter(r => r.state === 'online').length });

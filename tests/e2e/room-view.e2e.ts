@@ -597,3 +597,46 @@ test('GM sees live sprite Arrival Cards, Show QR full-screen, Start with N playe
     await expect(p1.locator(V + '[data-qrfull]'), 'Show QR full-screen stays hidden inside Invite a friend').toBeHidden();
   });
 });
+
+test('a GM\'s Room view updates "away N min" in a quiet room via sync:presence', async ({ device }) => {
+  const gm = (await device('gm', { blockServiceWorker: true })).page;
+  const player = (await device('player', { blockServiceWorker: true })).page;
+  const code = await gmCreatesRoomInView(gm);
+  await onboardPlayer(player, 'Kai Away');
+  await playerJoinsInView(player, code);
+  await expect(gm.locator(V + '[data-roster]')).toContainText('Kai Away');
+
+  const playerDev = await player.evaluate(() => hunterApp.store.get().settings.deviceId);
+  await player.close();
+  // Let any initial GM join-weight write settle so the room is completely quiet.
+  await expect.poll(() => gm.evaluate(() => hunterApp.store.get().settings.sync.outbox.length)).toBe(0);
+
+  let ageMs = 65_000;
+  let quietSamePolls = 0;
+  await gm.route(new RegExp(`/api/rooms/${code}\\?after=`), async route => {
+    const resp = await route.fetch();
+    const body = await resp.json();
+    if (body && body.presence && body.now) {
+      const nowMs = Date.parse(body.now);
+      if (Number.isFinite(nowMs)) body.presence[playerDev] = new Date(nowMs - ageMs).toISOString();
+    }
+    if (ageMs === 240_000 && body?.same === true) quietSamePolls++;
+    await route.fulfill({ response: resp, json: body });
+  });
+
+  await expect(gm.locator(V + '[data-roster]')).toContainText('away 1 min', { timeout: 20_000 });
+
+  await gm.evaluate(() => {
+    (globalThis as any).__fxCounts = { presence: 0, sheets: 0 };
+    hunterApp.on('sync:presence', () => { (globalThis as any).__fxCounts.presence++; });
+    hunterApp.on('sync:sheets', () => { (globalThis as any).__fxCounts.sheets++; });
+  });
+
+  ageMs = 240_000;
+  await expect(gm.locator(V + '[data-roster]')).toContainText('away 4 min', { timeout: 20_000 });
+  const counts = await gm.evaluate(() => (globalThis as any).__fxCounts as { presence: number; sheets: number });
+  expect(quietSamePolls, 'server answered with conditional same:true in the quiet room').toBeGreaterThanOrEqual(1);
+  expect(counts.sheets, 'quiet room did not re-emit sync:sheets').toBe(0);
+  expect(counts.presence, 'moving away 1 min -> away 4 min emitted sync:presence').toBeGreaterThanOrEqual(1);
+  await gm.unroute(new RegExp(`/api/rooms/${code}\\?after=`));
+});

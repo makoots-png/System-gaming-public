@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { presenceAge, rosterSignature, rosterStatus } from '../src/core/sync/connection.ts';
+import { presenceAge, presenceSignature, rosterSignature, rosterStatus } from '../src/core/sync/connection.ts';
 import type { RosterEntry } from '../src/core/sync/connection.ts';
 
 describe('presenceAge', () => {
@@ -81,5 +81,43 @@ describe('rosterSignature', () => {
       .not.toBe(atNow);
     expect(rosterSignature([row({ state: 'away', seenMs: 20_000 })], open, k => k === 'd-p1:h1'))
       .not.toBe(atNow);
+  });
+});
+
+describe('presenceSignature', () => {
+  const row = (overrides: Partial<RosterEntry> = {}): RosterEntry => ({
+    key: 'd-p1:h1',
+    name: 'Kai',
+    level: 5,
+    job: 'Shadow',
+    state: 'online',
+    seenMs: 1_000,
+    ...overrides,
+  });
+
+  test('does not change when an online player\'s poll time moves or an away player stays in the same age bucket', () => {
+    expect(presenceSignature([], [])).toBe('');
+    expect(presenceSignature([row({ state: 'online', seenMs: 1_000 })], []))
+      .toBe(presenceSignature([row({ state: 'online', seenMs: 12_000 })], []));
+    expect(presenceSignature([row({ state: 'away', seenMs: 35_000 })], ['d-k1:h1']))
+      .toBe(presenceSignature([row({ state: 'away', seenMs: 85_000 })], ['d-k1:h1']));
+    expect(presenceSignature([row({ state: 'online', seenMs: 2_000 })], ['d-k2:h2', 'd-k1:h1']))
+      .toBe(presenceSignature([row({ state: 'online', seenMs: 9_000 })], ['d-k1:h1', 'd-k2:h2']));
+  });
+
+  test('changes when an away player\'s age bucket moves, when state flips, or when a recent kick ages out', () => {
+    const awayNow = presenceSignature([row({ state: 'away', seenMs: 20_000 })], []);
+    const away1m = presenceSignature([row({ state: 'away', seenMs: 65_000 })], []);
+    const away2m = presenceSignature([row({ state: 'away', seenMs: 125_000 })], []);
+    expect(awayNow).not.toBe(away1m);
+    expect(away1m).not.toBe(away2m);
+
+    const online = presenceSignature([row({ state: 'online', seenMs: 2_000 })], []);
+    expect(online).not.toBe(awayNow);
+
+    const withKick = presenceSignature([row({ state: 'online', seenMs: 2_000 })], ['d-k1:h1']);
+    expect(withKick).not.toBe(online);
+    const kickAgedOut = presenceSignature([row({ state: 'online', seenMs: 5_000 })], []);
+    expect(kickAgedOut).not.toBe(withKick);
   });
 });

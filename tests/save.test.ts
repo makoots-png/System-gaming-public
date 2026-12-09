@@ -33,6 +33,7 @@ import { cid, day, dev, gmKey, hid, iid, qid, rbid, room, shid, tid } from './fi
 import { dayKey } from '../src/core/day.ts';
 import { rowHp } from '../src/core/combat/row-hp.ts';
 import { bagOf } from '../src/core/hunter/inventory.ts';
+import { untouched } from '../src/core/party.ts';
 import { DAGGER_DEF_ID, customId } from './fixtures/items.ts';
 
 type Raw = Record<string, any>;
@@ -1300,5 +1301,13 @@ describe('Hunter.tutorial state persists and repairs safely', () => {
       expect(onlyHunter(parseRaw(withHunter({ tutorial: bad }))).tutorial, JSON.stringify(bad)).toBe('skipped');
       expect(parseSheetHunter({ ...newHunter(RULES), id: 'h1', tutorial: bad })?.tutorial, JSON.stringify(bad)).toBe('skipped');
     }
+  });
+
+  test('a blank hunter parsed without a tutorial field stays untouched', () => {
+    const rawHunter = copy(newHunter(RULES)) as Raw;
+    delete rawHunter.tutorial;
+    const h = onlyHunter(parseRaw({ schema: SCHEMA, settings: { mode: 'gm', onboarded: true }, hunters: [rawHunter] }));
+    expect(h.tutorial).toBe('skipped');
+    expect(untouched(h, RULES)).toBe(true);
   });
 });

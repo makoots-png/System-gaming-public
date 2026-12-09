@@ -453,8 +453,9 @@ function apply(w: World, p: Phone, data: Data, cursor: SaveFields | null, before
   }
   const { r, after } = data;
   skewFrom(w, p, r.now);
-  const sameBoard = r.same === true && p.shown.gen === p.link.gen;
-  p.shown = { gen: p.link.gen, tag: r.tag ?? null, sheets: sameBoard ? p.shown.sheets : r.sheets!, docs: sameBoard ? p.shown.docs : r.docs! };
+  const sheets = r.same ? (p.shown.gen === p.link.gen ? p.shown.sheets : {}) : r.sheets;
+  const docs = r.same ? (p.shown.gen === p.link.gen ? p.shown.docs : {}) : r.docs;
+  p.shown = { gen: p.link.gen, tag: r.tag ?? null, sheets, docs };
   // sync.ts `landPage`: the page's lands and its cursor are one write. No move falls between the statements of one
   // `apply`, so a reload here finds both or neither, as a phone's one write does.
   const page = r.events.filter(e => e.seq > after).sort((a, b) => a.seq - b.seq);

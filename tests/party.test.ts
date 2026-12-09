@@ -148,6 +148,7 @@ describe('a hunter nothing was played on', () => {
     ['named Hunter', h => ({ ...h, name: 'Hunter' }), true],
     ['with an emblem, a color and a later change time', h => ({ ...h, emblem: 'W', color: '#f00', updatedAt: '2026-11-15T10:00:00Z' }), true],
     ['with the daily quest every new hunter gets', h => ({ ...h, quests: [{ ...newQuest(), id: qid('q9'), kind: 'daily' }], daily: { ...h.daily, lastCheckedKey: day('2026-11-15') } }), true],
+    ['with tutorial skipped', h => ({ ...h, tutorial: 'skipped' }), true],
     ['at level 2', h => ({ ...h, level: 2 }), false],
     ['with 10 XP', h => ({ ...h, xp: 10 }), false],
     ['with 5 gold', h => ({ ...h, gold: 5 }), false],

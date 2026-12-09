@@ -959,14 +959,15 @@ export function register(app) {
   /** The players' hunters this phone has sent their weight to since each joined the room (table-weight.ts `WeightsTold`). */
   const toldMemory = store.device('weights-told');
   /**
-   * The room's sheets changed: each player's hunter that joined since is sent its whole weight (`weightsJoined`), in one
-   * write; the hunters told are kept only once that write is made, so a refused one is tried with the next sheets.
+   * The room's sheets changed (or a store write ran after a refused attempt): each player's hunter that joined since is
+   * sent its whole weight (`weightsJoined`), in one write; the hunters told are kept only once that write is made, so a
+   * refused one is tried with the next sheets or store change.
    */
   function weighJoined() {
     const code = room();
-    if (!code || app.seat() !== 'gm') return;
+    if (!code || app.seat() !== 'gm' || !A().sync.detail().heard) return;
     const was = toldMemory.read(), r = weightsJoined(was, code, remotes().map(x => x.key), S().tableWeight);
-    if (r.weighs.length && !gmWrite('gm-weight', null, weighEvents(r.weighs), [])) return;
+    if (r.weighs.length && !gmWrite('gm-weight-join', null, weighEvents(r.weighs), [])) return;
     if (JSON.stringify(r.told) !== JSON.stringify(was)) toldMemory.write(r.told);
   }
 
@@ -2173,6 +2174,8 @@ export function register(app) {
   app.on('sync:presence', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderRoom(); renderBoard(); } });
   app.on('sync:sheets', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderBoard(); renderTargets(); $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories')); $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes')); paintCards(); paintLedger(); } });
   app.on('sync:sheets', weighJoined);
+  // defer past the outer gmWrite + flush so toldMemory updates before any retry runs (feats.js, quests.js)
+  app.on('change', c => { if (c.reason !== 'gm-weight-join') queueMicrotask(weighJoined); });
   // a player's reward asked of the GM (hunter/pending.ts): kept waiting once by its id, with its log line
   app.on('sync:event', ({ event: ev }) => {
     const code = room();
