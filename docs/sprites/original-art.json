@@ -13,24 +13,26 @@
       "publicPath": "sprites/original/tunnel-rat.png",
       "rawName": "tunnel-rat.jpg",
       "createdDate": "2026-12-09",
-      "prompt": "Tunnel Rat: one chunky, muscular, snarling dog-sized dungeon sewer rat standing on four sturdy clawed paws in an aggressive combat crouch facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites (bold chunky miniature proportions viewed from a slight high-3/4 isometric angle, native 1:1 crisp pixel clusters, tight 14-18 color high-contrast stepped palette, overhead-front light direction). Warm russet-chestnut and rich tan-brown shaggy fur with bright warm-ochre and pale cream-tan overhead highlights along its arched back, head, and haunches (bright and saturated enough to read crisply against a very dark navy #060d16 battle map, NO muddy gray-olive mottling), crisp solid 1-px near-black (#101010) outer outline and bold dark interior fur-clump creases, curved pale pinkish-ivory scaly tail and pointed ears, snarling jaws showing bright ivory-white fangs and sharp pale claws. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
+      "prompt": "Tunnel Rat: one chunky, hunched giant dungeon sewer rat scurrying low to the ground on four short sturdy clawed rodent paws facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites and docs/sprites/style.md (bold chunky miniature proportions viewed from a slight high-3/4 isometric angle, native 1:1 crisp pixel clusters, tight 14-18 color high-contrast stepped palette, overhead-front light direction). Unmistakably a RAT, NOT a fox and NOT a dog: low crouched scurrying rodent body close to the floor, narrow pointed rat snout with crisp pale whiskers, dark beady eye, snarling rodent mouth showing bright ivory-white front incisors, TWO BIG ROUND pale-pink-lined rodent ears (clearly round mouse/rat ears, NOT tall pointed fox ears), and a LONG bare hairless pale pinkish-beige scaly rat tail curving clearly up and behind in an S-curve. Muted earthy rat fur colors ONLY (STRICTLY NO fox orange, NO ginger, NO bright rust-orange): weathered dusky taupe-brown and cool mouse-gray shaggy fur with crisp bright warm stone-gray and dusty pale-parchment overhead fur highlights along its low arched back, haunches, and head so it reads cleanly and brightly against a very dark navy (#060d16) battle map while staying unmistakably muted brown-gray rat fur. Crisp solid 1-px near-black (#101010) outer outline and bold dark interior fur-clump crease lines. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body rat with full long bare tail completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 36,
-        "maxW": 48,
+        "targetH": 38,
+        "maxW": 50,
         "colors": 18,
         "minStep": 26,
-        "targetP95": 200,
-        "satBoost": 1.1,
+        "targetP95": 212,
+        "satBoost": 1.08,
         "breakLum": 195,
-        "maxInteriorInk": 0.22,
-        "alphaCut": 0.25,
+        "maxInteriorInk": 0.14,
+        "alphaCut": 0.2,
         "erode": 1,
+        "contrast": 1.12,
         "noExteriorOutline": true,
         "centerMode": "bbox"
       },
       "references": [
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
-        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png"
       ]
     },
     {
@@ -430,17 +432,17 @@
       "publicPath": "sprites/original/crypt-warden.png",
       "rawName": "crypt-warden.jpg",
       "createdDate": "2026-12-09",
-      "prompt": "Crypt Warden: one imposing, broad-shouldered undead tomb captain boss in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites (~4 heads tall, heroic stout armored boss silhouette viewed from a slight high-3/4 isometric camera angle, commanding battle stance facing 3/4 to the right). Bright bleached-ivory skeletal face visible beneath a gleaming polished pale-steel and bright verdigris-turquoise gothic funerary crown helm, clad in chunky bright verdigris-patina bronze and gleaming silver-steel gothic plate armor with crisp white specular armor edge highlights and spiked tomb pauldrons (bright, rich patina teal-bronze and bright silver so it pops cleanly against a dark navy #060d16 battle map, NOT dark charcoal mush), wearing a tattered rich teal-jade burial mantle behind (NO crimson cloak, NO red plume, NO halberd, clearly distinct from Igris), gripping a massive broad gleaming pale-steel two-handed greatsword with bright white specular blade edge angled forward, and a bright antique-gold tomb bell hanging at its hip. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines. Strictly NO glow, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
+      "prompt": "Crypt Warden: one imposing, broad-shouldered undead tomb captain boss in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions matching the reference sprites and docs/sprites/style.md (~4 heads tall, heroic stout armored boss silhouette viewed from a slight high-3/4 isometric camera angle, commanding battle stance facing 3/4 to the right). Unmistakable undead bone, ash, gray, and dark-purple tomb-lord palette (STRICTLY NO teal, NO turquoise, NO cyan, NO verdigris, NO ocean blue, NO crimson cloak, NO red plume, NO halberd, clearly distinct from Igris): bright bleached-ivory skeletal skull face and jaw with dark hollow eye sockets beneath a battered pale ash-steel and tarnished antique-gold funerary iron crown helm, clad in chunky weathered pale ash-steel, bone-gray, and blackened-iron gothic tomb plate armor with crisp bright silver-white specular edge highlights and pale-ivory bone-spiked shoulder pauldrons, wearing a tattered deep dusky-plum and dark violet-purple burial mantle and tabard with muted lavender-ash fold highlights (somber undead dark purple, NOT bright neon magenta, NOT teal), gripping a massive broad gleaming pale-steel two-handed greatsword with bright white specular blade edge angled forward-right, and a tarnished antique-bronze tomb bell hanging at its hip. High readability against a very dark navy (#060d16) battle map via bright ivory skull, pale ash-steel plate highlights, dusky purple cloth, and gleaming greatsword. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines. Strictly NO glow, NO magic aura, NO green wisps, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body figure and full greatsword completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
         "targetH": 54,
-        "maxW": 56,
+        "maxW": 58,
         "colors": 18,
         "minStep": 26,
         "targetP95": 220,
-        "satBoost": 1.12,
+        "satBoost": 1.24,
         "breakLum": 195,
-        "maxInteriorInk": 0.22,
-        "alphaCut": 0.24,
+        "maxInteriorInk": 0.2,
+        "alphaCut": 0.22,
         "erode": 1,
         "noExteriorOutline": true,
         "centerMode": "feet"
@@ -700,18 +702,26 @@
       "publicPath": "sprites/original/cerberus.png",
       "rawName": "cerberus.jpg",
       "createdDate": "2026-12-09",
-      "prompt": "Cerberus: one powerful, chunky, muscular demonic three-headed guardian hound boss in a wide planted quadruped predator stance facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite proportions (bold chunky miniature viewed from a slight high-3/4 isometric angle, style refs: wesnoth great-troll.png, deathknight.png). THREE clearly separated distinct snarling mastiff-wolf heads on thick muscular necks fanned out so all three heads read cleanly in silhouette (upper-left head roaring high, center head lunging forward, lower-right head snapping forward-low), bright ivory-white bared fangs, gleaming steel-gray spiked iron collars around all three necks, rich slate-charcoal and weathered iron-gray muscular fur with crisp pale-slate overhead ridge highlights and bold dull matte rust-crimson mane fur along its shoulders and spine, sturdy clawed paws and whip-tail. Native 1:1 crisp Wesnoth pixel clusters, tight 14-18 color high-contrast stepped palette, crisp solid 1-px near-black (#101010) outer outline and bold dark interior crease lines, overhead-front light direction. Strictly NO fire, NO flames, NO glowing eyes, NO glow, NO embers, NO sparkles, NO smoke aura, NO ground shadow, NO floor, NO text, NO UI. Single full-body three-headed creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
+      "prompt": "Cerberus: one powerful, chunky, muscular demonic three-headed hellhound boss in a wide planted quadruped predator stance facing 3/4 to the right, drawn in classic Battle for Wesnoth 72x72 tactical pixel-art sprite style matching the reference sprites and docs/sprites/style.md (bold chunky miniature proportions viewed from a slight high-3/4 isometric angle, native 1:1 crisp pixel clusters, tight 14-18 color high-contrast stepped palette, overhead-front light direction). THREE clearly separated distinct snarling mastiff-wolf heads on thick muscular necks fanned out so all three heads read unmistakably in silhouette (upper head raised roaring, middle head lunging forward, lower head snapping forward-low), wide roaring jaws showing prominent bright ivory-white fangs and vivid crimson tongues. Bright, saturated, high-contrast coat that reads vividly against a very dark navy (#060d16) battle map: weathered warm steel-slate and smoky iron-brown muscular fur with bright crisp pale-silver and warm-parchment overhead highlights along its broad shoulders, ribs, haunches, and all three heads (NOT dim dark black-gray mud), thick vibrant brick-crimson and burnt-terracotta spiked hackle mane running along all three necks and back, gleaming tarnished antique-bronze and polished pale-steel spiked iron collars with crisp white specular glints around all three necks, sturdy muscular legs with sharp bright ivory claws, and a curving barbed hound tail. Crisp solid 1-px near-black (#101010) outer outline and bold dark interior muscle crease lines. Strictly NO fire, NO flames, NO glowing eyes, NO glow, NO embers, NO smoke aura, NO blur, NO sparkles, NO ground shadow, NO drop shadow, NO floor, NO text, NO UI. Single full-body three-headed creature completely inside frame with generous margin on all sides on a flat uniform solid bright magenta (#FF00FF) background ONLY.",
       "postprocess": {
-        "targetH": 44,
-        "maxW": 50,
-        "colors": 16,
-        "alphaCut": 0.24,
+        "targetH": 46,
+        "maxW": 56,
+        "colors": 18,
+        "minStep": 26,
+        "targetP95": 215,
+        "satBoost": 1.18,
+        "breakLum": 195,
+        "maxInteriorInk": 0.2,
+        "alphaCut": 0.22,
         "erode": 1,
-        "centerMode": "bbox",
-        "minStep": 28,
-        "breakLum": 182,
-        "maxInteriorInk": 0.28
-      }
+        "noExteriorOutline": true,
+        "centerMode": "bbox"
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png"
+      ]
     },
     {
       "id": "enemy-ice-bear",
