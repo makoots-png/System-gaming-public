@@ -411,3 +411,34 @@ test('a rat given the Plague passes it to the rat beside it once a round has pas
   });
   void player;
 });
+
+test('a GM copies Sunken Crypt from Battle maps to copy in the Workshop, edits it in the map maker, and shares it', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  await setupGoblinDenGM(gm);
+  await go(gm, 'workshop');
+  const sec = gm.locator('#view-workshop [data-ws="map"]');
+  await sec.locator('[data-examples] summary').tap();
+  await expect(sec.locator('[data-examples] summary')).toHaveText('Battle maps to copy (12)');
+  await sec.getByRole('button', { name: 'Duplicate Sunken Crypt' }).tap();
+  await expect(gm.locator('#toasts .toast', { hasText: 'Sunken Crypt is in your maps.' })).toBeVisible();
+
+  const savedRow = sec.locator('ul.ws-list > li:not([data-example])', { hasText: 'Sunken Crypt' });
+  await expect(savedRow).toHaveCount(1);
+  await expect(savedRow).toContainText('12 by 10');
+  await expect(savedRow).toContainText('fog, sight 7');
+
+  // Opens cleanly in map-maker with fog, sight 7, and Chilling mist intact
+  await savedRow.locator('[data-act="edit"]').tap();
+  await expect(maker(gm).locator('[data-name]')).toHaveValue('Sunken Crypt');
+  await expect(maker(gm).locator('[data-fog]')).toBeChecked();
+  await expect(maker(gm).locator('[data-sight]')).toHaveValue('7');
+  await expect(maker(gm).locator('.mk-preview')).toContainText('Chilling mist: 4 tiles');
+  await maker(gm).locator('[data-apply]').tap();
+  await expect(maker(gm)).toHaveCount(0);
+
+  // Shares cleanly as an HS1 pack code
+  await savedRow.locator('[data-act="more"]').tap();
+  await gm.locator('.sys-overlay.show', { hasText: 'Sunken Crypt' }).locator('.sys-actions button', { hasText: 'Share' }).tap();
+  await expect(gm.locator('.sys-overlay.show', { hasText: 'Share code' }).locator('[data-pack-code]')).toHaveValue(/^HS1\./);
+  await answerWindow(gm, 'Share code', 'Close');
+});

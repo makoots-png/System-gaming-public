@@ -27,6 +27,7 @@ import { CATALOG_CONFLICT_WORDS } from '../core/sync/catalog-publish.ts';
 import { duplicateFeat, featOff, featOn, removeFeat } from '../core/library.ts';
 import { storyMaker } from './story-maker.js';
 import { exampleStories } from '../core/empty-seat.ts';
+import { MAP_BOUNDS, exampleMapBySlug, exampleMaps, mapId } from '../core/registry/maps.ts';
 import { storyMeta } from '../core/story/story.ts';
 import { STORY_WORDS, isRunning } from '../core/story/run.ts';
 
@@ -42,7 +43,7 @@ const KINDS = [
   ['story', 'Stories', 'A story is a set of chapters that you open one at a time over several sessions. When you open a chapter, you can display a window to players, send a reward, and issue a quest. Nothing in a story happens until you open its chapter.', 'New story'],
 ];
 /** The fold of examples to copy under a section: its heading, by kind. */
-const EXAMPLES_LABEL = { status: 'Example statuses to copy', skill: 'Example skills to copy', bundle: 'Awards for roleplay to copy', story: 'Stories to copy' };
+const EXAMPLES_LABEL = { status: 'Example statuses to copy', skill: 'Example skills to copy', bundle: 'Awards for roleplay to copy', map: 'Battle maps to copy', story: 'Stories to copy' };
 /** Each section's kind in a pack (src/core/pack.ts). */
 const PACK_KIND = { status: 'statuses', item: 'items', skill: 'skills', monster: 'monsters', npc: 'npcs', bundle: 'rewards', map: 'maps', feat: 'feats', story: 'stories' };
 
@@ -143,6 +144,11 @@ export function register(app) {
     if (kind === 'skill') return exampleSkills(R).map((k, i) => [String(i), k.name, k.type, k.desc]);
     // the GM's awards for roleplay (registry/bundles.ts): given from a hunter's card as they are, copied here to change one
     if (kind === 'bundle') return BUILT_IN_BUNDLES.map(b => [b.key, b.name, MOMENT_WORDS[b.moment], [b.window.title, ...rewardLines(R, b.rewards)].join(' · ')]);
+    if (kind === 'map') return exampleMaps(R).map(e => {
+      const zones = [...new Set(e.map.zones.map(z => z.name))];
+      const meta = [e.summary, zones.length ? zones.join(', ') : '', e.map.fog ? `fog, sight ${e.map.sight}` : ''].filter(Boolean).join(' · ');
+      return [e.slug, e.map.name, `${e.rank} · ${e.map.w} by ${e.map.h}`, meta];
+    });
     if (kind === 'story') return exampleStories(R).map(e => [e.key, e.story.name, '', `${storyMeta(e.story)} · ${e.story.when}`]);
     return [];
   }
@@ -168,6 +174,13 @@ export function register(app) {
       const name = namedLike(L.rewards, b.name, null) ? copyName(b.name, L.rewards.map(x => x.name), 60) : b.name;
       const done = A().bundles.save(name, b.rewards, null, b.window);
       if (ui.wrote('Workshop', done, savedWords('bundle', name))) ui.toast('Workshop', `${name} is in your bundles.`);
+      return;
+    }
+    if (kind === 'map') {
+      const e = exampleMapBySlug(id, R); if (!e) return;
+      const name = namedLike(L.maps, e.map.name, null) ? copyName(e.map.name, L.maps.map(x => x.name), MAP_BOUNDS.name) : e.map.name;
+      const done = store.apply('library-example-map', atLibrary(l => saveEntry(l, 'maps', { ...e.map, id: mapId(store.id('mp')), name })));
+      if (ui.wrote('Workshop', done, savedWords('map', name))) ui.toast('Workshop', `${name} is in your maps.`);
       return;
     }
     if (kind === 'story') {

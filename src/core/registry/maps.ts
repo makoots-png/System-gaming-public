@@ -118,6 +118,475 @@ export function starterBattleMap(R: Rules, id: MapId = mapId('mp-tidewall')): Ba
   return parsed;
 }
 
+/** One shipped example battle map shown in the Workshop (`Battle maps to copy`) and used by zero-prep gate templates. */
+export type ExampleBattleMap = {
+  readonly slug: string;
+  readonly rank: string;
+  readonly summary: string;
+  readonly map: BattleMap;
+};
+
+type RawExampleMap = {
+  readonly slug: string;
+  readonly rank: string;
+  readonly summary: string;
+  readonly raw: Record<string, unknown>;
+};
+
+const pt = (x: number, y: number): { readonly x: number; readonly y: number } => ({ x, y });
+const dice = (count: number, sides: number): { readonly kind: 'dice'; readonly count: number; readonly sides: number } => ({ kind: 'dice', count, sides });
+const num = (value: number): { readonly kind: 'number'; readonly value: number } => ({ kind: 'number', value });
+const poisonOps = [
+  { op: 'damage', type: 'true', amount: dice(1, 4) },
+  { op: 'stat', key: 'ctl', amount: num(-8) },
+] as const;
+
+const EXAMPLE_MAP_RAW: readonly RawExampleMap[] = [
+  {
+    slug: 'tidewall-cannery',
+    rank: 'E-rank',
+    summary: 'Harbor dock and cannery packing floor with crate cover.',
+    raw: TIDEWALL_CANNERY_MAP,
+  },
+  {
+    slug: 'drainage-culvert',
+    rank: 'E-rank',
+    summary: 'Twin sewer walkways, grated drains, stone piers, and a central crossing.',
+    raw: {
+      name: 'Drainage Culvert',
+      w: 12,
+      h: 10,
+      tiles: [
+        '############',
+        '#..o....o..#',
+        '#....~~....#',
+        '#..._~~_...#',
+        '#..o....o..#',
+        '#..o....o..#',
+        '#..._~~_...#',
+        '#....~~....#',
+        '#..o....o..#',
+        '############',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(1, 4), pt(1, 5), pt(2, 3), pt(2, 6), pt(1, 2), pt(1, 7)],
+        foe: [pt(9, 4), pt(9, 1), pt(9, 7), pt(10, 4), pt(10, 5), pt(8, 3), pt(8, 6), pt(10, 2)],
+      },
+      zones: [
+        {
+          id: 'toxic-seep',
+          name: 'Toxic seep',
+          ops: poisonOps,
+          ground: { kind: 'tiles', tiles: [pt(5, 2), pt(6, 2), pt(5, 3), pt(6, 3)] },
+        },
+      ],
+    },
+  },
+  {
+    slug: 'sunken-crypt',
+    rank: 'E to D',
+    summary: 'Sarcophagus walls and alcove pillars in low visibility.',
+    raw: {
+      name: 'Sunken Crypt',
+      w: 12,
+      h: 10,
+      tiles: [
+        '############',
+        '#..o....o..#',
+        '#..#....#..#',
+        '#....o.....#',
+        '#.....#....#',
+        '#.....#....#',
+        '#....o.....#',
+        '#..#....#..#',
+        '#..o....o..#',
+        '############',
+      ].join(''),
+      fog: true,
+      sight: 7,
+      starts: {
+        party: [pt(1, 4), pt(1, 5), pt(2, 3), pt(2, 6), pt(1, 3), pt(1, 6)],
+        foe: [pt(9, 4), pt(9, 5), pt(10, 3), pt(10, 6), pt(9, 1), pt(9, 8), pt(10, 4), pt(10, 5)],
+      },
+      zones: [
+        {
+          id: 'chilling-mist',
+          name: 'Chilling mist',
+          ops: [{ op: 'speed', pct: -25 }],
+          ground: { kind: 'tiles', tiles: [pt(4, 4), pt(5, 4), pt(4, 5), pt(5, 5)] },
+        },
+      ],
+    },
+  },
+  {
+    slug: 'flooded-subway',
+    rank: 'E to D',
+    summary: 'Two raised rail platforms with benches over flooded tracks.',
+    raw: {
+      name: 'Flooded Subway',
+      w: 14,
+      h: 10,
+      tiles: [
+        '##############',
+        '#..o..#...o..#',
+        '#.....o......#',
+        '#~~~.~~~~.~~~#',
+        '#~~~.~~~~.~~~#',
+        '#~~~.~~~~.~~~#',
+        '#~~~.~~~~.~~~#',
+        '#......o.....#',
+        '#..o...#..o..#',
+        '##############',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(1, 2), pt(2, 2), pt(1, 7), pt(2, 7), pt(1, 4), pt(1, 5)],
+        foe: [pt(11, 4), pt(11, 2), pt(11, 7), pt(12, 2), pt(12, 7), pt(11, 5), pt(10, 2), pt(10, 7)],
+      },
+      zones: [
+        {
+          id: 'live-rail',
+          name: 'Live rail',
+          ops: [{ op: 'damage', type: 'arcane', amount: dice(1, 4) }],
+          ground: { kind: 'tiles', tiles: [pt(5, 4), pt(6, 4), pt(7, 4), pt(8, 4)] },
+        },
+      ],
+    },
+  },
+  {
+    slug: 'chitin-burrows',
+    rank: 'E to D',
+    summary: 'Carved tunnel ribs, sticky ichor pockets, and egg-cluster cover.',
+    raw: {
+      name: 'Chitin Burrows',
+      w: 14,
+      h: 12,
+      tiles: [
+        '##############',
+        '###...o....###',
+        '##..#....#..##',
+        '#..o..~~..o..#',
+        '#....#~~#....#',
+        '#..~......~..#',
+        '#..~......~..#',
+        '#....#~~#....#',
+        '#..o..~~..o..#',
+        '##..#....#..##',
+        '###....o...###',
+        '##############',
+      ].join(''),
+      fog: true,
+      sight: 8,
+      starts: {
+        party: [pt(1, 5), pt(1, 6), pt(2, 4), pt(2, 7), pt(2, 5), pt(2, 6)],
+        foe: [pt(11, 5), pt(11, 6), pt(12, 5), pt(12, 6), pt(11, 4), pt(11, 7), pt(10, 4), pt(10, 7)],
+      },
+      zones: [
+        {
+          id: 'acid-north',
+          name: 'Acid pool',
+          ops: poisonOps,
+          ground: { kind: 'tiles', tiles: [pt(6, 3), pt(7, 3), pt(6, 4), pt(7, 4)] },
+        },
+        {
+          id: 'acid-south',
+          name: 'Acid pool',
+          ops: poisonOps,
+          ground: { kind: 'tiles', tiles: [pt(6, 7), pt(7, 7), pt(6, 8), pt(7, 8)] },
+        },
+      ],
+    },
+  },
+  {
+    slug: 'overgrown-courtyard',
+    rank: 'D-rank',
+    summary: 'Four stone planters around a cracked central fountain.',
+    raw: {
+      name: 'Overgrown Courtyard',
+      w: 12,
+      h: 12,
+      tiles: [
+        '############',
+        '#....~~....#',
+        '#.oo....oo.#',
+        '#.o..~~..o.#',
+        '#....~~....#',
+        '#..~.__.~..#',
+        '#..~.__.~..#',
+        '#....~~....#',
+        '#.o..~~..o.#',
+        '#.oo....oo.#',
+        '#....~~....#',
+        '############',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(1, 5), pt(1, 6), pt(2, 5), pt(2, 6), pt(1, 4), pt(1, 7)],
+        foe: [pt(9, 5), pt(9, 6), pt(10, 5), pt(10, 6), pt(9, 4), pt(9, 7), pt(10, 4), pt(10, 7)],
+      },
+      zones: [],
+    },
+  },
+  {
+    slug: 'sunken-cistern',
+    rank: 'D to C',
+    summary: 'Wide stone causeway with cover columns over deep water and shallows.',
+    raw: {
+      name: 'Sunken Cistern',
+      w: 14,
+      h: 10,
+      tiles: [
+        '##############',
+        '#..__~~~~__..#',
+        '#..__~oo~__..#',
+        '#..~......~..#',
+        '#....o..o....#',
+        '#....o..o....#',
+        '#..~......~..#',
+        '#..__~oo~__..#',
+        '#..__~~~~__..#',
+        '##############',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(1, 4), pt(1, 5), pt(2, 4), pt(2, 5), pt(1, 3), pt(1, 6)],
+        foe: [pt(11, 4), pt(11, 5), pt(12, 4), pt(12, 5), pt(11, 3), pt(11, 6), pt(12, 3), pt(12, 6)],
+      },
+      zones: [],
+    },
+  },
+  {
+    slug: 'frostbite-gorge',
+    rank: 'C to B',
+    summary: 'Ice walls, snowdrifts, and boulder cover across three lanes.',
+    raw: {
+      name: 'Frostbite Gorge',
+      w: 14,
+      h: 12,
+      tiles: [
+        '##############',
+        '###...~~...###',
+        '##..o.~~.o..##',
+        '#....####....#',
+        '#..~......~..#',
+        '#..o......o..#',
+        '#..o......o..#',
+        '#..~......~..#',
+        '#....####....#',
+        '##..o.~~.o..##',
+        '###...~~...###',
+        '##############',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(1, 5), pt(1, 6), pt(2, 4), pt(2, 7), pt(2, 5), pt(2, 6)],
+        foe: [pt(11, 5), pt(11, 6), pt(12, 5), pt(12, 6), pt(11, 4), pt(11, 7), pt(12, 4), pt(12, 7)],
+      },
+      zones: [
+        {
+          id: 'bitter-frost',
+          name: 'Bitter frost',
+          ops: [{ op: 'speed', pct: -30 }],
+          ground: { kind: 'tiles', tiles: [pt(6, 5), pt(7, 5), pt(6, 6), pt(7, 6)] },
+        },
+      ],
+    },
+  },
+  {
+    slug: 'obsidian-antechamber',
+    rank: 'C to B',
+    summary: 'Double colonnade hall leading to a raised boss dais.',
+    raw: {
+      name: 'Obsidian Antechamber',
+      w: 14,
+      h: 12,
+      tiles: [
+        '##############',
+        '#............#',
+        '#..o..o..o...#',
+        '#........#...#',
+        '#............#',
+        '#............#',
+        '#............#',
+        '#............#',
+        '#........#...#',
+        '#..o..o..o...#',
+        '#............#',
+        '##############',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(1, 5), pt(1, 6), pt(2, 4), pt(2, 7), pt(2, 5), pt(2, 6)],
+        foe: [pt(10, 5), pt(10, 6), pt(11, 5), pt(11, 6), pt(10, 4), pt(10, 7), pt(11, 4), pt(11, 7)],
+      },
+      zones: [
+        {
+          id: 'brazier-north',
+          name: 'Burning brazier',
+          ops: [{ op: 'damage', type: 'arcane', amount: dice(2, 6) }],
+          ground: { kind: 'tiles', tiles: [pt(6, 3), pt(7, 3)] },
+        },
+        {
+          id: 'brazier-south',
+          name: 'Burning brazier',
+          ops: [{ op: 'damage', type: 'arcane', amount: dice(2, 6) }],
+          ground: { kind: 'tiles', tiles: [pt(6, 8), pt(7, 8)] },
+        },
+      ],
+    },
+  },
+  {
+    slug: 'cinder-forge',
+    rank: 'B-rank',
+    summary: 'Obsidian catwalks and slag cover over magma channels.',
+    raw: {
+      name: 'Cinder Forge',
+      w: 16,
+      h: 12,
+      tiles: [
+        '################',
+        '#..__......__..#',
+        '#..__..oo..__..#',
+        '#..o........o..#',
+        '#....__..__....#',
+        '#......~~......#',
+        '#......~~......#',
+        '#....__..__....#',
+        '#..o........o..#',
+        '#..__..oo..__..#',
+        '#..__......__..#',
+        '################',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(2, 5), pt(2, 6), pt(3, 5), pt(3, 6), pt(2, 4), pt(2, 7)],
+        foe: [pt(12, 5), pt(12, 4), pt(12, 6), pt(13, 5), pt(13, 6), pt(12, 7), pt(13, 4), pt(13, 7)],
+      },
+      zones: [
+        {
+          id: 'vent-north',
+          name: 'Molten vent',
+          ops: [{ op: 'damage', type: 'arcane', amount: dice(3, 8) }],
+          ground: { kind: 'tiles', tiles: [pt(7, 1), pt(8, 1)] },
+        },
+        {
+          id: 'vent-anvil',
+          name: 'Molten vent',
+          ops: [{ op: 'damage', type: 'arcane', amount: dice(3, 8) }],
+          ground: { kind: 'tiles', tiles: [pt(7, 4), pt(8, 4)] },
+        },
+        {
+          id: 'vent-south',
+          name: 'Molten vent',
+          ops: [{ op: 'damage', type: 'arcane', amount: dice(3, 8) }],
+          ground: { kind: 'tiles', tiles: [pt(7, 10), pt(8, 10)] },
+        },
+      ],
+    },
+  },
+  {
+    slug: 'bloodred-throne',
+    rank: 'A-rank',
+    summary: 'Ruined cathedral nave with flanked side aisles and a raised throne dais.',
+    raw: {
+      name: 'Bloodred Throne',
+      w: 16,
+      h: 12,
+      tiles: [
+        '################',
+        '#..............#',
+        '#..##..##..##..#',
+        '#..o....o...~..#',
+        '#...........~..#',
+        '#.....o.....~..#',
+        '#.....o.....~..#',
+        '#...........~..#',
+        '#..o....o...~..#',
+        '#..##..##..##..#',
+        '#..............#',
+        '################',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(1, 5), pt(1, 6), pt(2, 5), pt(2, 6), pt(1, 4), pt(1, 7)],
+        foe: [pt(13, 5), pt(13, 3), pt(13, 7), pt(13, 6), pt(14, 5), pt(14, 6), pt(13, 4), pt(13, 8)],
+      },
+      zones: [],
+    },
+  },
+  {
+    slug: 'shattered-caldera',
+    rank: 'S-rank',
+    summary: 'Wide volcanic basin with perimeter rock cover and open room for huge bosses.',
+    raw: {
+      name: 'Shattered Caldera',
+      w: 16,
+      h: 12,
+      tiles: [
+        '################',
+        '##..o......o..##',
+        '#..~.._.._..~..#',
+        '#..o........o..#',
+        '#..............#',
+        '#....~....~....#',
+        '#....~....~....#',
+        '#..............#',
+        '#..o........o..#',
+        '#..~.._.._..~..#',
+        '##..o......o..##',
+        '################',
+      ].join(''),
+      fog: false,
+      sight: 10,
+      starts: {
+        party: [pt(1, 5), pt(1, 6), pt(2, 4), pt(2, 7), pt(2, 5), pt(2, 6)],
+        foe: [pt(12, 4), pt(12, 5), pt(11, 4), pt(11, 5), pt(13, 3), pt(13, 8), pt(12, 3), pt(12, 8)],
+      },
+      zones: [
+        {
+          id: 'scorch-north',
+          name: 'Scorched ground',
+          ops: [{ op: 'damage', type: 'arcane', amount: dice(4, 10) }],
+          ground: { kind: 'tiles', tiles: [pt(7, 1), pt(8, 1), pt(7, 2), pt(8, 2)] },
+        },
+        {
+          id: 'scorch-south',
+          name: 'Scorched ground',
+          ops: [{ op: 'damage', type: 'arcane', amount: dice(4, 10) }],
+          ground: { kind: 'tiles', tiles: [pt(7, 9), pt(8, 9), pt(7, 10), pt(8, 10)] },
+        },
+      ],
+    },
+  },
+];
+
+/** The 12 shipped tactical battle maps, parsed cleanly through `parseBattleMap` in E to S order. */
+export function exampleMaps(R: Rules): readonly ExampleBattleMap[] {
+  return EXAMPLE_MAP_RAW.map(entry => {
+    const parsed = parseBattleMap({ ...entry.raw, id: mapId(`ex-${entry.slug}`) }, R);
+    if (!parsed) throw new Error(`invalid example battle map: ${entry.slug}`);
+    return { slug: entry.slug, rank: entry.rank, summary: entry.summary, map: parsed };
+  });
+}
+
+/** One shipped example battle map by its slug, or null when no example holds that slug. */
+export function exampleMapBySlug(slug: string, R: Rules): ExampleBattleMap | null {
+  const entry = EXAMPLE_MAP_RAW.find(x => x.slug === slug);
+  if (!entry) return null;
+  const parsed = parseBattleMap({ ...entry.raw, id: mapId(`ex-${entry.slug}`) }, R);
+  if (!parsed) throw new Error(`invalid example battle map: ${entry.slug}`);
+  return { slug: entry.slug, rank: entry.rank, summary: entry.summary, map: parsed };
+}
+
 type Rec = Record<string, unknown>;
 const isObj = (v: unknown): v is Rec => v !== null && typeof v === 'object' && !Array.isArray(v);
 const whole = (v: unknown, lo: number, hi: number, d: number): number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : d;
