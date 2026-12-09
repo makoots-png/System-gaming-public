@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ICON_KEYS, ICON_KEY_MAX } from '../src/core/registry/icons.ts';
-import { API_ERRORS, CATALOG_MAX, CATALOG_READ_MAX, CATALOG_SHOP_MAX, DOCS, DOC_MAX, NOTED_MAX, STASH_LINES, EVENTS, EVENT_TYPES, apiError, catalogDoc, catalogReadOf, grantRefusalEvent, newEvent, newEventId, onDodge, onTurn, sameStep, parseApiError, parseCatalogDoc, parseCatalogPointer, parseCatalogRead, parseCatalogReadIds, parseDocName, parseEvent, parseRoomState, parseSheet, SHEET_MAX, sentAgain, speaksFor, stampTime, standsFor, useRoute } from '../src/core/protocol.ts';
+import { API_ERRORS, CATALOG_MAX, CATALOG_READ_MAX, CATALOG_SHOP_MAX, DOCS, DOC_MAX, NOTED_MAX, STASH_LINES, EVENTS, EVENT_TYPES, apiError, boardTag, catalogDoc, catalogReadOf, grantRefusalEvent, newEvent, newEventId, onDodge, onTurn, sameStep, parseApiError, parseCatalogDoc, parseCatalogPointer, parseCatalogRead, parseCatalogReadIds, parseDocName, parseEvent, parseRoomState, parseSheet, SHEET_MAX, sentAgain, speaksFor, stampTime, standsFor, useRoute } from '../src/core/protocol.ts';
 import { endEvent, isSealed } from '../src/core/protocol.ts';
 import { FACE_LINES, WORD_MAX, holdersFor, hunterFace, parseDeviceId, parseServedSheet, servedPage, servedTo, sheetFor, wireDocs } from '../src/core/protocol.ts';
 import type { EventAudience, PayloadOf, RoomEvent, RoomViewer } from '../src/core/protocol.ts';
@@ -1953,6 +1953,39 @@ describe('the poll answer', () => {
     expect(parse({ catalog: { id: GM_CATALOG_ID, rev: 3 } })!.catalog).toEqual({ id: GM_CATALOG_ID, rev: 3 });
     expect(parse({ catalog: { id: 'not-a-cat', rev: 3 } })!.catalog).toBeUndefined();
     expect(parse({ catalog: { id: GM_CATALOG_ID, rev: 0 } })!.catalog).toBeUndefined();
+  });
+
+  test('conditional poll tag and same: true parse cleanly with sheets and docs omitted', () => {
+    const dev = parseDeviceId('d-player1')!;
+    expect(boardTag({ kind: 'gm' }, 4)).toBe('gm:4');
+    expect(boardTag({ kind: 'anyone' }, 4)).toBe('anyone:4');
+    expect(boardTag({ kind: 'phone', device: dev }, 4)).toBe('phone:d-player1:4');
+
+    const fullWithTag = parse({ tag: 'gm:4' })!;
+    expect(fullWithTag.tag).toBe('gm:4');
+    expect(fullWithTag.same).toBeUndefined();
+
+    const same = parseRoomState({
+      gm: true,
+      now: '2026-11-12T12:00:05.000Z',
+      presence: { 'd-player1': '2026-11-12T12:00:04.000Z' },
+      events: [event(3)],
+      next: 3,
+      more: false,
+      catalog: { id: GM_CATALOG_ID, rev: 2 },
+      tag: 'gm:4',
+      same: true,
+    })!;
+    expect(same.same).toBe(true);
+    expect(same.tag).toBe('gm:4');
+    expect(same.sheets).toBeUndefined();
+    expect(same.docs).toBeUndefined();
+    expect(same.events.map(e => e.seq)).toEqual([3]);
+    expect(same.presence).toEqual({ 'd-player1': '2026-11-12T12:00:04.000Z' });
+    expect(same.catalog).toEqual({ id: GM_CATALOG_ID, rev: 2 });
+
+    expect(parse({ tag: '' })!.tag).toBeUndefined();
+    expect(parse({ tag: 'x'.repeat(81) })!.tag).toBeUndefined();
   });
 });
 

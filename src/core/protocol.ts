@@ -2268,6 +2268,9 @@ export type HunterFace = { face: { name: string; level: number; job: string | nu
 export type ServedSheet = RoomSheet | HunterFace;
 /** Who asks for the room: the GM (its key), a phone proven by its device token (server.ts `proven`), or anyone who knows the code. */
 export type RoomViewer = { readonly kind: 'gm' } | { readonly kind: 'phone'; readonly device: DeviceId } | { readonly kind: 'anyone' };
+/** Opaque board tag for conditional polls (`?have=<tag>`): binds the viewer projection (kind and proven device) to the room's board `rev`. */
+export const boardTag = (v: RoomViewer, rev: number): string =>
+  v.kind === 'phone' ? `phone:${v.device}:${rev}` : `${v.kind}:${rev}`;
 /** `h` as the other players see it; its bag lines only when `bags`. */
 export function hunterFace(h: Hunter, o: { readonly bags: boolean }, defs: Readonly<Record<ItemDefId, ItemDefData>> = {}): HunterFace {
   const worn = new Set(Object.values(h.equipped));
@@ -2537,14 +2540,19 @@ export type Stored<T> = { at: string; from: DeviceId; data: T };
 /** An event as the server keeps it: its place in the room (`seq`), when, and the phone that sent it. */
 export type StoredEvent = RoomEvent & { seq: number; at: string; from: DeviceId };
 export type RoomDocs = { [K in DocName]?: Stored<Docs[K]> };
+type RoomStateBase = {
+  gm: boolean; now: string; presence?: Record<DeviceId, string>; events: StoredEvent[]; next: number; more: boolean;
+  catalog?: CatalogPointer; tag?: string;
+};
 /**
  * What `GET /api/rooms/:code` answers. `next` is the cursor to ask from next; `more` says the page was full. Only the
  * GM is sent `presence`: each phone's last poll. `catalog`, when present, is the room's linked GM catalog pointer.
+ * `tag` is an opaque board revision tag; when the client sends `?have=<tag>` and it matches, the server answers
+ * `same: true` and omits `sheets` and `docs`.
  */
-export type RoomState = {
-  gm: boolean; now: string; presence?: Record<DeviceId, string>; events: StoredEvent[]; next: number; more: boolean;
-  sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; catalog?: CatalogPointer;
-};
+export type RoomState =
+  | (RoomStateBase & { same?: false; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs })
+  | (RoomStateBase & { same: true; sheets?: undefined; docs?: undefined });
 
 function stored<T>(v: unknown, read: (data: unknown) => T | null): Stored<T> {
   const o = obj(v);
@@ -2569,25 +2577,28 @@ function roomDocs(v: unknown): RoomDocs {
 export function parseRoomState(v: unknown): RoomState | null {
   return attempt(() => {
     const o = obj(v), presence = own(o, 'presence');
+    const base: RoomStateBase = {
+      gm: bool(own(o, 'gm')), now: text(40)(own(o, 'now')), events: listOf(own(o, 'events'), ROOM_PAGE, storedEvent),
+      next: int(0, Number.MAX_SAFE_INTEGER)(own(o, 'next')), more: bool(own(o, 'more')),
+    };
+    if (presence !== undefined) {
+      const seen: Record<DeviceId, string> = {};
+      for (const [k, t] of Object.entries(obj(presence)).slice(0, 200)) { const d = parseDeviceId(k); if (d && typeof t === 'string') seen[d] = t.slice(0, 40); }
+      base.presence = seen;
+    }
+    const catalog = own(o, 'catalog');
+    if (catalog !== undefined) {
+      const ptr = parseCatalogPointer(catalog);
+      if (ptr) base.catalog = ptr;
+    }
+    const rawTag = own(o, 'tag');
+    if (typeof rawTag === 'string' && rawTag.length > 0 && rawTag.length <= 80) base.tag = rawTag;
+    if (own(o, 'same') === true) return { ...base, same: true };
     const sheets: Record<SheetKey, Stored<ServedSheet>> = {};
     for (const [k, x] of Object.entries(obj(own(o, 'sheets'))).slice(0, SHEET_LIST_MAX)) {
       const key = parseSheetKey(k), sheet = key && attempt(() => stored(x, data => parseServedSheet(key, data)));
       if (key && sheet) sheets[key] = sheet;
     }
-    const state: RoomState = {
-      gm: bool(own(o, 'gm')), now: text(40)(own(o, 'now')), events: listOf(own(o, 'events'), ROOM_PAGE, storedEvent),
-      next: int(0, Number.MAX_SAFE_INTEGER)(own(o, 'next')), more: bool(own(o, 'more')), sheets, docs: roomDocs(own(o, 'docs')),
-    };
-    if (presence !== undefined) {
-      const seen: Record<DeviceId, string> = {};
-      for (const [k, t] of Object.entries(obj(presence)).slice(0, 200)) { const d = parseDeviceId(k); if (d && typeof t === 'string') seen[d] = t.slice(0, 40); }
-      state.presence = seen;
-    }
-    const catalog = own(o, 'catalog');
-    if (catalog !== undefined) {
-      const ptr = parseCatalogPointer(catalog);
-      if (ptr) state.catalog = ptr;
-    }
-    return state;
+    return { ...base, sheets, docs: roomDocs(own(o, 'docs')) };
   });
 }

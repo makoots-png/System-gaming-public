@@ -2167,6 +2167,7 @@ export function register(app) {
 
   setInterval(() => { if (root && root.isConnected && !root.closest('[hidden]') && document.visibilityState === 'visible') { renderRoom(); renderSheet(); } }, 5000); // presence ages
   app.on('sync:status', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderRoom(); paintCards(); paintLedger(); renderSheet(); } });
+  app.on('sync:presence', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderRoom(); renderBoard(); } });
   app.on('sync:sheets', () => { if (root && root.isConnected && !root.closest('[hidden]')) { renderBoard(); renderTargets(); $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories')); $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes')); paintCards(); paintLedger(); } });
   app.on('sync:sheets', weighJoined);
   // a player's reward asked of the GM (hunter/pending.ts): kept waiting once by its id, with its log line

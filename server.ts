@@ -8,7 +8,7 @@ import { CODE_CHARS, CODE_LEN } from './src/core/ids.ts';
 import { catalogIdOf } from './src/core/catalog-id.ts';
 import { sha256Hex } from './src/core/sha256.ts';
 import { buildApp, type Built } from './scripts/build.ts';
-import { CATALOG_MAX, DOCS, DOC_MAX, SHEET_MAX, WIRES, wireDocs, EVENTS, ROOM_PAGE, apiError, catalogReadOf, deviceOf, isEventType, parseCatalogDoc, parseCatalogId, parseCatalogKey, parseCatalogReadIds, parseDeviceId, parseDocName, parseEvent, parseRoomCode, parseSheet, parseSheetKey, sentAgain, servedPage, sheetFor, speaksFor } from './src/core/protocol.ts';
+import { CATALOG_MAX, DOCS, DOC_MAX, SHEET_MAX, WIRES, wireDocs, EVENTS, ROOM_PAGE, apiError, boardTag, catalogReadOf, deviceOf, isEventType, parseCatalogDoc, parseCatalogId, parseCatalogKey, parseCatalogReadIds, parseDeviceId, parseDocName, parseEvent, parseRoomCode, parseSheet, parseSheetKey, sentAgain, servedPage, sheetFor, speaksFor } from './src/core/protocol.ts';
 import type { CatalogDoc, CatalogId, CatalogPointer, DeviceId, DocName, EventId, DocOf, KickedDoc, RoomCode, RoomDocs, RoomEvent, RoomState, RoomSheet, ServedSheet, SheetKey, Stored, StoredEvent, RoomViewer } from './src/core/protocol.ts';
 import { DB_RETRY_MS, STREAM_HEARTBEAT_MS, STREAM_MAX_AGE_MS, STREAM_MAX_LISTENERS, STREAM_RETRY_MS, catalogLive, catalogLiveSince, dbHealth, dbStep, kickedAfter, liveSince, pushed, roomLive } from './src/core/room-server.ts';
 import type { Db, DbEvent, Pushed, RemovalChange } from './src/core/room-server.ts';
@@ -64,8 +64,8 @@ function sameHash(got: string, want: string): boolean {
 export const MEM_EVENTS = 20_000;
 /** A page of a room's events after a cursor: where to ask from next, and whether the page was full. */
 type Page = { events: StoredEvent[]; next: number; more: boolean };
-/** What a room holds besides its events: the hunter sheets by key and the room docs by name. */
-type Board = { sheets: Record<SheetKey, Stored<RoomSheet>>; docs: RoomDocs };
+/** What a room holds besides its events: its board revision, the hunter sheets by key and the room docs by name. */
+type Board = { rev: number; sheets: Record<SheetKey, Stored<RoomSheet>>; docs: RoomDocs };
 /** One stored GM catalog row: its derived id, SHA-256 key hash, monotonic rev, last update ms, and parsed doc. */
 type StoredCatalog = { readonly id: CatalogId; readonly keyHash: string; readonly rev: number; readonly updated: number; readonly data: CatalogDoc };
 /** What `putCatalog` answered: stored with its new rev, or refused (`forbidden`, `full`, or `conflict` with the server's rev). */
@@ -105,7 +105,9 @@ export interface Store {
    */
   addEvent(code: RoomCode, from: DeviceId, event: RoomEvent, now: number): Promise<number | 'idTaken' | null>;
   events(code: RoomCode, after: number): Promise<Page>;
-  /** The room whole, every sheet and doc parsed, for a poll. No change of the room reads it: each is one call below. */
+  /** The room's current board revision, bumped in the same write as any sheet, doc, removal or catalog link. */
+  rev(code: RoomCode): Promise<number>;
+  /** The room whole, every sheet and doc parsed with its consistent `rev`, for a poll. No change of the room reads it: each is one call below. */
   board(code: RoomCode): Promise<Board>;
   /**
    * Keeps the pushed sheet unless `pushed` (src/core/room-server.ts) refuses it: its hunter was removed lately, or the
@@ -172,8 +174,8 @@ function withDoc<K extends DocName>(docs: RoomDocs, name: K, doc: Stored<DocOf<K
 /** The name a removal keeps for a sheet: its hunter's, or none for a tombstone or no sheet. */
 const nameOn = (sheet: RoomSheet | null): string => (sheet && 'hunter' in sheet ? sheet.hunter.name : '');
 
-/** A room in memory. `events[i]` has seq i + 1, since the store forgets none; `ids` answers an event id's seq. */
-type MemRoom = { touched: number; events: StoredEvent[]; ids: Map<EventId, number>; board: Board; keyHash: string; owners: Map<DeviceId, TokenHash>; catalogId: CatalogId | null };
+/** A room in memory. `events[i]` has seq i + 1, since the store forgets none; `ids` answers an event id's seq; `rev` bumps on any board or catalog-link change. */
+type MemRoom = { touched: number; rev: number; events: StoredEvent[]; ids: Map<EventId, number>; board: { sheets: Record<SheetKey, Stored<RoomSheet>>; docs: RoomDocs }; keyHash: string; owners: Map<DeviceId, TokenHash>; catalogId: CatalogId | null };
 /** The slot `dev` has in a memory room. */
 const memOwner = (r: MemRoom, dev: DeviceId): Owner => ownerOf(r.owners.get(dev) ?? null);
 /** Keeps `o` as `dev`'s slot in a memory room: a free slot holds no row. */
@@ -207,7 +209,7 @@ export function memoryStore(): Store {
     },
     async create(code, keyHash, now) {
       if (rooms.size >= MEM_ROOMS || rooms.has(code)) return false;
-      rooms.set(code, { touched: now, events: [], ids: new Map(), board: { sheets: {}, docs: {} }, keyHash, owners: new Map(), catalogId: null });
+      rooms.set(code, { touched: now, rev: 0, events: [], ids: new Map(), board: { sheets: {}, docs: {} }, keyHash, owners: new Map(), catalogId: null });
       return true;
     },
     async keyHash(code) { return rooms.get(code)?.keyHash ?? null; },
@@ -226,12 +228,13 @@ export function memoryStore(): Store {
       const events = room(code).events.slice(after, after + ROOM_PAGE);
       return { events, next: events.length ? events[events.length - 1]!.seq : after, more: events.length >= ROOM_PAGE };
     },
-    async board(code) { const b = room(code).board; return { sheets: { ...b.sheets }, docs: { ...b.docs } }; },
+    async rev(code) { return room(code).rev; },
+    async board(code) { const r = room(code), b = r.board; return { rev: r.rev, sheets: { ...b.sheets }, docs: { ...b.docs } }; },
     // each of the three is one synchronous step, so no other request runs inside it
     async pushSheet(code, key, from, sheet, now) {
-      const { sheets, docs } = room(code).board;
+      const r = room(code), { sheets, docs } = r.board;
       const answer = pushed(docs.kicked?.data ?? null, key, key in sheets, Object.keys(sheets).length, now);
-      if (answer === 'stored') sheets[key] = { at: iso(now), from, data: sheet };
+      if (answer === 'stored') { sheets[key] = { at: iso(now), from, data: sheet }; r.rev += 1; }
       return answer;
     },
     async setRemoval(code, key, change, now) {
@@ -244,9 +247,10 @@ export function memoryStore(): Store {
       }
       const doc = kickedAfter(docs.kicked?.data ?? null, key, name, now);
       docs.kicked = { at: iso(now), from: SERVER_DEVICE, data: doc };
+      r.rev += 1;
       return doc;
     },
-    async putDoc(code, name, from, doc, now) { withDoc(room(code).board.docs, name, { at: iso(now), from, data: doc }); },
+    async putDoc(code, name, from, doc, now) { const r = room(code); withDoc(r.board.docs, name, { at: iso(now), from, data: doc }); r.rev += 1; },
     async owner(code, dev) { return memOwner(room(code), dev); },
     async moveOwner(code, dev, event) { const r = room(code); return keepMemOwner(r, dev, ownerStep(memOwner(r, dev), event)); },
     async putCatalog(id, keyHash, ifRev, data, now) {
@@ -269,6 +273,7 @@ export function memoryStore(): Store {
       if (!c) return { ok: false, why: 'missing' };
       if (!sameHash(c.keyHash, keyHash)) return { ok: false, why: 'forbidden' };
       r.catalogId = id;
+      r.rev += 1;
       return { ok: true, pointer: { id, rev: c.rev } };
     },
     async catalogPointer(code) {
@@ -306,6 +311,7 @@ export async function postgresStore(url: string): Promise<Store> {
     // builds before this one: the counter is raised to the room's highest seq and each event's id is read from its
     // payload (a repeat of an id keeps none). Both change nothing when run again.
     await db`ALTER TABLE rooms ADD COLUMN IF NOT EXISTS seq integer NOT NULL DEFAULT 0`;
+    await db`ALTER TABLE rooms ADD COLUMN IF NOT EXISTS rev integer NOT NULL DEFAULT 0`;
     await db`ALTER TABLE events ADD COLUMN IF NOT EXISTS eid text`;
     await db`UPDATE rooms SET seq = e.top FROM (SELECT room, MAX(seq) AS top FROM events GROUP BY room) e WHERE rooms.code = e.room AND rooms.seq < e.top`;
     await db`UPDATE events e SET eid = e.payload->>'eid' WHERE e.eid IS NULL AND NOT EXISTS (SELECT 1 FROM events o WHERE o.room = e.room AND o.seq < e.seq AND o.payload->>'eid' = e.payload->>'eid')`;
@@ -385,14 +391,23 @@ export async function postgresStore(url: string): Promise<Store> {
       });
       return { events, next: rows.length ? Number(rows[rows.length - 1]!.seq) : after, more: rows.length >= ROOM_PAGE };
     },
+    async rev(code) {
+      const [row] = await db`SELECT rev FROM rooms WHERE code = ${code}`;
+      if (!row) throw new Error(`no room ${code}`);
+      return Number(row.rev);
+    },
     async board(code) {
-      const board: Board = { sheets: {}, docs: {} };
+      // Single query so `rev` and every sheet/doc row come from one consistent Postgres MVCC snapshot.
+      const rows = await db`SELECT r.rev, s.hid, s.at, s.from_id, s.data FROM rooms r LEFT JOIN sheets s ON s.room = r.code WHERE r.code = ${code}`;
+      if (!rows.length) throw new Error(`no room ${code}`);
+      const board: Board = { rev: Number(rows[0]!.rev), sheets: {}, docs: {} };
       const readDoc = <K extends DocName>(name: K, at: string, from: DeviceId, data: unknown): boolean => {
         const doc = DOCS[name](data);
         if (doc) withDoc(board.docs, name, { at, from, data: doc });
         return !!doc;
       };
-      for (const r of await db`SELECT hid, at, from_id, data FROM sheets WHERE room = ${code}`) {
+      for (const r of rows) {
+        if (r.hid === null || r.hid === undefined) continue;
         const hid = String(r.hid), at = iso(Number(r.at)), from = parseDeviceId(r.from_id);
         const name = hid.startsWith('_') ? parseDocName(hid.slice(1)) : null, key = hid.startsWith('_') ? null : parseSheetKey(hid);
         const sheet = key && parseSheet(key, r.data);
@@ -407,7 +422,10 @@ export async function postgresStore(url: string): Promise<Store> {
         // a doc's row is under '_' and its name; every other row of the room is a sheet
         const [n] = await tx`SELECT COUNT(*) AS sheets, COUNT(*) FILTER (WHERE hid = ${key}) AS held FROM sheets WHERE room = ${code} AND left(hid, 1) <> '_'`;
         const answer = pushed(kicked, key, Number(n?.held) > 0, Number(n?.sheets), now);
-        if (answer === 'stored') await put(tx, code, key, from, sheet, now);
+        if (answer === 'stored') {
+          await put(tx, code, key, from, sheet, now);
+          await tx`UPDATE rooms SET rev = rev + 1 WHERE code = ${code}`;
+        }
         return answer;
       });
     },
@@ -423,10 +441,17 @@ export async function postgresStore(url: string): Promise<Store> {
         }
         const doc = kickedAfter(kicked, key, name, now);
         await put(tx, code, '_kicked', SERVER_DEVICE, WIRES.kicked(doc), now);
+        await tx`UPDATE rooms SET rev = rev + 1 WHERE code = ${code}`;
         return doc;
       });
     },
-    async putDoc(code, name, from, doc, now) { await put(db, code, '_' + name, from, WIRES[name](doc), now); },
+    async putDoc(code, name, from, doc, now) {
+      await db.begin(async tx => {
+        if (!(await tx`SELECT code FROM rooms WHERE code = ${code} FOR UPDATE`).length) throw new Error(`no room ${code}`);
+        await put(tx, code, '_' + name, from, WIRES[name](doc), now);
+        await tx`UPDATE rooms SET rev = rev + 1 WHERE code = ${code}`;
+      });
+    },
     async owner(code, dev) { return ownerIn(db, code, dev); },
     async moveOwner(code, dev, event) { return inRoom(code, tx => moveIn(tx, code, dev, event)); },
     async putCatalog(id, keyHash, ifRev, data, now) {
@@ -466,7 +491,7 @@ export async function postgresStore(url: string): Promise<Store> {
         const [cat] = await tx`SELECT key_hash, rev FROM catalogs WHERE id = ${id}`;
         if (!cat) return { ok: false, why: 'missing' };
         if (typeof cat.key_hash !== 'string' || !sameHash(cat.key_hash, keyHash)) return { ok: false, why: 'forbidden' };
-        await tx`UPDATE rooms SET catalog_id = ${id} WHERE code = ${code}`;
+        await tx`UPDATE rooms SET catalog_id = ${id}, rev = rev + 1 WHERE code = ${code}`;
         return { ok: true, pointer: { id, rev: Number(cat.rev) } };
       });
     },
@@ -774,16 +799,31 @@ async function api(req: Request, parts: string[], database: Database, wakes: Wak
     // each phone gets what is for it (src/core/protocol.ts `servedPage`, `sheetFor`); the cursor passes what it did not get,
     // but never a sealed message for the device the poll names while it is not proven
     const viewer: RoomViewer = gm ? { kind: 'gm' } : dev && (await proven(req, st, code, dev)) ? { kind: 'phone', device: dev } : { kind: 'anyone' };
-    const [page, board, catalog] = await Promise.all([st.events(code, after), st.board(code), st.catalogPointer(code)]);
-    const sheets: Record<SheetKey, Stored<ServedSheet>> = {}, bags = faceBags(board.docs);
-    for (const [key, s] of Object.entries(board.sheets) as [SheetKey, Stored<RoomSheet>][]) sheets[key] = { ...s, data: sheetFor(key, s.data, viewer, bags) };
-    const answer: RoomState = {
+    const have = query.get('have');
+    const viewerPrefix = viewer.kind === 'phone' ? `phone:${viewer.device}:` : `${viewer.kind}:`;
+    const baseOf = (page: Page, catalog: CatalogPointer | null) => ({
       gm,
       now: iso(now), // S11: server clock for everyone (joinedAt / kick stamps); presence stays GM-only
       ...(gm ? { presence: Object.fromEntries([...st.presence(code)].map(([d, t]) => [d, iso(t)])) } : {}),
-      ...servedPage(page, viewer, dev), sheets, docs: board.docs,
+      ...servedPage(page, viewer, dev),
       ...(catalog ? { catalog } : {}),
-    };
+    });
+    let page: Page, board: Board, catalog: CatalogPointer | null;
+    if (have !== null && have.startsWith(viewerPrefix)) {
+      let rev: number;
+      [page, rev, catalog] = await Promise.all([st.events(code, after), st.rev(code), st.catalogPointer(code)]);
+      const tag = boardTag(viewer, rev);
+      if (have === tag) {
+        const sameAnswer: RoomState = { ...baseOf(page, catalog), tag, same: true };
+        return J(sameAnswer);
+      }
+      board = await st.board(code);
+    } else {
+      [page, board, catalog] = await Promise.all([st.events(code, after), st.board(code), st.catalogPointer(code)]);
+    }
+    const sheets: Record<SheetKey, Stored<ServedSheet>> = {}, bags = faceBags(board.docs);
+    for (const [key, s] of Object.entries(board.sheets) as [SheetKey, Stored<RoomSheet>][]) sheets[key] = { ...s, data: sheetFor(key, s.data, viewer, bags) };
+    const answer: RoomState = { ...baseOf(page, catalog), sheets, docs: board.docs, tag: boardTag(viewer, board.rev) };
     // the docs go out in the shape `DOCS` reads (`WIRES`), filtered for `viewer`; the store keeps them as read
     return J({ ...answer, docs: wireDocs(board.docs, viewer) });
   }
@@ -825,7 +865,7 @@ async function api(req: Request, parts: string[], database: Database, wakes: Wak
     // a different message under an id the room holds is refused, never answered as taken: its sender made the id twice
     if (seq === null) return J(apiError('roomFull'), 413);
     if (seq === 'idTaken') return J(apiError('idTaken'), 409);
-    wakes.wake(code);
+    wakes.wake(code, from);
     return J({ seq });
   }
   if (parts[2] === 'kicks' && parts.length === 4) { // S11: the GM lifts a removal so the player can rejoin at once

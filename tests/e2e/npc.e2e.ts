@@ -737,12 +737,16 @@ test('GM in a room waits for this stretch\'s first poll before arming, respects 
   await gm.route(u => u.pathname === `/api/rooms/${code}` && u.search.length > 0, async route => {
     if (route.request().method() !== 'GET') return route.continue();
     if (pollMode === 'hold') await firstPollGate;
-    const res = await route.fetch();
+    const u = new URL(route.request().url());
+    u.searchParams.delete('have');
+    const res = await route.fetch({ url: u.toString() });
     const json = await res.json();
     const otherDoc = pollMode === 'other-gm'
       ? { ended: false, active: true, by: 'd-other-gm', id: 'f-other', at: new Date().toISOString(), now: 0, currentId: null, ahead: [], grid: { w: 10, h: 10 }, zones: [], rows: [], log: [], refused: null, ready: {} }
       : { ended: true, active: false, id: 'f-other', at: new Date().toISOString() };
     json.docs = { ...(json.docs || {}), fight: { at: new Date().toISOString(), from: 'd-other-gm', data: otherDoc } };
+    json.tag = `${json.tag ?? 'gm:0'}-${pollMode}`;
+    delete json.same;
     await route.fulfill({ response: res, json });
   });
 

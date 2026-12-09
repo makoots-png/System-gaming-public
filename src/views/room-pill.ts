@@ -63,7 +63,7 @@ export function register(app: App): void {
 
   app.on('sync:status', render);
   app.on('sync:room', render);
-  app.on('sync:sheets', render);
+  app.on('sync:presence', render);
   app.on('change', render); // out of a room the pill says Join room or Create room by role
   render();
 }

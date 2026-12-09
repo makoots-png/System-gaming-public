@@ -1497,7 +1497,7 @@ describe('stateless SSE wake stream', () => {
     }
   });
 
-  test('emits payload-free wake on addEvent, putDoc, pushSheet, removals, and catalog link, skipping sender echo on putDoc/pushSheet', async () => {
+  test('emits payload-free wake on addEvent, putDoc, pushSheet, removals, and catalog link, skipping sender echo on addEvent/putDoc/pushSheet', async () => {
     const db = openDatabase(await freshStore());
     const srv = serverOf(db, { heartbeatMs: 60_000, maxAgeMs: 60_000 });
     try {
@@ -1506,41 +1506,66 @@ describe('stateless SSE wake stream', () => {
       const playerRes = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}&d=${PLAYER}`));
       const gmRes = await srv(new Request(`http://test/api/rooms/${code}/stream?b=${encodeURIComponent(build)}&d=d-gm`));
       const pReader = playerRes.body!.getReader(), gReader = gmRes.body!.getReader();
+      const buffered = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
+        let pending: ReturnType<typeof reader.read> | null = null;
+        return async (timeoutMs = 1500): Promise<string | null> => {
+          pending ??= reader.read();
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          try {
+            const res = await Promise.race([
+              pending,
+              new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('stream read timeout')), timeoutMs); }),
+            ]);
+            pending = null;
+            return res.done ? null : dec.decode(res.value);
+          } finally {
+            if (timer !== null) clearTimeout(timer);
+          }
+        };
+      };
+      const nextP = buffered(pReader), nextG = buffered(gReader);
       try {
-        expect(await readChunk(pReader)).toBe('retry: 3000\n: ok\n\n');
-        expect(await readChunk(gReader)).toBe('retry: 3000\n: ok\n\n');
+        expect(await nextP()).toBe('retry: 3000\n: ok\n\n');
+        expect(await nextG()).toBe('retry: 3000\n: ok\n\n');
 
-        // 1. addEvent wakes both with zero payload
+        // 1. addEvent wakes the other phone with zero payload and skips the sender's own stream
         const secret = 'TOP_SECRET_BROADCAST_99';
         expect((await call('POST', `/api/rooms/${code}/events`, { server: srv, headers: gm, body: { from: 'd-gm', type: 'system', payload: system(secret, 'd-gm-sse1') } })).status).toBe(200);
-        const pEv = await readChunk(pReader), gEv = await readChunk(gReader);
+        const pEv = await nextP();
         expect(pEv).toBe('event: wake\ndata: \n\n');
-        expect(gEv).toBe('event: wake\ndata: \n\n');
         expect(pEv).not.toContain(secret);
+        await expect(nextG(80)).rejects.toThrow('stream read timeout');
 
         // 2. putDoc wakes player and skips GM self-wake
         expect((await call('PUT', `/api/rooms/${code}/sheets/_rules`, { server: srv, headers: gm, body: { from: 'd-gm', data: RULES_DOC } })).status).toBe(200);
-        expect(await readChunk(pReader)).toBe('event: wake\ndata: \n\n');
+        expect(await nextP()).toBe('event: wake\ndata: \n\n');
+        await expect(nextG(80)).rejects.toThrow('stream read timeout');
 
         // 3. pushSheet wakes GM and skips player self-wake
         expect((await call('PUT', `/api/rooms/${code}/sheets/${PLAYER}:h1`, { server: srv, headers: token('p1'), body: sheetOf(PLAYER, 'Kai') })).status).toBe(200);
-        expect(await readChunk(gReader)).toBe('event: wake\ndata: \n\n');
+        expect(await nextG()).toBe('event: wake\ndata: \n\n');
+        await expect(nextP(80)).rejects.toThrow('stream read timeout');
+
+        // 3b. player addEvent wakes GM and skips player self-wake
+        expect((await call('POST', `/api/rooms/${code}/events`, { server: srv, headers: token('p1'), body: { from: PLAYER, type: 'roll', payload: roll } })).status).toBe(200);
+        expect(await nextG()).toBe('event: wake\ndata: \n\n');
+        await expect(nextP(80)).rejects.toThrow('stream read timeout');
 
         // 4. removal and allow-back wake listeners
         expect((await call('DELETE', `/api/rooms/${code}/sheets/${PLAYER}:h1`, { server: srv, headers: gm })).status).toBe(200);
-        expect(await readChunk(pReader)).toBe('event: wake\ndata: \n\n');
-        expect(await readChunk(gReader)).toBe('event: wake\ndata: \n\n');
+        expect(await nextP()).toBe('event: wake\ndata: \n\n');
+        expect(await nextG()).toBe('event: wake\ndata: \n\n');
         expect((await call('DELETE', `/api/rooms/${code}/kicks/${PLAYER}:h1`, { server: srv, headers: gm })).status).toBe(200);
-        expect(await readChunk(pReader)).toBe('event: wake\ndata: \n\n');
-        expect(await readChunk(gReader)).toBe('event: wake\ndata: \n\n');
+        expect(await nextP()).toBe('event: wake\ndata: \n\n');
+        expect(await nextG()).toBe('event: wake\ndata: \n\n');
 
         // 5. linkCatalog wakes listeners
         const catKey = 'sse_wake_catalog_key_123456' as CatalogKey, catId = catalogIdOf(catKey);
         const catDoc: CatalogDoc = { items: {}, statuses: {}, shop: null };
         expect((await call('PUT', `/api/catalogs/${catId}`, { server: srv, headers: { 'x-catalog-key': catKey }, body: { ifRev: 0, data: catDoc } })).status).toBe(200);
         expect((await call('PUT', `/api/rooms/${code}/catalog`, { server: srv, headers: { ...gm, 'x-catalog-key': catKey }, body: { id: catId } })).status).toBe(200);
-        expect(await readChunk(pReader)).toBe('event: wake\ndata: \n\n');
-        expect(await readChunk(gReader)).toBe('event: wake\ndata: \n\n');
+        expect(await nextP()).toBe('event: wake\ndata: \n\n');
+        expect(await nextG()).toBe('event: wake\ndata: \n\n');
       } finally {
         await pReader.cancel();
         await gReader.cancel();
@@ -1619,6 +1644,147 @@ describe('stateless SSE wake stream', () => {
     } finally {
       await http.stop(true);
       await db.close();
+    }
+  });
+});
+
+describe('board rev and conditional poll (?have=<tag>)', () => {
+  test('store rev bumps atomically on sheet, doc, removal, allow-back and catalog link, and never on addEvent or refused writes', async () => {
+    const st = await freshStore();
+    try {
+      const code = parseRoomCode('REV234')!;
+      const dev = parseDeviceId(PLAYER)!, key = parseSheetKey(`${PLAYER}:h1`)!;
+      const sheet = parseSheet(key, sheetOf(PLAYER, 'Kai').data)!;
+      const ev = parseEvent('system', system('hi', 'd-gm-rev1'))!;
+      const t0 = Date.now();
+      expect(await st.create(code, 'hash-rev', t0)).toBe(true);
+      expect(await st.rev(code)).toBe(0);
+      expect((await st.board(code)).rev).toBe(0);
+
+      // addEvent does not bump rev
+      expect(await st.addEvent(code, parseDeviceId('d-gm')!, ev, t0)).toBe(1);
+      expect(await st.rev(code)).toBe(0);
+
+      // pushSheet bumps rev
+      expect(await st.pushSheet(code, key, dev, sheet, t0)).toBe('stored');
+      expect(await st.rev(code)).toBe(1);
+      expect((await st.board(code)).rev).toBe(1);
+
+      // putDoc bumps rev
+      await st.putDoc(code, 'rules', parseDeviceId('d-gm')!, RULES_DOC, t0);
+      expect(await st.rev(code)).toBe(2);
+
+      // setRemoval (remove) bumps rev; refused push while removed does not
+      await st.setRemoval(code, key, 'remove', t0);
+      expect(await st.rev(code)).toBe(3);
+      expect(await st.pushSheet(code, key, dev, sheet, t0 + 1000)).toBe('removed');
+      expect(await st.rev(code)).toBe(3);
+
+      // setRemoval (allow) bumps rev
+      await st.setRemoval(code, key, 'allow', t0 + 2000);
+      expect(await st.rev(code)).toBe(4);
+
+      // linkCatalog bumps rev only when accepted
+      const catKey = 'rev_test_catalog_key_123456' as CatalogKey, catId = catalogIdOf(catKey), catHash = sha256Hex(catKey);
+      expect((await st.linkCatalog(code, catId, catHash, t0)).ok).toBe(false);
+      expect(await st.rev(code)).toBe(4);
+      expect((await st.putCatalog(catId, catHash, 0, { items: {}, statuses: {}, shop: null }, t0)).ok).toBe(true);
+      expect((await st.linkCatalog(code, catId, catHash, t0)).ok).toBe(true);
+      expect(await st.rev(code)).toBe(5);
+      expect((await st.board(code)).rev).toBe(5);
+    } finally {
+      await st.close();
+    }
+  });
+
+  test('a matching ?have=<tag> returns same: true without sheets or docs, skips reading board, and still delivers events and presence', async () => {
+    const st = await freshStore();
+    const asked: string[] = [];
+    const spy = new Proxy(st, {
+      get(target, name, receiver) {
+        const v: unknown = Reflect.get(target, name, receiver);
+        if (typeof v !== 'function' || name === 'see' || name === 'presence') return v;
+        return async (...args: unknown[]) => { asked.push(String(name)); return v.apply(target, args); };
+      },
+    });
+    const srv = serverOf(openDatabase(spy));
+    try {
+      const made = await call('POST', '/api/rooms', { server: srv });
+      const code = made.body.code as string, gm = { 'x-gm-key': made.body.gmKey as string };
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${PLAYER}:h1`, { server: srv, headers: token('p1'), body: sheetOf(PLAYER, 'Kai') })).status).toBe(200);
+      expect((await call('PUT', `/api/rooms/${code}/sheets/_rules`, { server: srv, headers: gm, body: { from: 'd-gm', data: RULES_DOC } })).status).toBe(200);
+
+      // 1. Old client (no have) always gets full board + tag
+      const gmFull = await call('GET', `/api/rooms/${code}?after=0&d=d-gm`, { server: srv, headers: gm });
+      expect(gmFull.status).toBe(200);
+      expect(gmFull.body.same).toBeUndefined();
+      expect(typeof gmFull.body.tag).toBe('string');
+      expect(Object.keys(gmFull.body.sheets)).toEqual([`${PLAYER}:h1`]);
+      expect(gmFull.body.docs.rules).toBeDefined();
+
+      // 2. Post an event (no board change) and poll with matching have=<tag>
+      expect((await call('POST', `/api/rooms/${code}/events`, { server: srv, headers: token('p1'), body: { from: PLAYER, type: 'roll', payload: roll } })).status).toBe(200);
+      asked.length = 0;
+      const gmSame = await call('GET', `/api/rooms/${code}?after=0&d=d-gm&have=${encodeURIComponent(gmFull.body.tag)}`, { server: srv, headers: gm });
+      expect(gmSame.status).toBe(200);
+      expect(gmSame.body.same).toBe(true);
+      expect(gmSame.body.tag).toBe(gmFull.body.tag);
+      expect(gmSame.body.sheets).toBeUndefined();
+      expect(gmSame.body.docs).toBeUndefined();
+      expect(gmSame.body.events.map((e: any) => e.type)).toEqual(['roll']);
+      expect(gmSame.body.next).toBe(1);
+      expect(gmSame.body.presence['d-gm']).toBeDefined();
+      expect(typeof gmSame.body.now).toBe('string');
+      expect(asked).not.toContain('board');
+
+      // 3. Old client polling again without have still gets full board
+      const oldClient = await call('GET', `/api/rooms/${code}?after=1&d=d-gm`, { server: srv, headers: gm });
+      expect(oldClient.body.same).toBeUndefined();
+      expect(oldClient.body.sheets[`${PLAYER}:h1`]).toBeDefined();
+      expect(oldClient.body.docs.rules).toBeDefined();
+
+      // 4. Viewer isolation: GM tag never matches player poll; player tag never matches anonymous or another player
+      const p1WithGmTag = await call('GET', `/api/rooms/${code}?after=0&d=${PLAYER}&have=${encodeURIComponent(gmFull.body.tag)}`, { server: srv, headers: token('p1') });
+      expect(p1WithGmTag.body.same).toBeUndefined();
+      expect(p1WithGmTag.body.tag).not.toBe(gmFull.body.tag);
+      expect(p1WithGmTag.body.sheets[`${PLAYER}:h1`].data.hunter.name).toBe('Kai');
+
+      const p1Same = await call('GET', `/api/rooms/${code}?after=0&d=${PLAYER}&have=${encodeURIComponent(p1WithGmTag.body.tag)}`, { server: srv, headers: token('p1') });
+      expect(p1Same.body.same).toBe(true);
+      expect(p1Same.body.sheets).toBeUndefined();
+      expect(p1Same.body.docs).toBeUndefined();
+
+      const anonWithP1Tag = await call('GET', `/api/rooms/${code}?after=0&d=${PLAYER}&have=${encodeURIComponent(p1WithGmTag.body.tag)}`, { server: srv });
+      expect(anonWithP1Tag.body.same).toBeUndefined();
+      expect(anonWithP1Tag.body.tag).not.toBe(p1WithGmTag.body.tag);
+
+      // 5. Releasing a device slot changes viewer from phone -> anyone, invalidating the old phone tag
+      expect((await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER } })).status).toBe(200);
+      const afterRelease = await call('GET', `/api/rooms/${code}?after=0&d=${PLAYER}&have=${encodeURIComponent(p1WithGmTag.body.tag)}`, { server: srv, headers: token('p1') });
+      expect(afterRelease.body.same).toBeUndefined();
+      expect(afterRelease.body.tag).not.toBe(p1WithGmTag.body.tag);
+
+      // 6. A board write bumps rev and invalidates the GM's old tag
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${PLAYER}:h1`, { server: srv, headers: token('p1'), body: sheetOf(PLAYER, 'Kai Updated') })).status).toBe(200);
+      const gmAfterSheet = await call('GET', `/api/rooms/${code}?after=1&d=d-gm&have=${encodeURIComponent(gmFull.body.tag)}`, { server: srv, headers: gm });
+      expect(gmAfterSheet.body.same).toBeUndefined();
+      expect(gmAfterSheet.body.tag).not.toBe(gmFull.body.tag);
+      expect(gmAfterSheet.body.sheets[`${PLAYER}:h1`].data.hunter.name).toBe('Kai Updated');
+
+      // 7. Linking a catalog bumps rev; updating the catalog later still surfaces the new catalog.rev on a same: true poll
+      const catKey = 'cond_poll_catalog_key_123456' as CatalogKey, catId = catalogIdOf(catKey);
+      expect((await call('PUT', `/api/catalogs/${catId}`, { server: srv, headers: { 'x-catalog-key': catKey }, body: { ifRev: 0, data: { items: {}, statuses: {}, shop: null } } })).status).toBe(200);
+      expect((await call('PUT', `/api/rooms/${code}/catalog`, { server: srv, headers: { ...gm, 'x-catalog-key': catKey }, body: { id: catId } })).status).toBe(200);
+      const gmAfterLink = await call('GET', `/api/rooms/${code}?after=1&d=d-gm&have=${encodeURIComponent(gmAfterSheet.body.tag)}`, { server: srv, headers: gm });
+      expect(gmAfterLink.body.same).toBeUndefined();
+      expect(gmAfterLink.body.catalog).toEqual({ id: catId, rev: 1 });
+
+      expect((await call('PUT', `/api/catalogs/${catId}`, { server: srv, headers: { 'x-catalog-key': catKey }, body: { ifRev: 1, data: { items: {}, statuses: {}, shop: [] } } })).status).toBe(200);
+      const gmCatRev = await call('GET', `/api/rooms/${code}?after=1&d=d-gm&have=${encodeURIComponent(gmAfterLink.body.tag)}`, { server: srv, headers: gm });
+      expect(gmCatRev.body.same).toBe(true);
+      expect(gmCatRev.body.catalog).toEqual({ id: catId, rev: 2 });
+    } finally {
+      await st.close();
     }
   });
 });

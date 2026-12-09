@@ -330,7 +330,8 @@ describe('a player phone does not get another player\'s room events', () => {
     const gmRes = await call('GET', `/api/rooms/${code}?after=0&d=d-gm`, { headers: gm });
     expect(gmRes.status).toBe(200);
     const gmState = parseRoomState(gmRes.body)!;
-    expect(gmState.docs.holders?.data).toEqual({
+    expect(gmState.same).toBeUndefined();
+    expect(gmState.docs!.holders?.data).toEqual({
       registryId: 'reg-1',
       at: AT,
       held: {
@@ -344,7 +345,8 @@ describe('a player phone does not get another player\'s room events', () => {
     const anonRes = await call('GET', `/api/rooms/${code}?after=0`);
     expect(anonRes.status).toBe(200);
     const anonState = parseRoomState(anonRes.body)!;
-    expect(anonState.docs.holders).toBeUndefined();
+    expect(anonState.same).toBeUndefined();
+    expect(anonState.docs!.holders).toBeUndefined();
   });
 });
 

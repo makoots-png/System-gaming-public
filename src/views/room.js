@@ -377,7 +377,7 @@ export function register(app) {
     // the server back: its old errors go and what it could not check is checked again; another room: its old errors go
     app.on('sync:status', e => { if (e.serverBack) { clearErrs(); lobbyDo({ type: 'serverBack', invite: Y().invite() }); } sched(); });
     app.on('sync:room', e => { clearErrs(); lobbyDo({ type: 'room', code: e.to }); sched(); });
-    app.on('sync:sheets', sched); app.on('sync:docs', sched); app.on('change', sched);
+    app.on('sync:sheets', sched); app.on('sync:docs', sched); app.on('sync:presence', sched); app.on('change', sched);
   }
   const whyNot = c => (c.why === 'offline' ? 'could not reach the room. Check your connection and try again' : c.why === 'refused' ? `the room rejected it (${c.reason})` : 'the room returned an error. Try again');
   /** A GM's tap on a seat action; the lobby sends it once, in the room it was tapped in. */

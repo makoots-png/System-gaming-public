@@ -13,7 +13,7 @@ import type { FailKind, Gen, GmKey, Last, Link, LinkCall, LinkEffect, LinkEvent,
 import { PUSH_OFF, reduce as pushReduce } from '../../src/core/sync/push.ts';
 import type { Push, PushEffect, PushEvent, RefusedWhy } from '../../src/core/sync/push.ts';
 import { API_ERRORS, DOCS, REMOVED_MS, newEvent, onTurn, parseApiError, parseDeviceId, parseRoomState, parseSheetKey } from '../../src/core/protocol.ts';
-import type { DeviceId, EventId, EventType, RoomCode, RoomDocs, RoomEvent, RoomState, SheetKey } from '../../src/core/protocol.ts';
+import type { DeviceId, EventId, EventType, RoomCode, RoomDocs, RoomEvent, RoomState, ServedSheet, SheetKey, Stored } from '../../src/core/protocol.ts';
 import { recordApplied } from '../../src/core/applied.ts';
 import { ringDrop, ringGone, ringKeep } from '../../src/core/sync/bind.ts';
 import { seenFrom, seenKept, seenWithout } from '../../src/core/sync/seen.ts';
@@ -78,8 +78,9 @@ export type PhoneSave = {
   /** The party stash (src/core/trade/stash.ts): on the GM's phone its tokens; a player's phone holds none. */
   stash: Stash;
 };
-type Shown = { gen: Gen | null; sheets: RoomState['sheets']; docs: RoomDocs };
-const NOTHING_SHOWN: Shown = { gen: null, sheets: {}, docs: {} };
+type FullRoomState = Extract<RoomState, { same?: false }>;
+type Shown = { gen: Gen | null; tag: string | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs };
+const NOTHING_SHOWN: Shown = { gen: null, tag: null, sheets: {}, docs: {} };
 type Data = { kind: 'poll'; r: RoomState; after: number } | { kind: 'head'; now: string } | null;
 type QItem = { to: 'link'; e: LinkEvent; data: Data } | { to: 'push'; e: PushEvent };
 export type Phone = {
@@ -407,19 +408,22 @@ function linkRequest(w: World, p: Phone, gen: Gen, timeoutMs: number, call: Link
     });
     case 'head': return on({ method: 'GET', path: `/rooms/${call.code}?after=0&d=${p.device}`, key: call.key, prove: true }, call.code, a => {
       if (a.status !== 200) return go([failedOf(a)]);
-      const r = parseRoomState(a.data); if (!r) return go([failedServer]);
+      const r = parseRoomState(a.data); if (!r || r.same) return go([failedServer]);
       if (r.more) throw new Error('runner: a head of more than one page is not modelled');
-      go([{ type: 'headed', gen, cursor: r.next, gm: r.gm, kicked: kickedAt(w, r, keyOf(p)) !== null }], { kind: 'head', now: r.now });
+      go([{ type: 'headed', gen, cursor: r.next, gm: r.gm, kicked: kickedAt(w, r.docs, r.now, keyOf(p)) !== null }], { kind: 'head', now: r.now });
     });
     case 'poll': {
       const after = call.cursor;
-      return on({ method: 'GET', path: `/rooms/${call.code}?after=${after}&d=${p.device}`, key: call.key, prove: true }, call.code, a => {
+      const have = p.shown.gen === gen && p.shown.tag !== null ? `&have=${encodeURIComponent(p.shown.tag)}` : '';
+      return on({ method: 'GET', path: `/rooms/${call.code}?after=${after}&d=${p.device}${have}`, key: call.key, prove: true }, call.code, a => {
         if (a.status !== 200) return go([failedOf(a)]);
         const r = parseRoomState(a.data); if (!r) return go([failedServer]);
-        const fight = r.docs.fight?.data ?? null;
+        if (r.same && (p.shown.gen !== gen || p.shown.tag === null)) return go([failedServer]);
+        const docs = r.same ? p.shown.docs : r.docs;
+        const fight = docs.fight?.data ?? null;
         const events: LinkEvent[] = [{ type: 'polled', gen, cursor: Math.max(r.next, after), more: r.more, pace: paceOf(fight, call.key !== null, p.device), fightAt: fight ? fight.at : null }];
         if (call.key && !r.gm) events.push({ type: 'keyLost', gen });
-        if (!call.key && removedSinceJoin(w, p, r)) events.push({ type: 'removed', gen });
+        if (!call.key && removedSinceJoin(w, p, docs, r.now)) events.push({ type: 'removed', gen });
         go(events, { kind: 'poll', r, after });
       });
     }
@@ -428,13 +432,13 @@ function linkRequest(w: World, p: Phone, gen: Gen, timeoutMs: number, call: Link
 /** `heard`. */
 const heard = (w: World, p: Phone): void => { if (!p.save.serverOk) write(w, p, s => { s.serverOk = true; }); };
 /** `kickedAt`. */
-function kickedAt(w: World, r: RoomState, key: SheetKey): number | null {
-  const t = Date.parse(r.docs.kicked?.data.keys[key] ?? ''), now = Date.parse(r.now) || w.clock;
+function kickedAt(w: World, docs: RoomDocs, nowIso: string, key: SheetKey): number | null {
+  const t = Date.parse(docs.kicked?.data.keys[key] ?? ''), now = Date.parse(nowIso) || w.clock;
   return Number.isFinite(t) && now - t < KICK_MS ? t : null;
 }
 /** `removedSinceJoin`: the bound hunter is always h1 here. */
-function removedSinceJoin(w: World, p: Phone, r: RoomState): boolean {
-  const t = kickedAt(w, r, keyOf(p));
+function removedSinceJoin(w: World, p: Phone, docs: RoomDocs, nowIso: string): boolean {
+  const t = kickedAt(w, docs, nowIso, keyOf(p));
   return t !== null && t > (Date.parse(p.save.joinedAt || '') || 0);
 }
 
@@ -449,7 +453,8 @@ function apply(w: World, p: Phone, data: Data, cursor: SaveFields | null, before
   }
   const { r, after } = data;
   skewFrom(w, p, r.now);
-  p.shown = { gen: p.link.gen, sheets: r.sheets, docs: r.docs };
+  const sameBoard = r.same === true && p.shown.gen === p.link.gen;
+  p.shown = { gen: p.link.gen, tag: r.tag ?? null, sheets: sameBoard ? p.shown.sheets : r.sheets!, docs: sameBoard ? p.shown.docs : r.docs! };
   // sync.ts `landPage`: the page's lands and its cursor are one write. No move falls between the statements of one
   // `apply`, so a reload here finds both or neither, as a phone's one write does.
   const page = r.events.filter(e => e.seq > after).sort((a, b) => a.seq - b.seq);
@@ -1005,7 +1010,8 @@ async function flush(w: World): Promise<void> {
 }
 
 /** What the server holds for a room, read whole with the room's GM key (it only renews the room's expiry). */
-export async function probe(w: World, code: RoomCode): Promise<RoomState | null> {
+export async function probe(w: World, code: RoomCode): Promise<FullRoomState | null> {
   const res = await handler(new Request(`http://test/api/rooms/${code}?after=0`, { headers: { 'x-hunter-build': w.build, 'x-gm-key': w.keys[code] ?? '' } }));
-  return res.status === 200 ? parseRoomState(await res.json()) : null;
+  const state = res.status === 200 ? parseRoomState(await res.json()) : null;
+  return state && !state.same ? state : null;
 }

@@ -186,8 +186,8 @@ const tapped = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => (...a: A)
 /** How the tap machine answers a tap's promise. */
 type Reply = { resolve(v: string): void; reject(e: TapError): void };
 /** The room data of one poll answer, for the link gen it was applied in. */
-type Shown = { gen: Gen | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; presence: Record<string, string>; presenceOk: boolean; catalog: CatalogPointer | null };
-const NOTHING_SHOWN: Shown = { gen: null, sheets: {}, docs: {}, presence: {}, presenceOk: false, catalog: null };
+type Shown = { gen: Gen | null; tag: string | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; presence: Record<string, string>; presenceOk: boolean; presenceSig: string; catalog: CatalogPointer | null };
+const NOTHING_SHOWN: Shown = { gen: null, tag: null, sheets: {}, docs: {}, presence: {}, presenceOk: false, presenceSig: '', catalog: null };
 /** A catalog read fetched during a player poll before docs and events are applied. */
 type CatFetched = { readonly read: CatalogRead; readonly asked: readonly ItemDefId[] };
 /** A reply and the room data that came with it, for the `apply` effect. */
@@ -555,27 +555,36 @@ export function register(app: SyncHost): void {
         }
         case 'head': {
           // the head of the room without its history; the first page says whether our sheet was removed lately
-          let after = 0, first: RoomState | null = null;
+          let after = 0, first: { docs: RoomDocs; now: string; tag?: string } | null = null;
           for (;;) {
-            const a = await fetchApi('GET', `/rooms/${call.code}?after=${after}&d=${encodeURIComponent(deviceId())}`, { signal, timeoutMs, key: call.key, prove: true });
+            const have = first?.tag ? `&have=${encodeURIComponent(first.tag)}` : '';
+            const a = await fetchApi('GET', `/rooms/${call.code}?after=${after}&d=${encodeURIComponent(deviceId())}${have}`, { signal, timeoutMs, key: call.key, prove: true });
             if (a.status !== 200) return one(failedOf(a, gen));
             const r = parseRoomState(a.data); if (!r) return one(failedServer);
-            first ??= r;
+            if (!first) {
+              if (r.same) return one(failedServer);
+              first = { docs: r.docs!, now: r.now, ...(r.tag ? { tag: r.tag } : {}) };
+            }
             const binds = joinsFor();
-            if (!r.more) return { events: [{ type: 'headed', gen, cursor: r.next, gm: r.gm, kicked: 'hunter' in binds && kickedAt(first, myKey(binds.hunter)) !== null }], data: { kind: 'head', now: r.now } };
+            if (!r.more) return { events: [{ type: 'headed', gen, cursor: r.next, gm: r.gm, kicked: 'hunter' in binds && kickedAt(first.docs, first.now, myKey(binds.hunter)) !== null }], data: { kind: 'head', now: r.now } };
             after = r.next;
           }
         }
         case 'poll': {
           const after = call.cursor, introStamp = introPollStamp(introWrite), startedAt = Date.now();
-          const a = await fetchApi('GET', `/rooms/${call.code}?after=${after}&d=${encodeURIComponent(deviceId())}`, { signal, timeoutMs, key: call.key, prove: true });
+          const have = shown.gen === gen && shown.tag !== null ? shown.tag : null;
+          const qs = `after=${after}&d=${encodeURIComponent(deviceId())}${have !== null ? `&have=${encodeURIComponent(have)}` : ''}`;
+          const a = await fetchApi('GET', `/rooms/${call.code}?${qs}`, { signal, timeoutMs, key: call.key, prove: true });
           if (a.status !== 200) return one(failedOf(a, gen));
           const r = parseRoomState(a.data); if (!r) return one(failedServer);
+          if (r.same && (shown.gen !== gen || shown.tag === null)) return one(failedServer);
+          const docs = r.same ? shown.docs : r.docs;
+          const sheets = r.same ? shown.sheets : r.sheets;
           // Fight safety: on a player phone, read a new catalog rev or newly wanted c: id BEFORE applying docs and hold.
           let catFetched: CatFetched | null = null;
           if (call.key === null && r.catalog) {
             const cur = latestCat(gen);
-            const want = wantedCatalogIds(r.catalog.id, store.get(), r.docs, r.sheets, r.events);
+            const want = wantedCatalogIds(r.catalog.id, store.get(), docs, sheets, r.events);
             const revChanged = !cur || cur.read.id !== r.catalog.id || cur.read.rev !== r.catalog.rev;
             if (revChanged || want.some(id => !cur.asked.has(id))) {
               try {
@@ -587,17 +596,17 @@ export function register(app: SyncHost): void {
               } catch (e) { failKind(e); } // failed catalog read must not block the room poll
             }
           }
-          const fight = r.docs.fight?.data ?? null;
-          const offerActive = r.docs.classOffer?.data.active === true;
+          const fight = docs.fight?.data ?? null;
+          const offerActive = docs.classOffer?.data.active === true;
           const keptIntro = keepLocalIntro(introWrite, introStamp) && shown.gen === gen ? shown.docs.intro?.data : undefined;
-          const introActive = (keptIntro ?? r.docs.intro?.data)?.intro != null;
-          const ledgerActive = r.docs.ledger?.data.active === true;
+          const introActive = (keptIntro ?? docs.intro?.data)?.intro != null;
+          const ledgerActive = docs.ledger?.data.active === true;
           const events: LinkEvent[] = [{
             type: 'polled', gen, cursor: Math.max(r.next, after), more: r.more,
-            pace: paceOf(fight, call.key !== null, deviceId(), offerActive, introActive, ledgerActive), fightAt: fight ? fight.at : null, offerAt: offerStamp(r.docs),
+            pace: paceOf(fight, call.key !== null, deviceId(), offerActive, introActive, ledgerActive), fightAt: fight ? fight.at : null, offerAt: offerStamp(docs),
           }];
           if (call.key && !r.gm) events.push({ type: 'keyLost', gen });
-          if (!call.key && removedSinceJoin(r, call.code)) events.push({ type: 'removed', gen });
+          if (!call.key && removedSinceJoin(docs, r.now, call.code)) events.push({ type: 'removed', gen });
           return { events, data: { kind: 'poll', r, after, catFetched, introStamp, startedAt } };
         }
       }
@@ -606,14 +615,14 @@ export function register(app: SyncHost): void {
   /** A server answered: later visits probe it at boot even from a page the server did not tag. */
   const heard = (): void => { if (!sy().serverOk) store.apply('sync-status', atSync(serverSeen)); };
   /** When the GM removed the sheet `key`, if under 10 minutes before the server's now, else null. */
-  function kickedAt(r: RoomState, key: string): number | null {
-    const t = Date.parse(r.docs.kicked?.data.keys[key as SheetKey] ?? ''), now = Date.parse(r.now) || Date.now();
+  function kickedAt(docs: RoomDocs, nowIso: string, key: string): number | null {
+    const t = Date.parse(docs.kicked?.data.keys[key as SheetKey] ?? ''), now = Date.parse(nowIso) || Date.now();
     return Number.isFinite(t) && now - t < KICK_MS ? t : null;
   }
   /** The bound hunter was removed from room `code` after this phone joined it: a removal from before does not count. */
-  function removedSinceJoin(r: RoomState, code: RoomCode): boolean {
+  function removedSinceJoin(docs: RoomDocs, nowIso: string, code: RoomCode): boolean {
     const h = bound(); if (!h) return false;
-    const t = kickedAt(r, myKey(h.id));
+    const t = kickedAt(docs, nowIso, myKey(h.id));
     return t !== null && t > (joinedAt(sy(), code) ?? 0);
   }
 
@@ -674,10 +683,18 @@ export function register(app: SyncHost): void {
         catActivated = merged;
       }
     }
+    const prevGen = shown.gen;
+    const prevTag = shown.tag;
+    const prevPresenceSig = prevGen === link.gen ? shown.presenceSig : '';
     const presenceOk = !!(r.gm && r.presence);
     const keepIntro = keepLocalIntro(introWrite, introStamp);
-    const docs = keepIntro && shown.gen === link.gen && shown.docs.intro ? { ...r.docs, intro: shown.docs.intro } : r.docs;
-    shown = { gen: link.gen, sheets: r.sheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, catalog: r.catalog ?? null };
+    const sameBoard = r.same === true && prevGen === link.gen;
+    const nextSheets = sameBoard ? shown.sheets : r.sheets!;
+    const rawDocs = sameBoard ? shown.docs : r.docs!;
+    const docs = !sameBoard && keepIntro && prevGen === link.gen && shown.docs.intro ? { ...rawDocs, intro: shown.docs.intro } : rawDocs;
+    const nextTag = r.tag ?? null;
+    const boardChanged = prevGen !== link.gen || nextTag === null || nextTag !== prevTag;
+    shown = { gen: link.gen, tag: nextTag, sheets: nextSheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, presenceSig: prevPresenceSig, catalog: r.catalog ?? null };
     // a message the room took before this phone's join came while the phone was out of the room: it is told in one window
     const joined = link.at === 'live' && link.key === null ? joinedAt(sy(), link.code) : null;
     const page = r.events.filter(e => e.seq > after).sort((a, b) => a.seq - b.seq);
@@ -694,8 +711,11 @@ export function register(app: SyncHost): void {
     if (catActivated) { bindHeard(); app.emit('sync:catalog'); }
     lastPollAt = data.startedAt;
     heard();
-    app.emit('sync:sheets', { sheets: shown.sheets });
-    app.emit('sync:docs', { docs: shown.docs });
+    if (boardChanged) {
+      app.emit('sync:sheets', { sheets: shown.sheets });
+      app.emit('sync:docs', { docs: shown.docs });
+    }
+    emitPresenceIfChanged(prevPresenceSig);
     if (gmRoom()) seedDocSeen();
     republish();
     if (!player) void maybeLinkCatalog();
@@ -1324,7 +1344,13 @@ export function register(app: SyncHost): void {
     const gm = gmRoom(), gen = link.gen; if (!gm || !/^[\w:.-]{1,40}$/.test(key) || key.startsWith('_')) return NOT_GM;
     const c = await call('DELETE', `/rooms/${encodeURIComponent(gm.code)}/sheets/${encodeURIComponent(key)}`, undefined, gm.key);
     if (!c.ok) return c;
-    if (shown.gen === gen && link.gen === gen) { const sheets = { ...shown.sheets }; delete sheets[key as SheetKey]; shown = { ...shown, sheets }; app.emit('sync:sheets', { sheets }); }
+    if (shown.gen === gen && link.gen === gen) {
+      const prevPresenceSig = shown.presenceSig;
+      const sheets = { ...shown.sheets }; delete sheets[key as SheetKey];
+      shown = { ...shown, sheets };
+      app.emit('sync:sheets', { sheets });
+      emitPresenceIfChanged(prevPresenceSig);
+    }
     showKicked(c.data, gen);
     return c;
   }
@@ -1564,6 +1590,15 @@ export function register(app: SyncHost): void {
   const detail = () => ({ conn: conn(), room: room(), lastOk, online: navigator.onLine, unsent: unsent(), locked: locked(), waiting: waiting(box(), room()),
     joining: link.at === 'joining' ? link.code : null, heard: link.at === 'live' && shown.gen === link.gen });
   const nInt = (x: unknown, max = 99999): number => Math.max(-max, Math.min(max, Math.trunc(Number(x)) || 0));
+  /** Emits `sync:presence` when the GM's online/away roster state changes, without forcing full sheet/doc redraws. */
+  function emitPresenceIfChanged(prevSig: string): void {
+    if (shown.gen !== link.gen) return;
+    const rs = gmRoom() ? roster() : [];
+    const sig = rs.map(r => `${r.key}:${r.state}`).join('\n');
+    if (sig === prevSig) return;
+    shown = { ...shown, presenceSig: sig };
+    app.emit('sync:presence', { online: rs.filter(r => r.state === 'online').length });
+  }
   /** The GM's list of sheets, online (polled in the last 15 s), away, or unknown when the server sent no presence. */
   function roster(): ReturnType<SyncApi['roster']> {
     const now = serverNow(), presenceOk = view().presenceOk;
