@@ -90,14 +90,6 @@ export const ENEMY_FIGURE_LABELS: Readonly<Record<PngEnemyDocId, string>> = {
   'enemy-pack-brute': 'Packing Brute',
   'enemy-bone-shaman': 'Bone Shaman',
   'enemy-gob-chief': 'Goblin Chief',
-  'enemy-centipede': 'Giant Centipede',
-  'enemy-mire-stalk': 'Mire Stalker',
-  'enemy-chitin-rav': 'Chitin Ravager',
-  'enemy-broodmother': 'Broodmother',
-  'enemy-thrall': 'Hollow Thrall',
-  'enemy-rustbone': 'Rustbone Sentinel',
-  'enemy-crypt-ward': 'Crypt Warden',
-  'enemy-ash-wisp': 'Ash Wisp',
 };
 
 /** Plain labels for all PNG-backed map figures (hunters and enemies). */

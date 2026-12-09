@@ -9,7 +9,7 @@ import { tick } from '../src/core/combat/timeline.ts';
 import { BUILT_IN_STATUSES } from '../src/core/registry/statuses.ts';
 import { RANK_CAP_TEXT, describeItem, effectsOf, gmSource, gradeLabel, itemOps, itemSource } from '../src/core/effects.ts';
 import { sellPrice } from '../src/core/hunter/inventory.ts';
-import { GRADES, ITEM_TYPES, KIT_SHARE, LOOT_ITEMS, RARITIES, RECIPE_ITEMS, SHOP_ITEMS, SLOTS, STARTER_GEAR, isFullHealItem, itemOf, parseItem, ITEM_BOUNDS, piece, priceOf, wornSpeed, defaultShop, builtInItems, lootPool, valueOf, weightOf, weaponWeight } from '../src/core/registry/items.ts';
+import { BUILT_IN_ITEMS, DEFAULT_SHOP_IDS, GRADES, ITEM_TYPES, KIT_SHARE, LOOT_ITEMS, RARITIES, RECIPE_ITEMS, SHOP_ITEMS, SLOTS, STARTER_GEAR, isFullHealItem, itemOf, parseItem, ITEM_BOUNDS, piece, priceOf, wornSpeed, defaultShop, builtInItems, lootPool, valueOf, weightOf, weaponWeight } from '../src/core/registry/items.ts';
 import type { Grade, ItemSeed, ItemTemplate, Rarity } from '../src/core/registry/items.ts';
 import { parseStatusDef } from '../src/core/combat/fight-parse.ts';
 import { abilityId } from '../src/core/combat/ability-types.ts';
@@ -518,7 +518,71 @@ group('the built-in items, priced at each read (I1)', () => {
     const byRule = [...SHOP_ITEMS, ...LOOT_ITEMS].findIndex(d => !d.value);
     expect(byRule, 'a built-in item without a value of its own').toBeGreaterThanOrEqual(0);
     expect(valueOf(builtInItems(dear)[byRule]!, dear)).toBe(valueOf(builtInItems(RULES)[byRule]!, RULES) * 3);
-    expect(defaultShop(dear).map(i => i.name)).toEqual(SHOP_ITEMS.map(d => d.name));
+    expect(defaultShop(dear).map(i => i.name)).toEqual(DEFAULT_SHOP_IDS.map(id => BUILT_IN_ITEMS.get(id)!.name));
+    for (const [n, it] of defaultShop(RULES).entries()) {
+      expect(it.value, `${it.name} uses live valueOf, not a hardcoded value`).toBeUndefined();
+      expect(valueOf(defaultShop(dear)[n]!, dear), `${it.name} uses live dear priceBase`).toBe(valueOf(it, dear));
+      expect(Math.abs(valueOf(defaultShop(dear)[n]!, dear) - valueOf(it, RULES) * 3), `${it.name} scales 3x within rounding`).toBeLessThanOrEqual(2);
+    }
+  });
+});
+
+group('the default E to A shop stock (B2b)', () => {
+  const EXPECTED_GEAR_COUNTS: Readonly<Record<Rank, number>> = { E: 7, D: 5, C: 9, B: 4, A: 2, S: 0 };
+
+  test('DEFAULT_SHOP_IDS stocks 57 unique existing items: 27 E to A gear pieces and 30 E to S consumables', () => {
+    expect(DEFAULT_SHOP_IDS).toHaveLength(57);
+    expect(new Set(DEFAULT_SHOP_IDS).size, 'every default shop id is unique').toBe(DEFAULT_SHOP_IDS.length);
+    const seeds = DEFAULT_SHOP_IDS.map(id => {
+      const s = BUILT_IN_ITEMS.get(id);
+      expect(s, `${id} exists in BUILT_IN_ITEMS`).toBeDefined();
+      return s!;
+    });
+    const gear = seeds.filter(s => s.type === 'weapon' || s.type === 'armor' || s.type === 'accessory');
+    const consumables = seeds.filter(s => s.type === 'consumable');
+    expect(gear).toHaveLength(27);
+    expect(consumables).toHaveLength(30);
+    expect(gear.length + consumables.length).toBe(57);
+
+    // Exact per-rank gear coverage and consumables (5 per rank E to S including all 6 revive crystals)
+    for (const rank of RANKS) {
+      const rankGear = gear.filter(s => RANK_OF[s.rar] === rank);
+      const rankCons = consumables.filter(s => RANK_OF[s.rar] === rank);
+      expect(rankGear, `Rank ${rank} shop gear count`).toHaveLength(EXPECTED_GEAR_COUNTS[rank]);
+      expect(rankCons, `Rank ${rank} shop consumable count`).toHaveLength(5);
+    }
+    expect(consumables.filter(s => s.revive), 'all 6 Resurrection Crystals remain stocked').toHaveLength(6);
+  });
+
+  test('default shop gear stays E to A only, excludes Epic+, Legendary+, and Mythic gear, and uses live valueOf within borrow caps', () => {
+    const items = defaultShop(RULES);
+    const gear = items.filter(i => i.type === 'weapon' || i.type === 'armor' || i.type === 'accessory');
+    for (const it of gear) {
+      const rank = RANK_OF[it.rar];
+      expect(rank, `${it.name} is never Mythic / S-rank`).not.toBe('S');
+      if (it.rar === 'epic' || it.rar === 'legendary') {
+        expect(it.grade ?? 0, `${it.name} honors "no plus grade above rare"`).toBeLessThanOrEqual(0);
+      }
+      expect(it.value, `${it.name} has no hardcoded price`).toBeUndefined();
+      // E/D/C gear fits inside each rank's borrow cap (1.5x priceBase)
+      if (rank === 'E' || rank === 'D' || rank === 'C') {
+        const cap = Math.round(RULES.borrowCapPrices * basePrice(RULES, rank));
+        expect(valueOf(it, RULES), `${it.name} fits Rank ${rank} borrow cap ${cap}g`).toBeLessThanOrEqual(cap);
+      }
+    }
+    const names = new Set(gear.map(i => i.name));
+    for (const dropOnly of ['Frost Giant Hammer', 'Thornmail', "Warden's Plate", "Kamish's Wrath", 'Orb of Avarice', "Monarch's Scepter", 'Crown of the Shadow Sovereign', 'Armor of the Absolute Being', "Ring of the Monarch's Will"]) {
+      expect(names.has(dropOnly), `${dropOnly} stays drop-only`).toBe(false);
+    }
+  });
+
+  test('expanding the default shop leaves lootPool and drop tables untouched', () => {
+    const pool = lootPool(RULES);
+    const expectedIds = [...SHOP_ITEMS, ...LOOT_ITEMS]
+      .filter(d => d.type !== 'consumable' || (!d.revive && !d.rankCap))
+      .map(d => d.defId);
+    expect(pool.map(i => i.defId)).toEqual(expectedIds);
+    expect(pool.some(i => i.defId === STARTER_GEAR.huntingBow.defId || i.defId === STARTER_GEAR.towerShield.defId), 'STARTER_GEAR never enters lootPool').toBe(false);
   });
 });
 

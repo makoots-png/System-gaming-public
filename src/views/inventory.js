@@ -26,6 +26,9 @@ import { postNews, reportWords } from '../core/sync/connection.ts';
 
 /** The Bag's tabs: its items, the offers to and from its hunter and the party stash (both trade.js), the shop. */
 const BAG_TABS = ['items', 'offers', 'stash', 'shop'];
+/** The Shop's type filter choices (view-only, no save field). */
+const SHOP_KINDS = ['all', 'gear', 'consumable'];
+const shopKindMatch = (t, kind) => kind === 'all' || (kind === 'consumable' ? t.type === 'consumable' : t.type === 'weapon' || t.type === 'armor' || t.type === 'accessory');
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
 
@@ -214,6 +217,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
 .inv-card.eq{border-color:var(--border-2)}
 .inv-qty{font-family:var(--font-mono);font-size:13px;color:var(--ice);font-variant-numeric:tabular-nums}
 @media (max-width:720px){
+  .inv-bar .field{flex:1 1 130px}
   ul.inv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .inv-card{padding:8px}
   .inv-card button.i-name{min-width:var(--ctl-h)}
@@ -328,6 +332,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         <div data-pane="shop" hidden>
           <div class="inv-bar">
             ${ui.field('Filter by rank', `<select name="shop-rank"><option value="all">All ranks</option>${RANKS.map(r => `<option value="${r}">Rank ${r}</option>`).join('')}</select>`)}
+            ${ui.field('Filter by type', '<select name="shop-kind"><option value="all">All</option><option value="gear">Gear</option><option value="consumable">Consumables</option></select>')}
             <button type="button" class="gm-only" data-shop-add hidden>Add shop item</button><button type="button" class="gm-only" data-shop-reset data-edit-del hidden>Reset shop</button>${editToggleHtml('gm-only', 'data-shop-edit-toggle hidden')}
           </div>
           <p class="empty" role="note" data-shop-closed hidden></p>
@@ -383,6 +388,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
       el.querySelector('[role=tablist]').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(oneOf(b.dataset.tab, BAG_TABS, 'items')); });
       el.querySelector('[name=filter]').addEventListener('change', () => renderInvBody(el));
       el.querySelector('[name=shop-rank]').addEventListener('change', () => renderInvBody(el));
+      el.querySelector('[name=shop-kind]').addEventListener('change', () => renderInvBody(el));
 
       $q('[data-form]').addEventListener('submit', e => {
         e.preventDefault();
@@ -570,7 +576,10 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         credit.hidden = !creditText;
         credit.textContent = creditText ?? '';
         const shopAll = shopItems(), rankFilter = el.querySelector('[name=shop-rank]').value;
-        const shown = shopAll.map((t, n) => ({ t, n })).filter(({ t }) => rankFilter === 'all' || (R.rarities[t.rar] && R.rarities[t.rar].rank === rankFilter));
+        const kindFilter = oneOf(el.querySelector('[name=shop-kind]').value, SHOP_KINDS, 'all');
+        const shown = shopAll.map((t, n) => ({ t, n })).filter(({ t }) =>
+          (rankFilter === 'all' || (R.rarities[t.rar] && R.rarities[t.rar].rank === rankFilter))
+          && shopKindMatch(t, kindFilter));
         el.querySelector('[data-shoplist]').innerHTML = shown.map(({ t, n }) => {
           const price = valueOf(t, R), plan = buyPlan(h, t, R);
           const blocked = isRefused(plan), borrows = !blocked && plan.borrow > 0;
@@ -580,7 +589,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
             ${itemDetail('inv-shop', String(n), t)}${metaLine(t) ? `<div class="meta">${metaLine(t)}</div>` : ''}
             <div class="acts">${open ? `<button type="button" data-buy="${n}" aria-label="${aria}"${blocked ? ' aria-disabled="true"' : ''}>${esc(label)}</button>` : ''}
               ${gm ? `<button type="button" data-shop-edit="${n}" aria-label="Edit shop item ${esc(t.name)}">Edit</button><button type="button" class="icon-btn danger" data-shop-del="${n}" data-edit-del aria-label="Remove ${esc(t.name)} from shop">&times;</button>` : ''}</div></li>`;
-        }).join('') || `<li class="empty">${shopAll.length ? 'No shop items of that rank.' : 'The shop is empty.'}</li>`;
+        }).join('') || `<li class="empty">${shopAll.length ? 'No shop items match those filters.' : 'The shop is empty.'}</li>`;
       }
   }
 }

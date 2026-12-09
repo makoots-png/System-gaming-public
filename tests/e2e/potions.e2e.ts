@@ -5,7 +5,7 @@
 import { mkdir } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
-import { SHOP_ITEMS } from '../../src/core/registry/items.ts';
+import { DEFAULT_SHOP_IDS } from '../../src/core/registry/items.ts';
 import { RANK_CAP_TEXT } from '../../src/core/effects.ts';
 import { USE_WORDS } from '../../src/core/hunter/use.ts';
 import { REFUSAL_WORDS } from '../../src/core/combat/refusal-words.ts';
@@ -18,7 +18,7 @@ async function snap(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOT_DIR}/${name}`, fullPage: false });
 }
 
-test('on a 390 px phone the Shop lists all 35 items, filters cleanly by rank, and lets a hunter buy and drink a 50%-HP potion', async ({ device }) => {
+test('on a 390 px phone the Shop lists all 57 items, filters cleanly by rank and type, and lets a hunter buy and drink a 50%-HP potion', async ({ device }) => {
   const { page } = await device('shop-390', { viewport: { width: 390, height: 844 } });
   await onboardPlayer(page, 'Mira Potion');
   await dismissAll(page);
@@ -32,23 +32,44 @@ test('on a 390 px phone the Shop lists all 35 items, filters cleanly by rank, an
   await statusTab(page, 'gear');
   await page.locator('#view-status [data-tab="shop"]').tap();
   const rankSel = page.locator('#view-status select[name="shop-rank"]');
+  const kindSel = page.locator('#view-status select[name="shop-kind"]');
   await expect(rankSel).toHaveValue('all');
-  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(SHOP_ITEMS.length);
+  await expect(kindSel).toHaveValue('all');
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(DEFAULT_SHOP_IDS.length);
   await expect(page.locator('#view-status [data-shopitem="Greater Health Potion"]')).toHaveCount(0);
 
-  // Check 390 px fit and >= 44 px control height
+  // Check 390 px fit and >= 44 px control height for both rank and type selects
   const fit = await page.evaluate(() => {
     const sel = document.querySelector('#view-status select[name="shop-rank"]')!;
+    const kind = document.querySelector('#view-status select[name="shop-kind"]')!;
     return {
       wide: window.innerWidth,
       scroll: document.documentElement.scrollWidth,
       selH: sel.getBoundingClientRect().height,
+      kindH: kind.getBoundingClientRect().height,
     };
   });
   expect(fit.scroll).toBeLessThanOrEqual(fit.wide);
   expect(fit.selH).toBeGreaterThanOrEqual(44);
+  expect(fit.kindH).toBeGreaterThanOrEqual(44);
   await page.locator('#view-status [data-panel="inventory"]').scrollIntoViewIfNeeded();
   await snap(page, 'shop-all-390.png');
+
+  // Filter by Type: Gear (27) and Consumables (30), plus combined Rank + Type
+  await kindSel.selectOption('gear');
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(27);
+  await expect(page.locator('#view-status [data-shopitem="Health Potion (E)"]')).toHaveCount(0);
+  await expect(page.locator('#view-status [data-shopitem="Spellblade"] .inv-qty')).toHaveText('1,875 g');
+  await rankSel.selectOption('C');
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(9);
+  await rankSel.selectOption('S');
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(0);
+  await expect(page.locator('#view-status [data-shoplist] .empty')).toHaveText('No shop items match those filters.');
+  await rankSel.selectOption('all');
+  await kindSel.selectOption('consumable');
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(30);
+  await expect(page.locator('#view-status [data-shopitem="Iron Dagger"]')).toHaveCount(0);
+  await kindSel.selectOption('all');
 
   // Filter to Rank C: shows the C-rank potions, Elixir, crystal, and rare shop gear
   await rankSel.selectOption('C');

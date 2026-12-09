@@ -15,14 +15,15 @@ import { ITEM_BOUNDS, LOOT_ITEMS, itemOf } from '../src/core/registry/items.ts';
 import { BONUS_KEYS } from '../src/core/rules.ts';
 import type { EventType, SheetKey } from '../src/core/protocol.ts';
 import { grantRefusalIdOf } from '../src/core/ids.ts';
-import { SHOP_MAX, newHunter } from '../src/core/save.ts';
+import { SHOP_MAX, newHunter, newSave } from '../src/core/save.ts';
 import { MAX_BODY } from '../server.ts';
 import { RULES, domainOf, rulesOf } from '../src/core/rules.ts';
 import { MYTHIC_IDS, mythicScriptOf, omensOf } from '../src/core/registry/mythics.ts';
 import { roomRulesOf, withRoomRules } from '../src/core/hunter/build.ts';
 import type { Rules } from '../src/core/rules.ts';
 import { RARITIES } from '../src/core/registry/items.ts';
-import { SHOP_ITEMS, parseItem } from '../src/core/registry/items.ts';
+import { DEFAULT_SHOP_IDS, SHOP_ITEMS, parseItem } from '../src/core/registry/items.ts';
+import { hasCatalogContent } from '../src/core/sync/catalog-publish.ts';
 import { parseMonster, seedMonsters } from '../src/core/registry/monsters.ts';
 import { soloDoc } from '../src/core/gates/solo.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
@@ -2269,6 +2270,17 @@ describe('the GM item catalog (catalogDoc, parseCatalogDoc, catalogReadOf, parse
     const nullShop = catalogDoc({ library: { items: {}, statuses: {} }, shop: null });
     expect(nullShop.doc).toEqual({ items: {}, statuses: {}, shop: null });
     expect(parseCatalogDoc(copy(nullShop.doc), GM_CATALOG_ID)).toEqual(nullShop.doc);
+    expect(hasCatalogContent(newSave(parseDeviceId('d-gm00000001')!))).toBe(false);
+
+    // Stocked default shop (57 built-in b:* ids) when a GM edits the shop: stays tiny inside CatalogDoc (0 bytes in DOCS)
+    const editedDefault = catalogDoc({ library: { items: {}, statuses: {} }, shop: [...DEFAULT_SHOP_IDS] });
+    expect(editedDefault.left).toEqual([]);
+    expect(editedDefault.doc.shop).toHaveLength(DEFAULT_SHOP_IDS.length);
+    expect(editedDefault.doc.shop!.length).toBeLessThanOrEqual(CATALOG_SHOP_MAX);
+    const editedBytes = utf8(editedDefault.doc);
+    expect(editedBytes).toBeLessThan(2048);
+    expect(editedBytes).toBeLessThan(CATALOG_MAX);
+    expect(parseCatalogDoc(copy(editedDefault.doc), GM_CATALOG_ID)).toEqual(editedDefault.doc);
   });
 
   test('catalogDoc stays within its byte budget, prioritizes statuses then built-ins then shop custom items, and names omitted entries in left', () => {

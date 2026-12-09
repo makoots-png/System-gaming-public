@@ -392,15 +392,71 @@ export const weightOf = (i: { readonly weight?: number; readonly type?: string; 
  */
 export const priceOf = (R: Pick<Rules, 'priceBase' | 'rarities' | 'gradeStep'>, rar: Rarity, grade: Grade = 0): number => Math.round(graded(R, rar, grade));
 
+const shopDefId = (slug: string): ItemDefId => {
+  const id = builtInItemId(slug);
+  if (!BUILT_IN_ITEMS.has(id)) throw new Error(`unknown default shop item: ${id}`);
+  return id;
+};
+const shopConsumables = (rankSlug: 'e' | 'd' | 'c' | 'b' | 'a' | 's'): readonly ItemDefId[] => [
+  shopDefId(`health-potion-${rankSlug}`),
+  shopDefId(`mana-potion-${rankSlug}`),
+  shopDefId(`stamina-tonic-${rankSlug}`),
+  shopDefId(`elixir-of-life-${rankSlug}`),
+  shopDefId(`resurrection-crystal-${rankSlug}`),
+];
 /**
- * The built-in shop as items at the rules' prices now, and every built-in item the same way: built at each read, so a
- * GM's price rule reaches the default shop and the loot at once (implicit audit 3, I1: they were priced once at load).
+ * The built-in shop by id: what `save.shop` null shows (inventory.ts `withShop`). Stocks existing E to A equipment
+ * (keeping Epic+, Legendary+, and Mythic gear drop-only) alongside all E to S consumables, ordered by rank.
  */
-export const defaultShop = (R: Rules): ItemTemplate[] => SHOP_ITEMS.map(d => itemOf(R, d));
-/** The built-in shop by id: what `save.shop` null shows (inventory.ts `withShop`). */
-export const DEFAULT_SHOP_IDS: readonly ItemDefId[] = Object.freeze(SHOP_ITEMS.map(d => d.defId));
+export const DEFAULT_SHOP_IDS: readonly ItemDefId[] = Object.freeze([
+  // Rank E: 7 gear pieces + 5 consumables
+  shopDefId('iron-dagger'),
+  shopDefId('steel-longsword'),
+  shopDefId('hunting-bow'),
+  shopDefId('hunters-leather'),
+  shopDefId('dented-tower-shield'),
+  shopDefId('padded-cap'),
+  shopDefId('worn-hunter-boots'),
+  ...shopConsumables('e'),
+  // Rank D: 5 gear pieces + 5 consumables
+  shopDefId('orc-warriors-cleaver'),
+  shopDefId('reinforced-hunter-vest'),
+  shopDefId('ironhide-gauntlets'),
+  shopDefId('mana-talisman'),
+  shopDefId('swift-runner-greaves'),
+  ...shopConsumables('d'),
+  // Rank C: 9 gear pieces + 5 consumables
+  shopDefId('knight-killer'),
+  shopDefId('kasakas-venom-fang'),
+  shopDefId('ice-elfs-cloak'),
+  shopDefId('mage-circlet'),
+  shopDefId('barukas-mana-ring'),
+  shopDefId('bulwark-ring'),
+  shopDefId('spellblade'),
+  shopDefId('healers-charm'),
+  shopDefId('lifeline-locket'),
+  ...shopConsumables('c'),
+  // Rank B: 4 gear pieces + 5 consumables
+  shopDefId('ring-of-vitality'),
+  shopDefId('knights-aegis'),
+  shopDefId('cloak-of-the-shadow-hunter'),
+  shopDefId('helm-of-the-iron-knight'),
+  ...shopConsumables('b'),
+  // Rank A: 2 gear pieces + 5 consumables
+  shopDefId('armor-of-the-black-knight'),
+  shopDefId('boots-of-shadow-step'),
+  ...shopConsumables('a'),
+  // Rank S: 5 consumables (Mythic gear is drop-only)
+  ...shopConsumables('s'),
+]);
+/**
+ * The built-in shop as items at the rules' prices now: built at each read from `DEFAULT_SHOP_IDS`, so a GM's price
+ * rule reaches the default shop at once (implicit audit 3, I1: they were priced once at load).
+ */
+export const defaultShop = (R: Rules): ItemTemplate[] => DEFAULT_SHOP_IDS.map(id => itemOf(R, BUILT_IN_ITEMS.get(id)!));
 /** A built-in item as the rules make it, with its id: what a loot roll draws and a picker lists. */
 export type BuiltInItem = ItemTemplate & { readonly defId: ItemDefId };
+/** Every built-in shop and loot item at the rules' prices now (built at each read so GM price rules reach loot at once). */
 export const builtInItems = (R: Rules): BuiltInItem[] => [...SHOP_ITEMS, ...LOOT_ITEMS].map(d => ({ ...itemOf(R, d), defId: d.defId }));
 /**
  * What a loot roll draws from (a gate's Clear, a solo run, the GM's roll table): the built-in items without reviving

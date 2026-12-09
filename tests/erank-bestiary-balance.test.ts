@@ -65,13 +65,13 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
   test('all 9 new E-rank seeds carry expected kinds, footprints, non-scripted status, and PNG figure mappings', () => {
     const expected: readonly [string, 'normal' | 'elite' | 'boss', SpritePngId | null, { w: number; h: number } | undefined][] = [
       ['tunnel-rat', 'normal', 'enemy-tunnel-rat', undefined],
-      ['mire-stalker', 'normal', 'enemy-mire-stalk', undefined],
-      ['hollow-thrall', 'normal', 'enemy-thrall', undefined],
-      ['ash-wisp', 'normal', 'enemy-ash-wisp', undefined],
-      ['rustbone-sentinel', 'normal', 'enemy-rustbone', undefined],
-      ['chitin-ravager', 'elite', 'enemy-chitin-rav', undefined],
-      ['broodmother-centipede', 'boss', 'enemy-broodmother', undefined],
-      ['crypt-warden', 'boss', 'enemy-crypt-ward', undefined],
+      ['mire-stalker', 'normal', 'enemy-beru', undefined],
+      ['hollow-thrall', 'normal', 'enemy-igris', undefined],
+      ['ash-wisp', 'normal', 'enemy-flayed-ghost', undefined],
+      ['rustbone-sentinel', 'normal', 'enemy-igris', undefined],
+      ['chitin-ravager', 'elite', 'enemy-beru', undefined],
+      ['broodmother-centipede', 'boss', 'enemy-beru', undefined],
+      ['crypt-warden', 'boss', 'enemy-igris', undefined],
       ['sump-troll', 'boss', 'enemy-giant', { w: 2, h: 2 }],
     ];
     for (const [slug, kind, fig, foot] of expected) {
