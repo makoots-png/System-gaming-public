@@ -56,8 +56,8 @@ export function bindCatalog(getCatalog: () => BoundCatalog | null): void { catal
  * catalog are compared by reference: the store changes the save only through `store.update`, whose repair
  * (src/core/save.ts) gives overrides and statuses new objects on every write, so a new object is a write and the same
  * object is none (tests/rules-in-force.test.ts holds the repair to it). Turning them to JSON instead cost about 2 ms a
- * read with 200 statuses of 2 KB, and a fight turn reads the rules 13 to 30 times. The room's rules are a few switches,
- * made new on each read, so they are compared as JSON.
+ * read with 200 statuses of 2 KB, and a fight turn reads the rules 13 to 30 times. The room's sparse table overrides
+ * are compared as JSON.
  */
 let made: {
   readonly overrides: unknown; readonly statuses: unknown; readonly items: unknown; readonly heard: unknown;

@@ -373,7 +373,7 @@ test('a GM room rule switch reaches players without writing their overrides, and
     await expect(card.locator('[data-gmpath]')).toHaveCount(0);
   });
 
-  const roomKeystone = async () => (await (await gm.request.get(`/api/rooms/${code}?after=999999999`, { headers: await roomHeaders(gm) })).json()).docs?.rules?.data?.keystone?.on ?? null;
+  const roomKeystone = async () => (await (await gm.request.get(`/api/rooms/${code}?after=999999999`, { headers: await roomHeaders(gm) })).json()).docs?.rules?.data?.ov?.fight?.keystone?.on ?? null;
   const own = { logCap: 50 };
   await setRules(player, own);
 

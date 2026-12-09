@@ -546,7 +546,8 @@ test('capDisplay chip stays hidden on blank saves, updates via GM picker and ran
     const sheet = await inspectHunter(gm, 'Mira');
     await sheet.locator('[data-gmcap]').selectOption('E');
 
-    await expect(p1.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 9', { timeout: 20_000 });
+    // GM's rankLevels.D = 12 override from the step above syncs to players via the room rules doc, so E shows Cap: 11.
+    await expect(p1.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 11', { timeout: 20_000 });
 
     // Trigger combined Lift cap and offer classes from a classOffer gate on the GM phone.
     await gm.evaluate(() => {

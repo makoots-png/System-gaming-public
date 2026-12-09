@@ -1529,7 +1529,7 @@ test('Bestiary Put in a gate never spawns a gate on cancel, targets a lone open 
   });
 
   await test.step('1 open gate: Put in a gate opens Edit prefilled and Cancel leaves gates unchanged', async () => {
-    const g1 = await gm.evaluate(() => hunterApp.api.gates.spawn({ rank: 'E' }));
+    const g1 = await gm.evaluate(() => hunterApp.api.gates.spawn({ rank: 'E', name: 'Ash Gate' }));
     const before = await gm.evaluate(() => JSON.stringify(hunterApp.store.get().gates));
     const mid = await gm.evaluate(() => hunterApp.store.get().monsters.find((m: any) => m.name === 'Ash Stalker').id);
     await gm.evaluate((id: string) => void hunterApp.api.gates.openGateForMonster(id), mid);
@@ -1542,14 +1542,14 @@ test('Bestiary Put in a gate never spawns a gate on cancel, targets a lone open 
   });
 
   await test.step('2 open gates (D8): Put in a gate opens a quick gate picker, picks the second gate, and Cancel leaves gates unchanged', async () => {
-    const g2 = await gm.evaluate(() => hunterApp.api.gates.spawn({ rank: 'D' }));
+    const g2 = await gm.evaluate(() => hunterApp.api.gates.spawn({ rank: 'D', name: 'Iron Gate' }));
     const before = await gm.evaluate(() => JSON.stringify(hunterApp.store.get().gates));
     const mid = await gm.evaluate(() => hunterApp.store.get().monsters.find((m: any) => m.name === 'Ash Stalker').id);
     await gm.evaluate((id: string) => void hunterApp.api.gates.openGateForMonster(id), mid);
     const picker = gm.locator('.sys-overlay.show .sys-window');
     await expect(picker).toBeVisible();
     await expect(picker).toContainText('Put in a gate');
-    await picker.locator('.sys-actions button', { hasText: g2.name }).tap();
+    await picker.locator('.sys-actions button', { hasText: `${g2.name} (${g2.rank}-rank)` }).tap();
     const form = gateCard(gm, g2.id).locator('.gt-panel[data-form="edit"]');
     await expect(form).toBeVisible();
     await form.locator('button[data-act="cancel-panel"]').tap();

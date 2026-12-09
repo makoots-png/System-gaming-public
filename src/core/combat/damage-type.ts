@@ -50,7 +50,7 @@ export const RESERVED_DAMAGE_KEYS = [
 ] as const;
 export type ReservedDamageKey = (typeof RESERVED_DAMAGE_KEYS)[number];
 
-/** Maximum number of entries in `RULES.fight.damageTypes` (covers all built-ins plus custom overrides within RoomRules size). */
+/** Maximum number of entries in `RULES.fight.damageTypes` (covers all built-ins plus custom overrides within DOC_MAX). */
 export const DAMAGE_TYPES_MAX = 200;
 
 /** Key pattern for `RULES.fight.damageTypes`: matches `AbilityId` and reserved keys; `attack` is refused explicitly. */
@@ -68,7 +68,7 @@ export function isDamageOverrideKey(key: string): boolean {
 }
 
 /**
- * Shared bounded reader for `RULES.fight.damageTypes`, used by both `overrides.ts` and `protocol.ts` (`RoomRules`).
+ * Shared bounded reader for `RULES.fight.damageTypes`, used by `overrides.ts` (including `RoomRules` via `parseOverrides`).
  * Returns null when `v` is not a plain object; otherwise returns every valid entry up to `DAMAGE_TYPES_MAX` and reports
  * refused keys via `onBad`.
  */

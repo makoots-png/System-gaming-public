@@ -34,7 +34,7 @@ export const roomRulesFits = (ov: unknown, max: number = DOC_MAX): boolean =>
 
 /** Refusal copy for saving rule overrides when the resulting room `rules` doc would pass `DOC_MAX`. */
 export const RULE_SAVE_WORDS = {
-  'too-big': `Those table rules are too large for a room (limit ${DOC_MAX.toLocaleString()} characters). Trim custom lists or daily rewards and try again.`,
+  'too-big': `Those table rules are too large for a room (limit ${DOC_MAX.toLocaleString('en-US')} characters). Trim custom lists or daily rewards and try again.`,
 } as const;
 
 /**
