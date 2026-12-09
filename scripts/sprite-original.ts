@@ -12,7 +12,13 @@ import {
   sha256Hex,
   validatePngDoc,
 } from './sprite-png.ts';
-import type { SpritePngDoc } from '../src/core/registry/sprites/types.ts';
+import { PNG_PROVENANCE, type SpritePngProvenanceRow } from '../src/core/registry/sprites/png-provenance.ts';
+import {
+  PNG_ALLOWED_LICENSES,
+  type SpritePngDoc,
+  type SpritePngLicense,
+  type SpritePngOriginalRow,
+} from '../src/core/registry/sprites/types.ts';
 
 export { writeSpriteCredits };
 
@@ -28,8 +34,17 @@ export const PNG_ORIGINAL_PROVENANCE_PATH = join(PNG_REPO_ROOT, 'src/core/regist
 /** Maximum file size in bytes for one original sprite PNG under `public/sprites/original/`. */
 export const ORIGINAL_PNG_MAX_BYTES = 8192;
 
-/** Standard plain-English draw-effects note recorded on original PNG provenance rows. */
+/** Standard plain-English draw-effects note recorded on unreferenced original PNG provenance rows. */
 export const ORIGINAL_DRAW_EFFECTS = 'original art, and may be mirrored';
+
+/** Explicit license assigned to project-made sprites generated with zero upstream image references. */
+export const UNREFERENCED_ORIGINAL_LICENSE: SpritePngLicense = 'CC BY-SA 4.0';
+
+/** Human-readable upstream project names keyed by upstream `source` pin id. */
+const UPSTREAM_SOURCE_NAMES: Readonly<Record<string, string>> = {
+  'wesnoth-7284df50': 'Battle for Wesnoth',
+  'dcss-6c740408': 'Dungeon Crawl Stone Soup',
+};
 
 export type OriginalArtEntry = {
   readonly id: string;
@@ -39,7 +54,8 @@ export type OriginalArtEntry = {
   readonly publicPath: string;
   readonly rawName: string;
   readonly createdDate: string;
-  readonly references?: readonly string[];
+  readonly references: readonly string[];
+  readonly edits: readonly string[];
   readonly prompt: string;
   readonly postprocess: {
     readonly canvasW?: number;
@@ -71,16 +87,71 @@ export type OriginalArtSpec = {
   readonly figures: readonly OriginalArtEntry[];
 };
 
-export type BuiltOriginalProvenance = {
-  readonly source: 'original';
-  readonly publicPath: string;
-  readonly sha256: string;
-  readonly generator: string;
-  readonly prompt: string;
-  readonly createdDate: string;
-  readonly drawEffects: string;
-  readonly docs: readonly string[];
-};
+/** Derives honest attribution, licenses, and draw note for one original sprite entry from its upstream references. */
+export function deriveOriginalAttribution(
+  entry: Pick<OriginalArtEntry, 'id' | 'references' | 'edits'>,
+  upstreamByPath: ReadonlyMap<string, SpritePngProvenanceRow>,
+): Pick<SpritePngOriginalRow, 'derivedFrom' | 'artist' | 'references' | 'edits' | 'licenses' | 'drawEffects'> {
+  if (!Array.isArray(entry.references)) {
+    throw new Error(`${entry.id}: missing required references array in original-art.json`);
+  }
+  if (!Array.isArray(entry.edits)) {
+    throw new Error(`${entry.id}: missing required edits array in original-art.json`);
+  }
+  const edits: string[] = [];
+  for (const edit of entry.edits) {
+    if (typeof edit !== 'string' || edit.trim().length === 0) {
+      throw new Error(`${entry.id}: edits must contain non-empty strings`);
+    }
+    edits.push(edit);
+  }
+  const seenRefs = new Set<string>();
+  const references: string[] = [];
+  const sourceNames: string[] = [];
+  const artists: string[] = [];
+  const licenseSet = new Set<SpritePngLicense>();
+  for (const ref of entry.references) {
+    if (typeof ref !== 'string' || ref.trim().length === 0) {
+      throw new Error(`${entry.id}: references must contain non-empty upstream publicPath strings`);
+    }
+    if (seenRefs.has(ref)) {
+      throw new Error(`${entry.id}: duplicate reference ${ref}`);
+    }
+    seenRefs.add(ref);
+    const up = upstreamByPath.get(ref);
+    if (!up) {
+      throw new Error(`${entry.id}: reference ${ref} is not in PNG_PROVENANCE`);
+    }
+    references.push(ref);
+    const sourceName = UPSTREAM_SOURCE_NAMES[up.source] ?? up.source;
+    if (!sourceNames.includes(sourceName)) sourceNames.push(sourceName);
+    for (const part of up.artist.split(';')) {
+      const trimmed = part.trim();
+      if (trimmed.length > 0 && !artists.includes(trimmed)) artists.push(trimmed);
+    }
+    licenseSet.add(up.license);
+  }
+  if (references.length === 0) {
+    return {
+      derivedFrom: null,
+      artist: 'The Hunter System',
+      references,
+      edits,
+      licenses: [UNREFERENCED_ORIGINAL_LICENSE],
+      drawEffects: ORIGINAL_DRAW_EFFECTS,
+    };
+  }
+  const derivedFrom = sourceNames.join(', ');
+  const licenses = PNG_ALLOWED_LICENSES.filter(lic => licenseSet.has(lic));
+  return {
+    derivedFrom,
+    artist: artists.join(';'),
+    references,
+    edits,
+    licenses,
+    drawEffects: `derived from ${derivedFrom} sprites, and may be mirrored`,
+  };
+}
 
 /** Loads and parses `docs/sprites/original-art.json`. */
 export function loadOriginalArtSpec(path: string = ORIGINAL_ART_SPEC_PATH): OriginalArtSpec {
@@ -150,24 +221,13 @@ export function renderPngOriginalTs(docs: readonly SpritePngDoc[]): string {
 }
 
 /** Renders `src/core/registry/sprites/png-original-provenance.ts` from sorted original provenance rows. */
-export function renderPngOriginalProvenanceTs(rows: readonly BuiltOriginalProvenance[]): string {
+export function renderPngOriginalProvenanceTs(rows: readonly SpritePngOriginalRow[]): string {
   const lines = [
-    `// png-original-provenance.ts: per-file provenance for the ${rows.length} original PNG sprites under public/sprites/original/.`,
+    `// png-original-provenance.ts: per-file provenance for the ${rows.length} project PNG sprites under public/sprites/original/.`,
     '// Generated by scripts/sprite-original.ts write. Pure core module (no DOM, no fs, no module-level let). Not bundled.',
+    "import type { SpritePngOriginalRow } from './types.ts';",
     '',
-    '/** Provenance record for one original PNG sprite created for this project under `public/sprites/original/`. */',
-    'export type SpritePngOriginalRow = {',
-    "  readonly source: 'original';",
-    '  readonly publicPath: string;',
-    '  readonly sha256: string;',
-    '  readonly generator: string;',
-    '  readonly prompt: string;',
-    '  readonly createdDate: string;',
-    '  readonly drawEffects: string;',
-    '  readonly docs: readonly string[];',
-    '};',
-    '',
-    '/** One provenance row per original PNG sprite under `public/sprites/original/`, sorted by `publicPath`. */',
+    '/** One provenance row per project PNG sprite under `public/sprites/original/`, sorted by `publicPath`. */',
     'export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [',
     ...rows.map(
       r =>
@@ -176,8 +236,12 @@ export function renderPngOriginalProvenanceTs(rows: readonly BuiltOriginalProven
         `    publicPath: ${JSON.stringify(r.publicPath)},\n` +
         `    sha256: ${JSON.stringify(r.sha256)},\n` +
         `    generator: ${JSON.stringify(r.generator)},\n` +
-        `    prompt: ${JSON.stringify(r.prompt)},\n` +
         `    createdDate: ${JSON.stringify(r.createdDate)},\n` +
+        `    derivedFrom: ${JSON.stringify(r.derivedFrom)},\n` +
+        `    artist: ${JSON.stringify(r.artist)},\n` +
+        `    references: ${JSON.stringify(r.references)},\n` +
+        `    edits: ${JSON.stringify(r.edits)},\n` +
+        `    licenses: ${JSON.stringify(r.licenses)},\n` +
         `    drawEffects: ${JSON.stringify(r.drawEffects)},\n` +
         `    docs: ${JSON.stringify(r.docs)},\n` +
         `  },`,
@@ -189,26 +253,35 @@ export function renderPngOriginalProvenanceTs(rows: readonly BuiltOriginalProven
 }
 
 /** Measures all cataloged original PNGs and renders `png-original.ts` + `png-original-provenance.ts` in memory (no writes). */
-export async function buildOriginalSpriteModules(specPath: string = ORIGINAL_ART_SPEC_PATH): Promise<{
+export async function buildOriginalSpriteModules(
+  specPath: string = ORIGINAL_ART_SPEC_PATH,
+  upstreamRows: readonly SpritePngProvenanceRow[] = PNG_PROVENANCE,
+): Promise<{
   readonly docs: readonly SpritePngDoc[];
-  readonly rows: readonly BuiltOriginalProvenance[];
+  readonly rows: readonly SpritePngOriginalRow[];
   readonly originalTs: string;
   readonly provenanceTs: string;
 }> {
   const spec = loadOriginalArtSpec(specPath);
+  const upstreamByPath = new Map(upstreamRows.map(r => [r.publicPath, r]));
   const docs: SpritePngDoc[] = [];
-  const rows: BuiltOriginalProvenance[] = [];
+  const rows: SpritePngOriginalRow[] = [];
   for (const fig of spec.figures) {
     const m = await measureOriginalDoc(fig);
+    const attr = deriveOriginalAttribution(fig, upstreamByPath);
     docs.push(m.doc);
     rows.push({
       source: 'original',
       publicPath: fig.publicPath,
       sha256: m.sha256,
       generator: spec.generator,
-      prompt: fig.prompt,
       createdDate: fig.createdDate,
-      drawEffects: ORIGINAL_DRAW_EFFECTS,
+      derivedFrom: attr.derivedFrom,
+      artist: attr.artist,
+      references: attr.references,
+      edits: attr.edits,
+      licenses: attr.licenses,
+      drawEffects: attr.drawEffects,
       docs: [fig.id],
     });
   }

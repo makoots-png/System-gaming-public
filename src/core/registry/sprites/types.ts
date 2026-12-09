@@ -359,6 +359,35 @@ export type SpritePngAccent =
 /** Source pin identifier naming the folder under `public/sprites/<source>/` (`original` for project-made art). */
 export type SpritePngSourceId = 'wesnoth-7284df50' | 'dcss-6c740408' | 'original';
 
+/** Permitted licenses for PNG sprite files shipped under `public/sprites/` (Fable r18 #6; never relicensed). */
+export const PNG_ALLOWED_LICENSES = ['GNU GPL v2+', 'CC BY-SA 4.0', 'GPL-2.0-or-later'] as const;
+
+/** One permitted license identifier for a PNG-backed sprite file. */
+export type SpritePngLicense = (typeof PNG_ALLOWED_LICENSES)[number];
+
+/** Official license reference URL for each permitted PNG sprite license (hand-written so `credits.ts` never reads a stale generated table). */
+export const PNG_LICENSE_URLS: Readonly<Record<SpritePngLicense, string>> = {
+  'GNU GPL v2+': 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html',
+  'CC BY-SA 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+  'GPL-2.0-or-later': 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html',
+};
+
+/** Provenance record for one project-made PNG sprite under `public/sprites/original/` (prompts stay in `docs/sprites/original-art.json`). */
+export type SpritePngOriginalRow = {
+  readonly source: 'original';
+  readonly publicPath: string;
+  readonly sha256: string;
+  readonly generator: string;
+  readonly createdDate: string;
+  readonly derivedFrom: string | null;
+  readonly artist: string;
+  readonly references: readonly string[];
+  readonly edits: readonly string[];
+  readonly licenses: readonly SpritePngLicense[];
+  readonly drawEffects: string;
+  readonly docs: readonly string[];
+};
+
 /** Whether a PNG-backed document is a playable hunter body or an enemy body. */
 export type SpritePngRole = 'hunter' | 'enemy';
 

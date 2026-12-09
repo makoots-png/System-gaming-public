@@ -3,8 +3,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatPngCredits } from '../src/core/registry/sprites/credits.ts';
-import { PNG_ORIGINAL_PROVENANCE, type SpritePngOriginalRow } from '../src/core/registry/sprites/png-original-provenance.ts';
+import { PNG_ORIGINAL_PROVENANCE } from '../src/core/registry/sprites/png-original-provenance.ts';
 import { PNG_PROVENANCE, type SpritePngProvenanceRow } from '../src/core/registry/sprites/png-provenance.ts';
+import type { SpritePngOriginalRow } from '../src/core/registry/sprites/types.ts';
 
 /** Generated plain-text credits file served beside the sprite art under `public/sprites/`. */
 export const SPRITE_CREDITS_PATH = join(__dirname, '..', 'public/sprites/CREDITS.txt');

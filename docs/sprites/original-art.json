@@ -33,7 +33,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-goblin",
@@ -63,7 +64,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png",
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-gob-shaman",
@@ -93,7 +95,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/adept.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-brine-gob",
@@ -123,7 +126,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-gob-harpoon",
@@ -152,7 +156,8 @@
       "references": [
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-pack-brute",
@@ -182,7 +187,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-bone-shaman",
@@ -211,7 +217,8 @@
       "references": [
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-gob-chief",
@@ -241,7 +248,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-centipede",
@@ -271,7 +279,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-mire-stalk",
@@ -301,7 +310,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-chitin-rav",
@@ -331,7 +341,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-broodmother",
@@ -361,7 +372,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-thrall",
@@ -391,7 +403,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-spirit/nightgaunt.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/adept.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-rustbone",
@@ -421,7 +434,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-crypt-ward",
@@ -451,7 +465,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-ash-wisp",
@@ -480,7 +495,8 @@
       "references": [
         "sprites/wesnoth-7284df50/data/core/images/units/undead-spirit/nightgaunt.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-lycan",
@@ -510,7 +526,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-hobgoblin",
@@ -540,7 +557,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-lizardman",
@@ -570,7 +588,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-kasaka",
@@ -600,7 +619,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-golem",
@@ -630,7 +650,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-ice-elf",
@@ -660,7 +681,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/adept.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-high-orc",
@@ -691,7 +713,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-cerberus",
@@ -721,7 +744,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-ice-bear",
@@ -743,7 +767,12 @@
         "minStep": 28,
         "breakLum": 210,
         "maxInteriorInk": 0.24
-      }
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png"
+      ],
+      "edits": []
     },
     {
       "id": "enemy-vulcan",
@@ -774,6 +803,9 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
+      ],
+      "edits": [
+        "whip-chain links lightened by hand with existing palette colors, 2026-12-09"
       ]
     },
     {
@@ -805,6 +837,9 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
+      ],
+      "edits": [
+        "antennae dorsal ridges lightened by hand with existing palette colors, 2026-12-09"
       ]
     },
     {
@@ -827,7 +862,12 @@
         "minStep": 28,
         "breakLum": 182,
         "maxInteriorInk": 0.28
-      }
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
+      ],
+      "edits": []
     },
     {
       "id": "enemy-ashen-drake",
@@ -857,7 +897,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/monsters/skeletal-dragon/skeletal-dragon.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-baran",
@@ -887,7 +928,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-last-angel",
@@ -909,7 +951,12 @@
         "minStep": 28,
         "breakLum": 205,
         "maxInteriorInk": 0.28
-      }
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png"
+      ],
+      "edits": []
     },
     {
       "id": "enemy-zaratan",
@@ -939,7 +986,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-gate-troll",
@@ -976,7 +1024,8 @@
       "references": [
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-vault-giant",
@@ -1014,7 +1063,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-empty-chief",
@@ -1044,7 +1094,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/huntsman.png",
         "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png"
-      ]
+      ],
+      "edits": []
     },
     {
       "id": "enemy-head-usher",
@@ -1066,7 +1117,12 @@
         "minStep": 28,
         "breakLum": 195,
         "maxInteriorInk": 0.28
-      }
+      },
+      "references": [
+        "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
+        "sprites/wesnoth-7284df50/data/core/images/units/human-outlaws/assassin.png"
+      ],
+      "edits": []
     },
     {
       "id": "enemy-fourth-rider",
@@ -1096,7 +1152,8 @@
         "sprites/wesnoth-7284df50/data/core/images/units/undead-spirit/nightgaunt.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png",
         "sprites/wesnoth-7284df50/data/core/images/units/undead-skeletal/deathknight.png"
-      ]
+      ],
+      "edits": []
     }
   ]
 }

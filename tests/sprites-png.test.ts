@@ -60,10 +60,10 @@ import {
   PNG_ORIGINAL_PATH,
   PNG_ORIGINAL_PROVENANCE_PATH,
   buildOriginalSpriteModules,
+  deriveOriginalAttribution,
   loadOriginalArtSpec,
 } from '../scripts/sprite-original.ts';
 import {
-  PNG_ALLOWED_LICENSES,
   PNG_NOTICES,
   PNG_PROVENANCE,
 } from '../src/core/registry/sprites/png-provenance.ts';
@@ -80,6 +80,8 @@ import {
   recolorPngRgba,
 } from '../src/core/registry/sprites/palettes.ts';
 import {
+  PNG_ALLOWED_LICENSES,
+  PNG_LICENSE_URLS,
   SPRITE_ATTACK_CLIPS,
   SPRITE_CLIP_NAMES,
   SPRITE_PNG_MAX_CLIP_ENTRIES,
@@ -324,42 +326,182 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
     expect(() => readPngMetadata(conflictPng)).toThrow(/Conflicting Artist/);
   });
 
-  test('public/sprites/CREDITS.txt matches formatPngCredits(PNG_PROVENANCE, PNG_ORIGINAL_PROVENANCE) byte-for-byte with license header, original art rows, and mirrored draw note', () => {
+  test('public/sprites/CREDITS.txt matches formatPngCredits(PNG_PROVENANCE, PNG_ORIGINAL_PROVENANCE) byte-for-byte with honest references, edits, licenses, and no prompts (F2/F3)', () => {
     const diskCredits = readFileSync(SPRITE_CREDITS_PATH, 'utf8');
     const expected = formatPngCredits(PNG_PROVENANCE, PNG_ORIGINAL_PROVENANCE);
     expect(diskCredits).toBe(expected);
     expect(diskCredits).not.toContain('TODO(copy)');
+    expect(diskCredits).not.toContain('| prompt:');
+    expect(new TextEncoder().encode(diskCredits).byteLength).toBeLessThan(95_000);
+
+    const creditLines = diskCredits.split('\n');
+    expect(creditLines[1]).toContain('src/core/registry/sprites/credits.ts');
+    expect(creditLines[1]).toContain('src/core/registry/sprites/png-provenance.ts');
+    expect(creditLines[1]).toContain('src/core/registry/sprites/png-original-provenance.ts');
+
     expect(diskCredits).toContain('licenses/GPL-2.0.txt');
     expect(diskCredits).toContain('licenses/CC-BY-SA-4.0.txt');
     expect(diskCredits).toContain('wesnoth-7284df50/copyright');
     expect(diskCredits).toContain('dcss-6c740408/LICENSE');
     expect(diskCredits).toContain('crawl-tiles-a6ea1655/ARTISTS.md');
+    const upstreamByPath = new Map(PNG_PROVENANCE.map(r => [r.publicPath, r]));
     for (const row of PNG_PROVENANCE) {
       expect(diskCredits).toContain(row.artist);
       expect(diskCredits).toContain(row.license);
       expect(diskCredits).toContain(`${row.repo}/blob/${row.commit}/${row.upstreamPath}`);
       expect(row.drawEffects).toContain('and may be mirrored');
     }
-    expect(diskCredits).toContain('ORIGINAL SPRITE ART');
+    expect(diskCredits).toContain('PROJECT SPRITE ART (public/sprites/original/)');
+    const lineByPath = new Map<string, string>();
+    for (const line of creditLines) {
+      const idx = line.indexOf(' | ');
+      if (idx > 0) lineByPath.set(line.slice(0, idx), line);
+    }
     for (const row of PNG_ORIGINAL_PROVENANCE) {
-      expect(diskCredits).toContain(row.publicPath);
-      expect(diskCredits).toContain(row.generator);
-      expect(diskCredits).toContain(row.createdDate);
+      expect('prompt' in row, `served provenance row ${row.publicPath} must not carry prompt (F3)`).toBe(false);
+      const line = lineByPath.get(row.publicPath);
+      expect(line, `missing CREDITS.txt line for ${row.publicPath}`).toBeDefined();
+      expect(line).toContain(`made with: ${row.generator}`);
+      expect(line).toContain(`date: ${row.createdDate}`);
       expect(row.createdDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(row.prompt.trim().length).toBeGreaterThan(20);
+      expect(row.artist.length).toBeGreaterThan(0);
+      expect(line).toContain(`artist: ${row.artist}`);
+      expect(row.licenses.length).toBeGreaterThan(0);
+      for (const lic of row.licenses) {
+        expect(PNG_ALLOWED_LICENSES as readonly string[]).toContain(lic);
+        expect(line).toContain(`${lic} (${PNG_LICENSE_URLS[lic]})`);
+      }
+      if (row.references.length > 0) {
+        expect(row.derivedFrom).toBe('Battle for Wesnoth');
+        expect(line).toContain('derived from: Battle for Wesnoth');
+        for (const ref of row.references) {
+          expect(upstreamByPath.has(ref), `unknown reference ${ref} on ${row.publicPath}`).toBe(true);
+          expect(line).toContain(ref);
+        }
+      } else {
+        expect(line).toContain('references: none');
+      }
+      if (row.edits.length > 0) {
+        for (const edit of row.edits) expect(line).toContain(edit);
+      } else {
+        expect(line).toContain('edits: none');
+      }
       expect(row.drawEffects).toContain('and may be mirrored');
+      expect(line).toContain(`changes: ${row.drawEffects}`);
     }
 
-    // Reproducible prompts catalog matches every original provenance row.
+    // Reproducible prompts catalog keeps prompts while matching references, edits, and dates on every served row.
     const spec = loadOriginalArtSpec();
     expect(spec.figures.length).toBe(PNG_ORIGINAL_PROVENANCE.length);
     for (const fig of spec.figures) {
+      expect(fig.prompt.trim().length).toBeGreaterThan(20);
+      expect(diskCredits).not.toContain(fig.prompt);
+      expect(Array.isArray(fig.references)).toBe(true);
+      expect(fig.references.length, `all 37 current figures were generated with Wesnoth references: ${fig.id}`).toBeGreaterThan(0);
+      expect(Array.isArray(fig.edits)).toBe(true);
       const prov = PNG_ORIGINAL_PROVENANCE.find(r => r.publicPath === fig.publicPath);
       expect(prov, `missing original provenance row for ${fig.id}`).toBeDefined();
       expect(prov?.docs).toContain(fig.id);
-      expect(prov?.prompt).toBe(fig.prompt);
       expect(prov?.createdDate).toBe(fig.createdDate);
+      expect(prov?.references).toEqual(fig.references);
+      expect(prov?.edits).toEqual(fig.edits);
     }
+
+    // F2 spot checks: the 4 A6 figures carry explicit Wesnoth references, and A8 hand edits are recorded on Vulcan + Ant Soldier.
+    for (const id of ['enemy-ice-bear', 'enemy-ant-guard', 'enemy-last-angel', 'enemy-head-usher']) {
+      const prov = PNG_ORIGINAL_PROVENANCE.find(r => r.docs.includes(id));
+      expect(prov?.references.length, `${id} references`).toBe(2);
+    }
+    const vulcan = PNG_ORIGINAL_PROVENANCE.find(r => r.docs.includes('enemy-vulcan'));
+    const antSoldier = PNG_ORIGINAL_PROVENANCE.find(r => r.docs.includes('enemy-ant-soldier'));
+    expect(vulcan?.edits.length).toBe(1);
+    expect(vulcan?.edits[0]).toContain('whip');
+    expect(vulcan?.edits[0]).toContain('2026-12-09');
+    expect(antSoldier?.edits.length).toBe(1);
+    expect(antSoldier?.edits[0]).toContain('antennae');
+    expect(antSoldier?.edits[0]).toContain('2026-12-09');
+    expect(PNG_ORIGINAL_PROVENANCE.filter(r => r.edits.length > 0).length).toBe(2);
+  });
+
+  test('deriveOriginalAttribution handles unreferenced originals, Wesnoth-derived rows, and rejects invalid catalog entries (F2)', () => {
+    const upstreamByPath = new Map(PNG_PROVENANCE.map(r => [r.publicPath, r]));
+
+    // 1. Zero-reference original keeps original statement and gets an explicit CC BY-SA 4.0 license.
+    const unref = deriveOriginalAttribution({ id: 'enemy-test-unref', references: [], edits: [] }, upstreamByPath);
+    expect(unref).toEqual({
+      derivedFrom: null,
+      artist: 'The Hunter System',
+      references: [],
+      edits: [],
+      licenses: ['CC BY-SA 4.0'],
+      drawEffects: 'original art, and may be mirrored',
+    });
+    const unrefCredits = formatPngCredits([], [
+      {
+        source: 'original',
+        publicPath: 'sprites/original/test-unref.png',
+        sha256: '0'.repeat(64),
+        generator: 'Nano Banana 3 via Antigravity',
+        createdDate: '2026-12-09',
+        ...unref,
+        docs: ['enemy-test-unref'],
+      },
+    ]);
+    expect(unrefCredits).toContain(
+      'sprites/original/test-unref.png | made with: Nano Banana 3 via Antigravity | date: 2026-12-09 | artist: The Hunter System | references: none | edits: none | license: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/) | changes: original art, and may be mirrored',
+    );
+    expect(unrefCredits).not.toContain('derived from: ');
+
+    // 2. GPL-only Wesnoth refs derive GNU GPL v2+ only; mixed refs derive GNU GPL v2+ and CC BY-SA 4.0.
+    const gplOnly = deriveOriginalAttribution(
+      {
+        id: 'enemy-test-gpl',
+        references: [
+          'sprites/wesnoth-7284df50/data/core/images/units/undead-necromancers/necromancer.png',
+          'sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/siegetrooper.png',
+        ],
+        edits: [],
+      },
+      upstreamByPath,
+    );
+    expect(gplOnly.derivedFrom).toBe('Battle for Wesnoth');
+    expect(gplOnly.licenses).toEqual(['GNU GPL v2+']);
+    expect(gplOnly.artist).toBe('unknown;(doofus-01);Marcus Rosén(sleepwalker)');
+
+    const mixed = deriveOriginalAttribution(
+      {
+        id: 'enemy-test-mixed',
+        references: [
+          'sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png',
+          'sprites/wesnoth-7284df50/data/core/images/units/human-loyalists/shocktrooper.png',
+        ],
+        edits: ['horn tip cleaned by hand, 2026-12-09'],
+      },
+      upstreamByPath,
+    );
+    expect(mixed.licenses).toEqual(['GNU GPL v2+', 'CC BY-SA 4.0']);
+    expect(mixed.edits).toEqual(['horn tip cleaned by hand, 2026-12-09']);
+
+    // 3. Invalid inputs fail closed.
+    expect(() =>
+      deriveOriginalAttribution({ id: 'bad-ref', references: ['sprites/wesnoth-7284df50/missing.png'], edits: [] }, upstreamByPath),
+    ).toThrow(/not in PNG_PROVENANCE/);
+    expect(() =>
+      deriveOriginalAttribution(
+        {
+          id: 'dup-ref',
+          references: [
+            'sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png',
+            'sprites/wesnoth-7284df50/data/core/images/units/trolls/great-troll.png',
+          ],
+          edits: [],
+        },
+        upstreamByPath,
+      ),
+    ).toThrow(/duplicate reference/);
+    expect(() =>
+      deriveOriginalAttribution({ id: 'blank-edit', references: [], edits: ['   '] }, upstreamByPath),
+    ).toThrow(/non-empty strings/);
   });
 
   test('credits gate (Fable r29): src/ cannot import sprite figure manifests unless build serves all six notices and rulesref links CREDITS.txt', async () => {
