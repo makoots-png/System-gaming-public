@@ -4686,10 +4686,310 @@ export const PNG_ENEMY_DOCS: readonly SpritePngDoc[] = [
       "alpha": "soft",
       "wesnothShadow": "keep"
     }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-gate-troll",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 2,
+      "h": 2
+    },
+    "canvas": {
+      "w": 82,
+      "h": 82
+    },
+    "anchor": {
+      "x": 41,
+      "y": 41
+    },
+    "feetY": 71,
+    "standingReach": {
+      "minX": 13,
+      "maxX": 74,
+      "minY": 15,
+      "maxY": 71
+    },
+    "fullReach": {
+      "minX": 13,
+      "maxX": 74,
+      "minY": 15,
+      "maxY": 71
+    },
+    "files": [
+      "sprites/original/gate-troll.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 82,
+        "h": 82,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-vault-giant",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 2,
+      "h": 2
+    },
+    "canvas": {
+      "w": 82,
+      "h": 82
+    },
+    "anchor": {
+      "x": 41,
+      "y": 41
+    },
+    "feetY": 79,
+    "standingReach": {
+      "minX": 11,
+      "maxX": 70,
+      "minY": 2,
+      "maxY": 79
+    },
+    "fullReach": {
+      "minX": 11,
+      "maxX": 70,
+      "minY": 2,
+      "maxY": 79
+    },
+    "files": [
+      "sprites/original/vault-giant.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 82,
+        "h": 82,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-empty-chief",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 21,
+      "maxX": 63,
+      "minY": 11,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 21,
+      "maxX": 63,
+      "minY": 11,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/goblin-chief-empty-seat.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-head-usher",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 21,
+      "maxX": 55,
+      "minY": 4,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 21,
+      "maxX": 55,
+      "minY": 4,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/head-usher.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
+  },
+  {
+    "kind": "png",
+    "id": "enemy-fourth-rider",
+    "role": "enemy",
+    "source": "original",
+    "footprint": {
+      "w": 1,
+      "h": 1
+    },
+    "canvas": {
+      "w": 72,
+      "h": 72
+    },
+    "anchor": {
+      "x": 36,
+      "y": 36
+    },
+    "feetY": 58,
+    "standingReach": {
+      "minX": 14,
+      "maxX": 65,
+      "minY": 3,
+      "maxY": 58
+    },
+    "fullReach": {
+      "minX": 14,
+      "maxX": 65,
+      "minY": 3,
+      "maxY": 58
+    },
+    "files": [
+      "sprites/original/the-fourth-rider.png"
+    ],
+    "fileMeta": [
+      {
+        "w": 72,
+        "h": 72,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    ],
+    "clips": {
+      "idle": {
+        "frames": [
+          0
+        ],
+        "durations": [
+          1000
+        ]
+      }
+    },
+    "accent": {
+      "kind": "none"
+    },
+    "draw": {
+      "scale": 1,
+      "alpha": "soft",
+      "wesnothShadow": "keep"
+    }
   }
 ];
 
-/** All PNG-backed sprite documents (8 hunters + 39 enemies). */
+/** All PNG-backed sprite documents (8 hunters + 44 enemies). */
 export const PNG_SPRITE_DOCS: readonly SpritePngDoc[] = [...PNG_HUNTER_DOCS, ...PNG_ENEMY_DOCS];
 
 /** Lookup map from PNG sprite document id to document manifest entry. */
@@ -4753,6 +5053,11 @@ export const PNG_ENEMY_IDS = [
   'enemy-baran',
   'enemy-last-angel',
   'enemy-zaratan',
+  'enemy-gate-troll',
+  'enemy-vault-giant',
+  'enemy-empty-chief',
+  'enemy-head-usher',
+  'enemy-fourth-rider',
 ] as const;
 
 /** One enemy document id from the PNG-backed set. */
@@ -4821,9 +5126,9 @@ export const PNG_SEED_TABLE: Readonly<Record<string, PngEnemyDocId | 'icon'>> = 
   'packing-brute': 'enemy-pack-brute',
   'bone-shaman': 'enemy-bone-shaman',
   'ledger-goblin-chief': 'enemy-gob-chief',
-  'goblin-chief': 'enemy-gob-chief',
+  'goblin-chief': 'enemy-empty-chief',
   usher: 'enemy-flayed-ghost',
-  'head-usher': 'enemy-nightgaunt',
+  'head-usher': 'enemy-head-usher',
   'steel-fanged-lycan': 'enemy-lycan',
   hobgoblin: 'enemy-hobgoblin',
   lizardman: 'enemy-lizardman',
@@ -4834,10 +5139,10 @@ export const PNG_SEED_TABLE: Readonly<Record<string, PngEnemyDocId | 'icon'>> = 
   cerberus: 'enemy-cerberus',
   'red-gate-ice-bear': 'enemy-ice-bear',
   'demon-knight': 'enemy-demon-knight',
-  'gate-troll': 'enemy-giant',
+  'gate-troll': 'enemy-gate-troll',
   vulcan: 'enemy-vulcan',
   igris: 'enemy-igris',
-  giant: 'enemy-giant',
+  giant: 'enemy-vault-giant',
   'ant-soldier': 'enemy-ant-soldier',
   'ant-royal-guard': 'enemy-ant-guard',
   'ashen-drake': 'enemy-ashen-drake',
@@ -4846,7 +5151,7 @@ export const PNG_SEED_TABLE: Readonly<Record<string, PngEnemyDocId | 'icon'>> = 
   baran: 'enemy-baran',
   'angel-of-the-last-trumpet': 'enemy-last-angel',
   'zaratan-the-island-that-wakes': 'enemy-zaratan',
-  'the-fourth-rider': 'enemy-nightgaunt',
+  'the-fourth-rider': 'enemy-fourth-rider',
 };
 
 /** Generic MonsterType fallback table (1x1 PNG enemy docs or `icon` per Fable r18 #7 / Rule 19). */

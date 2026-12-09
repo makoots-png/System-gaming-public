@@ -169,11 +169,8 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure(igrisNoId)).toBe('enemy-igris');
     expect(monsterFigure(seedBySlug('demon-knight'))).toBe('enemy-demon-knight');
     expect(monsterFigure(seedBySlug('usher'))).toBe('enemy-flayed-ghost');
-    expect(monsterFigure(seedBySlug('head-usher'))).toBe('enemy-nightgaunt');
     expect(monsterFigure(seedBySlug('beru'))).toBe('enemy-beru');
-    expect(monsterFigure(seedBySlug('the-fourth-rider'))).toBe('enemy-nightgaunt');
-    expect(monsterFigure(seedBySlug('giant'))).toBe('enemy-giant');
-    expect(monsterFigure(seedBySlug('gate-troll'))).toBe('enemy-giant');
+    expect(monsterFigure(seedBySlug('sump-troll'))).toBe('enemy-giant');
     expect(monsterFigure(seedBySlug('kamish'))).toBe('enemy-kamish');
 
     // Newly wired A1 original E-rank monster figures (Tunnel Rat + goblin family)
@@ -185,7 +182,6 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure(seedBySlug('packing-brute'))).toBe('enemy-pack-brute');
     expect(monsterFigure(seedBySlug('bone-shaman'))).toBe('enemy-bone-shaman');
     expect(monsterFigure(seedBySlug('ledger-goblin-chief'))).toBe('enemy-gob-chief');
-    expect(monsterFigure(seedBySlug('goblin-chief'))).toBe('enemy-gob-chief');
 
     // Newly wired A2 original E-rank monster figures (insects, undead, Ash Wisp)
     expect(monsterFigure(seedBySlug('giant-centipede'))).toBe('enemy-centipede');
@@ -219,9 +215,20 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure(seedBySlug('angel-of-the-last-trumpet'))).toBe('enemy-last-angel');
     expect(monsterFigure(seedBySlug('zaratan-the-island-that-wakes'))).toBe('enemy-zaratan');
 
-    // Every bestiary seed resolves to its own PNG figure (none fall back to an icon disc)
+    // Newly wired A5 original monster figures (eliminating all shared seed figures)
+    expect(monsterFigure(seedBySlug('gate-troll'))).toBe('enemy-gate-troll');
+    expect(monsterFigure(seedBySlug('giant'))).toBe('enemy-vault-giant');
+    expect(monsterFigure(seedBySlug('goblin-chief'))).toBe('enemy-empty-chief');
+    expect(monsterFigure(seedBySlug('head-usher'))).toBe('enemy-head-usher');
+    expect(monsterFigure(seedBySlug('the-fourth-rider'))).toBe('enemy-fourth-rider');
+
+    // Every bestiary seed resolves to its own unique PNG figure (none fall back to an icon disc, none share)
+    const seenSeedFigures = new Set<string>();
     for (const seed of SEEDS_LIST) {
-      expect(monsterFigure(seed), `seed ${seed.id} must resolve to a PNG figure`).not.toBeNull();
+      const fig = monsterFigure(seed);
+      expect(fig, `seed ${seed.id} must resolve to a PNG figure`).not.toBeNull();
+      expect(seenSeedFigures.has(fig!), `seed ${seed.id} shares figure ${fig}`).toBe(false);
+      seenSeedFigures.add(fig!);
     }
 
     // Custom monster without GM icon falls back to PNG_TYPE_TABLE
@@ -240,6 +247,7 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     const h = withFigure(withBadge(newHunter(RULES), 'sword', '#4dd8ff'), 'hunter-adept');
     const hRow = hunterRow(h, combatantId('c1'), RULES);
     const igrisRow = monsterRows(seedBySlug('igris'), [combatantId('c2')], RULES)[0]!;
+    const sumpRow = monsterRows(seedBySlug('sump-troll'), [combatantId('c11')], RULES)[0]!;
     const trollRow = monsterRows(seedBySlug('gate-troll'), [combatantId('c8')], RULES)[0]!;
     const giantRow = monsterRows(seedBySlug('giant'), [combatantId('c3')], RULES)[0]!;
     const kamishRow = monsterRows(seedBySlug('kamish'), [combatantId('c4')], RULES)[0]!;
@@ -257,11 +265,13 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(rowFigure(iceBearRow, null)).toEqual({ figure: 'enemy-ice-bear', color: null });
 
     // Large seed rows carry their real footprint and resolve to their large figures directly from row.foot.
-    expect(trollRow.origin.kind === 'monster' && trollRow.origin.figure).toBe('enemy-giant');
-    expect(giantRow.origin.kind === 'monster' && giantRow.origin.figure).toBe('enemy-giant');
+    expect(sumpRow.origin.kind === 'monster' && sumpRow.origin.figure).toBe('enemy-giant');
+    expect(trollRow.origin.kind === 'monster' && trollRow.origin.figure).toBe('enemy-gate-troll');
+    expect(giantRow.origin.kind === 'monster' && giantRow.origin.figure).toBe('enemy-vault-giant');
     expect(kamishRow.origin.kind === 'monster' && kamishRow.origin.figure).toBe('enemy-kamish');
-    expect(rowFigure(trollRow, null)).toEqual({ figure: 'enemy-giant', color: null });
-    expect(rowFigure(giantRow, null)).toEqual({ figure: 'enemy-giant', color: null });
+    expect(rowFigure(sumpRow, null)).toEqual({ figure: 'enemy-giant', color: null });
+    expect(rowFigure(trollRow, null)).toEqual({ figure: 'enemy-gate-troll', color: null });
+    expect(rowFigure(giantRow, null)).toEqual({ figure: 'enemy-vault-giant', color: null });
     expect(rowFigure(kamishRow, null)).toEqual({ figure: 'enemy-kamish', color: null });
 
     // Footprint guard: a row whose footprint disagrees with the doc's footprint stays a disc (null).
@@ -345,7 +355,7 @@ describe('Unit 4: fight-parse, fight-doc round-trip, and map-view scene/topMargi
     // parseFight round-trip preserves Origin.figure
     const parsed = parseFight(JSON.parse(JSON.stringify(started)), RULES)!;
     expect(parsed.rows.find(r => r.id === 'c2')!.origin).toMatchObject({ figure: 'enemy-igris' });
-    expect(parsed.rows.find(r => r.id === 'c3')!.origin).toMatchObject({ figure: 'enemy-giant' });
+    expect(parsed.rows.find(r => r.id === 'c3')!.origin).toMatchObject({ figure: 'enemy-vault-giant' });
     expect(parsed.rows.find(r => r.id === 'c4')!.origin).toMatchObject({ figure: 'enemy-igris' });
 
     // Old saved fight missing Origin.figure parses cleanly and draws as disc (null)
@@ -373,7 +383,7 @@ describe('Unit 4: fight-parse, fight-doc round-trip, and map-view scene/topMargi
     expect(read.rows.find(r => r.id === 'c1')).toMatchObject({ figure: 'hunter-necromancer', figureColor: PICK_COLOR });
     expect(read.rows.find(r => r.id === 'c2')).toMatchObject({ figure: 'enemy-igris', figureColor: null });
     // 2x2 giant carries both its footprint and its 2x2 figure across the fight doc wire
-    expect(read.rows.find(r => r.id === 'c3')).toMatchObject({ foot: { w: 2, h: 2 }, figure: 'enemy-giant', figureColor: null });
+    expect(read.rows.find(r => r.id === 'c3')).toMatchObject({ foot: { w: 2, h: 2 }, figure: 'enemy-vault-giant', figureColor: null });
     expect(read.rows.find(r => r.id === 'c4')).toMatchObject({ figure: 'enemy-igris', figureColor: null });
 
     // Unknown figure/color on wire degrade cleanly to null without refusing the doc
@@ -1099,12 +1109,17 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     expect(isFigureColor('#9e222a')).toBe(true);
     expect(isFigureColor('#123456')).toBe(false);
 
-    expect(figuresForFootprint(null)).toHaveLength(45);
-    expect(figuresForFootprint({ w: 2, h: 2 })).toEqual(['enemy-giant']);
+    expect(figuresForFootprint(null)).toHaveLength(48);
+    expect(figuresForFootprint({ w: 2, h: 2 })).toEqual(['enemy-giant', 'enemy-gate-troll', 'enemy-vault-giant']);
     expect(figuresForFootprint({ w: 3, h: 3 })).toEqual(['enemy-kamish']);
     expect(figuresForFootprint({ w: 4, h: 4 })).toEqual([]);
     expect(figureCanRecolor('enemy-igris')).toBe(true);
     expect(figureCanRecolor('enemy-giant')).toBe(true);
+    expect(figureCanRecolor('enemy-gate-troll')).toBe(false);
+    expect(figureCanRecolor('enemy-vault-giant')).toBe(false);
+    expect(figureCanRecolor('enemy-empty-chief')).toBe(false);
+    expect(figureCanRecolor('enemy-head-usher')).toBe(false);
+    expect(figureCanRecolor('enemy-fourth-rider')).toBe(false);
     expect(figureCanRecolor('hunter-assassin')).toBe(true);
     expect(figureCanRecolor('enemy-kamish')).toBe(false);
     expect(figureCanRecolor('enemy-flayed-ghost')).toBe(false);
@@ -1121,7 +1136,7 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     expect(figureCanRecolor('enemy-last-angel')).toBe(false);
     expect(figureCanRecolor('enemy-zaratan')).toBe(false);
     expect(Object.keys(ENEMY_FIGURE_LABELS)).toHaveLength(PNG_ENEMY_IDS.length);
-    expect(Object.keys(FIGURE_LABELS)).toHaveLength(47);
+    expect(Object.keys(FIGURE_LABELS)).toHaveLength(52);
 
     expect(HUNTER_LOOK_PRESETS).toHaveLength(6);
     for (const p of HUNTER_LOOK_PRESETS) {
@@ -1133,8 +1148,7 @@ describe('Sprites Custom U1: monster recolor, presets, monsterFigure precedence,
     const r1 = randomHunterLook({ figure: 'hunter-assassin', color: '#4dd8ff' }, 0, 0);
     expect(r1.figure === 'hunter-assassin' && r1.color === '#4dd8ff').toBe(false);
     const rm1 = randomMonsterLook({ figure: 'enemy-giant', color: '#9e222a' }, { w: 2, h: 2 }, 0, 0);
-    expect(rm1?.figure).toBe('enemy-giant');
-    expect(rm1?.color).not.toBe('#9e222a');
+    expect(rm1).toEqual({ figure: 'enemy-gate-troll', color: '' });
     expect(randomMonsterLook({ figure: 'enemy-kamish', color: '' }, { w: 3, h: 3 }, 0, 0)).toEqual({ figure: 'enemy-kamish', color: '' });
     expect(randomMonsterLook({ figure: '', color: '' }, { w: 4, h: 4 }, 0, 0)).toBeNull();
   });

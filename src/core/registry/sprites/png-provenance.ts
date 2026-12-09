@@ -60,7 +60,7 @@ export const PNG_NOTICES: readonly SpritePngNoticeRow[] = [
   },
   {
     publicPath: "sprites/CREDITS.txt",
-    sha256: "bc40aa8f8696e7562cb7a9da9f047cff518d245867d7e156d3eceab66f33863c",
+    sha256: "b6a940359fe482589c0d150e9d940574ae2a16cff582d4b56db65d332f3de8d4",
   },
   {
     publicPath: "sprites/dcss-6c740408/LICENSE",
@@ -2448,6 +2448,16 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   },
   {
     source: "original",
+    publicPath: "sprites/original/gate-troll.png",
+    sha256: "2737b6616de05ead53f9cc358bca1f8a25065fd22e7ce106d118f4f945d9720f",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Gate Troll: one massive heavy hunched regenerating dungeon cave troll brute standing in a menacing forward-lumbering guard stance facing 3/4 to the right, thick gnarled bog-olive and weathered mossy-peat green troll hide with raised pale bone-gray scar-tissue ridges and knotted shoulders (showing tough regenerating flesh purely by palette and scarred hide texture), thick protruding ridged brow with snarling lower tusks, heavy rusted iron dungeon gate-chain and spiked blackened-iron manacle shackles wrapped around its thick wrists and chained across its studded dark leather waist belt (NO gold bead necklace, NO pink loincloth, NO shoulder hammer), clutching a jagged cracked slate-gray dungeon boulder low in its left clawed hand ready to hurl while raising its huge scarred right clawed fist forward to rend. Clearly distinct from gray hammer-wielding stone trolls and towering upright armored giants. Strictly NO fire, NO flames, NO green glow, NO magic aura, NO light halo, NO sparkles, NO mist. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dungeon shading with clear contrast between dark outlines, bog-olive hide, pale scar ridges, and rusted iron chains, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single creature only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-gate-troll"],
+  },
+  {
+    source: "original",
     publicPath: "sprites/original/giant-centipede.png",
     sha256: "5675b767710b1ae6aa2b9f0539d2d769fe1012599ea4ae99e56ae5b35d721914",
     generator: "Nano Banana 3 via Antigravity",
@@ -2455,6 +2465,16 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
     createdDate: "2026-12-08",
     drawEffects: "original art, and may be mirrored",
     docs: ["enemy-centipede"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/goblin-chief-empty-seat.png",
+    sha256: "6f7390608368664233957a6d22625489d3f9f5410065e41de15496b0632c665b",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Goblin Chief (Empty Seat): one unsettling, gaunt-yet-broad-shouldered dungeon goblin pack leader standing in a wary, slightly leaning-back stance facing 3/4 to the right, pale ashy-olive and sickly gray-green goblin skin, bare-headed with large notched pointed ears and thin stringy dark hair (NO helm, NO war crown, NO crimson cloak, NO spiked iron pauldrons), eerie wide unblinking pale eyes and a tense crooked grimace looking slightly past the viewer toward an empty spot, wearing a long ragged soot-gray and faded dirty-ochre patchwork trench coat fastened with tarnished bone buttons and dark leather straps over worn leather boots, extending its bony left arm straight forward with a long crooked index finger pointing sharply ahead at an empty tile while gripping a heavy notched dark-iron butcher's cleaver lowered at its right side. Reads as a completely different, eerie, unsettling goblin leader compared to an armored crimson-cloaked warlord. Strictly NO glow, NO ghostly phantom, NO floating aura, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast between dark outlines, pale ashy-olive skin, soot-gray coat, and rusted iron cleaver, full body, pointing hand, and cleaver completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-empty-chief"],
   },
   {
     source: "original",
@@ -2495,6 +2515,16 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
     createdDate: "2026-12-08",
     drawEffects: "original art, and may be mirrored",
     docs: ["enemy-gob-harpoon"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/head-usher.png",
+    sha256: "cc20de5584afbdceddbbc33fa67bf81929f19ab2c6bb4798194d902eab371b99",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Head Usher: one uncannily tall, slender, formal, rigid humanoid hall attendant boss standing upright with rehearsed stillness facing 3/4 to the right, wearing a long severe tailored double-breasted coat the pale dry-stone color of limestone hall walls (weathered pale warm mortar-gray and chalk-stone beige with crisp dark charcoal lapel seams, high stiff standing collar, and dark iron buttons) over dark tailored trousers and tall polished black boots, a gaunt pale alabaster-gray motionless human face with hollow shadowed eyes and slicked-back dark slate hair framed by the stiff high coat collar (NO mask, NO hood, NO armor plate, NO cape), holding a heavy dark-iron and mahogany judicial gavel mallet raised steadily in its right hand and extending its rigid blackened-iron-gauntleted left hand forward with stiff splayed fingers ready to clamp a shoulder. Reads immediately as a tall, formal, measured horror-hall usher standing on solid boots, completely distinct from floating wraiths, ghosts, and armored knights. Strictly NO glow, NO mist, NO floating wisps, NO halo, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with strong contrast between the pale limestone-gray coat, dark lapels/boots, and dark iron gavel so it reads sharply on a dark navy map, full body completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-head-usher"],
   },
   {
     source: "original",
@@ -2618,6 +2648,16 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
   },
   {
     source: "original",
+    publicPath: "sprites/original/the-fourth-rider.png",
+    sha256: "36735b98564b2e7b341759215ae60b6107ae5b61387f3a05fd37361e81ceb5e7",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "The Fourth Rider: one mythic thin grim rider mounted upright on a gaunt skeletal-lean warhorse the pale color of a corpse in clear side-3/4 profile facing right so BOTH rider and horse read unmistakably at tiny 72x72 pixel-art scale on a dark navy map. The horse is a tall gaunt pale cadaver-ivory and sickly chalk-gray-green corpse-colored horse in a calm, slow, measured walking stride (four clearly separated slender pale legs with dark iron hooves kept neatly spaced underneath its body, clear empty background gap visible between front and hind legs under the belly, pale gaunt equine head with dark bridle and tattered charcoal-black funeral saddlecloth, long thin pale tail). Sitting tall and still astride the pale horse is a thin gaunt hooded figure draped in a stark dark charcoal-black and slate-ash tattered shroud cloak (creating strong dark-rider-against-pale-horse contrast), gripping the dark reins in its left pale bony hand and holding a long curved pale-steel reaping scythe angled high and clear behind/above its right shoulder so the curved pale scythe blade stands out cleanly in silhouette. Reads immediately as a thin cloaked rider with a scythe atop a pale corpse-colored horse. Strictly NO glow, NO flaming hooves, NO spectral aura, NO mist, NO light halo, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with high contrast between the pale corpse-colored horse, dark shrouded rider, and pale steel scythe blade, full horse, hooves, rider, and scythe completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single mounted rider on one horse only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-fourth-rider"],
+  },
+  {
+    source: "original",
     publicPath: "sprites/original/tunnel-rat.png",
     sha256: "42697feb4ddb588b3aa278f1213f48f876516082be3cfc0743e1a27253f64794",
     generator: "Nano Banana 3 via Antigravity",
@@ -2625,6 +2665,16 @@ export const PNG_ORIGINAL_PROVENANCE: readonly SpritePngOriginalRow[] = [
     createdDate: "2026-12-08",
     drawEffects: "original art, and may be mirrored",
     docs: ["enemy-tunnel-rat"],
+  },
+  {
+    source: "original",
+    publicPath: "sprites/original/vault-giant.png",
+    sha256: "ece3837d5820b8e60f19d2a27a265d53b1793fd7b3cfe4f12ae2e669219a3aca",
+    generator: "Nano Banana 3 via Antigravity",
+    prompt: "Colossal Vault Giant: one towering, colossal, broad-shouldered ancient humanoid giant vault-guardian standing tall and upright (NOT hunched like a troll, clearly larger and taller in human proportions than any cave troll) in a monumental planted stance facing 3/4 to the right, weathered pale warm-ochre and ancient stone-tan colossal humanoid skin, stern stoic giant face with a heavy braided dark iron-gray beard beneath an open tarnished antique-bronze brow-helm, wearing massive riveted tarnished antique-bronze shoulder armor plates, thick bronze arm-guards, and a heavy weathered bronze-and-dark-leather guardian war-kilt over muscular pillar-like legs in leather-strapped bronze greaves, hoisting a HUGE jagged cracked pale-granite dungeon boulder high above his broad right shoulder with his colossal muscular right arm ready to hurl while bracing his massive bronze-gauntleted left fist forward to slam the earth. Reads as a colossal A-rank humanoid vault giant visibly bigger and more imposing than hunched dungeon trolls, purely by towering upright stature, ancient bronze armor, and huge overhead boulder. Strictly NO glow, NO glowing runes, NO lightning, NO fire, NO dust cloud, NO sparkles. Classic 16-bit dark fantasy RPG tactical battle sprite pixel art (Battle for Wesnoth style), crisp dark pixel outline, gritty muted dark fantasy shading with clear contrast between dark outlines, warm tan giant skin, tarnished bronze plates, and pale granite boulder, full body and full boulder completely inside frame with generous margin on all sides. Flat uniform solid bright magenta (#FF00FF) background ONLY. Zero ground shadow, zero drop shadow, zero floor, zero text, zero UI, single figure only.",
+    createdDate: "2026-12-08",
+    drawEffects: "original art, and may be mirrored",
+    docs: ["enemy-vault-giant"],
   },
   {
     source: "original",

@@ -162,7 +162,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
   test('every file under public/sprites/ is a provenanced upstream PNG, a provenanced original PNG, or one of the six served notices, with exact SHA-256 and no orphans (L11)', async () => {
     const allDiskFiles = walkAllFiles(PUBLIC_SPRITES_DIR);
     expect(PNG_PROVENANCE.length).toBe(140);
-    expect(PNG_ORIGINAL_PROVENANCE.length).toBe(32);
+    expect(PNG_ORIGINAL_PROVENANCE.length).toBe(37);
     expect(PNG_NOTICES.length).toBe(SERVED_SPRITE_NOTICE_PATHS.length);
     expect(PNG_NOTICES.length).toBe(6);
     expect(allDiskFiles.length).toBe(PNG_PROVENANCE.length + PNG_ORIGINAL_PROVENANCE.length + PNG_NOTICES.length);
@@ -382,8 +382,8 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
 
   test('all PNG documents pass Reading B box, Rule 27 contact, clip caps, and feel defaults (scale 1, soft alpha)', async () => {
     expect(PNG_HUNTER_DOCS.length).toBe(8);
-    expect(PNG_ENEMY_DOCS.length).toBe(39);
-    expect(PNG_SPRITE_DOCS.length).toBe(47);
+    expect(PNG_ENEMY_DOCS.length).toBe(44);
+    expect(PNG_SPRITE_DOCS.length).toBe(52);
 
     const ids = new Set<string>();
     for (const doc of PNG_SPRITE_DOCS) {
@@ -408,8 +408,10 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       expect(res.box).toEqual(pngDocBox(doc.footprint, doc.anchor, doc.feetY));
     }
 
-    // Verify expected multi-tile footprints on boss enemies.
+    // Verify expected multi-tile footprints on boss/large enemies.
     expect(PNG_SPRITE_BY_ID['enemy-giant']?.footprint).toEqual({ w: 2, h: 2 });
+    expect(PNG_SPRITE_BY_ID['enemy-gate-troll']?.footprint).toEqual({ w: 2, h: 2 });
+    expect(PNG_SPRITE_BY_ID['enemy-vault-giant']?.footprint).toEqual({ w: 2, h: 2 });
     expect(PNG_SPRITE_BY_ID['enemy-kamish']?.footprint).toEqual({ w: 3, h: 3 });
   });
 
@@ -904,7 +906,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       expect(doc?.footprint).toEqual({ w: 1, h: 1 });
     }
 
-    // 2. All 43 bestiary SEEDS have their own PNG figure (zero 'icon' rows remain after art unit A4).
+    // 2. All 43 bestiary SEEDS have their own PNG figure (zero 'icon' rows remain after art unit A4, zero shared figures remain after A5).
     const seedSlugs = new Set(SEEDS.map(s => s[0]));
     expect(Object.keys(PNG_SEED_TABLE).length).toBe(seedSlugs.size);
     for (const slug of seedSlugs) {
@@ -912,6 +914,22 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       expect(target, `missing PNG_SEED_TABLE row for seed '${slug}'`).toBeDefined();
       expect(target, `seed '${slug}' must map to a PNG figure, not 'icon'`).not.toBe('icon');
       expect(PNG_SPRITE_BY_ID[target!]?.role, `seed '${slug}' -> '${target}'`).toBe('enemy');
+    }
+
+    // 2b. No two seeds in PNG_SEED_TABLE share a figure unless explicitly exempted here with a reason (none after art unit A5).
+    const SHARED_SEED_FIGURE_REASONS: Readonly<Record<string, string>> = {};
+    const seedsByFigure = new Map<string, string[]>();
+    for (const [slug, figure] of Object.entries(PNG_SEED_TABLE)) {
+      const list = seedsByFigure.get(figure) ?? [];
+      list.push(slug);
+      seedsByFigure.set(figure, list);
+    }
+    for (const [figure, slugs] of seedsByFigure) {
+      if (slugs.length <= 1) continue;
+      expect(
+        SHARED_SEED_FIGURE_REASONS[figure],
+        `seeds [${slugs.join(', ')}] share PNG figure '${figure}' without a listed reason`,
+      ).toBeDefined();
     }
 
     // 3. All 16 MonsterTypes (each row is either a 1x1 enemy doc or 'icon').

@@ -28,16 +28,23 @@ export type OriginalArtEntry = {
   readonly id: string;
   readonly label: string;
   readonly seeds: readonly string[];
+  readonly footprint?: { readonly w: number; readonly h: number };
   readonly publicPath: string;
   readonly rawName: string;
   readonly createdDate: string;
   readonly prompt: string;
   readonly postprocess: {
+    readonly canvasW?: number;
+    readonly canvasH?: number;
+    readonly anchorX?: number;
+    readonly feetY?: number;
     readonly targetH: number;
     readonly maxW: number;
     readonly colors: number;
     readonly alphaCut: number;
     readonly erode: number;
+    readonly contrast?: number;
+    readonly noDarkEdge?: boolean;
     readonly centerMode: 'feet' | 'bbox';
   };
 };
@@ -77,7 +84,7 @@ export async function measureOriginalDoc(entry: OriginalArtEntry): Promise<{
     id: entry.id,
     role: 'enemy',
     source: 'original',
-    footprint: { w: 1, h: 1 },
+    footprint: entry.footprint ?? { w: 1, h: 1 },
     canvas: { w: decoded.width, h: decoded.height },
     anchor,
     feetY: m.feetY,

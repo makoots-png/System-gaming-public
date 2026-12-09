@@ -78,7 +78,7 @@ export const ENEMY_FIGURE_LABELS: Readonly<Record<PngEnemyDocId, string>> = {
   'enemy-nightgaunt': 'Nightgaunt',
   'enemy-igris': 'Death Knight',
   'enemy-demon-knight': 'Demon Knight',
-  'enemy-giant': 'Giant',
+  'enemy-giant': 'Sump Troll',
   'enemy-kamish': 'Bone Dragon',
   'enemy-flayed-ghost': 'Flayed Ghost',
   'enemy-beru': 'Shadow Ant',
@@ -114,6 +114,11 @@ export const ENEMY_FIGURE_LABELS: Readonly<Record<PngEnemyDocId, string>> = {
   'enemy-baran': 'Baran',
   'enemy-last-angel': 'Last Trumpet',
   'enemy-zaratan': 'Zaratan',
+  'enemy-gate-troll': 'Gate Troll',
+  'enemy-vault-giant': 'Giant',
+  'enemy-empty-chief': 'Empty Seat Chief',
+  'enemy-head-usher': 'Head Usher',
+  'enemy-fourth-rider': 'Fourth Rider',
 };
 
 /** Plain labels for all PNG-backed map figures (hunters and enemies). */
