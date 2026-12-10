@@ -12,6 +12,7 @@ import {
 import { cueToWireCard } from '../core/cue.ts';
 import { parseCardId, parseFactKey, parseSheetKey } from '../core/ids.ts';
 import { NIGHT_WORDS, nightEnded, nightOf, nightRecapCard, nightRecapDraft, nightReportText } from '../core/night.ts';
+import { BACKUP_WORDS, backupSaveErrorWords } from '../core/room-backup.ts';
 import { oneOf } from '../core/one-of.ts';
 import { visibleLocalHunters } from '../core/party.ts';
 import {
@@ -537,6 +538,17 @@ export function register(app) {
           const msg = liveRoom ? NIGHT_WORDS.sentRoom(summary.session, backup) : NIGHT_WORDS.sentLocal(summary.session, backup);
           sendMsgEl.textContent = msg;
           ui.toast(NIGHT_WORDS.button, msg, { kind: 'good' });
+          if (liveRoom) {
+            void A().sync.backupRoom('session-end').then(res => {
+              const err = 'kind' in res ? backupSaveErrorWords(res.kind) : null;
+              if (sendMsgEl.isConnected) {
+                sendMsgEl.classList.toggle('err', err !== null);
+                sendMsgEl.textContent = err === null ? `${msg} ${BACKUP_WORDS.sessionSaved}` : `${msg} ${err}`;
+              } else if (err !== null) {
+                ui.toast(BACKUP_WORDS.heading, err, { kind: 'warning' });
+              }
+            });
+          }
         }
       }
 

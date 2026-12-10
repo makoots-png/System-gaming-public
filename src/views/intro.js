@@ -516,7 +516,18 @@ export function register(app) {
     if (document.visibilityState === 'visible' && refs) acquireWakeLock();
   });
 
-  app.on('sync:docs', paint);
+  function flushHeardAnswers() {
+    if (app.seat() !== 'gm') return;
+    const next = introMergeHeardAnswers(app.api.sync.doc('intro'), state, new Date().toISOString());
+    if (next) {
+      void app.api.sync.setIntro(next).then(ok => { if (!ok) warnSyncFailed(); });
+    }
+  }
+
+  app.on('sync:docs', () => {
+    paint();
+    flushHeardAnswers();
+  });
   app.on('sync:room', paint);
   app.on('sync:status', paint);
   app.on('change', paint);
@@ -524,10 +535,7 @@ export function register(app) {
     if (event.type === 'introAnswer' && app.seat() === 'gm') {
       const p = event.payload;
       state = introNoteHeardAnswer(state, { key: p.by, name: p.name }, p.run);
-      const next = introMergeHeardAnswers(app.api.sync.doc('intro'), state, new Date().toISOString());
-      if (next) {
-        void app.api.sync.setIntro(next).then(ok => { if (!ok) warnSyncFailed(); });
-      }
+      flushHeardAnswers();
     } else if (event.type === 'chapter' && app.seat() === 'player') {
       const cur = app.api.sync.doc('intro');
       if (cur?.intro) {
