@@ -29,6 +29,7 @@ import { tapWords } from '../core/sync/taps.ts';
 import { BACKUP_WORDS, backupSaveErrorWords } from '../core/room-backup.ts';
 import { damageTypeSet, featsSwitched, primerRuleSet, resetRuleNumbers, resetTable, writeTable } from '../core/rules.ts';
 import { RULE_SAVE_WORDS, roomRulesFits, rulesSaved, rulesWritten } from '../core/hunter/build.ts';
+import { RULE_CHANGE_WORDS, changedOverrideCount, ruleChangesOf } from '../core/rule-sheet.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
 import { DAMAGE_HELP_LINE, DAMAGE_SHORT, DAMAGE_TYPES, DAMAGE_WORD, damageTypeOf, isDamage } from '../core/combat/damage-type.ts';
 import { DEFAULT_GRIEVOUS_PCT, GRIEVOUS_MIN, grievousCapPct, grievousCutOf, hasTieredGrievousCut, parseGrievousCut, withGrievousCut } from '../core/combat/grievous.ts';
@@ -118,16 +119,6 @@ const PRESETS = [
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const int = v => Math.trunc(Number(v)) || 0;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-
-function diffCount(ov, base) {
-  let n = 0;
-  for (const k of Object.keys(ov || {})) {
-    const v = ov[k], bv = base ? base[k] : undefined;
-    if (isObj(v) && isObj(bv)) n += diffCount(v, bv);
-    else if (JSON.stringify(v) !== JSON.stringify(bv)) n++;
-  }
-  return n;
-}
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -301,6 +292,11 @@ export function register(app) {
 .gm-dt-q{margin-bottom:8px}
 .gm-gw-ctrl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.gm-gw-ctrl input{width:92px;min-height:var(--ctl-h)}.gm-gw-ctrl button{min-height:var(--ctl-h)}
 .gm-gw-note{font-size:12px;color:var(--cyan-dim)}
+.gm-r-chg{margin:0 0 14px;display:flex;flex-direction:column;gap:8px}
+.gm-r-chg-n{font-size:13px;font-weight:600;color:var(--ice)}
+.gm-r-chg-list{margin:4px 0 0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.gm-r-chg-list li{overflow-wrap:anywhere}
+.gm-r-chg-def{color:var(--muted);font-size:12px}
 .gm-chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
 .gm-chip{font-size:12px;padding:1px 7px;border:1px solid var(--line);color:var(--ice)}
 .gm-chip.pen{border-color:var(--red);color:#ff8a96}
@@ -1627,7 +1623,30 @@ export function register(app) {
     const { overrides, refused } = parseOverrides(parsed);
     if (refused.length) return { err: refusalWords(refused[0]) };
     if (!roomRulesFits(overrides)) return { err: RULE_SAVE_WORDS['too-big'] };
-    return { parsed: overrides, diff: diffCount(overrides, app.RULES) };
+    return { parsed: overrides, diff: changedOverrideCount(overrides) };
+  }
+  /** Draws the live changed-from-default count and list in the Rules editor header and body. */
+  function renderRuleChanges() {
+    const ch = ruleChangesOf(app.rules(), { includeGm: true, includePhone: true });
+    const hsum = $('#gm-hsum-rules');
+    if (hsum) hsum.textContent = RULE_CHANGE_WORDS.summaryChip(ch.count);
+    const box = $('#gm-r-changed');
+    if (!box) return;
+    const sig = JSON.stringify(ch.changes);
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    if (ch.count === 0) {
+      box.innerHTML = `<p class="empty" data-gm-rules-count>${esc(RULE_CHANGE_WORDS.editorDefault)}</p>`;
+      return;
+    }
+    const wasOpen = Boolean(box.querySelector('[data-gm-rules-fold]')?.hasAttribute('open'));
+    const items = ch.changes
+      .map(c => `<li><b>${esc(c.label)}</b>: ${esc(c.current)} <span class="gm-r-chg-def">(${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})</span></li>`)
+      .join('');
+    box.innerHTML = `<span class="gm-r-chg-n" data-gm-rules-count>${esc(RULE_CHANGE_WORDS.editorCount(ch.count))}</span>
+      <details class="gm-dt-fold" data-gm-rules-fold${wasOpen ? ' open' : ''}><summary>${esc(RULE_CHANGE_WORDS.viewChanges(ch.count))}</summary>
+        <ul class="gm-r-chg-list">${items}</ul>
+      </details>`;
   }
   function liveRules() {
     const r = checkRules(), m = $('#gm-r-msg');
@@ -2012,6 +2031,7 @@ export function register(app) {
             <div class="gm-row"><button type="button" id="gm-t-save">Save list</button><button type="button" id="gm-t-reset">Reset to defaults</button></div>
             <div class="gm-msg" id="gm-t-msg" role="status"></div></div>`),
           section('rules', 'Rules editor', `
+          <div class="gm-r-chg" id="gm-r-changed" data-gm-rules-changed></div>
           <div class="gm-switch"><span class="lbl" id="gm-feats-l">${esc(FEATS_SWITCH_WORDS.label)}</span>
             <div class="seg" role="group" aria-labelledby="gm-feats-l"><button type="button" data-feats="on">${esc(FEATS_SWITCH_WORDS.on)}</button><button type="button" data-feats="off">${esc(FEATS_SWITCH_WORDS.off)}</button></div>
             <p class="empty">${esc(FEATS_SWITCH_WORDS.hint)}</p></div>
@@ -2034,7 +2054,7 @@ export function register(app) {
           <p class="empty">Enter JSON overrides for the default rules, such as {"pointsPerLevel":5}. Unknown rules and invalid values are rejected.</p>
           ${ui.field('Rules overrides (JSON)', '<textarea id="gm-r-text" rows="9" spellcheck="false" autocomplete="off"></textarea>')}
           <div class="gm-msg" id="gm-r-msg" role="status"></div>
-          <div class="gm-row"><button type="button" id="gm-r-val">Validate</button><button type="button" class="primary" id="gm-r-save">Save</button><button type="button" class="danger" id="gm-r-reset">Reset</button></div>`),
+          <div class="gm-row"><button type="button" id="gm-r-val">Validate</button><button type="button" class="primary" id="gm-r-save">Save</button><button type="button" class="danger" id="gm-r-reset">Reset</button></div>`, false, true),
         ].join('') + `</div>`;
       el.innerHTML = tabsHtml + liveHtml + prepHtml;
       ensureSheet();
@@ -2159,7 +2179,7 @@ export function register(app) {
       const endLiveEl = $('#gm-end-night'); if (endLiveEl) endLiveEl.hidden = noSession;
       const endPrepEl = $('#gm-s-end'); if (endPrepEl) endPrepEl.hidden = noSession;
       if (activeSheet && activeSheet.kind === 'gate') renderGateSheet();
-      syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue(); renderDamageTypes(); renderGrievousCuts();
+      syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue(); renderDamageTypes(); renderGrievousCuts(); renderRuleChanges();
       root.querySelectorAll('[data-feats]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.feats === 'on') === app.rules().feats.on)));
       const ta = $('#gm-r-text');
       if (document.activeElement !== ta && !ta.dataset.dirty && ta.value !== rulesJson()) { ta.value = rulesJson(); liveRules(); }

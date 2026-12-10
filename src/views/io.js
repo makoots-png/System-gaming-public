@@ -142,7 +142,7 @@ export function register(app) {
     #view-settings > .view-main{margin-bottom:14px}
     .settings-tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:nowrap;gap:6px;padding:4px 0 6px;margin:0;background:var(--surf-0);border-bottom:1px solid var(--border-1)}
     .settings-tabs>button{flex:1 1 0;min-height:var(--ctl-h);min-width:0;display:inline-flex;align-items:center;justify-content:center;padding:0 10px}
-    #view-settings > .panels{display:flex;flex-direction:column;gap:14px}
+    #view-settings > .panels{display:flex;flex-direction:column;align-items:stretch;gap:14px}
     .io-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
     .io-check{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
     .io-check+.io-grid{margin-top:10px}
@@ -160,6 +160,9 @@ export function register(app) {
     #view-settings .danger-zone{border-color:rgba(255,77,94,.5)}
     #view-settings input[type=file]{max-width:100%;min-height:40px}
     .io-code{width:100%;font-family:var(--font-mono);font-size:12px;word-break:break-all;resize:vertical;min-height:88px;max-height:45vh;overflow-y:auto}  /* rows fit the code up to 12 lines; a longer one scrolls */
+@media (max-width:720px){
+  .settings-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media (pointer:coarse),(max-width:720px){
   .settings-tabs>button{min-height:44px}
   #view-settings input[type=file]{min-height:44px}
@@ -167,6 +170,7 @@ export function register(app) {
 @media (min-width:1100px){
   .settings-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px}
   .settings-tabs>button{flex:0 0 auto;min-width:120px;padding:0 16px}
+  #view-settings[data-settings-tab="general"] > .panels,
   #view-settings[data-settings-tab="display"] > .panels,
   #view-settings[data-settings-tab="sound"] > .panels{max-width:800px;margin-inline:auto;gap:18px}
   #view-settings[data-settings-tab="backup"] > .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
@@ -226,6 +230,7 @@ export function register(app) {
   }
 
   const SETTINGS_TABS = [
+    { id: 'general', label: 'General' },
     { id: 'display', label: 'Display' },
     { id: 'sound', label: 'Sound & Alerts' },
     { id: 'backup', label: 'Save & Backup' },
@@ -233,7 +238,7 @@ export function register(app) {
   const SETTINGS_TAB_IDS = SETTINGS_TABS.map(t => t.id);
 
   function drawSettingsTabs(el) {
-    const active = app.tab('settings') || 'display';
+    const active = app.tab('settings') || 'general';
     const sec = el.closest('#view-settings');
     if (sec) sec.dataset.settingsTab = active;
     for (const b of el.querySelectorAll('[data-settings-tab]')) {
@@ -253,11 +258,11 @@ export function register(app) {
     id: 'settings', label: 'Settings', icon: '⚙', order: 98, tabs: SETTINGS_TABS,
     mount(el) {
       el.innerHTML = `<nav class="settings-tabs seg" role="tablist" aria-label="Settings sections">${SETTINGS_TABS.map(t =>
-        `<button type="button" role="tab" data-settings-tab="${t.id}" aria-selected="${t.id === 'display'}" tabindex="${t.id === 'display' ? 0 : -1}">${ui.esc(t.label)}</button>`).join('')}</nav>`;
+        `<button type="button" role="tab" data-settings-tab="${t.id}" aria-selected="${t.id === 'general'}" tabindex="${t.id === 'general' ? 0 : -1}">${ui.esc(t.label)}</button>`).join('')}</nav>`;
       drawSettingsTabs(el);
       el.addEventListener('click', e => {
         const b = e.target.closest('[data-settings-tab]'); if (!b) return;
-        activateSettingsTab(el, oneOf(b.dataset.settingsTab, SETTINGS_TAB_IDS, 'display'), false);
+        activateSettingsTab(el, oneOf(b.dataset.settingsTab, SETTINGS_TAB_IDS, 'general'), false);
       });
       el.addEventListener('keydown', e => {
         const b = e.target.closest('[data-settings-tab]'); if (!b) return;
@@ -276,12 +281,17 @@ export function register(app) {
     update(el) { drawSettingsTabs(el); },
   });
 
-  function fillSound(el, force = false) {
+  function fillGeneral(el, force = false) {
     const s = store.get(), act = store.active(), q = x => el.querySelector(x), focus = force ? null : document.activeElement;
     const put = (sel, prop, val) => { const n = q(sel); if (n && n !== focus && n[prop] !== val) n[prop] = val; };
-    put('[data-set=resetHour]', 'value', String(s.settings.dailyResetHour));
-    put('[data-set=sound]', 'checked', !!s.settings.sound);
     put('[data-set=hunterName]', 'value', act.name);
+    put('[data-set=resetHour]', 'value', String(s.settings.dailyResetHour));
+  }
+
+  function fillSound(el, force = false) {
+    const s = store.get(), q = x => el.querySelector(x), focus = force ? null : document.activeElement;
+    const put = (sel, prop, val) => { const n = q(sel); if (n && n !== focus && n[prop] !== val) n[prop] = val; };
+    put('[data-set=sound]', 'checked', !!s.settings.sound);
   }
 
   function fillBackups(el) {
@@ -302,19 +312,35 @@ export function register(app) {
   }
 
   app.registerPanel({
-    view: 'settings', id: 'settings-sound', tab: 'sound', order: 10, title: 'Sound & Alerts',
+    view: 'settings', id: 'settings-general', tab: 'general', order: 10, title: 'Hunter & Day',
     mount(el) {
-      el.closest('.panel')?.setAttribute('data-set-block', 'sound-alerts');
-      el.innerHTML = `<label class="io-check"><input type="checkbox" data-set="sound"><span>Sound on</span></label>
-        <div class="io-grid">
-          ${ui.field('Daily reset hour (0-23)', '<input type="number" data-set="resetHour" min="0" max="23" step="1" inputmode="numeric">')}
+      el.closest('.panel')?.setAttribute('data-set-block', 'hunter-day');
+      el.innerHTML = `<div class="io-grid">
           ${ui.field('Active hunter name', '<input type="text" data-set="hunterName" maxlength="60" autocomplete="off">')}
-        </div>`;
+          ${ui.field('Daily reset hour (0-23)', '<input type="number" data-set="resetHour" min="0" max="23" step="1" inputmode="numeric">')}
+        </div>
+        <p class="io-help">Daily quests reset at this hour.</p>`;
       el.addEventListener('change', e => {
         const k = e.target.dataset && e.target.dataset.set; if (!k) return;
         const t = e.target;
-        const step = k === 'resetHour' ? atSettings(st => withResetHour(st, t.value)) : k === 'sound' ? atSettings(st => withSound(st, t.checked))
+        const step = k === 'resetHour' ? atSettings(st => withResetHour(st, t.value))
           : k === 'hunterName' ? atHunter(store.active().id, h => rename(h, t.value)) : null;
+        // a refused setting is told, and the fields are drawn again from the save
+        if (step && !ui.wrote('Settings', store.apply('settings', step))) fillGeneral(el, true);
+      });
+    },
+    update(el) { fillGeneral(el); },
+  });
+
+  app.registerPanel({
+    view: 'settings', id: 'settings-sound', tab: 'sound', order: 10, title: 'Sound & Alerts',
+    mount(el) {
+      el.closest('.panel')?.setAttribute('data-set-block', 'sound-alerts');
+      el.innerHTML = '<label class="io-check"><input type="checkbox" data-set="sound"><span>Sound on</span></label>';
+      el.addEventListener('change', e => {
+        const k = e.target.dataset && e.target.dataset.set; if (!k) return;
+        const t = e.target;
+        const step = k === 'sound' ? atSettings(st => withSound(st, t.checked)) : null;
         // a refused setting is told, and the fields are drawn again from the save
         if (step && !ui.wrote('Settings', store.apply('settings', step))) fillSound(el, true);
       });

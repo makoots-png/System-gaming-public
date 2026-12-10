@@ -475,9 +475,9 @@ export async function openQuickstart(page: Page): Promise<void> {
   await page.locator('#more-sheet [data-more-action="quickstart"]').click();
 }
 
-export type SettingsTab = 'display' | 'sound' | 'backup';
+export type SettingsTab = 'general' | 'display' | 'sound' | 'backup';
 
-/** Open Settings (if not already visible) and switch to the named sub-tab (`display`, `sound`, or `backup`). */
+/** Open Settings (if not already visible) and switch to the named sub-tab (`general`, `display`, `sound`, or `backup`). */
 export async function settingsTab(page: Page, tab: SettingsTab): Promise<void> {
   if (!(await page.locator('#view-settings').isVisible())) await go(page, 'settings');
   const btn = page.locator(`#view-settings [data-settings-tab="${tab}"]`);

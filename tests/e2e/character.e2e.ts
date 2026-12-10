@@ -668,6 +668,8 @@ test('a player\'s rules page opens with How checks work and has no GM quick card
   await onboardPlayer(p, 'Kai Test');
   await dismissAll(p);
   await go(p, 'rules');
+  await expect(p.locator('#view-rules [data-rr-changed]')).toBeHidden();
+  await expect(p.locator('#view-rules [data-rr-mark]')).toHaveCount(0);
   await expect(p.locator('#view-rules .rr-sec').first()).toContainText('How checks work');
   await expect(p.locator('#rr-cheat')).toHaveCount(0);
   await test.step('the stat line and the worked example state the same bonus for a score of 14, once', async () => {

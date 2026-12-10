@@ -364,13 +364,27 @@ test('table rules reach every phone: GM sets pointsPerLevel 5, player levels up 
     expect(inDefaultRoom.logCap, 'phone-owned logCap stays the player\'s own').toBe(42);
   });
 
-  await test.step('GM sets pointsPerLevel to 5 and solo.autoHarder to 1.5; player receives them and levels up by 5 points', async () => {
+  await test.step('GM sets pointsPerLevel to 5 and solo.autoHarder to 1.5; player receives them, sees Rules page marks, and levels up by 5 points', async () => {
     await go(gm, 'gm');
     await gmSection(gm, 'rules');
+    await expect(gm.locator('#gm-r-changed [data-gm-rules-count]')).toHaveText('No rules changed from default.');
     await gm.locator('#gm-r-text').fill('{"pointsPerLevel":5,"solo":{"autoHarder":1.5}}');
     await gm.locator('#gm-r-save').tap();
+    await expect(gm.locator('#gm-hsum-rules')).toHaveText('2 changed');
+    await expect(gm.locator('#gm-r-changed [data-gm-rules-count]')).toHaveText('2 rules changed from default.');
     await expect.poll(() => player.evaluate(() => hunterApp.rules().pointsPerLevel), { timeout: 20_000 }).toBe(5);
     expect(await player.evaluate(() => hunterApp.rules().solo.autoHarder)).toBe(1.5);
+
+    // Player's Rules page shows the changed-from-default summary, section marks, and Changed only filter.
+    await go(player, 'rules');
+    await expect(player.locator('#view-rules [data-rr-changed-count]')).toHaveText('2 house rules active.');
+    await expect(player.locator('#rr-leveling [data-rr-mark]')).toHaveText('Changed');
+    await expect(player.locator('#rr-stats [data-rr-mark]')).toHaveText('Changed');
+    await expect(player.locator('#rr-gates [data-rr-mark]')).toHaveText('Changed');
+    await expect(player.locator('#rr-checks [data-rr-mark]')).toHaveCount(0);
+    await player.locator('#view-rules [data-rr-only]').check();
+    await expect(player.locator('#view-rules .rr-sec:not([hidden])')).toHaveCount(3);
+    await player.locator('#view-rules [data-rr-only]').uncheck();
 
     const before = await activeHunter(player);
     const beforePts = available(before, await player.evaluate(() => hunterApp.rules()));

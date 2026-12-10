@@ -7,6 +7,7 @@ import { STAT_KEYS, STAT_LABELS, STAT_SHORT } from '../core/stats.ts';
 import { ICON_CREDIT, KEYSTONE_WORDS, SPRITE_CREDIT, borrowLine, checkExample, crystalLines, crystalRows, deathLine, defenceLines, gateBreakLine, gatePayLines, guildLines, guildStandingRows, guildSummaryRows, restLines, iconCreditLine, keystoneLines, mythicLines, naturalLines, penetrationLine, pointsLine, saleLine, saleRows, dailyPointsLine, dailyRewardsLine, shadowLines, soloLines, spriteCreditLine, statBonusLine, stealthLines } from '../core/rules-text.ts';
 import { GUILD_TABLE_PERKS, guildDisplayName, guildSheetLine } from '../core/hunter/guild.ts';
 import { describeStatus } from '../core/combat/effect-ops.ts';
+import { RULE_CHANGE_WORDS, ruleChangesOf } from '../core/rule-sheet.ts';
 
 const STAT_USE = {
   str: 'Physical power, carry, tenacity (with Discipline)',
@@ -27,9 +28,25 @@ const CSS = `
 .rr-credit{margin:14px 0 4px;font-size:12px;color:var(--cyan-dim);text-align:center;overflow-wrap:anywhere}
 .rr-credit a{color:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
 .rr-toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.rr-toc a{font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);border:1px solid var(--border-1);border-radius:var(--radius-2);padding:4px 8px;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}
+.rr-toc a{font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);border:1px solid var(--border-1);border-radius:var(--radius-2);padding:4px 8px;text-decoration:none;min-height:32px;display:inline-flex;align-items:center;gap:6px}
+.rr-toc a[hidden]{display:none}
+.rr-toc a[data-rr-mod="1"]{border-color:var(--cyan);border-left-width:3px;color:var(--ice)}
+.rr-toc-n{font-family:var(--font-mono);font-size:12px;color:var(--cyan);font-variant-numeric:tabular-nums;margin-left:auto}
 @media (hover:hover){.rr-toc a:hover{color:var(--cyan);border-color:var(--cyan)}}
-.rr-sec h2{scroll-margin-top:12px}
+.rr-changed{margin-top:10px;padding:8px 10px;border-left:3px solid var(--cyan);border-radius:0 var(--radius-2) var(--radius-2) 0;background:var(--surf-2);display:flex;flex-direction:column;gap:6px}
+.rr-changed[hidden]{display:none}
+.rr-chg-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rr-chg-count{font-size:13px;font-weight:600;color:var(--ice)}
+.rr-chg-only{display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-h);font-size:13px;color:var(--cyan);cursor:pointer}
+.rr-chg-only input{width:18px;height:18px;accent-color:var(--cyan);flex:none}
+.rr-chg-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;font-size:13px;color:var(--cyan-dim)}
+.rr-chg-list{margin:4px 0 0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.rr-chg-list li{overflow-wrap:anywhere}
+.rr-chg-def{color:var(--muted);font-size:12px}
+.rr-sec[data-rr-mod="1"]{border-left:3px solid var(--cyan)}
+.rr-sec h2{scroll-margin-top:12px;flex-wrap:wrap;gap:8px}
+.rr-mark{font-family:var(--font-body,inherit);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:none;padding:2px 8px;border:1px solid var(--cyan);border-radius:var(--radius-2);color:var(--cyan);white-space:nowrap}
+.rr-chg-note{border-left:2px solid var(--cyan);border-radius:0 var(--radius-2) var(--radius-2) 0;background:var(--surf-2);padding:6px 10px;margin:0 0 10px;font-size:13px;color:var(--ice);overflow-wrap:anywhere}
 .rr-sec h3{margin:14px 0 6px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan-dim)}
 .rr-sec ul{margin:0 0 10px;padding-left:20px}
 .rr-sec li{margin:3px 0}
@@ -265,13 +282,22 @@ export function register(app) {
   const link = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.text)}</a>`;
   const creditHtml = () =>
     `${iconCreditLine().replace(ICON_CREDIT.site.text, link(ICON_CREDIT.site)).replace(ICON_CREDIT.licence.text, link(ICON_CREDIT.licence))} ${spriteCreditLine().replace(SPRITE_CREDIT.gpl.text, link(SPRITE_CREDIT.gpl)).replace(SPRITE_CREDIT.cc.text, link(SPRITE_CREDIT.cc)).replace(SPRITE_CREDIT.credits.text, link(SPRITE_CREDIT.credits))}`;
-  const render = (prefix = 'rr-') => sections().map(s => `<section class="win rr-sec" id="${prefix}${s.id}" data-sec="${esc(s.title)}"><span class="cb"></span><h2>${esc(s.title)}</h2>${s.body.join('')}</section>`).join('');
+  const render = (prefix = 'rr-', ch = ruleChangesOf(current())) => sections().map(s => {
+    const secChanges = ch.bySection[s.id] || [];
+    const mod = secChanges.length > 0;
+    const note = mod
+      ? `<p class="rr-chg-note rr" data-rr-sec-changes><b>${esc(RULE_CHANGE_WORDS.sectionLead(secChanges.length))}</b> ${secChanges.map(c => `${esc(c.label)}: ${esc(c.current)} (${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})`).join(' · ')}</p>`
+      : '';
+    return `<section class="win rr-sec" id="${prefix}${s.id}" data-sec="${esc(s.title)}"${mod ? ' data-rr-mod="1"' : ''}><span class="cb"></span><h2><span class="rr-sec-t">${esc(s.title)}</span>${mod ? `<span class="rr-mark" data-rr-mark>${esc(RULE_CHANGE_WORDS.badge)}</span>` : ''}</h2>${note}${s.body.join('')}</section>`;
+  }).join('');
 
   function applyFilter(root) {
     const q = root.querySelector('[data-rr-q]').value.trim().toLowerCase();
+    const only = Boolean(root.querySelector('[data-rr-only]')?.checked);
     let shown = 0;
     root.querySelectorAll('.rr-sec').forEach(sec => {
       const rows = sec.querySelectorAll('.rr');
+      if (only && sec.dataset.rrMod !== '1') { sec.hidden = true; return; }
       if (!q) { sec.hidden = false; rows.forEach(r => { r.hidden = false; }); sec.querySelectorAll('.rr-tw').forEach(t => { t.hidden = false; }); shown++; return; }
       const headHit = sec.dataset.sec.toLowerCase().includes(q);
       let hit = 0;
@@ -279,18 +305,26 @@ export function register(app) {
       sec.querySelectorAll('.rr-tw').forEach(t => { t.hidden = !t.querySelector('tr.rr:not([hidden])'); });
       sec.hidden = !headHit && !hit; if (!sec.hidden) shown++;
     });
-    root.querySelector('[data-rr-none]').hidden = shown > 0;
-    root.querySelector('[data-rr-count]').textContent = q ? `${shown} section${shown === 1 ? '' : 's'} match` : '';
+    root.querySelectorAll('[data-rr-toc] a').forEach(a => { a.hidden = only && a.dataset.rrMod !== '1'; });
+    const noneBox = root.querySelector('[data-rr-none]');
+    noneBox.hidden = shown > 0;
+    const noneP = noneBox.querySelector('.rr-none');
+    if (noneP) noneP.textContent = only ? RULE_CHANGE_WORDS.noChangedMatch : 'No rules match that search.';
+    root.querySelector('[data-rr-count]').textContent = q ? `${shown} section${shown === 1 ? '' : 's'} match` : only ? `${shown} changed section${shown === 1 ? '' : 's'}` : '';
   }
 
   function mountRules(el, compact) {
     el.innerHTML = `<section class="win"><span class="cb"></span><h2>Rules</h2>
       <div class="rr-search">${ui.field('Search the rules', '<input type="text" data-rr-q maxlength="60" placeholder="e.g. fatigue, DC, shadow" autocomplete="off">')}<span class="empty" data-rr-count aria-live="polite"></span></div>
+      <div class="rr-changed" data-rr-changed hidden></div>
       <nav class="rr-toc" aria-label="Rules sections" data-rr-toc></nav></section>
       <div data-rr-body></div>
       <section class="win" data-rr-none hidden><span class="cb"></span><p class="rr-none">No rules match that search.</p></section>
       ${compact ? '' : `<p class="rr-credit" data-rr-credit>${creditHtml()}</p>`}`;
     el.querySelector('[data-rr-q]').addEventListener('input', () => applyFilter(el));
+    el.querySelector('[data-rr-changed]').addEventListener('change', e => {
+      if (e.target && e.target.matches('[data-rr-only]')) applyFilter(el);
+    });
     el.querySelector('[data-rr-toc]').addEventListener('click', e => {
       const a = e.target.closest('a'); if (!a) return; e.preventDefault();
       const t = el.querySelector(a.getAttribute('data-to')); if (t) t.scrollIntoView({ block: 'start' });
@@ -306,8 +340,32 @@ export function register(app) {
     const body = el.querySelector('[data-rr-body]');
     if (body.dataset.sig === sig) return; body.dataset.sig = sig;
     const prefix = compact ? 'rrd-' : 'rr-';
-    body.innerHTML = render(prefix);
-    el.querySelector('[data-rr-toc]').innerHTML = sections().map(s => `<a href="#/rules" data-to="#${prefix}${esc(s.id)}">${esc(s.title)}</a>`).join('');
+    const ch = ruleChangesOf(current());
+    const chgBox = el.querySelector('[data-rr-changed]');
+    if (ch.count === 0) {
+      chgBox.hidden = true;
+      chgBox.innerHTML = '';
+    } else {
+      const wasOnly = Boolean(chgBox.querySelector('[data-rr-only]')?.checked);
+      const wasOpen = Boolean(chgBox.querySelector('.rr-chg-fold')?.hasAttribute('open'));
+      const items = ch.changes
+        .map(c => `<li><b>${esc(c.label)}</b>: ${esc(c.current)} <span class="rr-chg-def">(${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})</span></li>`)
+        .join('');
+      chgBox.hidden = false;
+      chgBox.innerHTML = `<div class="rr-chg-bar">
+        <span class="rr-chg-count" data-rr-changed-count>${esc(RULE_CHANGE_WORDS.rulesPageCount(ch.count))}</span>
+        <label class="rr-chg-only"><input type="checkbox" data-rr-only${wasOnly ? ' checked' : ''}><span>${esc(RULE_CHANGE_WORDS.onlyChanged)}</span></label>
+      </div>
+      <details class="rr-chg-fold"${wasOpen ? ' open' : ''}><summary>${esc(RULE_CHANGE_WORDS.viewChanges(ch.count))}</summary>
+        <ul class="rr-chg-list">${items}</ul>
+      </details>`;
+    }
+    body.innerHTML = render(prefix, ch);
+    el.querySelector('[data-rr-toc]').innerHTML = sections().map(s => {
+      const n = (ch.bySection[s.id] || []).length;
+      const mod = n > 0;
+      return `<a href="#/rules" data-to="#${prefix}${esc(s.id)}"${mod ? ` data-rr-mod="1" aria-label="${esc(RULE_CHANGE_WORDS.sectionAria(s.title, n))}"` : ''}>${esc(s.title)}${mod ? `<span class="rr-toc-n" aria-hidden="true">${n}</span>` : ''}</a>`;
+    }).join('');
     applyFilter(el);
   }
 

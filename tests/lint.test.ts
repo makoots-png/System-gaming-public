@@ -1547,7 +1547,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/map.js': { count: 18, why: 'the count of maps mounted, for each one\'s detail list (mounts); the three machines\' values (choice, g, life: map-mount.ts holds what was framed and the words over the frame), the scene and what the last frame drew (areaSig, along, draws, zonesWas, far, seen, and the fight\'s log as last read, saidWas, so a use is said once), the resize waiting for a frame (sized), the frame\'s place and size under a finger (box), the pan inertial glide / edge spring-back rAF (glide), the hold timer, the paint brush, the news lines\' timer; the open detail is detail.js\'s' },
     'src/views/maker.js': { count: 16, why: 'the makers\' window stack and form (body, me, draft, previewEl), the formula field (ticks, type, gapOn, text, kind), an effect row\'s amount and value, the field\'s end editor (zendFx), the ability form\'s kind, the Icon row\'s machine (picker, src/core/icon-pick.ts, moved only by iconPickStep) and its window while up (sheetWin)' },
     'src/views/combat.js': { count: 10, why: 'the GM\'s fight screen: the side marked surprised, the one automatic NPC turn timer (`npcAutoTimer`), the doc\'s last refusal and burst, what is open over the map (over), the root and the map\'s handle, and locals of three functions (aim twice, actions); the odds\' run is odds-box.js\'s' },
-    'src/views/gm.js': { count: 9, why: 'the root, the open GM sheet union (activeSheet), the Award editor\'s and Issue quest\'s handles, the reward the Award form opens with, and locals of a tool\'s form (n, msg, text, parsed)' },
+    'src/views/gm.js': { count: 8, why: 'the root, the open GM sheet union (activeSheet), the Award editor\'s and Issue quest\'s handles, the reward the Award form opens with, and locals of a tool\'s form (msg, text, parsed)' },
     'src/views/quests.js': { count: 7, why: 'the rollover\'s timer (wake), the tab on screen, the quest form\'s state (form, quest-form.ts), whether the title is the one the form made (autoTitle), the last drawn return banner signature (lastReturnBanner), the view\'s handle, and a function\'s local (out)' },
     'src/views/uses.js': { count: 1, why: 'the turn held from a command\'s tap on any screen (src/core/combat/hold.ts, moved only by turnHoldStep through holdTo)' },
     'src/views/table.js': { count: 6, why: 'a player\'s fight HUD: the tab\'s title, the open card, the doc drawn last, the bursts to draw, the GM\'s Table feed and its handle' },
@@ -3544,8 +3544,8 @@ test('fightRest is applied only in core fight-turn.ts: playDungeon carries post-
   expect(manualRest.test('Math.max(0, v.fatigue - rest)'), 'catches manual rest subtraction in playDungeon').toBe(true);
   expect(manualRest.test(body), 'playDungeon must carry r.end fatigue directly from core ended(), never subtract fightRest a second time').toBe(false);
   const srcHits = (await sourceLines('src')).filter(l => !isComment(l.text) && /\bfightRest\b/.test(l.text)).map(l => l.file);
-  const allowed = new Set(['src/core/rules.ts', 'src/core/rules-text.ts', 'src/core/combat/fight-turn.ts']);
-  expect([...new Set(srcHits)].filter(f => !allowed.has(f)), 'only fight-turn.ts applies fightRest (rules.ts defines it and rules-text.ts describes it)').toEqual([]);
+  const allowed = new Set(['src/core/rules.ts', 'src/core/rules-text.ts', 'src/core/rule-sheet.ts', 'src/core/combat/fight-turn.ts']);
+  expect([...new Set(srcHits)].filter(f => !allowed.has(f)), 'only fight-turn.ts applies fightRest (rules.ts defines it, rules-text.ts describes it, and rule-sheet.ts maps its label)').toEqual([]);
 });
 
 test('the old damage-type word "magical" does not appear anywhere in src/ or public/', async () => {

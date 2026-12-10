@@ -94,10 +94,50 @@ test('a phone whose stored device settings are garbage opens with the defaults a
   expect(await cssVar(broken, '--acc-rgb')).toBe(CYAN);
 });
 
-test('Settings groups Display, Sound & Alerts, and Save & Backup across tabs, rewrites #/device and #/data aliases, and keeps Sound on persistence', async ({ device }) => {
+test('Settings groups General, Display, Sound & Alerts, and Save & Backup across tabs, rewrites #/device and #/data aliases, and keeps Hunter & Day and Sound persistence', async ({ device }) => {
   const page = (await device('phone')).page;
   await onboardPlayer(page, 'Kai Test');
   await dismissAll(page);
+
+  await test.step('Settings opens on General with Hunter & Day (Active hunter name and Daily reset hour) and persists across reload', async () => {
+    await go(page, 'settings');
+    await expect(page.locator('#view-settings [data-settings-tab="general"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#view-settings [data-set-block] > h2')).toHaveText(['Hunter & Day']);
+    await expect(page.locator('#view-settings [data-set-block="hunter-day"] [data-set="hunterName"]')).toHaveValue('Kai Test');
+    await expect(page.locator('#view-settings [data-set-block="hunter-day"] [data-set="resetHour"]')).toHaveValue('0');
+
+    const nameInput = page.locator('#view-settings [data-set="hunterName"]');
+    const hourInput = page.locator('#view-settings [data-set="resetHour"]');
+    await nameInput.fill('Kai Renamed');
+    await nameInput.dispatchEvent('change');
+    await hourInput.fill('4');
+    await hourInput.dispatchEvent('change');
+    expect((await activeHunter(page)).name).toBe('Kai Renamed');
+    expect((await save(page)).settings.dailyResetHour).toBe(4);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.hunterApp && hunterApp.store);
+    await settingsTab(page, 'general');
+    await expect(nameInput).toHaveValue('Kai Renamed');
+    await expect(hourInput).toHaveValue('4');
+
+    // A refused write puts the focused input back to the saved value.
+    await hourInput.focus();
+    await page.evaluate(() => {
+      const st = hunterApp.store as any;
+      st._origApply = st.apply;
+      st.apply = () => ({ ok: false, why: 'read-only' });
+    });
+    await hourInput.fill('9');
+    await hourInput.dispatchEvent('change');
+    await expect(hourInput).toHaveValue('4');
+    await expect(toasts(page).filter({ hasText: NOT_SAVED })).toHaveCount(1);
+    await page.evaluate(() => {
+      const st = hunterApp.store as any;
+      st.apply = st._origApply;
+      delete st._origApply;
+    });
+  });
 
   await test.step('Settings > Display holds Display with no Sound toggle, and #/device rewrites to #/settings', async () => {
     await page.evaluate(() => { location.hash = '#/device'; });
@@ -109,10 +149,12 @@ test('Settings groups Display, Sound & Alerts, and Save & Backup across tabs, re
     await expect(page.locator('#view-settings')).not.toContainText('Sound on');
   });
 
-  await test.step('Settings > Sound & Alerts holds Sound on and Feedback, persisting across a reload', async () => {
+  await test.step('Settings > Sound & Alerts holds only Sound on and Feedback (no reset hour or hunter name), persisting across a reload', async () => {
     await settingsTab(page, 'sound');
     await expect(page.locator('#view-settings [data-set-block] > h2')).toHaveText(['Sound & Alerts', 'Feedback']);
     await expect(page.locator('#view-settings [data-set-block="sound-alerts"] [data-set="sound"]')).toHaveCount(1);
+    await expect(page.locator('#view-settings [data-set-block="sound-alerts"] [data-set="resetHour"]')).toHaveCount(0);
+    await expect(page.locator('#view-settings [data-set-block="sound-alerts"] [data-set="hunterName"]')).toHaveCount(0);
     await expect(page.locator('#view-settings [data-set-block="feedback"] [data-pf="haptics"]')).toHaveCount(1);
 
     const sound = page.locator('#view-settings [data-set="sound"]');
