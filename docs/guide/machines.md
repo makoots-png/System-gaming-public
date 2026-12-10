@@ -36,7 +36,7 @@ Hunters:
 - a coin call and the GM's window for the calls (`coin.ts`)
 - the Dice view's quick check DC (`dc-pick.ts` `dcPickStep`)
 - a maker's Icon row (`icon-pick.ts` `iconPickStep`, kept by `maker.js` `iconField`)
-- first-run setup (`onboarding.ts`)
+- first-run setup (`onboarding.ts`) and the 3-beat Practice Gate (`tutorial-gate.ts` `TABLE`, `stepPracticeGate`)
 
 Gates, feats and stories:
 

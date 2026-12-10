@@ -6,9 +6,10 @@
 // it refuses the rest. What reaches outside the save comes after the write, from what was written: the outbox's send,
 // the news, and the dice the fight still waits for (`owed` in fight.ts), which a reload reads from the stored fight again.
 //
-// An item used in the fight leaves its bag in the same write as the use (implicit audit 2, N1, and 3, C1): an `act` of
-// an item's ability by a hunter's row (`itemSpent`) takes one from this phone's hunter, or posts the room's `spent` to
-// the player whose hunter it is, whose phone takes it then. A use the fight refuses writes nothing, so it costs nothing.
+// An item used in the fight leaves its bag in the same write as the use (implicit audit 2, N1, and 3, C1): the reducer
+// emits one `itemSpent` effect per resolved item `act` by a hunter's row, and `fought` takes one from this phone's
+// hunter for each local effect or posts the room's `spent` message for each remote effect (single commands and batches
+// alike). A use the fight refuses emits no `itemSpent` and writes nothing, so it costs nothing.
 //
 // A grant to a hunter this phone's fight holds (an award, a quest's reward, XP) puts what the sheet does not hold while
 // the fight does (grant.ts `Granted.fight`) on the hunter's row in the grant's own write: `heldCommands` are the fight's
@@ -38,9 +39,7 @@ import { setShadowHp } from '../hunter/shadows.ts';
 import { atOutbox, post } from '../sync/outbox.ts';
 import { spendItem } from '../hunter/use.ts';
 import { heardStep } from '../item-refs.ts';
-import { itemOfAbility } from '../registry/abilities.ts';
-import { parseSaveId } from '../ids.ts';
-import type { GateId, HunterId, ItemId, MonsterId, SheetKey } from '../ids.ts';
+import type { GateId, MonsterId, SheetKey } from '../ids.ts';
 import type { CombatantId } from './ability-types.ts';
 
 /** What a command links the fight to when it is taken: the gate it was started from, each new monster row's bestiary entry. */
@@ -50,32 +49,17 @@ export type Links = { readonly gate?: GateId | null; readonly monsters?: Readonl
  * so only the latest waits.
  */
 export type Totals = RoomEvent;
-/** Whose bag an item used in the fight leaves: a hunter of this phone, or a player's hunter by its room key. */
-export type ItemSpent = { readonly item: ItemId } & ({ readonly kind: 'local'; readonly hunterId: HunterId } | { readonly kind: 'remote'; readonly remote: SheetKey });
-/** An item the command uses up, as `fought` writes it: taken from this phone's hunter, or the `spent` the view made for the player. */
-export type Spending = { readonly kind: 'local'; readonly hunterId: HunterId; readonly item: ItemId } | { readonly kind: 'remote'; readonly event: RoomEvent };
-
-/**
- * The item command `cmd` uses up in fight `f`: an `act` of an item's ability (src/core/registry/abilities.ts
- * `itemAbility`) by a row a hunter holds, on this phone or a player's. Null for any other command, or a row of no hunter.
- */
-export function itemSpent(f: Fight | null, cmd: Command): ItemSpent | null {
-  if (!f || cmd.type !== 'act') return null;
-  const row = f.rows.find(r => r.id === cmd.by), a = row?.abilities.find(x => x.id === cmd.ability);
-  const item = a ? itemOfAbility(a) : null, h = row?.holder;
-  if (!item || !h) return null;
-  return h.kind === 'local' ? { kind: 'local', hunterId: h.hunterId, item } : h.kind === 'remote' ? { kind: 'remote', remote: h.remote, item } : null;
-}
 /**
  * What a command writes beside the fight: its links (null for none), the room the players' totals go to (null when
- * this phone is in none), those totals (one for each `sendRemote` or `sendRemoteShadow` effect), and `also`, a step of
- * another module the command's write carries (a gate's start mark, or a shadow risen from a corpse joining its army), or none.
+ * this phone is in none), those totals (one for each `sendRemote` or `sendRemoteShadow` effect), `spent` (one room
+ * `spent` event per remote `itemSpent` effect in `r.effects`, in order), and `also`, a step of another module the
+ * command's write carries (a gate's start mark, or a shadow risen from a corpse joining its army), or none.
  */
 export type Beside = {
   readonly links: Links | null; readonly room: RoomCode | null; readonly totals: readonly Totals[];
   readonly also?: Step<Save> | null;
-  /** The item the command uses up (`itemSpent`), or none. */
-  readonly spent?: Spending | null;
+  /** The room `spent` events matching each remote `itemSpent` effect in `r.effects`, in order, or none. */
+  readonly spent?: readonly RoomEvent[];
   /** The `shadow` or `bloodExtract` message for a player's hunter whose extraction this command records succeeded (shadows.js), or none. */
   readonly risen?: RoomEvent | null;
   /** The `noted` messages of the players' hunters in a fight this command ended (fight-facts.ts `remoteFacts`), or none. */
@@ -108,9 +92,25 @@ export function fought(save: Save, r: Result, b: Beside, R: Rules): Save | Refus
   for (const fx of r.effects) s = wroteBack(s, fx, R);
   // the fight ended: each hunter of this phone in it remembers it (fight-facts.ts), in this write, so the store notices it here
   if (r.fight?.phase === 'ended' && r.effects.some(x => x.type === 'ended')) s = foughtFacts(s, r.fight);
-  const sp = b.spent, room = b.room;
-  if (sp?.kind === 'local') { const t = atHunter(sp.hunterId, h => spendItem(h, sp.item, R))(s); if (isRefused(t)) return t; s = heardStep(t); }
-  if (room && sp?.kind === 'remote') s = atOutbox(box => post(box, room, { kind: 'event', event: sp.event }).box)(s);
+  // reducer-owned item spends: one bag spend per local `itemSpent` effect, and one queued room `spent` per remote effect
+  for (const fx of r.effects) {
+    if (fx.type === 'itemSpent' && fx.kind === 'local') {
+      const t = atHunter(fx.hunterId, h => spendItem(h, fx.item, R))(s);
+      if (isRefused(t)) return t;
+      s = heardStep(t);
+    }
+  }
+  const remoteSpends = r.effects.filter((fx): fx is Extract<Effect, { type: 'itemSpent'; kind: 'remote' }> => fx.type === 'itemSpent' && fx.kind === 'remote');
+  const room = b.room;
+  if (room && remoteSpends.length > 0) {
+    const events = b.spent ?? [];
+    const matched = events.length === remoteSpends.length && remoteSpends.every((fx, i) => {
+      const ev = events[i];
+      return ev?.type === 'spent' && ev.payload.to.length === 1 && ev.payload.to[0] === fx.remote && ev.payload.item === fx.item;
+    });
+    if (!matched) return refuse('no-spent');
+    s = atOutbox(box => events.reduce((x, ev) => post(x, room, { kind: 'event', event: ev }).box, box))(s);
+  }
   // a shadow that rose for a player's hunter reaches it only through the room: with no room the outcome is not kept either
   if (b.risen) { if (!room) return refuse('no-room'); const ev = b.risen; s = atOutbox(box => post(box, room, { kind: 'event', event: ev }).box)(s); }
   if (room && b.noted?.length) { const n = b.noted; s = atOutbox(box => n.reduce((x, ev) => post(x, room, { kind: 'event', event: ev }).box, box))(s); }

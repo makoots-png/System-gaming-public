@@ -4749,3 +4749,48 @@ test('no .3em toast tags and no >=28px colored glow halos outside intro and dama
     .map(([file, n]) => `${file}: ${n} >=28px colored box-shadow halos, ${HALO_28_COUNTS[file] ?? 0} permitted`);
   expect(over, 'do not add new >=28px colored glow halos').toEqual([]);
 });
+
+test('only approved gold and item writers call addGold or putItem (rewards must route through grant)', async () => {
+  // Fable Architecture Ruling 8 (F16): rewards (including Practice Gate) pay gold and items through `grant` in
+  // `src/core/hunter/grant.ts` so bag fitting, stacking, debt/guild rules, and heard defs stay in one place.
+  // Any other caller of `addGold` or `putItem` must be explicitly listed here with its non-reward reason.
+  const ADD_GOLD_OWNERS: Readonly<Record<string, string>> = {
+    'src/core/hunter/inventory.ts': 'defines addGold',
+    'src/core/hunter/grant.ts': 'the one reward writer (`grant`)',
+    'src/core/hunter/classes.ts': 'gold fees for class swaps and locker unlocks',
+    'src/core/hunter/crystal.ts': 'selling mana crystals for gold',
+    'src/core/hunter/respec.ts': 'gold fee for stat respec',
+    'src/core/trade/goods.ts': 'player-to-player trade and stash gold transfers',
+    'src/views/inventory.js': 'GM manual gold edit (`InventoryApi.addGold`)',
+  };
+  const PUT_ITEM_OWNERS: Readonly<Record<string, string>> = {
+    'src/core/hunter/inventory.ts': 'defines putItem and shop buy',
+    'src/core/hunter/grant.ts': 'the one reward writer (`grant`)',
+    'src/core/hunter/templates.ts': 'starter-template onboarding kit setup',
+    'src/core/starter.ts': 'seeded starter campaign hunter setup',
+    'src/core/trade/goods.ts': 'player-to-player trade and stash item transfers',
+    'src/views/inventory.js': 'GM manual item add (`InventoryApi.giveItem`)',
+    'src/views/ledger.js': 'The Ledger keepsake item grant',
+  };
+  const callAddGold = /(?<![.\w$])addGold\s*\(/;
+  const callPutItem = /(?<![.\w$])putItem\s*\(/;
+  const isDecl = /^\s*export\s+(?:function|const)\s+(?:addGold|putItem)\b/;
+  const isInterfaceMethod = /^\s*addGold\s*\([^)]*\)\s*:\s*void\s*;/;
+
+  expect(callAddGold.test('  let h = addGold(existing, 35);'), 'catches direct addGold call').toBe(true);
+  expect(callPutItem.test('  h = putItem(h, potionGrant, next("i"), R);'), 'catches direct putItem call').toBe(true);
+  expect(callAddGold.test('  if (n) api.addGold(id, n);'), 'ignores api.addGold method call').toBe(false);
+  expect(isInterfaceMethod.test('  addGold(hid: string, n: number): void;'), 'ignores InventoryApi signature').toBe(true);
+
+  const hits: Line[] = [];
+  for (const line of await sourceLines('src')) {
+    if (isComment(line.text) || isDecl.test(line.text)) continue;
+    if (line.file === 'src/core/api.ts' && isInterfaceMethod.test(line.text)) continue;
+    if (callAddGold.test(line.text) && !(line.file in ADD_GOLD_OWNERS)) hits.push(line);
+    if (callPutItem.test(line.text) && !(line.file in PUT_ITEM_OWNERS)) hits.push(line);
+  }
+  expect(
+    report(hits),
+    'route rewards through grant() in src/core/hunter/grant.ts instead of calling addGold() or putItem() directly (or document a non-reward owner in tests/lint.test.ts)',
+  ).toEqual([]);
+});

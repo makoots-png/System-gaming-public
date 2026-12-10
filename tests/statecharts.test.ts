@@ -2,7 +2,8 @@
 // scripts/statecharts.ts walks each machine and draws it. This test fails when rendering breaks, a state of a machine's
 // union has no box, or a box cannot be reached.
 import { describe, expect, test } from 'bun:test';
-import { build, checkBuilt, render } from '../scripts/statecharts.ts';
+import { alphabetPin, build, checkBuilt, machineAlphabet, render, whereCoreFiles } from '../scripts/statecharts.ts';
+import { GOLDEN_MACHINE_PINS, GOLDEN_PATHS, goldenMachineNames, ownerMatches } from '../scripts/golden-paths.ts';
 
 const built = build();
 
@@ -40,4 +41,66 @@ describe('the state charts', () => {
       expect(charts.flatMap(c => c.problems)).toEqual([]);
     });
   }
+});
+
+describe('golden machine alphabet pins and owner alignment (F13)', () => {
+  test('alphabetPin changes when a state or event is added or removed, and ignores ordering', () => {
+    const base = alphabetPin({ kinds: ['idle', 'running'], events: ['start', 'stop'] });
+    expect(base).toMatch(/^[0-9a-f]{12}$/);
+    expect(alphabetPin({ kinds: ['running', 'idle'], events: ['stop', 'start'] })).toBe(base);
+    expect(alphabetPin({ kinds: ['idle', 'running', 'paused'], events: ['start', 'stop'] })).not.toBe(base);
+    expect(alphabetPin({ kinds: ['idle', 'running'], events: ['start', 'stop', 'reset'] })).not.toBe(base);
+    expect(alphabetPin({ kinds: ['idle'], events: ['start', 'stop'] })).not.toBe(base);
+    expect(alphabetPin({ kinds: ['idle', 'running'], events: ['start'] })).not.toBe(base);
+  });
+
+  test('every golden machine matches its pinned state/event alphabet in GOLDEN_MACHINE_PINS', () => {
+    const byName = new Map(built.map(b => [b.machine.name, b]));
+    const pathsOf = new Map<string, string[]>();
+    for (const p of GOLDEN_PATHS) {
+      for (const mName of p.machines) {
+        const list = pathsOf.get(mName) ?? [];
+        list.push(p.id);
+        pathsOf.set(mName, list);
+      }
+    }
+    const mismatches: string[] = [];
+    for (const name of goldenMachineNames()) {
+      const entry = byName.get(name);
+      if (!entry) {
+        mismatches.push(`${name} (${pathsOf.get(name)?.join(', ')}): missing from built MACHINES`);
+        continue;
+      }
+      const alpha = machineAlphabet(entry);
+      const actual = alphabetPin(alpha);
+      const pinned = GOLDEN_MACHINE_PINS[name];
+      if (pinned !== actual) {
+        mismatches.push(
+          `${name} (${pathsOf.get(name)?.join(', ')}): pinned=${pinned ?? 'missing'} actual=${actual} ` +
+          `(kinds=[${alpha.kinds.join(', ')}] events=[${alpha.events.join(', ')}])`,
+        );
+      }
+    }
+    expect(
+      mismatches,
+      'A golden machine state or event alphabet changed. Update its model/unit tests and scripts/golden-paths.ts, then run: bun scripts/golden.ts pin',
+    ).toEqual([]);
+  });
+
+  test('every src/core file in a golden machine\'s definition where-rows is listed in that path\'s owners', () => {
+    const byName = new Map(built.map(b => [b.machine.name, b.machine]));
+    const missing: string[] = [];
+    for (const p of GOLDEN_PATHS) {
+      for (const name of p.machines) {
+        const m = byName.get(name);
+        if (!m) continue;
+        for (const file of whereCoreFiles(m)) {
+          if (!p.owners.some(o => ownerMatches(o, file))) {
+            missing.push(`${p.id} (${name}): ${file} is named in where-rows but missing from ${p.id}.owners`);
+          }
+        }
+      }
+    }
+    expect(missing, 'Add missing core definition files to the owning golden path in scripts/golden-paths.ts').toEqual([]);
+  });
 });

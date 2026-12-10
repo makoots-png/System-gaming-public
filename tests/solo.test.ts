@@ -14,7 +14,12 @@ import type { Hunter, ParseEnv, Save } from '../src/core/save.ts';
 import { isRefused, refuse } from '../src/core/save-step.ts';
 import type { Refused } from '../src/core/save-step.ts';
 import { abilityId, combatantId } from '../src/core/combat/ability-types.ts';
-import { IDLE, ODDS_RUNS, oddsLine, oddsStep, readOdds } from '../src/core/combat/odds.ts';
+import { IDLE, ODDS_RUNS, endOf as playEndOf, oddsLine, oddsStep, readOdds } from '../src/core/combat/odds.ts';
+import { playBegin, playOver, playStep } from '../src/core/combat/play.ts';
+import type { Play } from '../src/core/combat/play.ts';
+import { sensible } from '../src/core/combat/policy.ts';
+import { itemAbilityId } from '../src/core/registry/abilities.ts';
+import type { Running } from '../src/core/combat/fight-types.ts';
 import type { CombatantId } from '../src/core/combat/ability-types.ts';
 import type { Body } from '../src/core/combat/effect-ops.ts';
 import { reduce } from '../src/core/combat/fight.ts';
@@ -27,7 +32,7 @@ import { diceOf, mean } from '../src/core/formula.ts';
 import { abilityOf, formulaOf } from '../src/core/registry/ability-kinds.ts';
 import type { OddsRun, RowEnd, RunEnd, Weighed } from '../src/core/combat/odds.ts';
 import type { OddsApi } from '../src/core/api.ts';
-import { SOLO_REFUSAL_WORDS, pooled, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
+import { SOLO_REFUSAL_WORDS, pooled, ranOn, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
 import { DOCS, DOC_MAX, newEvent, parseEvent } from '../src/core/protocol.ts';
 import type { ReadyCtx, SoloGate, SoloRoute, SoloRun, SoloTarget } from '../src/core/gates/solo.ts';
@@ -51,7 +56,7 @@ import { bagOf, putItem } from '../src/core/hunter/inventory.ts';
 import { itemDefDataOf, refGrant, resolveGrant } from '../src/core/registry/item-book.ts';
 import type { HeldItem, ItemGrant } from '../src/core/registry/item-book.ts';
 import { seedId } from '../src/core/ids.ts';
-import type { GateId, HunterId, MonsterId, NpcId } from '../src/core/ids.ts';
+import type { GateId, HunterId, ItemId, MonsterId, NpcId } from '../src/core/ids.ts';
 import { den } from './models/gate-events.ts';
 import { dev, gmKey, hid, iid, room, skid } from './fixtures/ids.ts';
 import { lifeAt } from './fixtures/life.ts';
@@ -1130,5 +1135,91 @@ describe('solo doc built-in monsters travel by id (solo-doc-design.md section 5)
     const stripped = soloTargets(parsedWorld, strippedSolo, RULES)[0]!;
     expect(stripped.npcs).toBeUndefined();
     expect(stripped.monsters).toEqual([]);
+  });
+});
+
+describe('solo run item uses equal bag spends invariant (F14)', () => {
+  const HP_POT_DEF = SHOP_ITEMS.find(d => d.name === 'Health Potion (E)')!.defId;
+  const MP_POT_DEF = SHOP_ITEMS.find(d => d.name === 'Mana Potion (E)')!.defId;
+  const qtyOf = (h: Hunter, id: ItemId): number => h.items.find(i => i.id === id)?.qty ?? 0;
+
+  /**
+   * Checks that across a played solo fight and its write-back to `after`, every consumable in `before`'s bag satisfies:
+   * fight row uses === play.spent count === bag quantity removed.
+   */
+  function checkSoloItemInvariant(
+    before: Hunter,
+    play: Play & { readonly fight: { readonly phase: 'ended' } },
+    after: Hunter,
+    hunterCid: CombatantId,
+  ): string | null {
+    const row = play.fight.rows.find(r => r.id === hunterCid);
+    if (!row) return `missing solo hunter row ${hunterCid}`;
+    for (const item of before.items) {
+      const startQty = item.qty ?? 1;
+      const endQty = qtyOf(after, item.id);
+      const bagSpent = startQty - endQty;
+      const rowUsed = row.used?.[itemAbilityId(item.id)] ?? 0;
+      const playSpent = play.spent.filter(x => x.by === hunterCid && x.item === item.id).length;
+      if (endQty < 0) return `item ${item.id} bag qty went negative (${endQty})`;
+      if (rowUsed > Math.min(startQty, RULES.fight.kit.fightUses)) return `item ${item.id} used ${rowUsed} past cap`;
+      if (rowUsed !== playSpent || playSpent !== bagSpent) {
+        return `item ${item.id} mismatch: rowUsed=${rowUsed}, playSpent=${playSpent}, bagSpent=${bagSpent}`;
+      }
+    }
+    return null;
+  }
+
+  test('45 seeded solo runs across qty 1..3 and multiple consumables keep row uses === play.spent === bag spends', () => {
+    const failures: string[] = [];
+    let totalDrinks = 0;
+    const limits = { capRounds: 40, endAtRounds: null };
+
+    for (const qty of [1, 2, 3] as const) {
+      for (let seed = 1; seed <= 15 && failures.length < 3; seed++) {
+        let h = mira({ life: { at: 'up', hp: 8 }, mana: 2, solo: { clock: { at: 'off' }, gates: [pgate(1, AT, 24, 2)] } });
+        h = putItem(h, refGrant(HP_POT_DEF, qty), iid('i5'), RULES);
+        h = putItem(h, refGrant(MP_POT_DEF, Math.min(2, qty)), iid('i6'), RULES);
+        const s = { ...alone(), hunters: [h] };
+        const ready = ok(soloReady(s, H1, PERSONAL, ctx()));
+        const made = soloFight(ready.h, ready.target, RULES)!;
+
+        let p: Play = playBegin(made.fight, seed * 17 + qty, made.R).play;
+        while (!playOver(p)) {
+          p = playStep(p as Play & { readonly fight: Running }, () => sensible, limits, made.R).play;
+        }
+        const endedPlay = p as Play & { readonly fight: { readonly phase: 'ended' } };
+        const oddsRows = made.fight.rows
+          .filter(r => r.side === 'party' && r.kind !== 'summon')
+          .map(r => ({ id: r.id, name: r.name, hpMax: r.sheet.hpMax, manaMax: r.sheet.manaMax, fatigueMax: r.sheet.fatigueMax }));
+        const run: SoloRun = {
+          end: playEndOf(endedPlay, oddsRows, made.R),
+          hunter: made.hunter,
+          shadows: made.shadows,
+          from: soloKey(ready.h, RULES),
+          route: 'local',
+        };
+        const after = ranOn(ready.h, run, RULES);
+        const err = checkSoloItemInvariant(ready.h, endedPlay, after, made.hunter);
+        if (err) failures.push(`qty=${qty} seed=${seed}: ${err}`);
+        totalDrinks += endedPlay.spent.filter(x => x.by === made.hunter).length;
+      }
+    }
+
+    expect(failures).toEqual([]);
+    expect(totalDrinks, 'solo runs actually drank consumables').toBeGreaterThan(20);
+
+    // Mutant check (Fable G4 mutant: ranOn skips spendItem): invariant must catch the phantom drink.
+    const hMut = putItem(mira({ life: { at: 'up', hp: 8 }, solo: { clock: { at: 'off' }, gates: [pgate(1, AT, 24, 2)] } }), refGrant(HP_POT_DEF, 2), iid('i5'), RULES);
+    const sMut = { ...alone(), hunters: [hMut] };
+    const readyMut = ok(soloReady(sMut, H1, PERSONAL, ctx()));
+    const madeMut = soloFight(readyMut.h, readyMut.target, RULES)!;
+    let pMut: Play = playBegin(madeMut.fight, 42, madeMut.R).play;
+    while (!playOver(pMut)) pMut = playStep(pMut as Play & { readonly fight: Running }, () => sensible, limits, madeMut.R).play;
+    const endedMut = pMut as Play & { readonly fight: { readonly phase: 'ended' } };
+    expect(endedMut.spent.length, 'mutant fixture must drink at least once').toBeGreaterThan(0);
+    // Simulate a broken ranOn that omits spendItem (bag untouched after fight).
+    const brokenAfter: Hunter = { ...readyMut.h };
+    expect(checkSoloItemInvariant(readyMut.h, endedMut, brokenAfter, madeMut.hunter)).toContain('mismatch');
   });
 });

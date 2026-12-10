@@ -1,10 +1,23 @@
 // A model test of the reworked fight (src/core/combat/fight.ts): 2,500 seeded fights of random legal and illegal commands
 // over a mixed party and pack on a map with walls, with the invariants below checked after every command. A failure
 // prints the seed and the commands up to it. The fights are in tests/models/fight-play.ts, which the charts play too.
-import { fightId } from '../src/core/ids.ts';
+import { fightId, parseRoomCode, parseSheetKey } from '../src/core/ids.ts';
+import type { ItemId, RoomCode } from '../src/core/ids.ts';
 import { tallyOf } from '../src/core/combat/row-tally.ts';
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../src/core/rules.ts';
+import { freshSave, newHunter } from '../src/core/save.ts';
+import type { Hunter, ParseEnv, Save } from '../src/core/save.ts';
+import { putItem } from '../src/core/hunter/inventory.ts';
+import { spendItem } from '../src/core/hunter/use.ts';
+import { SHOP_ITEMS } from '../src/core/registry/items.ts';
+import { refGrant } from '../src/core/registry/item-book.ts';
+import { itemAbilityId, itemOfAbility } from '../src/core/registry/abilities.ts';
+import { hunterRow, remoteRow } from '../src/core/combat/rows.ts';
+import { fought } from '../src/core/combat/fight-save.ts';
+import { newEvent } from '../src/core/protocol.ts';
+import { isRefused } from '../src/core/save-step.ts';
+import { dev, iid } from './fixtures/ids.ts';
 import { covered, fits, ONE, place, TERRAIN, TERRAINS, tiles } from '../src/core/combat/space.ts';
 import type { Foot, Grid, Place, Terrain } from '../src/core/combat/space.ts';
 import { parseFormula } from '../src/core/formula.ts';
@@ -28,7 +41,7 @@ import { boostsOn, counts, edgeOn, exposedOf, hides, holds, rangeWith, shareOf, 
 import { tick } from '../src/core/combat/timeline.ts';
 import { perceivedBy } from '../src/core/combat/sight.ts';
 import { parseFight } from '../src/core/combat/fight-parse.ts';
-import { dodgeAsk, MAX_SPREAD, owed, reduce, runningState, shadowFieldCap } from '../src/core/combat/fight.ts';
+import { dodgeAsk, MAX_SPREAD, owed, reduce, reduceAll, runningState, shadowFieldCap } from '../src/core/combat/fight.ts';
 import { omenMove, omenNeeds } from '../src/core/combat/fight-turn.ts';
 import { gateOf, scriptOf } from '../src/core/combat/mythic.ts';
 import type { Command, Effect, Fight } from '../src/core/combat/fight.ts';
@@ -199,6 +212,8 @@ function check(before: Fight | null, cmd: Command, after: Fight | null, effects:
   if (asked) return asked;
   const scripted = mythicWrong(before, cmd, after, effects);
   if (scripted) return scripted;
+  const itemSpentErr = itemSpendWrong(before, after, effects);
+  if (itemSpentErr) return itemSpentErr;
   if (after.phase === 'running') {
     for (const side of ['party', 'foe'] as const) if (!after.rows.some(r => r.side === side && isUp(r) && r.kind !== 'summon' && r.kind !== 'shadow')) return `the ${side} side has only summons or shadows up, or none, and the fight runs on`;
     const cur = after.rows.find(r => r.id === after.currentId);
@@ -211,6 +226,39 @@ function check(before: Fight | null, cmd: Command, after: Fight | null, effects:
   }
   const stored = JSON.parse(json(after));
   if (!same(parseFight(stored, RULES), stored)) return 'parseFight does not give the same fight back';
+  return null;
+}
+
+/** Reducer-level item-spend invariant: every itemSpent effect matches a +1 in row.used for that item ability on a hunter row, and vice versa. */
+function itemSpendWrong(before: Fight | null, after: Fight, effects: readonly Effect[]): string | null {
+  const spentFx = effects.filter((e): e is Extract<Effect, { type: 'itemSpent' }> => e.type === 'itemSpent');
+  const expected = new Map<string, number>();
+  for (const r of after.rows) {
+    const prev = before && before.id === after.id ? before.rows.find(x => x.id === r.id) : undefined;
+    for (const a of r.abilities) {
+      const item = itemOfAbility(a);
+      if (!item) continue;
+      const beforeUses = prev?.used?.[a.id] ?? 0;
+      const afterUses = r.used?.[a.id] ?? 0;
+      const gate = usesGates(a).find(g => g.per === 'fight');
+      if (gate && afterUses > gate.n) return `${r.id} used item ${item} ${afterUses} times past cap ${gate.n}`;
+      if (afterUses < beforeUses) return `${r.id} item ${item} uses dropped from ${beforeUses} to ${afterUses}`;
+      const delta = afterUses - beforeUses;
+      if (delta > 0 && r.holder && (r.holder.kind === 'local' || r.holder.kind === 'remote')) {
+        const k = `${r.id}\0${item}`;
+        expected.set(k, (expected.get(k) ?? 0) + delta);
+      }
+    }
+  }
+  const actual = new Map<string, number>();
+  for (const fx of spentFx) {
+    const k = `${fx.by}\0${fx.item}`;
+    actual.set(k, (actual.get(k) ?? 0) + 1);
+  }
+  if (expected.size !== actual.size) return `itemSpent effects (${actual.size} keys) != row item use deltas (${expected.size} keys)`;
+  for (const [k, n] of expected) {
+    if (actual.get(k) !== n) return `itemSpent mismatch for ${k}: expected ${n}, got ${actual.get(k) ?? 0}`;
+  }
   return null;
 }
 
@@ -955,4 +1003,208 @@ describe('footprint overlap fuzz (unit 8a-3)', () => {
       expect(hitKinds.has(kind), `fuzz exercised ${kind}`).toBe(true);
     }
   }, 60_000);
+});
+
+describe('fight item uses equal bag spends invariant (F14)', () => {
+  const ROOM: RoomCode = parseRoomCode('ABCD23')!;
+  const KAI_KEY = parseSheetKey('d-remote1:h-kai')!;
+  const ENV: ParseEnv = {
+    now: new Date('2026-12-09T12:00:00.000Z'),
+    newDeviceId: () => dev('d-gm-inv'),
+    newDeviceToken: () => 'inv-device-token-0123456789abcdef',
+  };
+  const HP_POT_DEF = SHOP_ITEMS.find(d => d.name === 'Health Potion (E)')!.defId;
+  const MP_POT_DEF = SHOP_ITEMS.find(d => d.name === 'Mana Potion (E)')!.defId;
+  const qtyOf = (h: Hunter, itemId: ItemId): number => h.items.find(i => i.id === itemId)?.qty ?? 0;
+
+  type ItemSnapshot = {
+    readonly rowId: CombatantId;
+    readonly label: string;
+    readonly startBag: Readonly<Record<string, number>>;
+    readonly endBag: Readonly<Record<string, number>>;
+    readonly emitted: Readonly<Record<string, number>>;
+  };
+
+  /** Asserts that for every item on every hunter row: fight uses === emitted itemSpent effects === items removed from the bag. */
+  function checkItemUsesEqualSpends(fight: Fight, snaps: readonly ItemSnapshot[]): string | null {
+    for (const snap of snaps) {
+      const row = fight.rows.find(r => r.id === snap.rowId);
+      if (!row) return `missing hunter row ${snap.rowId}`;
+      for (const [itemId, startQty] of Object.entries(snap.startBag)) {
+        const abId = itemAbilityId(itemId);
+        const rowUsed = row.used?.[abId] ?? 0;
+        const emitted = snap.emitted[itemId] ?? 0;
+        const endQty = snap.endBag[itemId] ?? 0;
+        const bagSpent = startQty - endQty;
+        if (endQty < 0) return `${snap.label} ${itemId} bag went negative (${endQty})`;
+        if (rowUsed > Math.min(startQty, RULES.fight.kit.fightUses)) return `${snap.label} ${itemId} used ${rowUsed} past cap`;
+        if (rowUsed !== emitted || emitted !== bagSpent) {
+          return `${snap.label} ${itemId} mismatch: rowUsed=${rowUsed}, emitted=${emitted}, bagSpent=${bagSpent}`;
+        }
+      }
+    }
+    return null;
+  }
+
+  test('60 seeded table fights (local + remote hunters, single commands + reduceAll batches) keep row uses === itemSpent effects === bag spends', () => {
+    const failures: string[] = [];
+    let totalLocalDrinks = 0;
+    let totalRemoteDrinks = 0;
+    let totalBatchDrinks = 0;
+    let totalRefusedNoUses = 0;
+
+    for (let seed = 1; seed <= 60 && failures.length < 3; seed++) {
+      const g = rng(seed * 131 + 7);
+      const hpQtyL = g.int(1, 3), mpQtyL = g.int(1, 2);
+      const hpQtyR = g.int(1, 3), mpQtyR = g.int(1, 2);
+
+      const s0 = freshSave(ENV, { onboarded: true });
+      let localH: Hunter = { ...s0.hunters[0]!, name: 'Local', items: [], life: { at: 'up', hp: 5 }, mana: 1 };
+      localH = putItem(localH, refGrant(HP_POT_DEF, hpQtyL), iid('i10'), RULES);
+      localH = putItem(localH, refGrant(MP_POT_DEF, mpQtyL), iid('i11'), RULES);
+
+      let remoteH: Hunter = { ...newHunter(RULES), id: 'h-kai' as Hunter['id'], name: 'Kai', items: [], life: { at: 'up', hp: 5 }, mana: 1 };
+      remoteH = putItem(remoteH, refGrant(HP_POT_DEF, hpQtyR), iid('i20'), RULES);
+      remoteH = putItem(remoteH, refGrant(MP_POT_DEF, mpQtyR), iid('i21'), RULES);
+
+      let save: Save = { ...s0, hunters: [localH] };
+      const localCid = combatantId('c-local'), remoteCid = combatantId('c-remote'), foeCid = combatantId('c-foe');
+      const foeBase = ROSTER.find(r => r.side === 'foe' && r.kind === 'monster')!;
+      const foe: NewRow = { ...foeBase, id: foeCid, place: place(4, 2) };
+
+      const added = reduce(null, {
+        type: 'add',
+        fightId: fightId(`inv-${seed}`),
+        rows: [
+          { ...hunterRow(localH, localCid, RULES), place: place(1, 2) },
+          { ...remoteRow(remoteH, KAI_KEY, remoteCid, RULES), place: place(2, 2) },
+          foe,
+        ],
+        openings: [],
+      }, ctx);
+      const started = reduce(added.fight, {
+        type: 'start',
+        openings: [
+          { id: localCid, d20: 20, tie: 3 },
+          { id: remoteCid, d20: 15, tie: 2 },
+          { id: foeCid, d20: 5, tie: 1 },
+        ],
+      }, ctx);
+      save = { ...save, fight: started.fight };
+
+      const emittedLocal: Record<string, number> = { i10: 0, i11: 0 };
+      const emittedRemote: Record<string, number> = { i20: 0, i21: 0 };
+      let evSeq = 0;
+      let deliveredOutbox = 0;
+
+      const applyBatch = (cmds: readonly Command[]) => {
+        const before = save.fight;
+        const r = cmds.length === 1 ? reduce(before, cmds[0]!, ctx) : reduceAll(before, cmds, ctx);
+        const refused = r.effects.find((e): e is Extract<Effect, { type: 'refused' }> => e.type === 'refused');
+        if (refused) {
+          if (refused.reason === 'noUses') totalRefusedNoUses++;
+          expect(r.effects.filter(e => e.type === 'itemSpent')).toEqual([]);
+          return;
+        }
+        const spentEvents = r.effects.flatMap(fx => (
+          fx.type === 'itemSpent' && fx.kind === 'remote'
+            ? [newEvent('spent', { to: [fx.remote], item: fx.item }, { device: 'd-gm-inv', now: 1, rand: ++evSeq / 10000 })!]
+            : []
+        ));
+        const nextSave = fought(save, r, { links: null, room: ROOM, totals: [], spent: spentEvents }, RULES);
+        if (isRefused(nextSave)) {
+          failures.push(`seed ${seed}: fought unexpectedly refused with ${nextSave.why}`);
+          return;
+        }
+        save = nextSave;
+
+        // Track emitted itemSpent effects and deliver newly queued remote `spent` events to remoteH's bag (as room-events.ts does).
+        for (const fx of r.effects) {
+          if (fx.type !== 'itemSpent') continue;
+          if (fx.kind === 'local') {
+            emittedLocal[fx.item] = (emittedLocal[fx.item] ?? 0) + 1;
+            totalLocalDrinks++;
+            if (cmds.length > 1) totalBatchDrinks++;
+          } else {
+            emittedRemote[fx.item] = (emittedRemote[fx.item] ?? 0) + 1;
+            totalRemoteDrinks++;
+            if (cmds.length > 1) totalBatchDrinks++;
+          }
+        }
+        const box = save.settings.sync.outbox ?? [];
+        for (let i = deliveredOutbox; i < box.length; i++) {
+          const letter = box[i]!.letter;
+          if (letter.kind === 'event' && letter.event.type === 'spent') {
+            const sp = spendItem(remoteH, letter.event.payload.item, RULES);
+            if (isRefused(sp)) {
+              failures.push(`seed ${seed}: remote spendItem refused ${sp.why} for ${letter.event.payload.item}`);
+              return;
+            }
+            remoteH = sp;
+          }
+        }
+        deliveredOutbox = box.length;
+      };
+
+      for (let step = 0; step < 30 && save.fight?.phase === 'running' && failures.length === 0; step++) {
+        const f = save.fight;
+        const cur = f.rows.find(r => r.id === f.currentId)!;
+        if (cur.id === foeCid) {
+          applyBatch([{ type: 'endTurn', by: foeCid }]);
+        } else if (g.chance(0.25)) {
+          // Exercise multi-command reduceAll batch containing a GM adjust plus an item act.
+          const isLocal = cur.id === localCid;
+          const item = isLocal ? g.pick(['i10', 'i11'] as const) : g.pick(['i20', 'i21'] as const);
+          applyBatch([
+            { type: 'adjust', id: cur.id, hp: -3, mana: -1 },
+            { type: 'act', by: cur.id, ability: itemAbilityId(item), aim: cur.id, rolls: { dice: {}, react: {} } },
+          ]);
+        } else if (g.chance(0.75)) {
+          const actor = g.chance(0.85) ? cur.id : (cur.id === localCid ? remoteCid : localCid);
+          const item = actor === localCid ? g.pick(['i10', 'i11'] as const) : g.pick(['i20', 'i21'] as const);
+          applyBatch([{ type: 'act', by: actor, ability: itemAbilityId(item), aim: actor, rolls: { dice: {}, react: {} } }]);
+        } else {
+          applyBatch([{ type: 'endTurn', by: cur.id }]);
+        }
+
+        const err = checkItemUsesEqualSpends(save.fight!, [
+          {
+            rowId: localCid,
+            label: `seed ${seed} step ${step} local`,
+            startBag: { i10: hpQtyL, i11: mpQtyL },
+            endBag: { i10: qtyOf(save.hunters[0]!, iid('i10')), i11: qtyOf(save.hunters[0]!, iid('i11')) },
+            emitted: emittedLocal,
+          },
+          {
+            rowId: remoteCid,
+            label: `seed ${seed} step ${step} remote`,
+            startBag: { i20: hpQtyR, i21: mpQtyR },
+            endBag: { i20: qtyOf(remoteH, iid('i20')), i21: qtyOf(remoteH, iid('i21')) },
+            emitted: emittedRemote,
+          },
+        ]);
+        if (err) { failures.push(err); break; }
+      }
+    }
+
+    expect(failures).toEqual([]);
+    expect(totalLocalDrinks, 'local item drinks exercised').toBeGreaterThan(20);
+    expect(totalRemoteDrinks, 'remote item drinks exercised').toBeGreaterThan(20);
+    expect(totalBatchDrinks, 'reduceAll batch item drinks exercised').toBeGreaterThan(10);
+    expect(totalRefusedNoUses, 'noUses cap exercised when bag runs dry').toBeGreaterThan(10);
+
+    // Mutant check: if bag spend were skipped after a fight item use, the invariant must fail immediately.
+    const sMut = freshSave(ENV, { onboarded: true });
+    const hMut = putItem({ ...sMut.hunters[0]!, items: [], life: { at: 'up' as const, hp: 5 } }, refGrant(HP_POT_DEF, 1), iid('i10'), RULES);
+    const localCid = combatantId('c-local'), foeCid = combatantId('c-foe');
+    const foe: NewRow = { ...ROSTER.find(r => r.side === 'foe' && r.kind === 'monster')!, id: foeCid, place: place(4, 2) };
+    const f0 = reduce(null, { type: 'add', fightId: fightId('mut-1'), rows: [{ ...hunterRow(hMut, localCid, RULES), place: place(1, 2) }, foe], openings: [] }, ctx).fight!;
+    const f1 = reduce(f0, { type: 'start', openings: [{ id: localCid, d20: 20, tie: 1 }, { id: foeCid, d20: 1, tie: 0 }] }, ctx).fight!;
+    const drank = reduce(f1, { type: 'act', by: localCid, ability: itemAbilityId('i10'), aim: localCid, rolls: { dice: {}, react: {} } }, ctx);
+    expect(drank.effects.some(e => e.type === 'itemSpent')).toBe(true);
+    const mutantErr = checkItemUsesEqualSpends(drank.fight!, [
+      { rowId: localCid, label: 'mutant', startBag: { i10: 1 }, endBag: { i10: 1 }, emitted: { i10: 1 } },
+    ]);
+    expect(mutantErr, 'the invariant must catch a skipped bag spend').toContain('rowUsed=1, emitted=1, bagSpent=0');
+  });
 });

@@ -9,7 +9,6 @@
 import type { Rules } from '../rules.ts';
 import type { CombatantId } from './ability-types.ts';
 import type { ItemId } from '../ids.ts';
-import { itemOfAbility } from '../registry/abilities.ts';
 import { rowHp } from './row-hp.ts';
 import type { Body } from './effect-ops.ts';
 import { owed, reduce, runningState } from './fight.ts';
@@ -147,9 +146,12 @@ export function playStep(p: Play & { readonly fight: Running }, policyOf: (me: B
   }
   const r = sent(f, cmd, R);
   const after = paid(r.fight as Running | Ended, R, src.random);
-  const item = choice.type === 'act' ? itemOfAbility(choice.ability) : null;
+  const allEffects = [...r.effects, ...after.effects];
+  const spentNow: UsedUp[] = allEffects
+    .filter((fx): fx is Extract<Effect, { type: 'itemSpent' }> => fx.type === 'itemSpent')
+    .map(fx => ({ by: fx.by, item: fx.item }));
   return {
-    play: { fight: after.fight, source: src.state(), down: downOf(after.fight, down), capped: false, steps: p.steps + 1, spent: item ? [...p.spent, { by: me.id, item }] : p.spent },
-    before: f, me, choice, rolls, effects: [...r.effects, ...after.effects],
+    play: { fight: after.fight, source: src.state(), down: downOf(after.fight, down), capped: false, steps: p.steps + 1, spent: spentNow.length ? [...p.spent, ...spentNow] : p.spent },
+    before: f, me, choice, rolls, effects: allEffects,
   };
 }

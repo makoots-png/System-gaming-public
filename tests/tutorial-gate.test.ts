@@ -220,6 +220,10 @@ describe('ephemeral 3-beat Practice Gate engine', () => {
     for (const s of [sCheck, sStrike, sHeal, sHealed, sClaim]) {
       expect(stepPracticeGate(s, { type: 'skip' }, RULES)).toEqual({ beat: 'skipped' });
     }
+    const sDone = stepPracticeGate(sClaim, { type: 'claimed' }, RULES);
+    expect(sDone).toEqual({ beat: 'done' });
+    expect(stepPracticeGate(sDone, { type: 'skip' }, RULES)).toEqual({ beat: 'done' });
+    expect(stepPracticeGate({ beat: 'skipped' }, { type: 'claimed' }, RULES)).toEqual({ beat: 'skipped' });
   });
 });
 

@@ -7,7 +7,7 @@ import type { Life } from '../hunter/vitals.ts';
 import type { Dodge, Grid, Place, Side, Terrain, Tiles } from './space.ts';
 import type { Tick } from './timeline.ts';
 import type { AbilityId, CombatantId, HunterId } from './ability-types.ts';
-import type { FightId, SheetKey } from '../ids.ts';
+import type { FightId, ItemId, SheetKey } from '../ids.ts';
 import type { Body, Channel, Due, ShadowId, SheetStatus, Source, StatusDef, StatusKey } from './effect-ops.ts';
 import type { Aim, UseRefusal as UseRefusal, Rolls } from './resolve.ts';
 import type { Zone, ZoneId } from './zones.ts';
@@ -373,6 +373,12 @@ export type Effect =
   | { readonly type: 'burst'; readonly id: CombatantId }
   /** Row `by` used `ability`: the line the use logged, without its round (the GM's toast of what it did). */
   | { readonly type: 'used'; readonly by: CombatantId; readonly ability: AbilityId; readonly line: string }
+  /**
+   * A hunter row used a bag item (`Ability.item`, registry/abilities.ts `itemOfAbility`): one leaves its bag in the
+   * write that took the use (`fought` in fight-save.ts for a local hunter, or a room `spent` message for a remote one).
+   */
+  | ({ readonly type: 'itemSpent'; readonly by: CombatantId; readonly item: ItemId }
+    & ({ readonly kind: 'local'; readonly hunterId: HunterId } | { readonly kind: 'remote'; readonly remote: SheetKey }))
   /** Mythic `id` entered phase `phase` of its script (an index), at its turn or by the GM's hand: the screens mark it. */
   | { readonly type: 'phased'; readonly id: CombatantId; readonly phase: number }
   /** Mythic `id` announced omen `omen` of its script: it lands on its next turn unless answered. */

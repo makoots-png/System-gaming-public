@@ -1,8 +1,8 @@
 // tutorial-gate.ts: pure 3-beat Practice Gate engine, ephemeral combat reducer wrapper, personal-gate ambush guard,
 // and strictly once-per-hunter reward step (`completeTutorialGate`). Pure: never writes `save.fight`, never touches
 // storage, DOM, or room fights.
-import { builtInItemId, fightId, saveId } from './ids.ts';
-import type { IdOf } from './ids.ts';
+import { builtInItemId, fightId } from './ids.ts';
+import { dayKey } from './day.ts';
 import type { Rules } from './rules.ts';
 import type { Hunter, Save } from './save.ts';
 import { isRefused, refuse } from './save-step.ts';
@@ -11,11 +11,11 @@ import { told } from './session-log.ts';
 import type { Stamp } from './session-log.ts';
 import { STAT_KEYS } from './stats.ts';
 import type { StatKey } from './stats.ts';
-import { addGold, putItem } from './hunter/inventory.ts';
-import { giveTitle } from './hunter/record.ts';
+import { grant } from './hunter/grant.ts';
 import { hunterSheet } from './hunter/sheet.ts';
 import { refill, vitalStep } from './hunter/vitals.ts';
-import type { ItemGrant } from './registry/item-book.ts';
+import { newRewards } from './rewards.ts';
+import type { Rewards } from './rewards.ts';
 import { seedMonsters } from './registry/monsters.ts';
 import type { Monster } from './registry/monsters.ts';
 import { ATTACK_ID } from './registry/abilities.ts';
@@ -260,6 +260,10 @@ export type TutorialGateState =
   | { readonly beat: 'skipped' }
   | { readonly beat: 'done' };
 
+/** Every beat kind of the Practice Gate state machine. */
+export type TutorialGateBeat = TutorialGateState['beat'];
+export const TUTORIAL_BEATS = ['check', 'strike', 'heal', 'claim', 'skipped', 'done'] as const satisfies readonly TutorialGateBeat[];
+
 /** Events accepted by the 3-beat Practice Gate state machine. */
 export type TutorialGateEvent =
   | { readonly type: 'checked'; readonly total: number }
@@ -267,6 +271,7 @@ export type TutorialGateEvent =
   | { readonly type: 'heal'; readonly useSkill?: boolean }
   | { readonly type: 'skip' }
   | { readonly type: 'claimed' };
+export const TUTORIAL_EVENTS = ['checked', 'act', 'heal', 'skip', 'claimed'] as const satisfies readonly TutorialGateEvent['type'][];
 
 /** Starts a fresh ephemeral 3-beat Practice Gate state for `h` under `R`. */
 export function startPracticeGate(h: Hunter, R: Rules): TutorialGateState {
@@ -303,155 +308,163 @@ function applyGoblinCounterhit(f: Running, R: Rules): { readonly fight: Running;
   };
 }
 
-/** Pure transition for the 3-beat Practice Gate engine. Never mutates input state or `save.fight`. */
-export function stepPracticeGate(state: TutorialGateState, ev: TutorialGateEvent, R: Rules): TutorialGateState {
-  if (ev.type === 'skip') return { beat: 'skipped' };
-  if (state.beat === 'skipped' || state.beat === 'done') return state;
+type In<B extends TutorialGateBeat> = Extract<TutorialGateState, { readonly beat: B }>;
+type Cell<B extends TutorialGateBeat, E extends TutorialGateEvent['type']> =
+  ((state: In<B>, ev: Extract<TutorialGateEvent, { readonly type: E }>, R: Rules) => TutorialGateState) | null;
+type TutorialTable = { readonly [B in TutorialGateBeat]: { readonly [E in TutorialGateEvent['type']]: Cell<B, E> } };
 
-  if (state.beat === 'check') {
-    if (ev.type !== 'checked') return state;
-    const total = Number.isFinite(ev.total) ? Math.trunc(ev.total) : state.dc;
+const toSkipped = (): TutorialGateState => ({ beat: 'skipped' });
+const toDone = (): TutorialGateState => ({ beat: 'done' });
+
+function onChecked(state: In<'check'>, ev: Extract<TutorialGateEvent, { readonly type: 'checked' }>): TutorialGateState {
+  const total = Number.isFinite(ev.total) ? Math.trunc(ev.total) : state.dc;
+  return {
+    beat: 'strike',
+    stat: state.stat,
+    dc: state.dc,
+    role: state.role,
+    fight: state.fight,
+    shielded: false,
+    lastLine: TUTORIAL_WORDS.step1Opened(total, state.dc),
+    lastDamage: 0,
+  };
+}
+
+function onStrikeAct(state: In<'strike'>, ev: Extract<TutorialGateEvent, { readonly type: 'act' }>, R: Rules): TutorialGateState {
+  const hRow = findRow(state.fight, PRACTICE_HUNTER_ID);
+  const gRow = findRow(state.fight, PRACTICE_GOBLIN_ID);
+  if (!hRow || !gRow) return state;
+
+  const support = practiceSupportAbility(state.fight, state.role);
+  const wanted = ev.abilityId ? hRow.abilities.find(a => a.id === ev.abilityId) : null;
+  const chosen = wanted ?? (state.role === 'tanker' && !state.shielded && support ? support : practiceAttackAbility(state.fight));
+
+  // Self/ally support beat (e.g. Tanker casts Shield Wall before striking).
+  if (chosen.kind === 'support') {
+    const rolls = buildPracticeRolls(state.fight, PRACTICE_HUNTER_ID, chosen, PRACTICE_HUNTER_ID, R, 'mid');
+    const res = reduce(state.fight, { type: 'act', by: PRACTICE_HUNTER_ID, ability: chosen.id, aim: PRACTICE_HUNTER_ID, rolls, force: true }, { rules: R });
+    const nextFight = res.fight && res.fight.phase === 'running' ? res.fight : state.fight;
     return {
-      beat: 'strike',
-      stat: state.stat,
-      dc: state.dc,
-      role: state.role,
-      fight: state.fight,
-      shielded: false,
-      lastLine: TUTORIAL_WORDS.step1Opened(total, state.dc),
-      lastDamage: 0,
+      ...state,
+      fight: nextFight,
+      shielded: true,
+      lastLine: `${chosen.name} is up. Now strike the Stray Goblin.`,
     };
   }
 
-  if (state.beat === 'strike') {
-    if (ev.type !== 'act') return state;
-    const hRow = findRow(state.fight, PRACTICE_HUNTER_ID);
-    const gRow = findRow(state.fight, PRACTICE_GOBLIN_ID);
-    if (!hRow || !gRow) return state;
+  // Opening attack against Stray Goblin via real `reduce`.
+  const beforeHp = rowHp(gRow);
+  const rolls = buildPracticeRolls(state.fight, PRACTICE_HUNTER_ID, chosen, PRACTICE_GOBLIN_ID, R, 'mid');
+  const res = reduce(state.fight, { type: 'act', by: PRACTICE_HUNTER_ID, ability: chosen.id, aim: PRACTICE_GOBLIN_ID, rolls, force: true }, { rules: R });
+  const afterFight = res.fight ?? state.fight;
+  const gAfter = findRow(afterFight, PRACTICE_GOBLIN_ID);
+  const afterHp = gAfter && isUp(gAfter) ? rowHp(gAfter) : 0;
+  const dealt = Math.max(0, beforeHp - afterHp);
 
-    const support = practiceSupportAbility(state.fight, state.role);
-    const wanted = ev.abilityId ? hRow.abilities.find(a => a.id === ev.abilityId) : null;
-    const chosen = wanted ?? (state.role === 'tanker' && !state.shielded && support ? support : practiceAttackAbility(state.fight));
-
-    // Self/ally support beat (e.g. Tanker casts Shield Wall before striking).
-    if (chosen.kind === 'support') {
-      const rolls = buildPracticeRolls(state.fight, PRACTICE_HUNTER_ID, chosen, PRACTICE_HUNTER_ID, R, 'mid');
-      const res = reduce(state.fight, { type: 'act', by: PRACTICE_HUNTER_ID, ability: chosen.id, aim: PRACTICE_HUNTER_ID, rolls, force: true }, { rules: R });
-      const nextFight = res.fight && res.fight.phase === 'running' ? res.fight : state.fight;
-      return {
-        ...state,
-        fight: nextFight,
-        shielded: true,
-        lastLine: `${chosen.name} is up. Now strike the Stray Goblin.`,
-      };
-    }
-
-    // Opening attack against Stray Goblin via real `reduce`.
-    const beforeHp = rowHp(gRow);
-    const rolls = buildPracticeRolls(state.fight, PRACTICE_HUNTER_ID, chosen, PRACTICE_GOBLIN_ID, R, 'mid');
-    const res = reduce(state.fight, { type: 'act', by: PRACTICE_HUNTER_ID, ability: chosen.id, aim: PRACTICE_GOBLIN_ID, rolls, force: true }, { rules: R });
-    const afterFight = res.fight ?? state.fight;
-    const gAfter = findRow(afterFight, PRACTICE_GOBLIN_ID);
-    const afterHp = gAfter && isUp(gAfter) ? rowHp(gAfter) : 0;
-    const dealt = Math.max(0, beforeHp - afterHp);
-
-    // If a high attack already defeated the goblin on Beat 2, move cleanly to claim.
-    if (afterFight.phase !== 'running' || afterHp <= 0) {
-      return {
-        beat: 'claim',
-        stat: state.stat,
-        dc: state.dc,
-        role: state.role,
-        fight: afterFight,
-        lastLine: `${chosen.name} dealt ${dealt} damage and defeated the Stray Goblin.`,
-        lastDamage: dealt,
-      };
-    }
-
-    // Safe goblin counterhit opens Beat 3 (heal + finish).
-    const counter = applyGoblinCounterhit(afterFight, R);
-    const hitNote = counter.absorbed > 0 && counter.dealt === 0
-      ? `Your shield absorbed all ${counter.absorbed} damage.`
-      : counter.absorbed > 0
-        ? `Your shield absorbed ${counter.absorbed} damage. You took ${counter.dealt} HP.`
-        : `The Stray Goblin hit back for ${counter.dealt} HP.`;
+  // If a high attack already defeated the goblin on Beat 2, move cleanly to claim.
+  if (afterFight.phase !== 'running' || afterHp <= 0) {
     return {
-      beat: 'heal',
+      beat: 'claim',
       stat: state.stat,
       dc: state.dc,
       role: state.role,
-      fight: counter.fight,
-      healed: false,
-      lastLine: `${chosen.name} hit for ${dealt} damage. ${hitNote}`,
+      fight: afterFight,
+      lastLine: `${chosen.name} dealt ${dealt} damage and defeated the Stray Goblin.`,
       lastDamage: dealt,
-      goblinHit: counter.dealt,
     };
   }
 
-  if (state.beat === 'heal') {
-    if (ev.type === 'heal' && !state.healed) {
-      let nextFight = state.fight;
-      let line = `Practice Potion restored ${PRACTICE_POTION_HEAL} HP.`;
-      if (ev.useSkill && state.role === 'healer') {
-        const aura = practiceSupportAbility(nextFight, 'healer');
-        if (aura) {
-          const rolls = buildPracticeRolls(nextFight, PRACTICE_HUNTER_ID, aura, PRACTICE_HUNTER_ID, R, 'mid');
-          const res = reduce(nextFight, { type: 'act', by: PRACTICE_HUNTER_ID, ability: aura.id, aim: PRACTICE_HUNTER_ID, rolls, force: true }, { rules: R });
-          if (res.fight && res.fight.phase === 'running') nextFight = res.fight;
-          line = `${aura.name} restored your HP.`;
-        }
-      }
-      const adj = reduce(nextFight, { type: 'adjust', id: PRACTICE_HUNTER_ID, hp: PRACTICE_POTION_HEAL }, { rules: R });
-      if (adj.fight && adj.fight.phase === 'running') nextFight = adj.fight;
-      return {
-        ...state,
-        fight: nextFight,
-        healed: true,
-        lastLine: line,
-      };
+  // Safe goblin counterhit opens Beat 3 (heal + finish).
+  const counter = applyGoblinCounterhit(afterFight, R);
+  const hitNote = counter.absorbed > 0 && counter.dealt === 0
+    ? `Your shield absorbed all ${counter.absorbed} damage.`
+    : counter.absorbed > 0
+      ? `Your shield absorbed ${counter.absorbed} damage. You took ${counter.dealt} HP.`
+      : `The Stray Goblin hit back for ${counter.dealt} HP.`;
+  return {
+    beat: 'heal',
+    stat: state.stat,
+    dc: state.dc,
+    role: state.role,
+    fight: counter.fight,
+    healed: false,
+    lastLine: `${chosen.name} hit for ${dealt} damage. ${hitNote}`,
+    lastDamage: dealt,
+    goblinHit: counter.dealt,
+  };
+}
+
+function onHeal(state: In<'heal'>, ev: Extract<TutorialGateEvent, { readonly type: 'heal' }>, R: Rules): TutorialGateState {
+  if (state.healed) return state;
+  let nextFight = state.fight;
+  let line = `Practice Potion restored ${PRACTICE_POTION_HEAL} HP.`;
+  if (ev.useSkill && state.role === 'healer') {
+    const aura = practiceSupportAbility(nextFight, 'healer');
+    if (aura) {
+      const rolls = buildPracticeRolls(nextFight, PRACTICE_HUNTER_ID, aura, PRACTICE_HUNTER_ID, R, 'mid');
+      const res = reduce(nextFight, { type: 'act', by: PRACTICE_HUNTER_ID, ability: aura.id, aim: PRACTICE_HUNTER_ID, rolls, force: true }, { rules: R });
+      if (res.fight && res.fight.phase === 'running') nextFight = res.fight;
+      line = `${aura.name} restored your HP.`;
     }
+  }
+  const adj = reduce(nextFight, { type: 'adjust', id: PRACTICE_HUNTER_ID, hp: PRACTICE_POTION_HEAL }, { rules: R });
+  if (adj.fight && adj.fight.phase === 'running') nextFight = adj.fight;
+  return {
+    ...state,
+    fight: nextFight,
+    healed: true,
+    lastLine: line,
+  };
+}
 
-    if (ev.type === 'act' && state.healed) {
-      const hRow = findRow(state.fight, PRACTICE_HUNTER_ID);
-      const gRow = findRow(state.fight, PRACTICE_GOBLIN_ID);
-      if (!hRow || !gRow) return state;
-      const wanted = ev.abilityId ? hRow.abilities.find(a => a.id === ev.abilityId && a.aim !== 'self') : null;
-      const chosen = wanted ?? practiceAttackAbility(state.fight);
-      const beforeHp = rowHp(gRow);
-      const rolls = buildPracticeRolls(state.fight, PRACTICE_HUNTER_ID, chosen, PRACTICE_GOBLIN_ID, R, 'finish');
-      const res = reduce(state.fight, { type: 'act', by: PRACTICE_HUNTER_ID, ability: chosen.id, aim: PRACTICE_GOBLIN_ID, rolls, force: true }, { rules: R });
-      let afterFight = res.fight ?? state.fight;
-      const gAfter = findRow(afterFight, PRACTICE_GOBLIN_ID);
-      let afterHp = gAfter && isUp(gAfter) ? rowHp(gAfter) : 0;
-      let dealt = Math.max(0, beforeHp - afterHp);
+function onHealAct(state: In<'heal'>, ev: Extract<TutorialGateEvent, { readonly type: 'act' }>, R: Rules): TutorialGateState {
+  if (!state.healed) return state;
+  const hRow = findRow(state.fight, PRACTICE_HUNTER_ID);
+  const gRow = findRow(state.fight, PRACTICE_GOBLIN_ID);
+  if (!hRow || !gRow) return state;
+  const wanted = ev.abilityId ? hRow.abilities.find(a => a.id === ev.abilityId && a.aim !== 'self') : null;
+  const chosen = wanted ?? practiceAttackAbility(state.fight);
+  const beforeHp = rowHp(gRow);
+  const rolls = buildPracticeRolls(state.fight, PRACTICE_HUNTER_ID, chosen, PRACTICE_GOBLIN_ID, R, 'finish');
+  const res = reduce(state.fight, { type: 'act', by: PRACTICE_HUNTER_ID, ability: chosen.id, aim: PRACTICE_GOBLIN_ID, rolls, force: true }, { rules: R });
+  let afterFight = res.fight ?? state.fight;
+  const gAfter = findRow(afterFight, PRACTICE_GOBLIN_ID);
+  let afterHp = gAfter && isUp(gAfter) ? rowHp(gAfter) : 0;
+  let dealt = Math.max(0, beforeHp - afterHp);
 
-      // Guarantee the finishing strike clears the remaining goblin HP so Beat 3 finishes cleanly in 1 tap.
-      if (afterFight.phase === 'running' && afterHp > 0) {
-        const fin = reduce(afterFight, { type: 'adjust', id: PRACTICE_GOBLIN_ID, hp: -afterHp }, { rules: R });
-        if (fin.fight) afterFight = fin.fight;
-        dealt = beforeHp;
-        afterHp = 0;
-      }
-
-      return {
-        beat: 'claim',
-        stat: state.stat,
-        dc: state.dc,
-        role: state.role,
-        fight: afterFight,
-        lastLine: `${chosen.name} dealt ${dealt} damage. Stray Goblin defeated.`,
-        lastDamage: dealt,
-      };
-    }
-    return state;
+  // Guarantee the finishing strike clears the remaining goblin HP so Beat 3 finishes cleanly in 1 tap.
+  if (afterFight.phase === 'running' && afterHp > 0) {
+    const fin = reduce(afterFight, { type: 'adjust', id: PRACTICE_GOBLIN_ID, hp: -afterHp }, { rules: R });
+    if (fin.fight) afterFight = fin.fight;
+    dealt = beforeHp;
+    afterHp = 0;
   }
 
-  if (state.beat === 'claim') {
-    if (ev.type === 'claimed') return { beat: 'done' };
-    return state;
-  }
+  return {
+    beat: 'claim',
+    stat: state.stat,
+    dc: state.dc,
+    role: state.role,
+    fight: afterFight,
+    lastLine: `${chosen.name} dealt ${dealt} damage. Stray Goblin defeated.`,
+    lastDamage: dealt,
+  };
+}
 
-  return state;
+/** Explicit transition table for the 3-beat Practice Gate state machine (`stepPracticeGate`). */
+export const TABLE: TutorialTable = {
+  check: { checked: onChecked, act: null, heal: null, skip: toSkipped, claimed: null },
+  strike: { checked: null, act: onStrikeAct, heal: null, skip: toSkipped, claimed: null },
+  heal: { checked: null, act: onHealAct, heal: onHeal, skip: toSkipped, claimed: null },
+  claim: { checked: null, act: null, heal: null, skip: toSkipped, claimed: toDone },
+  skipped: { checked: null, act: null, heal: null, skip: null, claimed: null },
+  done: { checked: null, act: null, heal: null, skip: null, claimed: null },
+};
+
+/** Pure transition for the 3-beat Practice Gate engine via `TABLE`. Never mutates input state or `save.fight`. */
+export function stepPracticeGate(state: TutorialGateState, ev: TutorialGateEvent, R: Rules): TutorialGateState {
+  const cell = TABLE[state.beat][ev.type] as ((s: TutorialGateState, e: TutorialGateEvent, r: Rules) => TutorialGateState) | null;
+  return cell ? cell(state, ev, R) : state;
 }
 
 /**
@@ -478,17 +491,18 @@ export type CompleteTutorialCtx = {
 };
 
 /**
- * Atomically marks `hid` as `tutorial: 'done'` and pays the small balance-safe Practice Gate reward ONCE:
- * +35 gold, +1 Health Potion (E), 0-stat `Gate-Tested` title, 0 XP, 0 ability points, and vitals refill.
+ * Atomically marks `hid` as `tutorial: 'done'` and pays the small balance-safe Practice Gate reward ONCE through
+ * `grant` (`src/core/hunter/grant.ts`, skipping GM approval so first-time onboarding stays immediate):
+ * +35 gold, +1 Health Potion (E), 0-stat `Gate-Tested` title, 0 XP, 0 ability points, fitted bag/sheet, and vitals refill.
  * Refuses with `'off'` when `R.tutorial.on` is false, `'no-hunter'` when `hid` is missing, `'already'` once `tutorial === 'done'`,
  * `'held'` while a fight holds this hunter, `'dead'` when at 0 HP, and `'collapsed'` when collapsed from fatigue.
  * Never writes `save.fight`.
  */
-export function completeTutorialGate<S extends Pick<Save, 'hunters' | 'seq' | 'log'>>(
-  save: S,
+export function completeTutorialGate(
+  save: Save,
   hid: string,
   ctx: CompleteTutorialCtx,
-): { readonly save: S; readonly reward: typeof PRACTICE_GATE_REWARD } | Refused<TutorialRefusal> {
+): { readonly save: Save; readonly reward: typeof PRACTICE_GATE_REWARD } | Refused<TutorialRefusal> {
   if (!ctx.R.tutorial.on) return refuse('off');
   const existing = save.hunters.find(x => x.id === hid);
   if (!existing) return refuse('no-hunter');
@@ -497,22 +511,29 @@ export function completeTutorialGate<S extends Pick<Save, 'hunters' | 'seq' | 'l
   if (existing.life.at !== 'up') return refuse('dead');
   if (existing.collapsed) return refuse('collapsed');
 
-  let seq = save.seq;
-  const next = <P extends string>(prefix: P): IdOf<P> => saveId(prefix, ++seq);
-  const potionGrant: ItemGrant = { kind: 'ref', defId: PRACTICE_GATE_REWARD.itemDefId, qty: 1 };
+  const rewards: Rewards = {
+    ...newRewards(),
+    gold: PRACTICE_GATE_REWARD.gold,
+    items: [{ kind: 'ref', defId: PRACTICE_GATE_REWARD.itemDefId, qty: 1 }],
+    title: PRACTICE_GATE_REWARD.title,
+  };
+  const paid = grant(save, hid, rewards, {
+    at: ctx.stamp.at,
+    today: dayKey(new Date(ctx.stamp.at), save.settings.dailyResetHour),
+    R: ctx.R,
+    vitals: 'sheet',
+    from: null,
+  });
+  if (isRefused(paid)) return paid;
 
-  let h = addGold(existing, PRACTICE_GATE_REWARD.gold);
-  if (isRefused(h)) h = existing;
-  h = putItem(h, potionGrant, next('i'), ctx.R);
-  h = giveTitle(h, PRACTICE_GATE_REWARD.title, next('t'), ctx.R.titles);
+  let h = paid.save.hunters.find(x => x.id === hid)!;
   const cleared = vitalStep(h, { type: 'cleared' }, hunterSheet(h, ctx.R).sheet, ctx.R);
   if (!isRefused(cleared)) h = { ...h, ...cleared };
   h = { ...h, tutorial: 'done' };
 
-  const updated: S = {
-    ...save,
-    seq,
-    hunters: save.hunters.map(x => (x.id === hid ? h : x)),
+  const updated: Save = {
+    ...paid.save,
+    hunters: paid.save.hunters.map(x => (x.id === hid ? h : x)),
   };
   const loggedSave = told(updated, ctx.stamp, {
     kind: 'system',

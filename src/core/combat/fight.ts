@@ -37,6 +37,7 @@ import { refilledRow, rowLifeAfter, rowLifeTakes } from './row-life.ts';
 import { mythicJoined, mythicStepped, playsScript, scriptOf } from './mythic.ts';
 import { isRefused } from '../save-step.ts';
 import { summonRow } from './rows.ts';
+import { itemOfAbility } from '../registry/abilities.ts';
 import { crowded } from './summons.ts';
 import { canRiseFor, riseBonus, riseDc, risenRow, risePassed, riseState, riseStep } from './rise.ts';
 import { FORCED_FACES, line, useLog, MAX_ROWS, MAX_STATUSES, pendingKey, shadowFieldCap } from './fight-types.ts';
@@ -262,6 +263,15 @@ function askDodge(f: Running, use: HeldUse, to: DodgePick, ask: DodgeAsked): Res
 /** The tiles `id` walked free this turn, which the action that ends the turn is charged for (`actionTime`): the current row's `turnMoved`, and 0 for any other row (a forced act or a release out of turn). */
 const walkedBy = (f: Running, id: string): Tiles => tiles(id === f.currentId ? f.turnMoved ?? 0 : 0);
 
+/** The `itemSpent` effect for a resolved use of `a` by `u`: emitted only for a bag item used by a local or remote hunter row. */
+function itemSpendEffect(u: Body, a: Ability): Extract<Effect, { type: 'itemSpent' }> | null {
+  const item = itemOfAbility(a), h = u.holder;
+  if (!item || !h) return null;
+  if (h.kind === 'local') return { type: 'itemSpent', by: u.id, item, kind: 'local', hunterId: h.hunterId };
+  if (h.kind === 'remote') return { type: 'itemSpent', by: u.id, item, kind: 'remote', remote: h.remote };
+  return null;
+}
+
 function actWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks: DodgePick, ctx: Ctx): Result {
   const R = ctx.rules, who = actor(f, cmd.by, cmd.force === true);
   if (typeof who === 'string') return refused(f, who);
@@ -281,10 +291,11 @@ function actWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks: Dodg
   // rules 2 to 5 (`ready`), plus zone-price `spent` (`taken.length`): a channel pays once at begin; a use lands with the sum
   const ok = ready(a, u, rows, cmd.aim, f.grid, f.now, R, f.fog);
   if (typeof ok === 'string') return refused(f, ok);
+  const spend = itemSpendEffect(u, a);
   if (a.channel) {
     const c = acted({ ...counted(ok.paid, a, R), channel: channelStep(null, { type: 'begin', ability: a.id, aim: cmd.aim, spent: ok.spent + taken.length }) }, f.now, actionTime(a, walkedBy(f, u.id), R), R.fight);
     const begun = logged({ ...withRow(f, c), zones: f.zones.filter(z => !taken.includes(z)) }, line(`${u.name} begins to channel ${a.name}.`, [u.id]), R);
-    return after(f, zoneEnds(begun, landingOf(taken, f.now, R), rows, ctx), u.id, null, ctx, []);
+    return after(f, zoneEnds(begun, landingOf(taken, f.now, R), rows, ctx), u.id, null, ctx, spend ? [spend] : []);
   }
   const resolved = landUse(a, u, { ...ok, spent: ok.spent + taken.length }, rows, cmd.aim, f.grid, cmd.rolls, f.now, R, f.fog, picks, walkedBy(f, u.id));
   if ('ask' in resolved) return askDodge(f, cmd, picks, resolved);
@@ -292,7 +303,7 @@ function actWith(f: Running, cmd: Extract<Command, { type: 'act' }>, picks: Dodg
   // table 2.3: a use that resolved is one more spent of an ability limited a fight or a gate
   const r = { ...resolved, bodies: resolved.bodies.map(b => b.id === u.id ? counted(b, a, R) : b) };
   const forced = cmd.force === true && cmd.by !== f.currentId;
-  return landed(f, { a, u, rows, aim: cmd.aim, at, rolls: cmd.rolls, r, taken, head: { user: u.name, ability: a.name, how: forced ? 'forced' : 'used' }, by: u.id }, ctx);
+  return landed(f, { a, u, rows, aim: cmd.aim, at, rolls: cmd.rolls, r, taken, head: { user: u.name, ability: a.name, how: forced ? 'forced' : 'used' }, by: u.id, spend }, ctx);
 }
 const act: Step<'running', 'act'> = (f, cmd, ctx) => actWith(f, cmd, {}, ctx);
 
@@ -309,6 +320,7 @@ type Landed = {
   readonly a: Ability; readonly u: Body; readonly rows: readonly Body[]; readonly aim: Aim; readonly at: Place;
   readonly rolls: Rolls; readonly r: Extract<Resolved, { readonly ok: true }>; readonly taken: readonly Zone[];
   readonly head: UseHead; readonly by: string;
+  readonly spend?: Extract<Effect, { type: 'itemSpent' }> | null;
 };
 /**
  * What follows a use that landed, the one path of `act` and `release`, so a rule added here holds for both: acting on a
@@ -375,7 +387,7 @@ function landed(f: Running, use: Landed, ctx: Ctx): Result {
   }
   const scored = { ...used, rows: tallied(used.rows, { type: 'used', by: u.id, ability: a, outcomes: r.outcomes }) };
   const fired = triggered(scored, [...eventsOf(a, u.id, r.outcomes, rows, scored.rows), ...usurpEvents], ctx);
-  const fx: Fx = [{ type: 'used', by: u.id, ability: a.id, line: useLine }, ...critsOf(r.outcomes), ...burstsOf([...r.bursts, ...reacted.bursts])];
+  const fx: Fx = [{ type: 'used', by: u.id, ability: a.id, line: useLine }, ...(use.spend ? [use.spend] : []), ...critsOf(r.outcomes), ...burstsOf([...r.bursts, ...reacted.bursts])];
   return after(f, afterReactions(fired, u.id, r.outcomes, R, reacted.count, fx), use.by, null, ctx, fx, pushedIn);
 }
 

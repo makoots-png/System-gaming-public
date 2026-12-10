@@ -5,11 +5,13 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  GOLDEN_MACHINE_PINS,
   GOLDEN_PATHS,
   GOLDEN_PATH_IDS,
   KNOWN_GOLDEN_BUGS,
   designatedE2eFor,
   escapeRegex,
+  goldenMachineNames,
   playwrightArgsFor,
   touchedGoldenPaths,
 } from '../scripts/golden-paths.ts';
@@ -294,10 +296,20 @@ describe('golden path registry (scripts/golden-paths.ts)', () => {
     expect(pw!.grep).toContain('\\(a share of a world gate\'s gold\\)');
   });
 
-  test('scripts/golden.ts CLI parses flags, path IDs, and builds unit and browser steps', () => {
-    expect(parseGoldenArgs([])).toEqual({ ok: true, list: false, dry: false, mode: 'both', ids: [...GOLDEN_PATH_IDS] });
-    expect(parseGoldenArgs(['gp-04', '--browser', 'GP-04'])).toEqual({ ok: true, list: false, dry: false, mode: 'browser', ids: ['GP-04'] });
-    expect(parseGoldenArgs(['--unit', 'GP-03'])).toEqual({ ok: true, list: false, dry: false, mode: 'unit', ids: ['GP-03'] });
+  test('GOLDEN_MACHINE_PINS covers the exact set of golden machines with 12-hex-char pins', () => {
+    const expected = goldenMachineNames();
+    expect(Object.keys(GOLDEN_MACHINE_PINS).sort()).toEqual(expected);
+    for (const name of expected) {
+      expect(GOLDEN_MACHINE_PINS[name], `pin for ${name}`).toMatch(/^[0-9a-f]{12}$/);
+    }
+  });
+
+  test('scripts/golden.ts CLI parses flags, pin subcommand, path IDs, and builds unit and browser steps', () => {
+    expect(parseGoldenArgs([])).toEqual({ ok: true, list: false, dry: false, pin: false, mode: 'both', ids: [...GOLDEN_PATH_IDS] });
+    expect(parseGoldenArgs(['pin'])).toEqual({ ok: true, list: false, dry: false, pin: true, mode: 'both', ids: [...GOLDEN_PATH_IDS] });
+    expect(parseGoldenArgs(['pin', '--dry'])).toEqual({ ok: true, list: false, dry: true, pin: true, mode: 'both', ids: [...GOLDEN_PATH_IDS] });
+    expect(parseGoldenArgs(['gp-04', '--browser', 'GP-04'])).toEqual({ ok: true, list: false, dry: false, pin: false, mode: 'browser', ids: ['GP-04'] });
+    expect(parseGoldenArgs(['--unit', 'GP-03'])).toEqual({ ok: true, list: false, dry: false, pin: false, mode: 'unit', ids: ['GP-03'] });
     expect(parseGoldenArgs(['--bad']).ok).toBe(false);
     expect(parseGoldenArgs(['GP-99']).ok).toBe(false);
 

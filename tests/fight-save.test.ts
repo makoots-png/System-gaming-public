@@ -4,7 +4,7 @@
 // news, the dice owed.
 import { fightId } from '../src/core/ids.ts';
 import { describe, expect, test } from 'bun:test';
-import { fightHold, fought, heldCommands, itemSpent, playerHeld } from '../src/core/combat/fight-save.ts';
+import { fightHold, fought, heldCommands, playerHeld } from '../src/core/combat/fight-save.ts';
 import type { HeldParts } from '../src/core/combat/fight-save.ts';
 import { gateFought } from '../src/core/gates/world.ts';
 import { gmAward } from '../src/core/award.ts';
@@ -244,11 +244,15 @@ describe('an item used in the fight leaves its bag in the write that takes the u
     write(p, { type: 'start', openings: [{ id: id('c1'), d20: 20, tie: 0 }, { id: id('c2'), d20: 15, tie: 0 }, { id: id('c3'), d20: 10, tie: 0 }] });
     return p;
   }
-  /** combat.js `command` with the item it spends: this phone's hunter's taken in the write, a player's as the room's `spent`. */
+  /** combat.js `command` with reducer-owned item spends: `fought` takes local `itemSpent` effects directly and posts each remote `itemSpent` effect's `spent` event. */
   function act(p: Phone, by: string): Save | Refused {
     const cmd: Command = { type: 'act', by: id(by), ability: itemAbilityId('i5'), aim: id(by), rolls: { dice: {}, react: {} } };
-    const r = reduce(p.save.fight, cmd, ctxOf(p.save)), sp = itemSpent(p.save.fight, cmd);
-    const spent = !sp ? null : sp.kind === 'local' ? sp : { kind: 'remote' as const, event: newEvent('spent', { to: [sp.remote], item: sp.item }, { device: 'd-gm', now: 1, rand: ++p.events / 1000 })! };
+    const r = reduce(p.save.fight, cmd, ctxOf(p.save));
+    const spent = r.effects.flatMap(fx => (
+      fx.type === 'itemSpent' && fx.kind === 'remote'
+        ? [newEvent('spent', { to: [fx.remote], item: fx.item }, { device: 'd-gm', now: 1, rand: ++p.events / 1000 })!]
+        : []
+    ));
     const next = fought(p.save, r, { links: null, room: ROOM, totals: [], spent }, RULES);
     if (!isRefused(next)) p.save = next;
     return next;
@@ -295,12 +299,58 @@ describe('an item used in the fight leaves its bag in the write that takes the u
     expect(JSON.stringify(p.save)).toBe(was);
   });
 
-  test('only an act of an item\'s ability by a hunter\'s row spends an item', () => {
-    const p = potionFight(), f = p.save.fight;
-    expect(itemSpent(f, { type: 'endTurn', by: id('c1') })).toBeNull();
-    expect(itemSpent(f, { type: 'act', by: id('c1'), ability: (f as Running).rows[0]!.abilities[0]!.id, aim: id('c3'), rolls: { dice: {}, react: {} } })).toBeNull();
-    expect(itemSpent(f, { type: 'act', by: id('c3'), ability: itemAbilityId('i5'), aim: id('c3'), rolls: { dice: {}, react: {} } })).toBeNull();
-    expect(itemSpent(f, { type: 'act', by: id('c1'), ability: itemAbilityId('i5'), aim: id('c1'), rolls: { dice: {}, react: {} } })).toEqual({ kind: 'local', hunterId: p.save.hunters[0]!.id, item: 'i5' });
+  test('only a resolved act of an item\'s ability by a hunter\'s row emits an itemSpent effect', () => {
+    const p = potionFight(), f = p.save.fight as Running, c = ctxOf(p.save);
+    expect(reduce(f, { type: 'endTurn', by: id('c1') }, c).effects.filter(fx => fx.type === 'itemSpent')).toEqual([]);
+    expect(reduce(f, { type: 'act', by: id('c1'), ability: f.rows[0]!.abilities[0]!.id, aim: id('c3'), rolls: { dice: {}, react: {} } }, c).effects.filter(fx => fx.type === 'itemSpent')).toEqual([]);
+    expect(reduce(f, { type: 'act', by: id('c3'), ability: itemAbilityId('i5'), aim: id('c3'), rolls: { dice: {}, react: {} }, force: true }, c).effects.filter(fx => fx.type === 'itemSpent')).toEqual([]);
+    const localDrink = reduce(f, { type: 'act', by: id('c1'), ability: itemAbilityId('i5'), aim: id('c1'), rolls: { dice: {}, react: {} } }, c);
+    expect(localDrink.effects.filter(fx => fx.type === 'itemSpent')).toEqual([
+      { type: 'itemSpent', by: id('c1'), item: iid('i5'), kind: 'local', hunterId: p.save.hunters[0]!.id },
+    ]);
+    const remoteDrink = reduce(f, { type: 'act', by: id('c2'), ability: itemAbilityId('i5'), aim: id('c2'), rolls: { dice: {}, react: {} }, force: true }, c);
+    expect(remoteDrink.effects.filter(fx => fx.type === 'itemSpent')).toEqual([
+      { type: 'itemSpent', by: id('c2'), item: iid('i5'), kind: 'remote', remote: KAI },
+    ]);
+  });
+
+  test('a multi-command batch (reduceAll) spends every local and remote item use emitted by the reducer, atomically', () => {
+    // Batch with a GM adjust plus two item uses by c1 and c2: c1 loses 1 potion, c2 queues 1 spent event, with zero view-side decision.
+    const p = potionFight(), f = p.save.fight as Running;
+    const cmds: Command[] = [
+      { type: 'adjust', id: id('c1'), mana: -1 },
+      { type: 'act', by: id('c1'), ability: itemAbilityId('i5'), aim: id('c1'), rolls: { dice: {}, react: {} } },
+      { type: 'act', by: id('c2'), ability: itemAbilityId('i5'), aim: id('c2'), rolls: { dice: {}, react: {} }, force: true },
+    ];
+    const r = reduceAll(f, cmds, ctxOf(p.save));
+    expect(r.effects.filter(fx => fx.type === 'itemSpent')).toEqual([
+      { type: 'itemSpent', by: id('c1'), item: iid('i5'), kind: 'local', hunterId: p.save.hunters[0]!.id },
+      { type: 'itemSpent', by: id('c2'), item: iid('i5'), kind: 'remote', remote: KAI },
+    ]);
+    // Missing the matching remote spent event refuses the whole write in a room.
+    expect(fought(p.save, r, { links: null, room: ROOM, totals: [] }, RULES)).toEqual({ ok: false, why: 'no-spent' });
+    const spent = r.effects.flatMap(fx => (
+      fx.type === 'itemSpent' && fx.kind === 'remote'
+        ? [newEvent('spent', { to: [fx.remote], item: fx.item }, { device: 'd-gm', now: 1, rand: ++p.events / 1000 })!]
+        : []
+    ));
+    const saved = ok(fought(p.save, r, { links: null, room: ROOM, totals: [], spent }, RULES));
+    expect(potions(saved)).toBe(1);
+    expect(spentPosts(saved).map(x => [x.key, x.payload.to, x.payload.item])).toEqual([[null, [KAI], 'i5']]);
+
+    // Batch with two local drinks when the bag holds only 1 refuses whole (no-item) and spends 0.
+    const pShort = potionFight();
+    pShort.save = {
+      ...pShort.save,
+      hunters: [{ ...pShort.save.hunters[0]!, items: pShort.save.hunters[0]!.items.map(i => (i.id === 'i5' ? { ...i, qty: 1 } : i)) }],
+    };
+    const twoLocal = reduceAll(pShort.save.fight, [
+      { type: 'act', by: id('c1'), ability: itemAbilityId('i5'), aim: id('c1'), rolls: { dice: {}, react: {} } },
+      { type: 'act', by: id('c1'), ability: itemAbilityId('i5'), aim: id('c1'), rolls: { dice: {}, react: {} }, force: true },
+    ], ctxOf(pShort.save));
+    expect(twoLocal.effects.filter(fx => fx.type === 'itemSpent')).toHaveLength(2);
+    expect(fought(pShort.save, twoLocal, { links: null, room: ROOM, totals: [] }, RULES)).toEqual({ ok: false, why: 'no-item' });
+    expect(potions(pShort.save)).toBe(1);
   });
 
   test('a shadow risen for a player\'s hunter is posted in the write that keeps the corpse\'s outcome; with no room nothing is written (implicit audit 3, C3)', () => {
@@ -311,11 +361,12 @@ describe('an item used in the fight leaves its bag in the write that takes the u
     expect(fought(p.save, r, { links: null, room: null, totals: [], risen }, RULES)).toEqual({ ok: false, why: 'no-room' });
   });
 
-  test('a skill whose id happens to begin "item-" spends no item: an item\'s ability is told by the item it holds, not by its id (implicit audit 2, N16)', () => {
+  test('a skill whose id happens to begin "item-" emits no itemSpent: an item\'s ability is told by the item it holds, not by its id (implicit audit 2, N16)', () => {
     const p = potionFight(), f = p.save.fight as Running, c1 = f.rows[0]!;
     const odd = { ...c1.abilities.find(a => !a.item)!, id: abilityId('item-i9') };
     const g: Running = { ...f, rows: f.rows.map(r => (r.id === c1.id ? { ...r, abilities: [...r.abilities, odd] } : r)) };
-    expect(itemSpent(g, { type: 'act', by: id('c1'), ability: odd.id, aim: id('c3'), rolls: { dice: {}, react: {} } })).toBeNull();
+    const r = reduce(g, { type: 'act', by: id('c1'), ability: odd.id, aim: id('c3'), rolls: { dice: {}, react: {} } }, ctxOf(p.save));
+    expect(r.effects.filter(fx => fx.type === 'itemSpent')).toEqual([]);
   });
 
   test('a remote player with 1 bottle cannot drink it twice before spent round-trips: the reducer refuses the second act with noUses', () => {

@@ -11,7 +11,7 @@ import { RANKS, rules } from '../edge/rules.ts';
 import { stepTime } from '../core/day.ts';
 import { isUp, rowHp } from '../core/combat/row-hp.ts';
 import { can, owed, reduce, reduceAll, shadowFieldCap } from '../core/combat/fight.ts';
-import { fightGateName, heldCommands, itemSpent } from '../core/combat/fight-save.ts';
+import { fightGateName, heldCommands } from '../core/combat/fight-save.ts';
 import { gateFought } from '../core/gates/world.ts';
 import { remoteFacts } from '../core/combat/fight-facts.ts';
 import { attemptsLeft, extractAttemptsMax, UNTRIED } from '../core/combat/extraction.ts';
@@ -129,7 +129,7 @@ export function register(app) {
    * What a refused fight write says beside a read-only tab's (`ui.wrote`): an item this phone's hunter no longer holds,
    * or a shadow risen for a player's hunter with no room to reach it (fight-save.ts `fought`). Any other kind is a bug.
    */
-  const WRITE_WORDS = { 'no-item': REFUSAL_WORDS.notNow, 'no-room': REFUSAL_WORDS.notNow };
+  const WRITE_WORDS = { 'no-item': REFUSAL_WORDS.notNow, 'no-room': REFUSAL_WORDS.notNow, 'no-spent': REFUSAL_WORDS.notNow };
   /**
    * Sends one command to the reducer and writes what it answers in one `store.apply` (src/core/combat/fight-save.ts
    * `fought`): the fight, `links` (its gate, marked as fought with it, and the bestiary entry of new monster rows), each
@@ -179,10 +179,12 @@ export function register(app) {
           ? [S.event('shadowHp', { to: [fx.remote], shadowId: fx.shadowId, hp: fx.hp })]
           : []
     )).flatMap(ev => (ev ? [ev] : [])) : [];
-    // an item's use leaves the bag in the same write (fight-save.ts `itemSpent`): this phone's hunter's, or the player's by
-    // `spent`. A use is one `act` sent alone; a batch is the GM's edits of rows (`held`), which spend no item
-    const sole = cmds.length === 1 ? cmds[0] : undefined, sp = sole ? itemSpent(was, sole) : null, ev = sp && sp.kind === 'remote' ? S.event('spent', { to: [sp.remote], item: sp.item }) : null;
-    const spent = !sp ? null : sp.kind === 'local' ? sp : ev ? { kind: /** @type {const} */ ('remote'), event: ev } : null;
+    // reducer-owned item spends: `fought` takes each local `itemSpent` effect directly and posts each remote effect's `spent` message (single commands and batches alike)
+    const spent = r.effects.flatMap(fx => (
+      fx.type === 'itemSpent' && fx.kind === 'remote'
+        ? [S.event('spent', { to: [fx.remote], item: fx.item })]
+        : []
+    )).flatMap(ev => (ev ? [ev] : []));
     // the fight ended: what each player's hunter did in it goes to its phone as `noted`, in the same write (feature 1's notes 2.3)
     const endedFight = r.fight && r.fight.phase === 'ended' && r.effects.some(fx => fx.type === 'ended') ? r.fight : null;
     const rankOf = key => { const x = remoteList().find(sh => sh.key === key); return x ? x.data.rank : null; };
@@ -190,7 +192,7 @@ export function register(app) {
     // a command the fight refused writes nothing, and its reason is told below; a write the store refused is told by its kind
     const asked = !refused(r.effects), wrote = asked && ui.wrote(ui.FIGHT_TAG, store.apply(`combat-${cmds.map(x => x.type).join('+')}`, s => gateFought(s, r, { links, room: S.room(), totals, stamp: { at: new Date().toISOString(), cap: c.rules.logCap }, also, spent, risen, noted }, c.rules)), WRITE_WORDS);
     const effects = !asked || wrote ? r.effects : NOT_WRITTEN;
-    if (wrote && (totals.length || ev || risen || noted.length)) S.flush();
+    if (wrote && (totals.length || spent.length || risen || noted.length)) S.flush();
     /** @template {Effect['type']} T @param {T} type @returns {Extract<Effect, { type: T }>[]} */
     const of = type => effects.filter(/** @returns {fx is Extract<Effect, { type: T }>} */ fx => fx.type === type);
     for (const fx of of('turnStarted')) app.emit('combat:turn', { hunterId: fx.hunterId });

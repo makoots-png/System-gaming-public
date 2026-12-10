@@ -10,6 +10,7 @@ import { coin, coinPrompt } from './charts/coin.ts';
 import { choiceChart } from './charts/choice.ts';
 import { gestureChart } from './charts/gesture.ts';
 import { onboarding } from './charts/onboarding.ts';
+import { tutorialGate } from './charts/tutorial-gate.ts';
 import { upgrade } from './charts/upgrade.ts';
 import { db } from './charts/db.ts';
 import { outbox } from './charts/outbox.ts';
@@ -101,7 +102,7 @@ export function machine<S, E>(m: Machine<S, E>): Machine<unknown, unknown> { ret
 export const MACHINES: readonly Machine<unknown, unknown>[] = [
   inbox, fight, channel, mythic, stacks, statusLifeChart, trips, delayed, zone, summon, uses, reaction, edge, shove, stealth, ward, extras, turnHold,
   gate, clearPreset, gateDifficultyChart, link, bind, removedNotice, lobbyCheck, lobbySeat, life, collapse, rests, reviveStanding, reviveDebt, foeLife, penalty, jobChain, progress, rank, gear, coin, coinPrompt, dcPick, iconPick,
-  onboarding, gestureChart, choiceChart, shadow, extraction, quest, questForm, db, upgrade, outbox, publish, introWriteChart, attempt, store, odds,
+  onboarding, tutorialGate, gestureChart, choiceChart, shadow, extraction, quest, questForm, db, upgrade, outbox, publish, introWriteChart, attempt, store, odds,
   soloClock, soloWait, runPhaseChart, soloPlanChart, feat, told, offerRoom, offerGiver, offerTaker, offerWatch, wordMine, wordGm, pending, story, ledgerPhase, ledgerPage, cardChart, draft, detailOpen,
   mapMountChart, mapSlotChart, buildDrawerChart, windowsChart, panel,
 ];
@@ -288,6 +289,53 @@ export function render(built: Built[]): string {
 }
 
 export const DOC = new URL('../docs/state-machines.md', import.meta.url).pathname;
+
+// ── golden machine alphabet pins (F13) ──
+/** The sorted state kinds and event types of a machine walk (used for drift-lock alphabet pins). */
+export type MachineAlphabet = { readonly kinds: readonly string[]; readonly events: readonly string[] };
+
+function eventTokens(ev: unknown, from: unknown): string[] {
+  if (typeof ev === 'string') return [ev];
+  if (Array.isArray(ev)) return ev.flatMap(item => eventTokens(item, from));
+  if (ev && typeof ev === 'object') {
+    const rec = ev as Record<string, unknown>;
+    if (typeof rec.to === 'string' && rec.e && typeof rec.e === 'object') {
+      return eventTokens(rec.e, from).map(t => `${rec.to}:${t}`);
+    }
+    if (typeof rec.type === 'string') return [rec.type];
+    if (typeof rec.kind === 'string') return [rec.kind];
+    if (typeof rec.of === 'function') return eventTokens((rec.of as (s: unknown) => unknown)(from), from);
+    if ('records' in rec && 'held' in rec) return [`records=${Boolean(rec.records)},held=${Boolean(rec.held)}`];
+    return [Object.keys(rec).sort().join('+')];
+  }
+  return [String(ev)];
+}
+
+/** Extracts the canonical sorted state kinds and event types observed in a built machine walk. */
+export function machineAlphabet(b: Pick<Built, 'machine' | 'walk'>): MachineAlphabet {
+  const kinds = [...new Set(b.machine.kinds)].sort();
+  const events = [...new Set(b.walk.steps.flatMap(s => eventTokens(s.event, s.from)))].sort();
+  return { kinds, events };
+}
+
+/** Deterministic 12-hex-char SHA-256 pin of a machine's canonical state and event alphabet. */
+export function alphabetPin(alphabet: MachineAlphabet): string {
+  const canonical = JSON.stringify({ kinds: [...alphabet.kinds].sort(), events: [...alphabet.events].sort() });
+  return new Bun.CryptoHasher('sha256').update(canonical).digest('hex').slice(0, 12);
+}
+
+const NON_OWNER_WHERE_LABELS = new Set(['Who calls it', 'Who calls them', 'The recipe', 'The test to copy']);
+const CORE_FILE_RE = /src\/core\/[A-Za-z0-9_./-]+\.ts/g;
+
+/** Every `src/core/*.ts` file named in a machine's definition `where` rows (union, states, table, fields, reducer). */
+export function whereCoreFiles(m: Pick<Machine<unknown, unknown>, 'where'>): string[] {
+  const out = new Set<string>();
+  for (const [label, where] of m.where) {
+    if (NON_OWNER_WHERE_LABELS.has(label)) continue;
+    for (const hit of where.matchAll(CORE_FILE_RE)) out.add(hit[0]!);
+  }
+  return [...out].sort();
+}
 
 /** Verifies every built machine reaches and draws all of its union kinds and has no chart graph problems. */
 export function checkBuilt(built: Built[]): string[] {
