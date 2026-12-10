@@ -32,6 +32,7 @@ import {
   parseFieldRank,
   pctToShare,
   rangeInputValues,
+  ruleFieldChangeLine,
   ruleFieldSaid,
   ruleSwitchSaid,
   ruleValueAt,
@@ -177,6 +178,14 @@ describe('rule-fields: switches and curated fields contract', () => {
     expect(same).toBe(next);
     expect(ruleSwitchSaid('feats.on', false)).toEqual({ kind: 'system', hunterId: null, title: 'Feats', text: 'Feats turned off for the table.' });
     expect(ruleSwitchSaid('trade.on', false)).toEqual({ kind: 'system', hunterId: null, title: 'House rules', text: 'Player trading turned off.' });
+    const restHp = RULE_FIELDS.find(f => f.path === 'rest.hp')!;
+    const mark = RULE_FIELDS.find(f => f.path === 'fight.keystone.markRank')!;
+    const pack = RULE_FIELDS.find(f => f.path === 'solo.pack')!;
+    expect(ruleFieldChangeLine(restHp, 0.5)).toBe('Rest HP recovery set to 50%.');
+    expect(ruleFieldSaid(restHp, 0.5).text).toBe(ruleFieldChangeLine(restHp, 0.5));
+    expect(ruleFieldSaid(mark, 'C').text).toBe(ruleFieldChangeLine(mark, 'C'));
+    expect(ruleFieldSaid(pack, [2, 4]).text).toBe(ruleFieldChangeLine(pack, [2, 4]));
+    expect(ruleFieldSaid(restHp, null).text).toBe(ruleFieldChangeLine(restHp, null));
   });
 
   test('range and rank parsers validate bounds and order cleanly', () => {

@@ -1348,8 +1348,10 @@ export function register(app) {
         // a refused change draws the select back from the rules (render)
         if (e.target.matches('[data-solohours]') && app.isGM()) {
           const hrs = Number(e.target.value), f = ruleFieldByPath('solo.hours');
-          const said = f ? ruleFieldSaid(f, hrs) : ruleSwitchSaid('solo.hours', true);
-          if (!ui.wrote('Gates', store.apply('gm-rules', s => withRuleLog(s, soloRuleSet(s, { hours: hrs }), said, new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS)) render();
+          if (!ui.wrote('Gates', store.apply('gm-rules', s => {
+            const next = soloRuleSet(s, { hours: hrs });
+            return f ? withRuleLog(s, next, ruleFieldSaid(f, hrs), new Date().toISOString(), app.rules().logCap) : next;
+          }), RULE_SAVE_WORDS)) render();
           return;
         }
         if (e.target.matches('form[data-form=edit] [data-nrow] select[name=nid]') && app.isGM()) {

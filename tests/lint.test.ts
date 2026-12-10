@@ -1547,7 +1547,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/maker.js': { count: 16, why: 'the makers\' window stack and form (body, me, draft, previewEl), the formula field (ticks, type, gapOn, text, kind), an effect row\'s amount and value, the field\'s end editor (zendFx), the ability form\'s kind, the Icon row\'s machine (picker, src/core/icon-pick.ts, moved only by iconPickStep) and its window while up (sheetWin)' },
     'src/views/combat.js': { count: 10, why: 'the GM\'s fight screen: the side marked surprised, the one automatic NPC turn timer (`npcAutoTimer`), the doc\'s last refusal and burst, what is open over the map (over), the root and the map\'s handle, and locals of three functions (aim twice, actions); the odds\' run is odds-box.js\'s' },
     'src/views/gm.js': { count: 7, why: 'the root, the open GM sheet union (activeSheet), the Award editor\'s and Issue quest\'s handles, the reward the Award form opens with, and locals of a tool\'s form (msg, text)' },
-    'src/views/house-rules.js': { count: 5, why: 'the mounted container handle (root), pending Edit-jump target (pendingTarget), and three draw/check locals (parsed, ctrl, addedMute)' },
+    'src/views/house-rules.js': { count: 6, why: 'the mounted container handle (root), pending Edit-jump target (pendingTarget), ephemeral Table style preview/undo state (stylePanel: previewId and derived-valid undo), and three draw/check locals (parsed, ctrl, addedMute)' },
     'src/views/quests.js': { count: 7, why: 'the rollover\'s timer (wake), the tab on screen, the quest form\'s state (form, quest-form.ts), whether the title is the one the form made (autoTitle), the last drawn return banner signature (lastReturnBanner), the view\'s handle, and a function\'s local (out)' },
     'src/views/uses.js': { count: 1, why: 'the turn held from a command\'s tap on any screen (src/core/combat/hold.ts, moved only by turnHoldStep through holdTo)' },
     'src/views/table.js': { count: 6, why: 'a player\'s fight HUD: the tab\'s title, the open card, the doc drawn last, the bursts to draw, the GM\'s Table feed and its handle' },
@@ -1766,7 +1766,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'gates.js runPhase': 'this phone\'s solo run from the tap on Enter alone until its window closes (src/core/gates/solo-run.ts, one machine, moved only by `runMoved`); page memory, as nothing of a run is stored before its one write',
     'gm.js root': what.handle, 'gm.js activeSheet': 'the open GM sheet (Hunter Inspector or quick action sheet), one union so two cannot open at once: ' + what.shown, 'gm.js editor': what.handle,
     'gm.js awardDraft': 'the Award form\'s draft (award.ts AwardDraft), stepped only by draftStep', 'gm.js questForm': what.handle,
-    'house-rules.js root': what.handle, 'house-rules.js pendingTarget': 'pending House rules jump target from a Rules page Edit tap until GM view shows and scrolls to it: ' + what.shown,
+    'house-rules.js root': what.handle, 'house-rules.js pendingTarget': 'pending House rules jump target from a Rules page Edit tap until GM view shows and scrolls to it: ' + what.shown, 'house-rules.js stylePanel': 'ephemeral Table style preview id and derived-valid undo snapshot in this tab: ' + what.shown,
     'hunter.js shownHunter': what.drawn, 'hunter.js shownLevel': 'the level drawn last, so a rise is drawn as a level-up',
     'hunter.js editingTitle': what.shown, 'hunter.js lastHid': what.drawn,
     'hunter.js raiseOffered': 'the hunter the System raise window last opened for by itself, so one death opens it once; lost on a reload by design, which offers it again',
@@ -3546,7 +3546,7 @@ test('fightRest is applied only in core fight-turn.ts: playDungeon carries post-
   expect(manualRest.test('Math.max(0, v.fatigue - rest)'), 'catches manual rest subtraction in playDungeon').toBe(true);
   expect(manualRest.test(body), 'playDungeon must carry r.end fatigue directly from core ended(), never subtract fightRest a second time').toBe(false);
   const srcHits = (await sourceLines('src')).filter(l => !isComment(l.text) && /\bfightRest\b/.test(l.text)).map(l => l.file);
-  const allowed = new Set(['src/core/rules.ts', 'src/core/rules-text.ts', 'src/core/rule-sheet.ts', 'src/core/rule-fields.ts', 'src/core/combat/fight-turn.ts']);
+  const allowed = new Set(['src/core/rules.ts', 'src/core/rules-text.ts', 'src/core/rule-sheet.ts', 'src/core/rule-fields.ts', 'src/core/rule-presets.ts', 'src/core/combat/fight-turn.ts']);
   expect([...new Set(srcHits)].filter(f => !allowed.has(f)), 'only fight-turn.ts applies fightRest (rules.ts defines it, rules-text.ts describes it, and rule-sheet.ts maps its label)').toEqual([]);
 });
 

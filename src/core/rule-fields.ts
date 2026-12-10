@@ -416,12 +416,10 @@ export function ruleSwitchSaid(path: string, on: boolean): Said {
   return { kind: 'system', hunterId: null, title: HOUSE_RULES_WORDS.sectionTitle, text: `${sw ? sw.label : path} turned ${on ? 'on' : 'off'}.` };
 }
 
-/** Session log entry for setting curated rule field `f` to `value` (or `null` when reset to default). */
-export function ruleFieldSaid(f: RuleField, value: unknown): Said {
+/** Plain status and session-log sentence for setting curated rule field `f` to `value` (or `null` when reset to default). */
+export function ruleFieldChangeLine(f: RuleField, value: unknown): string {
   const lbl = fieldLabel(f);
-  if (value === null || value === undefined) {
-    return { kind: 'system', hunterId: null, title: HOUSE_RULES_WORDS.sectionTitle, text: `${lbl} reset to default.` };
-  }
+  if (value === null || value === undefined) return `${lbl} reset to default.`;
   let shown: string;
   if (f.kind === 'rank') shown = `Rank ${String(value)}`;
   else if (f.kind === 'range' && Array.isArray(value) && value.length === 2) shown = `${value[0]} to ${value[1]}`;
@@ -432,7 +430,12 @@ export function ruleFieldSaid(f: RuleField, value: unknown): Said {
   } else {
     shown = String(value);
   }
-  return { kind: 'system', hunterId: null, title: HOUSE_RULES_WORDS.sectionTitle, text: `${lbl} set to ${shown}.` };
+  return `${lbl} set to ${shown}.`;
+}
+
+/** Session log entry for setting curated rule field `f` to `value` (or `null` when reset to default). */
+export function ruleFieldSaid(f: RuleField, value: unknown): Said {
+  return { kind: 'system', hunterId: null, title: HOUSE_RULES_WORDS.sectionTitle, text: ruleFieldChangeLine(f, value) };
 }
 
 /** Appends `said` to the session log when a rule step changed the save (`next !== prev` and not refused). */

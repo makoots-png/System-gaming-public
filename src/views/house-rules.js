@@ -1,9 +1,11 @@
-// house-rules.js: the GM's House rules section (mounted inside GM > Prep). Renders the nine table switches in Neon's
+// house-rules.js: the GM's House rules section (mounted inside GM > Prep). Renders the four Table style cards
+// (Standard, Fast One-Shot, Gritty, Solo-Friendly) with diff preview and Undo, the nine table switches in Neon's
 // order, the 38 curated plain-form rule fields in five groups (with bounds, defaults, per-field Reset, percent display
 // for shares, Rank E gold hints for priceBase multiples, and switch-driven muting for keystones and timed personal
 // gates), Damage types, Grievous Wounds, and folded Advanced raw JSON. Every rule write goes through
 // src/core/hunter/build.ts (`ruleSet`, `rulesSaved`, `rulesReset`).
 import { RANKS, parseOverrides, refusalWords } from '../edge/rules.ts';
+import { tableOverrides } from '../core/overrides.ts';
 import { sent } from '../core/award.ts';
 import {
   RULE_SAVE_WORDS,
@@ -13,6 +15,16 @@ import {
   rulesSaved,
   rulesWritten,
 } from '../core/hunter/build.ts';
+import {
+  RULE_PRESETS,
+  RULE_PRESET_WORDS as PW,
+  activeRulePreset,
+  applyTableOverrides,
+  rulePresetById,
+  rulePresetPreview,
+  rulePresetSaid,
+  rulePresetUndoSaid,
+} from '../core/rule-presets.ts';
 import {
   HOUSE_RULES_WORDS as W,
   RULE_FIELDS,
@@ -51,6 +63,28 @@ const domId = (prefix, path) => `${prefix}-${path.replace(/[^a-zA-Z0-9_-]/g, '_'
 
 const STYLE = `
 .hr-wrap{display:flex;flex-direction:column;gap:14px;min-width:0}
+.hr-styles-sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+.hr-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hr-style-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;min-height:var(--ctl-h);padding:10px;text-align:left;background:var(--surf-2);border:1px solid var(--border-1);border-radius:var(--radius-2);color:var(--ice);font-family:inherit;letter-spacing:normal;white-space:normal;min-width:0}
+.hr-style-card:hover{border-color:var(--border-2)}
+.hr-style-card.is-active{border:2px solid var(--cyan);padding:9px}
+.hr-style-card.is-preview{border-color:var(--cyan);background:var(--surf-1)}
+.hr-style-head{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;flex-wrap:wrap}
+.hr-style-name{font-family:var(--font-display);font-size:14px;font-weight:600;letter-spacing:.02em;color:var(--ice);overflow-wrap:anywhere}
+.hr-style-line{font-size:12px;line-height:1.35;color:var(--cyan-dim);font-weight:400;overflow-wrap:anywhere}
+.hr-style-panel{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--border-2);border-left:2px solid var(--cyan);border-radius:var(--radius-2);background:var(--surf-1);min-width:0}
+.hr-style-panel[hidden]{display:none}
+.hr-style-phead{font-size:13px;font-weight:600;color:var(--ice);overflow-wrap:anywhere}
+.hr-style-note{margin:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.hr-style-live{margin:0;font-size:12px;color:var(--amber,var(--xp));overflow-wrap:anywhere}
+.hr-style-diff{margin:0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.hr-style-diff li{overflow-wrap:anywhere}
+.hr-style-from{color:var(--muted)}
+.hr-style-to{color:var(--cyan);font-weight:600}
+.hr-style-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hr-style-acts button,.hr-style-undo button{min-height:var(--ctl-h)}
+.hr-style-undo{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hr-style-undo-txt{font-size:13px;color:var(--ice);overflow-wrap:anywhere}
 .gm-r-chg{display:flex;flex-direction:column;gap:6px}
 .gm-r-chg-n{font-size:13px;font-weight:600;color:var(--ice)}
 .gm-r-chg-list{margin:4px 0 0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:3px}
@@ -123,6 +157,8 @@ export function register(app) {
   const S = () => store.get();
   let root = null;
   let pendingTarget = null;
+  /** @type {{ previewId: string | null; undo: { id: string; name: string; prev: Record<string, unknown> } | null }} */
+  let stylePanel = { previewId: null, undo: null };
 
   ui.css('house-rules', STYLE);
 
@@ -138,13 +174,15 @@ export function register(app) {
   }
 
   function hrWrite(why, change, said = []) {
+    const out = { changed: false };
     const w = store.apply(why, s => {
       const next = change(s);
       if (isRefused(next) || next === s) return next;
+      out.changed = true;
       if (!said.length) return next;
       return sent(next, { room: null, events: [], said }, { at: new Date().toISOString(), cap: app.rules().logCap });
     });
-    return ui.wrote('GM', w, RULE_SAVE_WORDS);
+    return ui.wrote('GM', w, RULE_SAVE_WORDS) && out.changed;
   }
 
   function checkRules() {
@@ -165,6 +203,67 @@ export function register(app) {
     saveBtn.disabled = !!r.err;
     say(r.err || `Valid JSON. ${r.diff} ${r.diff === 1 ? 'setting' : 'settings'} in this box differ${r.diff === 1 ? 's' : ''} from default.`, !!r.err);
     ta.setAttribute('aria-invalid', r.err ? 'true' : 'false');
+  }
+
+  function toggleStylePreview(id) {
+    const preset = rulePresetById(id);
+    if (!preset) return;
+    stylePanel = {
+      ...stylePanel,
+      previewId: stylePanel.previewId === preset.id ? null : preset.id,
+    };
+    syncStyles();
+  }
+
+  async function applyStyle(id) {
+    const preset = rulePresetById(id);
+    if (!preset) return;
+    const ta = $('#gm-r-text');
+    if (ta && ta.dataset.dirty === '1') {
+      if (!await ui.confirm({
+        title: PW.discardJsonTitle,
+        body: PW.discardJsonBody(preset.name),
+        confirmLabel: PW.applyLabel(preset.name),
+      })) return;
+    }
+    const prev = tableOverrides(parseOverrides(ov()).overrides);
+    if (!hrWrite('gm-rules', s => applyTableOverrides(s, preset.ov), [rulePresetSaid(preset)])) return;
+    const taNow = $('#gm-r-text');
+    if (taNow) { taNow.dataset.dirty = ''; taNow.value = rulesJson(); }
+    clearAllFieldErrors();
+    stylePanel = { previewId: null, undo: { id: preset.id, name: preset.name, prev } };
+    say(PW.applied(preset.name));
+    syncStyles();
+  }
+
+  async function undoStyle() {
+    if (!stylePanel.undo) return;
+    if (activeRulePreset(ov()) !== stylePanel.undo.id) {
+      stylePanel = { ...stylePanel, undo: null };
+      syncStyles();
+      return;
+    }
+    const ta = $('#gm-r-text');
+    if (ta && ta.dataset.dirty === '1') {
+      if (!await ui.confirm({
+        title: PW.discardJsonTitle,
+        body: PW.discardJsonUndoBody,
+        confirmLabel: PW.undoConfirmLabel,
+      })) return;
+    }
+    if (!stylePanel.undo || activeRulePreset(ov()) !== stylePanel.undo.id) {
+      stylePanel = { ...stylePanel, undo: null };
+      syncStyles();
+      return;
+    }
+    const { name, prev } = stylePanel.undo;
+    if (!hrWrite('gm-rules', s => applyTableOverrides(s, prev), [rulePresetUndoSaid(name)])) return;
+    const taNow = $('#gm-r-text');
+    if (taNow) { taNow.dataset.dirty = ''; taNow.value = rulesJson(); }
+    clearAllFieldErrors();
+    stylePanel = { previewId: null, undo: null };
+    say(PW.restored);
+    syncStyles();
   }
 
   function saveRules() {
@@ -238,9 +337,10 @@ export function register(app) {
       return;
     }
     setFieldError(path, '');
-    if (hrWrite('gm-rules', s => ruleSet(s, f.path, parsed.value), [ruleFieldSaid(f, parsed.value)])) {
+    const said = ruleFieldSaid(f, parsed.value);
+    if (hrWrite('gm-rules', s => ruleSet(s, f.path, parsed.value), [said])) {
       syncFields(app.rules());
-      say(`${fieldLabel(f)} updated.`);
+      say(said.text);
     }
   }
 
@@ -257,8 +357,9 @@ export function register(app) {
       return;
     }
     setFieldError(path, '');
-    if (hrWrite('gm-rules', s => ruleSet(s, f.path, parsed.value), [ruleFieldSaid(f, parsed.value)])) {
-      say(`${fieldLabel(f)} set to Rank ${parsed.value}.`);
+    const said = ruleFieldSaid(f, parsed.value);
+    if (hrWrite('gm-rules', s => ruleSet(s, f.path, parsed.value), [said])) {
+      say(said.text);
     }
   }
 
@@ -281,9 +382,10 @@ export function register(app) {
       return;
     }
     setFieldError(path, '');
-    if (hrWrite('gm-rules', s => ruleSet(s, f.path, [...parsed.value]), [ruleFieldSaid(f, parsed.value)])) {
+    const said = ruleFieldSaid(f, parsed.value);
+    if (hrWrite('gm-rules', s => ruleSet(s, f.path, [...parsed.value]), [said])) {
       syncFields(app.rules());
-      say(`${fieldLabel(f)} set to ${parsed.value[0]} to ${parsed.value[1]}.`);
+      say(said.text);
     }
   }
 
@@ -291,9 +393,10 @@ export function register(app) {
     const f = ruleFieldByPath(path);
     if (!f) return;
     setFieldError(path, '');
-    if (hrWrite('gm-rules', s => ruleSet(s, f.path, null), [ruleFieldSaid(f, null)])) {
+    const said = ruleFieldSaid(f, null);
+    if (hrWrite('gm-rules', s => ruleSet(s, f.path, null), [said])) {
       syncFields(app.rules());
-      say(`${fieldLabel(f)} reset to default.`);
+      say(said.text);
     }
   }
 
@@ -404,6 +507,13 @@ export function register(app) {
   }
 
   // ── DOM structure (built once, updated in place) ──
+  function styleCardHtml(p) {
+    return `<button type="button" class="hr-style-card" data-hr-style="${esc(p.id)}" aria-expanded="false">
+      <span class="hr-style-head"><span class="hr-style-name">${esc(p.name)}</span><span class="hr-mod" data-hr-style-active hidden>${esc(PW.activeBadge)}</span></span>
+      <span class="hr-style-line">${esc(p.line)}</span>
+    </button>`;
+  }
+
   function switchHtml(sw) {
     const lid = domId('hr-sw', sw.path);
     const isFeats = sw.path === 'feats.on';
@@ -483,6 +593,11 @@ export function register(app) {
   function mountInto(box) {
     root = box;
     box.innerHTML = `<div class="hr-wrap">
+      <div class="hr-styles-sec" id="hr-styles-sec" data-hr-styles-sec>
+        <h3 class="hr-sec-h">${esc(PW.heading)}</h3>
+        <div class="hr-styles" id="hr-styles" data-hr-styles>${RULE_PRESETS.map(styleCardHtml).join('')}</div>
+        <div class="hr-style-panel" id="hr-style-panel" data-hr-style-panel hidden></div>
+      </div>
       <div class="gm-r-chg" id="gm-r-changed" data-gm-rules-changed></div>
       <h3 class="hr-sec-h">${esc(W.switchesHeading)}</h3>
       <div class="hr-switches" id="hr-switches" data-hr-switches>${RULE_SWITCHES.map(switchHtml).join('')}</div>
@@ -522,6 +637,10 @@ export function register(app) {
     box.addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.dataset.hrStyle) { toggleStylePreview(b.dataset.hrStyle); return; }
+      if (b.dataset.hrStyleApply) { void applyStyle(b.dataset.hrStyleApply); return; }
+      if (b.hasAttribute('data-hr-style-cancel')) { stylePanel = { ...stylePanel, previewId: null }; syncStyles(); return; }
+      if (b.hasAttribute('data-hr-style-undo')) { void undoStyle(); return; }
       if (b.dataset.hrSwSet) { toggleSwitch(b.dataset.hrSwSet, b.dataset.hrSwVal === 'on'); return; }
       if (b.dataset.hrReset) { resetField(b.dataset.hrReset); return; }
       if (b.dataset.dtKind) { setDamageType(b.dataset.dtKind, b.dataset.dtKey, b.dataset.dtVal, b.dataset.dtLabel || b.dataset.dtKey, b.dataset.dtShipped); return; }
@@ -578,6 +697,68 @@ export function register(app) {
         commitRangeField(t.dataset.hrLo || t.dataset.hrHi);
       }
     });
+  }
+
+  function syncStyles() {
+    const curOv = ov();
+    const activeId = activeRulePreset(curOv);
+    if (stylePanel.undo && activeId !== stylePanel.undo.id) stylePanel = { ...stylePanel, undo: null };
+    const previewId = stylePanel.previewId;
+    for (const p of RULE_PRESETS) {
+      const card = root?.querySelector(`[data-hr-style="${p.id}"]`);
+      if (!card) continue;
+      const isAct = activeId === p.id;
+      const isPre = previewId === p.id;
+      card.classList.toggle('is-active', isAct);
+      card.classList.toggle('is-preview', isPre);
+      card.setAttribute('aria-expanded', String(isPre));
+      const badge = card.querySelector('[data-hr-style-active]');
+      if (badge) badge.hidden = !isAct;
+    }
+    const panel = $('#hr-style-panel');
+    if (!panel) return;
+    if (!previewId) {
+      if (!stylePanel.undo) {
+        panel.hidden = true;
+        if (panel.dataset.sig) { panel.dataset.sig = ''; panel.innerHTML = ''; }
+        return;
+      }
+      const sig = `undo:${stylePanel.undo.id}:${stylePanel.undo.name}`;
+      panel.hidden = false;
+      if (panel.dataset.sig !== sig) {
+        panel.dataset.sig = sig;
+        panel.innerHTML = `<div class="hr-style-undo"><span class="hr-style-undo-txt">${esc(PW.applied(stylePanel.undo.name))}</span><button type="button" data-hr-style-undo>${esc(PW.undo)}</button></div>`;
+      }
+      return;
+    }
+    const preset = rulePresetById(previewId);
+    if (!preset) {
+      stylePanel = { ...stylePanel, previewId: null };
+      syncStyles();
+      return;
+    }
+    const rows = rulePresetPreview(curOv, preset);
+    const liveFight = Boolean(S().fight && S().fight.phase !== 'ended');
+    const sig = `preview:${preset.id}:${liveFight ? '1' : '0'}:${JSON.stringify(rows)}`;
+    panel.hidden = false;
+    if (panel.dataset.sig !== sig) {
+      panel.dataset.sig = sig;
+      if (rows.length === 0) {
+        panel.innerHTML = `<div class="hr-style-phead">${esc(PW.alreadyActive(preset.name))}</div>
+          <p class="hr-style-note">${esc(PW.scopeNote)}</p>
+          <div class="hr-style-acts"><button type="button" data-hr-style-cancel>${esc(PW.close)}</button></div>`;
+      } else {
+        const items = rows.map(r =>
+          `<li><b>${esc(r.label)}</b>: <span class="hr-style-from">${esc(r.from)}</span> to <span class="hr-style-to">${esc(r.to)}</span>${r.resetsToDefault ? ` <span class="gm-r-chg-def">(${esc(PW.defaultTag)})</span>` : ''}</li>`
+        ).join('');
+        const liveLine = liveFight ? `<p class="hr-style-live" data-hr-style-live>${esc(PW.liveFightNote)}</p>` : '';
+        panel.innerHTML = `<div class="hr-style-phead">${esc(PW.changeCount(preset.name, rows.length))}</div>
+          <ul class="hr-style-diff">${items}</ul>
+          ${liveLine}
+          <p class="hr-style-note">${esc(PW.scopeNote)}</p>
+          <div class="hr-style-acts"><button type="button" data-hr-style-cancel>${esc(PW.cancel)}</button><button type="button" class="primary" data-hr-style-apply="${esc(preset.id)}">${esc(PW.applyLabel(preset.name))}</button></div>`;
+      }
+    }
   }
 
   function syncRuleChanges() {
@@ -739,6 +920,7 @@ export function register(app) {
       if (!box) return '';
       if (box !== root || !box.querySelector('.hr-wrap')) mountInto(box);
       const R = app.rules();
+      syncStyles();
       const summary = syncRuleChanges();
       syncSwitches(R);
       syncFields(R);

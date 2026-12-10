@@ -1,7 +1,9 @@
-// Browser tests for the House rules screen (unit c1): nine switches in Neon's order, 38 curated plain-form fields in
-// five groups, percent share display, Rank E gold hints, switch-driven muting, per-field Reset, GM-only Rules page
-// Edit links, folded Advanced JSON, live room sync, and silent rankColors retirement on old saves.
+// Browser tests for the House rules screen (units c1 and c3): four Table style cards with diff preview and Undo,
+// nine switches in Neon's order, 38 curated plain-form fields in five groups, percent share display, Rank E gold
+// hints, switch-driven muting, per-field Reset, GM-only Rules page Edit links, folded Advanced JSON, live room sync,
+// and silent rankColors retirement on old saves.
 import { HOUSE_RULES_WORDS, RULE_FIELDS, RULE_FIELD_GROUPS, RULE_SWITCHES } from '../../src/core/rule-fields.ts';
+import { RULE_PRESETS, RULE_PRESET_WORDS } from '../../src/core/rule-presets.ts';
 import { SCHEMA } from '../../src/core/save.ts';
 import {
   test,
@@ -247,4 +249,174 @@ test('old save with rankColors in rulesOverrides loads cleanly with no error lin
     expect(metrics.minH, `all House rules controls >= 44px at ${vp.width}px`).toBeGreaterThanOrEqual(44);
     expect(metrics.maxRight, `all controls inside viewport at ${vp.width}px`).toBeLessThanOrEqual(metrics.innerW + 1);
   }
+});
+
+test('GM previews, applies, and undoes Table styles in a 2x2 phone grid while keeping non-table rules and syncing to players', async ({ device }) => {
+  const gm = (await device('gm-styles', { viewport: SMALL_PHONE })).page;
+  const player = (await device('player-styles', { viewport: SMALL_PHONE })).page;
+  await onboardGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Rina', code);
+  await dismissAll(player, 4);
+
+  // Seed GM-only gateNames, roll table, and phone backupCap alongside a custom table rule
+  await gm.evaluate(() => {
+    hunterApp.store.apply('test-seed', (s: any) => ({
+      ...s,
+      rulesOverrides: {
+        ...s.rulesOverrides,
+        xpPerLevel: 80,
+        gateNames: ['Iron Spire'],
+        gmTables: { loot: ['Sunstone'] },
+        backupCap: 12,
+      },
+    }));
+  });
+
+  await gmSection(gm, 'rules');
+
+  await test.step('four style cards sit in a 2x2 grid on 360px phones with no style active when custom table rules exist', async () => {
+    const ids = await gm.locator('#hr-styles [data-hr-style]').evaluateAll(els =>
+      els.map(el => (el as HTMLElement).dataset.hrStyle),
+    );
+    expect(ids).toEqual(RULE_PRESETS.map(p => p.id));
+
+    const cols = await gm.locator('#hr-styles').evaluate(el => {
+      const cards = [...el.querySelectorAll('[data-hr-style]')].map(c => c.getBoundingClientRect());
+      return {
+        row1SameY: Math.abs(cards[0]!.top - cards[1]!.top) <= 2,
+        row2Below: cards[2]!.top > cards[0]!.bottom,
+        row2SameY: Math.abs(cards[2]!.top - cards[3]!.top) <= 2,
+        minH: Math.min(...cards.map(c => c.height)),
+      };
+    });
+    expect(cols.row1SameY).toBe(true);
+    expect(cols.row2Below).toBe(true);
+    expect(cols.row2SameY).toBe(true);
+    expect(cols.minH).toBeGreaterThanOrEqual(44);
+    await expect(gm.locator('#hr-styles [data-hr-style-active]:not([hidden])')).toHaveCount(0);
+  });
+
+  await test.step('tapping Gritty previews the diff, Apply updates table rules and syncs to the player while keeping non-table rules', async () => {
+    await gm.locator('[data-hr-style="gritty"]').tap();
+    const panel = gm.locator('#hr-style-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText(RULE_PRESET_WORDS.changeCount('Gritty', 12));
+    await expect(panel).toContainText(RULE_PRESET_WORDS.scopeNote);
+    await expect(panel.locator('.hr-style-diff li')).toHaveCount(12);
+
+    await gm.locator('[data-hr-style-apply="gritty"]').tap();
+    await expect(gm.locator('[data-hr-style="gritty"] [data-hr-style-active]')).toBeVisible();
+    await expect(panel).toContainText(RULE_PRESET_WORDS.applied('Gritty'));
+    await expect(gm.locator('[data-hr-style-undo]')).toBeVisible();
+
+    const afterApply = await gm.evaluate(() => ({
+      ov: hunterApp.store.get().rulesOverrides,
+      R: {
+        diff: hunterApp.rules().fight.difficulty.default,
+        levelUpRestore: hunterApp.rules().levelUpRestore,
+        borrowCap: hunterApp.rules().borrowCapPrices,
+        xpPerLevel: hunterApp.rules().xpPerLevel,
+      },
+    }));
+    expect(afterApply.R).toEqual({ diff: 7, levelUpRestore: false, borrowCap: 0, xpPerLevel: 100 });
+    expect((afterApply.ov as any).gateNames).toEqual(['Iron Spire']);
+    expect((afterApply.ov as any).gmTables).toEqual({ loot: ['Sunstone'] });
+    expect((afterApply.ov as any).backupCap).toBe(12);
+
+    await expect.poll(() => player.evaluate(() => ({
+      diff: hunterApp.rules().fight.difficulty.default,
+      levelUpRestore: hunterApp.rules().levelUpRestore,
+    })), { timeout: 20_000 }).toEqual({ diff: 7, levelUpRestore: false });
+  });
+
+  await test.step('Undo restores the prior custom table rules while preserving non-table rules', async () => {
+    await gm.locator('[data-hr-style-undo]').tap();
+    await expect(gm.locator('#hr-style-panel')).toBeHidden();
+    await expect(gm.locator('#hr-styles [data-hr-style-active]:not([hidden])')).toHaveCount(0);
+
+    const afterUndo = await gm.evaluate(() => ({
+      xpPerLevel: hunterApp.rules().xpPerLevel,
+      diff: hunterApp.rules().fight.difficulty.default,
+      gateNames: (hunterApp.store.get().rulesOverrides as any).gateNames,
+      gmTables: (hunterApp.store.get().rulesOverrides as any).gmTables,
+      backupCap: (hunterApp.store.get().rulesOverrides as any).backupCap,
+    }));
+    expect(afterUndo).toEqual({
+      xpPerLevel: 80,
+      diff: 5,
+      gateNames: ['Iron Spire'],
+      gmTables: { loot: ['Sunstone'] },
+      backupCap: 12,
+    });
+  });
+
+  await test.step('applying Standard marks Standard active, peeking preserves Undo, and a manual switch edit clears active and Undo', async () => {
+    await gm.locator('[data-hr-style="standard"]').tap();
+    await expect(gm.locator('#hr-style-panel .hr-style-diff li')).toHaveCount(1);
+    await gm.locator('[data-hr-style-apply="standard"]').tap();
+    await expect(gm.locator('[data-hr-style="standard"] [data-hr-style-active]')).toBeVisible();
+    await expect(gm.locator('[data-hr-style-undo]')).toBeVisible();
+
+    // Peeking at another style and canceling keeps Undo alive while Standard is still active
+    await gm.locator('[data-hr-style="oneshot"]').tap();
+    await expect(gm.locator('#hr-style-panel')).toContainText(RULE_PRESET_WORDS.changeCount('Fast One-Shot', 9));
+    await gm.locator('[data-hr-style-cancel]').tap();
+    await expect(gm.locator('[data-hr-style-undo]')).toBeVisible();
+
+    // Tapping Standard while already active reports already active with Close button, and Close returns to Undo
+    await gm.locator('[data-hr-style="standard"]').tap();
+    await expect(gm.locator('#hr-style-panel')).toContainText(RULE_PRESET_WORDS.alreadyActive('Standard'));
+    await gm.locator('[data-hr-style-cancel]').tap();
+    await expect(gm.locator('[data-hr-style-undo]')).toBeVisible();
+
+    // Apply Solo-Friendly, then flip a switch inside House rules -> active badge and Undo bar clear
+    await gm.locator('[data-hr-style="solo"]').tap();
+    await gm.locator('[data-hr-style-apply="solo"]').tap();
+    await expect(gm.locator('[data-hr-style="solo"] [data-hr-style-active]')).toBeVisible();
+    await gm.locator('[data-hr-sw-set="feats.on"][data-hr-sw-val="off"]').tap();
+    await expect(gm.locator('#hr-styles [data-hr-style-active]:not([hidden])')).toHaveCount(0);
+    await expect(gm.locator('#hr-style-panel')).toBeHidden();
+  });
+
+  await test.step('a table-rule write outside House rules clears Undo and keeps the outside change', async () => {
+    await gm.locator('[data-hr-style="gritty"]').tap();
+    await gm.locator('[data-hr-style-apply="gritty"]').tap();
+    await expect(gm.locator('[data-hr-style-undo]')).toBeVisible();
+
+    await gm.evaluate(() => {
+      hunterApp.store.apply('outside-trade', (s: any) => ({
+        ...s,
+        rulesOverrides: {
+          ...s.rulesOverrides,
+          trade: { on: false },
+        },
+      }));
+    });
+    await gmSection(gm, 'rules');
+    await expect(gm.locator('[data-hr-style-undo]')).toHaveCount(0);
+    expect(await gm.evaluate(() => hunterApp.rules().trade.on)).toBe(false);
+  });
+
+  await test.step('unsaved Advanced JSON edits prompt before a style apply overwrites them', async () => {
+    await gm.locator('#gm-r-adv > summary').tap();
+    const ta = gm.locator('#gm-r-text');
+    await ta.fill('{"xpPerLevel": 77}');
+    await gm.locator('[data-hr-style="oneshot"]').tap();
+    await gm.locator('[data-hr-style-apply="oneshot"]').tap();
+
+    // Confirm modal appears; Cancel keeps dirty JSON text untouched
+    const dlg = gm.locator('.sys-window');
+    await expect(dlg).toContainText(RULE_PRESET_WORDS.discardJsonTitle);
+    await dlg.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(ta).toHaveValue('{"xpPerLevel": 77}');
+    expect(await gm.evaluate(() => hunterApp.rules().xpPerLevel)).toBe(100);
+
+    // Confirming discards dirty JSON and applies Fast One-Shot
+    await gm.locator('[data-hr-style-apply="oneshot"]').tap();
+    await expect(dlg).toContainText(RULE_PRESET_WORDS.discardJsonTitle);
+    await dlg.getByRole('button', { name: RULE_PRESET_WORDS.applyLabel('Fast One-Shot') }).tap();
+    await expect(gm.locator('[data-hr-style="oneshot"] [data-hr-style-active]')).toBeVisible();
+    expect(await gm.evaluate(() => hunterApp.rules().xpPerLevel)).toBe(50);
+  });
 });
