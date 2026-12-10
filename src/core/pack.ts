@@ -502,3 +502,25 @@ export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: Me
   const isFullSave = (s: MergeTarget): s is Save => 'heardItems' in s && 'hunters' in s && 'settings' in s;
   return { save: (isFullSave(out) ? I.heardStep(out) : out) as S, report, trimmedGates };
 }
+
+/** Warning body and bullet lines for the Library full window after a pack merge, or null when everything fit cleanly. */
+export function libraryFullWarning(
+  report: Readonly<Record<PackKind, Pick<KindMerge, 'full'>>>,
+  trimmedGates: readonly string[],
+): { readonly body: string | readonly string[]; readonly lines: readonly string[] } | null {
+  const skippedLines = PACK_KINDS
+    .filter(k => report[k].full)
+    .map(k => `${PACK_WORDS[k][2]}: ${report[k].full} skipped (library limit is ${PACK_CAP[k]})`);
+  const trimmedLines = trimmedGates
+    .map(name => `Ready gate "${name}": imported without linked monsters, NPCs, or map because their lists were full`);
+  if (!skippedLines.length && !trimmedLines.length) return null;
+  const body: string | readonly string[] = skippedLines.length && trimmedLines.length
+    ? [
+      'Your library was full, so the skipped entries below were not imported.',
+      'The ready gates listed below were imported without links to full lists. Delete some entries in the Workshop and import again.',
+    ]
+    : trimmedLines.length
+      ? 'The ready gates listed below were imported without links to full lists. Delete some entries in the Workshop and import again.'
+      : 'Your library was full, so these entries were not imported. Delete some entries in the Workshop and import again.';
+  return { body, lines: [...skippedLines, ...trimmedLines] };
+}

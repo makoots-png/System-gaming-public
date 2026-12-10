@@ -969,7 +969,7 @@ export const SOLO_WORDS = {
 /** The lines of a personal gate's news window ("A GATE HAS APPEARED"): its rank, that it is entered alone (and keyed settlement if opened by a key), when it closes. */
 export const personalNews = (g: Pick<PersonalGate, 'rank' | 'closesAt' | 'keyRank'>, nowMs: number, R: Rules): string[] => [
   `Rank: ${g.rank}`,
-  g.keyRank ? `Opened with a Gate Key. ${gateKeyCapText(g.keyRank, keyCeiling(g.keyRank, R))}` : 'This is a personal gate. Enter it alone.',
+  g.keyRank ? `Opened with a Gate Key. ${gateKeyCapText(keyCeiling(g.keyRank, R))}` : 'This is a personal gate. Enter it alone.',
   `${closesIn(g, nowMs)}.`,
 ];
 /** When a personal gate closes, from `nowMs`: in hours, or in minutes in its last hour. */

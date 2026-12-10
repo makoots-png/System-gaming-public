@@ -1492,6 +1492,6 @@ describe('Gate Keys, advance approval, and timer-only solo.personal (F6, F7, F31
     expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain(`${capE.gold} gold`);
     expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain(`${capE.crystal} mana crystal`);
     const keyedGate: PersonalGate = { ...pgate(1, AT, 24), keyRank: 'E' };
-    expect(personalNews(keyedGate, NOW, RULES)[1]).toBe(`Opened with a Gate Key. ${gateKeyCapText('E', capE)}`);
+    expect(personalNews(keyedGate, NOW, RULES)[1]).toBe(`Opened with a Gate Key. ${gateKeyCapText(capE)}`);
   });
 });

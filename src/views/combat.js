@@ -379,7 +379,7 @@ export function register(app) {
   const shadowJoin = (s, hunter, ownerRowId) => ({ row: shadowRow(s, hunter, ownerRowId, newId(), rules()), monsterId: null });
   /** @param {readonly import('../core/api.ts').RemoteSheet[]} list @returns {import('../core/combat/refusal-words.ts').StaleRemoteCause} */
   const staleCauseOf = list => (
-    list.some(r => !r.fresh && r.freshness === 'updating') && !list.some(r => !r.fresh && r.freshness !== 'updating')
+    list.some(r => r.freshness === 'updating') && !list.some(r => r.freshness === 'disconnected')
       ? 'updating'
       : 'disconnected'
   );
@@ -402,7 +402,7 @@ export function register(app) {
     /** @type {T[]} */
     const staleRows = [];
     for (const r of list) {
-      if (r.fresh) {
+      if (r.freshness === 'fresh') {
         const j = withShadow
           ? (withShadow.ownerRowId ? remoteShadowJoin(withShadow.shadow, r.key, withShadow.ownerRowId) : null)
           : remoteJoin(r);
@@ -892,9 +892,6 @@ export function register(app) {
     const defHids = prefillParty
       ? new Set(hs.filter(h => prefillParty.has(h.id)).map(h => h.id))
       : new Set(def.hunters.map(h => h.id));
-    const defRkeys = prefillParty
-      ? new Set(rs.filter(r => prefillParty.has(r.key)).map(r => r.key))
-      : new Set(def.remotes.map(r => r.key));
     const allies = A().npcs.list().filter(n => n.defaultSide === 'party');
     const cur = fight();
     const existing = cur ? cur.rows : [];
@@ -905,7 +902,9 @@ export function register(app) {
     const wavesHtml = o.waves && o.waves.length
       ? `<fieldset class="cmb-party" data-wave-pick><legend>Fight wave</legend>${o.waves.map(w => `<label class="cmb-chk"><input type="radio" name="wave" value="${esc(w.id)}"${w.id === initialWave ? ' checked' : ''}> <span>${esc(w.label)}</span></label>`).join('')}</fieldset>`
       : '';
-    const buildPartyParts = (rsCur, checkedHids, checkedRkeys, prevDisabledRkeys) => {
+    const partySig = list => JSON.stringify(list.map(r => [r.key, r.data.name, r.freshness]));
+    const rkeyChoice = new Map();
+    const buildPartyParts = (rsCur, checkedHids) => {
       const defCur = defaultParty(hs, rsCur, { inRoom: inRoomAsGM(), nowMs: A().sync.serverNow(), R });
       const defCurRkeys = prefillParty
         ? new Set(rsCur.filter(r => prefillParty.has(r.key)).map(r => r.key))
@@ -914,17 +913,22 @@ export function register(app) {
       const items = [
         ...shownHsCur.map(h => `<label class="cmb-chk"><input type="checkbox" name="hid" value="${esc(h.id)}"${checkedHids.has(h.id) ? ' checked' : ''}> <span>${esc(h.name)}</span></label>`),
         ...rsCur.map(r => {
+          const fresh = r.freshness === 'fresh';
           const rCause = r.freshness === 'updating' ? 'updating' : 'disconnected';
-          const checked = r.fresh && (checkedRkeys.has(r.key) || (prevDisabledRkeys.has(r.key) && defCurRkeys.has(r.key)));
-          return `<label class="cmb-chk"><input type="checkbox" name="rkey" value="${esc(r.key)}"${checked ? ' checked' : ''}${r.fresh ? '' : ' disabled'}> <span>${esc(r.data.name)}${r.fresh ? '' : esc(STALE_PARTY_WORDS[rCause].suffix)}</span></label>`;
+          let checked = false;
+          if (fresh) {
+            if (!rkeyChoice.has(r.key)) rkeyChoice.set(r.key, defCurRkeys.has(r.key));
+            checked = Boolean(rkeyChoice.get(r.key));
+          }
+          return `<label class="cmb-chk"><input type="checkbox" name="rkey" value="${esc(r.key)}"${checked ? ' checked' : ''}${fresh ? '' : ' disabled'}> <span>${esc(r.data.name)}${fresh ? '' : esc(STALE_PARTY_WORDS[rCause].suffix)}</span></label>`;
         }),
       ].join('');
-      const hint = rsCur.some(r => !r.fresh)
+      const hint = rsCur.some(r => r.freshness !== 'fresh')
         ? `<p class="cmb-hint">${esc(STALE_PARTY_WORDS[staleCauseOf(rsCur)].hint)}</p>`
         : '';
       return { items: items || '<p class="empty">No hunters yet.</p>', hint };
     };
-    const initialParty = buildPartyParts(rs, defHids, defRkeys, new Set());
+    const initialParty = buildPartyParts(rs, defHids);
     const alliesHtml = allies.length
       ? `<fieldset class="cmb-party" data-npc-pick><legend>${esc(PARTY_SCALE_WORDS.alliesLegend)}</legend>${allies.map(n => `<label class="cmb-chk"><input type="checkbox" name="nid" value="${esc(n.id)}"${defNids.has(n.id) ? ' checked' : ''}> <span>${esc(n.name)} (${esc(n.rank)})</span></label>`).join('')}</fieldset>`
       : '';
@@ -946,6 +950,7 @@ export function register(app) {
           <label class="cmb-chk"><input type="checkbox" name="roll" checked> <span>Start the fight now</span></label>`;
         const partyFs = el.querySelector('[data-party-dlg]');
         const partyHintBox = el.querySelector('[data-party-hint]');
+        if (partyFs) partyFs.dataset.sig = partySig(rs);
         el.addEventListener('click', ev => {
           const b = ev.target instanceof Element ? ev.target.closest('button[data-dlg-auto]') : null;
           if (!b || !el.contains(b)) return;
@@ -978,10 +983,12 @@ export function register(app) {
         if (o.scalesWithParty) syncScale();
         if (partyFs) {
           partyFs.addEventListener('party:refresh', () => {
+            const rsCur = remoteList();
+            const sig = partySig(rsCur);
+            if (partyFs.dataset.sig === sig) return;
+            partyFs.dataset.sig = sig;
             const checkedHids = new Set([...partyFs.querySelectorAll('input[name=hid]:checked')].map(i => i.value));
-            const checkedRkeys = new Set([...partyFs.querySelectorAll('input[name=rkey]:checked')].map(i => i.value));
-            const prevDisabledRkeys = new Set([...partyFs.querySelectorAll('input[name=rkey]:disabled')].map(i => i.value));
-            const next = buildPartyParts(remoteList(), checkedHids, checkedRkeys, prevDisabledRkeys);
+            const next = buildPartyParts(rsCur, checkedHids);
             partyFs.innerHTML = `<legend>Party</legend>${next.items}`;
             if (partyHintBox) partyHintBox.innerHTML = next.hint;
             if (o.scalesWithParty) syncScale();
@@ -989,6 +996,9 @@ export function register(app) {
         }
         el.addEventListener('change', ev => {
           const t = ev.target;
+          if (t instanceof HTMLInputElement && t.name === 'rkey') {
+            rkeyChoice.set(t.value, t.checked);
+          }
           if (t instanceof HTMLInputElement && t.name === 'wave' && o.waves && o.waves.length) {
             const pickedWave = o.waves.find(w => w.id === t.value);
             if (pickedWave?.allyNpcIds) {

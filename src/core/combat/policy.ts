@@ -61,10 +61,11 @@ const HURT = 0.5;
 export const SHIELD_COVER = 0.05;
 /**
  * A heal (a potion too) skips a hurt ally holding a live shield of at least this share of its max HP, such as Shield
- * Wall (25%) or big active/keystone barriers (16% to 35%), while still mending through per-round passive shields and
- * 8% to 10% emergency low-HP shields (Unbreakable Bulwark 8%, Battle Grit 9%, Unbroken Phalanx / Colossus Hull 10%).
+ * Wall (25%) or big active/keystone barriers (16% to 35%), while still mending through per-round passive shields,
+ * 8% to 10% emergency low-HP shields (Unbreakable Bulwark 8%, Battle Grit 9%, Unbroken Phalanx / Colossus Hull 10%),
+ * and 12%, 14%, and 15% shields. Sits at 0.155 (between 15% and 16%) so no kit shield share lands on the rounding edge.
  */
-export const HEAL_COVER = 0.15;
+export const HEAL_COVER = 0.155;
 
 const byId = (a: Body, b: Body): number => (a.id < b.id ? -1 : 1);
 const nearest = (me: Body, list: readonly Body[]): Body | undefined =>

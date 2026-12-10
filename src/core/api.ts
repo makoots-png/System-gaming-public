@@ -754,7 +754,7 @@ export type SkillsApi = {
  * hunter id on that phone the key names (src/core/ids.ts), `polledAt`, when that phone last polled, and `fresh`,
  * whether it was read in the current live room stretch while the link is healthy.
  */
-export type RemoteSheet = { key: SheetKey; polledAt: string | null; deviceId: DeviceId; hunterId: HunterId; at: string; from: string; data: Hunter; fresh: boolean; freshness?: SheetFreshness; feed?: FeedReceipt };
+export type RemoteSheet = { key: SheetKey; polledAt: string | null; deviceId: DeviceId; hunterId: HunterId; at: string; from: string; data: Hunter; freshness: SheetFreshness; feed?: FeedReceipt };
 
 /** Another player's hunter in the room as this phone gets it: its sheet key and its face (protocol.ts `HunterFace`), for the Give window. */
 export type RoomFace = { key: SheetKey } & HunterFace['face'];

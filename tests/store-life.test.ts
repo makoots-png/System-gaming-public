@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { parseDeviceId } from '../src/core/ids.ts';
+import { freshSave } from '../src/core/save.ts';
 import { READ_ONLY, READ_ONLY_WHYS, STORE_STATES, TABLE, TAKEOVER_WORDS, canTakeOver, dailyBackupDue, isReadOnlyWhy, mayChange, noticesOf, opened, storeStep } from '../src/core/store-life.ts';
 import type { StoreEffect, StoreEvent, StoreLife, Theirs } from '../src/core/store-life.ts';
 import { STARTS, WALK_EVENTS } from './models/store-events.ts';
@@ -296,7 +298,7 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       clearTimeout: (id: number): void => { page.timers = page.timers.filter(d => d.id !== id); },
     });
     try {
-      const { store, requestPersistentStorage, askPersistentStorageAtBoot } = await import('../src/edge/store.ts');
+      const { store, requestPersistentStorage, askPersistentStorageAtBoot, PERSIST_ASK_INTERVAL_MS } = await import('../src/edge/store.ts');
       expect(persistCalls, 'a brand-new un-onboarded tab does not trigger a browser persist prompt before user action (F27)').toBe(0);
       expect(await requestPersistentStorage({ persisted: async () => true, persist: async () => { persistCalls++; return true; } })).toBe('already');
       expect(persistCalls, 'already persisted storage does not ask again').toBe(0);
@@ -373,18 +375,32 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       await restorePersist;
       expect(persistCalls, 'restore onto an un-onboarded phone asks for persistent storage').toBe(4);
 
-      // Boot persistent-storage ask remembers in store.device('persist-asked') so a dismissed prompt never repeats on every load.
+      // Boot persistent-storage ask stores the timestamp in store.device('persist-asked') and re-asks only after PERSIST_ASK_INTERVAL_MS (7 days), treating legacy `true` as due.
       let bootAsks = 0;
       const bootStorage = { persisted: async () => false, persist: async () => { bootAsks++; return false; } };
       const bootMem = store.device('persist-asked');
-      expect(askPersistentStorageAtBoot(bootMem, bootStorage), 'first boot asks once').toBe(true);
+      const T0 = 1_700_000_000_000;
+      expect(PERSIST_ASK_INTERVAL_MS).toBe(7 * 86_400_000);
+      expect(askPersistentStorageAtBoot(bootMem, bootStorage, T0), 'first boot asks once').toBe(true);
       await Promise.resolve();
       await Promise.resolve();
       expect(bootAsks).toBe(1);
-      expect(bootMem.read()).toBe(true);
-      expect(askPersistentStorageAtBoot(bootMem, bootStorage), 'second boot skips after device remembers').toBe(false);
+      expect(bootMem.read()).toBe(T0);
+      expect(askPersistentStorageAtBoot(bootMem, bootStorage, T0 + 1_000), 'second boot shortly after skips').toBe(false);
+      expect(askPersistentStorageAtBoot(bootMem, bootStorage, T0 + PERSIST_ASK_INTERVAL_MS - 1), 'skips right before interval ends').toBe(false);
       await Promise.resolve();
       expect(bootAsks).toBe(1);
+      expect(askPersistentStorageAtBoot(bootMem, bootStorage, T0 + PERSIST_ASK_INTERVAL_MS), 're-asks once interval has elapsed').toBe(true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(bootAsks).toBe(2);
+      expect(bootMem.read()).toBe(T0 + PERSIST_ASK_INTERVAL_MS);
+      bootMem.write(true);
+      expect(askPersistentStorageAtBoot(bootMem, bootStorage, T0 + PERSIST_ASK_INTERVAL_MS + 5_000), 'legacy boolean true is treated as due').toBe(true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(bootAsks).toBe(3);
+      expect(bootMem.read()).toBe(T0 + PERSIST_ASK_INTERVAL_MS + 5_000);
 
       // Export from a ready tab (used by the stuck-update takeover) strips phone secrets while preserving unsaved edits.
       store.update(s => {
@@ -401,5 +417,59 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       Object.assign(g, real, { navigator: prevNav });
       for (const [k, v] of Object.entries(real)) if (v === undefined) delete g[k];
     }
+  });
+
+  test('store boot wiring throttles persistent-storage asks for an existing onboarded save (fails if reverted to unconditional)', () => {
+    const onboardedSave = freshSave({ now: new Date('2026-12-10T12:00:00Z'), newDeviceId: () => parseDeviceId('d-boot-persist')!, newDeviceToken: () => 'boot-device-token-0123456789abcd' }, { onboarded: true });
+    const storePath = new URL('../src/edge/store.ts', import.meta.url).pathname;
+    const probe = `
+      const seed = JSON.parse(process.argv[1]);
+      const disk = new Map(Object.entries(seed));
+      const storage = {
+        getItem: k => disk.get(k) ?? null,
+        setItem: (k, v) => { disk.set(k, String(v)); },
+        removeItem: k => { disk.delete(k); },
+        key: i => [...disk.keys()][i] ?? null,
+        get length() { return disk.size; },
+      };
+      let persistCalls = 0;
+      Object.assign(globalThis, {
+        localStorage: storage,
+        sessionStorage: storage,
+        navigator: { storage: { persisted: async () => false, persist: async () => { persistCalls++; return false; } } },
+        document: { visibilityState: 'visible', addEventListener: () => {} },
+        addEventListener: () => {},
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {},
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+      });
+      const mod = await import(${JSON.stringify(storePath)});
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      console.log(JSON.stringify({ persistCalls, asked: disk.get('hunter-system-persist-asked') ?? null, intervalMs: mod.PERSIST_ASK_INTERVAL_MS }));
+    `;
+    const runBoot = (seed: Record<string, string>): { persistCalls: number; asked: string | null; intervalMs: number } => {
+      const res = Bun.spawnSync([process.execPath, '-e', probe, JSON.stringify(seed)]);
+      expect(res.exitCode, res.stderr.toString()).toBe(0);
+      return JSON.parse(res.stdout.toString().trim());
+    };
+    const saveText = JSON.stringify(onboardedSave);
+
+    const first = runBoot({ 'hunter-system-v5': saveText });
+    expect(first.persistCalls, 'first boot of an onboarded save asks once').toBe(1);
+    const stamp = JSON.parse(first.asked ?? 'null');
+    expect(typeof stamp === 'number' && Number.isFinite(stamp) && stamp > 0, 'first boot stores timestamp').toBe(true);
+
+    const second = runBoot({ 'hunter-system-v5': saveText, 'hunter-system-persist-asked': first.asked! });
+    expect(second.persistCalls, 'second boot within the interval does not re-ask (fails if boot goes back to unconditional)').toBe(0);
+
+    const legacy = runBoot({ 'hunter-system-v5': saveText, 'hunter-system-persist-asked': 'true' });
+    expect(legacy.persistCalls, 'legacy boolean true is treated as due at boot').toBe(1);
+    expect(typeof JSON.parse(legacy.asked ?? 'null')).toBe('number');
+
+    const due = runBoot({ 'hunter-system-v5': saveText, 'hunter-system-persist-asked': JSON.stringify(Date.now() - first.intervalMs - 1_000) });
+    expect(due.persistCalls, 'boot asks again after the interval elapses').toBe(1);
   });
 });

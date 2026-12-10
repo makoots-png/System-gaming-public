@@ -2,7 +2,7 @@
 import { parseFeat } from '../src/core/hunter/feats.ts';
 import { BUILT_IN_FEATS } from '../src/core/registry/feats.ts';
 import { describe, expect, test } from 'bun:test';
-import { PACK_CAP, PACK_WORDS, mergePack, packCounts, packOf, parsePack } from '../src/core/pack.ts';
+import { PACK_CAP, PACK_WORDS, libraryFullWarning, mergePack, packCounts, packOf, parsePack } from '../src/core/pack.ts';
 import type { MergeMode, MergeTarget, Pack, PackKind, PackRead } from '../src/core/pack.ts';
 import { SCHEMA, newSave } from '../src/core/save.ts';
 import type { Save } from '../src/core/save.ts';
@@ -764,6 +764,18 @@ describe('ready gates in a pack (R4)', () => {
     expect(landed.npcs).toEqual([]);
     expect(mergedFull.trimmedGates, 'reports ready gates that lost linked entries due to full lists').toEqual([FROST_CAVERN.name]);
     expect(merged.trimmedGates, 'clean import reports no trimmed ready gates').toEqual([]);
+
+    expect(libraryFullWarning(merged.report, merged.trimmedGates), 'no warning when everything fit').toBeNull();
+    const warnFull = libraryFullWarning(mergedFull.report, mergedFull.trimmedGates);
+    expect(warnFull, 'warning emitted when lists were full and a ready gate was trimmed').not.toBeNull();
+    expect(Array.isArray(warnFull!.body), 'separate sentences for skipped entries and trimmed ready gates').toBe(true);
+    expect(warnFull!.body).toEqual([
+      'Your library was full, so the skipped entries below were not imported.',
+      'The ready gates listed below were imported without links to full lists. Delete some entries in the Workshop and import again.',
+    ]);
+    expect(warnFull!.lines).toContain(`Ready gate "${FROST_CAVERN.name}": imported without linked monsters, NPCs, or map because their lists were full`);
+    const skippedOnly = libraryFullWarning(mergedFull.report, []);
+    expect(skippedOnly?.body).toBe('Your library was full, so these entries were not imported. Delete some entries in the Workshop and import again.');
   });
 
   test(`a pack holds at most ${PACK_CAP.gates} ready gates, and a full library takes no more`, () => {

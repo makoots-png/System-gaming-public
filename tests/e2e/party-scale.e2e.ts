@@ -1,6 +1,7 @@
 import { test, expect, onboardGM, onboardPlayer, createRoom, go, chooseList, dismissAll, ROOM_CODE } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { PARTY_SCALE_WORDS, scaleMonsterForParty, scaleNpcForParty } from '../../src/core/gates/party-scale.ts';
+import { STALE_PARTY_WORDS } from '../../src/core/combat/refusal-words.ts';
 import { monsterSheetOf, seedMonsters } from '../../src/core/registry/monsters.ts';
 import { npcSheet } from '../../src/core/registry/npcs.ts';
 
@@ -331,4 +332,107 @@ test('a GM clock 10 minutes fast still keeps a live room player in defaultParty 
   await expect(gm.locator('#view-combat [data-end]').first()).toBeVisible();
   const hasKai = await gm.evaluate(() => (hunterApp.store.get().fight?.rows ?? []).some((r: any) => r.name === 'Skewed Kai'));
   expect(hasKai).toBe(true);
+});
+
+test('Start fight shows "(updating)" when GM clock jumps 20 s, repaints enabled and ticked after a poll, keeps focus across unchanged polls, and remembers a GM untick through a stale blip', async ({ device }) => {
+  const gmDev = await device('gm', { blockServiceWorker: true, allowConsole: [/ERR_INTERNET_DISCONNECTED|net::ERR|Failed to fetch/] });
+  const gm = gmDev.page;
+  await gm.addInitScript(() => {
+    const realNow = Date.now.bind(Date);
+    (window as any).__clockShift = 0;
+    Date.now = () => realNow() + ((window as any).__clockShift || 0);
+  });
+  const player = (await device('player')).page;
+
+  await onboardGM(gm);
+  await chooseList(gm);
+  const code = await createRoom(gm);
+  expect(code).toMatch(ROOM_CODE);
+  await onboardPlayer(player, 'Stale Kai', code);
+  await expect.poll(
+    () => gm.evaluate(() => (hunterApp.api.sync.remoteSheets() as any[]).find(r => r.data?.name === 'Stale Kai')?.freshness),
+    { timeout: 20_000 },
+  ).toBe('fresh');
+  await dismissAll(player, 4);
+
+  // Spawn a C-rank gate so we can open Start fight from the Gates tab.
+  await go(gm, 'gates');
+  const spawnForm = gm.locator('#view-gates form.gt-spawn');
+  await spawnForm.locator('select[name="rank"]').selectOption('C');
+  await spawnForm.locator('select[name="type"]').selectOption('normal');
+  await spawnForm.locator('button[type="submit"]').tap();
+  const gateId = await gm.evaluate(() => hunterApp.store.get().gates[0].id as string);
+
+  // Hold room polls while advancing the GM clock 20 s so Start fight deterministically opens in the "(updating)" state.
+  let holdPolls = false;
+  let pollsCompleted = 0;
+  const held: (() => Promise<void>)[] = [];
+  await gm.route(
+    u => u.pathname === `/api/rooms/${code}` && u.searchParams.has('after'),
+    async route => {
+      if (holdPolls) {
+        await new Promise<void>(resolve => { held.push(async () => { await route.continue(); resolve(); }); });
+      } else {
+        await route.continue();
+      }
+      pollsCompleted++;
+    },
+  );
+  const releasePolls = async () => {
+    holdPolls = false;
+    while (held.length) {
+      const fn = held.shift()!;
+      await fn();
+    }
+  };
+
+  holdPolls = true;
+  await gm.evaluate(() => { (window as any).__clockShift += 20_000; });
+  await gateCard(gm, gateId).locator('[data-act="encounter"]').tap();
+  const modal = gm.locator('[aria-modal="true"]');
+  const partyFs = modal.locator('[data-party-dlg]');
+  const kaiInput = partyFs.locator('input[name="rkey"]');
+  const kaiLabel = partyFs.locator('label', { hasText: 'Stale Kai' });
+
+  await test.step('while sheets are age-stale, Start fight shows "(updating)" with checkbox disabled', async () => {
+    await expect(kaiLabel).toContainText(`Stale Kai${STALE_PARTY_WORDS.updating.suffix}`);
+    await expect(kaiInput).toBeDisabled();
+    await expect(kaiInput).not.toBeChecked();
+    await expect(modal.locator('[data-party-hint]')).toContainText(STALE_PARTY_WORDS.updating.hint);
+  });
+
+  await test.step('after a poll completes, Start fight repaints with the player enabled and ticked', async () => {
+    const beforeRelease = pollsCompleted;
+    await releasePolls();
+    await expect.poll(() => pollsCompleted, { timeout: 20_000 }).toBeGreaterThan(beforeRelease);
+    await expect(kaiInput).toBeEnabled({ timeout: 15_000 });
+    await expect(kaiInput).toBeChecked();
+    await expect(kaiLabel).toHaveText('Stale Kai');
+    await expect(modal.locator('[data-party-hint]')).toHaveText('');
+  });
+
+  await test.step('unchanged polls skip rebuilding the Party fieldset and keep keyboard focus', async () => {
+    await kaiInput.focus();
+    await gm.evaluate(() => {
+      (window as any).__partyInputRef = document.querySelector('[data-party-dlg] input[name="rkey"]');
+    });
+    const beforePoll = pollsCompleted;
+    await expect.poll(() => pollsCompleted, { timeout: 20_000 }).toBeGreaterThan(beforePoll);
+    const sameNodeAndFocused = await gm.evaluate(() => {
+      const el = document.querySelector('[data-party-dlg] input[name="rkey"]');
+      return el !== null && el === (window as any).__partyInputRef && document.activeElement === el;
+    });
+    expect(sameNodeAndFocused, 'Party fieldset checkbox keeps DOM identity and focus across unchanged polls').toBe(true);
+  });
+
+  await test.step('a GM untick is remembered across a disconnected/stale blip and recovery poll', async () => {
+    await kaiInput.uncheck();
+    await expect(kaiInput).not.toBeChecked();
+    await gm.context().setOffline(true);
+    await expect(kaiLabel).toContainText(`Stale Kai${STALE_PARTY_WORDS.disconnected.suffix}`, { timeout: 15_000 });
+    await expect(kaiInput).toBeDisabled();
+    await gm.context().setOffline(false);
+    await expect(kaiInput).toBeEnabled({ timeout: 20_000 });
+    await expect(kaiInput, 'unticked player stays unticked after recovering from stale blip').not.toBeChecked();
+  });
 });

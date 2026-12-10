@@ -3,7 +3,7 @@ import { SCHEMA, freshSave, loadSave, parseSave } from '../../src/core/save.ts';
 import { parseItem } from '../../src/core/registry/items.ts';
 import { itemDefDataOf } from '../../src/core/registry/item-book.ts';
 import { parseDeviceId, saveId } from '../../src/core/ids.ts';
-import { TAKEOVER_WORDS } from '../../src/core/store-life.ts';
+import { PERSIST_ASK_INTERVAL_MS, TAKEOVER_WORDS } from '../../src/core/store-life.ts';
 import { returnNotice } from '../../src/core/hunter/penalty.ts';
 import { test, expect, openApp, onboardPlayer, dismissAll, editIdentity, go, statusTab, save, answerWindow, noonDate, type Page } from './helpers.ts';
 
@@ -650,4 +650,45 @@ test('a failed write of this phone\'s own settings is told, and the banner goes 
   await free(page);
   await page.locator('[data-acc=cyan]').tap();
   await expect(banner(page, OWN_SETTINGS)).toHaveCount(0);
+});
+
+test('boot persistent-storage ask runs once, skips immediate reload, treats legacy true as due, and re-asks after the interval', async ({ device }) => {
+  const text = playerSaveText();
+  const { page, ctx } = await device('phone', { seed: { [V5]: text }, pinTo: pinAfter(text) });
+  await ctx.addInitScript(() => {
+    (window as any).__persistCalls = 0;
+    const mockStorage = {
+      persisted: async () => false,
+      persist: async () => { (window as any).__persistCalls++; return false; },
+    };
+    try {
+      Object.defineProperty(navigator, 'storage', { value: mockStorage, configurable: true });
+    } catch {
+      if (navigator.storage) {
+        (navigator.storage as any).persisted = mockStorage.persisted;
+        (navigator.storage as any).persist = mockStorage.persist;
+      }
+    }
+  });
+
+  await openApp(page);
+  await expect.poll(() => page.evaluate(() => (window as any).__persistCalls)).toBe(1);
+  const firstStamp = await page.evaluate(() => JSON.parse(localStorage.getItem('hunter-system-persist-asked') ?? 'null'));
+  expect(typeof firstStamp === 'number' && Number.isFinite(firstStamp) && firstStamp > 0).toBe(true);
+
+  await page.reload();
+  await page.waitForFunction(() => Boolean((window as any).hunterApp));
+  expect(await page.evaluate(() => (window as any).__persistCalls), 'second load skips boot persist ask within interval').toBe(0);
+
+  await page.evaluate(() => { localStorage.setItem('hunter-system-persist-asked', 'true'); });
+  await page.reload();
+  await page.waitForFunction(() => Boolean((window as any).hunterApp));
+  await expect.poll(() => page.evaluate(() => (window as any).__persistCalls)).toBe(1);
+  const migratedStamp = await page.evaluate(() => JSON.parse(localStorage.getItem('hunter-system-persist-asked') ?? 'null'));
+  expect(typeof migratedStamp === 'number' && Number.isFinite(migratedStamp)).toBe(true);
+
+  await page.evaluate(ms => { localStorage.setItem('hunter-system-persist-asked', JSON.stringify(Date.now() - ms - 1000)); }, PERSIST_ASK_INTERVAL_MS);
+  await page.reload();
+  await page.waitForFunction(() => Boolean((window as any).hunterApp));
+  await expect.poll(() => page.evaluate(() => (window as any).__persistCalls)).toBe(1);
 });

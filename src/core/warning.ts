@@ -31,6 +31,7 @@ export type WarningForm = {
   readonly value?: string;
   readonly maxlength?: number;
   readonly match?: WarningMatch;
+  readonly validate?: (value: string) => string | null;
 };
 
 /** Input accepted by `ui.warn`, `warningWindow`, and `warningFaults`. */

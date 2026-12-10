@@ -7,7 +7,7 @@ import { atHunter, atSettings } from '../core/save-step.ts';
 import { withResetHour, withSound } from '../core/settings.ts';
 import { rename } from '../core/hunter/record.ts';
 import { withImportedHunters } from '../core/hunter/imported.ts';
-import { PACK_CAP, PACK_KINDS, PACK_WORDS, mergePack, packCounts, packOf, parsePack } from '../core/pack.ts';
+import { PACK_CAP, PACK_KINDS, PACK_WORDS, libraryFullWarning, mergePack, packCounts, packOf, parsePack } from '../core/pack.ts';
 import { canCode, makeCode, readCode } from '../edge/pack-code.ts';
 import { oneOf } from '../core/one-of.ts';
 import * as motion from './motion.ts';
@@ -118,11 +118,8 @@ export function register(app) {
     const sum = f => PACK_KINDS.reduce((x, k) => x + report[k][f], 0);
     const added = sum('added'), replaced = sum('replaced');
     ui.toast('System', `Custom content imported: ${added} added${replaced ? `, ${replaced} replaced` : ''}.${backedUp ? ' Previous save kept in backups.' : ''}`);
-    const full = [
-      ...PACK_KINDS.filter(k => report[k].full).map(k => `${PACK_WORDS[k][2]}: ${report[k].full} skipped (library limit is ${PACK_CAP[k]})`),
-      ...trimmedGates.map(name => `Ready gate "${name}": dropped linked monsters, NPCs, or map because their lists were full`),
-    ];
-    if (full.length) await ui.warn({ tag: 'Library full', title: 'Some did not fit', body: 'Your library was full, so these were not imported. Delete some in the Workshop and import again.', lines: full });
+    const full = libraryFullWarning(report, trimmedGates);
+    if (full) await ui.warn({ tag: 'Library full', title: 'Some did not fit', body: full.body, lines: full.lines });
     return true;
   }
   async function readPasted(box) {

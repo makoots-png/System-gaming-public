@@ -437,9 +437,9 @@ function show(/** @type {SystemWin} */ w) {
             if (err) err.textContent = o.form.match.error || `Type ${o.form.match.word} to confirm.`;
             input.focus(); input.select(); return;
           }
-          return done(v);
+        } else if (!v) {
+          if (err) err.textContent = 'Enter a value.'; input.focus(); return;
         }
-        if (!v) { if (err) err.textContent = 'Enter a value.'; input.focus(); return; }
         if (o.form.validate) {
           const problem = o.form.validate(v);
           if (problem) { if (err) err.textContent = problem; input.focus(); input.select(); return; }
@@ -525,7 +525,7 @@ export const promptText = ({ title = 'Enter text', label = 'Value', value = '', 
       tag: tag || 'Warning',
       title,
       ...(body !== undefined ? { body } : {}),
-      form: { label, value, maxlength, ...(match ? { match } : {}) },
+      form: { label, value, maxlength, ...(match ? { match } : {}), ...(validate ? { validate } : {}) },
       actions: [{ label: confirmLabel, value: true, danger: true }, { label: 'Cancel', value: null, cancel: true }],
     })
     : system({

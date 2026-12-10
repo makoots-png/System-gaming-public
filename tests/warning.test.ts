@@ -202,4 +202,12 @@ describe('warningFaults', () => {
     expect(combo.length).toBe(1);
     expect(combo[0]).toContain('both primary and danger');
   });
+
+  test('warningWindow preserves form.validate for danger promptText callers', () => {
+    const validate = (v: string) => (v === 'bad' ? 'Pick another value.' : null);
+    const spec = warningWindow({ ...clean, form: { label: 'Name', value: '', validate } });
+    expect(spec.form?.validate).toBe(validate);
+    expect(spec.form?.validate?.('bad')).toBe('Pick another value.');
+    expect(spec.form?.validate?.('good')).toBeNull();
+  });
 });

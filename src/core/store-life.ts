@@ -220,3 +220,14 @@ export function dailyBackupDue(newestAt: string | null, now: Date): boolean {
   const t = newestAt === null ? Number.NaN : Date.parse(newestAt);
   return !Number.isFinite(t) || dayKey(new Date(t), 0) !== dayKey(now, 0);
 }
+
+/** How long before boot asks for persistent storage again after a previous boot ask (7 days). */
+export const PERSIST_ASK_INTERVAL_MS = 7 * 86_400_000;
+
+/**
+ * Whether boot should ask for persistent storage given the last stored `persist-asked` value (`prev`) and `nowMs`.
+ * Returns true when `prev` is missing, a legacy boolean (`true`), non-finite, in the future, or at least `intervalMs` old.
+ */
+export function persistAskDue(prev: unknown, nowMs: number, intervalMs = PERSIST_ASK_INTERVAL_MS): boolean {
+  return !(typeof prev === 'number' && Number.isFinite(prev) && prev > 0 && nowMs >= prev && nowMs - prev < intervalMs);
+}

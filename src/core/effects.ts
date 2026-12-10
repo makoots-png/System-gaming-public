@@ -24,15 +24,15 @@ export const RANK_CAP_TEXT = 'For hunters of this rarity\'s rank or lower.';
 /** The reward-cap shape printed in keyed personal gate lines (`solo.ts` `keyCeiling`). */
 export type GateKeyCapValues = { readonly xp: number; readonly gold: number; readonly crystal: number; readonly maxItems: number };
 /** The keyed personal gate settlement sentence, with exact cap values when supplied (`solo.ts` `keyCeiling`). */
-export const gateKeyCapText = (_rank: Rank, cap?: GateKeyCapValues): string => (cap
+export const gateKeyCapText = (cap?: GateKeyCapValues): string => (cap
   ? `Rewards settle right away (up to ${cap.xp.toLocaleString('en-US')} XP, ${cap.gold.toLocaleString('en-US')} gold, ${cap.crystal.toLocaleString('en-US')} mana crystal, and ${cap.maxItems} ${cap.maxItems === 1 ? 'item' : 'items'}).`
   : 'Rewards settle right away.');
 /** What a Gate Key says on its detail card and maker preview (src/core/gates/solo.ts `keyUsed`). */
 export const gateKeyText = (rank: Rank): string =>
-  `Opens one ${rank}-rank personal gate. ${gateKeyCapText(rank)}`;
+  `Opens one ${rank}-rank personal gate. ${gateKeyCapText()}`;
 /** What the Gate Key confirm dialog says before spending one (`inventory.js`). */
 export const gateKeyConfirmText = (name: string, rank: Rank, hours: number, cap?: GateKeyCapValues): string =>
-  `Spend 1 ${name} to open one ${rank}-rank personal gate. It stays open for ${hours} ${hours === 1 ? 'hour' : 'hours'}. ${gateKeyCapText(rank, cap)}`;
+  `Spend 1 ${name} to open one ${rank}-rank personal gate. It stays open for ${hours} ${hours === 1 ? 'hour' : 'hours'}. ${gateKeyCapText(cap)}`;
 
 /** Every op an item does when used. */
 export const effectsOf = (item: ItemEffects): Op[] => [...(item.effects ?? [])];

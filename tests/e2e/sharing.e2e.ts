@@ -1,5 +1,6 @@
 // Sharing custom content (src/core/pack.ts, src/edge/pack-code.ts, the Data view and the Workshop): a code or a file
 // made on one phone, read on another, merged with Add or Replace.
+import { PACK_CAP } from '../../src/core/pack.ts';
 import { test, expect, setupGoblinDenGM, go, workshopTab, answerWindow, save, addLibraryItem, type Page } from './helpers.ts';
 
 const FROSTBITE = { label: 'Frostbite', desc: 'Cold eats at you.', ops: [{ op: 'damage', type: 'arcane', amount: { kind: 'number', value: 3 } }] };
@@ -321,4 +322,48 @@ test('a GM saves a custom gate as a ready gate, shares its HS1 code with its mon
   expect(fightInfo.phase).toBe('running');
   expect(fightInfo.names.some((n: string) => n.startsWith('Rift Stalker'))).toBe(true);
   expect(fightInfo.names).toContain('Scout Rin');
+});
+
+test('Library full window gives trimmed ready gates their own sentence beside skipped entries', async ({ device }) => {
+  const gm = await freshGM(device, 'gm-trimmed-src');
+  await gm.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.gates = [];
+      d.monsters = [{
+        id: 'm920', name: 'Ash Fang', rank: 'C', type: 'Beast', archetype: 'brute', kind: 'normal',
+        tweak: {}, abilities: [], notes: [], xp: 200, extractable: true, desc: '', statuses: [], loot: { gold: 0, items: [] },
+      }];
+      d.library.gates = [{
+        id: 'gt920', name: 'Ash Fang Lair', rank: 'C', type: 'normal', mapId: null,
+        monsters: [{ monsterId: 'm920', count: 2 }], bossId: null, npcs: [],
+        difficulty: { gate: { at: 'default' }, boss: { at: 'follows' } }, solo: false, notes: '', preset: { at: 'none' },
+      }];
+    }, 'test-setup');
+  });
+  await go(gm, 'gates');
+  const fold = gm.locator('#view-gates #gt-tpls');
+  await fold.locator('summary').tap();
+  await fold.locator('[data-tpl-custom="true"]', { hasText: 'Ash Fang Lair' }).locator('[data-act="tpl-share"]').tap();
+  const code = await readCodeWindow(gm);
+
+  const fullPhone = await freshGM(device, 'gm-trimmed-full');
+  await fullPhone.evaluate(cap => {
+    hunterApp.store.update((d: any) => {
+      d.monsters = Array.from({ length: cap }, (_, i) => ({
+        id: `m${1000 + i}`, name: `Filler ${i + 1}`, rank: 'E', type: 'Beast', archetype: 'brute', kind: 'normal',
+        tweak: {}, abilities: [], notes: [], xp: 40, extractable: false, desc: '', statuses: [], loot: { gold: 0, items: [] },
+      }));
+    }, 'test-setup');
+  }, PACK_CAP.monsters);
+
+  await paste(fullPhone, code);
+  await answerWindow(fullPhone, 'Import custom content', 'Add');
+  const fullWin = win(fullPhone, 'Some did not fit');
+  await expect(fullWin).toBeVisible();
+  await expect(fullWin.locator('.n-body p')).toHaveCount(2);
+  await expect(fullWin.locator('.n-body p').nth(0)).toHaveText('Your library was full, so the skipped entries below were not imported.');
+  await expect(fullWin.locator('.n-body p').nth(1)).toHaveText('The ready gates listed below were imported without links to full lists. Delete some entries in the Workshop and import again.');
+  await expect(fullWin.locator('.sys-lines')).toContainText(`Monsters: 1 skipped (library limit is ${PACK_CAP.monsters})`);
+  await expect(fullWin.locator('.sys-lines')).toContainText('Ready gate "Ash Fang Lair": imported without linked monsters, NPCs, or map because their lists were full');
+  await answerWindow(fullPhone, 'Some did not fit', 'Close');
 });

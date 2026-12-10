@@ -264,7 +264,7 @@ test('a player who died while the GM\'s phone was away stays dead when the GM ad
 
   await test.step('after reconnecting, the GM reads the dead sheet, adds the player dead, and the player stays dead with no false raise', async () => {
     await gm.context().setOffline(false);
-    await expect.poll(() => gm.evaluate(n => (hunterApp.api.sync.remoteSheets() as any[]).find(r => r.data.name === n)?.fresh ?? false, HUNTER), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => gm.evaluate(n => (hunterApp.api.sync.remoteSheets() as any[]).find(r => r.data.name === n)?.freshness === 'fresh', HUNTER), { timeout: 20_000 }).toBe(true);
     await combat(gm).locator('[data-hsel]').selectOption({ label: `${HUNTER} (player phone)` });
     await combat(gm).locator('[data-addh]').tap();
     await expect.poll(() => gm.evaluate(() => (hunterApp.store.get().settings.sync.outbox ?? []).length), { timeout: 20_000 }).toBe(0);

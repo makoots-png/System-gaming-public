@@ -28,7 +28,12 @@ import { abilityId, combatantId } from '../src/core/combat/ability-types.ts';
 import type { Ability } from '../src/core/combat/ability-types.ts';
 import { average, parseFormula } from '../src/core/formula.ts';
 import { CLASS_SIGNATURES } from '../src/core/registry/class-powers.ts';
+import { CLASS_TREES } from '../src/core/registry/class-trees.ts';
+import { KEYSTONES } from '../src/core/registry/keystones.ts';
+import { builtInItems } from '../src/core/registry/items.ts';
 import { UNBREAKABLE_BULWARK } from '../src/core/registry/class-tanker.ts';
+import type { Formula } from '../src/core/formula.ts';
+import type { StatusDef } from '../src/core/combat/effect-ops.ts';
 import { statusKey, statusOn } from '../src/core/combat/effect-ops.ts';
 import type { Body, StatusKey } from '../src/core/combat/effect-ops.ts';
 import type { Rolls } from '../src/core/combat/resolve.ts';
@@ -1043,7 +1048,7 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     const c1 = sensible(withTinyShield, me1, ON);
     expect(c1.type === 'act' && (c1.ability.id === bigShield.id || c1.ability.id === potion.id)).toBe(true);
 
-    // Holding a 16-HP Shield Wall (>= SHIELD_COVER 5%, < HEAL_COVER 15%): does not recast the shield, and still drinks because the shield is below HEAL_COVER
+    // Holding a 16-HP Shield Wall (>= SHIELD_COVER 5%, < HEAL_COVER 15.5%): does not recast the shield, and still drinks because the shield is below HEAL_COVER
     const withBigShield: Running = {
       ...f0,
       rows: f0.rows.map(r => (r.id === H ? { ...r, shield: { amount: 16, until: tick(f0.now + 1000), label: 'Shield Wall' } } : r)),
@@ -1083,11 +1088,11 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     const healerTurn = bulwarked(begun('S', tanker, healer, goblin));
     const healed = sensible(healerTurn, healerTurn.rows.find(r => r.id === HEALER)!, ON);
     expect(healed.type === 'act' && [healed.ability.id, healed.aim], 'the healer mends the Tanker under its Unbreakable Bulwark shield').toEqual([mend.id, T]);
-    // A shield of HEAL_COVER (15%) or more stops the heal and the potion; 9%-10% emergency/passive shields and anything below HEAL_COVER still get mended
-    expect(HEAL_COVER).toBe(0.15);
+    // A shield of HEAL_COVER (15.5%) or more stops the heal and the potion; 9%-15% emergency/kit shields and anything below HEAL_COVER still get mended
+    expect(HEAL_COVER).toBe(0.155);
     expect(HEAL_COVER).toBeGreaterThan(bulwarkShare);
     const walled = (f: Running, share: number): Running => ({ ...f, rows: f.rows.map(r => (r.id === T ? { ...r, shield: { amount: Math.ceil(share * r.sheet.hpMax), until: tick(f.now + 1000), label: 'Shield Wall' } } : r)) });
-    for (const [share, mends] of [[0.09, true], [0.10, true], [HEAL_COVER - 0.005, true], [HEAL_COVER, false], [0.16, false], [0.25, false]] as const) {
+    for (const [share, mends] of [[0.09, true], [0.10, true], [0.15, true], [HEAL_COVER - 0.005, true], [HEAL_COVER, false], [0.16, false], [0.25, false]] as const) {
       const own2 = walled(tankTurn, share), mate = walled(healerTurn, share);
       const drank = sensible(own2, own2.rows.find(r => r.id === T)!, ON), mended = sensible(mate, mate.rows.find(r => r.id === HEALER)!, ON);
       expect(drank.type === 'act' && drank.ability.id === potion.id, `drinks under a ${share} shield`).toBe(mends);
@@ -1165,5 +1170,87 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     expect(cCover.type === 'act' && cCover.ability.id, 'treats SHIELD_COVER (5%) as real cover').toBe(strike.id);
     const atEmergency = pickAt(minEmergencyShare);
     expect(atEmergency.type === 'act' && atEmergency.ability.id, 'treats emergency lowHp shield as real cover').toBe(strike.id);
+  });
+
+  test('no kit, skill, keystone, or item max-HP shield share equals HEAL_COVER (no rounding-edge collision)', () => {
+    const HP = 10_000;
+    const baseSheet = begun(H, party('tank', 'H', place(5, 5)), {
+      ...(monsterRows(statBlock(ON, 'E', { name: 'Goblin', archetype: 'brute', kind: 'normal' }), [M], ON)[0]!),
+      place: place(5, 6),
+    }).rows.find(r => r.id === H)!.sheet;
+    const mkEnv = (hpMax: number) => {
+      const sheet = { ...baseSheet, hpMax, phys: 0, magic: 0, sup: 0, armor: 0, resist: 0 };
+      const stats = { str: 0, agi: 0, vit: 0, pow: 0, ins: 0, dis: 0, pre: 0, ctl: 0 };
+      return { user: { sheet, stats, hp: hpMax * 0.3, missing: 0.7 }, target: { sheet, stats, hp: hpMax * 0.3, missing: 0.7 }, charge: 0, spent: 1 };
+    };
+    const env1 = mkEnv(HP), env0 = mkEnv(0);
+    const found: { source: string; share: number }[] = [];
+    const checkFormula = (source: string, f: Formula | undefined): void => {
+      if (!f) return;
+      const share = Math.round(average(f, env1) - average(f, env0)) / HP;
+      if (share > 0) found.push({ source, share });
+    };
+    type ShieldableOp = { readonly op: string; readonly amount?: Formula; readonly key?: string; readonly def?: StatusDef };
+    const walkOps = (source: string, ops: readonly ShieldableOp[] | undefined): void => {
+      for (const op of ops ?? []) {
+        if (op.op === 'shield' && op.amount) checkFormula(source, op.amount);
+        if (op.op === 'applyStatus' && op.def) walkDef(`${source}:${op.key ?? ''}`, op.def);
+      }
+    };
+    const walkDef = (source: string, def: StatusDef | undefined): void => {
+      if (!def) return;
+      walkOps(source, def.ops as readonly ShieldableOp[] | undefined);
+      for (const tr of def.triggers ?? []) walkOps(`${source}:${tr.on}`, tr.ops as readonly ShieldableOp[]);
+    };
+    const walkAb = (source: string, ab: Ability | null | undefined): void => {
+      if (!ab) return;
+      if (ab.effect?.type === 'shield' && ab.effect.by === 'hand') checkFormula(`${source}:${ab.name}`, ab.effect.formula);
+      walkOps(`${source}:${ab.name}`, ab.ops as readonly ShieldableOp[] | undefined);
+      if (ab.zone) {
+        walkOps(`${source}:${ab.name}:zone`, ab.zone.ops as readonly ShieldableOp[] | undefined);
+        walkOps(`${source}:${ab.name}:zoneEnd`, ab.zone.end as readonly ShieldableOp[] | undefined);
+      }
+    };
+
+    for (const [cls, sig] of Object.entries(CLASS_SIGNATURES)) {
+      if (!sig) continue;
+      walkDef(`sig:${cls}`, sig.worn?.def);
+      for (const ab of sig.actives ?? []) walkAb(`sig:${cls}`, ab);
+    }
+    for (const [cls, tree] of Object.entries(CLASS_TREES)) {
+      if (!tree) continue;
+      for (const node of tree.nodes) {
+        for (const gift of node.gifts) {
+          if (gift.kind === 'replace-worn') walkDef(`tree:${cls}:${node.id}`, gift.worn.def);
+          if (gift.kind === 'replace-active') walkAb(`tree:${cls}:${node.id}`, gift.active);
+          if (gift.kind === 'upgrade-status') walkDef(`tree:${cls}:${node.id}`, gift.def);
+        }
+      }
+    }
+    for (const [k, make] of Object.entries(SKILL_ABILITIES)) walkAb(`skill:${k}`, make(ON));
+    for (const [tier, map] of Object.entries(KEYSTONES)) {
+      for (const [k, make] of Object.entries(map)) {
+        const ks = make(ON);
+        walkDef(`ks:${tier}:${k}`, ks.worn);
+        walkAb(`ks:${tier}:${k}`, ks.active);
+      }
+    }
+    for (const it of builtInItems(ON)) {
+      walkDef(`item:${it.name}`, it.worn);
+      walkOps(`item:${it.name}`, it.effects as readonly ShieldableOp[] | undefined);
+      walkAb(`item:${it.name}`, it.active);
+    }
+
+    expect(found.length, 'inspected kit shield shares across classes, skills, keystones, and items').toBeGreaterThan(20);
+    expect(found.filter(x => Math.abs(x.share - 0.15) < 0.0005).length, 'confirms the 5 kit shields at 15% are inspected').toBeGreaterThanOrEqual(5);
+    expect(found.filter(x => Math.abs(x.share - 0.16) < 0.0005).length, 'confirms 16% barriers are inspected').toBeGreaterThanOrEqual(5);
+    expect(found.some(x => x.source.startsWith('ks:') && x.share >= 0.2), 'confirms keystone barriers are inspected').toBe(true);
+    expect(found.some(x => x.source.startsWith('item:') && Math.abs(x.share - 0.16) < 0.0005), 'confirms item barriers (Lifeline Locket) are inspected').toBe(true);
+    for (const { source, share } of found) {
+      expect(
+        Math.abs(share - HEAL_COVER),
+        `${source} shield share (${share}) must not sit on HEAL_COVER (${HEAL_COVER})`,
+      ).toBeGreaterThanOrEqual(0.004);
+    }
   });
 });

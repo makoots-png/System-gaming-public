@@ -721,9 +721,10 @@ export function register(app: SyncHost): void {
     landPage(player ? fresh : null, page, away, joined, cursor, before, catActivated);
     if (player) release();
     if (catActivated) { bindHeard(); app.emit('sync:catalog'); }
-    const wasFresh = gmRoom() && sheetsAreFresh(link, shown.gen, lastPollAt, Date.now());
+    const now = Date.now();
+    const wasFresh = gmRoom() && sheetsAreFresh(before, prevGen, lastPollAt, now);
     lastPollAt = data.startedAt;
-    const becameFresh = gmRoom() && !wasFresh && sheetsAreFresh(link, shown.gen, lastPollAt, Date.now());
+    const becameFresh = gmRoom() && !wasFresh && sheetsAreFresh(link, shown.gen, lastPollAt, now);
     heard();
     const preEmit = gmRoom() && boardChanged ? snapshotCleanDocs() : null;
     if (boardChanged || becameFresh) app.emit('sync:sheets', { sheets: shown.sheets });
@@ -1190,12 +1191,11 @@ export function register(app: SyncHost): void {
     if (!gmRoom()) return [];
     const holders = store.get().classHolders;
     const freshness = sheetFreshness(link, shown.gen, lastPollAt, Date.now());
-    const fresh = freshness === 'fresh';
     return Object.entries(view().sheets).flatMap(([text, s]) => {
       const key = parseSheetKey(text);
       if (!key || !('hunter' in s.data)) return [];
       const deviceId = deviceOf(key);
-      return [{ key, polledAt: view().presence[deviceId] || null, deviceId, hunterId: hunterIdOf(key), at: s.at, from: s.from, data: backedRemoteHunter(s.data.hunter, key, holders), fresh, freshness, ...(s.data.feed ? { feed: s.data.feed } : {}) }];
+      return [{ key, polledAt: view().presence[deviceId] || null, deviceId, hunterId: hunterIdOf(key), at: s.at, from: s.from, data: backedRemoteHunter(s.data.hunter, key, holders), freshness, ...(s.data.feed ? { feed: s.data.feed } : {}) }];
     });
   };
   /** The other players' hunters as this player's phone gets them (protocol.ts `HunterFace`), for the Give window; none on the GM's phone or alone. */

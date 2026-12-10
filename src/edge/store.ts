@@ -19,7 +19,7 @@ import type { Hunter, LoadNotice, ParseEnv, Save } from '../core/save.ts';
 import { CLASS_TREES } from '../core/registry/class-trees.ts';
 import type { ClassTreeMap } from '../core/registry/class-trees.ts';
 import { isRefused, refuse, writeInto } from '../core/save-step.ts';
-import { READ_ONLY, canTakeOver, dailyBackupDue, mayChange, noticesOf, opened, storeStep } from '../core/store-life.ts';
+import { PERSIST_ASK_INTERVAL_MS, READ_ONLY, canTakeOver, dailyBackupDue, mayChange, noticesOf, opened, persistAskDue, storeStep } from '../core/store-life.ts';
 import type { DeviceLife, LifeNotice, Opened, ReadOnlyWhy, StoreEvent, StoreLife, StoreStep, Theirs } from '../core/store-life.ts';
 import type { Applied, Step } from '../core/save-step.ts';
 import { saveId } from '../core/ids.ts';
@@ -319,16 +319,22 @@ export async function requestPersistentStorage(
   }
 }
 
+export { PERSIST_ASK_INTERVAL_MS };
+
 /**
- * One-time boot persistent-storage ask for an existing onboarded save: records that boot asked in `memory`
- * (`store.device('persist-asked')`) so a dismissed browser prompt never repeats on every load.
+ * Throttled boot persistent-storage ask for an existing onboarded save: records the epoch ms when boot last asked in
+ * `memory` (`store.device('persist-asked')`) so a dismissed prompt never repeats on every load, while re-asking after
+ * `intervalMs` (default 7 days) so Chrome/Safari engagement heuristics can still grant persistence later. Legacy boolean
+ * `true` values are treated as due.
  */
 export function askPersistentStorageAtBoot(
   memory: Memory,
   storage?: (Pick<StorageManager, 'persist'> & Partial<Pick<StorageManager, 'persisted'>>) | null,
+  nowMs = Date.now(),
+  intervalMs = PERSIST_ASK_INTERVAL_MS,
 ): boolean {
-  if (memory.read() === true) return false;
-  memory.write(true);
+  if (!persistAskDue(memory.read(), nowMs, intervalMs)) return false;
+  memory.write(nowMs);
   void requestPersistentStorage(storage);
   return true;
 }
