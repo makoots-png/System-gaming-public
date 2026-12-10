@@ -9,6 +9,7 @@ import {
 import {
   journalReadCard,
   liveJournal,
+  pinnedRecap,
   unreadJournalCount,
 } from '../core/journal.ts';
 import { parseCardId } from '../core/ids.ts';
@@ -40,6 +41,9 @@ const CSS = `
 .jr-chip.is-sealed{border-color:rgba(245,196,81,.6);color:#ffe29a}
 .jr-chip.is-priv{border-color:rgba(77,216,255,.6);color:var(--cyan)}
 .jr-chip.is-upd{border-color:rgba(107,230,163,.6);color:var(--green,#6be6a3)}
+.jr-chip.is-recap{border-color:var(--cyan);color:var(--cyan)}
+.jr-pinned{margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid var(--border-1);display:flex;flex-direction:column;gap:6px}
+.jr-pinned-lbl{font-size:var(--fs-12);font-weight:600;color:var(--cyan-dim);margin:0}
 .jr-chip.st-alive{border-color:rgba(107,230,163,.55);color:var(--green,#6be6a3)}
 .jr-chip.st-unconscious{border-color:rgba(245,196,81,.55);color:#ffe29a}
 .jr-chip.st-returned{border-color:rgba(77,216,255,.55);color:var(--cyan)}
@@ -119,6 +123,7 @@ export function register(app) {
     if (entry.sealed) parts.push(`<span class="jr-chip is-sealed" data-jr-sealed>${esc(CARD_WORDS.sealedBadge)}</span>`);
     if (entry.private) parts.push(`<span class="jr-chip is-priv" data-jr-private>${esc(CARD_WORDS.privateBadge)}</span>`);
     if (entry.updated) parts.push(`<span class="jr-chip is-upd" data-jr-updated>${esc(CARD_WORDS.updatedBadge)}</span>`);
+    if (entry.session !== undefined) parts.push(`<span class="jr-chip is-recap" data-jr-session="${entry.session}">${esc(CARD_WORDS.sessionBadge(entry.session))}</span>`);
     if (entry.kind === 'npc' && entry.npcStatus) {
       parts.push(`<span class="jr-chip st-${esc(entry.npcStatus)}" data-jr-npc-status="${esc(entry.npcStatus)}">${esc(CARD_WORDS.npcStatuses[entry.npcStatus])}</span>`);
     }
@@ -161,30 +166,39 @@ export function register(app) {
 
     if (openEntry) return detailHtml(openEntry);
 
+    const cardBtnHtml = entry => {
+      const art = entry.art ? `<span class="jr-art" aria-hidden="true">${icon(entry.art)}</span>` : '';
+      const snippet = entry.sealed
+        ? (entry.openWhen ? `${CARD_WORDS.openWhenPrefix}${entry.openWhen}` : CARD_WORDS.sealedBodyFallback)
+        : (entry.body || entry.lines[0] || '');
+      return `<button type="button" class="jr-card-btn jr-skin-${esc(entry.skin)}${entry.state === 'landed' ? ' is-unread' : ''}" data-jr-open="${esc(entry.id)}">
+        <div class="jr-card-top">
+          <span class="jr-card-title">${art}<span>${esc(entry.title)}</span></span>
+          ${badgesHtml(entry)}
+        </div>
+        ${entry.voice ? `<p class="jr-voice">${esc(entry.voice)}</p>` : ''}
+        ${snippet ? `<p class="jr-snippet">${esc(snippet.slice(0, 140))}</p>` : ''}
+      </button>`;
+    };
+
+    const pinned = pinnedRecap(live);
+    const pinnedHtml = pinned
+      ? `<div class="jr-pinned" data-jr-pinned="${esc(pinned.id)}"><p class="jr-pinned-lbl">${esc(CARD_WORDS.pinnedRecap)}</p>${cardBtnHtml(pinned)}</div>`
+      : '';
     const shelfTabs = shelves.map(sh => {
       const unread = live.filter(e => shelfOfKind(e.kind) === sh && e.state === 'landed').length;
       return `<button type="button" class="jr-shelf" role="tab" aria-selected="${view.shelf === sh ? 'true' : 'false'}" data-jr-shelf="${esc(sh)}"><span>${esc(CARD_WORDS.shelves[sh])}</span>${unread > 0 ? `<span class="jr-shelf-cnt">${unread}</span>` : ''}</button>`;
     }).join('');
-    const onShelf = live.filter(e => shelfOfKind(e.kind) === view.shelf).reverse();
+    const onShelfAll = live.filter(e => shelfOfKind(e.kind) === view.shelf).reverse();
+    const onShelf = pinned ? onShelfAll.filter(e => e.id !== pinned.id) : onShelfAll;
     const listHtml = live.length === 0
       ? `<p class="empty" data-jr-empty>${esc(CARD_WORDS.emptyJournal)}</p>`
-      : onShelf.length === 0
+      : onShelfAll.length === 0
         ? `<p class="empty" data-jr-empty-shelf>${esc(CARD_WORDS.emptyShelf)}</p>`
-        : `<ul class="jr-list">${onShelf.map(entry => {
-            const art = entry.art ? `<span class="jr-art" aria-hidden="true">${icon(entry.art)}</span>` : '';
-            const snippet = entry.sealed
-              ? (entry.openWhen ? `${CARD_WORDS.openWhenPrefix}${entry.openWhen}` : CARD_WORDS.sealedBodyFallback)
-              : (entry.body || entry.lines[0] || '');
-            return `<li><button type="button" class="jr-card-btn jr-skin-${esc(entry.skin)}${entry.state === 'landed' ? ' is-unread' : ''}" data-jr-open="${esc(entry.id)}">
-              <div class="jr-card-top">
-                <span class="jr-card-title">${art}<span>${esc(entry.title)}</span></span>
-                ${badgesHtml(entry)}
-              </div>
-              ${entry.voice ? `<p class="jr-voice">${esc(entry.voice)}</p>` : ''}
-              ${snippet ? `<p class="jr-snippet">${esc(snippet.slice(0, 140))}</p>` : ''}
-            </button></li>`;
-          }).join('')}</ul>`;
-    return `<div class="jr-shelves" role="tablist" aria-label="Journal shelves">${shelfTabs}</div>${listHtml}`;
+        : onShelf.length === 0
+          ? ''
+          : `<ul class="jr-list">${onShelf.map(entry => `<li>${cardBtnHtml(entry)}</li>`).join('')}</ul>`;
+    return `${pinnedHtml}<div class="jr-shelves" role="tablist" aria-label="Journal shelves">${shelfTabs}</div>${listHtml}`;
   }
 
   function renderView() {

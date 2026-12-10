@@ -1049,12 +1049,14 @@ export type LedgerApi = {
   summary(): string;
 };
 
-/** GM-side card composer, cue sender, and sent-cards section (src/views/cards-gm.js). */
+/** GM-side card composer, cue sender, End the night recap/report, and sent-cards section (src/views/cards-gm.js). */
 export type CardsApi = {
   /** Opens the improvised "Send a card" composer with a live "What the players see" preview. */
   compose(): Promise<void>;
   /** Sends a Session 1 cue's player-safe card directly to the seated room phones (or `targetKeys`), recording room time and GM-only fact keys. */
   sendCue(cue: Cue, targetKeys?: readonly SheetKey[] | null): boolean;
+  /** Opens the GM "End the night" modal: fact-filled Journal recap card preview/sender and copyable GM night report. */
+  endNight(): Promise<void>;
   /** Draws the GM tab's Cards section (sent cards with landing receipts, Open card for sealed cards, Take back) in `box`; answers its head summary. */
   paint(box: HTMLElement): string;
 };

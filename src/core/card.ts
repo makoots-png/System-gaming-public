@@ -59,6 +59,7 @@ export const CARD_BOUNDS = {
   linesMax: 24,
   line: 300,
   openWhen: 160,
+  sessionMax: 1e9,
 } as const;
 
 /** Maximum UTF-8 byte size of a single `card` or `cardOpen` event payload on the wire (well under server 64 KiB cap). */
@@ -85,6 +86,8 @@ export type WireCard = WireCardContent & {
   readonly voice?: ShownText;
   readonly art?: IconKey;
   readonly npcStatus?: NpcCardStatus;
+  /** Optional session number for a session recap card; the Journal pins the highest live session card. */
+  readonly session?: number;
   readonly private: boolean;
 };
 
@@ -109,6 +112,8 @@ export const CARD_WORDS = {
   unreadBadge: 'New',
   openWhenPrefix: 'Opens when: ',
   backToList: 'Back to Journal',
+  pinnedRecap: 'Last session recap',
+  sessionBadge: (session: number): string => (session >= 1 ? `Session ${session}` : 'Night recap'),
   shelves: {
     story: 'Story',
     people: 'People',
@@ -191,6 +196,19 @@ export function parseWireCard(raw: unknown): WireCard | null {
     npcStatus = s;
   }
 
+  const rawSession = own(raw, 'session');
+  let session: number | undefined;
+  if (rawSession !== undefined) {
+    if (
+      typeof rawSession !== 'number'
+      || !Number.isFinite(rawSession)
+      || !Number.isInteger(rawSession)
+      || rawSession < 0
+      || rawSession > CARD_BOUNDS.sessionMax
+    ) return null;
+    session = rawSession;
+  }
+
   const rawPriv = own(raw, 'private');
   if (rawPriv !== undefined && typeof rawPriv !== 'boolean') return null;
   const isPrivate = rawPriv === true;
@@ -207,6 +225,7 @@ export function parseWireCard(raw: unknown): WireCard | null {
     ...(voice !== undefined ? { voice } : {}),
     ...(art !== undefined ? { art } : {}),
     ...(npcStatus !== undefined ? { npcStatus } : {}),
+    ...(session !== undefined ? { session } : {}),
     private: isPrivate,
   };
 

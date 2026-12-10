@@ -188,6 +188,7 @@ export function register(app) {
 .gm-room-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
 .gm-room-strip .gm-room{margin:0;flex:1 1 200px;min-width:0}
 .gm-live-day{font-family:var(--font-mono);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 9px;border:1px solid var(--border-2);border-radius:4px;background:var(--surf-2);color:var(--ice);white-space:nowrap;flex:0 0 auto}
+.gm-room-strip #gm-end-night{min-height:var(--ctl-h);padding:4px 10px;white-space:nowrap;flex:0 0 auto}
 .gm-actions{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .gm-actions>button{flex:1 1 auto;min-height:var(--ctl-h);padding:6px 10px;white-space:nowrap}
 .gm-sh-pane{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -389,7 +390,7 @@ export function register(app) {
 @media (min-width:1100px){.gm-sheet.ui-sheet{width:min(680px,calc(100vw - 48px));max-height:min(86dvh,780px)}.gm-sheet .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-actions{flex-wrap:nowrap}.gm-actions>button{flex:0 1 auto;padding:6px 14px}.gm-sec.gm-wide-top{margin-bottom:18px}.gm-wide-top .gm-cards{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.gm-cols{display:grid;gap:18px;align-items:start}.gm-cols.gm-live-cols{grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr)}.gm-cols.gm-c2{grid-template-columns:repeat(2,minmax(0,1fr))}.gm-col{display:flex;flex-direction:column;gap:18px;min-width:0}.gm-col>.gm-sec{margin:0}.gm-col .gm-cards{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
 @media (min-width:1100px){.gm-sec.gm-wide{margin-top:18px}.gm-wide .gm-targets{grid-template-columns:repeat(auto-fill,minmax(180px,220px));max-width:1040px}.gm-wide .rw{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:10px 18px;align-items:end;max-width:1040px}.gm-wide .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-wide .rw > :not(.rw-bundle):not(.rw-nums){grid-column:1/-1}.gm-wide .rw-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;align-items:start}.gm-wide .rw-rows:empty{display:none}.gm-wide .rw-preview{max-width:680px}}
 @media (min-width:1500px){.gm-cols.gm-c3{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-tog,.gm-hp button,.gm-x,.gm-g-acts button,.gm-g-filter>button{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
+@media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-room-strip #gm-end-night,.gm-tog,.gm-hp button,.gm-x,.gm-g-acts button,.gm-g-filter>button{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.gm-tabs{position:static}}
 @media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-sheet.ui-sheet{padding-bottom:0}.gm-sheet .ui-sheet-foot{padding-bottom:12px}.gm-room-strip{padding:6px 10px;gap:6px 10px;margin-bottom:8px}.gm-actions{margin-bottom:8px}.gm-bar:has(.gm-wq[data-wq-empty="1"]):not(:has(.gm-notify-fold)){display:none}.gm-notify-fold{margin:0 0 10px}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;gap:10px;padding-bottom:4px;-webkit-overflow-scrolling:touch}.gm-cards>.gm-card{flex:0 0 min(292px,calc(100% - 24px));scroll-snap-align:start}.gm-cards>.gm-card:only-child,.gm-cards>.empty{flex:1 0 100%}}`);
 
@@ -1977,7 +1978,7 @@ export function register(app) {
         `<button type="button" role="tab" data-gm-tab="${t.id}" aria-selected="${t.id === 'live'}" tabindex="${t.id === 'live' ? 0 : -1}">${esc(t.label)}</button>`).join('')}</nav>`;
       const liveHtml = `<div class="gm-pane" data-gm-pane="live">`
         + `<div class="gm-story-pill" id="gm-story-pill" hidden><span>Story running</span><button type="button" class="quiet" data-gm-open-stories>Open</button></div>`
-        + `<div class="gm-room-strip" id="gm-room-strip"><div class="gm-room" id="gm-room"></div><span class="gm-live-day" id="gm-live-day">Day 1</span></div>`
+        + `<div class="gm-room-strip" id="gm-room-strip"><div class="gm-room" id="gm-room"></div><span class="gm-live-day" id="gm-live-day">Day 1</span><button type="button" class="quiet" id="gm-end-night" hidden>End the night</button></div>`
         + `<div class="gm-actions" id="gm-actions" role="toolbar" aria-label="GM quick actions">`
         + `<button type="button" class="primary" data-gm-act="award">Award</button>`
         + `<button type="button" data-gm-act="bcast">Broadcast</button>`
@@ -2010,7 +2011,7 @@ export function register(app) {
           <div class="gm-prep-jumps" id="gm-prep-jumps" role="navigation" aria-label="Prep screens">${PREP_JUMPS.map(([id, label]) => `<button type="button" class="quiet" data-prep-go="${id}">${esc(label)}</button>`).join('')}</div></div>`
         + [
           section('cheat', 'GM cheat sheet', `
-          <div class="gm-row"><button type="button" class="primary" id="gm-s-go">Start session</button></div>
+          <div class="gm-row"><button type="button" class="primary" id="gm-s-go">Start session</button><button type="button" id="gm-s-end" hidden>End the night</button></div>
           <div class="gm-msg" id="gm-s-msg" role="status"></div><div id="gm-cheat"></div>`),
           section('stories', 'Stories', '<div id="gm-stories"></div>', false, true),
           section('classes', 'Unique classes', '<div id="gm-classes"></div>', false, true),
@@ -2086,6 +2087,7 @@ export function register(app) {
         if (t.dataset.prepGo === 'shadows') { app.go('shadows'); return; }
         if (t.dataset.prepGo === 'keystones') { app.go('keystones'); return; }
         if (t.id === 'gm-send-card') { void A().cards.compose(); return; }
+        if (t.id === 'gm-end-night' || t.id === 'gm-s-end') { void A().cards.endNight(); return; }
         if (t.hasAttribute('data-gminvite')) { app.go('room'); return; }
         if (t.hasAttribute('data-gmstarter')) { void loadStarterCampaign(app); return; }
         if (t.hasAttribute('data-gmprimer')) {
@@ -2164,6 +2166,9 @@ export function register(app) {
       const dayText = `Day ${S().world.day}`;
       const dayEl = $('#gm-day'); if (dayEl) dayEl.textContent = dayText;
       const liveDayEl = $('#gm-live-day'); if (liveDayEl) liveDayEl.textContent = dayText;
+      const noSession = S().world.session < 1;
+      const endLiveEl = $('#gm-end-night'); if (endLiveEl) endLiveEl.hidden = noSession;
+      const endPrepEl = $('#gm-s-end'); if (endPrepEl) endPrepEl.hidden = noSession;
       if (activeSheet && activeSheet.kind === 'gate') renderGateSheet();
       syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue(); renderDamageTypes(); renderGrievousCuts();
       root.querySelectorAll('[data-feats]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.feats === 'on') === app.rules().feats.on)));

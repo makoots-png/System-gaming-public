@@ -1,6 +1,7 @@
 // quests.js (U03): quest kinds, objectives, daily reset engine, penalty zone, job change, urgent auto-fail.
 import { dueAt as dueIn, nextReset } from '../edge/rules.ts';
 import { RETURN_WORDS, canDeleteQuest, returnNotice } from '../core/hunter/penalty.ts';
+import { LAST_SESSION_WORDS, lastSessionBannerFor, markLastSessionSeen, parseLastSessionSeen } from '../core/hunter/chronicle-view.ts';
 import { CHAIN_WORDS, canReissue } from '../core/hunter/job-chain.ts';
 import { COMPLETER, completerOf, mayChangeQuest, reportsProgress, systemCounts } from '../core/hunter/quest-rights.ts';
 import { SECRET_WORDS } from '../core/hunter/quest-secret.ts';
@@ -109,6 +110,9 @@ const STYLE = `
 .ret-copy{flex:1 1 200px;min-width:0}
 .ret-title{margin:0;font-size:15px;font-weight:600;color:var(--ice);overflow-wrap:anywhere}
 .ret-body{margin:2px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.ret-last{margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--border-1)}
+.ret-last-h{margin:0 0 3px;font-size:12px;font-weight:600;color:var(--cyan-dim)}
+.ret-last-list{margin:0;padding-left:16px;font-size:13px;line-height:1.38;color:var(--ice);display:flex;flex-direction:column;gap:2px}
 .ret-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ret-acts button{min-height:var(--ctl-h)}
 @media (pointer:coarse),(max-width:720px){.ret-acts button{min-height:44px;min-width:44px}}
@@ -345,6 +349,36 @@ export function register(app) {
   }
   /** Calm return notices shown on Status after a missed-daily rollover, by hunter id (cleared on Dismiss or when the penalty ends). */
   const returned = new Map();
+  const recapSeenMemory = store.device('last-session-seen');
+  let lastReturnBanner = '';
+  function returnBannerKey(h, data) {
+    if (!h || !data) return '';
+    return data.kind === 'penalty'
+      ? `${h.id}:penalty:${data.notice.title}:${data.last?.session ?? 0}:${data.last?.lines.length ?? 0}`
+      : `${h.id}:recap:${data.last.session}:${data.last.lines.length}`;
+  }
+  function returnBannerData(h) {
+    if (!h) return null;
+    const rec = h.penalty ? returned.get(h.id) : null;
+    const today = stepTime(store.get(), new Date()).today;
+    const seated = app.seat() !== 'alone';
+    const wd = app.api.sync.doc('world');
+    const roomSession = wd && typeof wd.session === 'number' ? wd.session : (app.isGM() ? store.get().world.session : null);
+    const seen = parseLastSessionSeen(recapSeenMemory.read());
+    if (rec) {
+      const last = lastSessionBannerFor(h, { today, seated, roomSession, seen, force: true });
+      const notice = returnNotice({
+        days: rec.days,
+        penaltyCheck: app.rules().penaltyCheck,
+        ...(rec.many ? { name: rec.name } : {}),
+      });
+      return { kind: /** @type {const} */ ('penalty'), notice, last };
+    }
+    const last = lastSessionBannerFor(h, { today, seated, roomSession, seen });
+    if (!last) return null;
+    const many = store.get().hunters.length > 1;
+    return { kind: /** @type {const} */ ('recap'), title: LAST_SESSION_WORDS.welcomeTitle(many ? h.name : undefined), last };
+  }
   /**
    * The rollover and what each overdue quest costs, with what this phone's fight holds of a cost on its row, in one write
    * (grant.ts `rolledOver`); then a calm return notice for any missed-daily penalty (no blocking alarm popup) and windows
@@ -680,7 +714,9 @@ export function register(app) {
     order: 2,
     when() {
       const h = store.active();
-      return !!h && !!h.penalty && returned.has(h.id);
+      const data = returnBannerData(h);
+      lastReturnBanner = returnBannerKey(h, data);
+      return !!data;
     },
     mount(el) {
       el.addEventListener('click', e => {
@@ -688,26 +724,45 @@ export function register(app) {
         if (!t) return;
         const h = store.active();
         if (t.closest('[data-ret-quests]')) {
-          if (h) returned.delete(h.id);
+          if (h) {
+            const data = returnBannerData(h);
+            returned.delete(h.id);
+            if (data?.last) recapSeenMemory.write(markLastSessionSeen(parseLastSessionSeen(recapSeenMemory.read()), h.id, data.last.session));
+          }
           tab = 'active';
           app.go('quests');
         } else if (t.closest('[data-ret-dismiss]')) {
-          if (h) returned.delete(h.id);
+          if (h) {
+            const data = returnBannerData(h);
+            returned.delete(h.id);
+            if (data?.last) recapSeenMemory.write(markLastSessionSeen(parseLastSessionSeen(recapSeenMemory.read()), h.id, data.last.session));
+          }
           app.redraw();
         }
       });
     },
     update(el) {
-      const h = store.active(), rec = h && returned.get(h.id);
-      if (!h || !rec || !h.penalty) { el.innerHTML = ''; return; }
-      const notice = returnNotice({ days: rec.days, penaltyCheck: app.rules().penaltyCheck, ...(rec.many ? { name: rec.name } : {}) });
-      const html = `<div class="ret-bar" data-return-notice role="status">
-        <div class="ret-copy"><p class="ret-title">${esc(notice.title)}</p><p class="ret-body">${esc(notice.body)}</p></div>
-        <div class="ret-acts">
-          <button type="button" class="primary" data-ret-quests>${esc(RETURN_WORDS.openQuests)}</button>
-          <button type="button" data-ret-dismiss aria-label="${esc(RETURN_WORDS.dismissAria)}">${esc(RETURN_WORDS.dismiss)}</button>
-        </div>
-      </div>`;
+      const h = store.active();
+      const data = returnBannerData(h);
+      lastReturnBanner = returnBannerKey(h, data);
+      if (!data) { el.innerHTML = ''; return; }
+      const lastHtml = last => (last && last.lines.length
+        ? `<div class="ret-last" data-ret-last><p class="ret-last-h">${esc(last.heading)}</p><ul class="ret-last-list">${last.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`
+        : '');
+      const html = data.kind === 'penalty'
+        ? `<div class="ret-bar" data-return-notice role="status">
+            <div class="ret-copy"><p class="ret-title">${esc(data.notice.title)}</p><p class="ret-body">${esc(data.notice.body)}</p>${lastHtml(data.last)}</div>
+            <div class="ret-acts">
+              <button type="button" class="primary" data-ret-quests>${esc(RETURN_WORDS.openQuests)}</button>
+              <button type="button" data-ret-dismiss aria-label="${esc(RETURN_WORDS.dismissAria)}">${esc(RETURN_WORDS.dismiss)}</button>
+            </div>
+          </div>`
+        : `<div class="ret-bar" data-return-notice role="status">
+            <div class="ret-copy"><p class="ret-title">${esc(data.title)}</p>${lastHtml(data.last)}</div>
+            <div class="ret-acts">
+              <button type="button" data-ret-dismiss aria-label="${esc(RETURN_WORDS.dismissAria)}">${esc(RETURN_WORDS.dismiss)}</button>
+            </div>
+          </div>`;
       if (el.dataset.retSig !== html) { el.dataset.retSig = html; el.innerHTML = html; }
     },
   });
@@ -731,7 +786,16 @@ export function register(app) {
     if (dailiesFollow(store.get(), R) === store.get()) return;
     if (!store.apply('daily-rules', s => dailiesFollow(s, R)).ok) return;
   }
-  app.on('sync:docs', () => { syncRoomDailies(); arm(); });
+  app.on('sync:docs', () => {
+    syncRoomDailies();
+    arm();
+    const h = store.active();
+    const nextKey = returnBannerKey(h, returnBannerData(h));
+    if (nextKey !== lastReturnBanner) {
+      lastReturnBanner = nextKey;
+      app.redraw();
+    }
+  });
   // the first check waits for every module: the rollover asks who the GM is, which the room link answers (sync, listed later)
   app.on('ready', checkDaily);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDaily(); });

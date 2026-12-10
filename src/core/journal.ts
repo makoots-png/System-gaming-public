@@ -41,6 +41,8 @@ export type JournalEntry = {
   readonly voice?: ShownText;
   readonly art?: IconKey;
   readonly npcStatus?: NpcCardStatus;
+  /** Optional session number for a session recap card; Journal pins the highest live session card. */
+  readonly session?: number;
   readonly private: boolean;
   readonly sealed: boolean;
   readonly openWhen: ShownText;
@@ -78,6 +80,7 @@ export function newJournalEntry(card: WireCard, roomAt: string): JournalEntry {
     ...(card.voice !== undefined ? { voice: card.voice } : {}),
     ...(card.art !== undefined ? { art: card.art } : {}),
     ...(card.npcStatus !== undefined ? { npcStatus: card.npcStatus } : {}),
+    ...(card.session !== undefined ? { session: card.session } : {}),
     private: card.private,
     sealed: card.sealed,
     openWhen: 'openWhen' in card ? card.openWhen : shownText(''),
@@ -127,6 +130,7 @@ export function cardStep(entry: JournalEntry, event: CardMachineEvent): JournalE
         ...(c.voice !== undefined ? { voice: c.voice } : {}),
         ...(c.art !== undefined ? { art: c.art } : {}),
         ...(c.npcStatus !== undefined ? { npcStatus: c.npcStatus } : {}),
+        ...(c.session !== undefined ? { session: c.session } : {}),
         private: c.private,
         sealed: c.sealed,
         openWhen: nextOpenWhen,
@@ -150,10 +154,10 @@ export function cardStep(entry: JournalEntry, event: CardMachineEvent): JournalE
   }
 }
 
-/** Whether a Journal card is protected from compaction (handouts, clues, NPC cards, and private cards are never compacted away). */
-export function isProtectedCard(entry: Pick<JournalEntry, 'state' | 'kind' | 'private'>): boolean {
+/** Whether a Journal card is protected from compaction (handouts, clues, NPC cards, private cards, and session recaps are never compacted away). */
+export function isProtectedCard(entry: Pick<JournalEntry, 'state' | 'kind' | 'private' | 'session'>): boolean {
   if (entry.state === 'gone') return false;
-  return entry.private || entry.kind === 'handout' || entry.kind === 'clue' || entry.kind === 'npc';
+  return entry.private || entry.session !== undefined || entry.kind === 'handout' || entry.kind === 'clue' || entry.kind === 'npc';
 }
 
 /**
@@ -250,6 +254,19 @@ export const unreadJournalCount = (entries: readonly JournalEntry[]): number =>
   entries.filter(e => e.state === 'landed').length;
 
 /**
+ * Returns the live session recap card with the highest `session` number (or null if none exist).
+ * Ties break in favor of the latest card in `entries`.
+ */
+export function pinnedRecap(entries: readonly JournalEntry[]): JournalEntry | null {
+  let best: JournalEntry | null = null;
+  for (const e of entries) {
+    if (e.state === 'gone' || e.session === undefined) continue;
+    if (!best || e.session >= best.session!) best = e;
+  }
+  return best;
+}
+
+/**
  * Builds the compact `feed` receipt for the next sheet push: the newest up to `FEED_MAX` (24) live card ids
  * (`landed`) and unread card ids (`unopened`).
  */
@@ -291,6 +308,14 @@ export function parseJournal(raw: unknown): JournalEntry[] {
     const art: IconKey | undefined = isIconKey(rawArt) ? rawArt : undefined;
     const rawStatus = own(item, 'npcStatus');
     const npcStatus: NpcCardStatus | undefined = kind === 'npc' ? (oneOf(rawStatus, NPC_CARD_STATUSES, null) ?? undefined) : undefined;
+    const rawSession = own(item, 'session');
+    const session: number | undefined = typeof rawSession === 'number'
+      && Number.isFinite(rawSession)
+      && Number.isInteger(rawSession)
+      && rawSession >= 0
+      && rawSession <= CARD_BOUNDS.sessionMax
+      ? rawSession
+      : undefined;
     const isPrivate = own(item, 'private') === true;
     const sealed = state !== 'gone' && own(item, 'sealed') === true;
     const rawOpenWhen = own(item, 'openWhen');
@@ -318,6 +343,7 @@ export function parseJournal(raw: unknown): JournalEntry[] {
       ...(voice !== undefined ? { voice } : {}),
       ...(art !== undefined ? { art } : {}),
       ...(npcStatus !== undefined ? { npcStatus } : {}),
+      ...(session !== undefined ? { session } : {}),
       private: isPrivate,
       sealed,
       openWhen,

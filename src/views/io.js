@@ -27,7 +27,7 @@ function download(name, text) {
 }
 
 const kb = b => (b >= 1048576 ? (b / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
-const BACKUP_REASON = { manual: 'Manual', daily: 'Daily', session: 'Session start', 'pre-import': 'Before import', 'pre-restore': 'Before restore', 'pre-reset': 'Before reset', 'pre-delete-hunter': 'Before deleting hunter', unreadable: 'Unreadable save' };
+const BACKUP_REASON = { manual: 'Manual', daily: 'Daily', session: 'Session start', 'session-end': 'Session end', 'pre-import': 'Before import', 'pre-restore': 'Before restore', 'pre-reset': 'Before reset', 'pre-delete-hunter': 'Before deleting hunter', unreadable: 'Unreadable save' };
 const backupLabel = r => BACKUP_REASON[r] || r;
 
 /** "1 status, 2 items and 1 monster" for the kinds that have any, or "nothing". */

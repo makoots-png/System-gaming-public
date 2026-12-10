@@ -11,7 +11,9 @@ import {
 } from '../core/card.ts';
 import { cueToWireCard } from '../core/cue.ts';
 import { parseCardId, parseFactKey, parseSheetKey } from '../core/ids.ts';
+import { NIGHT_WORDS, nightEnded, nightOf, nightRecapCard, nightRecapDraft, nightReportText } from '../core/night.ts';
 import { oneOf } from '../core/one-of.ts';
+import { visibleLocalHunters } from '../core/party.ts';
 import {
   FACT_KEYS_MAX,
   markSentCardGone,
@@ -47,6 +49,17 @@ const CSS = `
 .cg-acts{display:flex;gap:8px;flex-wrap:wrap}
 .cg-acts button{min-height:var(--ctl-h)}
 #gm-cards-list .gm-row button{min-height:var(--ctl-h)}
+.nt-sec{display:flex;flex-direction:column;gap:8px}
+.nt-sec+.nt-sec{margin-top:6px;padding-top:12px;border-top:1px solid var(--border-1)}
+.nt-h{margin:0;font-size:var(--fs-14);font-weight:600;color:var(--ice)}
+.nt-hint{margin:0;font-size:var(--fs-13);line-height:1.4;color:var(--muted)}
+.nt-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nt-row button{min-height:var(--ctl-h)}
+.nt-msg{margin:0;font-size:var(--fs-13);color:var(--cyan-dim);min-height:1.2em}
+.nt-msg.err{color:var(--red)}
+.nt-cut{margin:0;padding:8px 10px;border:1px solid rgba(245,196,81,.55);border-radius:var(--radius-2);background:rgba(40,30,10,.3);font-size:var(--fs-13);line-height:1.4;color:#ffe29a}
+.nt-report{width:100%;font-family:var(--font-mono);font-size:var(--fs-12);line-height:1.45;padding:10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-0);color:var(--ice);resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
+@media (pointer:coarse),(max-width:720px){.nt-row button{min-height:44px}.nt-report{font-size:13px}}
 `;
 
 /** @param {import('./app.ts').App} app */
@@ -370,6 +383,196 @@ export function register(app) {
     });
   }
 
+  /** Opens the GM "End the night" modal: fact-filled Journal recap card sender and copyable GM night report. */
+  function endNight() {
+    if (!app.isGM()) return Promise.resolve();
+    return new Promise(resolve => {
+      const trigger = document.activeElement;
+      const room = app.seat() === 'gm' ? A().sync.room() : null;
+      const remotes = A().sync.remoteSheets();
+      const nowIso = roomTimeIso();
+      const summary = nightOf(S(), S().world.session, { sheets: remotes, R: app.rules(), nowIso });
+      const draft = nightRecapDraft(summary);
+      const reportText = nightReportText(summary);
+      const cardId = mintCardId();
+      let modalBackup = /** @type {boolean | null} */ (null);
+      let sentOnce = false;
+      const uid = `nt${A().sync.stamp().now.toString(36)}`;
+      const sendLabel = room ? NIGHT_WORDS.sendRoom : NIGHT_WORDS.sendLocal;
+      const cutHtml = summary.cut.length > 0
+        ? `<p class="nt-cut" data-nt-cut>${esc(NIGHT_WORDS.cutNotice(summary.cut))}</p>`
+        : '';
+
+      const el = h(`<div class="overlay sys-overlay show">
+        <div class="sys-window dlg-plain k-info dlg-form cg-win" role="dialog" aria-modal="true" aria-labelledby="${uid}-t" data-end-night-dialog>
+          <h2 class="n-big sys-title" id="${uid}-t">${esc(NIGHT_WORDS.title(summary.session))}</h2>
+          <div class="cg-form">
+            <section class="nt-sec" aria-labelledby="${uid}-recap-h">
+              <h3 class="nt-h" id="${uid}-recap-h">${esc(NIGHT_WORDS.recapSection)}</h3>
+              <p class="nt-hint">${esc(NIGHT_WORDS.recapHint)}</p>
+              ${ui.field(NIGHT_WORDS.titleLabel, `<input type="text" data-nt-title maxlength="${CARD_BOUNDS.title}" autocomplete="off">`)}
+              ${ui.field(NIGHT_WORDS.noteLabel, `<textarea data-nt-note rows="2" maxlength="${CARD_BOUNDS.body}" placeholder="${esc(NIGHT_WORDS.notePlaceholder)}"></textarea>`)}
+              ${cutHtml}
+              <div class="lbl">${esc(NIGHT_WORDS.previewLabel)}</div>
+              <div class="cg-prev cg-prev-system" data-nt-prev></div>
+              <div class="nt-row">
+                <button type="button" class="primary" data-nt-send>${esc(sendLabel)}</button>
+              </div>
+              <p class="nt-msg" role="status" data-nt-send-msg></p>
+            </section>
+            <section class="nt-sec" aria-labelledby="${uid}-report-h">
+              <h3 class="nt-h" id="${uid}-report-h">${esc(NIGHT_WORDS.reportSection)}</h3>
+              <p class="nt-hint">${esc(NIGHT_WORDS.reportHint)}</p>
+              <textarea class="nt-report" data-nt-report readonly rows="10" aria-label="${esc(NIGHT_WORDS.reportSection)}"></textarea>
+              <div class="nt-row">
+                <button type="button" data-nt-copy>${esc(NIGHT_WORDS.copyReport)}</button>
+              </div>
+              <p class="nt-msg" role="status" data-nt-copy-msg></p>
+            </section>
+          </div>
+          <div class="sys-actions dlg-actions">
+            <button type="button" data-nt-close>${esc(NIGHT_WORDS.close)}</button>
+          </div>
+        </div>
+      </div>`);
+
+      const win = /** @type {HTMLElement} */ (el.firstElementChild);
+      const q = sel => win.querySelector(sel);
+      const titleEl = /** @type {HTMLInputElement} */ (q('[data-nt-title]'));
+      const noteEl = /** @type {HTMLTextAreaElement} */ (q('[data-nt-note]'));
+      const prevEl = /** @type {HTMLElement} */ (q('[data-nt-prev]'));
+      const sendBtn = /** @type {HTMLButtonElement} */ (q('[data-nt-send]'));
+      const sendMsgEl = /** @type {HTMLElement} */ (q('[data-nt-send-msg]'));
+      const reportEl = /** @type {HTMLTextAreaElement} */ (q('[data-nt-report]'));
+      const copyMsgEl = /** @type {HTMLElement} */ (q('[data-nt-copy-msg]'));
+
+      titleEl.value = draft.title;
+      reportEl.value = reportText;
+
+      const close = () => {
+        closeWindow(me);
+        if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+        resolve(undefined);
+      };
+
+      function updatePreview() {
+        const title = titleEl.value.trim() || draft.title;
+        const note = noteEl.value.trim();
+        const body = note || (draft.lines.length === 0 ? NIGHT_WORDS.emptyRecapBody : '');
+        const linesHtml = draft.lines.length
+          ? `<ul>${draft.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
+          : '';
+        prevEl.innerHTML = `<h4>${esc(title)}</h4>${body ? `<p>${esc(body)}</p>` : ''}${linesHtml}`;
+      }
+
+      async function copyReport() {
+        copyMsgEl.classList.remove('err');
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(reportText);
+            copyMsgEl.textContent = NIGHT_WORDS.copied;
+            return;
+          }
+        } catch { /* fall back to textarea select copy */ }
+        try {
+          reportEl.focus();
+          reportEl.select();
+          const ok = document.execCommand && document.execCommand('copy');
+          if (ok) {
+            copyMsgEl.textContent = NIGHT_WORDS.copied;
+            return;
+          }
+        } catch { /* show manual copy guidance */ }
+        copyMsgEl.classList.add('err');
+        copyMsgEl.textContent = NIGHT_WORDS.copyFailed;
+      }
+
+      function sendRecap() {
+        if (sendBtn.disabled) return;
+        sendMsgEl.classList.remove('err');
+        if (modalBackup === null) modalBackup = store.backupNow('session-end');
+        const backup = modalBackup;
+        const wireCard = nightRecapCard(summary, {
+          id: cardId,
+          title: titleEl.value,
+          note: noteEl.value,
+        });
+        const ev = A().sync.event('card', { card: wireCard });
+        if (!ev) {
+          sendMsgEl.classList.add('err');
+          sendMsgEl.textContent = NIGHT_WORDS.tooLarge;
+          return;
+        }
+        const liveRoom = app.seat() === 'gm' ? A().sync.room() : null;
+        if (liveRoom) {
+          const posted = A().sync.post(ev);
+          if (!posted.ok) {
+            sendMsgEl.classList.add('err');
+            sendMsgEl.textContent = NIGHT_WORDS.postFailed;
+            return;
+          }
+        }
+        const roomAt = roomTimeIso();
+        const localHunterIds = visibleLocalHunters(S().hunters, { hasRemotes: remotes.length > 0, R: app.rules() }).map(x => x.id);
+        const stamp = { at: roomAt, cap: app.rules().logCap };
+        const ok = ui.wrote(NIGHT_WORDS.button, store.apply('night-end', s => nightEnded(
+          recordSentCard(s, {
+            id: cardId,
+            eventId: ev.payload.eid,
+            room: liveRoom,
+            roomAt,
+            to: null,
+            kind: wireCard.kind,
+            title: wireCard.title,
+            sealed: false,
+            cueId: null,
+            factKeys: [],
+          }),
+          { card: wireCard, localHunterIds, roomAt, summary, backup, stamp, logEnd: !sentOnce },
+        )));
+        if (ok) {
+          sentOnce = true;
+          sendBtn.disabled = true;
+          sendBtn.textContent = liveRoom ? NIGHT_WORDS.sentRoomBtn : NIGHT_WORDS.sentLocalBtn;
+          const msg = liveRoom ? NIGHT_WORDS.sentRoom(summary.session, backup) : NIGHT_WORDS.sentLocal(summary.session, backup);
+          sendMsgEl.textContent = msg;
+          ui.toast(NIGHT_WORDS.button, msg, { kind: 'good' });
+        }
+      }
+
+      const me = openWindow('story', () => {
+        document.body.appendChild(el);
+        return { root: el, win };
+      }, e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+        if (e.key === 'Tab') trapTab(e, win);
+      });
+
+      win.addEventListener('input', e => {
+        updatePreview();
+        const t = /** @type {EventTarget | null} */ (e.target);
+        if (sentOnce && (t === titleEl || t === noteEl)) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = room ? NIGHT_WORDS.updateRoom : NIGHT_WORDS.updateLocal;
+        }
+      });
+      el.addEventListener('click', e => {
+        if (e.target === el) { close(); return; }
+        const b = /** @type {Element | null} */ (e.target)?.closest?.('button');
+        if (!b || !win.contains(b)) return;
+        if ('ntClose' in b.dataset) { close(); return; }
+        if ('ntSend' in b.dataset) { sendRecap(); return; }
+        if ('ntCopy' in b.dataset) { void copyReport(); }
+      });
+
+      updatePreview();
+      void enter(win);
+      void enter(el, 'fade');
+      noteEl.focus({ preventScroll: true });
+      win.scrollTop = 0;
+    });
+  }
+
   /** Paints the GM tab's Cards section (sent cards list, landing badges, Open card, Take back) and returns its header summary. */
   function paint(box) {
     if (!box.dataset.cgWired) {
@@ -418,5 +621,5 @@ export function register(app) {
     return liveCount > 0 ? `${liveCount} sent` : '';
   }
 
-  app.api.cards = { compose, sendCue, paint };
+  app.api.cards = { compose, sendCue, endNight, paint };
 }

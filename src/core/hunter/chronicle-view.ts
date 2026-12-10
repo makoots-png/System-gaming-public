@@ -6,6 +6,8 @@
 // draw the same value, the GM's from a player's pushed sheet (chronicle.ts `pushedChronicle`: no feat in progress
 // travels, so that list is empty there). `boardLine` is the GM board's line of a hunter's feats.
 import type { Rules } from '../rules.ts';
+import { dayGap } from '../day.ts';
+import type { DayKey } from '../day.ts';
 import { grantLines } from '../rewards.ts';
 import type { RewardRules } from '../rewards.ts';
 import { PUSHED_FACTS, PUSHED_FEATS } from './chronicle.ts';
@@ -189,4 +191,236 @@ export function featsSeen(seen: unknown, sheets: readonly SheetFeats[]): { reado
   }
   for (const [k, l] of Object.entries(was)) if (!Object.hasOwn(next, k)) next[k] = l;
   return { told, seen: Object.fromEntries(Object.entries(next).slice(0, SEEN_SHEETS_MAX)) };
+}
+
+// ── per-hunter last-session recap (fun-100x U7 / F8) ──
+
+/** Structured summary of what one hunter did during a single session, built strictly from typed chronicle facts. */
+export type HunterRecap = {
+  readonly session: number;
+  readonly fights: number;
+  readonly fightsWon: number;
+  readonly soloRuns: number;
+  readonly soloWon: number;
+  readonly gates: readonly string[];
+  readonly bosses: number;
+  readonly kills: number;
+  readonly levels: readonly number[];
+  readonly feats: readonly string[];
+  readonly questsDone: number;
+  readonly falls: number;
+  readonly titles: readonly string[];
+  readonly shadows: readonly string[];
+  /** At most 5 plain summary lines for the Welcome back banner and recap cards. */
+  readonly lines: readonly string[];
+};
+
+/** Maximum summary lines shown per hunter in a Last session recap. */
+export const RECAP_LINES_MAX = 5;
+
+const unique = (items: readonly string[]): string[] => {
+  const out: string[] = [];
+  for (const s of items) if (s && !out.includes(s)) out.push(s);
+  return out;
+};
+
+/**
+ * Pure per-hunter summary of session `session` from kept chronicle facts (never reads `Save.log`).
+ * Counts falls without double-counting fight deaths recorded in both `fight.downs` and `life` facts.
+ */
+export function recapOf(chronicle: Pick<Chronicle, 'facts'>, session: number): HunterRecap {
+  const facts = chronicle.facts.filter(f => f.session === session);
+  let fights = 0, fightsWon = 0, soloRuns = 0, soloWon = 0, bosses = 0, kills = 0, questsDone = 0;
+  let fightDowns = 0, fightLifeDeaths = 0, otherDeaths = 0;
+  const gatesRaw: string[] = [];
+  const levels: number[] = [];
+  const featsRaw: string[] = [];
+  const titlesRaw: string[] = [];
+  const shadowsRaw: string[] = [];
+
+  for (const f of facts) {
+    switch (f.kind) {
+      case 'fight':
+        fights++;
+        if (f.outcome === 'won') fightsWon++;
+        bosses += f.bosses;
+        kills += f.kills;
+        fightDowns += f.downs;
+        break;
+      case 'solo':
+        soloRuns++;
+        if (f.outcome === 'won') soloWon++;
+        break;
+      case 'gate':
+        if (f.name) gatesRaw.push(f.name);
+        break;
+      case 'level':
+        levels.push(f.level);
+        break;
+      case 'feat':
+        if (f.name) featsRaw.push(f.name);
+        break;
+      case 'quest':
+        if (f.end === 'done') questsDone++;
+        break;
+      case 'life':
+        if (f.news === 'died') {
+          if (f.how === 'fight') fightLifeDeaths++;
+          else otherDeaths++;
+        }
+        break;
+      case 'title':
+        if (f.name) titlesRaw.push(f.name);
+        break;
+      case 'shadow':
+        if (f.name) shadowsRaw.push(f.name);
+        break;
+      default:
+        break;
+    }
+  }
+
+  const gates = unique(gatesRaw);
+  const feats = unique(featsRaw);
+  const titles = unique(titlesRaw);
+  const shadows = unique(shadowsRaw);
+  const falls = Math.max(fightDowns, fightLifeDeaths) + otherDeaths;
+
+  const lines: string[] = [];
+  if (gates.length === 1) lines.push(`Cleared ${gates[0]}.`);
+  else if (gates.length === 2) lines.push(`Cleared ${gates[0]} and ${gates[1]}.`);
+  else if (gates.length > 2) lines.push(`Cleared ${n(gates.length)} gates (${gates[0]}, ${gates[1]}, and ${n(gates.length - 2)} more).`);
+
+  if (fights > 0) {
+    const bossPart = bosses > 0 ? ` and defeated ${count(bosses, 'boss', 'bosses')}` : '';
+    if (fights === 1 && fightsWon === 1) lines.push(`Won 1 fight${bossPart}.`);
+    else if (fights > 1 && fightsWon === fights) lines.push(`Won ${count(fights, 'fight')}${bossPart}.`);
+    else lines.push(`Fought ${count(fights, 'fight')} (${n(fightsWon)} won)${bossPart}.`);
+  }
+
+  if (levels.length > 0) {
+    const top = Math.max(...levels);
+    lines.push(levels.length === 1 ? `Reached level ${n(top)}.` : `Reached level ${n(top)} (+${count(levels.length, 'level')}).`);
+  }
+
+  if (feats.length === 1) lines.push(`Earned the feat ${feats[0]}.`);
+  else if (feats.length === 2) lines.push(`Earned 2 feats: ${feats[0]} and ${feats[1]}.`);
+  else if (feats.length > 2) lines.push(`Earned ${n(feats.length)} feats (${feats[0]}, ${feats[1]}, and ${n(feats.length - 2)} more).`);
+
+  if (falls > 0) lines.push(falls === 1 ? 'Fell once.' : `Fell ${n(falls)} times.`);
+  if (soloRuns > 0 && lines.length < RECAP_LINES_MAX) lines.push(`Completed ${count(soloRuns, 'solo run')} (${n(soloWon)} won).`);
+  if (titles.length > 0 && lines.length < RECAP_LINES_MAX) lines.push(titles.length === 1 ? `Earned the title ${titles[0]}.` : `Earned ${count(titles.length, 'title')}.`);
+  if (shadows.length > 0 && lines.length < RECAP_LINES_MAX) lines.push(`Added ${count(shadows.length, 'shadow')} to your army.`);
+  if (questsDone > 0 && lines.length < RECAP_LINES_MAX) lines.push(`Completed ${count(questsDone, 'quest')}.`);
+
+  return {
+    session,
+    fights,
+    fightsWon,
+    soloRuns,
+    soloWon,
+    gates,
+    bosses,
+    kills,
+    levels,
+    feats,
+    questsDone,
+    falls,
+    titles,
+    shadows,
+    lines: lines.slice(0, RECAP_LINES_MAX),
+  };
+}
+
+/** Highest session number (`>= 1`) with kept facts in `chronicle`, or null if none. */
+export function lastSessionOf(chronicle: Pick<Chronicle, 'facts'>): number | null {
+  let max = 0;
+  for (const f of chronicle.facts) if (f.session > max) max = f.session;
+  return max >= 1 ? max : null;
+}
+
+/** Latest `DayKey` among facts of `session` in `chronicle`, or null if none. */
+export function lastSessionDay(chronicle: Pick<Chronicle, 'facts'>, session: number): DayKey | null {
+  let latest: DayKey | null = null;
+  for (const f of chronicle.facts) {
+    if (f.session !== session) continue;
+    if (latest === null || f.day > latest) latest = f.day;
+  }
+  return latest;
+}
+
+/** Labels for the automatic per-hunter Last session lines on the Welcome back banner. */
+export const LAST_SESSION_WORDS = {
+  heading: (session: number): string => (session >= 1 ? `Last session (Session ${n(session)})` : 'Last session'),
+  welcomeTitle: (name?: string): string => (name ? `Welcome back, ${name}.` : 'Welcome back.'),
+} as const;
+
+/** Device-local memory (`store.device('last-session-seen')`) mapping hunter id to last dismissed recap session number. */
+export type LastSessionSeen = Readonly<Record<string, number>>;
+const LAST_SEEN_MAX = 50;
+
+/** Parses device memory for dismissed Last session banners. */
+export function parseLastSessionSeen(raw: unknown): LastSessionSeen {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>).slice(-LAST_SEEN_MAX)) {
+    if (k.length > 0 && k.length <= 80 && typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v) && v >= 1) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+/** Marks `session` as seen for `hunterId` in device memory, keeping the highest seen session per hunter. */
+export function markLastSessionSeen(seen: LastSessionSeen, hunterId: string, session: number): LastSessionSeen {
+  if (!hunterId || session < 1) return seen;
+  const prev = seen[hunterId] ?? 0;
+  const next = Math.max(prev, Math.trunc(session));
+  const rest = Object.entries(seen).filter(([k]) => k !== hunterId);
+  return Object.fromEntries([...rest, [hunterId, next] as const].slice(-LAST_SEEN_MAX));
+}
+
+/** Last session lines to display on the Welcome back banner for hunter `h`, or null when none apply. */
+export type LastSessionBanner = {
+  readonly session: number;
+  readonly heading: string;
+  readonly lines: readonly string[];
+};
+
+/**
+ * Decides whether the Welcome back banner shows automatic Last session lines for `h`.
+ * - With `force: true` (a return-after-days-away penalty banner is already showing): includes `h`'s last played
+ *   session recap whenever facts exist for a session `>= 1`.
+ * - Without `force`: shows once per returning session when `h` has facts in `session >= 1` and:
+ *   - seated in a room (`seated: true`) or the session count is known (`roomSession !== null`, including a single-phone
+ *     GM table): either `roomSession` is known and newer (`roomSession > session`), or at least 2 calendar days passed
+ *     since that session's last fact (avoiding false mid-night triggers past the reset hour, including before the first
+ *     room poll lands when `roomSession` is null);
+ *   - neither seated nor session-known (`seated: false` and `roomSession === null`): today's day key is after that
+ *     session's latest fact day.
+ */
+export function lastSessionBannerFor(
+  h: { readonly id: string; readonly chronicle: Pick<Chronicle, 'facts'> },
+  opts: {
+    readonly today: DayKey;
+    readonly seated: boolean;
+    readonly roomSession: number | null;
+    readonly seen: LastSessionSeen;
+    readonly force?: boolean;
+  },
+): LastSessionBanner | null {
+  const session = lastSessionOf(h.chronicle);
+  if (session === null) return null;
+  const recap = recapOf(h.chronicle, session);
+  if (recap.lines.length === 0) return null;
+  if (!opts.force) {
+    if ((opts.seen[h.id] ?? 0) >= session) return null;
+    const factDay = lastSessionDay(h.chronicle, session);
+    const newerSession = opts.roomSession !== null && opts.roomSession > session;
+    const returned = opts.seated || opts.roomSession !== null
+      ? newerSession || (factDay !== null && dayGap(factDay, opts.today) >= 2)
+      : factDay !== null && opts.today > factDay;
+    if (!returned) return null;
+  }
+  return { session, heading: LAST_SESSION_WORDS.heading(session), lines: recap.lines };
 }

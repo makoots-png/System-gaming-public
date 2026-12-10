@@ -112,6 +112,11 @@ export function advanceDay<S extends WorldParts>(save: S, n: number, stamp: Stam
   return { ...checkBreaks(logged, moved.change, stamp), day: moved.day, by };
 }
 
+/** Log title written when `sessionStarted` begins session `session` (read by `src/core/night.ts`). */
+export const sessionStartedTitle = (session: number): string => `Session ${session} began`;
+/** Log title written when `gateFightStarted` starts a fight inside a gate (read by `src/core/night.ts`). */
+export const FIGHT_STARTED_TITLE = 'Fight started';
+
 /**
  * The GM starts a session: the save's count of sessions goes up by one and the world day by one (`advanceDay`, with its
  * breaks), and the session's line says its number, whether the backup taken just before was kept (`backup`), and the day.
@@ -121,7 +126,7 @@ export function sessionStarted<S extends WorldParts>(save: S, backup: boolean, s
   if ('ok' in moved) return moved;
   const session = save.world.session + 1;
   const text = `${backup ? 'A backup was saved.' : 'No backup was saved because this browser blocked storage.'} World day ${moved.day}.`;
-  const next = told({ ...moved.save, world: { ...moved.save.world, session } }, stamp, { kind: 'system', hunterId: null, title: `Session ${session} began`, text });
+  const next = told({ ...moved.save, world: { ...moved.save.world, session } }, stamp, { kind: 'system', hunterId: null, title: sessionStartedTitle(session), text });
   return { ...moved, save: next, session };
 }
 
@@ -137,7 +142,7 @@ export function gateFightStarted<S extends WorldParts>(save: S, id: string, stam
   const g = save.gates.find(x => x.id === id);
   if (!g) return refuse('missing');
   const r = onGate(save, id, { type: 'fightStarted' }, stamp, null), next = 'ok' in r ? save : r;
-  return told(next, stamp, gateLine('Fight started', `Fighting inside "${g.name}" (${g.rank}-rank).`));
+  return told(next, stamp, gateLine(FIGHT_STARTED_TITLE, `Fighting inside "${g.name}" (${g.rank}-rank).`));
 }
 /** What a fight command writes beside the fight, with the time stamp for a gate's start line (`gateFought`). */
 export type GateBeside = Beside & { readonly stamp: Stamp };
