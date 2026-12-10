@@ -2,7 +2,7 @@
 // (src/core/draft.ts `storyProblem`): a chapter quest's "If it fails" cost survives a fold and a Save, and a folded
 // chapter's Job Change quest with no job is refused with that chapter opened. One GM phone.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, go } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, workshopTab, answerWindow } from './helpers.ts';
 import { newRewards } from '../../src/core/rewards.ts';
 import { newChapter, newChapterQuest, storyProblem } from '../../src/core/draft.ts';
 
@@ -12,7 +12,7 @@ const stories = (page: Page) => page.evaluate(() => hunterApp.store.get().librar
 
 /** The Workshop's New story, its name typed and chapter 1's window title. */
 async function newStory(page: Page, name: string, title: string): Promise<void> {
-  await go(page, 'workshop');
+  await workshopTab(page, 'story');
   await page.locator('#view-workshop [data-ws="story"] [data-new]').tap();
   await maker(page).locator('#stm-name').fill(name);
   await maker(page).locator('#stm-wtitle').fill(title);

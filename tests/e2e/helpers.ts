@@ -496,6 +496,19 @@ export async function settingsTab(page: Page, tab: SettingsTab): Promise<void> {
   await expect(btn).toHaveAttribute('aria-selected', 'true');
 }
 
+export type WorkshopTab = 'status' | 'item' | 'skill' | 'monster' | 'npc' | 'bundle' | 'map' | 'feat' | 'story' | 'gate';
+
+/** Open Workshop (if not already visible) and switch to the named kind tab. */
+export async function workshopTab(page: Page, tab: WorkshopTab): Promise<void> {
+  if (!(await page.locator('#view-workshop').isVisible())) await go(page, 'workshop');
+  const q = page.locator('#view-workshop [data-ws-q]');
+  if (await q.inputValue()) await page.locator('#view-workshop [data-ws-clear]').first().click();
+  const btn = page.locator(`#view-workshop [data-ws-tab="${tab}"]`);
+  if ((await btn.getAttribute('aria-selected')) !== 'true') await btn.click();
+  await expect(btn).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator(`#view-workshop [data-ws="${tab}"]`)).toBeVisible();
+}
+
 /**
  * The GM's "Waiting for you" row of a reward for `name` (gm.js, hunter/pending.ts): the GM view shown and its section
  * opened, the row there once the GM's phone has heard of the reward.

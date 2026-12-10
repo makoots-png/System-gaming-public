@@ -2,7 +2,7 @@
 // create, Copy NPC, edit, delete, the "How well this NPC plays" 5-step slider, power readout and ally over-budget
 // warning, abilities/statuses/tweaks/notes, and the 360 px single-column layout.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, go, answerWindow, SMALL_PHONE } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, workshopTab, answerWindow, SMALL_PHONE } from './helpers.ts';
 import { RULES, rulesOf } from '../../src/core/rules.ts';
 import { parseOverrides } from '../../src/core/overrides.ts';
 import { ALLY_OVER_BUDGET_WARNING, NPC_NAME_SEEDS, NPC_SKILL_INFO, NPC_SKILLS, newNpc, npcSkillReadout, npcWorth } from '../../src/core/registry/npcs.ts';
@@ -15,7 +15,7 @@ const underMore = (page: Page, label: string) =>
 test('a GM creates an NPC in the Workshop, uses Roll a name and the skill slider, sees the ally power warning, and saves it', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'npc');
 
   const sec = npcSection(page);
   const d = npcMaker(page);
@@ -172,7 +172,7 @@ test('a GM creates an NPC in the Workshop, uses Roll a name and the skill slider
 test('a GM copies an NPC from the Workshop and from Edit NPC, edits one, and deletes both', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'npc');
 
   const sec = npcSection(page);
   const d = npcMaker(page);
@@ -290,7 +290,7 @@ test('GM overrides update the skill slider readout (both on open and while movin
     d.rulesOverrides = { ...overrides, gmTables: { npc: names } };
   }, 'test-setup'), [ov.overrides, customNames] as const);
 
-  await go(page, 'workshop');
+  await workshopTab(page, 'npc');
   await npcSection(page).locator('[data-new]').tap();
   const d = npcMaker(page);
   await expect(d.getByRole('heading', { name: 'New NPC' })).toBeVisible();
@@ -326,7 +326,7 @@ test('on a 360 px phone the NPC maker stays single-column with no sideways overf
   await page.evaluate(() => hunterApp.store.update((d: any) => {
     d.library.statuses.ember = { label: 'Ember', desc: 'Stacks of heat.', ops: [], stack: { cap: 5, leave: { kind: 'never' }, keep: 'fight', threshold: null } };
   }, 'test-setup'));
-  await go(page, 'workshop');
+  await workshopTab(page, 'npc');
 
   await npcSection(page).locator('[data-new]').tap();
   const d = npcMaker(page);

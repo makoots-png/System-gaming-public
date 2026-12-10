@@ -1,5 +1,5 @@
 // Browser tests for variable Grievous Wounds: Skill maker 90% cap and round-trip, legacy 95% clamp, non-Grievous shareCap guard, GM Rules editor row, and room sync.
-import { test, expect, onboardGM, onboardPlayer, createRoom, go, gmTab, gmSection } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, go, workshopTab, gmTab, gmSection } from './helpers.ts';
 
 async function openGmRules(page: import('@playwright/test').Page) {
   await gmSection(page, 'rules');
@@ -48,7 +48,7 @@ test('GM sets Grievous Wounds up to 90% in the Skill maker (refusing 91%), sees 
   });
 
   await test.step('re-open the saved skill from the Workshop and confirm 90% round-trips and empty inherits default', async () => {
-    await go(page, 'workshop');
+    await workshopTab(page, 'skill');
     const row = page.locator('#view-workshop [data-ws="skill"] li', { hasText: 'Sever' });
     await expect(row).toBeVisible();
     await row.locator('[data-act="edit"]').tap();
@@ -77,7 +77,7 @@ test('GM sets Grievous Wounds up to 90% in the Skill maker (refusing 91%), sees 
     await dlg.locator('[data-apply]').tap();
     await expect(dlg).toHaveCount(0);
 
-    await go(page, 'workshop');
+    await workshopTab(page, 'skill');
     const row = page.locator('#view-workshop [data-ws="skill"] li', { hasText: 'Pinned Forty' });
     await expect(row).toBeVisible();
     await row.locator('[data-act="edit"]').tap();
@@ -125,7 +125,7 @@ test('GM sets Grievous Wounds up to 90% in the Skill maker (refusing 91%), sees 
       });
     });
 
-    await go(page, 'workshop');
+    await workshopTab(page, 'skill');
     // Legacy 95% Grievous loads clamped to 90%
     const legRow = page.locator('#view-workshop [data-ws="skill"] li', { hasText: 'Legacy 95' });
     await expect(legRow).toBeVisible();

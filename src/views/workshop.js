@@ -1,9 +1,13 @@
-// workshop.js: the Workshop, the GM's one screen for what the GM has made, a section per kind (statuses, items, skills,
-// monsters, rewards, maps, feats, stories), each listing the library's entries: a tap on an entry edits it, "⋯" holds Duplicate, Share and
-// Delete (Reset for a changed built-in), and a skill keeps Give to…, a reward bundle Award…, a story Turn on… (stories.js), beside it. New and Edit open the kind's maker (forge.js, loot.js, skills.js, bestiary.js, map-maker.js, feat-maker.js, story-maker.js, and for a bundle
-// the reward editor in a maker shell), which saves through the kind's parser; Duplicate and Delete write the library here
-// (a bundle through app.api.bundles; its maker is `bundleMaker` in reward-editor.js, which the GM view's Make row opens too). Share shows one entry's code, and Share custom content at the top shares many
-// (app.api.share, io.js). The Bestiary keeps the full monster list.
+// workshop.js: the Workshop, the GM's one screen for what the GM has made, with kind tabs showing entry counts and one
+// search box across all ten kinds (statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, ready gates).
+// A tap on an entry edits it, "⋯" holds Duplicate, Share and Delete (Reset for a changed built-in), and a skill keeps
+// Give to…, a reward bundle Award…, a story Start story… (stories.js), a ready gate Add to gates, beside it. New and
+// Edit open the kind's maker (forge.js, loot.js, skills.js, bestiary.js, npc-maker.js, map-maker.js, feat-maker.js,
+// story-maker.js, and for a bundle `bundleMaker` in reward-editor.js), which saves through the kind's parser; Duplicate
+// and Delete write the library here. `WORKSHOP_KINDS` is the single source of truth shared with GM Prep's Make row
+// (gm.js). Share shows one entry's code, and Share custom content at the top shares many (app.api.share, io.js). The
+// Bestiary keeps the full monster list.
+import { oneOf } from '../core/one-of.ts';
 import { BUILT_IN_STATUSES } from '../core/registry/statuses.ts';
 import { monsterSheetOf } from '../core/registry/monsters.ts';
 import { NPC_BOUNDS, NPC_SKILL_INFO, copyNpc, npcPresetOf, npcWorth } from '../core/registry/npcs.ts';
@@ -32,18 +36,26 @@ import { MAP_BOUNDS, exampleMapBySlug, exampleMaps, mapId } from '../core/regist
 import { storyMeta } from '../core/story/story.ts';
 import { STORY_WORDS, isRunning } from '../core/story/run.ts';
 
-const KINDS = [
-  ['status', 'Statuses', 'A status, such as Poisoned or Slowed, adds effects to a hunter or monster.', 'New status'],
-  ['item', 'Items', 'An item is gear, a potion, or loot that a hunter carries, equips, or uses.', 'New item'],
-  ['skill', 'Skills', 'A skill is an ability a hunter or monster uses in a fight. It can deal damage, heal, shield, or apply a status.', 'New skill'],
-  ['monster', 'Monsters', 'Create a custom monster with its own rank, archetype, tier, abilities, starting statuses, and loot.', 'New monster'],
-  ['npc', 'NPCs', 'An NPC is a hunter that no player controls. It fights for the hunters or for the foes, and it takes its turns automatically.', 'New NPC'],
-  ['bundle', 'Bundles', 'A bundle is a saved reward you can give again, including XP, gold, items, titles, skills, statuses, or custom favors (boons).', 'New bundle'],
-  ['map', 'Maps', 'A map with walls, cover, rough ground, pits, lasting fields, starting spots, and fog. You can assign a map to a gate.', 'New map'],
-  ['feat', 'Feats', 'A feat tracks something a hunter does, like defeating 100 beasts, and rewards them automatically. Create your own, or edit or turn off a built-in feat.', 'New feat'],
-  ['story', 'Stories', 'A story is a set of chapters that you open one at a time over several sessions. When you open a chapter, you can display a window to players, send a reward, and issue a quest. Nothing in a story happens until you open its chapter.', 'New story'],
-  ['gate', 'Ready gates', 'A ready gate saves a gate\'s map, monsters, NPCs, difficulty, notes, and clear rewards so you can reuse or share it. Save any gate from the Gates screen.', ''],
+/**
+ * The ten Workshop content kinds, in display order: single source of truth for Workshop tabs, sections,
+ * and GM Prep's Make row (`src/views/gm.js`).
+ */
+export const WORKSHOP_KINDS = [
+  { id: 'status', title: 'Statuses', singular: 'Status', empty: 'A status, such as Poisoned or Slowed, adds effects to a hunter or monster.', newLabel: 'New status' },
+  { id: 'item', title: 'Items', singular: 'Item', empty: 'An item is gear, a potion, or loot that a hunter carries, equips, or uses.', newLabel: 'New item' },
+  { id: 'skill', title: 'Skills', singular: 'Skill', empty: 'A skill is an ability a hunter or monster uses in a fight. It can deal damage, heal, shield, or apply a status.', newLabel: 'New skill' },
+  { id: 'monster', title: 'Monsters', singular: 'Monster', empty: 'Create a custom monster with its own rank, archetype, tier, abilities, starting statuses, and loot.', newLabel: 'New monster' },
+  { id: 'npc', title: 'NPCs', singular: 'NPC', empty: 'An NPC is a hunter that no player controls. It fights for the hunters or for the foes, and it takes its turns automatically.', newLabel: 'New NPC' },
+  { id: 'bundle', title: 'Bundles', singular: 'Bundle', empty: 'A bundle is a saved reward you can give again, including XP, gold, items, titles, skills, statuses, or custom favors (boons).', newLabel: 'New bundle' },
+  { id: 'map', title: 'Maps', singular: 'Map', empty: 'A map with walls, cover, rough ground, pits, lasting fields, starting spots, and fog. You can assign a map to a gate.', newLabel: 'New map' },
+  { id: 'feat', title: 'Feats', singular: 'Feat', empty: 'A feat tracks something a hunter does, like defeating 100 beasts, and rewards them automatically. Create your own, or edit or turn off a built-in feat.', newLabel: 'New feat' },
+  { id: 'story', title: 'Stories', singular: 'Story', empty: 'A story is a set of chapters that you open one at a time over several sessions. When you open a chapter, you can display a window to players, send a reward, and issue a quest. Nothing in a story happens until you open its chapter.', newLabel: 'New story' },
+  { id: 'gate', title: 'Ready gates', singular: 'Ready gate', empty: 'A ready gate saves a gate\'s map, monsters, NPCs, difficulty, notes, and clear rewards so you can reuse or share it. Save any gate from the Gates screen.', newLabel: '' },
 ];
+const WORKSHOP_TABS = WORKSHOP_KINDS.map(k => ({ id: k.id, label: k.title }));
+const WORKSHOP_TAB_IDS = WORKSHOP_KINDS.map(k => k.id);
+/** Input debounce for cross-kind search (measured 180 ms max / 53 ms avg on a 1,220-entry library at 360 px). */
+const SEARCH_DEBOUNCE_MS = 120;
 /** The fold of examples to copy under a section: its heading, by kind. */
 const EXAMPLES_LABEL = { status: 'Example statuses to copy', skill: 'Example skills to copy', bundle: 'Awards for roleplay to copy', map: 'Battle maps to copy', story: 'Stories to copy' };
 /** Each section's kind in a pack (src/core/pack.ts). */
@@ -55,10 +67,26 @@ export function register(app) {
   const { esc } = ui;
   const A = () => app.api;
   const lib = () => store.get().library;
+  const tabMemory = store.device('workshop-tab');
+  let searchTimer = 0;
+  const clearSearchTimer = () => { if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; } };
   const isBuiltIn = key => Object.hasOwn(BUILT_IN_STATUSES, key);
   const isBuiltInFeat = key => BUILT_IN_FEATS.some(([k]) => k === key);
 
   ui.css('workshop', `
+.ws-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-top h2{flex:1 1 auto;margin:0}.ws-top button{min-height:var(--ctl-h)}
+.ws-bar{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.ws-search{display:flex;flex-direction:column;gap:4px}
+.ws-search-row{display:flex;align-items:center;gap:6px}
+.ws-search-row input{flex:1 1 auto;min-width:0;min-height:var(--ctl-h)}
+.ws-q-clear{flex:0 0 auto;min-height:var(--ctl-h);min-width:var(--ctl-h)}
+.ws-tabs.seg{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;gap:6px;padding:2px 0 6px;scrollbar-width:thin}
+.ws-tabs.seg>button{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-h);white-space:nowrap;padding:0 12px}
+.ws-tabs.seg>button[data-zero="1"]{opacity:.52}
+.ws-cnt{font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums;opacity:.72}
+.ws-tabs.seg>button[data-has="1"] .ws-cnt,.ws-tabs.seg>button[aria-selected="true"] .ws-cnt{opacity:1}
+.ws-q-note{margin:0;font-size:13px;color:var(--cyan-dim)}
+.ws-body{display:flex;flex-direction:column;gap:14px;margin-top:10px}
 .ws-sec{display:flex;flex-direction:column;gap:8px}
 .ws-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-head h2{flex:1 1 auto;margin:0}
 .ws-head button,.ws-acts button,.ws-more{min-height:var(--ctl-h)}
@@ -71,17 +99,15 @@ export function register(app) {
 .ws-acts{display:flex;gap:6px;align-items:center;padding:6px 6px 6px 0;flex:0 0 auto;margin-left:auto}
 @media (min-width:900px){.ws-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.ws-acts{align-items:flex-start}} /* A20: entries are cards on a desktop */
 .ws-empty{margin:0;font-size:14px;color:var(--muted)}
-.ws-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-top h2{flex:1 1 auto;margin:0}.ws-top button{min-height:var(--ctl-h)}
 .ws-fold summary{min-height:var(--ctl-h);display:flex;align-items:center;cursor:pointer;color:var(--cyan)}
 .ws-acts button{white-space:nowrap}
-.ws-warn{border:1px solid var(--gold,#f5c24b);border-radius:var(--radius-2);background:rgba(245,194,75,.09);padding:12px;display:flex;flex-direction:column;gap:8px}
+.ws-no-match-acts{display:flex;gap:8px;flex-wrap:wrap}.ws-no-match-acts button{min-height:var(--ctl-h)}
+.ws-warn{border:1px solid var(--gold,#f5c24b);border-radius:var(--radius-2);background:rgba(245,194,75,.09);padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .ws-warn h3{margin:0;color:var(--gold,#f5c24b);font-size:15px}.ws-warn p{margin:0;font-size:14px}
 .ws-warn-acts{display:flex;gap:8px;flex-wrap:wrap}.ws-warn-acts button{min-height:var(--ctl-h)}
 @media (min-width:1100px){
-  #view-workshop > .view-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
-  #view-workshop > .view-main > :not(.ws-sec),
-  #view-workshop .ws-sec:has(> .ws-list),
-  #view-workshop .ws-sec:has(.ws-fold[open]){grid-column:1 / -1}
+  .ws-tabs.seg{flex-wrap:wrap;overflow-x:visible;padding:2px 0}
+  .ws-search{max-width:440px}
 }
 `);
 
@@ -174,10 +200,9 @@ export function register(app) {
     if (kind === 'story') return exampleStories(R).map(e => [e.key, e.story.name, '', `${storyMeta(e.story)} · ${e.story.when}`]);
     return [];
   }
-  function examplesHtml(kind) {
-    const rows = examplesOf(kind);
+  function examplesHtml(kind, rows, open) {
     if (!rows.length) return '';
-    return `<details class="ws-fold ws-ex" data-examples><summary>${EXAMPLES_LABEL[kind]} (${rows.length})</summary><ul class="ws-list">${rows.map(([id, name, tag, meta]) =>
+    return `<details class="ws-fold ws-ex" data-examples data-fold="examples"${open ? ' open' : ''}><summary>${EXAMPLES_LABEL[kind]} (${rows.length})</summary><ul class="ws-list">${rows.map(([id, name, tag, meta]) =>
       `<li data-id="${esc(id)}" data-example><div class="ws-row"><span><span class="nm">${esc(name)}</span><span class="tag">${esc(tag)}</span></span>${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</div>
         <div class="ws-acts"><button type="button" data-act="example" aria-label="Duplicate ${esc(name)}">Duplicate</button></div></li>`).join('')}</ul></details>`;
   }
@@ -226,23 +251,64 @@ export function register(app) {
       actions: [...acts.map(x => ({ label: ACTS[x], value: x, danger: x === 'del' || x === 'reset' })), { label: 'Cancel', value: null, cancel: true }] });
     if (a) await act(kind, a, li.dataset.id);
   }
-  function sectionHtml(spec, catLeft) {
-    const [kind, title, empty, newLabel] = spec;
-    const rows = rowsOf(kind, catLeft);
-    const built = kind === 'status' ? Object.keys(BUILT_IN_STATUSES).filter(k => !Object.hasOwn(lib().statuses, k)) : [];
-    const builtItems = kind === 'item' ? builtInItems(app.rules()).filter(i => !Object.hasOwn(lib().items, i.defId)) : [];
-    const builtFeats = kind === 'feat' ? BUILT_IN_FEATS.filter(([k]) => !Object.hasOwn(lib().feats, k)) : [];
+  /** Whether every whitespace-separated search token appears in the joined entry text. */
+  const matchesTokens = (tokens, parts) => {
+    if (!tokens.length) return true;
+    const hay = parts.filter(Boolean).join(' ').toLowerCase();
+    return tokens.every(t => hay.includes(t));
+  };
+  function builtRowsOf(kind, tokens) {
+    const searching = tokens.length > 0;
+    if (kind === 'status') {
+      const list = Object.keys(BUILT_IN_STATUSES).filter(k => !Object.hasOwn(lib().statuses, k));
+      return list.flatMap(k => {
+        const d = BUILT_IN_STATUSES[k];
+        const label = String(d.label);
+        const desc = searching ? (A().effects.describe(d, null, k).join(' · ') || d.desc || '') : '';
+        if (searching && !matchesTokens(tokens, [k, label, desc, d.desc || ''])) return [];
+        return [[k, label, '', desc, ['edit']]];
+      });
+    }
+    if (kind === 'item') {
+      return builtInItems(app.rules()).filter(i => !Object.hasOwn(lib().items, i.defId)).flatMap(i => {
+        const meta = [i.type, ...A().effects.describeItem(i)].filter(Boolean).join(' · ');
+        if (searching && !matchesTokens(tokens, [i.name, i.rar, meta])) return [];
+        return [[i.defId, i.name, i.rar, meta, ['edit']]];
+      });
+    }
+    if (kind === 'feat') {
+      return BUILT_IN_FEATS.filter(([k]) => !Object.hasOwn(lib().feats, k)).flatMap(([k, d]) => {
+        if (searching && !matchesTokens(tokens, [d.name, d.desc || ''])) return [];
+        return [[k, d.name, '', d.desc, ['edit', 'off']]];
+      });
+    }
+    return [];
+  }
+  const BUILT_LABEL = { status: 'Built-in statuses', item: 'Built-in items', feat: 'Built-in feats' };
+  function sectionData(spec, catLeft, tokens) {
+    const searching = tokens.length > 0;
+    const allRows = rowsOf(spec.id, catLeft);
+    const rows = searching ? allRows.filter(([, name, tag, meta]) => matchesTokens(tokens, [name, tag, meta])) : allRows;
+    const built = builtRowsOf(spec.id, tokens);
+    const examples = examplesOf(spec.id).filter(([, name, tag, meta]) => !searching || matchesTokens(tokens, [name, tag, meta]));
+    const count = searching ? rows.length + built.length + examples.length : allRows.length;
+    return { spec, rows, built, examples, count };
+  }
+  function sectionHtml(data, searching) {
+    const { spec, rows, built, examples } = data;
+    const { id: kind, title, empty, newLabel } = spec;
     const headBtn = newLabel
       ? `<button type="button" class="primary" data-new>${esc(newLabel)}</button>`
       : kind === 'gate' ? '<button type="button" data-open-gates>Open Gates</button>' : '';
+    const builtFold = built.length
+      ? `<details class="ws-fold ws-built" data-fold="built"${searching ? ' open' : ''}><summary>${BUILT_LABEL[kind]} (${built.length})</summary><ul class="ws-list">${built.map(rowHtml).join('')}</ul></details>`
+      : '';
     return `<section class="win ws-sec" data-ws="${kind}" aria-label="${esc(title)}"><span class="cb"></span>
       <div class="ws-head"><h2>${esc(title)}</h2>${headBtn}</div>
       ${kind === 'feat' && !app.rules().feats.on ? `<p class="ws-empty" data-ws-featsoff>${esc(FEATS_SWITCH_WORDS.workshopOff)}</p>` : ''}
-      ${rows.length ? `<ul class="ws-list">${rows.map(rowHtml).join('')}</ul>` : `<p class="ws-empty">${esc(empty)}</p>`}
-      ${built.length ? `<details class="ws-fold ws-built"><summary>Built-in statuses (${built.length})</summary><ul class="ws-list">${built.map(k => rowHtml([k, String(BUILT_IN_STATUSES[k].label), '', '', ['edit']])).join('')}</ul></details>` : ''}
-      ${builtItems.length ? `<details class="ws-fold ws-built"><summary>Built-in items (${builtItems.length})</summary><ul class="ws-list">${builtItems.map(i => rowHtml([i.defId, i.name, i.rar, [i.type, ...A().effects.describeItem(i)].filter(Boolean).join(' · '), ['edit']])).join('')}</ul></details>` : ''}
-      ${builtFeats.length ? `<details class="ws-fold ws-built"><summary>Built-in feats (${builtFeats.length})</summary><ul class="ws-list">${builtFeats.map(([k, d]) => rowHtml([k, d.name, '', d.desc, ['edit', 'off']])).join('')}</ul></details>` : ''}
-      ${examplesHtml(kind)}
+      ${rows.length ? `<ul class="ws-list">${rows.map(rowHtml).join('')}</ul>` : searching ? '' : `<p class="ws-empty">${esc(empty)}</p>`}
+      ${builtFold}
+      ${examplesHtml(kind, examples, searching)}
       ${kind === 'monster' ? '<button type="button" class="ws-more" data-bestiary>Open Bestiary</button>' : ''}</section>`;
   }
 
@@ -391,11 +457,181 @@ export function register(app) {
     ui.wrote('Workshop', store.apply(`library-${list}-dup`, atLibrary(l => duplicateEntry(l, list, x.id, { newId, name: copyName(x.name, l[list].map(e => e.name), n) }))), { full: `You can save up to ${cap} ${LIST_MANY[list] || list}.` });
   }
 
+  function activateTab(el, tabId, focusBtn) {
+    clearSearchTimer();
+    const qInput = el.querySelector('[data-ws-q]');
+    const hadQuery = !!(qInput && qInput.value.trim());
+    // While searching, tapping a kind chip that has matches keeps the query and jumps to that kind's results.
+    if (hadQuery) {
+      const hitSec = el.querySelector(`[data-ws-body] [data-ws="${tabId}"]`);
+      if (hitSec) {
+        hitSec.scrollIntoView({ block: 'start' });
+        const btn = el.querySelector(`[data-ws-tab="${tabId}"]`);
+        if (btn) {
+          btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          if (focusBtn) btn.focus({ preventScroll: true });
+        }
+        return;
+      }
+    }
+    if (qInput && qInput.value) qInput.value = '';
+    tabMemory.write(tabId);
+    const same = app.tab('workshop') === tabId;
+    app.setTab('workshop', tabId);
+    if (same && hadQuery) paint(el);
+    const btn = el.querySelector(`[data-ws-tab="${tabId}"]`);
+    if (btn) {
+      btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (focusBtn) btn.focus({ preventScroll: true });
+    }
+  }
+  function paint(el) {
+    clearSearchTimer();
+    const active = oneOf(app.tab('workshop'), WORKSHOP_TAB_IDS, 'status');
+    const qInput = el.querySelector('[data-ws-q]');
+    const qRaw = qInput ? qInput.value.trim() : '';
+    const tokens = qRaw ? qRaw.toLowerCase().split(/\s+/).filter(Boolean) : [];
+    const searching = tokens.length > 0;
+    const catLeft = catalogDoc(store.get(), CATALOG_MAX).left;
+    const conflictHtml = A().sync.catalogConflict()
+      ? `<section class="win ws-warn" role="alert" data-ws-cat-conflict><span class="cb"></span><h3>${esc(CATALOG_CONFLICT_WORDS.title)}</h3><p>${esc(CATALOG_CONFLICT_WORDS.body)}</p><div class="ws-warn-acts"><button type="button" class="primary" data-cat-resolve="mine">${esc(CATALOG_CONFLICT_WORDS.keepMine)}</button><button type="button" data-cat-resolve="theirs">${esc(CATALOG_CONFLICT_WORDS.useTheirs)}</button></div></section>`
+      : '';
+    const leftHtml = catLeft.length
+      ? `<div class="win ws-warn" role="alert" data-ws-cat-left><span class="cb"></span><p>${esc(CATALOG_CONFLICT_WORDS.leftWarning(catLeft.length))}</p></div>`
+      : '';
+    const warnsEl = el.querySelector('[data-ws-warns]');
+    const warnsHtml = conflictHtml + leftHtml;
+    if (warnsEl && warnsEl.dataset.sig !== warnsHtml) {
+      warnsEl.dataset.sig = warnsHtml;
+      warnsEl.innerHTML = warnsHtml;
+    }
+
+    const allData = WORKSHOP_KINDS.map(spec => sectionData(spec, catLeft, tokens));
+    const clearBtn = el.querySelector('[data-ws-clear]');
+    if (clearBtn) clearBtn.hidden = !searching;
+
+    const tabsNav = el.querySelector('[data-ws-tabs]');
+    if (tabsNav) tabsNav.dataset.searching = searching ? '1' : '0';
+    for (const d of allData) {
+      const btn = el.querySelector(`[data-ws-tab="${d.spec.id}"]`);
+      if (!btn) continue;
+      const isActive = d.spec.id === active;
+      btn.setAttribute('aria-selected', String(!searching && isActive));
+      btn.tabIndex = isActive ? 0 : -1;
+      btn.dataset.has = d.count > 0 ? '1' : '0';
+      btn.dataset.zero = searching && d.count === 0 ? '1' : '0';
+      const cnt = btn.querySelector('[data-ws-cnt]');
+      const cntText = String(d.count);
+      if (cnt && cnt.textContent !== cntText) cnt.textContent = cntText;
+    }
+
+    const noteEl = el.querySelector('[data-ws-q-note]');
+    const matched = searching ? allData.filter(d => d.count > 0) : [];
+    const total = matched.reduce((sum, d) => sum + d.count, 0);
+    const hasBuilt = matched.some(d => d.built.length > 0);
+    const hasExamples = matched.some(d => d.examples.length > 0);
+    const extra = hasBuilt && hasExamples ? ' (including built-ins and examples)'
+      : hasBuilt ? ' (including built-ins)'
+        : hasExamples ? ' (including examples)' : '';
+    if (noteEl) {
+      noteEl.hidden = !searching;
+      noteEl.textContent = !searching ? ''
+        : total === 0 ? `No matches across the ${WORKSHOP_KINDS.length} kinds.`
+          : matched.length === 1
+            ? `${total} ${total === 1 ? 'match' : 'matches'} in ${matched[0].spec.title}${extra}.`
+            : `${total} ${total === 1 ? 'match' : 'matches'} across ${matched.length} kinds${extra}.`;
+    }
+    const current = allData.find(d => d.spec.id === active) || allData[0];
+    const bodyHtml = searching
+      ? (matched.length
+        ? matched.map(d => sectionHtml(d, true)).join('')
+        : `<section class="win ws-sec ws-no-match" data-ws-empty><span class="cb"></span><p class="ws-empty">No Workshop entries match "${esc(qRaw)}".</p><div class="ws-no-match-acts"><button type="button" data-ws-clear>Clear search</button></div></section>`)
+      : sectionHtml(current, false);
+
+    const bodyEl = el.querySelector('[data-ws-body]');
+    if (!bodyEl) return;
+    if (searching) {
+      bodyEl.setAttribute('role', 'region');
+      bodyEl.setAttribute('aria-label', 'Workshop search results');
+      bodyEl.removeAttribute('aria-labelledby');
+    } else {
+      bodyEl.setAttribute('role', 'tabpanel');
+      bodyEl.setAttribute('aria-labelledby', `ws-tab-${active}`);
+      bodyEl.removeAttribute('aria-label');
+    }
+    const prevSig = bodyEl.dataset.sig || '';
+    const sig = `${searching ? 'q:' + qRaw : 't:' + active}|${bodyHtml}`;
+    if (prevSig === sig) return;
+    // keep the built-in and example folds open only across redraws of the same non-search tab (never carry search-forced open folds)
+    const openFolds = new Set();
+    if (!searching && prevSig.startsWith(`t:${active}|`)) {
+      for (const f of bodyEl.querySelectorAll('.ws-fold[open]')) {
+        const sec = f.closest('[data-ws]');
+        if (sec) openFolds.add(`${sec.dataset.ws}:${f.dataset.fold || ''}`);
+      }
+    }
+    bodyEl.dataset.sig = sig;
+    bodyEl.innerHTML = bodyHtml;
+    if (!searching && openFolds.size) {
+      for (const f of bodyEl.querySelectorAll('.ws-fold')) {
+        const sec = f.closest('[data-ws]');
+        if (sec && openFolds.has(`${sec.dataset.ws}:${f.dataset.fold || ''}`)) f.setAttribute('open', '');
+      }
+    }
+  }
+
   app.registerView({
-    id: 'workshop', label: 'Workshop', icon: '⚒', order: 62, gmOnly: true,
+    id: 'workshop', label: 'Workshop', icon: '⚒', order: 62, gmOnly: true, tabs: WORKSHOP_TABS,
     mount(el) {
+      el.innerHTML = `<div class="ws-top"><h2>Workshop</h2><button type="button" data-share-all>Share custom content</button></div>
+        <div data-ws-warns></div>
+        <div class="ws-bar">
+          <div class="ws-search" role="search">
+            <label class="lbl" for="ws-q">Search Workshop</label>
+            <div class="ws-search-row">
+              <input type="text" id="ws-q" data-ws-q maxlength="60" placeholder="Name, type, or effect" autocomplete="off" spellcheck="false">
+              <button type="button" class="quiet ws-q-clear" data-ws-clear hidden>Clear</button>
+            </div>
+          </div>
+          <nav class="ws-tabs seg" role="tablist" aria-label="Workshop kinds" data-ws-tabs>${WORKSHOP_KINDS.map(k =>
+            `<button type="button" role="tab" id="ws-tab-${k.id}" aria-controls="ws-panel" data-ws-tab="${k.id}" aria-selected="${k.id === 'status'}" tabindex="${k.id === 'status' ? 0 : -1}"><span class="ws-tl">${esc(k.title)}</span><span class="ws-cnt" data-ws-cnt="${k.id}">0</span></button>`).join('')}</nav>
+          <p class="ws-q-note" data-ws-q-note role="status" aria-live="polite" hidden></p>
+        </div>
+        <div class="ws-body" id="ws-panel" role="tabpanel" aria-labelledby="ws-tab-status" data-ws-body></div>`;
+      el.addEventListener('input', e => {
+        if (!e.target || !e.target.matches || !e.target.matches('[data-ws-q]')) return;
+        clearSearchTimer();
+        searchTimer = setTimeout(() => { searchTimer = 0; paint(el); }, SEARCH_DEBOUNCE_MS);
+      });
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && e.target && e.target.matches && e.target.matches('[data-ws-q]') && e.target.value) {
+          e.preventDefault();
+          e.target.value = '';
+          paint(el);
+          return;
+        }
+        const tabBtn = e.target && e.target.closest && e.target.closest('[data-ws-tab]');
+        if (!tabBtn) return;
+        const i = WORKSHOP_TAB_IDS.indexOf(tabBtn.dataset.wsTab);
+        if (i < 0) return;
+        const next = e.key === 'ArrowRight' ? WORKSHOP_TAB_IDS[(i + 1) % WORKSHOP_TAB_IDS.length]
+          : e.key === 'ArrowLeft' ? WORKSHOP_TAB_IDS[(i + WORKSHOP_TAB_IDS.length - 1) % WORKSHOP_TAB_IDS.length]
+            : e.key === 'Home' ? WORKSHOP_TAB_IDS[0]
+              : e.key === 'End' ? WORKSHOP_TAB_IDS[WORKSHOP_TAB_IDS.length - 1]
+                : null;
+        if (!next) return;
+        e.preventDefault();
+        activateTab(el, next, true);
+      });
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.wsTab) { activateTab(el, oneOf(b.dataset.wsTab, WORKSHOP_TAB_IDS, 'status'), false); return; }
+        if (b.hasAttribute('data-ws-clear')) {
+          const qInput = el.querySelector('[data-ws-q]');
+          if (qInput) { qInput.value = ''; qInput.focus({ preventScroll: true }); }
+          paint(el);
+          return;
+        }
         if (b.hasAttribute('data-bestiary')) { app.go('bestiary'); return; }
         if (b.hasAttribute('data-open-gates')) { app.go('gates'); return; }
         if (b.hasAttribute('data-share-all')) { void A().share.open(); return; }
@@ -407,20 +643,8 @@ export function register(app) {
         void act(kind, b.hasAttribute('data-new') ? 'new' : b.dataset.act, id);
       });
     },
-    update(el) {
-      const catLeft = catalogDoc(store.get(), CATALOG_MAX).left;
-      const conflictHtml = A().sync.catalogConflict()
-        ? `<section class="win ws-warn" role="alert" data-ws-cat-conflict><span class="cb"></span><h3>${esc(CATALOG_CONFLICT_WORDS.title)}</h3><p>${esc(CATALOG_CONFLICT_WORDS.body)}</p><div class="ws-warn-acts"><button type="button" class="primary" data-cat-resolve="mine">${esc(CATALOG_CONFLICT_WORDS.keepMine)}</button><button type="button" data-cat-resolve="theirs">${esc(CATALOG_CONFLICT_WORDS.useTheirs)}</button></div></section>`
-        : '';
-      const leftHtml = catLeft.length
-        ? `<div class="win ws-warn" role="alert" data-ws-cat-left><span class="cb"></span><p>${esc(CATALOG_CONFLICT_WORDS.leftWarning(catLeft.length))}</p></div>`
-        : '';
-      const html = '<div class="ws-top"><h2>Workshop</h2><button type="button" data-share-all>Share custom content</button></div>' + conflictHtml + leftHtml + KINDS.map(k => sectionHtml(k, catLeft)).join('');
-      if (el.dataset.sig === html) return;
-      // keep the built-in and example folds open across a redraw
-      const open = [...el.querySelectorAll('.ws-fold')].map(f => f.hasAttribute('open'));
-      el.dataset.sig = html; el.innerHTML = html;
-      el.querySelectorAll('.ws-fold').forEach((f, i) => { if (open[i]) f.setAttribute('open', ''); });
-    },
+    update(el) { paint(el); },
   });
+  const savedTab = oneOf(tabMemory.read(), WORKSHOP_TAB_IDS, '');
+  if (savedTab) app.setTab('workshop', savedTab);
 }

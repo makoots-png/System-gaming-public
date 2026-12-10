@@ -6,7 +6,7 @@
 // when it has the focus.
 import { mkdir } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmSection, inspectHunter, openApp, ANDROID_UA, LANDSCAPE, ROOM_CODE, setupDoc, fightRow } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, gmTab, gmSection, inspectHunter, openApp, ANDROID_UA, LANDSCAPE, ROOM_CODE, setupDoc, fightRow, type WorkshopTab } from './helpers.ts';
 
 const SHOTS = process.env.FS5_SHOTS ?? '';
 async function shot(page: Page, name: string): Promise<void> {
@@ -473,8 +473,9 @@ async function sweep(page: Page, label: string, opts: CheckOpts = {}): Promise<F
 async function makers(gm: Page, label: string): Promise<Finding[]> {
   const out: Finding[] = [];
   await go(gm, 'workshop');
-  const kinds = await gm.locator('#view-workshop [data-ws]').evaluateAll(els => els.map(e => (e as HTMLElement).dataset['ws']!));
+  const kinds = await gm.locator('#view-workshop [data-ws-tab]').evaluateAll(els => els.map(e => (e as HTMLElement).dataset['wsTab']!));
   for (const k of kinds) {
+    await workshopTab(gm, k as WorkshopTab);
     const add = gm.locator(`#view-workshop [data-ws="${k}"] [data-new]`);
     if (!(await add.count())) continue;
     await add.tap();

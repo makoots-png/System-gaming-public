@@ -16,6 +16,9 @@ import { standsFor } from '../core/protocol.ts';
 import { weighed, weighsFor, weightOf, weightOn, weightStep, weightsJoined } from '../core/table-weight.ts';
 import { cheatSheet } from './rulesref.js';
 import { bundleMaker } from './reward-editor.js';
+import { featMaker } from './feat-maker.js';
+import { storyMaker } from './story-maker.js';
+import { WORKSHOP_KINDS } from './workshop.js';
 import { UNFINISHED_ROWS, isEmptyReward, newRewards, rewardLines, stripRewardJob } from '../core/rewards.ts';
 import { canonicalRareClass, canonicalUniqueClass } from '../core/registry/jobs.ts';
 import { plainJobRefusalText, uniqueJobRefusalText } from '../core/hunter/grant.ts';
@@ -56,8 +59,8 @@ import { ledgerOpenAtMount } from '../core/ledger.ts';
 import { loadStarterCampaign } from './starter.js';
 import { statusTipAttrs } from './tooltip.ts';
 
-/** The Make row on the GM Prep tab: a kind the Workshop makes and its button. */
-const MAKE = [['status', 'Status'], ['item', 'Item'], ['skill', 'Skill'], ['monster', 'Monster'], ['bundle', 'Bundle']];
+/** The Make row on the GM Prep tab: derived from Workshop's kind table (src/views/workshop.js). */
+const MAKE = WORKSHOP_KINDS.map(k => [k.id, k.singular]);
 const GM_TABS = [{ id: 'live', label: 'Live' }, { id: 'prep', label: 'Prep' }];
 const GM_TAB_IDS = ['live', 'prep'];
 const PREP_SECS = ['cheat', 'stories', 'classes', 'tables', 'rules'];
@@ -310,7 +313,7 @@ export function register(app) {
 .gm-make{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}
 .gm-make-h{display:flex;align-items:center;justify-content:space-between}.gm-make-h button{min-height:var(--ctl-h)}
 .gm-make-row{display:flex;flex-wrap:wrap;gap:6px}
-.gm-make-row button{flex:1 1 calc(33.333% - 6px);min-width:0;min-height:var(--ctl-h);padding:6px 10px;font-size:14px;white-space:nowrap}
+.gm-make-row button{flex:1 0 auto;min-height:var(--ctl-h);padding:6px 12px;font-size:14px;white-space:nowrap}
 @media (min-width:1100px){.gm-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.gm-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);padding:0 14px}.gm-prep-top{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 18px}.gm-prep-top .gm-make{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0}.gm-make-h{justify-content:flex-start;gap:8px}.gm-make-h button{min-height:var(--ctl-h)}.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}.gm-make-row button{flex:0 0 auto;min-height:var(--ctl-h);padding:4px 12px;font-size:inherit}.gm-wq[data-wq-empty="1"]{display:flex}.gm-notify-bar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px}.gm-notify-bar #gm-notify-state{margin:0;min-height:0}}
 .gm-bar{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;min-width:0}
 .gm-wq{display:flex;flex-direction:column;gap:10px;padding:10px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1);min-width:0}
@@ -1692,7 +1695,12 @@ export function register(app) {
     if (kind === 'item') return void A().loot.item({});
     if (kind === 'skill') return void A().skills.make({ give: [] });
     if (kind === 'monster') return void A().bestiary.make(null);
+    if (kind === 'npc') return void A().npcs.make(null);
     if (kind === 'bundle') return void bundleMaker(app, null);
+    if (kind === 'map') return void A().maps.make(null);
+    if (kind === 'feat') return void featMaker(app, null);
+    if (kind === 'story') return void storyMaker(app, null);
+    if (kind === 'gate') return app.go('gates');
   }
 
   function paintLedger() {
@@ -1827,7 +1835,7 @@ export function register(app) {
         ].join('') + `</div>`;
       const prepHtml = `<div class="gm-pane" data-gm-pane="prep" hidden>`
         + `<div class="gm-prep-top" id="gm-prep-top"><nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
-          <div class="gm-make-row">${MAKE.map(([k, l]) => `<button type="button" data-make="${k}" aria-label="Make ${l.toLowerCase()}">${l}</button>`).join('')}</div></nav>
+          <div class="gm-make-row">${MAKE.map(([k, l]) => `<button type="button" data-make="${k}" aria-label="${esc(k === 'gate' ? 'Open Gates for ready gate' : l === 'NPC' ? 'Make NPC' : `Make ${l.toLowerCase()}`)}">${esc(l)}</button>`).join('')}</div></nav>
           <div class="gm-prep-jumps" id="gm-prep-jumps" role="navigation" aria-label="Prep screens">${PREP_JUMPS.map(([id, label]) => `<button type="button" class="quiet" data-prep-go="${id}">${esc(label)}</button>`).join('')}</div></div>`
         + [
           section('cheat', 'GM cheat sheet', `

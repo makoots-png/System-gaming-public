@@ -1,7 +1,7 @@
 // A GM alone with hunters on one phone runs a story (notes-1-stories.md sections 5 and 9, unit 3): turned on from the GM
 // view's Stories section, a chapter opened at a time, ended under Undo, and the taps of section 5.2 counted.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, onboardGM, setupGoblinDenGM, go, gmSection, answerWindow } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, go, workshopTab, gmSection, answerWindow } from './helpers.ts';
 import { copyExampleStory } from './copy-story.ts';
 import { EMPTY_SEAT_NAME } from '../../src/core/empty-seat.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
@@ -208,7 +208,7 @@ test('a story for the table: on in 3 taps for everyone here, a late hunter ticke
 test('from the Workshop, Turn on… opens the story at its own step: on for one hunter in 3 taps; its row then says running, and Delete says to end it first', async ({ device }) => {
   const page = (await device('gm')).page, t = tapCounter();
   await setup(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'story');
   const row = page.locator('#view-workshop [data-ws="story"] li[data-id]:not([data-example])', { hasText: 'The wager' }), win = storyWin(page);
 
   await test.step('Turn on…, Brakk, Turn on and open chapter 1', async () => {

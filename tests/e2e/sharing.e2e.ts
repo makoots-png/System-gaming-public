@@ -1,6 +1,6 @@
 // Sharing custom content (src/core/pack.ts, src/edge/pack-code.ts, the Data view and the Workshop): a code or a file
 // made on one phone, read on another, merged with Add or Replace.
-import { test, expect, setupGoblinDenGM, go, answerWindow, save, addLibraryItem, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, workshopTab, answerWindow, save, addLibraryItem, type Page } from './helpers.ts';
 
 const FROSTBITE = { label: 'Frostbite', desc: 'Cold eats at you.', ops: [{ op: 'damage', type: 'arcane', amount: { kind: 'number', value: 3 } }] };
 /** Frostbite for 2 rounds: a round is 1000 ticks of fight time (RULES.fight.round). */
@@ -108,16 +108,21 @@ test('a GM copies the code for everything; on a second phone it shows what it ho
   });
 
   await test.step('its Workshop lists all five', async () => {
-    await go(other, 'workshop');
+    await workshopTab(other, 'status');
     await expect(workshop(other, 'status').locator('.ws-list li', { hasText: 'Frostbite' })).toHaveCount(1);
+    await workshopTab(other, 'item');
     await expect(workshop(other, 'item').locator('li', { hasText: 'Frost Bomb' })).toHaveCount(1);
+    await workshopTab(other, 'skill');
     await expect(workshop(other, 'skill').locator('li', { hasText: 'Ice Spike' })).toHaveCount(1);
+    await workshopTab(other, 'monster');
     await expect(workshop(other, 'monster').locator('li', { hasText: 'Ice Warden' })).toContainText('C-rank normal brute');
+    await workshopTab(other, 'bundle');
     await expect(workshop(other, 'bundle').locator('li', { hasText: 'Wolf hunt' })).toContainText('+100 XP');
     expect(added(before, await content(other))).toEqual(ALL_FIVE);
   });
 
   await test.step('the Frost Bomb\'s row says it applies the Frostbite it came with: 3 arcane damage a round for 2 rounds', async () => {
+    await workshopTab(other, 'item');
     await expect(workshop(other, 'item').locator('li', { hasText: 'Frost Bomb' })).toContainText('Applies Frostbite (2 rounds): 3 arcane damage a round');
   });
 });
@@ -160,7 +165,7 @@ test('a code with one damaged character is refused with a message, and nothing c
 
 test('one item shared from the Workshop arrives alone with the status it applies', async ({ device }) => {
   const gm = await gmWithContent(device);
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'item');
   await workshop(gm, 'item').locator('li', { hasText: 'Frost Bomb' }).locator('[data-act="more"]').tap();
   await gm.locator('.sys-overlay.show', { hasText: 'Frost Bomb' }).locator('.sys-actions button', { hasText: 'Share' }).tap();
   await expect(win(gm, 'Share code')).toContainText('This code contains 1 status and 1 item.');
@@ -297,7 +302,7 @@ test('a GM saves a custom gate as a ready gate, shares its HS1 code with its mon
   expect(await previewLines(other)).toEqual(['Monsters: 1', 'NPCs: 1', 'Maps: 1', 'Ready gates: 1']);
   await answerWindow(other, 'Import custom content', 'Add');
 
-  await go(other, 'workshop');
+  await workshopTab(other, 'gate');
   await expect(workshop(other, 'gate').locator('li', { hasText: 'Ash Crossing Raid' })).toContainText('Ash Crossing');
 
   await go(other, 'gates');

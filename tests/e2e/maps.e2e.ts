@@ -3,7 +3,7 @@
 // a walk goes round, a fire that burns who stands in it, a foe behind a wall the player's phone does not hold, a wall
 // the GM paints mid-fight, and a map shared to another phone. Two phones where a player is in it.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, gmTab, answerWindow, fightRow, gateByName, setupDoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, workshopTab, gmTab, answerWindow, fightRow, gateByName, setupDoc } from './helpers.ts';
 
 const HUNTER = 'Kai Map', MONSTER = 'Cave Rat';
 const combat = (page: Page) => page.locator('#view-combat');
@@ -87,7 +87,7 @@ const placeOf = (page: Page, id: string) => token(page, id).evaluate(el => [Numb
 test('a GM paints walls and a fire in the Workshop, saves the map, names it on a gate, and the gate\'s fight shows them on both phones', async ({ device }) => {
   const { gm, player } = await room(device);
   await test.step('the GM draws the map in the map maker and saves it', async () => {
-    await go(gm, 'workshop');
+    await workshopTab(gm, 'map');
     await gm.locator('#view-workshop [data-ws="map"] [data-new]').tap();
     await maker(gm).locator('[data-name]').fill('Ash Crypt');
     await maker(gm).locator('[data-brush="wall"]').tap();
@@ -197,7 +197,7 @@ test('a GM whose Save as a new map is refused keeps the map maker open with the 
   const gm = (await device('gm')).page;
   await setupGoblinDenGM(gm);
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.library.maps.push({ id: 'mp901', name: 'Old Hall', w: 20, h: 14, tiles: '.'.repeat(280), fog: false, sight: 8, starts: { party: [], foe: [] }, zones: [] }); }, 'test-setup'));
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'map');
   await gm.locator('#view-workshop [data-ws="map"] li', { hasText: 'Old Hall' }).locator('[data-act="edit"]').tap();
   await maker(gm).locator('[data-brush="wall"]').tap();
   await cell(gm, 4, 4).tap();
@@ -231,7 +231,7 @@ test('a GM who paints walls on a map and touches nothing else is asked before Es
   const ask = gm.getByRole('alertdialog', { name: 'Discard changes?' });
   await setupGoblinDenGM(gm);
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.library.maps.push({ id: 'mp901', name: 'Old Hall', w: 20, h: 14, tiles: '.'.repeat(280), fog: false, sight: 8, starts: { party: [], foe: [] }, zones: [] }); }, 'test-setup'));
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'map');
   await gm.locator('#view-workshop [data-ws="map"] li', { hasText: 'Old Hall' }).locator('[data-act="edit"]').tap();
 
   await test.step('three walls dragged with the brush the maker opens on, then Escape: the maker asks, and Cancel keeps the walls', async () => {
@@ -262,7 +262,7 @@ test('a GM\'s Save as a new map adds the painted copy under the new name, and th
   const gm = (await device('gm')).page;
   await setupGoblinDenGM(gm);
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.library.maps.push({ id: 'mp901', name: 'Old Hall', w: 20, h: 14, tiles: '.'.repeat(280), fog: false, sight: 8, starts: { party: [], foe: [] }, zones: [] }); }, 'test-setup'));
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'map');
   await gm.locator('#view-workshop [data-ws="map"] li', { hasText: 'Old Hall' }).locator('[data-act="edit"]').tap();
   await maker(gm).locator('[data-brush="wall"]').tap();
   await cell(gm, 4, 4).tap();
@@ -280,7 +280,7 @@ test('a map shared from the Workshop arrives on another phone with its walls and
   const MAP = { id: 'mp900', name: 'Frost Hall', w: 6, h: 4, tiles: '#######....##.~o.#######', fog: true, sight: 6, starts: { party: [{ x: 1, y: 1 }], foe: [{ x: 4, y: 2 }] },
     zones: [{ id: 'z1', name: 'Ice', ground: { kind: 'tiles', tiles: [{ x: 2, y: 1 }] }, ops: [{ op: 'speed', pct: -30 }] }] };
   await gm.evaluate(m => hunterApp.store.update((d: any) => { d.library.maps.push(m); }, 'test-setup'), MAP);
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'map');
   await gm.locator('#view-workshop [data-ws="map"] li', { hasText: 'Frost Hall' }).locator('[data-act="more"]').tap();
   await gm.locator('.sys-overlay.show', { hasText: 'Frost Hall' }).locator('.sys-actions button', { hasText: 'Share' }).tap();
   const box = gm.locator('.sys-overlay.show', { hasText: 'Share code' }).locator('[data-pack-code]');
@@ -296,7 +296,7 @@ test('a map shared from the Workshop arrives on another phone with its walls and
   await answerWindow(other, 'Import custom content', 'Add');
   const got = await other.evaluate(() => hunterApp.store.get().library.maps);
   expect(got.map((m: any) => [m.name, m.tiles, m.fog, m.sight, m.zones.map((z: any) => z.name)])).toEqual([['Frost Hall', MAP.tiles, true, 6, ['Ice']]]);
-  await go(other, 'workshop');
+  await workshopTab(other, 'map');
   await expect(other.locator('#view-workshop [data-ws="map"] li', { hasText: 'Frost Hall' })).toHaveCount(1);
 });
 
@@ -415,7 +415,7 @@ test('a rat given the Plague passes it to the rat beside it once a round has pas
 test('a GM copies Sunken Crypt from Battle maps to copy in the Workshop, edits it in the map maker, and shares it', async ({ device }) => {
   const gm = (await device('gm')).page;
   await setupGoblinDenGM(gm);
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'map');
   const sec = gm.locator('#view-workshop [data-ws="map"]');
   await sec.locator('[data-examples] summary').tap();
   await expect(sec.locator('[data-examples] summary')).toHaveText('Battle maps to copy (12)');

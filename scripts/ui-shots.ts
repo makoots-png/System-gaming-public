@@ -189,10 +189,14 @@ async function playerJoin(p: Phone, url: string, code: string, shots: boolean) {
 async function gmMakers(g: Phone) {
   const page = g.page;
   const workshop = (kind: string) => page.locator(`#view-workshop [data-ws="${kind}"]`);
+  const wsTab = async (kind: string) => {
+    await go(g, 'workshop');
+    await press(g, page.locator(`#view-workshop [data-ws-tab="${kind}"]`));
+  };
   await step(g, 1, 'workshop empty', async () => { await go(g, 'workshop'); await shot(g, 'workshop-empty'); });
   await step(g, 2, 'status maker', async () => {
     const d = page.locator('.fg-overlay [role=dialog]');
-    await go(g, 'workshop');
+    await wsTab('status');
     await press(g, workshop('status').locator('[data-new]'));
     await d.locator('[data-name]').fill('Frostbite');
     await shot(g, 'maker-status-top');
@@ -224,6 +228,7 @@ async function gmMakers(g: Phone) {
   });
   await step(g, 1, 'item maker', async () => {
     const d = page.locator('.lf-overlay [role=dialog]');
+    await wsTab('item');
     await press(g, workshop('item').locator('[data-new]'));
     await d.locator('#lf-name').fill('Bottled Storm');
     await press(g, d.locator('[data-chips="type"] [data-chip="consumable"]'));
@@ -238,6 +243,7 @@ async function gmMakers(g: Phone) {
   });
   await step(g, 1, 'skill maker', async () => {
     const d = page.locator('.skm-overlay [role=dialog]');
+    await wsTab('skill');
     await press(g, workshop('skill').locator('[data-new]'));
     await d.locator('#skm-name').fill('Frost Lance');
     await press(g, d.locator('[data-chips="kind"] [data-chip="shot"]'));
@@ -282,7 +288,7 @@ async function gmMakers(g: Phone) {
   });
   await step(g, 1, 'reward maker', async () => {
     const d = page.locator('.rwm-overlay [role=dialog]');
-    await go(g, 'workshop');
+    await wsTab('bundle');
     await press(g, workshop('bundle').locator('[data-new]'));
     await d.locator('#rwm-name').fill('Wolf hunt');
     await press(g, d.locator('[data-add="item"]'));
@@ -296,7 +302,7 @@ async function gmMakers(g: Phone) {
   });
   await step(g, 1, 'map maker', async () => {
     const d = page.locator('.mpm-overlay [role=dialog]');
-    await go(g, 'workshop');
+    await wsTab('map');
     await press(g, workshop('map').locator('[data-new]'));
     await d.locator('[data-name]').fill('Ash Crypt');
     for (let y = 2; y <= 8; y++) await press(g, d.locator(`[data-grid] [data-i="${y * 20 + 9}"]`));
@@ -318,7 +324,7 @@ async function gmMakers(g: Phone) {
   });
   await step(g, 2, 'feats and the feat maker', async () => {
     const feats = workshop('feat'), d = page.locator('.fm-overlay [role=dialog]');
-    await go(g, 'workshop');
+    await wsTab('feat');
     await press(g, feats.locator('.ws-built summary'));
     await show(feats, 'start');
     await shot(g, 'workshop-feats');
@@ -331,7 +337,7 @@ async function gmMakers(g: Phone) {
   });
   await step(g, 2, 'stories and the story maker', async () => {
     const stories = workshop('story'), d = page.locator('.stm-overlay [role=dialog]');
-    await go(g, 'workshop');
+    await wsTab('story');
     await press(g, stories.locator('[data-examples] summary'));
     await press(g, stories.locator('[data-examples] [data-act="example"]').first());
     await show(stories, 'start');

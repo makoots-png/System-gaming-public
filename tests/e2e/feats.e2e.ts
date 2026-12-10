@@ -1,7 +1,7 @@
 // A feat the System notices on its own (src/core/hunter/feats.ts, noticed.ts) and its window (src/views/feats.js):
 // earned in the write of the fact, told once, and told again after a reload until the player answers it.
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, dismissAll, go, statusTab, gmSection, activeHunter, answerWindow } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, dismissAll, go, statusTab, workshopTab, gmSection, activeHunter, answerWindow } from './helpers.ts';
 import { FEATS_SWITCH_WORDS } from '../../src/core/hunter/chronicle-view.ts';
 import { BUILT_IN_FEATS } from '../../src/core/registry/feats.ts';
 
@@ -91,7 +91,7 @@ test('the GM turns feats off in the GM view: a hunter who then finishes a sevent
   });
 
   await test.step('the Workshop\'s Feats says they are off and where to turn them on', async () => {
-    await go(gm, 'workshop');
+    await workshopTab(gm, 'feat');
     await expect(gm.locator('#view-workshop [data-ws="feat"] [data-ws-featsoff]')).toHaveText(FEATS_SWITCH_WORDS.workshopOff);
   });
 

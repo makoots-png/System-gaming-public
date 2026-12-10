@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, go, statusTab, gmTab, gmAction, inspectHunter, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, go, statusTab, workshopTab, gmTab, gmAction, inspectHunter, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
 
 const DESK_SIZES = [LAPTOP, DESKTOP, WIDE] as const;
 
@@ -160,6 +160,7 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
   await go(gm, 'workshop');
 
   await test.step('Map maker uses the wide tier with its preview in the right column beside the map grid', async () => {
+    await workshopTab(gm, 'map');
     await gm.locator('#view-workshop [data-ws="map"] [data-new]').click();
     const dlg = gm.locator('.mpm-overlay [role=dialog]');
     await expect(dlg).toBeVisible();
@@ -182,6 +183,7 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
   });
 
   await test.step('Story and Feat makers use the 840 px standard width with preview beside fields', async () => {
+    await workshopTab(gm, 'story');
     await gm.locator('#view-workshop [data-ws="story"] [data-new]').click();
     const stm = gm.locator('.stm-overlay [role=dialog]');
     await expect(stm).toBeVisible();
@@ -203,6 +205,7 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
     await stm.locator('.mk-actions [data-cancel]').click();
     await expect(stm).toHaveCount(0);
 
+    await workshopTab(gm, 'feat');
     await gm.locator('#view-workshop [data-ws="feat"] [data-new]').click();
     const fm = gm.locator('.fm-overlay [role=dialog]');
     await expect(fm).toBeVisible();
@@ -227,6 +230,7 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
 
   await test.step('Item and Skill makers reach 840 px and single-column Monster maker preview is not sticky', async () => {
     for (const [ws, ov] of [['item', '.lf-overlay'], ['skill', '.skm-overlay']] as const) {
+      await workshopTab(gm, ws);
       await gm.locator(`#view-workshop [data-ws="${ws}"] [data-new]`).click();
       const dlg = gm.locator(`${ov} [role=dialog]`);
       await expect(dlg).toBeVisible();
@@ -237,6 +241,7 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
       await expect(dlg).toHaveCount(0);
     }
 
+    await workshopTab(gm, 'monster');
     await gm.locator('#view-workshop [data-ws="monster"] [data-new]').click();
     const enm = gm.locator('.enm-overlay [role=dialog]');
     await expect(enm).toBeVisible();
@@ -678,7 +683,7 @@ test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboard
     await gm.keyboard.press('Escape');
     await expect(dt).toHaveCount(0);
 
-    await go(gm, 'workshop');
+    await workshopTab(gm, 'status');
     await gm.locator('#view-workshop [data-ws="status"] [data-new]').click();
     const fg = gm.locator('.fg-overlay [role=dialog]');
     await expect(fg).toBeVisible();
@@ -687,7 +692,7 @@ test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboard
   });
 
   await test.step('at 1280 with a mouse, hovering a pressed icon picker cell keeps --ground text, focusing a text input shows the cyan border, and focused .id-input keeps box-shadow none', async () => {
-    await go(gm, 'workshop');
+    await workshopTab(gm, 'item');
     await gm.locator('#view-workshop [data-ws="item"] [data-new]').click();
     const dlg = gm.locator('.lf-overlay [role=dialog]');
     await expect(dlg).toBeVisible();
@@ -736,34 +741,31 @@ test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboard
     await expect(gm.locator('#view-status [data-idform]')).toBeHidden();
   });
 
-  await test.step('Workshop pairs short sections at 1100+ and expands open or populated sections full width, and Share modal closes on Escape', async () => {
-    await go(gm, 'workshop');
-    const pairedBefore = await gm.evaluate(() => {
-      const a = document.querySelector('#view-workshop [data-ws="status"]')!.getBoundingClientRect();
-      const b = document.querySelector('#view-workshop [data-ws="item"]')!.getBoundingClientRect();
-      return Math.abs(b.top - a.top) < 4 && b.left >= a.right - 2;
+  await test.step('Workshop shows kind chips wrapped at 1100+, active section full width with card grid, and Share modal closes on Escape', async () => {
+    await workshopTab(gm, 'status');
+    const chipsWrapped = await gm.evaluate(() => {
+      const nav = document.querySelector('#view-workshop [data-ws-tabs]') as HTMLElement;
+      const btns = [...nav.querySelectorAll('[data-ws-tab]')];
+      return btns.length === 10 && nav.scrollWidth <= nav.clientWidth + 1 && getComputedStyle(nav).flexWrap === 'wrap';
     });
-    expect(pairedBefore).toBe(true);
+    expect(chipsWrapped).toBe(true);
 
     await gm.locator('#view-workshop [data-ws="status"] .ws-built summary').click();
     const expanded = await gm.evaluate(() => {
       const main = document.querySelector('#view-workshop > .view-main')!.getBoundingClientRect();
       const sec = document.querySelector('#view-workshop [data-ws="status"]')!.getBoundingClientRect();
-      const item = document.querySelector('#view-workshop [data-ws="item"]')!.getBoundingClientRect();
-      const skill = document.querySelector('#view-workshop [data-ws="skill"]')!.getBoundingClientRect();
       const cards = [...document.querySelectorAll('#view-workshop [data-ws="status"] .ws-built .ws-list > li')].slice(0, 2).map(el => el.getBoundingClientRect());
       return {
         full: Math.abs(sec.width - main.width) <= 2,
-        nextPaired: Math.abs(skill.top - item.top) < 4 && skill.left >= item.right - 2,
         beside: cards.length === 2 && Math.abs(cards[1]!.top - cards[0]!.top) < 4 && cards[1]!.left >= cards[0]!.right - 2,
       };
     });
     expect(expanded.full).toBe(true);
-    expect(expanded.nextPaired).toBe(true);
     expect(expanded.beside).toBe(true);
 
     await gm.locator('#view-workshop [data-ws="status"] [data-examples] summary').click();
     await gm.locator('#view-workshop [data-ws="status"] [data-examples] [data-act="example"]').first().click();
+    await expect(gm.locator('#view-workshop [data-ws-cnt="status"]')).toHaveText('1');
     await gm.locator('#view-workshop [data-share-all]').click();
     const shareWin = gm.locator('.sys-overlay.show .sys-window');
     await expect(shareWin).toBeVisible();

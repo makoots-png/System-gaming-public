@@ -4,7 +4,7 @@
 import { fightId } from '../../src/core/ids.ts';
 import type { Locator, Page } from '@playwright/test';
 import { formulaOf as formulaNow } from '../../src/core/registry/ability-kinds.ts';
-import { test, expect, onboardGM, go, answerWindow } from './helpers.ts';
+import { test, expect, onboardGM, go, workshopTab, answerWindow } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { baseStats } from '../../src/core/stats.ts';
 import { kitGear } from '../../src/core/hunter/derive.ts';
@@ -185,6 +185,7 @@ test('a GM builds Glas\'s kit in the makers (Fester by the target\'s Resonance, 
   });
 
   const newSkill = async (name: string, kind: string) => {
+    await workshopTab(page, 'skill');
     await workshop(page, 'skill').locator('[data-new]').tap();
     await km.locator('#skm-name').fill(name);
     await km.locator(`[data-chips="kind"] [data-chip="${kind}"]`).tap();
@@ -300,6 +301,7 @@ test('the Workshop\'s kit examples copy into the library with Duplicate, and eac
   await go(page, 'workshop');
   const R = RULES;
   await test.step('Duplicate on the example Fester puts it in the skills as it is written', async () => {
+    await workshopTab(page, 'skill');
     const fold = workshop(page, 'skill').locator('[data-examples]');
     await fold.locator('summary').tap();
     await fold.locator('li', { hasText: 'Fester' }).getByRole('button', { name: 'Duplicate Fester' }).tap();
@@ -307,6 +309,7 @@ test('the Workshop\'s kit examples copy into the library with Duplicate, and eac
     expect(made).toEqual(JSON.parse(JSON.stringify(exampleSkills(R).find(k => k.name === 'Fester'))));
   });
   await test.step('Duplicate on the example Resonance puts it in the statuses under its key', async () => {
+    await workshopTab(page, 'status');
     const fold = workshop(page, 'status').locator('[data-examples]');
     await fold.locator('summary').tap();
     await fold.locator('li', { hasText: 'Resonance' }).getByRole('button', { name: 'Duplicate Resonance' }).tap();
@@ -314,6 +317,7 @@ test('the Workshop\'s kit examples copy into the library with Duplicate, and eac
   });
   for (const k of exampleSkills(R)) {
     await test.step(`${k.name}: copied, it opens in the skill maker, and Save leaves every field equal (prices, conditions, scalers, a reaction, a summon, a worn status)`, async () => {
+      await workshopTab(page, 'skill');
       const fold = workshop(page, 'skill').locator('[data-examples]');
       if (!(await fold.evaluate((el: HTMLDetailsElement) => el.open))) await fold.locator('summary').tap();
       if (k.name !== 'Fester') await fold.getByRole('button', { name: `Duplicate ${k.name}`, exact: true }).tap();
@@ -332,10 +336,12 @@ test('a GM shares a kit as a pack code and another GM\'s Add brings the passive 
   await onboardGM(gm);
   await go(gm, 'workshop');
   await test.step('the kit is made: Pain is Power and Pain copied from the examples', async () => {
+    await workshopTab(gm, 'skill');
     const skills = workshop(gm, 'skill').locator('[data-examples]');
     await skills.locator('summary').tap();
     await skills.getByRole('button', { name: 'Duplicate Pain is Power' }).tap();
     await skills.getByRole('button', { name: 'Duplicate Violence' }).tap();
+    await workshopTab(gm, 'status');
     const st = workshop(gm, 'status').locator('[data-examples]');
     await st.locator('summary').tap();
     await st.getByRole('button', { name: 'Duplicate Pain' }).tap();
@@ -377,6 +383,7 @@ test('a GM makes an item that wears a status in a fight and a monster that start
 
   await test.step('the item: a ring whose wearer, each time it is struck, deals 1d6 back to the striker', async () => {
     const d = page.locator('.lf-overlay [role=dialog]');
+    await workshopTab(page, 'item');
     await workshop(page, 'item').locator('[data-new]').tap();
     await d.locator('#lf-name').fill('Thorn Ring');
     await d.locator('[data-chips="type"] [data-chip="accessory"]').tap();
@@ -399,6 +406,7 @@ test('a GM makes an item that wears a status in a fight and a monster that start
 
   await test.step('the monster: Pain at the start, 3 stacks, said in its lines', async () => {
     const d = page.locator('.enm-overlay [role=dialog]');
+    await workshopTab(page, 'monster');
     await workshop(page, 'monster').locator('[data-new]').tap();
     await d.locator('#enm-name').fill('Einar');
     await d.locator('[data-add="status"]').selectOption('pain');
@@ -414,7 +422,7 @@ test('a GM makes an item that wears a status in a fight and a monster that start
 test('a GM gives a field an upkeep and something that lands on who stands in it when it ends, and the skill reads back with both', async ({ device }) => {
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await onboardGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'skill');
   const km = skillMaker(page);
   await workshop(page, 'skill').locator('[data-new]').tap();
   await km.locator('#skm-name').fill('Boundary');
@@ -453,6 +461,7 @@ test('a GM builds Einar\'s Harmony boundary: a field that gives one inside it a 
   });
   const km = skillMaker(page);
   await test.step('the boundary: a field of 5 rounds whose trigger and end are made in the field group', async () => {
+    await workshopTab(page, 'skill');
     await workshop(page, 'skill').locator('[data-new]').tap();
     await km.locator('#skm-name').fill('Harmony Boundary');
     await km.locator('[data-chips="kind"] [data-chip="blast"]').tap();
@@ -498,7 +507,7 @@ test('a GM builds Einar\'s Harmony boundary: a field that gives one inside it a 
 test('a GM gives a summon a status it starts with, and the skill reads back with it', async ({ device }) => {
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await onboardGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'skill');
   const km = skillMaker(page);
   await workshop(page, 'skill').locator('[data-new]').tap();
   await km.locator('#skm-name').fill('Call Wisp');
@@ -526,7 +535,7 @@ test('a GM gives a summon a status it starts with, and the skill reads back with
 test('a status list longer than a phone shows has a search above it: what the GM types hides the statuses it does not match, and the pick still saves', async ({ device }) => {
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await onboardGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'skill');
   const km = skillMaker(page);
   await workshop(page, 'skill').locator('[data-new]').tap();
   await km.locator('#skm-name').fill('Open Vein');

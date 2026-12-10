@@ -5,7 +5,7 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { dailyPointsLine, dailyRewardsLine, deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, openHpAdjust, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
@@ -603,7 +603,7 @@ test('Editing a library item in the item maker shows a row for each of its six e
   const before = await stored();
   expect(before.effects).toHaveLength(6);
 
-  await go(p, 'workshop');
+  await workshopTab(p, 'item');
   await p.locator(`#view-workshop [data-ws="item"] li[data-id="${vial}"] [data-act="edit"]`).tap();
   const win = p.locator('[aria-modal="true"]', { hasText: 'Edit item' });
   await expect(win).toBeVisible();

@@ -3,7 +3,7 @@
 // (combat.js); they need W5's merge to run.
 import { fightId } from '../../src/core/ids.ts';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmAction, answerWindow, startGoblinDenFight, openApp, chooseList, libraryItem, addLibraryItem } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, gmTab, gmAction, answerWindow, startGoblinDenFight, openApp, chooseList, libraryItem, addLibraryItem } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { itemSpend, spendLine, titleLine } from '../../src/core/registry/item-budget.ts';
 import type { ItemTemplate } from '../../src/core/registry/items.ts';
@@ -254,7 +254,7 @@ test('a GM makes the consumable Bottled Storm in 7 taps from the home screen, an
   });
 
   await test.step('Edit shows every field and effect, and Save leaves it equal', async () => {
-    await go(page, 'workshop');
+    await workshopTab(page, 'item');
     await workshop(page, 'item').locator(`li[data-id="${saved.defId}"] [data-act="edit"]`).tap();
     await expect(d.locator('#lf-name')).toHaveValue('Bottled Storm');
     await expect(d.locator('[data-chips="type"] [data-chip="consumable"]')).toHaveAttribute('aria-pressed', 'true');
@@ -275,7 +275,7 @@ test('a GM makes epic gauntlets from the heavy kit with +2 STR; a hunter who wea
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = itemMaker(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'item');
   await workshop(page, 'item').locator('[data-new]').tap();
   await d.locator('#lf-name').fill('Rime Helm');
   await d.locator('[data-chips="type"] [data-chip="armor"]').tap();
@@ -385,7 +385,7 @@ test('a GM grades an epic item Epic+: the price by the rule is gradeStep times t
   await test.step('the library holds it as a plus with no price of its own, and Edit shows Epic+ pressed', async () => {
     expect(saved).toMatchObject({ rar: 'epic', type: 'material', grade: 1 });
     expect(saved.value).toBeUndefined();
-    await go(page, 'workshop');
+    await workshopTab(page, 'item');
     await workshop(page, 'item').locator(`li[data-id="${saved.defId}"] [data-act="edit"]`).tap();
     await expect(grades.locator('[data-chip="1"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(value).toHaveAttribute('placeholder', `Default: ${Math.round(baseB * RULES.gradeStep)}`);
@@ -813,7 +813,7 @@ test('when the phone\'s keyboard opens under a maker, the field the GM is typing
 test('a GM gives a library skill to a player in the room from the Workshop, and the player\'s Skills panel shows it', async ({ device }) => {
   const { gm, player } = await room(device);
   await gm.evaluate(k => hunterApp.store.update((d: any) => { d.library.skills.push(k); }, 'test-setup'), FROST_LANCE);
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'skill');
   await workshop(gm, 'skill').locator('li', { hasText: 'Frost Lance' }).locator('[data-act="give"]').tap();
   await answerWindow(gm, 'Give Frost Lance to', 'Mira Test (player)');
 
@@ -828,6 +828,7 @@ test('the Workshop says what an empty kind is, lists the GM\'s status, item, ski
   await setupGoblinDenGM(page);
   await go(page, 'workshop');
   await test.step('with no skill made, the Skills section says what a skill is and shows New skill', async () => {
+    await workshopTab(page, 'skill');
     await expect(workshop(page, 'skill').locator('.ws-empty')).toHaveText('A skill is an ability a hunter or monster uses in a fight. It can deal damage, heal, shield, or apply a status.');
     await expect(workshop(page, 'skill').locator('[data-new]')).toHaveText('New skill');
   });
@@ -840,10 +841,14 @@ test('the Workshop says what an empty kind is, lists the GM\'s status, item, ski
   }, 'test-setup'), FROST_LANCE);
 
   await test.step('each section lists the GM\'s own', async () => {
+    await workshopTab(page, 'status');
     await expect(workshop(page, 'status').locator('.ws-list li', { hasText: 'Frostbite' })).toContainText('1d6 arcane damage a round');
+    await workshopTab(page, 'item');
     await expect(workshop(page, 'item').locator('li', { hasText: 'Frost Shard' })).toHaveCount(1);
-    await expect(workshop(page, 'skill').locator('li', { hasText: 'Frost Lance' })).toHaveCount(1);
+    await workshopTab(page, 'monster');
     await expect(workshop(page, 'monster').locator('li', { hasText: 'Ice Warden' })).toContainText('C-rank normal caster');
+    await workshopTab(page, 'skill');
+    await expect(workshop(page, 'skill').locator('li', { hasText: 'Frost Lance' })).toHaveCount(1);
   });
 
   await test.step('a tap on the skill\'s row opens it in the skill maker, with Duplicate, Share and Delete not on the row', async () => {
@@ -869,7 +874,7 @@ test('the Workshop says what an empty kind is, lists the GM\'s status, item, ski
 test('a skill renamed and given another kind in the skill maker keeps its ability\'s id, so its pins, cooldown and uses stay with it', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'skill');
   await page.evaluate(k => hunterApp.store.update((d: any) => { d.library.skills.push(k); }, 'test-setup'), FROST_LANCE);
   await workshop(page, 'skill').locator('li', { hasText: 'Frost Lance' }).locator('.nm').tap();
   const d = skillMaker(page);
@@ -885,7 +890,7 @@ test('a skill renamed and given another kind in the skill maker keeps its abilit
 test('the skill maker refuses a reaction that would push: the GM is told why and nothing is saved', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'skill');
   await workshop(page, 'skill').locator('[data-new]').tap();
   const d = skillMaker(page);
   await d.locator('#skm-name').fill('Shove Back');
@@ -905,7 +910,7 @@ const bundles = (page: Page) => page.evaluate(() => hunterApp.store.get().librar
 test('the Workshop\'s Bundles: New opens the reward editor alone, Duplicate copies, a tap on the row edits and renames, Delete removes', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'bundle');
   const sec = workshop(page, 'bundle'), row = (name: string) => sec.locator('.ws-list li').filter({ has: page.locator('.nm', { hasText: new RegExp(`^${name.replace(/[()]/g, '\\$&')}$`) }) });
 
   await test.step('with none saved, the section says what a reward bundle is', async () => {
@@ -1517,7 +1522,7 @@ test('a GM makes a feat for 2 Beasts defeated in a session, from the Workshop: t
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = page.locator('.fm-overlay [role=dialog]');
-  await go(page, 'workshop');
+  await workshopTab(page, 'feat');
   await workshop(page, 'feat').locator('[data-new]').tap();
   await expect(d.getByRole('heading', { name: 'New feat' })).toBeVisible();
 
@@ -1620,7 +1625,7 @@ test('a GM who opens a feat and saves it unchanged keeps when it is shown: from 
   await page.evaluate(f => hunterApp.store.update((d: any) => { d.library.feats = { 'second-wind': f }; }, 'test-setup'), own);
   const parsed = await page.evaluate(() => hunterApp.store.get().library.feats['second-wind']);
   const d = page.locator('.fm-overlay [role=dialog]');
-  await go(page, 'workshop');
+  await workshopTab(page, 'feat');
   const built = workshop(page, 'feat').locator('.ws-built');
   await built.locator('summary').tap();
   /** Opens the feat on `row`, checks the show choice pressed, and answers its Save. */
@@ -1668,6 +1673,7 @@ test('a GM whose Save is refused reads why on screen, in the feat maker and in t
     await expect(err).toBeInViewport({ ratio: 1 });
   };
   await test.step('the feat maker: a condition left without a value', async () => {
+    await workshopTab(page, 'feat');
     const d = page.locator('.fm-overlay [role=dialog]');
     await workshop(page, 'feat').locator('[data-new]').tap();
     await d.locator('#fm-name').fill('Beast Week');
@@ -1683,6 +1689,7 @@ test('a GM whose Save is refused reads why on screen, in the feat maker and in t
     await d.locator('[data-cancel]').last().tap();
   });
   await test.step('the status maker: a status with no name', async () => {
+    await workshopTab(page, 'status');
     const d = page.locator('.mk-overlay [role=dialog]');
     await workshop(page, 'status').locator('[data-new]').tap();
     await d.locator('.mk-scroll').evaluate(el => el.scrollTo(0, el.scrollHeight));
@@ -1724,7 +1731,7 @@ test('a GM makes a story of two chapters in the Workshop, the second with a ques
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = storyMakerWin(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'story');
   await workshop(page, 'story').locator('[data-new]').tap();
   await expect(d.getByRole('heading', { name: 'New story' })).toBeVisible();
 
@@ -1788,7 +1795,7 @@ test('the shortest story is a name and a window title: three taps from the Works
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = storyMakerWin(page), t = tapCounter();
-  await go(page, 'workshop');
+  await workshopTab(page, 'story');
 
   await test.step('Save says what is missing: the name, then the chapter\'s window title', async () => {
     await workshop(page, 'story').locator('[data-new]').tap();
@@ -1817,7 +1824,7 @@ test('the shortest story is a name and a window title: three taps from the Works
 test('a GM copies The wager from the stories to copy and finds it whole in the library', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'story');
   const sec = workshop(page, 'story');
   await sec.locator('[data-examples] summary').tap();
   await expect(sec.locator('[data-examples] summary')).toHaveText('Stories to copy (4)');
@@ -1831,7 +1838,7 @@ test('Enter in a maker\'s field moves to the next field and never saves the form
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = storyMakerWin(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'story');
   await workshop(page, 'story').locator('[data-new]').tap();
 
   await test.step('Enter in the name moves to "When to turn it on"', async () => {
@@ -1897,7 +1904,7 @@ test('a half-written reward row keeps its chapter open in the story maker, and t
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const d = storyMakerWin(page), rw = d.locator('[data-stm-rw]');
-  await go(page, 'workshop');
+  await workshopTab(page, 'story');
   await workshop(page, 'story').locator('[data-new]').tap();
   await d.locator('#stm-name').fill('A favor owed');
   await d.locator('#stm-wtitle').fill('Someone owes you');
@@ -1938,7 +1945,7 @@ test('in the item maker the Icon row follows the type and attack picked, a raven
   const page = (await device('gm', { viewport: { width: 360, height: 640 } })).page;
   await setupGoblinDenGM(page);
   const d = itemMaker(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'item');
   await workshop(page, 'item').locator('[data-new]').tap();
   await d.locator('#lf-name').fill('Raven Draught');
 
@@ -1991,7 +1998,7 @@ test('in the monster maker the Icon row follows the type typed, a blood drop fro
   await setupGoblinDenGM(page);
   const d = monsterMaker(page);
   const saved = () => page.evaluate(() => hunterApp.store.get().monsters.find((m: any) => m.name === 'Pale Hound'));
-  await go(page, 'workshop');
+  await workshopTab(page, 'monster');
   await workshop(page, 'monster').locator('[data-new]').tap();
   await d.locator('#enm-name').fill('Pale Hound');
 
@@ -2015,7 +2022,7 @@ test('in the monster maker the Icon row follows the type typed, a blood drop fro
   });
 
   await test.step('Edit, Default, Save: the monster has no key and shows its type\'s wolf again', async () => {
-    await go(page, 'workshop');
+    await workshopTab(page, 'monster');
     await workshop(page, 'monster').locator(`li[data-id="${(await saved()).id}"] [data-act="edit"]`).tap();
     await expect(iconOpen(d)).toHaveText('Blood, picked');
     await iconOpen(d).tap();
@@ -2105,7 +2112,7 @@ test('a GM makes the Bulwark, a worn item whose wearer can use a shield of a fla
   const d = itemMaker(page), fx = (i: number) => d.locator(`[data-active-fx] [data-row="${i}"]`);
   const hp = sampleBody('C', 'str', RULES).sheet.hpMax;
   const words = (text: string, now: number) => `${text} (${now} on a sample rank C wearer)`;
-  await go(page, 'workshop');
+  await workshopTab(page, 'item');
   await workshop(page, 'item').locator('[data-new]').tap();
   await d.locator('#lf-name').fill('Bulwark');
   await d.locator('[data-chips="type"] [data-chip="armor"]').tap();
@@ -2234,7 +2241,7 @@ test('the compact "+ Add bonus" picker shows only active bonuses in item, passiv
     const saved = await libraryItem(page, 'Focus Ring');
     expect(saved.bonus).toEqual({ str: 3 });
 
-    await go(page, 'workshop');
+    await workshopTab(page, 'item');
     await workshop(page, 'item').locator(`li[data-id="${saved.defId}"] [data-act="edit"]`).tap();
     await expect(d.locator('[data-bonus]')).toHaveCount(1);
     await expect(d.locator('[data-bonus="str"]')).toHaveValue('3');
@@ -2245,6 +2252,7 @@ test('the compact "+ Add bonus" picker shows only active bonuses in item, passiv
 
   await test.step('passive skill maker uses the same compact bonus picker', async () => {
     const d = skillMaker(page);
+    await workshopTab(page, 'skill');
     await workshop(page, 'skill').locator('[data-new]').tap();
     await d.locator('#skm-name').fill('Iron Nerve');
     await d.locator('[data-chips="type"] [data-chip="passive"]').tap();

@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
-import { expect, go } from './helpers.ts';
+import { expect, workshopTab } from './helpers.ts';
 
 /** Duplicates an example story (such as `The Empty Seat`) from Workshop -> Stories to copy into the GM's story library. */
 export async function copyExampleStory(page: Page, name: string): Promise<void> {
-  await go(page, 'workshop');
+  await workshopTab(page, 'story');
   const sec = page.locator('#view-workshop [data-ws="story"]');
   const fold = sec.locator('[data-examples]');
   if (!(await fold.evaluate((el: HTMLDetailsElement) => el.open))) {

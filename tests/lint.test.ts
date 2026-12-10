@@ -1493,6 +1493,7 @@ test('a view waits on a timer only where this list names it with its reason', as
     'src/views/combat.js': { count: 1, why: 'one named timer (`NPC_AUTO_MS`) playing the current NPC\'s turn automatically while `autoDue` holds, the GM switch is on, and the tab is visible' },
     'src/views/ledger.js': { count: 3, why: 'GM verdict deadline timer (`ledgerChoiceDueMs`), press-and-hold completion timer (`LEDGER_HOLD_MS`), and verdict countdown tick updating readout, bar, color stage, 0:15 stall line, and 0:00 lockout in place' },
     'src/views/tooltip.ts': { count: 1, why: 'single phase timer for desktop tooltip hover-intent settle (`SETTLE_DELAY_MS`, 110 ms) and exit hysteresis (`EXIT_GRACE_MS`, 70 ms), driven by src/core/tooltip-intent.ts and cancelled on leave, press, scroll, Escape, or route change' },
+    'src/views/workshop.js': { count: 1, why: 'debounces Workshop cross-kind search input (`SEARCH_DEBOUNCE_MS`, 120 ms) after measuring 180 ms peak / 53 ms avg per keystroke on a 1,220-entry library at 360 px; cleared on Clear, Escape, tab switch, and redraw' },
   };
   const timer = /\bset(Timeout|Interval)\(/g;
   const old: Line = { file: 'src/views/quests.js', line: 0, text: '  setInterval(checkDaily, 60000);' };
@@ -1576,6 +1577,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/loot.js': { count: 1, why: 'the item maker\'s type on screen and whether its slot was set by hand' },
     'src/views/map-maker.js': { count: 1, why: 'the map maker\'s brush' },
     'src/views/words.js': { count: 2, why: 'the word whose answer\'s window is on screen (the save owes the window, src/core/sync/word.ts `owedAnswer`; this keeps a change of the save from opening it twice) and the GM\'s word whose answer field is open, a choice on screen' },
+    'src/views/workshop.js': { count: 1, why: 'the 120 ms cross-kind search input debounce timer handle (searchTimer), cleared on Clear, Escape, tab switch, and redraw' },
     'src/views/room.js': { count: 2, why: 'one line of handles: the element, the root, the query, the frame a redraw waits for; the lobby\'s value (src/core/sync/lobby.ts, moved only by lobbyDo), its code check\'s pause timer and the hunter picked under Play as' },
     'src/views/rulesref.js': { count: 1, why: 'a draw\'s count of the rows it showed' },
     'src/views/motion.ts': { count: 17, why: 'the motion system\'s running moves, pooled vignette handle, delegated touch-press guard, and sheet-drag wiring' },
@@ -1810,6 +1812,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'tutorial-gate.js session': 'active ephemeral Practice Gate UI session (src/core/tutorial-gate.ts state machine plus open coach bar or mini-arena window handles)',
     'ui.js actx': what.handle, 'ui.js windows': 'the windows on screen, waiting and going: the one value of src/core/windows.ts, moved only by `move`',
     'ui.js made': 'the count of windows made, for their ids',
+    'workshop.js searchTimer': 'the 120 ms cross-kind search input debounce timer handle, cleared on Clear, Escape, tab switch, and redraw',
   };
   type Let = { key: string; at: string; flags: number };
   const found: Let[] = [];

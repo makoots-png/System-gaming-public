@@ -127,6 +127,7 @@ async function main() {
     // The item maker: Bottled Storm, a consumable on a target, 2d6 damage, Bleeding, and "Tell me when it is used".
     {
       const d = g.locator('.lf-overlay [role=dialog]');
+      await g.locator('#view-workshop [data-ws-tab="item"]').tap();
       await workshop('item').locator('[data-new]').tap();
       await d.locator('#lf-name').fill('Bottled Storm');
       await d.locator('[data-chips="type"] [data-chip="consumable"]').tap();
@@ -143,6 +144,7 @@ async function main() {
     // The skill maker: Frost Lance, on a target, rolls to hit, 2d8 damage by rank (4d8 at C), Slowed for 2 rounds.
     {
       const d = g.locator('.skm-overlay [role=dialog]');
+      await g.locator('#view-workshop [data-ws-tab="skill"]').tap();
       await workshop('skill').locator('[data-new]').tap();
       await d.locator('#skm-name').fill('Frost Lance');
       await d.locator('[data-chips="target"] [data-chip="other"]').tap();

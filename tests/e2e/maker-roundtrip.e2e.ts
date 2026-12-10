@@ -1,7 +1,7 @@
 // Parametrized browser round-trip suite: open a worst-case saved value in every maker and editor, save it unchanged,
 // and assert nothing was lost or altered. Grouped into three sessions (Workshop makers, Non-Workshop GM editors,
 // Player-role editors) to keep browser boot cost low while verifying every E2E entry in ROUNDTRIP_REGISTRY.
-import { test, expect, onboardGM, onboardPlayer, go, statusTab, gmSection, gmRulesAdvanced, inspectHunter } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, inspectHunter, type WorkshopTab } from './helpers.ts';
 import { giveTitle } from '../../src/core/hunter/record.ts';
 import { newHunter } from '../../src/core/hunter/hunter.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -182,7 +182,7 @@ test('Workshop makers: open worst-case saved values across all eight kinds and s
 
   const cases: readonly {
     label: string;
-    ws: string;
+    ws: WorkshopTab;
     id: string;
     overlay: string;
     expected: unknown;
@@ -218,6 +218,7 @@ test('Workshop makers: open worst-case saved values across all eight kinds and s
 
   for (const c of cases) {
     await test.step(c.label, async () => {
+      await workshopTab(page, c.ws);
       const btn = page.locator(`#view-workshop [data-ws="${c.ws}"] [data-id="${c.id}"] [data-act="edit"]`);
       await btn.scrollIntoViewIfNeeded();
       await btn.tap();
@@ -230,6 +231,7 @@ test('Workshop makers: open worst-case saved values across all eight kinds and s
   }
 
   await test.step('dispel-helpful UI toggle: switch to Helpful statuses / All of them and verify preview and saved op', async () => {
+    await workshopTab(page, 'skill');
     const btn = page.locator(`#view-workshop [data-ws="skill"] [data-id="${WORST_SKILL_DISPEL_HELPFUL.id}"] [data-act="edit"]`);
     await btn.scrollIntoViewIfNeeded();
     await btn.tap();
@@ -295,6 +297,7 @@ test('Workshop makers: open worst-case saved values across all eight kinds and s
   });
 
   await test.step('overhealed event label renders in Status Forge trigger and stack-expiry selects', async () => {
+    await workshopTab(page, 'status');
     const btn = page.locator('#view-workshop [data-ws="status"] [data-id="rt-overhealed"] [data-act="edit"]');
     await btn.scrollIntoViewIfNeeded();
     await btn.tap();

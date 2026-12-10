@@ -2,7 +2,7 @@
 // Arise mid-fight UI (stacked corpses by id, failed check leaves corpse/extraction intact,
 // risen card/corpse status in List view, and hotbar corpse picker in Map view).
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, go, gmSection, answerWindow, chooseList } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, workshopTab, gmSection, answerWindow, chooseList } from './helpers.ts';
 import { RUN_REFUSAL_WORDS } from '../../src/core/story/run.ts';
 import { uniqueJobRefusalText } from '../../src/core/hunter/grant.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -41,7 +41,7 @@ test('The Empty Throne: duplicate from Workshop, block multi-hunter and taken cl
   }, 'test-setup'));
 
   await test.step('duplicate The Empty Throne from Workshop Stories to copy', async () => {
-    await go(page, 'workshop');
+    await workshopTab(page, 'story');
     const sec = page.locator('#view-workshop [data-ws="story"]');
     await sec.locator('[data-examples] summary').tap();
     await sec.getByRole('button', { name: 'Duplicate The Empty Throne' }).tap();

@@ -116,16 +116,17 @@ test('a GM builds a reward with an item to be told of, a new title, a status and
     expect(await useLines(gm)).toEqual(before);
   });
 
-  await test.step('a second night: from the GM view, More, Workshop, Award… on "Wolf hunt", the player, Send award: 5 taps', async () => {
+  await test.step('a second night: from the GM view, More, Workshop, Bundles tab, Award… on "Wolf hunt", the player, Send award: 6 taps', async () => {
     await go(gm, 'gm');
     const t = tapCounter();
     await t.tap(gm.locator('#more-btn'));
     await t.tap(gm.locator('#more-sheet [data-more-route="workshop"]'));
+    await t.tap(gm.locator('#view-workshop [data-ws-tab="bundle"]'));
     await t.tap(gm.locator('#view-workshop [data-ws="bundle"] li', { hasText: 'Wolf hunt' }).locator('[data-act="award"]'));
     await expect(gm.locator('#gm-rw [data-rw-bundle] option:checked')).toHaveText('Wolf hunt');
     await t.tap(gm.locator('#gm-targets label', { hasText: HUNTER }));
     await t.tap(gm.locator('#gm-award-go'));
-    expect(t.count).toBe(5);
+    expect(t.count).toBe(6);
     await expect(player.locator('.sys-overlay.show', { hasText: 'REWARD RECEIVED' })).toBeVisible({ timeout: 15_000 });
     await dismissAll(player, 6);
     expect((await activeHunter(player)).boons.map((b: any) => b.name)).toEqual([BOON.name]);

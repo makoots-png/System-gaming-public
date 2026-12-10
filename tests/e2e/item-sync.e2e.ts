@@ -1,7 +1,7 @@
 // Browser tests for item sync PR 4: live catalog publish/link/read across multiple rooms, built-in status and item
 // overrides, deleted custom items, mid-fight staging until End fight, foreign GM items, custom shop sync, and 409 conflicts.
 import {
-  test, expect, onboardGM, onboardPlayer, createRoom, go, gmSection, activeHunter, addLibraryItem, answerWindow, roomHeaders, tapIfShown,
+  test, expect, onboardGM, onboardPlayer, createRoom, go, workshopTab, gmSection, activeHunter, addLibraryItem, answerWindow, roomHeaders, tapIfShown,
 } from './helpers.ts';
 import type { Page } from '@playwright/test';
 
@@ -60,7 +60,7 @@ test('an edit reaches Room A and unopened Room B with no tap, Grievous Wounds mo
   }
 
   // GM edits Starlight Edge in Workshop — Room B is unopened, no tap on either player phone
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'item');
   await gm.locator(`#view-workshop [data-ws="item"] li[data-id="${bladeId}"] [data-act="edit"]`).tap();
   const dlg = gm.locator('.lf-overlay [role=dialog]');
   await expect(dlg).toBeVisible();
@@ -95,7 +95,7 @@ test('an edit reaches Room A and unopened Room B with no tap, Grievous Wounds mo
   }
 
   // Workshop Built-in items fold: edit Thornmail -> reaches players, Reset -> reverts to shipped
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'item');
   const builtFold = gm.locator('#view-workshop [data-ws="item"] .ws-built');
   await builtFold.locator('summary').tap();
   await builtFold.locator('li[data-id="b:thornmail"] [data-act="edit"]').tap();
@@ -151,7 +151,7 @@ test('a deleted custom item keeps working for its holder and reads the same on t
   }, fangId);
 
   // GM edits Phantom Fang -> Phantom Fang+ (+4 str, 2d8)
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'item');
   await gm.locator(`#view-workshop [data-ws="item"] li[data-id="${fangId}"] [data-act="edit"]`).tap();
   const dlg = gm.locator('.lf-overlay [role=dialog]');
   await expect(dlg).toBeVisible();
@@ -251,7 +251,7 @@ test('a mid-fight edit is staged during combat and lands at End fight', async ({
   const revDuring = await gm.evaluate(() => hunterApp.store.get().settings.sync.catalogSent?.rev ?? 0);
 
   // Mid-fight: GM edits Aegis Band -> Cracked Band (removing +10 vit)
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'item');
   await gm.locator(`#view-workshop [data-ws="item"] li[data-id="${bandId}"] [data-act="edit"]`).tap();
   const dlg = gm.locator('.lf-overlay [role=dialog]');
   await expect(dlg).toBeVisible();
@@ -354,7 +354,7 @@ test('a 409 catalog conflict shows the two buttons in Workshop and resolves with
   const rev2 = (await putRes.json()).rev;
 
   // Now edit locally on GM's phone -> PUT with stale ifRev gets 409 -> conflict banner appears in Workshop
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'item');
   await gm.locator(`#view-workshop [data-ws="item"] li[data-id="${bladeId}"] [data-act="edit"]`).tap();
   const dlg = gm.locator('.lf-overlay [role=dialog]');
   await expect(dlg).toBeVisible();

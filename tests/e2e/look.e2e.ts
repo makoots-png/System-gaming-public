@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc, enableEditMode } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc, enableEditMode } from './helpers.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WAYS_BACK } from '../../src/core/hunter/vitals.ts';
 import type { Locator } from '@playwright/test';
@@ -280,7 +280,7 @@ test('at 1280 the status maker keeps its preview in the right column in view whi
 test('on a 390 px phone the map maker shows its brushes and the map\'s first rows on the first screen, the map scrolls inside its frame, and every button is at least 44 px tall', async ({ device }) => {
   const gm = (await device('gm', { viewport: PHONE })).page;
   await setupGoblinDenGM(gm);
-  await go(gm, 'workshop');
+  await workshopTab(gm, 'map');
   await gm.locator('#view-workshop [data-ws="map"] [data-new]').tap();
   const d = gm.locator('.mpm-overlay [role=dialog]');
   await expect(d.locator('[data-brush="wall"]')).toBeInViewport();
@@ -521,6 +521,7 @@ for (const width of [360, 390]) {
     await expect(sm).toHaveCount(0);
 
     const km = page.locator('.skm-overlay [role=dialog]');
+    await workshopTab(page, 'skill');
     await page.locator('#view-workshop [data-ws="skill"] [data-new]').tap();
     await km.locator('#skm-name').fill('Executioner');
     for (const g of ['ticks', 'names', 'prices', 'gates', 'tags', 'moves', 'react', 'summon']) await km.locator(`[data-group="${g}"] > summary`).first().tap();
@@ -774,7 +775,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
   test(`at ${viewport.width} px a feat's four conditions sit under Only when, each two rows of 44 px controls, with no sideways scroll`, async ({ device }) => {
     const page = (await device('gm', { viewport })).page;
     await setupGoblinDenGM(page);
-    await go(page, 'workshop');
+    await workshopTab(page, 'feat');
     await page.locator('#view-workshop [data-ws="feat"] [data-new]').tap();
     const d = page.locator('.fm-overlay [role=dialog]');
     await expect(d.getByRole('heading', { name: 'New feat' })).toBeVisible();
@@ -793,7 +794,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
 test('on a 360 px phone the feat maker scrolls only up and down, and every control in it is at least 44 px tall', async ({ device }) => {
   const page = (await device('gm', { viewport: SMALL_PHONE })).page;
   await setupGoblinDenGM(page);
-  await go(page, 'workshop');
+  await workshopTab(page, 'feat');
   await page.locator('#view-workshop [data-ws="feat"] [data-new]').tap();
   const d = page.locator('.fm-overlay [role=dialog]');
   await expect(d.getByRole('heading', { name: 'New feat' })).toBeVisible();
@@ -812,7 +813,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
   test(`at ${viewport.width} px the story maker with four chapters scrolls only up and down, and the open chapter's controls are at least 44 px tall`, async ({ device }) => {
     const page = (await device('gm', { viewport })).page;
     await setupGoblinDenGM(page);
-    await go(page, 'workshop');
+    await workshopTab(page, 'story');
     await page.locator('#view-workshop [data-ws="story"] [data-new]').tap();
     const d = page.locator('.stm-overlay [role=dialog]');
     await expect(d.getByRole('heading', { name: 'New story' })).toBeVisible();
@@ -1076,7 +1077,7 @@ for (const viewport of [SMALL_PHONE, PHONE]) {
     await page.evaluate(() => hunterApp.store.update((d: any) => {
       d.library.statuses.ember = { label: 'Ember', desc: 'Stacks of heat.', ops: [], stack: { cap: 5, leave: { kind: 'never' }, keep: 'fight', threshold: null } };
     }, 'test-setup'));
-    await go(page, 'workshop');
+    await workshopTab(page, 'npc');
     await page.locator('#view-workshop [data-ws="npc"] [data-new]').tap();
     const d = page.locator('.npcm-overlay [role=dialog]');
     await expect(d.getByRole('heading', { name: 'New NPC' })).toBeVisible();
