@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { build, whereCoreFiles } from '../scripts/statecharts.ts';
+import { MACHINES, whereCoreFiles } from '../scripts/statecharts.ts';
 import { goldenMachineNames } from '../scripts/golden-paths.ts';
 import { TUTORIAL_EVENTS } from '../src/core/tutorial-gate.ts';
 import { GESTURE_EVENTS } from '../src/core/combat/gesture.ts';
@@ -97,13 +97,13 @@ describe('each golden machine walk covers its reducer\'s exported event list', (
   });
 
   test('every *_EVENTS list in a golden machine\'s where-rows has a row here, a table test, or is walked by its chart directly', async () => {
-    const built = build();
+    const byName = new Map(MACHINES.map(m => [m.name, m]));
     const chartDir = join(ROOT, 'scripts/charts');
     const chartText = readdirSync(chartDir).filter(f => f.endsWith('.ts')).map(f => readFileSync(join(chartDir, f), 'utf8')).join('\n');
     const files = [...new Set(goldenMachineNames().flatMap(name => {
-      const b = built.find(x => x.machine.name === name);
-      if (!b) throw new Error(`${name} is not a built machine`);
-      return whereCoreFiles(b.machine);
+      const m = byName.get(name);
+      if (!m) throw new Error(`${name} is not a registered machine`);
+      return whereCoreFiles(m);
     }))].sort();
     const lists: string[] = [];
     for (const file of files) {
@@ -113,5 +113,5 @@ describe('each golden machine walk covers its reducer\'s exported event list', (
     expect(lists).toContain('TUTORIAL_EVENTS');
     const chartWalks = (name: string): boolean => new RegExp(`\\b${name}\\.(map|flatMap)\\(`).test(chartText);
     expect(lists.filter(name => !ROWS.some(r => r.list === name) && !NOT_A_WALK.has(name) && !(name in TABLE_TESTED) && !chartWalks(name)).sort()).toEqual([]);
-  }, 60_000);
+  });
 });

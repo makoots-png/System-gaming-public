@@ -9,11 +9,13 @@ concurrency:
   group: ci-${{ github.sha }}
   cancel-in-progress: true
 jobs:
+  # All three jobs pin ubuntu-24.04: Playwright 1.49.1's `install --with-deps` fails on Ubuntu 26.04 ("resolute") runners
+  # that `ubuntu-latest` now serves, and pinning every job keeps one runner image across unit, Postgres, and browser runs.
   # The unit tests, split into two time-balanced shards at four workers each (seeded by tests/unit-timings.json).
   # The room API tests here use the memory store; the next job runs them on Postgres.
   unit:
     if: github.event.repository.private == false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -30,7 +32,7 @@ jobs:
   # DATABASE_URL set, in one process so they do not share the database at the same time.
   unit-postgres:
     if: github.event.repository.private == false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
@@ -55,7 +57,7 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
   browser:
     if: github.event.repository.private == false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
