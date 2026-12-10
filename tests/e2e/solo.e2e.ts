@@ -412,7 +412,9 @@ test('the GM turns timed personal gates on and off for the room: held personal g
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1);
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"] [data-solo-enter]')).toBeEnabled();
   expect((await save(kai!.page)).rulesOverrides.solo, 'the room\'s switch is never written to the player\'s save').toBeUndefined();
-  expect((await save(gm.page)).rulesOverrides.solo).toEqual({ personal: false });
+  expect((await save(gm.page)).rulesOverrides.solo, 'turning the switch back to shipped default prunes the override').toBeUndefined();
+  expect(await gm.page.evaluate(() => hunterApp.rules().solo.personal), 'GM effective rule is off').toBe(false);
+  expect(await kai!.page.evaluate(() => hunterApp.rules().solo.personal), 'player effective rule is off').toBe(false);
 });
 
 /** Sets the player's first personal gate to one goblin and clears it alone; returns the gate's name. */
