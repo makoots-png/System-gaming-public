@@ -1,6 +1,7 @@
 // gates.js: U08. Gates and dungeons: world day, spawn, break, encounter hand-off, clear + loot.
 // The world day and the gates change only through the steps of src/core/gates/world.ts (a gate's status through `transition`).
 import { refGrant } from '../core/registry/item-book.ts';
+import { heardStep } from '../core/item-refs.ts';
 import { parseItemDefId, parseNpcId, parsePresetLineId, parseSheetKey, presetLineId } from '../core/ids.ts';
 import { GATE_STATUSES, GATE_TYPES, SPAWN_TYPES, activeGateWave, can, countdown, gateXp as rosterXp, hasGateWaves, monsterId, newGate, parseGate, waveRoster, xpDue } from '../core/gates/gate.ts';
 import { PRESET_ITEMS_MAX, PRESET_WORDS, gatePreset, isActivePreset, presetStep, refKey } from '../core/gates/preset.ts';
@@ -29,7 +30,7 @@ import { npcRows } from '../core/combat/rows.ts';
 import { advanceDay as advanceWorld, closeGate, deleteGate, editGate, enterGate, mergeWorld as mergeDoc, sessionStarted, spawnGate, worldDoc as worldDocOf, worldDocUnmerged, worldEmptyWords } from '../core/gates/world.ts';
 import { gateNews, gateTold, hunterNews } from '../core/told.ts';
 import { stepTime } from '../core/day.ts';
-import { OUTCOME_WORDS, SOLO_REFUSAL_WORDS, SOLO_WORDS, closesIn, personalNews, runCostLines, soloAnswerBody, soloConfirmLines, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick, takenLine } from '../core/gates/solo.ts';
+import { OUTCOME_WORDS, SOLO_REFUSAL_WORDS, SOLO_WORDS, closesIn, keyUseWords, keyUsed, personalNews, runCostLines, soloAnswerBody, soloConfirmLines, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick, takenLine } from '../core/gates/solo.ts';
 import { defersPersonalGatePopup } from '../core/tutorial-gate.ts';
 import { PENDING_WORDS, rewardWaits } from '../core/hunter/pending.ts';
 import { byClosing } from '../core/gates/personal.ts';
@@ -443,6 +444,36 @@ export function register(app) {
     tellPersonal();
     refreshView();
   }
+  /** @type {import('../core/api.ts').GatesApi['useKey']} */
+  function useKey(hid, itemId) {
+    const done = { used: null };
+    const w = store.apply('key-use', s => {
+      const r = keyUsed(s, hid, itemId, { now: new Date(), R: app.rules(), held: readyCtx(hid).held, seed: oddsSeed() });
+      if (isRefused(r)) return r;
+      done.used = r;
+      return heardStep(r.save);
+    });
+    if (!ui.wrote('! Gate', w, keyUseWords(app.rules().solo.held)) || !done.used) return null;
+    const g = done.used.gate, told = store.told(), key = `personal|${hid}|${g.id}`;
+    asking.add(key);
+    store.tell({ type: 'answered', campaign: told.campaign, topic: { of: 'personal', hunter: hid }, id: g.id });
+    refreshView();
+    void ui.system({
+      tag: '! Gate',
+      kind: 'quest',
+      title: 'A GATE HAS APPEARED',
+      body: g.name,
+      lines: personalNews(g, Date.now()),
+      actions: [
+        { label: 'Go to Gates', value: 'gates', primary: true },
+        { label: 'Understood', value: null, cancel: true },
+      ],
+    }).then(pick => {
+      asking.delete(key);
+      if (pick === 'gates') app.go('gates');
+    });
+    return g;
+  }
 
   /** The room's solo gates as this phone plays them: from the room's docs on a player's phone. */
   const roomTargets = () => (app.seat() === 'player' ? soloTargets(sync().doc('world'), sync().doc('solo'), app.rules()) : []);
@@ -528,7 +559,7 @@ export function register(app) {
     const w = store.apply('solo-run', s => { const r = soloRan(s, hid, gate, runOf, loot, { day: dayNow(), ready: readyCtx(hid), event }); if (isRefused(r)) return r; done.ran = r; return r.save; });
     if (!ui.wrote('! Gate', w, SOLO_REFUSAL_WORDS)) return;
     const ran = done.ran;
-    const personalWaits = gate.kind === 'personal' && ran.outcome === 'won' && !ran.granted && rewardWaits(app.seat()) && (ran.xp > 0 || loot.gold > 0 || loot.items.length > 0);
+    const personalWaits = gate.kind === 'personal' && ran.outcome === 'won' && !ran.keyed && !ran.granted && rewardWaits(app.seat()) && (ran.xp > 0 || loot.gold > 0 || loot.items.length > 0);
     if (toRoom || personalWaits) sync().flush();
     runMoved({ type: 'wrote' });
     const h = store.hunter(hid), m = h ? api.hunter.sheet(h).sheet : { hpMax: 0, manaMax: 0, fatigueMax: 0 };
@@ -958,7 +989,7 @@ export function register(app) {
         q('#gt-done-n').textContent = fin.length; q('#gt-done').hidden = !fin.length;
       }
       /** One solo gate's card for hunter `h`: its monsters, its time, its odds, Enter alone, or why not; a run waiting for the GM. */
-      function soloCard(gate, h, name, rank, sub) {
+      function soloCard(gate, h, name, rank, sub, keyRank = null) {
         const ready = soloReady(store.get(), h.id, gate, readyCtx(h.id)), R = app.rules();
         const target = isRefused(ready) ? null : ready.target, made = isRefused(ready) ? null : soloFight(ready.h, ready.target, R);
         const sy = store.get().settings.sync, code = room();
@@ -971,8 +1002,9 @@ export function register(app) {
         const line = waiting ? waitWords(waiting, sy.outbox || []) : isRefused(ready) ? SOLO_REFUSAL_WORDS[ready.why] : '';
         const acts = away ? `<button type="button" data-solo-dismiss="${esc(waiting.id)}">${esc(SOLO_WORDS.dismiss)}</button>`
           : target ? `<button type="button" class="primary" data-solo-enter${mayEnter(runPhase) ? '' : ' disabled'}>${esc(SOLO_WORDS.enter)}</button>` : '';
-        return { key: oddsKeyOf(gate, h.id), made, html: `<article class="gate solo" data-solo="${esc(gate.kind)}:${esc(gate.id)}" aria-label="${esc(rank)}-rank solo gate ${esc(name)}">
-          <div class="gt-head">${ui.rankBadge(rank)}<span class="gt-name">${esc(name)}</span><span class="gt-chip st-detected">${esc(gate.kind === 'personal' ? 'Personal gate' : 'Solo gate')}</span></div>
+        const chipText = gate.kind === 'personal' ? (keyRank ? SOLO_WORDS.keyedChip : SOLO_WORDS.personalChip) : SOLO_WORDS.worldChip;
+        return { key: oddsKeyOf(gate, h.id), made, html: `<article class="gate solo" data-solo="${esc(gate.kind)}:${esc(gate.id)}"${keyRank ? ` data-key-rank="${esc(keyRank)}"` : ''} aria-label="${esc(rank)}-rank solo gate ${esc(name)}">
+          <div class="gt-head">${ui.rankBadge(rank)}<span class="gt-name">${esc(name)}</span><span class="gt-chip st-detected">${esc(chipText)}</span></div>
           ${sub ? `<div class="gt-timer">${esc(sub)}</div>` : ''}
           ${mons ? `<ul class="gt-mons" aria-label="Monsters">${mons}</ul>` : ''}
           <div data-odds hidden></div><div data-solorun${playingOn(runPhase, gate, h.id) ? '' : ' hidden'}></div>
@@ -983,10 +1015,18 @@ export function register(app) {
       function renderSolo() {
         const box = q('#gt-solo'), h = store.active(), R = app.rules(), now = Date.now();
         if (!box || !h) return false;
-        const personal = R.solo.personal ? byClosing(h.solo.gates).map(g => soloCard({ kind: 'personal', id: g.id }, h, g.name, g.rank, closesIn(g, now))) : [];
+        const showPersonal = R.solo.personal || h.solo.gates.length > 0;
+        const personal = showPersonal ? byClosing(h.solo.gates).map(g => soloCard(
+          { kind: 'personal', id: g.id },
+          h,
+          g.name,
+          g.rank,
+          g.keyRank ? `${closesIn(g, now)} · ${SOLO_WORDS.keyPays(g.keyRank)}` : closesIn(g, now),
+          g.keyRank ?? null,
+        )) : [];
         const world = app.seat() === 'player' ? roomTargets().map(t => soloCard(t.gate, h, t.name, t.rank, ''))
           : store.get().gates.filter(g => g.solo && active(g)).map(g => soloCard({ kind: 'world', id: g.id }, h, g.name, g.rank, countdown(g, day()).words));
-        const html = `${R.solo.personal ? `<h3>${esc(SOLO_WORDS.personal)}</h3>${personal.map(c => c.html).join('') || `<p class="empty">${esc(SOLO_WORDS.none)}</p>`}` : ''}`
+        const html = `${showPersonal ? `<h3>${esc(SOLO_WORDS.personal)}</h3>${personal.map(c => c.html).join('') || `<p class="empty">${esc(SOLO_WORDS.none)}</p>`}` : ''}`
           + `${world.length ? `<h3>${esc(SOLO_WORDS.room)}</h3>${world.map(c => c.html).join('')}` : ''}`;
         box.hidden = !html;
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
@@ -1469,5 +1509,5 @@ export function register(app) {
     refreshView();
   }
 
-  app.api.gates = { spawn, roll, advanceDay, startSession, tick, startFight, addTemplate, startTemplate, openGateForMonster };
+  app.api.gates = { spawn, roll, advanceDay, startSession, tick, useKey, startFight, addTemplate, startTemplate, openGateForMonster };
 }

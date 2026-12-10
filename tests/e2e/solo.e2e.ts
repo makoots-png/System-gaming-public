@@ -396,9 +396,10 @@ test('a player\'s odds of a room\'s solo gate play a status as the GM edited it,
   });
 });
 
-test('the GM turns timed personal gates on and off for the room: a player\'s gates follow, and the player\'s own switch is left as it was', async ({ device }) => {
+test('the GM turns timed personal gates on and off for the room: held personal gates stay enterable while timers stop, and the player\'s own switch is left as it was', async ({ device }) => {
   const { gm, players: [kai] } = await roomWithSoloDen(device, ['Kai']);
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(0);
+  await expect(kai!.page.locator('#view-gates .gt-solo')).not.toContainText('Personal gates');
   await go(gm.page, 'gates');
   await expect(gm.page.locator('#view-gates [data-act=solo-off]')).toHaveAttribute('aria-pressed', 'true');
   await gm.page.locator('#view-gates [data-act=solo-on]').tap();
@@ -406,8 +407,10 @@ test('the GM turns timed personal gates on and off for the room: a player\'s gat
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1, { timeout: 30_000 });
   await gm.page.locator('#view-gates [data-act=solo-off]').tap();
   await expect(gm.page.locator('#view-gates [data-act=solo-off]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(0, { timeout: 30_000 });
-  await expect(kai!.page.locator('#view-gates .gt-solo')).not.toContainText('Personal gates');
+  // F7: solo.personal controls timed spawns only; Kai's clock turns off while the already-held personal gate stays visible and enterable.
+  await expect.poll(async () => hunterOf(await save(kai!.page)).solo.clock.at, { timeout: 30_000 }).toBe('off');
+  await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1);
+  await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"] [data-solo-enter]')).toBeEnabled();
   expect((await save(kai!.page)).rulesOverrides.solo, 'the room\'s switch is never written to the player\'s save').toBeUndefined();
   expect((await save(gm.page)).rulesOverrides.solo).toEqual({ personal: false });
 });
@@ -503,4 +506,65 @@ test('in a room, refusing a player\'s personal-gate clear tells the player and p
 
   const after = hunterOf(await save(kai!.page));
   expect([lifetime(after), after.gold, bagCounts(await bagOf(kai!.page))]).toEqual([xp0, gold0, bag0]);
+});
+
+test('in a room with timed personal gates off, buying and using a Gate Key opens a keyed personal gate that settles immediately within its rank cap', async ({ device }) => {
+  const { gm, players: [kai] } = await roomWithSoloDen(device, ['Kai']);
+  await kai!.page.evaluate(() => hunterApp.store.update((d: any) => {
+    const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+    h.gold = 300;
+  }, 'test-setup'));
+
+  // Buy Gate Key (E) from the Shop using the Keys filter
+  await go(kai!.page, 'status');
+  await kai!.page.locator('#view-status [data-status-tab="gear"]').tap();
+  await kai!.page.locator('#view-status [data-tab="shop"]').tap();
+  await kai!.page.locator('#view-status select[name="shop-kind"]').selectOption('key');
+  await expect(kai!.page.locator('#view-status [data-shopitem]')).toHaveCount(6);
+  const keyCard = kai!.page.locator('#view-status [data-shopitem="Gate Key (E)"]');
+  await expect(keyCard.locator('.inv-qty')).toHaveText('100 g');
+  await keyCard.locator('[data-buy]').tap();
+  await expect(kai!.page.locator('#toasts .toast').last()).toContainText('Purchased Gate Key (E).');
+
+  // Switch to Items, tap Open gate, confirm, and jump to Gates from the System window
+  await kai!.page.locator('#view-status [data-tab="items"]').tap();
+  const bagKey = kai!.page.locator('#view-status [data-item]', { hasText: 'Gate Key (E)' });
+  await bagKey.locator('[data-use]').tap();
+  const confirmDlg = kai!.page.locator('.sys-overlay.show', { hasText: 'Use Gate Key (E)?' });
+  await expect(confirmDlg).toBeVisible();
+  await confirmDlg.locator('.sys-actions button.primary').tap();
+  const appeared = kai!.page.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
+  await expect(appeared).toBeVisible();
+  await expect(appeared).toContainText('Opened with a Gate Key');
+  await appeared.locator('.sys-actions button', { hasText: 'Go to Gates' }).tap();
+
+  // Keyed personal gate is visible even while solo.personal is false
+  const personalCard = kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"][data-key-rank="E"]');
+  await expect(personalCard).toHaveCount(1);
+  await expect(personalCard).toContainText('Keyed gate');
+  await expect(personalCard).toContainText('Pays right away (E-rank cap)');
+
+  // Set its roster to 1 goblin for a fast, deterministic clear and enter alone
+  const before = hunterOf(await save(kai!.page)), xp0 = lifetime(before), crystal0 = before.crystal;
+  await kai!.page.evaluate(() => hunterApp.store.update((d: any) => {
+    const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+    h.solo.gates[0].monsters = [{ monsterId: 'seed:goblin', count: 1 }];
+  }, 'test-setup'));
+  await personalCard.locator('[data-solo-enter]').tap();
+  const ask = kai!.page.locator('.sys-overlay.show', { hasText: 'Enter alone?' });
+  await expect(ask).toBeVisible({ timeout: 60_000 });
+  await ask.locator('.sys-actions button', { hasText: 'Enter alone' }).tap();
+  const done = kai!.page.locator('.sys-overlay.show', { hasText: 'GATE CLEARED' });
+  await expect(done).toBeVisible({ timeout: 30_000 });
+  const goblinXp = RULES.rankTable.E.xp;
+  await expect(done).toContainText(`+${goblinXp} XP`);
+  await expect(done).not.toContainText(PENDING_WORDS.waits);
+  await done.locator('.sys-actions button').first().tap();
+  await dismissAll(kai!.page);
+
+  const after = hunterOf(await save(kai!.page));
+  expect(after.solo.gates).toHaveLength(0);
+  expect(lifetime(after)).toBe(xp0 + goblinXp);
+  expect(after.crystal).toBeGreaterThan(crystal0);
+  expect((await save(gm.page)).settings.sync.pending ?? [], 'GM approval queue stays empty for a keyed clear').toHaveLength(0);
 });

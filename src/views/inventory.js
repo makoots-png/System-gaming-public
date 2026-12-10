@@ -16,7 +16,7 @@ import { CRYSTAL_BUYERS, CRYSTAL_WORDS, addCrystal, buyerRate, buyerStatus, defa
 import { stepTime } from '../core/day.ts';
 import { fitted } from '../core/hunter/sheet.ts';
 import { debtLine } from '../core/hunter/revive-standing.ts';
-import { USE_WORDS, spendItem, tooLowOf, usable, useDice, useItem, useWords } from '../core/hunter/use.ts';
+import { USE_WORDS, spendItem, tooLowOf, usable, usableKey, useDice, useItem, useWords } from '../core/hunter/use.ts';
 import { hallLocksRevive } from '../core/ledger-types.ts';
 import { itemNamedLike, saveItemDef, savedWords } from '../core/library.ts';
 import { atHunter, both, isRefused, refuse } from '../core/save-step.ts';
@@ -27,8 +27,8 @@ import { postNews, reportWords } from '../core/sync/connection.ts';
 /** The Bag's tabs: its items, the offers to and from its hunter and the party stash (both trade.js), the shop. */
 const BAG_TABS = ['items', 'offers', 'stash', 'shop'];
 /** The Shop's type filter choices (view-only, no save field). */
-const SHOP_KINDS = ['all', 'gear', 'consumable'];
-const shopKindMatch = (t, kind) => kind === 'all' || (kind === 'consumable' ? t.type === 'consumable' : t.type === 'weapon' || t.type === 'armor' || t.type === 'accessory');
+const SHOP_KINDS = ['all', 'gear', 'consumable', 'key'];
+const shopKindMatch = (t, kind) => kind === 'all' || (kind === 'consumable' ? t.type === 'consumable' : kind === 'key' ? t.type === 'key' : t.type === 'weapon' || t.type === 'armor' || t.type === 'accessory');
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
 
@@ -150,7 +150,10 @@ export function register(app) {
     },
     unequip(hid, slot) { ui.wrote('System', onBag(hid, 'unequip', x => unequip(x, slot, inFight(hid), rules())), GEAR_WORDS); },
     use(hid, itemId) {
-      const h = store.hunter(hid), it = h ? usable(h, itemId, rules()) : null;
+      const h = store.hunter(hid);
+      const keyIt = h ? usableKey(h, itemId, rules()) : null;
+      if (keyIt) return !!app.api.gates.useKey(hid, itemId);
+      const it = h ? usable(h, itemId, rules()) : null;
       if (!it) return false;
       // an item that revives is never the fight's: a dead hunter's row stays in the fight until it ends (use.ts)
       if (it.revive && hallLocksRevive(app.api.sync.doc('ledger'))) return useOnSelf(h, it, itemOps(it, 'use'));
@@ -250,7 +253,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
   const chip = r => `<span class="rar rar-${esc(r)}">${esc(r)}</span>`;
   /** An item's picture (icon-defaults.ts `itemIcon`) in its rarity's colour, at the start of its line. */
   const pic = i => icon(itemIcon(i), `inv-ic rar-${esc(i.rar)}`);
-  const metaLine = i => [i.type, i.slot ? `slot: ${SLOT_LABELS[i.slot] || i.slot}` : '', i.twoHanded ? 'two-handed' : '', i.finesse ? 'finesse' : '', i.dice ? `${i.dice}${i.attack ? ` ${i.attack}` : ''}` : '', bonusText(i.bonus),
+  const metaLine = i => [i.type, i.key ? `Rank ${i.key.rank} gate` : '', i.slot ? `slot: ${SLOT_LABELS[i.slot] || i.slot}` : '', i.twoHanded ? 'two-handed' : '', i.finesse ? 'finesse' : '', i.dice ? `${i.dice}${i.attack ? ` ${i.attack}` : ''}` : '', bonusText(i.bonus),
     weightOf(i) ? `weight ${weightOf(i)}` : '', i.armor ? `armor ${i.armor}` : '', i.resist ? `resist ${i.resist}` : ''].filter(Boolean).map(esc).join(' · ');
   /** An item's name, which opens what it does and its description (app.api.detail) under its line. */
   const nameBtn = (list, key, i) => `<button type="button" class="i-name"${app.api.detail.control(list, key)}>${esc(i.name)}</button>`;
@@ -332,7 +335,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         <div data-pane="shop" hidden>
           <div class="inv-bar">
             ${ui.field('Filter by rank', `<select name="shop-rank"><option value="all">All ranks</option>${RANKS.map(r => `<option value="${r}">Rank ${r}</option>`).join('')}</select>`)}
-            ${ui.field('Filter by type', '<select name="shop-kind"><option value="all">All</option><option value="gear">Gear</option><option value="consumable">Consumables</option></select>')}
+            ${ui.field('Filter by type', '<select name="shop-kind"><option value="all">All</option><option value="gear">Gear</option><option value="consumable">Consumables</option><option value="key">Keys</option></select>')}
             <button type="button" class="gm-only" data-shop-add hidden>Add shop item</button><button type="button" class="gm-only" data-shop-reset data-edit-del hidden>Reset shop</button>${editToggleHtml('gm-only', 'data-shop-edit-toggle hidden')}
           </div>
           <p class="empty" role="note" data-shop-closed hidden></p>
@@ -489,7 +492,18 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
           await openSellCrystal(id);
         } else if (b.hasAttribute('data-give-gold')) void app.api.trade.give(id, null);
         else if (d.give) void app.api.trade.give(id, d.give);
-        else if (d.use) api.use(id, d.use);
+        else if (d.use) {
+          const R = rules(), keyIt = usableKey(h, d.use, R);
+          if (keyIt) {
+            const yes = await ui.confirm({
+              title: `Use ${keyIt.name}?`,
+              body: `Spend 1 ${keyIt.name} to open a ${keyIt.key.rank}-rank personal gate. It stays open for ${R.solo.stays} hours, and rewards settle right away within the ${keyIt.key.rank}-rank cap.`,
+              confirmLabel: 'Open gate',
+            });
+            if (!yes) return;
+          }
+          api.use(id, d.use);
+        }
         else if (d.equip) api.equip(id, d.equip);
         else if (d.unequipItem) { const worn = wornOf(h, rules()), s = SLOTS.find(k => worn[k] === d.unequipItem); if (s) api.unequip(id, s); }
         else if (d.sell) {
@@ -558,7 +572,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
           return `<li class="inv-card${eq ? ' eq' : ''}" data-item="${esc(i.id)}"><div class="top">${pic(i)}${nameBtn('inv-items', i.id, i)}${i.twoHanded ? '<span class="inv-qty">2H</span>' : ''}${chip(i.rar)}${i.qty > 1 ? `<span class="inv-qty">×${esc(i.qty)}</span>` : ''}${eq ? '<span class="inv-qty">equipped</span>' : ''}</div>
             ${itemDetail('inv-items', i.id, i, h)}${metaLine(i) ? `<div class="meta">${metaLine(i)}</div>` : ''}
             <div class="acts">
-              ${i.type === 'consumable' ? `<button type="button" data-use="${esc(i.id)}" aria-label="Use ${esc(i.name)}">Use</button>` : ''}
+              ${i.type === 'consumable' ? `<button type="button" data-use="${esc(i.id)}" aria-label="Use ${esc(i.name)}">Use</button>` : i.type === 'key' && i.key ? `<button type="button" class="primary" data-use="${esc(i.id)}" aria-label="Open gate with ${esc(i.name)}">Open gate</button>` : ''}
               ${i.slot ? (eq ? `<button type="button" data-unequip-item="${esc(i.id)}" aria-label="Unequip ${esc(i.name)}">Unequip</button>` : `<button type="button"${blocked ? ' class="eq-blocked"' : ''} data-equip="${esc(i.id)}" aria-label="${swap ? 'Swap' : 'Equip'} ${esc(i.name)}">${swap ? 'Swap' : 'Equip'}</button>`) : ''}
               ${edits ? `<button type="button" data-edit-item="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">Edit</button>` : ''}
               ${sellable(i) && open ? `<button type="button" data-sell="${esc(i.id)}" aria-label="Sell ${esc(i.name)}">Sell ${fmt(sellPrice(i))}g</button>` : ''}

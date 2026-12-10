@@ -13,8 +13,8 @@ import { parseFormula } from '../formula.ts';
 import type { Formula } from '../formula.ts';
 import { kitGear, pointsAt, sheetOf, split } from '../hunter/derive.ts';
 import type { DeriveRules, GearPiece, Kit } from '../hunter/derive.ts';
-import { BONUS_KEYS, RULES, priceBaseOf } from '../rules.ts';
-import type { BonusKey, Rules } from '../rules.ts';
+import { BONUS_KEYS, RANKS, RULES, priceBaseOf } from '../rules.ts';
+import type { BonusKey, Rank, Rules } from '../rules.ts';
 import { oneOf } from '../one-of.ts';
 import { isIconKey } from './icons.ts';
 import type { IconKey } from './icons.ts';
@@ -62,6 +62,8 @@ export type Grade = (typeof GRADES)[number];
 
 /** What an item adds while worn: points on any bonus key (`BONUS_KEYS`), a stat or a number of the sheet. */
 export type ItemBonus = Partial<Record<BonusKey, number>>;
+/** What makes a `key` item a Gate Key: the rank of personal gate it opens and whose reward cap applies. */
+export type GateKey = { readonly rank: Rank };
 
 /**
  * An item a hunter holds. Worn, it adds its `bonus` and its gear numbers (`weight`, `armor`, `resist`) to the
@@ -112,6 +114,11 @@ export type Item = {
    * never flood drops with unusable lower-rank bottles.
    */
   rankCap?: true;
+  /**
+   * Present on a `key` item that opens a personal gate (`gates/solo.ts` `keyUsed`): carries the gate's rank and reward
+   * cap so keyed runs settle right away within that rank's cap without waiting on GM approval.
+   */
+  key?: GateKey;
 } & Powers;
 
 /** The types a hunter wears (`parseItem` keeps powers on these alone): a consumable is used, and the rest are carried. */
@@ -134,7 +141,8 @@ export type ItemSeed =
   | Common & Powers & { type: 'armor'; slot: ArmorSlot; kit: Kit; bonus?: ItemBonus }
   | Common & Powers & { type: 'accessory'; slot: 'neck' | 'orb' | 'ring1' | 'ring2'; bonus: ItemBonus }
   | Common & { type: 'consumable'; effects: Op[]; revive?: true; rankCap?: true; tell?: true }
-  | Common & { type: 'material' | 'key' | 'misc' };
+  | Common & { type: 'key'; key?: GateKey; tell?: true }
+  | Common & { type: 'material' | 'misc' };
 
 // What a consumable does when used: a Health Potion heals 50% of max HP (`HALF_HP`), Mana Potion restores 4 mana,
 // Stamina Tonic removes 25 fatigue, and Elixir of Life heals fully (`FULL_HEAL`).
@@ -183,6 +191,20 @@ export const SHOP_ITEMS: readonly ItemSeed[] = [
     name: `Resurrection Crystal (${rank})`, rar, type: 'consumable', effects: [], revive: true, tell: true,
     desc: 'Use from your bag outside a fight while dead to come back to life, if your rank is this rank or lower.',
   })),
+  // One Gate Key of each rank (F6, F31): opens one personal gate of its rank even while timed personal gates are off,
+  // priced at 1.0x priceBase (a net gold sink against personal clear payouts) and included in lootPool so keys drop
+  // through rollLoot as one more pick alongside gear and materials.
+  ...RARITIES.map((rar): ItemSeed => {
+    const rank = RULES.rarities[rar].rank;
+    return {
+      defId: builtInItemId(`gate-key-${rank.toLowerCase()}`),
+      name: `Gate Key (${rank})`,
+      rar,
+      type: 'key',
+      key: { rank },
+      desc: `Use from your bag outside a fight to open one ${rank}-rank personal gate. Rewards settle right away within the ${rank}-rank cap.`,
+    };
+  }),
 ];
 
 // ── the recipes: items built only from shapes that exist (item-stats units 3 and 10) ──
@@ -403,10 +425,11 @@ const shopConsumables = (rankSlug: 'e' | 'd' | 'c' | 'b' | 'a' | 's'): readonly 
   shopDefId(`stamina-tonic-${rankSlug}`),
   shopDefId(`elixir-of-life-${rankSlug}`),
   shopDefId(`resurrection-crystal-${rankSlug}`),
+  shopDefId(`gate-key-${rankSlug}`),
 ];
 /**
  * The built-in shop by id: what `save.shop` null shows (inventory.ts `withShop`). Stocks existing E to A equipment
- * (keeping Epic+, Legendary+, and Mythic gear drop-only) alongside all E to S consumables, ordered by rank.
+ * (keeping Epic+, Legendary+, and Mythic gear drop-only) alongside all E to S consumables and Gate Keys, ordered by rank.
  */
 export const DEFAULT_SHOP_IDS: readonly ItemDefId[] = Object.freeze([
   // Rank E: 7 gear pieces + 5 consumables
@@ -533,6 +556,8 @@ export function itemOf(R: Pick<Rules, 'fight'> & { readonly conditions: Conditio
       const effects = def.effects.length ? [...liveOps(def.effects, R.conditions)] : [];
       return { ...base, slot: null, bonus: {}, ...(effects.length ? { effects } : {}), ...(def.revive ? { revive: true } : {}), ...(def.rankCap ? { rankCap: true } : {}), ...(def.tell ? { tell: true } : {}) };
     }
+    case 'key':
+      return { ...base, slot: null, bonus: {}, ...(def.key ? { key: { rank: def.key.rank } } : {}), ...(def.tell ? { tell: true } : {}) };
     default: return { ...base, slot: null, bonus: {} };
   }
 }
@@ -593,6 +618,10 @@ export function parseItem(v: unknown): ItemTemplate | null {
   if (v.tell === true) out.tell = true;
   if (v.revive === true && out.type === 'consumable') out.revive = true;
   if (v.rankCap === true && out.type === 'consumable') out.rankCap = true;
+  if (out.type === 'key' && isObj(v.key)) {
+    const rank = oneOf(v.key.rank, RANKS, null);
+    if (rank) out.key = { rank };
+  }
   if (out.type === 'armor' && out.slot !== null && Object.hasOwn(KIT_SHARE, out.slot) && typeof v.kit === 'string' && Object.hasOwn(RULES.fight.kits, v.kit)) out.kit = v.kit as Kit;
   const powers = WORN_TYPES.includes(out.type) ? parsePowers(v) : {};
   // refused whole for its size, never cut: an item without the power or the effect it was made with is another item

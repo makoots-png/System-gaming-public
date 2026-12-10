@@ -339,19 +339,24 @@ export function askOf(s: Save, hid: HunterId, r: SelfReward, at: string): (RoomE
 }
 /** What `selfPay` wrote: the next save, and what `grant` did when paid at once (null when it waits or is empty). */
 export type SelfPaid = { readonly save: Save; readonly granted: Granted | null };
-/** What `selfPay` reads besides the save and reward: the write's moment, the rules, the phone's seat, and the grant step (defaults to `grant`). */
+/**
+ * What `selfPay` reads besides the save and reward: the write's moment, the rules, the phone's seat, whether GM
+ * approval was already granted in advance (a keyed personal gate within its rank cap), and the grant step (defaults to `grant`).
+ */
 export type SelfPayCtx = {
   readonly at: string; readonly today: DayKey; readonly R: Rules; readonly seat: RewardSeat;
+  readonly approved?: boolean;
   readonly grant?: typeof grant;
 };
 /**
  * Reward `r` earned by hunter `hid` with no one's say, routed by `ROUTE`, in the write that earned it: paid at once by
- * `grant` alone (answering what `grant` did, or its refusal); asked of the GM in the room's outbox on a player's phone;
- * kept waiting in this save on the GM's phone. Refused (`no-hunter`) when the hunter is absent. An empty reward goes nowhere.
+ * `grant` alone or when `approved` is true (a keyed personal gate within its rank cap), asked of the GM in the room's
+ * outbox on a player's phone, or kept waiting in this save on the GM's phone. Refused (`no-hunter`) when the hunter is
+ * absent. An empty reward goes nowhere.
  */
 export function selfPay(s: Save, hid: HunterId, r: SelfReward, c: SelfPayCtx): SelfPaid | Refused<'no-hunter'> {
   if (isEmptyReward(r.rewards)) return { save: s, granted: null };
-  const route = ROUTE[c.seat.seat], room = c.seat.seat === 'alone' ? null : c.seat.room;
+  const route = c.approved ? 'pay' : ROUTE[c.seat.seat], room = c.seat.seat === 'alone' ? null : c.seat.room;
   if (route === 'pay') {
     const g = (c.grant ?? grant)(s, hid, r.rewards, { at: c.at, today: c.today, R: c.R, vitals: 'sheet', from: r.from });
     return isRefused(g) ? g : { save: g.save, granted: g };

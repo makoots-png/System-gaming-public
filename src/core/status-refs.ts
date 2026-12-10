@@ -170,7 +170,7 @@ const POWERS = { worn: statusDef, active: ability } as const;
 /** An item def: what its use does and its powers while worn. */
 export const item: Walk<ItemDefData> = fields<ItemDefData>({
   name: none, rar: none, grade: none, type: none, slot: none, dice: none, bonus: none, value: none, weight: none, desc: none, armor: none,
-  resist: none, kit: none, attack: none, damageType: none, finesse: none, twoHanded: none, icon: none, effects: ops, target: none, tell: none, revive: none, rankCap: none, ...POWERS,
+  resist: none, kit: none, attack: none, damageType: none, finesse: none, twoHanded: none, icon: none, effects: ops, target: none, tell: none, revive: none, rankCap: none, key: none, ...POWERS,
 });
 /** A grant: a reference's def when it carries one (a custom item's), an ad hoc item's own. A reference without one names its def by id (item-refs.ts). */
 export function grant(g: ItemGrant, f: KeyFn): ItemGrant {

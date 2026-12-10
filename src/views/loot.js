@@ -141,6 +141,7 @@ export function register(app) {
           ${gm ? `<label class="lf-chk"><input type="checkbox" id="lf-tell"${was && was.tell ? ' checked' : ''}><span>Notify GM when used</span></label>` : ''}
           ${gm ? `<label class="lf-chk" data-revive-w><input type="checkbox" id="lf-revive"${was && was.revive ? ' checked' : ''}><span>${esc(REVIVE_TEXT)}</span></label>` : ''}
           ${gm ? `<label class="lf-chk" data-rank-cap-w><input type="checkbox" id="lf-rank-cap"${was && was.rankCap ? ' checked' : ''}><span>Limit to hunters of this rarity's rank or lower</span></label>` : ''}
+          ${gm ? `<label class="lf-chk" data-gate-key-w><input type="checkbox" id="lf-gate-key"${was && was.key ? ' checked' : ''}><span>Opens a personal gate of this rarity's rank</span></label>` : ''}
           ${library && !keep && !defId ? '<label class="lf-chk"><input type="checkbox" id="lf-save" checked><span>Save to library</span></label>' : ''}
           </div></div>`;
         const $ = s => el.querySelector(s), slotSel = $('#lf-slot');
@@ -226,6 +227,7 @@ export function register(app) {
           // only a GM makes an item revive or rank-capped; a player's edit of one keeps it
           if (type === 'consumable' && (gm ? $('#lf-revive').checked : was && was.revive)) out.revive = true;
           if (type === 'consumable' && (gm ? $('#lf-rank-cap').checked : was && was.rankCap)) out.rankCap = true;
+          if (type === 'key' && (gm ? $('#lf-gate-key').checked : was && was.key)) out.key = { rank: gm ? rules().rarities[rarity()].rank : was.key.rank };
           if (worn && wornOn()) {
             const label = wasWorn && was && out.name === was.name ? wasWorn.label : out.name || 'Item';
             out.worn = { label, desc: wasWorn ? wasWorn.desc : '', ops: wornFx.ops(), ...(wasWorn && wasWorn.color ? { color: wasWorn.color } : {}), ...(wasWorn && wasWorn.icon ? { icon: wasWorn.icon } : {}), ...wornKit.fields() };
@@ -263,6 +265,7 @@ export function register(app) {
           if (gm) {
             $('[data-revive-w]').hidden = type !== 'consumable';
             $('[data-rank-cap-w]').hidden = type !== 'consumable';
+            $('[data-gate-key-w]').hidden = type !== 'key';
           }
           if (!slotDirty) slotSel.value = AUTO_SLOT[type] || '';
           $('[data-finesse-w]').hidden = !(type === 'weapon' && M.picked(el, 'attack') !== 'shot');

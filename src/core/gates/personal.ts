@@ -13,9 +13,14 @@ import type { Hunter, Save } from '../save.ts';
 /** One line of a personal gate's roster: `count` of one built-in monster (a seed id). */
 export type PersonalLine = { readonly monsterId: MonsterId; readonly count: number };
 // ── a personal gate ──
-/** A gate the System opened for one hunter: its built-in monsters (seed ids and counts), when it opened and when it closes. */
+/**
+ * A gate opened for one hunter: its built-in monsters (seed ids and counts), when it opened and when it closes.
+ * `keyRank` is set when opened by a Gate Key: it marks GM approval given in advance up to that rank's reward cap
+ * (absent on timed personal gates and older saves).
+ */
 export type PersonalGate = {
   readonly id: PersonalGateId; readonly name: string; readonly rank: Rank; readonly monsters: readonly PersonalLine[]; readonly at: string; readonly closesAt: string;
+  readonly keyRank?: Rank;
 };
 /** The System's clock for one hunter: off (it spawns nothing and arms no timer), or on with the time of its next spawn. */
 export type SoloClock = { readonly at: 'off' } | { readonly at: 'on'; readonly next: string };
@@ -52,7 +57,8 @@ export function parseSolo(v: unknown): Solo {
       return mid ? [{ monsterId: mid, count: n }] : [];
     }).slice(0, SOLO_PARSE.roster);
     if (!id || !at || !closesAt || !monsters.length || gates.some(g => g.id === id)) continue;
-    gates.push({ id, name: typeof raw.name === 'string' ? raw.name.slice(0, NAME_MAX) || 'Gate' : 'Gate', rank: oneOf(raw.rank, RANKS, 'E'), monsters, at, closesAt });
+    const keyRank = oneOf(raw.keyRank, RANKS, null);
+    gates.push({ id, name: typeof raw.name === 'string' ? raw.name.slice(0, NAME_MAX) || 'Gate' : 'Gate', rank: oneOf(raw.rank, RANKS, 'E'), monsters, at, closesAt, ...(keyRank ? { keyRank } : {}) });
   }
   return { clock, gates: gates.slice(-SOLO_PARSE.gates) };
 }

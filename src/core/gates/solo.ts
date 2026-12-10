@@ -28,7 +28,7 @@ import { told } from '../session-log.ts';
 import type { Said, Stamp } from '../session-log.ts';
 import { noteFacts, sheetEdit } from '../hunter/grant.ts';
 import type { Day, Granted, grant } from '../hunter/grant.ts';
-import { spendItem } from '../hunter/use.ts';
+import { spendItem, spendKey } from '../hunter/use.ts';
 import { setShadowHp } from '../hunter/shadows.ts';
 import { WAYS_BACK, hpOf, manaOf } from '../hunter/vitals.ts';
 import type { LifeState, Maxima, Vitals } from '../hunter/vitals.ts';
@@ -36,7 +36,9 @@ import { isEmptyReward, newRewards } from '../rewards.ts';
 import type { Rewards } from '../rewards.ts';
 import { clearCrystalEach, personalCrystal } from '../hunter/crystal.ts';
 import { resolveGrant } from '../registry/item-book.ts';
-import type { ItemGrant } from '../registry/item-book.ts';
+import type { ItemGrant, ResolvedItem } from '../registry/item-book.ts';
+import { RARITIES } from '../registry/items.ts';
+import type { GateKey, Rarity } from '../registry/items.ts';
 import { monsterXp, parseMonster, seedMonsters, tweakOfMonster } from '../registry/monsters.ts';
 import type { Monster, MonsterTemplate } from '../registry/monsters.ts';
 import { NPC_TIERS, clampNpcSkill, npcXp } from '../registry/npcs.ts';
@@ -99,6 +101,36 @@ export function pooled(rank: Rank, pool: readonly SpawnMonster[]): Rank {
  */
 const EVEN_PACK: readonly [number, number] = [1, 1];
 
+/**
+ * Builds one personal gate at time `t` for `rank` and `pack` size from `pool`, minting its id via `nextId`.
+ * Shared by `soloTick` (timed spawns) and `keyUsed` (Gate Key spawns, carrying `keyRank`).
+ */
+function buildPersonalGate(
+  rank: Rank,
+  pack: readonly [number, number],
+  t: number,
+  R: Rules,
+  pool: readonly SpawnMonster[],
+  rand: () => number,
+  nextId: () => PersonalGateId,
+  keyRank?: Rank,
+): PersonalGate | null {
+  const resolved = pooled(rank, pool);
+  const r = rollGate(R, { rank: resolved, type: 'normal', pack, boss: false }, pool, rand);
+  const monsters = r.pack.flatMap(p => (p.monsterId ? [{ monsterId: p.monsterId as MonsterId, count: p.count }] : []));
+  if (!monsters.length) return null;
+  const at = new Date(t).toISOString();
+  return {
+    id: nextId(),
+    name: r.name,
+    rank: r.rank,
+    monsters,
+    at,
+    closesAt: dueAt(R.solo.stays, new Date(t)) ?? at,
+    ...(keyRank ? { keyRank } : {}),
+  };
+}
+
 /** What a tick reads besides the save: the time, the rules (the room's switch laid over), the phone's seat, the edge's seed. */
 export type TickCtx = { readonly now: Date; readonly R: Rules; readonly gm: boolean; readonly seed: number };
 /** What a tick did: the next save, and the gates it opened, by hunter, in order (each is news). */
@@ -117,14 +149,8 @@ export function soloTick<S extends Pick<Save, 'hunters' | 'seq'>>(save: S, o: Ti
   const pool = spawnable(seedMonsters(o.R)), opened: { hid: HunterId; gate: PersonalGate }[] = [];
   let changed = false;
   /** A gate opened at `t`: the even gate (one monster of the hunter's own rank) when `even`, else rolled by `ranks` and `pack`. */
-  const open = (h: Hunter, t: number, even: boolean): PersonalGate | null => {
-    const rank = pooled(even ? h.rank : soloRank(h.rank, S.ranks, src.random), pool);
-    const r = rollGate(o.R, { rank, type: 'normal', pack: even ? EVEN_PACK : [S.pack[0]!, S.pack[1]!], boss: false }, pool, src.random);
-    const monsters = r.pack.flatMap(p => (p.monsterId ? [{ monsterId: p.monsterId as MonsterId, count: p.count }] : []));
-    if (!monsters.length) return null;
-    const at = new Date(t).toISOString();
-    return { id: ids.next('pg'), name: r.name, rank: r.rank, monsters, at, closesAt: dueAt(S.stays, new Date(t)) ?? at };
-  };
+  const open = (h: Hunter, t: number, even: boolean): PersonalGate | null =>
+    buildPersonalGate(even ? h.rank : soloRank(h.rank, S.ranks, src.random), even ? EVEN_PACK : [S.pack[0]!, S.pack[1]!], t, o.R, pool, src.random, () => ids.next('pg'));
   const hunters = save.hunters.map(h => {
     const runs = S.personal && soloTracked(h, o.gm);
     let gates = h.solo.gates, clock = h.solo.clock;
@@ -157,6 +183,108 @@ export function soloTick<S extends Pick<Save, 'hunters' | 'seq'>>(save: S, o: Ti
   return { save: { ...save, seq: ids.seq(), hunters }, opened };
 }
 
+// ── gate keys (F6, F31): advance approval and reward cap ──
+/** Maximum rewards a keyed personal gate of `rank` may settle without GM approval, derived from `R`. */
+export type KeyCeiling = {
+  readonly rank: Rank;
+  readonly xp: number;
+  readonly gold: number;
+  readonly crystal: number;
+  readonly maxItems: number;
+  readonly maxRarity: Rarity;
+};
+
+/**
+ * The advance-approval reward cap for a keyed personal gate of `rank` under `R`: at most `solo.pack[1]` normal
+ * monsters' XP at `rank`, at most the rank's top loot gold times `solo.lootShare`, `personalCrystal(rank, R)`, and at
+ * most 1 non-reviving item whose rarity appears with positive weight on `rank`'s loot table.
+ */
+export function keyCeiling(rank: Rank, R: Rules): KeyCeiling {
+  const rankRow = R.rankTable[rank] ?? R.rankTable.E;
+  const maxPack = Math.max(1, R.solo.pack[1] ?? R.solo.pack[0] ?? 1);
+  const xp = Math.max(0, Math.round(rankRow.xp * R.fight.kinds.normal.xp)) * maxPack;
+  const lootRow = R.loot[rank] ?? R.loot.E;
+  const hiGold = lootRow.gold ? Math.max(lootRow.gold[0] ?? 0, lootRow.gold[1] ?? lootRow.gold[0] ?? 0) : 0;
+  const gold = Math.max(0, Math.floor(hiGold * R.solo.lootShare));
+  const crystal = personalCrystal(rank, R);
+  const fallbackRar: Rarity = RARITIES.find(r => R.rarities[r].rank === rank) ?? 'common';
+  let maxRarity: Rarity = fallbackRar;
+  const weights: Partial<Record<Rarity, number>> = lootRow.weights;
+  for (const r of RARITIES) {
+    if ((weights[r] ?? 0) > 0) maxRarity = r;
+  }
+  return { rank, xp, gold, crystal, maxItems: 1, maxRarity };
+}
+
+/** Clamps a keyed personal gate's rewards to `cap` (`keyCeiling`), dropping revives, unknown items, or items above `cap.maxRarity`. */
+export function clampKeyReward(r: Rewards, cap: KeyCeiling, R: Rules): Rewards {
+  const maxRarIdx = RARITIES.indexOf(cap.maxRarity);
+  const items: ItemGrant[] = [];
+  for (const grantItem of r.items) {
+    if (items.length >= cap.maxItems) break;
+    const resolved = resolveGrant(grantItem, R);
+    if (resolved.unknown || resolved.revive) continue;
+    if (RARITIES.indexOf(resolved.rar) > maxRarIdx) continue;
+    items.push(grantItem.qty > 1 ? { ...grantItem, qty: 1 } : grantItem);
+  }
+  return {
+    ...newRewards(),
+    xp: Math.max(0, Math.min(r.xp, cap.xp)),
+    gold: Math.max(0, Math.min(r.gold, cap.gold)),
+    crystal: Math.max(0, Math.min(r.crystal, cap.crystal)),
+    items,
+  };
+}
+
+/** Why using a Gate Key is refused (keeping the key in the bag). */
+export type KeyUseRefusal = 'no-hunter' | 'fight' | 'dead' | 'no-item' | 'full' | 'empty';
+/** What a refused Gate Key tap says, with the active `solo.held` limit. */
+export const keyUseWords = (heldCap: number): Readonly<Record<KeyUseRefusal, string>> => ({
+  'no-hunter': 'This hunter is no longer on this phone.',
+  fight: 'You cannot use a Gate Key during a fight. Finish the fight first.',
+  dead: `A dead hunter cannot use a Gate Key. ${WAYS_BACK} brings them back.`,
+  'no-item': 'This Gate Key is no longer in your bag.',
+  full: `You already have ${heldCap} personal ${heldCap === 1 ? 'gate' : 'gates'} open. Clear one or wait for one to close first. You still have your key.`,
+  empty: 'No monsters are available for this rank. You still have your key.',
+});
+/** What `keyUsed` reads besides the save, hunter id, and item id: time, rules, whether a fight holds the hunter, and random seed. */
+export type KeyUseCtx = { readonly now: Date; readonly R: Rules; readonly held: boolean; readonly seed: number };
+/** What `keyUsed` wrote: the next save, the opened keyed personal gate, and the spent Gate Key item. */
+export type KeyUsed = {
+  readonly save: Save;
+  readonly gate: PersonalGate;
+  readonly item: ResolvedItem & { readonly key: GateKey };
+};
+
+/**
+ * Hunter `hid` spends Gate Key `itemId` (`use.ts` `spendKey`) and opens one `PersonalGate` of the key's rank in one
+ * atomic write (`buildPersonalGate`), even while timed personal gates (`R.solo.personal`) are off. Any already-expired
+ * personal gates on `h` close first. Refused (`full`) at `R.solo.held`, keeping the key untouched.
+ */
+export function keyUsed(save: Save, hid: string, itemId: string, o: KeyUseCtx): KeyUsed | Refused<KeyUseRefusal> {
+  const h = save.hunters.find(x => x.id === hid);
+  if (!h) return refuse('no-hunter');
+  if (o.held) return refuse('fight');
+  if (h.life.at === 'dead') return refuse('dead');
+  const spent = spendKey(h, itemId, o.R);
+  if (isRefused(spent)) return refuse('no-item');
+  const S = o.R.solo, nowMs = o.now.getTime();
+  const keptGates = spent.hunter.solo.gates.filter(g => Date.parse(g.closesAt) > nowMs);
+  if (keptGates.length >= S.held) return refuse('full');
+  const pool = spawnable(seedMonsters(o.R)), src = seededSource(o.seed), ids = idsFrom(save.seq);
+  const gate = buildPersonalGate(spent.item.key.rank, [S.pack[0]!, S.pack[1]!], nowMs, o.R, pool, src.random, () => ids.next('pg'), spent.item.key.rank);
+  if (!gate) return refuse('empty');
+  const closed = spent.hunter.solo.gates.filter(g => Date.parse(g.closesAt) <= nowMs).map((g): Fact => ({ kind: 'closed', name: g.name, rank: g.rank }));
+  const nextHunter = record({ ...spent.hunter, solo: { ...spent.hunter.solo, gates: [...keptGates, gate] } }, ...closed);
+  const stamp: Stamp = { at: o.now.toISOString(), cap: o.R.logCap };
+  const nextSave = told(
+    { ...save, seq: ids.seq(), hunters: save.hunters.map(x => (x.id === h.id ? nextHunter : x)) },
+    stamp,
+    { kind: 'gate', hunterId: h.id, title: 'Gate key', text: `${h.name} used ${spent.item.name} and opened "${gate.name}" (${gate.rank}-rank).` },
+  );
+  return { save: nextSave, gate, item: spent.item };
+}
+
 // ── a run ──
 /** Where a solo gate is: one of the hunter's own, or a gate of the world list (this phone's, or the room's by its doc). */
 export type SoloGate = { readonly kind: 'personal'; readonly id: PersonalGateId } | { readonly kind: 'world'; readonly id: GateId };
@@ -172,7 +300,7 @@ const sameRoute = (a: SoloRoute, b: SoloRoute): boolean => (a === 'local' || b =
 
 /** Why a run may not start or be written. */
 export type SoloRefusal =
-  | 'no-hunter' | 'fight' | 'dead' | 'collapsed' | 'gone' | 'closed' | 'not-solo' | 'off' | 'not-played' | 'waiting' | 'empty' | 'changed' | 'moved' | 'stash-full';
+  | 'no-hunter' | 'fight' | 'dead' | 'collapsed' | 'gone' | 'closed' | 'not-solo' | 'not-played' | 'waiting' | 'empty' | 'changed' | 'moved' | 'stash-full';
 /** What a refused run says, to the player who tapped (copy-tasks.md: why, and the way out). */
 export const SOLO_REFUSAL_WORDS: { readonly [R in SoloRefusal]: string } = {
   'no-hunter': 'This hunter is no longer on this phone.',
@@ -182,7 +310,6 @@ export const SOLO_REFUSAL_WORDS: { readonly [R in SoloRefusal]: string } = {
   gone: 'This gate no longer exists.',
   closed: 'This gate has closed.',
   'not-solo': 'The GM has not opened this gate to solo runs.',
-  off: 'Timed personal gates are off.',
   'not-played': 'Only the hunter you play in this room can enter its gates.',
   waiting: 'Waiting for the GM to confirm your last solo run of this gate.',
   empty: 'This gate has no monsters.',
@@ -220,9 +347,9 @@ const roster = (list: readonly GateMonster[], bossId: MonsterId | null, find: (i
 
 /**
  * Whether hunter `hid` may run gate `gate` now, and what it is played against: the hunter (not gone, not held by a
- * fight, up, not collapsed), then the gate (there, open, solo; a personal gate while personal gates are on; a room's
- * gate only by the hunter this phone plays there, and not while a run of it waits). A Penalized hunter may enter
- * (notes-2-solo.md 9). Run before the play and again inside the write.
+ * fight, up, not collapsed), then the gate (there, open, solo; a held personal gate stays enterable even when
+ * `R.solo.personal` timers are off; a room's gate only by the hunter this phone plays there, and not while a run of it
+ * waits). A Penalized hunter may enter (notes-2-solo.md 9). Run before the play and again inside the write.
  */
 export function soloReady(
   save: Pick<Save, 'hunters' | 'gates' | 'monsters'> & { readonly library?: Pick<Save['library'], 'npcs'> },
@@ -237,7 +364,6 @@ export function soloReady(
   if (h.collapsed) return refuse('collapsed');
   const seeds = seedMonsters(c.R);
   if (gate.kind === 'personal') {
-    if (!c.R.solo.personal) return refuse('off');
     const g = h.solo.gates.find(x => x.id === gate.id);
     if (!g) return refuse('gone');
     if (Date.parse(g.closesAt) <= c.nowMs) return refuse('closed');
@@ -380,9 +506,9 @@ export function runLine(name: string, gate: { readonly name: string; readonly ra
   return { kind: 'gate', hunterId, title: 'Solo run', text: `${name} ${OUTCOME_WORDS[outcome].did} "${gate.name}" (${gate.rank}-rank) alone${when}${LIFE_WORDS[life]}.` };
 }
 
-/** What a run's write did, for its window. */
+/** What a run's write did, for its window. `keyed` is true when a keyed personal gate settled under advance approval. */
 export type Ran = {
-  readonly save: Save; readonly outcome: RunOutcome; readonly before: Vitals; readonly after: Vitals; readonly granted: Granted | null; readonly xp: number;
+  readonly save: Save; readonly outcome: RunOutcome; readonly before: Vitals; readonly after: Vitals; readonly granted: Granted | null; readonly xp: number; readonly keyed: boolean;
 };
 /**
  * What `soloRan` reads besides the save: the moment and the readiness context as the phone stands at the write; for a
@@ -424,14 +550,19 @@ export function soloRan(save: Save, hid: string, gate: SoloGate, run: SoloRun, l
   let s: Save = told({ ...save, hunters: save.hunters.map(x => (x.id === h.id ? after : x)) }, stamp,
     runLine(h.name, target, outcome, run.end.rounds, after.life.at, h.id));
   const rewards = (xp: number, gold: number, crystal: number) => ({ ...newRewards(), xp, gold, crystal, items: [...loot.items] });
-  let granted: Granted | null = null, xp = 0;
+  let granted: Granted | null = null, xp = 0, keyed = false;
   if (gate.kind === 'personal') {
+    const g = h.solo.gates.find(x => x.id === gate.id)!;
+    keyed = g.keyRank !== undefined;
     if (outcome === 'won') {
-      const g = h.solo.gates.find(x => x.id === gate.id)!, seeds = seedMonsters(R);
+      const seeds = seedMonsters(R);
       xp = gateXp({ monsters: [...g.monsters], bossId: null }, id => { const m = seeds.find(x => x.id === id); return m ? monsterXp(m, R) : 0; });
       const crystal = personalCrystal(g.rank, R);
+      const raw = rewards(xp, loot.gold, crystal);
+      const payout = g.keyRank ? clampKeyReward(raw, keyCeiling(g.keyRank, R), R) : raw;
+      xp = payout.xp;
       s = { ...s, hunters: s.hunters.map(x => (x.id === h.id ? { ...x, solo: { ...x.solo, gates: x.solo.gates.filter(y => y.id !== gate.id) } } : x)) };
-      const paid = selfPay(s, h.id, { from: 'solo', what: g.name, seed: `personal ${h.id} ${g.id}`, rewards: rewards(xp, loot.gold, crystal) }, { ...c.day, seat: c.seat ?? rewardSeatOf(save), ...(c.grant ? { grant: c.grant } : {}) });
+      const paid = selfPay(s, h.id, { from: 'solo', what: g.name, seed: `personal ${h.id} ${g.id}`, rewards: payout }, { ...c.day, seat: c.seat ?? rewardSeatOf(save), ...(g.keyRank ? { approved: true } : {}), ...(c.grant ? { grant: c.grant } : {}) });
       if (isRefused(paid)) return paid;
       s = paid.save; granted = paid.granted;
     }
@@ -480,7 +611,7 @@ export function soloRan(save: Save, hid: string, gate: SoloGate, run: SoloRun, l
     s = atOutbox(b => post(b, code, { kind: 'event', event: ev }).box)(s);
     if (outcome === 'won') s = askPosted(s, { id: ev.payload.eid, room: code, hid: h.id, kind: 'solo', gate: gate.id, name: target.name, at: c.day.at, state: 'posted', sent: false });
   }
-  return { save: s, outcome, before: vitalsOf(h), after: vitalsOf(s.hunters.find(x => x.id === h.id) ?? after), granted, xp };
+  return { save: s, outcome, before: vitalsOf(h), after: vitalsOf(s.hunters.find(x => x.id === h.id) ?? after), granted, xp, keyed };
 }
 
 
@@ -823,9 +954,17 @@ export const SOLO_WORDS = {
   dismiss: 'Dismiss',
   switch: 'Timed personal gates',
   every: 'Hours between gates',
+  keyedChip: 'Keyed gate',
+  personalChip: 'Personal gate',
+  worldChip: 'Solo gate',
+  keyPays: (rank: Rank): string => `Pays right away (${rank}-rank cap)`,
 } as const;
-/** The lines of a personal gate's news window ("A GATE HAS APPEARED"): its rank, that it is entered alone, when it closes. */
-export const personalNews = (g: Pick<PersonalGate, 'rank' | 'closesAt'>, nowMs: number): string[] => [`Rank: ${g.rank}`, 'This is a personal gate. Enter it alone.', `${closesIn(g, nowMs)}.`];
+/** The lines of a personal gate's news window ("A GATE HAS APPEARED"): its rank, that it is entered alone (and keyed settlement if opened by a key), when it closes. */
+export const personalNews = (g: Pick<PersonalGate, 'rank' | 'closesAt' | 'keyRank'>, nowMs: number): string[] => [
+  `Rank: ${g.rank}`,
+  g.keyRank ? `Opened with a Gate Key. Rewards settle right away within the ${g.keyRank}-rank cap.` : 'This is a personal gate. Enter it alone.',
+  `${closesIn(g, nowMs)}.`,
+];
 /** When a personal gate closes, from `nowMs`: in hours, or in minutes in its last hour. */
 export function closesIn(g: Pick<PersonalGate, 'closesAt'>, nowMs: number): string {
   const ms = Date.parse(g.closesAt) - nowMs;

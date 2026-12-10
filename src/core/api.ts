@@ -41,6 +41,7 @@ import type { WorldWhy } from './gates/world.ts';
 import type { ForcedFace, NewRow, Running, Setup } from './combat/fight-types.ts';
 import type { OddsRead, OddsVoice } from './combat/odds.ts';
 import type { SoloFight } from './gates/solo.ts';
+import type { PersonalGate } from './gates/personal.ts';
 import type { ExtractKind, ExtractRoll } from './combat/roll-adjust.ts';
 import type { MapInput, SaidLog, ViewAs } from './combat/map-view.ts';
 import type { Ability, AbilityId, AbilityKind, CombatantId } from './combat/ability-types.ts';
@@ -216,7 +217,7 @@ export type EffectsApi = {
   /** What a status does, one line per op: at `tier` (its source's), or every rank's value with null or no tier. */
   describe(def: StatusDef, tier?: number | null, key?: string | null): string[];
   /** The lines an item's card shows for its ops (all of them, or `ops`), each at the item's rarity's tier. */
-  describeItem(item: Pick<Item, 'rar' | 'revive'> & { effects?: readonly Op[] }, ops?: readonly Op[]): string[];
+  describeItem(item: Pick<Item, 'rar' | 'revive' | 'rankCap' | 'key'> & { effects?: readonly Op[] }, ops?: readonly Op[]): string[];
   /** A free key for a new custom status named `label`: none of the rules' statuses and none in `taken`. */
   slug(label: string, taken?: Set<string> | Record<string, unknown> | null): string;
 };
@@ -262,6 +263,11 @@ export type GatesApi = {
   addTemplate(slug: string): Gate | null;
   /** Clones a ready gate (`slug`: shipped template slug or saved ready gate id `gt<n>`) and starts its fight directly. Answers whether the fight started. */
   startTemplate(slug: string): Promise<boolean>;
+  /**
+   * Spends Gate Key `itemId` from hunter `hid`'s bag and opens one keyed personal gate of the key's rank (`solo.ts`
+   * `keyUsed`), then shows its System window. Null when refused (told in a toast, keeping the key).
+   */
+  useKey(hid: string, itemId: string): PersonalGate | null;
   /**
    * Write-free helper: opens Gates to put monster `monsterId` in a gate (direct Edit form for a lone open gate,
    * quick gate picker when two or more gates are open, or the Spawn gate form with a toast when no gate is open).

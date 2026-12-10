@@ -292,6 +292,8 @@ describe('the solo run\'s lines', () => {
     expect(soloLines(PERSONAL_ON)[3]).toBe(`Clearing a personal gate gives ${pct} of the loot of a same-rank world gate. You get ${pct} of the gold, rounded down, and a ${pct} chance for an item. Running a world gate solo gives full world-gate loot.`);
     expect(soloLines({ ...PERSONAL_ON, solo: { ...PERSONAL_ON.solo, lootShare: 0.5 } })[3]).toContain('gives 50% of the loot');
     expect(soloLines({ ...RULES, solo: { ...RULES.solo, personal: false } }).join(' ')).not.toContain('Clearing a personal gate');
+    expect(soloLines(RULES).at(-1)).toContain('Use a Gate Key from your bag');
+    expect(soloLines(PERSONAL_ON).at(-1)).toContain('Use a Gate Key from your bag');
   });
 });
 

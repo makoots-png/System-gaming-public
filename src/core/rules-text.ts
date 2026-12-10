@@ -165,6 +165,7 @@ export function soloLines(R: Pick<Rules, 'solo'>): readonly string[] {
         `Your first personal gate (as a new hunter, after reviving, or after personal gates turn back on) has one monster of your rank. Later personal gates have ${S.pack[0]} to ${S.pack[1]} monsters, ranging from one rank below yours to one rank above.`,
         `Clearing a personal gate gives ${pct(S.lootShare)} of the loot of a same-rank world gate. You get ${pct(S.lootShare)} of the gold, rounded down, and a ${pct(S.lootShare)} chance for an item. Running a world gate solo gives full world-gate loot.`]
       : ['Timed personal gates are off. You can still enter world gates the GM opens to solo runs for full world-gate loot.']),
+    'Use a Gate Key from your bag to open one personal gate of its rank even while timed personal gates are off. Winning a keyed gate pays right away within the reward cap for that rank.',
   ];
 }
 

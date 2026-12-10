@@ -11,16 +11,19 @@ import type { FormulaBody, Dice } from './formula.ts';
 import { TIERS, rankIdx } from './rules.ts';
 import { REVIVE_HP } from './hunter/vitals.ts';
 import type { Rank } from './rules.ts';
-import type { Grade } from './registry/items.ts';
+import type { GateKey, Grade } from './registry/items.ts';
 
 export { FULL_HEAL, healsFully };
 
 /** What this file reads of an item. */
-export type ItemEffects = { readonly rar: string; readonly grade?: Grade; readonly damageType?: DamageType; readonly effects?: readonly Op[]; readonly revive?: true; readonly rankCap?: true };
+export type ItemEffects = { readonly rar: string; readonly grade?: Grade; readonly damageType?: DamageType; readonly effects?: readonly Op[]; readonly revive?: true; readonly rankCap?: true; readonly key?: GateKey };
 /** What an item that revives says it does (src/core/hunter/use.ts `useItem`). */
 export const REVIVE_TEXT = `Revives a dead hunter at ${REVIVE_HP} HP (outside a fight).`;
 /** What a rank-capped consumable says on its detail card (src/core/hunter/use.ts `usableAtRank`). */
 export const RANK_CAP_TEXT = 'For hunters of this rarity\'s rank or lower.';
+/** What a Gate Key says on its detail card and maker preview (src/core/gates/solo.ts `keyUsed`). */
+export const gateKeyText = (rank: Rank): string =>
+  `Opens one ${rank}-rank personal gate. Rewards settle right away within the ${rank}-rank cap.`;
 
 /** Every op an item does when used. */
 export const effectsOf = (item: ItemEffects): Op[] => [...(item.effects ?? [])];
@@ -57,6 +60,7 @@ export function describeItem(R: DescribeRules, item: ItemEffects, ops: readonly 
     ...(item.damageType ? [DAMAGE_WORD[item.damageType]] : []),
     ...(item.revive ? [REVIVE_TEXT] : []),
     ...(item.rankCap && !item.revive ? [RANK_CAP_TEXT] : []),
+    ...(item.key ? [gateKeyText(item.key.rank)] : []),
     ...opLines(ops, itemSource(item).tier, R, wearer),
   ];
 }

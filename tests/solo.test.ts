@@ -3,7 +3,7 @@
 // the sheet holds, through the life machine for the death saves. The engine's own play is checked once end to end.
 import { ALONE, PENDING_WORDS, pendingApproved, pendingHeard, pendingOf, pendingRefused, waitingIn } from '../src/core/hunter/pending.ts';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { RULES, rulesOf } from '../src/core/rules.ts';
+import { RANKS, RULES, rulesOf } from '../src/core/rules.ts';
 import type { StatusDef } from '../src/core/combat/effect-ops.ts';
 import { statusKey } from '../src/core/combat/effect-ops.ts';
 import { parseMonster, seedMonsters } from '../src/core/registry/monsters.ts';
@@ -32,7 +32,7 @@ import { diceOf, mean } from '../src/core/formula.ts';
 import { abilityOf, formulaOf } from '../src/core/registry/ability-kinds.ts';
 import type { OddsRun, RowEnd, RunEnd, Weighed } from '../src/core/combat/odds.ts';
 import type { OddsApi } from '../src/core/api.ts';
-import { SOLO_REFUSAL_WORDS, pooled, ranOn, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
+import { SOLO_REFUSAL_WORDS, clampKeyReward, keyCeiling, keyUseWords, keyUsed, pooled, ranOn, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
 import { DOCS, DOC_MAX, newEvent, parseEvent } from '../src/core/protocol.ts';
 import type { ReadyCtx, SoloGate, SoloRoute, SoloRun, SoloTarget } from '../src/core/gates/solo.ts';
@@ -45,14 +45,16 @@ import { WAYS_BACK } from '../src/core/hunter/vitals.ts';
 import { hunterSheet } from '../src/core/hunter/sheet.ts';
 import { nextWake } from '../src/core/hunter/quests.ts';
 import { dayKey } from '../src/core/day.ts';
-import { SHOP_ITEMS, parseItem } from '../src/core/registry/items.ts';
+import { SHOP_ITEMS, lootPool, parseItem, valueOf } from '../src/core/registry/items.ts';
 import { gatePreset } from '../src/core/gates/preset.ts';
 import { DEFAULT_DIFFICULTY, difficultyFactor, scaleRowMonster, withDifficulty } from '../src/core/gates/difficulty.ts';
 import { gateFoeScale, partyScaleFactor, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
 import { STARTER_TEMPLATES, buildStarterHunter } from '../src/core/hunter/templates.ts';
 import { newNpc, npcTierPreset, npcXp } from '../src/core/registry/npcs.ts';
 import { builtInItemId, fightId, presetLineId } from '../src/core/ids.ts';
-import { bagOf, putItem } from '../src/core/hunter/inventory.ts';
+import { bagOf, putItem, sellPrice } from '../src/core/hunter/inventory.ts';
+import { newRewards } from '../src/core/rewards.ts';
+import { stashDeposit, stashTake } from '../src/core/trade/stash.ts';
 import { itemDefDataOf, refGrant, resolveGrant } from '../src/core/registry/item-book.ts';
 import type { HeldItem, ItemGrant } from '../src/core/registry/item-book.ts';
 import { seedId } from '../src/core/ids.ts';
@@ -353,10 +355,10 @@ describe('who may enter, and the words of each refusal', () => {
     expect(why(alone({ collapsed: true }), PERSONAL)).toBe('collapsed');
     expect(why(alone({ penalty: { since: AT, days: 1, questId: 'q1' as never } }), PERSONAL), 'a penalty bars no gate').toBe('ok');
   });
-  test('the gate: closed, gone, off, not solo, not the hunter played in the room, a run waiting, no monsters', () => {
+  test('the gate: closed, gone, not solo, not the hunter played in the room, a run waiting, no monsters; held personal gate stays enterable when timers are off (F7)', () => {
     expect(why(s, PERSONAL, { nowMs: NOW + 25 * HOUR })).toBe('closed');
     expect(why(s, { kind: 'personal', id: personalGateId(2) })).toBe('gone');
-    expect(why(s, PERSONAL, { R: { ...RULES, solo: { ...RULES.solo, personal: false } } })).toBe('off');
+    expect(why(s, PERSONAL, { R: { ...RULES, solo: { ...RULES.solo, personal: false } } }), 'solo.personal governs timed spawns only: held gates stay enterable').toBe('ok');
     expect(why({ ...s, gates: [{ ...worldGate, solo: false }] }, WORLD)).toBe('not-solo');
     expect(why({ ...s, gates: [{ ...worldGate, status: 'closed' }] }, WORLD)).toBe('closed');
     const target: SoloTarget = { gate: WORLD, name: 'Goblin Den', rank: 'E', boss: false, monsters: [], statuses: {} };
@@ -1221,5 +1223,209 @@ describe('solo run item uses equal bag spends invariant (F14)', () => {
     // Simulate a broken ranOn that omits spendItem (bag untouched after fight).
     const brokenAfter: Hunter = { ...readyMut.h };
     expect(checkSoloItemInvariant(readyMut.h, endedMut, brokenAfter, madeMut.hunter)).toContain('mismatch');
+  });
+});
+
+describe('Gate Keys, advance approval, and timer-only solo.personal (F6, F7, F31)', () => {
+  const KEY_E = builtInItemId('gate-key-e');
+  const KEY_C = builtInItemId('gate-key-c');
+  const CRYSTAL_E = builtInItemId('resurrection-crystal-e');
+  const MYTHIC_SCEPTER = builtInItemId('monarchs-scepter');
+  const DAGGER_E = builtInItemId('iron-dagger');
+  const OFF_DAY = { at: AT, today: dayKey(new Date(AT), 0), R: RULES };
+
+  test('keyUsed spends one Gate Key and opens one keyed PersonalGate even while solo.personal is false', () => {
+    expect(RULES.solo.personal).toBe(false);
+    const h0 = putItem(mira({ solo: newSolo() }), refGrant(KEY_C, 2), iid('i10'), RULES);
+    const s0: Save = { ...alone(), hunters: [h0] };
+    const used = ok(keyUsed(s0, H1, iid('i10'), { now: new Date(AT), R: RULES, held: false, seed: 17 }));
+    const h1 = hunter(used.save);
+    expect(used.gate.rank).toBe('C');
+    expect(used.gate.keyRank).toBe('C');
+    expect(used.gate.monsters.length).toBeGreaterThan(0);
+    expect(h1.solo.gates).toEqual([used.gate]);
+    expect(h1.items.find(i => i.id === iid('i10'))?.qty).toBe(1);
+    expect(h1.chronicle.inbox.some(f => f.kind === 'used' && f.item === 'Gate Key (C)')).toBe(true);
+    expect(used.save.log[0]?.title).toBe('Gate key');
+    expect(used.save.log[0]?.text).toContain('Gate Key (C)');
+    // The opened gate is immediately enterable under RULES (solo.personal === false)
+    const ready = ok(soloReady(used.save, H1, { kind: 'personal', id: used.gate.id }, { R: RULES, route: 'local', held: false, nowMs: NOW }));
+    expect(ready.target.rank).toBe('C');
+  });
+
+  test('keyUsed refuses at solo.held, during a fight, while dead, or for non-keys, keeping the key untouched', () => {
+    const fullGates = Array.from({ length: RULES.solo.held }, (_, i) => pgate(i + 1));
+    const hFull = putItem(mira({ solo: { clock: { at: 'off' }, gates: fullGates } }), refGrant(KEY_E, 1), iid('i10'), RULES);
+    const sFull: Save = { ...alone(), hunters: [hFull] };
+    expect(keyUsed(sFull, H1, iid('i10'), { now: new Date(AT), R: RULES, held: false, seed: 3 })).toEqual({ ok: false, why: 'full' });
+
+    const hOne = putItem(mira({ solo: newSolo() }), refGrant(KEY_E, 1), iid('i10'), RULES);
+    const sOne: Save = { ...alone(), hunters: [hOne] };
+    expect(keyUsed(sOne, H1, iid('i10'), { now: new Date(AT), R: RULES, held: true, seed: 3 })).toEqual({ ok: false, why: 'fight' });
+    const sDead: Save = { ...alone(), hunters: [{ ...hOne, life: { at: 'dead' } }] };
+    expect(keyUsed(sDead, H1, iid('i10'), { now: new Date(AT), R: RULES, held: false, seed: 3 })).toEqual({ ok: false, why: 'dead' });
+    expect(keyUsed(sOne, H1, iid('i99'), { now: new Date(AT), R: RULES, held: false, seed: 3 })).toEqual({ ok: false, why: 'no-item' });
+
+    // Expired gates are pruned first so a hunter whose old gates already closed can open a new keyed gate
+    const expiredGates = Array.from({ length: RULES.solo.held }, (_, i) => pgate(i + 1, new Date(NOW - 30 * HOUR).toISOString(), 24));
+    const hExp = putItem(mira({ solo: { clock: { at: 'off' }, gates: expiredGates } }), refGrant(KEY_E, 1), iid('i10'), RULES);
+    const reopened = ok(keyUsed({ ...alone(), hunters: [hExp] }, H1, iid('i10'), { now: new Date(AT), R: RULES, held: false, seed: 3 }));
+    expect(hunter(reopened.save).solo.gates).toHaveLength(1);
+    expect(hunter(reopened.save).solo.gates[0]?.keyRank).toBe('E');
+
+    // Every refusal has plain prose without em dashes, semicolons, or exclamation marks
+    for (const [k, w] of Object.entries(keyUseWords(RULES.solo.held))) {
+      expect(w, k).toMatch(/^[A-Z].*\.$/);
+      expect(w, k).not.toMatch(/[—;!]/);
+    }
+  });
+
+  test('clearing a keyed personal gate settles immediately in a room (player and GM seats) with zero rewardAsk or pending records, while timed gates still wait', () => {
+    const keyedGate: PersonalGate = { ...pgate(1), keyRank: 'E' };
+    const timedGate: PersonalGate = pgate(2);
+    const sBase = alone({ solo: { clock: { at: 'off' }, gates: [keyedGate, timedGate] } });
+    const loot = { gold: 60, items: [refGrant(DAGGER_E)] };
+
+    // Player seat in a room clearing the keyed gate: pays at once, no rewardAsk queued
+    const playerKeyed = ok(soloRan(
+      sBase,
+      H1,
+      { kind: 'personal', id: keyedGate.id },
+      runOf(sBase, endOf('won', {})),
+      loot,
+      { day: OFF_DAY, ready: { R: RULES, route: IN_ROOM, held: false, nowMs: NOW }, seat: { seat: 'player', room: ROOM } },
+    ));
+    expect(playerKeyed.keyed).toBe(true);
+    expect(playerKeyed.granted).not.toBeNull();
+    expect(lifetimeXp(hunter(playerKeyed.save))).toBe(RULES.rankTable.E.xp);
+    expect(hunter(playerKeyed.save).gold).toBe(60);
+    expect(hunter(playerKeyed.save).crystal).toBe(personalCrystal('E', RULES));
+    expect(namesIn(hunter(playerKeyed.save))).toContain('Iron Dagger');
+    expect(playerKeyed.save.settings.sync.outbox ?? []).toHaveLength(0);
+    expect(pendingOf(playerKeyed.save)).toHaveLength(0);
+
+    // GM seat in a room clearing the keyed gate: also pays at once, no pending record
+    const gmKeyed = ok(soloRan(
+      sBase,
+      H1,
+      { kind: 'personal', id: keyedGate.id },
+      runOf(sBase, endOf('won', {})),
+      loot,
+      { day: OFF_DAY, ready: { R: RULES, route: 'local', held: false, nowMs: NOW }, seat: { seat: 'gm', room: ROOM } },
+    ));
+    expect(gmKeyed.keyed).toBe(true);
+    expect(gmKeyed.granted).not.toBeNull();
+    expect(pendingOf(gmKeyed.save)).toHaveLength(0);
+
+    // Player seat in a room clearing the timed (non-keyed) gate: still posts rewardAsk and waits for GM
+    const playerTimed = ok(soloRan(
+      sBase,
+      H1,
+      { kind: 'personal', id: timedGate.id },
+      runOf(sBase, endOf('won', {})),
+      loot,
+      { day: OFF_DAY, ready: { R: RULES, route: IN_ROOM, held: false, nowMs: NOW }, seat: { seat: 'player', room: ROOM } },
+    ));
+    expect(playerTimed.keyed).toBe(false);
+    expect(playerTimed.granted).toBeNull();
+    expect(lifetimeXp(hunter(playerTimed.save))).toBe(0);
+    expect((playerTimed.save.settings.sync.outbox ?? []).some(e => e.letter.kind === 'event' && e.letter.event.type === 'rewardAsk')).toBe(true);
+  });
+
+  test('keyCeiling and clampKeyReward strictly enforce the key rank cap on XP, gold, crystal, and items', () => {
+    const capE = keyCeiling('E', RULES);
+    expect(capE).toEqual({
+      rank: 'E',
+      xp: RULES.rankTable.E.xp * (RULES.solo.pack[1] ?? 1),
+      gold: Math.floor((RULES.loot.E.gold[1] ?? 0) * RULES.solo.lootShare),
+      crystal: personalCrystal('E', RULES),
+      maxItems: 1,
+      maxRarity: 'rare',
+    });
+
+    // Oversized / illegal reward on an E-rank key is clamped: mythic weapon and revive dropped, qty clamped to 1, gold/xp/crystal capped
+    const rogue = clampKeyReward(
+      {
+        ...newRewards(),
+        xp: 99_999,
+        points: 10,
+        gold: 99_999,
+        crystal: 99_999,
+        job: 'Shadow Monarch',
+        items: [refGrant(CRYSTAL_E), refGrant(MYTHIC_SCEPTER), refGrant(DAGGER_E, 5), refGrant(KEY_E)],
+      },
+      capE,
+      RULES,
+    );
+    expect(rogue.xp).toBe(capE.xp);
+    expect(rogue.gold).toBe(capE.gold);
+    expect(rogue.crystal).toBe(capE.crystal);
+    expect(rogue.points).toBe(0);
+    expect(rogue.job).toBeNull();
+    expect(rogue.items).toEqual([refGrant(DAGGER_E, 1)]);
+
+    // Even if a keyed E-rank gate had bloated monsters or excessive rolled loot passed in, soloRan enforces keyCeiling
+    const bloatedKeyed: PersonalGate = { ...pgate(1, AT, 24, 6), keyRank: 'E' };
+    const sBloat = alone({ solo: { clock: { at: 'off' }, gates: [bloatedKeyed] } });
+    const ran = ok(soloRan(
+      sBloat,
+      H1,
+      { kind: 'personal', id: bloatedKeyed.id },
+      runOf(sBloat, endOf('won', {})),
+      { gold: 50_000, items: [refGrant(MYTHIC_SCEPTER), refGrant(DAGGER_E, 3)] },
+      { day: OFF_DAY, ready: { R: RULES, route: IN_ROOM, held: false, nowMs: NOW }, seat: { seat: 'player', room: ROOM } },
+    ));
+    expect(ran.xp).toBe(capE.xp);
+    expect(lifetimeXp(hunter(ran.save))).toBe(capE.xp);
+    expect(hunter(ran.save).gold).toBe(capE.gold);
+    expect(hunter(ran.save).crystal).toBe(capE.crystal);
+    expect(namesIn(hunter(ran.save))).toEqual(['Iron Dagger']);
+  });
+
+  test('Gate Key shop prices stay a net gold sink at every rank E to S, and keys flow through loot, rewards, and party stash', () => {
+    const pool = lootPool(RULES);
+    for (const rank of RANKS) {
+      const keySeed = SHOP_ITEMS.find(d => d.type === 'key' && d.key?.rank === rank)!;
+      const buyPrice = valueOf(keySeed, RULES);
+      const sell = sellPrice(keySeed, RULES);
+      const [lo = 0, hi = lo] = RULES.loot[rank].gold;
+      const expectedClearGold = Math.floor(((lo + hi) / 2) * RULES.solo.lootShare);
+      const crystal = personalCrystal(rank, RULES);
+      expect(buyPrice, `Rank ${rank} key (${buyPrice}g) > expected gold (${expectedClearGold}g) + crystal (${crystal})`).toBeGreaterThan(expectedClearGold + crystal);
+      expect(sell, `Rank ${rank} sell price < buy price`).toBeLessThan(buyPrice);
+      expect(pool.some(i => i.defId === keySeed.defId), `Rank ${rank} Gate Key is in lootPool for rollLoot`).toBe(true);
+    }
+
+    // rollLoot over lootPool drops Gate Keys as one more pick (no second roller)
+    let sawKeyDrop = false;
+    let seed = 1;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
+    for (let i = 0; i < 400 && !sawKeyDrop; i++) {
+      const drops = rollLoot(RULES, 'E', { boss: true, share: 1 }, pool, rand);
+      if (drops.some(d => d.kind === 'item' && d.item.type === 'key' && d.item.key)) sawKeyDrop = true;
+    }
+    expect(sawKeyDrop, 'rollLoot drops Gate Keys from lootPool').toBe(true);
+
+    // Rewards (`grant`) deliver Gate Keys into a hunter's bag
+    const s0 = alone({ solo: newSolo() });
+    const grantedKey = ok(grant(s0, H1, { ...newRewards(), items: [refGrant(KEY_E, 2)] }, { ...OFF_DAY, vitals: 'sheet' }));
+    expect(namesIn(hunter(grantedKey.save))).toContain('Gate Key (E)');
+
+    // Party stash accepts and returns Gate Keys
+    const stamp = { at: AT, cap: RULES.logCap };
+    const deposited = ok(stashDeposit(s0, [refGrant(KEY_C, 1)], stamp, 'Gate clear', RULES));
+    expect(deposited.stash.items).toHaveLength(1);
+    const lineId = deposited.stash.items[0]!.id;
+    const taken = ok<Save>(stashTake(deposited, H1, { kind: 'take', item: lineId, qty: 1, name: 'Gate Key (C)' }, { on: true, held: false }, stamp, RULES));
+    expect(namesIn(hunter(taken))).toContain('Gate Key (C)');
+  });
+
+  test('parseSolo round-trips keyRank, drops invalid keyRank, and loads legacy personal gates without keyRank unchanged', () => {
+    const legacy = parseSolo({ clock: { at: 'off' }, gates: [pgate(1)] });
+    expect(legacy.gates[0]).not.toHaveProperty('keyRank');
+    const keyed = parseSolo({ clock: { at: 'off' }, gates: [{ ...pgate(1), keyRank: 'B' }] });
+    expect(keyed.gates[0]?.keyRank).toBe('B');
+    const invalid = parseSolo({ clock: { at: 'off' }, gates: [{ ...pgate(1), keyRank: 'NOPE' }] });
+    expect(invalid.gates[0]).not.toHaveProperty('keyRank');
   });
 });

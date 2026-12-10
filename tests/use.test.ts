@@ -1,7 +1,7 @@
 // A thing used on its user outside a fight (src/core/hunter/use.ts) and how the GM is told of it in the same write
 // (src/core/use-told.ts). Each use is one answer: what it did and the item gone, or a refusal that changes nothing.
 import { describe, expect, test } from 'bun:test';
-import { USE_WORDS, revives, spendItem, tooLowLine, tooLowOf, usableAtRank, useDice, useItem, useOn } from '../src/core/hunter/use.ts';
+import { USE_WORDS, revives, spendItem, spendKey, tooLowLine, tooLowOf, usableAtRank, usableKey, useDice, useItem, useOn } from '../src/core/hunter/use.ts';
 import { toldStep } from '../src/core/use-told.ts';
 import { RARITIES, SHOP_ITEMS, itemOf } from '../src/core/registry/items.ts';
 import type { ItemTemplate, Rarity } from '../src/core/registry/items.ts';
@@ -288,6 +288,28 @@ describe('an item used up in a fight', () => {
   test('one leaves the bag; one not held is refused', () => {
     expect(qty(ok(spendItem(holding(POTION_ID, 3), 'i1', RULES)))).toBe(2);
     expect(spendItem(holding(POTION_ID, 3), 'i2', RULES)).toEqual({ ok: false, why: 'no-item' });
+  });
+});
+
+describe('a Gate Key spent from the bag (F6)', () => {
+  const KEY_E_ID = shopId('Gate Key (E)');
+
+  test('spendKey removes one key, records its use in the chronicle, and returns the resolved Gate Key', () => {
+    const h = holding(KEY_E_ID, 2);
+    expect(usableKey(h, 'i1', RULES)?.key).toEqual({ rank: 'E' });
+    const spent = ok(spendKey(h, 'i1', RULES));
+    expect(qty(spent.hunter)).toBe(1);
+    expect(spent.item.key).toEqual({ rank: 'E' });
+    expect(spent.hunter.chronicle.inbox[0]).toEqual({ kind: 'used', item: 'Gate Key (E)', rar: 'common' });
+    const last = ok(spendKey(spent.hunter, 'i1', RULES));
+    expect(last.hunter.items).toEqual([]);
+  });
+
+  test('spendKey refuses missing items, non-key items, and plain key items without key.rank', () => {
+    expect(spendKey(holding(KEY_E_ID, 1), 'i9', RULES)).toEqual({ ok: false, why: 'no-item' });
+    expect(spendKey(holding(POTION_ID, 1), 'i1', RULES)).toEqual({ ok: false, why: 'no-item' });
+    const plainKey: ItemTemplate = { name: 'Rusty Key', rar: 'common', type: 'key', slot: null, qty: 1, dice: '', bonus: {}, desc: 'An ordinary key.', armor: 0, resist: 0 };
+    expect(spendKey(holding(plainKey, 1), 'i1', RULES)).toEqual({ ok: false, why: 'no-item' });
   });
 });
 

@@ -30,7 +30,7 @@ import type { BagRules } from './inventory.ts';
 import type { ResolvedItem } from '../registry/item-book.ts';
 import { fitted, hunterSheet } from './sheet.ts';
 import { hpOf, manaOf } from './vitals.ts';
-import type { Item } from '../registry/items.ts';
+import type { GateKey, Item } from '../registry/items.ts';
 import { itemOps, itemSource } from '../effects.ts';
 
 const sign = (n: number): string => (n < 0 ? '−' : '+') + Math.abs(n);
@@ -164,6 +164,28 @@ export const usable = (h: Pick<Hunter, 'items'>, itemId: string, R: BagRules): R
   const it = heldItem(h, itemId, R);
   return it && it.type === 'consumable' && it.qty > 0 ? it : null;
 };
+
+/** A Gate Key `h` holds, resolved under `R`, that can open a personal gate (not `no-item`). */
+export const usableKey = (h: Pick<Hunter, 'items'>, itemId: string, R: BagRules): (ResolvedItem & { readonly key: GateKey }) | null => {
+  const it = heldItem(h, itemId, R);
+  return it && it.type === 'key' && it.key && it.qty > 0 ? { ...it, key: it.key } : null;
+};
+
+/**
+ * One Gate Key `itemId` leaves `h`'s bag, spent to open a personal gate (`gates/solo.ts` `keyUsed`), and records the
+ * use in the hunter's chronicle. Refused (`no-item`) when `h` holds no such Gate Key.
+ */
+export function spendKey(
+  h: Hunter,
+  itemId: string,
+  R: Rules,
+): { readonly hunter: Hunter; readonly item: ResolvedItem & { readonly key: GateKey } } | Refused<'no-item'> {
+  const item = usableKey(h, itemId, R);
+  if (!item) return refuse('no-item');
+  const taken = takeItems(h, itemId, 1);
+  if (isRefused(taken)) return taken;
+  return { hunter: record(fitted(taken, R), { kind: 'used', item: item.name, rar: item.rar }), item };
+}
 
 /**
  * One of consumable `itemId` leaves `h`'s bag, used up: the last one leaves any slot it was in, and the maxima are fitted

@@ -7,7 +7,7 @@ import type { Op } from '../src/core/combat/effect-ops.ts';
 import { parseFormula } from '../src/core/formula.ts';
 import { tick } from '../src/core/combat/timeline.ts';
 import { BUILT_IN_STATUSES } from '../src/core/registry/statuses.ts';
-import { RANK_CAP_TEXT, describeItem, effectsOf, gmSource, gradeLabel, itemOps, itemSource } from '../src/core/effects.ts';
+import { RANK_CAP_TEXT, describeItem, effectsOf, gateKeyText, gmSource, gradeLabel, itemOps, itemSource } from '../src/core/effects.ts';
 import { sellPrice } from '../src/core/hunter/inventory.ts';
 import { BUILT_IN_ITEMS, DEFAULT_SHOP_IDS, GRADES, ITEM_TYPES, KIT_SHARE, LOOT_ITEMS, RARITIES, RECIPE_ITEMS, SHOP_ITEMS, SLOTS, STARTER_GEAR, isFullHealItem, itemOf, parseItem, ITEM_BOUNDS, piece, priceOf, wornSpeed, defaultShop, builtInItems, lootPool, valueOf, weightOf, weaponWeight } from '../src/core/registry/items.ts';
 import type { Grade, ItemSeed, ItemTemplate, Rarity } from '../src/core/registry/items.ts';
@@ -530,8 +530,8 @@ group('the built-in items, priced at each read (I1)', () => {
 group('the default E to A shop stock (B2b)', () => {
   const EXPECTED_GEAR_COUNTS: Readonly<Record<Rank, number>> = { E: 7, D: 5, C: 9, B: 4, A: 2, S: 0 };
 
-  test('DEFAULT_SHOP_IDS stocks 57 unique existing items: 27 E to A gear pieces and 30 E to S consumables', () => {
-    expect(DEFAULT_SHOP_IDS).toHaveLength(57);
+  test('DEFAULT_SHOP_IDS stocks 63 unique existing items: 27 E to A gear pieces, 30 E to S consumables, and 6 E to S Gate Keys', () => {
+    expect(DEFAULT_SHOP_IDS).toHaveLength(63);
     expect(new Set(DEFAULT_SHOP_IDS).size, 'every default shop id is unique').toBe(DEFAULT_SHOP_IDS.length);
     const seeds = DEFAULT_SHOP_IDS.map(id => {
       const s = BUILT_IN_ITEMS.get(id);
@@ -540,16 +540,20 @@ group('the default E to A shop stock (B2b)', () => {
     });
     const gear = seeds.filter(s => s.type === 'weapon' || s.type === 'armor' || s.type === 'accessory');
     const consumables = seeds.filter(s => s.type === 'consumable');
+    const keys = seeds.filter(s => s.type === 'key');
     expect(gear).toHaveLength(27);
     expect(consumables).toHaveLength(30);
-    expect(gear.length + consumables.length).toBe(57);
+    expect(keys).toHaveLength(6);
+    expect(gear.length + consumables.length + keys.length).toBe(63);
 
-    // Exact per-rank gear coverage and consumables (5 per rank E to S including all 6 revive crystals)
+    // Exact per-rank gear coverage, consumables (5 per rank), and Gate Keys (1 per rank E to S)
     for (const rank of RANKS) {
       const rankGear = gear.filter(s => RANK_OF[s.rar] === rank);
       const rankCons = consumables.filter(s => RANK_OF[s.rar] === rank);
+      const rankKeys = keys.filter(s => RANK_OF[s.rar] === rank);
       expect(rankGear, `Rank ${rank} shop gear count`).toHaveLength(EXPECTED_GEAR_COUNTS[rank]);
       expect(rankCons, `Rank ${rank} shop consumable count`).toHaveLength(5);
+      expect(rankKeys, `Rank ${rank} shop Gate Key count`).toHaveLength(1);
     }
     expect(consumables.filter(s => s.revive), 'all 6 Resurrection Crystals remain stocked').toHaveLength(6);
   });
@@ -610,6 +614,30 @@ group('the Resurrection Crystal (notes-2b-crystal.md)', () => {
 
   test('its card says what it does', () => {
     expect(describeItem(RULES, crystal())).toEqual(['Revives a dead hunter at 1 HP (outside a fight).']);
+  });
+});
+
+group('ranked Gate Keys (F6, F31)', () => {
+  const keys = (R = RULES) => builtInItems(R).filter(i => i.type === 'key' && i.key);
+
+  test('one built-in Gate Key exists for every rank E to S in builtInItems, defaultShop, and lootPool, priced at 1.0x priceBase', () => {
+    const allKeys = keys();
+    expect(allKeys.map(k => [k.name, k.rar, k.key?.rank])).toEqual(RARITIES.map(rar => [`Gate Key (${RANK_OF[rar]})`, rar, RANK_OF[rar]]));
+    for (const k of allKeys) {
+      expect(k.value, 'priced by the rule, not hardcoded').toBeUndefined();
+      expect(valueOf(k, RULES)).toBe(basePrice(RULES, k.key!.rank));
+      expect(sellPrice(k, RULES)).toBeLessThan(valueOf(k, RULES));
+      expect(describeItem(RULES, k)).toEqual([gateKeyText(k.key!.rank)]);
+    }
+    expect(defaultShop(RULES).filter(i => i.type === 'key' && i.key)).toHaveLength(6);
+    expect(lootPool(RULES).filter(i => i.type === 'key' && i.key)).toHaveLength(6);
+  });
+
+  test('parseItem keeps key.rank only on type key with a valid rank and drops it otherwise', () => {
+    expect(parseItem({ name: 'Silver Key', type: 'key', rar: 'rare', key: { rank: 'C' } })?.key).toEqual({ rank: 'C' });
+    expect(parseItem({ name: 'Plain Key', type: 'key', rar: 'common' })).not.toHaveProperty('key');
+    expect(parseItem({ name: 'Bad Rank Key', type: 'key', rar: 'common', key: { rank: 'Z' } })).not.toHaveProperty('key');
+    expect(parseItem({ name: 'Not A Key', type: 'misc', rar: 'common', key: { rank: 'E' } })).not.toHaveProperty('key');
   });
 });
 
