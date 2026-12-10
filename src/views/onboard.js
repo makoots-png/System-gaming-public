@@ -99,7 +99,7 @@ export function register(app) {
     .ob-gm-card[aria-pressed="true"] strong{color:var(--cyan)}
     .ob-gm-card span{display:block;font-size:calc(13px*var(--ts));line-height:1.35;color:var(--ice);font-weight:400}
     .ob-gm-foot{display:flex;justify-content:center;gap:16px;margin-top:6px}
-    .ob-welcome-act{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:0}
+    .ob-welcome-act{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 18px;margin-top:0}
     .ob-welcome-act .primary{width:100%;min-height:48px;font-size:calc(16px*var(--ts))}
     .ob-next{list-style:none;padding-left:0}.ob-next li{display:flex;gap:8px}.ob-next .ob-mark{flex:none;width:1.2em;color:var(--cyan-dim)}.ob-next [data-done] .ob-mark{color:var(--green)}
     .ob-help{display:block;margin-top:4px;font-size:13px;color:var(--cyan-dim)}
@@ -339,6 +339,7 @@ export function register(app) {
     const inviteNote = invited() && app.api.sync.conn() !== 'off'
       ? `<p class="ob-invite">You were invited to room <b>${esc(invited())}</b>. Choose <b>${esc(W.playerLabel)}</b> to join it.</p>`
       : '';
+    const hasServer = app.api.sync.conn() !== 'off';
     const w = step(`<h2 id="{id}">${esc(W.title)}</h2>
       <p class="ob-lead">${esc(W.lead)}</p>${inviteNote}
       <ul class="ob-roles">
@@ -346,10 +347,12 @@ export function register(app) {
         <li><button type="button" class="ob-role-btn" data-gm><strong>${esc(W.gmLabel)}</strong><span>${esc(W.gmLine)}</span></button></li>
       </ul>
       <div class="ob-welcome-act">
+        ${hasServer ? `<button type="button" class="ob-skip" data-recover>${esc(W.recover)}</button>` : ''}
         <button type="button" class="ob-skip" data-skip>${esc(W.skip)}</button>
       </div>`, { plain: true, opaque: true });
     w.querySelector('[data-player]').addEventListener('click', () => go({ type: 'player' }));
     w.querySelector('[data-gm]').addEventListener('click', () => go({ type: 'gm' }));
+    w.querySelector('[data-recover]')?.addEventListener('click', () => { if (go({ type: 'skip' }, owned('Hunter')).ok) app.go('room'); });
     w.querySelector('[data-skip]').addEventListener('click', skip);
   }
 

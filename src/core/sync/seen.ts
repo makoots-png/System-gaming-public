@@ -11,7 +11,7 @@ import { ROOM_TTL_MS } from '../room-server.ts';
  * the same room: a room lives `ROOM_TTL_MS` after its last use, and this phone's last poll was a use.
  */
 export type RoomPlaces = Readonly<Record<string, { readonly seq: number; readonly at: string }>>;
-/** The most rooms a phone keeps its place in: a bound for junk. A phone in a new room every day of a room's life holds 30. */
+/** The most rooms a phone keeps its place in: a bound for junk. */
 export const SEEN_MAX = 100;
 /** `seen` with the place in `code` kept as its newest; past `SEEN_MAX` the oldest goes. */
 export function seenKept(seen: RoomPlaces | undefined, code: RoomCode, seq: number, at: string): RoomPlaces {

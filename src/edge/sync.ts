@@ -44,7 +44,8 @@
 // same write as what the page's events land on a player's phone and what the page says of offers on every phone (`apply`,
 // `landPage`), so a reload never finds one without the other.
 // The save's `outbox` only here, with a step of src/core/sync/outbox.ts (`boxDo`, and `rebound` at a bind).
-import { serverNowMs, setActive } from '../core/party.ts';
+import { serverNowMs, setActive, untouched } from '../core/party.ts';
+import { claimBlock, seatClaimed } from '../core/sync/claim.ts';
 import { stepTime } from '../core/day.ts';
 import { BUILD } from './build.ts';
 import { reported } from './report.ts';
@@ -75,17 +76,18 @@ import type { TableSeen } from '../core/sync/fight-heard.ts';
 import type { Bus } from './bus.ts';
 import type { Rules } from '../core/rules.ts';
 import type { Seat } from '../core/role.ts';
-import type { AppApi, ForeignDoc, RemoteSheet, RoomFace, SyncApi } from '../core/api.ts';
+import type { AppApi, ClaimResult, ForeignDoc, RemoteSheet, RoomFace, SyncApi } from '../core/api.ts';
 import {
   API_ERRORS, CATALOG_MAX, DOCS, DOC_MAX, EMPTY_ROOM_RULES, REMOVED_MS, SHEET_MAX, catalogDoc, newEvent, parseApiError, parseCatalogDoc,
-  parseCatalogPointer, parseCatalogRead, parseRoomCode, parseRoomState, stampTime,
+  parseCatalogPointer, parseCatalogRead, parseClaimAnswer, parseRoomCode, parseRoomState, stampTime,
 } from '../core/protocol.ts';
 import type {
   CatalogDoc, CatalogPointer, CatalogRead, DeviceId, DocName, DocOf, EventBody, EventStamp, EventType, IntroDoc, RoomCode,
   RoomDocs, RoomEvent, RoomState, ServedSheet, SheetKey, Stored, StoredEvent, SystemKind,
 } from '../core/protocol.ts';
 import type { SystemAction, ToastKind, WarningInput } from '../core/warning.ts';
-import { deviceOf, endIdOf, hunterIdOf, parseSheetKey, sheetKeyOf } from '../core/ids.ts';
+import { cleanClaimCode, deviceOf, endIdOf, hunterIdOf, parseSheetKey, sheetKeyOf } from '../core/ids.ts';
+import { featNews } from '../core/hunter/feats.ts';
 import type { CatalogId, CatalogKey, HunterId, ItemDefId } from '../core/ids.ts';
 import { appliedOnce } from '../core/applied.ts';
 import { seenFrom } from '../core/sync/seen.ts';
@@ -1491,11 +1493,61 @@ export function register(app: SyncHost): void {
     const d0 = doc('kicked'), now = serverNow(), names: Record<string, string> = d0?.names ?? {};
     return Object.entries(d0?.keys ?? {}).filter(([, t]) => now - Date.parse(t) < KICK_MS).map(([key, at]) => ({ key, at, name: names[key] || 'Hunter' }));
   }
-  /** The GM frees a device's claim on its sheets, so the player's phone (or a new one) can claim them on its next write. */
+  /** The GM frees a device's claim on its sheets and mints a one-time claim code so a new phone can recover that hunter. */
   async function releaseSheet(key: string): Promise<Call> {
     const gm = gmRoom(), sheet = parseSheetKey(key);
     if (!gm || !sheet) return NOT_GM;
-    return call('POST', `/rooms/${encodeURIComponent(gm.code)}/release`, { device: deviceOf(sheet) }, gm.key);
+    return call('POST', `/rooms/${encodeURIComponent(gm.code)}/release`, { device: deviceOf(sheet), key: sheet }, gm.key);
+  }
+  /** Redeems a one-time claim code for a released seat, saves the recovered hunter locally, and joins the room. */
+  async function claimSeat(roomText: unknown, claimText: unknown): Promise<ClaimResult> {
+    const code = parseInvite(roomText);
+    if (!code) return { ok: false, kind: 'badRoom' };
+    const claim = cleanClaimCode(claimText);
+    if (!claim) return { ok: false, kind: 'badClaim', roomCode: code };
+    if (store.readOnly) {
+      ui.wrote('System', refuse(READ_ONLY));
+      return { ok: false, kind: 'readOnly', roomCode: code };
+    }
+    if (link.at === 'off' || link.at === 'upgrading') return { ok: false, kind: 'offline', roomCode: code };
+    if (room() !== null) return { ok: false, kind: 'inRoom', roomCode: code };
+    // Check blank-phone eligibility BEFORE posting so a local refusal never consumes the server's one-time code.
+    const isBlank = (h: Hunter): boolean => untouched(h, app.rules());
+    const blocked = claimBlock(store.get(), isBlank);
+    if (blocked) return { ok: false, kind: blocked, roomCode: code };
+    let a: Answer;
+    try {
+      a = await fetchApi('POST', `/rooms/${encodeURIComponent(code)}/claim`, { body: { code: claim }, timeoutMs: REQ_MS });
+    } catch (e) {
+      return { ok: false, kind: failKind(e) === 'server' ? 'server' : 'offline', roomCode: code };
+    }
+    if (a.status !== 200) {
+      const { code: errCode } = parseApiError(a.data);
+      if (a.status === 404 && errCode === API_ERRORS.noSuchRoom.code) return { ok: false, kind: 'noRoom', roomCode: code };
+      if (a.status === 404 && errCode === API_ERRORS.invalidClaim.code) return { ok: false, kind: 'invalid', roomCode: code };
+      if (a.status === 400 && errCode === API_ERRORS.badClaim.code) return { ok: false, kind: 'badClaim', roomCode: code };
+      return { ok: false, kind: 'server', roomCode: code };
+    }
+    const parsed = parseClaimAnswer(a.data);
+    if (!parsed) return { ok: false, kind: 'server', roomCode: code };
+    const applied = store.apply('sync-claim', s => seatClaimed(s, code, parsed, isBlank));
+    if (isRefused(applied)) {
+      if (applied.why === 'inFight' || applied.why === 'gmKeys' || applied.why === 'notBlank') return { ok: false, kind: applied.why, roomCode: code };
+      ui.wrote('System', applied);
+      return { ok: false, kind: 'saveFailed', roomCode: code };
+    }
+    const h = parsed.sheet.hunter, t = store.told();
+    if (t.campaign) {
+      for (const fk of featNews(h.chronicle.feats, [])) store.tell({ type: 'answered', campaign: t.campaign, topic: { of: 'feat', hunter: h.id }, id: fk });
+      for (const pg of h.solo.gates) store.tell({ type: 'answered', campaign: t.campaign, topic: { of: 'personal', hunter: h.id }, id: pg.id });
+    }
+    try {
+      await begin(joining(code, null), { hunterId: h.id, name: '' });
+      setInvite(null);
+      return { ok: true, hunterName: h.name, roomCode: code, joined: true };
+    } catch { // hunter is saved locally; the join error copy tells the player to join manually
+      return { ok: true, hunterName: h.name, roomCode: code, joined: false, joinError: `Recovered ${h.name} on this device, but could not join room ${code} yet. Enter ${code} above and tap Join.` };
+    }
   }
   /** Forget the GM key of a room. Forgetting the key of the room this phone runs leaves that room. */
   function forgetKey(code: string): void {
@@ -1746,7 +1798,7 @@ export function register(app: SyncHost): void {
     forgetLast: (): void => linkDo({ type: 'forget' }),
     retry: async (): Promise<void> => linkDo({ type: 'retry' }),
     gmRooms: () => Object.keys(sy().gmKeys || {}).reverse().map(code => ({ code, current: code === room() })), // newest first
-    kick: kickSheet, allowBack, recentKicks, release: releaseSheet, forget,
+    kick: kickSheet, allowBack, recentKicks, release: releaseSheet, claimSeat, forget,
     catalogShop, catalogConflict, resolveCatalog, setIntro,
   };
 

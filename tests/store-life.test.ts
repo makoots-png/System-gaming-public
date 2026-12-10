@@ -272,8 +272,13 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
   const drawFrame = (): void => { const fs = page.frames; page.frames = []; fs.forEach(f => f.fn()); advance(page.now); };
 
   test('a change is written once, after the frame that shows it; a wait left from an earlier change never writes a later one before its frame (SMX-sync-9.1)', async () => {
+    let persistCalls = 0;
+    let resolvePersist!: () => void;
+    const persistCalled = new Promise<void>(r => { resolvePersist = r; });
+    const prevNav = g.navigator;
     Object.assign(g, {
       localStorage: storage, sessionStorage: storage,
+      navigator: { storage: { persisted: async () => false, persist: async () => { persistCalls++; resolvePersist(); return true; } } },
       document: { visibilityState: 'visible', addEventListener: () => {} },
       addEventListener: () => {},
       requestAnimationFrame: (fn: () => void): number => { const id = ++page.ids; page.frames.push({ id, fn }); return id; },
@@ -282,7 +287,14 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       clearTimeout: (id: number): void => { page.timers = page.timers.filter(d => d.id !== id); },
     });
     try {
-      const { store } = await import('../src/edge/store.ts');
+      const { store, requestPersistentStorage } = await import('../src/edge/store.ts');
+      expect(persistCalls, 'a brand-new un-onboarded tab does not trigger a browser persist prompt before user action (F27)').toBe(0);
+      expect(await requestPersistentStorage({ persisted: async () => true, persist: async () => { persistCalls++; return true; } })).toBe('already');
+      expect(persistCalls, 'already persisted storage does not ask again').toBe(0);
+      expect(await requestPersistentStorage({ persisted: async () => false, persist: async () => true })).toBe('granted');
+      expect(await requestPersistentStorage({ persisted: async () => false, persist: async () => false })).toBe('denied');
+      expect(await requestPersistentStorage(null)).toBe('unsupported');
+      expect(await requestPersistentStorage({ persisted: async () => { throw new Error('blocked'); }, persist: async () => true })).toBe('unsupported');
       expect(page.writes.length, 'a ready tab writes its save as it opens').toBe(1);
       const edit = (name: string): void => store.update(s => { s.hunters[0]!.name = name; });
       const written = (): string | undefined => page.writes.length ? JSON.parse(page.writes[page.writes.length - 1]!).hunters[0].name : undefined;
@@ -313,6 +325,12 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       expect(page.writes.length, 'and the frame that comes later writes nothing more').toBe(4);
       expect(store.life()).toEqual({ at: 'ready', write: 'clean' });
 
+      // Finishing onboarding (or joining a room) triggers requestPersistentStorage and awaits its promise cleanly.
+      expect(store.apply('onboard-skip', s => ({ ...s, settings: { ...s.settings, onboarded: true } }))).toEqual({ ok: true });
+      await persistCalled;
+      expect(persistCalls, 'completing onboarding asks for persistent storage once (F27)').toBe(1);
+      drawFrame();
+
       // Export from a ready tab (used by the stuck-update takeover) strips phone secrets while preserving unsaved edits.
       store.update(s => {
         s.hunters[0]!.name = 'Unsaved During Stuck';
@@ -325,7 +343,7 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       expect(exported.settings.sync.gmKey).toBeUndefined();
       expect(exported.settings.sync.gmKeys).toBeUndefined();
     } finally {
-      Object.assign(g, real);
+      Object.assign(g, real, { navigator: prevNav });
     }
   });
 });

@@ -640,3 +640,117 @@ test('a GM\'s Room view updates "away N min" in a quiet room via sync:presence',
   expect(counts.presence, 'moving away 1 min -> away 4 min emitted sync:presence').toBeGreaterThanOrEqual(1);
   await gm.unroute(new RegExp(`/api/rooms/${code}\\?after=`));
 });
+
+test('a wiped phone recovers a released hunter through a one-time claim code from Front Door to live room sync (F29)', async ({ device }) => {
+  const gm = (await device('gm', { blockServiceWorker: true })).page;
+  const oldPhone = (await device('old-player', { blockServiceWorker: true })).page;
+  const newPhone = (await device('new-player', { blockServiceWorker: true })).page;
+  const thirdPhone = (await device('third-player', { blockServiceWorker: true, allowConsole: [/404/] })).page;
+
+  const code = await gmCreatesRoomInView(gm);
+  await onboardPlayer(oldPhone, 'Mira Lost');
+  await oldPhone.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.hunters[0].level = 4;
+      d.hunters[0].gold = 320;
+    }, 'test-setup');
+  });
+  await playerJoinsInView(oldPhone, code);
+  await expect(gm.locator(V + '[data-roster]')).toContainText('Mira Lost');
+  const origKey = await oldPhone.evaluate(() => {
+    const s = hunterApp.store.get();
+    return `${s.settings.deviceId}:${s.hunters[0].id}`;
+  });
+  await oldPhone.close();
+
+  // GM releases Mira Lost and gets the one-time claim code dialog
+  await gm.locator(V + '[data-manage]').first().tap();
+  await gm.locator(V + '[data-gmrelease]').first().tap();
+  const claimShown = gm.locator('[data-claimshown]');
+  await expect(claimShown).toBeVisible();
+  const claimCode = ((await claimShown.textContent()) ?? '').trim();
+  expect(claimCode).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  await gm.getByRole('button', { name: 'Done' }).tap();
+  await expect(claimShown).toHaveCount(0);
+
+  // Wiped phone opens app fresh -> taps Recover a hunter on Front Door -> enters room + claim code
+  await newPhone.goto('/');
+  await newPhone.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-top a').length > 0);
+  await newPhone.locator('.ob-overlay [data-recover]').tap();
+  await expect(newPhone.locator(V)).toBeVisible();
+  await newPhone.locator(V + '[data-s="claim"] summary').tap();
+  await newPhone.locator(V + '[data-ccode]').fill(code);
+  await newPhone.locator(V + '[data-ctoken]').fill(claimCode);
+  await newPhone.locator(V + '[data-claimseat]').tap();
+
+  await expect.poll(() => roomOf(newPhone)).toBe(code);
+  const recovered = await newPhone.evaluate(() => {
+    const s = hunterApp.store.get();
+    return {
+      count: s.hunters.length,
+      name: s.hunters[0]?.name,
+      level: s.hunters[0]?.level,
+      gold: s.hunters[0]?.gold,
+      key: `${s.settings.deviceId}:${s.hunters[0]?.id}`,
+    };
+  });
+  expect(recovered).toEqual({ count: 1, name: 'Mira Lost', level: 4, gold: 320, key: origKey });
+  await expect(gm.locator(V + '[data-roster] li')).toHaveCount(1);
+  await expect(gm.locator(V + '[data-roster]')).toContainText('Mira Lost');
+
+  // Reusing the same one-time claim code on another phone fails cleanly
+  await thirdPhone.goto('/');
+  await thirdPhone.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-top a').length > 0);
+  await thirdPhone.locator('.ob-overlay [data-recover]').tap();
+  await thirdPhone.locator(V + '[data-s="claim"] summary').tap();
+  await thirdPhone.locator(V + '[data-ccode]').fill(code);
+  await thirdPhone.locator(V + '[data-ctoken]').fill(claimCode);
+  await thirdPhone.locator(V + '[data-claimseat]').tap();
+  await expect(thirdPhone.locator(V + '[data-clerr]')).toContainText('expired, already used, or not valid for this room');
+  expect(await roomOf(thirdPhone)).toBeNull();
+});
+
+test('a phone that already built a hunter is refused locally before POST /claim, leaving the one-time code usable on a blank phone (F29)', async ({ device }) => {
+  const gm = (await device('gm', { blockServiceWorker: true })).page;
+  const oldPhone = (await device('old-player', { blockServiceWorker: true })).page;
+  const busyPhone = (await device('busy-player', { blockServiceWorker: true })).page;
+  const blankPhone = (await device('blank-player', { blockServiceWorker: true })).page;
+
+  const code = await gmCreatesRoomInView(gm);
+  await onboardPlayer(oldPhone, 'Mira Active');
+  await oldPhone.evaluate(() => {
+    hunterApp.store.update((d: any) => { d.hunters[0].level = 5; d.hunters[0].gold = 250; }, 'test-setup');
+  });
+  await playerJoinsInView(oldPhone, code);
+  await expect(gm.locator(V + '[data-roster]')).toContainText('Mira Active');
+  await oldPhone.close();
+
+  await gm.locator(V + '[data-manage]').first().tap();
+  await gm.locator(V + '[data-gmrelease]').first().tap();
+  const claimCode = ((await gm.locator('[data-claimshown]').textContent()) ?? '').trim();
+  await gm.getByRole('button', { name: 'Done' }).tap();
+
+  // Phone that already built a hunter tries to claim -> refused locally with ZERO /claim POST requests
+  await onboardPlayer(busyPhone, 'Existing Hero');
+  let claimPosts = 0;
+  busyPhone.on('request', r => { if (r.method() === 'POST' && /\/claim$/.test(r.url())) claimPosts++; });
+  await openRoomView(busyPhone);
+  await busyPhone.locator(V + '[data-s="claim"] summary').tap();
+  await busyPhone.locator(V + '[data-ccode]').fill(code);
+  await busyPhone.locator(V + '[data-ctoken]').fill(claimCode);
+  await busyPhone.locator(V + '[data-claimseat]').tap();
+  await expect(busyPhone.locator(V + '[data-clerr]')).toContainText('Delete the hunter on this device first');
+  expect(claimPosts, 'local blank-phone check refused before hitting POST /claim').toBe(0);
+  expect(await roomOf(busyPhone)).toBeNull();
+
+  // The unconsumed code still works on a blank wiped phone
+  await blankPhone.goto('/');
+  await blankPhone.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-top a').length > 0);
+  await blankPhone.locator('.ob-overlay [data-recover]').tap();
+  await blankPhone.locator(V + '[data-s="claim"] summary').tap();
+  await blankPhone.locator(V + '[data-ccode]').fill(code);
+  await blankPhone.locator(V + '[data-ctoken]').fill(claimCode);
+  await blankPhone.locator(V + '[data-claimseat]').tap();
+  await expect.poll(() => roomOf(blankPhone)).toBe(code);
+  expect(await blankPhone.evaluate(() => hunterApp.store.get().hunters[0]?.name)).toBe('Mira Active');
+});

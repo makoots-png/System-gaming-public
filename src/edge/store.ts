@@ -298,8 +298,26 @@ function carry(first: StoreStep, theirs: Save | null = null, quiet = false): voi
   if (took) emit({ reason: 'storage' }); // sync.ts tells a save of another room by its own rule (`otherRoom`)
   else if (JSON.stringify(noticesOf(life, device)) !== before) emit({ reason: 'notice' });
 }
+/**
+ * Asks the browser for persistent storage once when storage is usable (F27), so mobile Safari and other browsers do not
+ * silently evict a weekly player's campaign save. Answers `'already'`, `'granted'`, `'denied'`, or `'unsupported'`.
+ */
+export async function requestPersistentStorage(
+  storage: (Pick<StorageManager, 'persist'> & Partial<Pick<StorageManager, 'persisted'>>) | null | undefined =
+    typeof navigator !== 'undefined' ? navigator.storage : undefined,
+): Promise<'already' | 'granted' | 'denied' | 'unsupported'> {
+  if (!storage || typeof storage.persist !== 'function') return 'unsupported';
+  try {
+    if (typeof storage.persisted === 'function' && await storage.persisted()) return 'already';
+    return (await storage.persist()) ? 'granted' : 'denied';
+  } catch {
+    return 'unsupported'; // browser blocked persistent storage request in this context
+  }
+}
+
 const run = (e: StoreEvent, theirs: Save | null = null): void => carry(storeStep(life, e), theirs);
 carry(opened(loaded.opened), null, true);
+if (mayChange(life) && state.settings.onboarded) void requestPersistentStorage();
 if (loaded.fresh || !parseTold(readJson(TOLD_KEY))) newCampaignTold(state);
 const newest = readBackups()[0];
 if (dailyBackupDue(typeof newest?.at === 'string' ? newest.at : null, new Date())) pushBackup('daily', currentText(), backupCap(state));
@@ -376,6 +394,7 @@ export const store = {
       return { ...stepTime(next, new Date()), ...at, R, feats: featsFor(R, BUILT_IN_FEATS, room ? room.library : next.library.feats), seat: rewardSeatOf(next) };
     });
     store.update(s => { writeInto(s, done); }, reason);
+    if (reason.startsWith('onboard-') || reason === 'sync-join' || reason === 'sync-claim' || reason === 'sync-link') void requestPersistentStorage();
     return { ok: true };
   },
   /** A new id of the kind `prefix` names (src/core/ids.ts `SaveIds`), from the save's `seq`. */

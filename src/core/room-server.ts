@@ -10,15 +10,21 @@ import type { KickedDoc, SheetKey } from './protocol.ts';
 import { REMOVED_MS, ROOM_SHEETS } from './protocol.ts';
 
 // ── a room's life ──
-/** A room lives while someone used it (a poll, a write, a join) within this time: 30 days, a long break between sessions. */
-export const ROOM_TTL_MS = 30 * 24 * 3600 * 1000;
+/** A room lives while someone used it (a poll, a write, a join) within this time: 180 days, so a campaign survives long breaks between sessions. */
+export const ROOM_TTL_MS = 180 * 24 * 3600 * 1000;
 /** The oldest last use a live room may have at `now`. Both stores' queries and sweeps read this one rule. */
 export const liveSince = (now: number): number => now - ROOM_TTL_MS;
 /** Whether a room last used at `touched` is still live at `now`. A room used exactly `ROOM_TTL_MS` ago still is. */
 export const roomLive = (touched: number, now: number): boolean => touched >= liveSince(now);
 
+// ── a released seat's one-time claim code ──
+/** How long a one-time claim code for a released seat stays valid: 15 minutes from release. */
+export const CLAIM_TTL_MS = 15 * 60 * 1000;
+/** Whether a one-time claim code expiring at `expiresAt` is still valid at `now`. */
+export const claimLive = (expiresAt: number, now: number): boolean => expiresAt >= now;
+
 // ── a catalog's life ──
-/** An unlinked catalog lives 30 days from its last update; a catalog linked by any live room stays alive as long as that room lives. */
+/** An unlinked catalog lives 180 days from its last update; a catalog linked by any live room stays alive as long as that room lives. */
 export const CATALOG_TTL_MS = ROOM_TTL_MS;
 /** The oldest update time an unlinked live catalog may have at `now`. Both stores' sweeps read this one rule. */
 export const catalogLiveSince = (now: number): number => now - CATALOG_TTL_MS;

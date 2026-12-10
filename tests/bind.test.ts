@@ -222,7 +222,7 @@ describe('where a phone stopped reading a room it went out of (notes-5-trade.md 
     expect(seen(linkSaved(out, { ring: { gone: A } }, KA, LATER)), 'a GM\'s room gone takes its place with its key').toEqual({});
   });
 
-  test('a place is good for a room\'s life, 30 days from this phone\'s last read: a millisecond past it the code may name another room', () => {
+  test('a place is good for a room\'s life, 180 days from this phone\'s last read: a millisecond past it the code may name another room', () => {
     const kept = seenKept({}, A, 41, AT);
     expect(seenFrom(kept, A, NOW + ROOM_TTL_MS)).toBe(41);
     expect(seenFrom(kept, A, NOW + ROOM_TTL_MS + 1)).toBeNull();

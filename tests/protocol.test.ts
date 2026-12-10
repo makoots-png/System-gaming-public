@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ICON_KEYS, ICON_KEY_MAX } from '../src/core/registry/icons.ts';
-import { API_ERRORS, CATALOG_MAX, CATALOG_READ_MAX, CATALOG_SHOP_MAX, DOCS, DOC_MAX, NOTED_MAX, STASH_LINES, EVENTS, EVENT_TYPES, apiError, boardTag, catalogDoc, catalogReadOf, grantRefusalEvent, newEvent, newEventId, onDodge, onTurn, sameStep, parseApiError, parseCatalogDoc, parseCatalogPointer, parseCatalogRead, parseCatalogReadIds, parseDocName, parseEvent, parseRoomState, parseSheet, SHEET_MAX, sentAgain, speaksFor, stampTime, standsFor, useRoute } from '../src/core/protocol.ts';
+import { API_ERRORS, CATALOG_MAX, CATALOG_READ_MAX, CATALOG_SHOP_MAX, DOCS, DOC_MAX, NOTED_MAX, STASH_LINES, EVENTS, EVENT_TYPES, apiError, boardTag, catalogDoc, catalogReadOf, grantRefusalEvent, newEvent, newEventId, onDodge, onTurn, sameStep, parseApiError, parseCatalogDoc, parseCatalogPointer, parseCatalogRead, parseCatalogReadIds, parseClaimAnswer, parseClaimCode, parseDocName, parseEvent, parseReleaseClaim, parseRoomState, parseSheet, SHEET_MAX, sentAgain, speaksFor, stampTime, standsFor, useRoute } from '../src/core/protocol.ts';
 import { endEvent, isSealed } from '../src/core/protocol.ts';
 import { FACE_LINES, WORD_MAX, holdersFor, hunterFace, parseDeviceId, parseServedSheet, servedPage, servedTo, sheetFor, wireDocs } from '../src/core/protocol.ts';
 import type { EventAudience, PayloadOf, RoomEvent, RoomViewer } from '../src/core/protocol.ts';
@@ -10,7 +10,7 @@ import { itemDefDataOf } from '../src/core/registry/item-book.ts';
 import type { HeldItem, ItemDefData } from '../src/core/registry/item-book.ts';
 import type { CatalogId, ItemDefId } from '../src/core/ids.ts';
 import { GM_CATALOG_ID, customId, rulesWith } from './fixtures/items.ts';
-import { builtInItemId, customItemDefId } from '../src/core/ids.ts';
+import { builtInItemId, cleanClaimCode, customItemDefId, formatClaimCode } from '../src/core/ids.ts';
 import { ITEM_BOUNDS, LOOT_ITEMS, itemOf } from '../src/core/registry/items.ts';
 import { BONUS_KEYS } from '../src/core/rules.ts';
 import type { EventType, SheetKey } from '../src/core/protocol.ts';
@@ -2407,5 +2407,37 @@ describe('world-primer intro doc and introAnswer event', () => {
     expect(parseEvent('introAnswer', ok)).not.toBeNull();
     expect(parseEvent('introAnswer', { ...ok, run: '' })).toBeNull();
     expect(parseEvent('introAnswer', { ...ok, by: 'not-a-key' })).toBeNull();
+  });
+});
+
+describe('released-seat claim codes (F29)', () => {
+  test('parseClaimCode, cleanClaimCode, and formatClaimCode enforce 8 CODE_CHARS and format in two groups', () => {
+    const code = parseClaimCode('ABCD2345');
+    expect(code).not.toBeNull();
+    expect(formatClaimCode(code!)).toBe('ABCD-2345');
+    expect(cleanClaimCode(' abcd-2345 ')).toBe(code);
+    expect(parseClaimCode('ABCD-2345')).toBeNull();
+    expect(parseClaimCode('ABCD01IO')).toBeNull();
+    expect(parseClaimCode('ABC234')).toBeNull();
+    expect(cleanClaimCode('abcd01io')).toBeNull();
+  });
+
+  test('parseReleaseClaim validates claimCode and ISO expiresAt', () => {
+    const at = '2026-12-09T20:15:00.000Z';
+    expect(parseReleaseClaim({ ok: true, claimCode: 'ABCD2345', expiresAt: at })).toEqual({ claimCode: 'ABCD2345' as never, expiresAt: at });
+    expect(parseReleaseClaim({ ok: true })).toBeNull();
+    expect(parseReleaseClaim({ claimCode: 'bad', expiresAt: at })).toBeNull();
+    expect(parseReleaseClaim({ claimCode: 'ABCD2345', expiresAt: 'not-a-date' })).toBeNull();
+  });
+
+  test('parseClaimAnswer accepts a live PushedSheet and rejects tombstones or mismatched keys', () => {
+    const h = { ...newHunter(RULES), id: 'h1' as never, name: 'Mira', level: 4 };
+    const ok = parseClaimAnswer({ ok: true, key: KEY, sheet: { hunter: h, defs: {} } });
+    expect(ok?.key).toBe(KEY as SheetKey);
+    expect(ok?.sheet.hunter.name).toBe('Mira');
+    expect(ok?.sheet.hunter.level).toBe(4);
+    expect(parseClaimAnswer({ key: KEY, sheet: { deleted: true } })).toBeNull();
+    expect(parseClaimAnswer({ key: 'bad-key', sheet: { hunter: h, defs: {} } })).toBeNull();
+    expect(parseClaimAnswer({ key: 'd-player1:h2', sheet: { hunter: h, defs: {} } })).toBeNull();
   });
 });

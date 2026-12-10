@@ -70,12 +70,12 @@ import type { Foot, Side } from './combat/space.ts';
 import { MYTHIC_STATES } from './combat/mythic.ts';
 import { isMythicScriptId, mythicScriptOf, omensOf } from './registry/mythics.ts';
 import { MAX_ZONES, ZONE_NAME_MAX, zoneId } from './combat/zones.ts';
-import { catalogOfItemDefId, deviceOf, fightId, hunterIdOf, isBuiltInItemId, isCustomItemDefId, parseCardId, parseCatalogId, parseCatalogKey, parseClassNodeId, parseDeviceId, parseEventId, parseGateId, parseItemDefId, parseRoomCode, parseSaveId, parseSheetKey } from './ids.ts';
+import { catalogOfItemDefId, deviceOf, fightId, hunterIdOf, isBuiltInItemId, isCustomItemDefId, parseCardId, parseCatalogId, parseCatalogKey, parseClaimCode, parseClassNodeId, parseDeviceId, parseEventId, parseGateId, parseItemDefId, parseRoomCode, parseSaveId, parseSheetKey } from './ids.ts';
 import { CARD_BOUNDS, CARD_WIRE_MAX, cardWireBytes, parseFeedReceipt, parseWireCard, shownText } from './card.ts';
 import type { FeedReceipt, ShownText, WireCard } from './card.ts';
 import { COIN_TEXT_MAX, SIDES, faceOf, rollId } from './coin.ts';
 import type { CoinNatural, LandingBody, RollId, CoinSide } from './coin.ts';
-import type { CardId, CatalogId, CatalogKey, ClassNodeId, DeviceId, EventId, FightId, ItemDefId, ItemId, RoomCode, ShadowId, SheetKey } from './ids.ts';
+import type { CardId, CatalogId, CatalogKey, ClaimCode, ClassNodeId, DeviceId, EventId, FightId, ItemDefId, ItemId, RoomCode, ShadowId, SheetKey } from './ids.ts';
 import { OFFER_ID_MAX, approvalIdOf, endIdOf, grantRefusalIdOf, isEndId, parseOfferId } from './ids.ts';
 import type { OfferId } from './ids.ts';
 import { GOODS_GOLD_MAX, OFFER_MAX, goodsSize, noGoods, parseBagPick, parseGoods, parseStashAsk } from './trade/goods.ts';
@@ -91,8 +91,8 @@ import { WEIGHT_MAX } from './table-weight.ts';
 import type { HunterWeight } from './table-weight.ts';
 
 // The ids (src/core/ids.ts) are made only by their parsers, so ids of different things do not mix.
-export { deviceOf, hunterIdOf, parseCatalogId, parseCatalogKey, parseDeviceId, parseEventId, parseRoomCode, parseSheetKey };
-export type { CatalogId, CatalogKey, DeviceId, EventId, RoomCode, SheetKey };
+export { deviceOf, hunterIdOf, parseCatalogId, parseCatalogKey, parseClaimCode, parseDeviceId, parseEventId, parseRoomCode, parseSheetKey };
+export type { CatalogId, CatalogKey, ClaimCode, DeviceId, EventId, RoomCode, SheetKey };
 const WORD_RE = /^[\w-]{1,40}$/;
 
 // ── bounds. For junk and hostile input; every real sender stays well inside them. ──
@@ -187,6 +187,7 @@ const apiErr = <C extends string, L extends string>(code: C, legacy: L, text: st
 export const API_ERRORS = {
   badCatalog: apiErr('BAD_CATALOG', 'bad catalog'),
   badCatalogKey: apiErr('BAD_CATALOG_KEY', 'bad catalog key'),
+  badClaim: apiErr('BAD_CLAIM', 'bad claim'),
   badDevice: apiErr('BAD_DEVICE', 'bad device'),
   badDoc: apiErr('BAD_DOC', 'bad doc'),
   badEvent: apiErr('BAD_EVENT', 'bad event'),
@@ -197,6 +198,7 @@ export const API_ERRORS = {
   busy: apiErr('BUSY', 'busy'),
   gmOnly: apiErr('GM_ONLY', 'gm only'),
   idTaken: apiErr('ID_TAKEN', 'id taken'),
+  invalidClaim: apiErr('INVALID_CLAIM', 'invalid claim'),
   method: apiErr('METHOD', 'method'),
   noDatabase: apiErr('NO_DATABASE', 'no database'),
   noSuchCatalog: apiErr('NO_SUCH_CATALOG', 'no such catalog'),
@@ -2074,6 +2076,29 @@ export function parseSheet(key: SheetKey, data: unknown): RoomSheet | null {
   const rawFeed = own(data, 'feed');
   const feed = rawFeed === undefined ? undefined : parseFeedReceipt(rawFeed) ?? undefined;
   return { hunter: h, defs: linesDefs(plainCopy(own(data, 'defs')), h.items), ...(feed ? { feed } : {}) };
+}
+
+/** Claim details returned by `POST /api/rooms/:code/release` when a live hunter sheet was released with a one-time code. */
+export type ReleaseClaim = { readonly claimCode: ClaimCode; readonly expiresAt: string };
+/** Parses the optional claim details from a release response, or null when absent or invalid. */
+export function parseReleaseClaim(v: unknown): ReleaseClaim | null {
+  if (!isObj(v)) return null;
+  const claimCode = parseClaimCode(own(v, 'claimCode'));
+  const expiresAt = own(v, 'expiresAt');
+  if (!claimCode || typeof expiresAt !== 'string' || !Number.isFinite(Date.parse(expiresAt))) return null;
+  return { claimCode, expiresAt };
+}
+
+/** Answer of `POST /api/rooms/:code/claim`: the recovered seat's sheet key and its parsed `PushedSheet`. */
+export type ClaimAnswer = { readonly key: SheetKey; readonly sheet: PushedSheet };
+/** Parses the recovered sheet answer from `POST /api/rooms/:code/claim`, refusing tombstones or malformed sheets. */
+export function parseClaimAnswer(v: unknown): ClaimAnswer | null {
+  if (!isObj(v)) return null;
+  const key = parseSheetKey(own(v, 'key'));
+  if (!key) return null;
+  const sheet = parseSheet(key, own(v, 'sheet'));
+  if (!sheet || 'deleted' in sheet) return null;
+  return { key, sheet };
 }
 
 // ── what each phone gets of the room (notes-5-trade.md 4.1, rulings 1 and 4) ──

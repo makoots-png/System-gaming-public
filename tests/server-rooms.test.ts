@@ -6,7 +6,7 @@ import type { CatalogDoc, StoredEvent } from '../src/core/protocol.ts';
 import type { Store } from '../server.ts';
 import { DOC_MAX, ROOM_PAGE, ROOM_SHEETS, SHEET_MAX, parseDeviceId, parseRoomCode, parseSheet, parseSheetKey } from '../src/core/protocol.ts';
 import type { RoomCode } from '../src/core/protocol.ts';
-import { CATALOG_TTL_MS, ROOM_TTL_MS } from '../src/core/room-server.ts';
+import { CATALOG_TTL_MS, CLAIM_TTL_MS, ROOM_TTL_MS } from '../src/core/room-server.ts';
 import { newEvent } from '../src/core/protocol.ts';
 import { catalogIdOf } from '../src/core/catalog-id.ts';
 import { builtInItemId, customItemDefId } from '../src/core/ids.ts';
@@ -99,13 +99,13 @@ describe('room lifecycle', () => {
     expect(await call('GET', '/api/rooms/not-a-code?peek=1')).toEqual({ status: 200, body: { exists: false } });
   });
 
-  test('a room nobody polls for 30 days is gone, even when someone checked its code meanwhile', async () => {
+  test('a room nobody polls for 180 days is gone, even when someone checked its code meanwhile', async () => {
     const { code } = await newRoom();
     const realNow = Date.now, t0 = realNow(), day = 24 * 3600 * 1000;
     try {
-      Date.now = () => t0 + 29 * day;
+      Date.now = () => t0 + 179 * day;
       expect(await call('GET', `/api/rooms/${code}?peek=1`)).toEqual({ status: 200, body: { exists: true } });
-      Date.now = () => t0 + 31 * day;
+      Date.now = () => t0 + 181 * day;
       expect(await call('GET', `/api/rooms/${code}?peek=1`)).toEqual({ status: 200, body: { exists: false } });
       expect(await call('GET', `/api/rooms/${code}?after=0`)).toEqual({ status: 404, body: apiError('noSuchRoom') });
     } finally { Date.now = realNow; }
@@ -797,7 +797,7 @@ const someCode = (): RoomCode => parseRoomCode(Array.from({ length: 5 }, () => C
 const KAI_KEY = parseSheetKey(`${PLAYER}:h1`)!, KAI_PHONE = parseDeviceId(PLAYER)!;
 
 describe('a room\'s expiry and the sweep', () => {
-  test('a room used 30 days ago is still there; a millisecond later the sweep removes it, its sheets with it', async () => {
+  test('a room used 180 days ago is still there; a millisecond later the sweep removes it, its sheets with it', async () => {
     const st = await freshStore(), code = someCode(), t0 = Date.now(), sheet = parseSheet(KAI_KEY, sheetOf(PLAYER, 'Kai').data)!;
     try {
       expect(await st.create(code, 'hash', t0)).toBe(true);
@@ -1351,7 +1351,7 @@ describe('GM item catalogs (item sync PR 3)', () => {
     } finally { await st.close(); }
   });
 
-  test('sweep keeps catalogs linked by a live room and unlinked catalogs within 30 days, and sweeps expired unlinked or dead-room catalogs', async () => {
+  test('sweep keeps catalogs linked by a live room and unlinked catalogs within 180 days, and sweeps expired unlinked or dead-room catalogs', async () => {
     const st = await freshStore();
     try {
       const t0 = Date.parse('2026-11-01T12:00:00.000Z');
@@ -1376,14 +1376,14 @@ describe('GM item catalogs (item sync PR 3)', () => {
       expect(await st.touch(liveRoomCode, t0 + 25 * day)).toBe(true);
       expect(await st.putCatalog(cUnlinkedFresh.id, sha256Hex(cUnlinkedFresh.key), 0, emptyDoc, t0 + 25 * day)).toEqual({ ok: true, rev: 1 });
 
-      // Sweep at t0 + 30 days + 1 ms: deadRoomCode expires, liveRoomCode is still live (last touched 5 days ago)
+      // Sweep at t0 + 180 days + 1 ms: deadRoomCode expires, liveRoomCode is still live (last touched 155 days ago)
       const swept = await st.sweep(t0 + CATALOG_TTL_MS + 1);
       expect(swept).toContain(deadRoomCode);
       expect(swept).not.toContain(liveRoomCode);
-      expect(await st.getCatalog(cLive.id), 'catalog linked by live room survives past 30 days').not.toBeNull();
-      expect(await st.getCatalog(cUnlinkedFresh.id), 'unlinked catalog updated within 30 days survives').not.toBeNull();
+      expect(await st.getCatalog(cLive.id), 'catalog linked by live room survives past 180 days').not.toBeNull();
+      expect(await st.getCatalog(cUnlinkedFresh.id), 'unlinked catalog updated within 180 days survives').not.toBeNull();
       expect(await st.getCatalog(cDead.id), 'catalog linked only by swept dead room is swept').toBeNull();
-      expect(await st.getCatalog(cUnlinkedOld.id), 'unlinked catalog older than 30 days is swept').toBeNull();
+      expect(await st.getCatalog(cUnlinkedOld.id), 'unlinked catalog older than 180 days is swept').toBeNull();
     } finally { await st.close(); }
   });
 });
@@ -1783,6 +1783,137 @@ describe('board rev and conditional poll (?have=<tag>)', () => {
       const gmCatRev = await call('GET', `/api/rooms/${code}?after=1&d=d-gm&have=${encodeURIComponent(gmAfterLink.body.tag)}`, { server: srv, headers: gm });
       expect(gmCatRev.body.same).toBe(true);
       expect(gmCatRev.body.catalog).toEqual({ id: catId, rev: 2 });
+    } finally {
+      await st.close();
+    }
+  });
+});
+
+describe('released-seat one-time claim codes (F29)', () => {
+  test('releasing a sheet mints a one-time claim code that hands the stored sheet to a new phone, binds its token, and rejects reuse', async () => {
+    const st = await freshStore();
+    const srv = serverOf(openDatabase(st));
+    try {
+      const created = await call('POST', '/api/rooms', { server: srv });
+      const code = created.body.code as string, gm = { 'x-gm-key': created.body.gmKey as string };
+      const key = `${PLAYER}:h1`;
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token('old-phone'), body: sheetOf(PLAYER, 'Mira', { level: 6, gold: 350 }) })).status).toBe(200);
+
+      // GM releases with key: gets one-time 8-char claimCode + expiresAt
+      const rel = await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER, key } });
+      expect(rel.status).toBe(200);
+      expect(rel.body.ok).toBe(true);
+      expect(typeof rel.body.claimCode).toBe('string');
+      expect(rel.body.claimCode).toHaveLength(8);
+      expect(Number.isFinite(Date.parse(rel.body.expiresAt))).toBe(true);
+
+      // Missing device token does NOT consume the valid claim code
+      const noTok = await call('POST', `/api/rooms/${code}/claim`, { server: srv, body: { code: rel.body.claimCode } });
+      expect(noTok).toEqual({ status: 400, body: apiError('badDevice') });
+
+      // Malformed claim code is rejected as 400 badClaim
+      const badFmt = await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('new-phone'), body: { code: 'TOO-SHORT' } });
+      expect(badFmt).toEqual({ status: 400, body: apiError('badClaim') });
+
+      // Wrong 8-char claim code is rejected as 404 invalidClaim
+      const wrong = await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('new-phone'), body: { code: 'ZZZZZZZZ' } });
+      expect(wrong).toEqual({ status: 404, body: apiError('invalidClaim') });
+
+      // New phone redeems the one-time claim code -> gets full stored sheet and owns the slot
+      const claimed = await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('new-phone'), body: { code: rel.body.claimCode } });
+      expect(claimed.status).toBe(200);
+      expect(claimed.body.ok).toBe(true);
+      expect(claimed.body.key).toBe(key);
+      expect(claimed.body.sheet.hunter.name).toBe('Mira');
+      expect(claimed.body.sheet.hunter.level).toBe(6);
+      expect(claimed.body.sheet.hunter.gold).toBe(350);
+
+      // Reusing the same claim code fails
+      const again = await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('thief-phone'), body: { code: rel.body.claimCode } });
+      expect(again).toEqual({ status: 404, body: apiError('invalidClaim') });
+
+      // New phone can push updates; old phone is permanently locked out
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token('new-phone'), body: sheetOf(PLAYER, 'Mira', { level: 7, gold: 400 }) })).status).toBe(200);
+      expect(await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token('old-phone'), body: sheetOf(PLAYER, 'Old Mira') })).toEqual({ status: 403, body: apiError('notYourSheet') });
+    } finally {
+      await st.close();
+    }
+  });
+
+  test('re-releasing replaces the old claim code, removing the sheet deletes the claim, and expired claims fail', async () => {
+    const st = await freshStore();
+    const srv = serverOf(openDatabase(st));
+    const realNow = Date.now;
+    try {
+      const t0 = Date.parse('2026-12-09T20:00:00.000Z');
+      Date.now = () => t0;
+      const created = await call('POST', '/api/rooms', { server: srv });
+      const code = created.body.code as string, gm = { 'x-gm-key': created.body.gmKey as string };
+      const key = `${PLAYER}:h1`;
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token('p1'), body: sheetOf(PLAYER, 'Kai') })).status).toBe(200);
+
+      // Release twice: first code is invalidated immediately
+      const r1 = await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER, key } });
+      const r2 = await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER, key } });
+      expect(r1.body.claimCode).not.toBe(r2.body.claimCode);
+      expect(await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('p2'), body: { code: r1.body.claimCode } })).toEqual({ status: 404, body: apiError('invalidClaim') });
+
+      // Advance past CLAIM_TTL_MS: sweep deletes the expired claim row (even if clock is checked back at t0)
+      const rSweep = await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER, key } });
+      expect(rSweep.body.claimCode).toHaveLength(8);
+      await st.sweep(t0 + CLAIM_TTL_MS + 1);
+      // Even at t0 (before expiry), the swept claim row is gone
+      expect(await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('p2'), body: { code: rSweep.body.claimCode } })).toEqual({ status: 404, body: apiError('invalidClaim') });
+
+      // Expiry check without sweep also refuses past CLAIM_TTL_MS
+      const rExp = await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER, key } });
+      Date.now = () => t0 + CLAIM_TTL_MS + 1;
+      expect(await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('p2'), body: { code: rExp.body.claimCode } })).toEqual({ status: 404, body: apiError('invalidClaim') });
+      Date.now = () => t0;
+
+      // Pushing a tombstone deletes a pending claim
+      const rTomb = await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER, key } });
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token('p1'), body: { from: PLAYER, data: { deleted: true } } })).status).toBe(200);
+      expect(await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('p2'), body: { code: rTomb.body.claimCode } })).toEqual({ status: 404, body: apiError('invalidClaim') });
+
+      // Re-push live sheet, release again, then remove the sheet: claim is deleted too
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token('p1'), body: sheetOf(PLAYER, 'Kai') })).status).toBe(200);
+      const r3 = await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER, key } });
+      expect(r3.body.claimCode).toHaveLength(8);
+      expect((await call('DELETE', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: gm })).status).toBe(200);
+      expect(await call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('p3'), body: { code: r3.body.claimCode } })).toEqual({ status: 404, body: apiError('invalidClaim') });
+
+      // Mismatched device vs key is rejected as 400 badHunterId
+      expect(await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: 'd-other', key } })).toEqual({ status: 400, body: apiError('badHunterId') });
+    } finally {
+      Date.now = realNow;
+      await st.close();
+    }
+  });
+
+  test('two concurrent /claim calls with the same code and different tokens yield exactly one 200 and one 404 INVALID_CLAIM', async () => {
+    const st = await freshStore();
+    const srv = serverOf(openDatabase(st));
+    try {
+      const created = await call('POST', '/api/rooms', { server: srv });
+      const code = created.body.code as string, gm = { 'x-gm-key': created.body.gmKey as string };
+      const key = `${PLAYER}:h1`;
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token('old-phone'), body: sheetOf(PLAYER, 'Mira', { level: 5 }) })).status).toBe(200);
+      const rel = await call('POST', `/api/rooms/${code}/release`, { server: srv, headers: gm, body: { device: PLAYER, key } });
+      expect(rel.status).toBe(200);
+
+      const [a, b] = await Promise.all([
+        call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('racer-a'), body: { code: rel.body.claimCode } }),
+        call('POST', `/api/rooms/${code}/claim`, { server: srv, headers: token('racer-b'), body: { code: rel.body.claimCode } }),
+      ]);
+      const statuses = [a.status, b.status].sort((x, y) => x - y);
+      expect(statuses).toEqual([200, 404]);
+      const winnerTok = a.status === 200 ? 'racer-a' : 'racer-b';
+      const loser = a.status === 200 ? b : a;
+      const loserTok = a.status === 200 ? 'racer-b' : 'racer-a';
+      expect(loser.body).toEqual(apiError('invalidClaim'));
+      expect((await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token(winnerTok), body: sheetOf(PLAYER, 'Mira', { level: 6 }) })).status).toBe(200);
+      expect(await call('PUT', `/api/rooms/${code}/sheets/${key}`, { server: srv, headers: token(loserTok), body: sheetOf(PLAYER, 'Mira', { level: 6 }) })).toEqual({ status: 403, body: apiError('notYourSheet') });
     } finally {
       await st.close();
     }

@@ -19,6 +19,7 @@ export const WELCOME_WORDS = {
   playerLine: 'Build your hunter and roll on your phone.',
   gmLabel: 'Run a Game (GM)',
   gmLine: 'Create a room and run gates on your phone.',
+  recover: 'Recover a hunter',
   skip: 'Skip for now',
 } as const;
 

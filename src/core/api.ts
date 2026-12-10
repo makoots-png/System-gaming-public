@@ -24,6 +24,7 @@ import type { RewardBundle, SystemWords } from './rewards.ts';
 import type { PackKind } from './pack.ts';
 import type { Connection, RosterEntry } from './sync/connection.ts';
 import type { Call } from './sync/outbox.ts';
+import type { ClaimKind } from './sync/taps.ts';
 import type { ItemTemplate } from './registry/items.ts';
 import type { HeldItem, ItemGrant, ResolvedGrant, ResolvedItem } from './registry/item-book.ts';
 import type { IconKey } from './registry/icons.ts';
@@ -737,6 +738,10 @@ export type ForeignDoc = {
   /** `'end'` closes a live foreign fight, class offer, or Ledger run; `'replace'` swaps in this device's active copy; `null` when the room copy is not active. */
   readonly live: 'end' | 'replace' | null;
 };
+/** Result of redeeming a one-time claim code for a released room seat (`sync.claimSeat`). */
+export type ClaimResult =
+  | { readonly ok: true; readonly hunterName: string; readonly roomCode: RoomCode; readonly joined: boolean; readonly joinError?: string }
+  | { readonly ok: false; readonly kind: ClaimKind; readonly roomCode?: RoomCode };
 export type SyncApi = {
   status(): 'off' | 'offline' | 'connected';
   conn(): Connection;
@@ -816,6 +821,8 @@ export type SyncApi = {
   allowBack(key: string): Promise<Call>;
   recentKicks(): { key: string; at: string; name: string }[];
   release(key: string): Promise<Call>;
+  /** Redeems a one-time claim code for a released seat in `roomText`, saves the recovered hunter locally, and joins the room. */
+  claimSeat(roomText: unknown, claimText: unknown): Promise<ClaimResult>;
   /** A hunter deleted on this phone leaves the GM's board: a tombstone over its sheet, through the outbox. In no room, nothing. */
   forget(hid: HunterId): void;
   /** The GM's custom shop list from the active room catalog while this phone is a player in a room, or null for the shipped shop. */

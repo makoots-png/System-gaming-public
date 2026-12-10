@@ -1,7 +1,9 @@
 // room.js: the Room view (#/room). Join, create, share and manage the campaign room. Talks to sync.ts only through app.api.sync.
 // DOM is built once in mount and updated in place; inputs the user may be typing in are never replaced.
-import { CODE_LEFT_OUT, CODE_LEN, parseRoomCode } from '../core/ids.ts';
-import { tapWords } from '../core/sync/taps.ts';
+import { CLAIM_CODE_LEN, CODE_LEFT_OUT, CODE_LEN, cleanClaimCode, formatClaimCode, parseRoomCode } from '../core/ids.ts';
+import { parseReleaseClaim } from '../core/protocol.ts';
+import { CLAIM_TTL_MS } from '../core/room-server.ts';
+import { claimWords, tapWords } from '../core/sync/taps.ts';
 import * as motion from './motion.ts';
 import { qrSvg } from '../core/qr.js';
 import { PRIMER_WORDS, ROOM_IS, ROOM_PATH } from '../core/first-run.ts';
@@ -23,8 +25,11 @@ const STYLE = `
 #view-room [hidden]{display:none!important}
 .rm-wide{width:100%}.rm-row{display:flex;gap:8px;align-items:stretch}.rm-row input{flex:1 1 0;min-width:0}
 .rm-row button{flex:0 0 auto}
-.rm-mono,.rm-code,#view-room input[data-code],#view-room input[data-rcode]{font-family:var(--font-mono)}
+.rm-mono,.rm-code,#view-room input[data-code],#view-room input[data-rcode],#view-room input[data-ccode],#view-room input[data-ctoken]{font-family:var(--font-mono)}
 #view-room input[data-code]{font-size:20px;letter-spacing:.14em;text-transform:uppercase}
+#view-room input[data-ccode],#view-room input[data-ctoken]{text-transform:uppercase;letter-spacing:.08em}
+.rm-claim-box{display:flex;flex-direction:column;gap:10px;margin:6px 0}
+.rm-claim-code{font-family:var(--font-mono);font-size:28px;font-weight:700;letter-spacing:.1em;color:var(--ice);user-select:text}
 .rm-chk{min-height:20px;font-size:13px;color:var(--muted);margin:6px 0!important}
 .rm-chk[data-k=ok]{color:var(--green)}.rm-chk[data-k=bad]{color:var(--red)}
 .rm-sub,.rm-hint{font-size:13px;color:var(--muted)}.rm-is{margin:0;line-height:1.45}
@@ -81,6 +86,7 @@ const STYLE = `
   #view-room .rm-pact{flex-direction:row;flex-wrap:wrap}
   #view-room .rm-r .rm-btns{width:auto;max-width:320px}
   #view-room .rm-r .rm-btns button{flex:0 1 auto}
+  .rm-claim-box .rm-btns button{flex:0 1 auto}
   #view-room [data-wordsec] .wd-box{max-width:74ch}
   #view-room [data-wordsec] [data-wd-send]{align-self:flex-start;max-width:320px}
 }
@@ -117,7 +123,7 @@ export function register(app) {
   // a code checked as it is typed says what a failed join for it would (src/core/sync/taps.ts)
   const chk = (r, code) => !r ? ['', 'Checking...'] : !r.ok ? ['bad', tapWords('net', code)] : !r.exists ? ['bad', tapWords('notfound', code)] : r.gm ? ['ok', 'You are the GM of this room. You will rejoin as GM.'] : ['ok', 'Room found.'];
   const upper = (n, v) => { if (n.value === v) return; const a = n.selectionStart, e = n.selectionEnd, same = v.length === n.value.length; n.value = v; if (same && a != null) n.setSelectionRange(a, e); }; // keeps the caret when a letter is upper-cased mid-code
-  const ERRS = ['err', 'lerr', 'cerr', 'gerr', 'kerr', 'ierr'], clearErrs = () => { for (const k of ERRS) q[k].textContent = ''; };
+  const ERRS = ['err', 'lerr', 'cerr', 'gerr', 'kerr', 'ierr', 'clerr'], clearErrs = () => { for (const k of ERRS) q[k].textContent = ''; };
   const ago = ms => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? `${s} sec ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} hr ago`; };
 
   const TPL = `
@@ -151,6 +157,14 @@ export function register(app) {
       <button type="button" class="rm-wide" data-roomstarter>${esc(STARTER_WORDS.button)}</button>
     </section>
     <section class="win" data-s="rooms" hidden><span class="cb"></span><h2>Your rooms</h2><div data-roomshost="l"></div></section>
+    <details class="win" data-s="claim"><summary>Recover a hunter with a claim code</summary>
+      <div class="rm-fields">
+        <p class="rm-sub">Ask your GM to tap Release to a new device on your hunter, then enter both codes here.</p>
+        <label class="field"><span class="lbl">Room code</span><input type="text" data-ccode placeholder="ABC234" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label>
+        <label class="field"><span class="lbl">Claim code</span><input type="text" data-ctoken placeholder="ABCD-2345" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label>
+        <button type="button" class="primary" data-claimseat>Recover hunter</button><div class="sys-err" role="alert" data-clerr></div>
+      </div>
+    </details>
     <details class="win" data-s="key"><summary>Rejoin as GM with a key</summary>
       <div class="rm-fields">
         <label class="field"><span class="lbl">Room code</span><input type="text" data-rcode placeholder="ABC234" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label>
@@ -310,6 +324,49 @@ export function register(app) {
     });
     q.roomstarter.addEventListener('click', () => { void loadStarterCampaign(app); });
     q.rcode.addEventListener('input', e => { if (!e.isComposing) upper(e.target, e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); });
+    q.ccode.addEventListener('input', e => {
+      let v = q.ccode.value;
+      if (!/^[A-Za-z0-9]{0,6}$/.test(v)) { const c = Y().parseInvite(v); if (c) v = c; }
+      v = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!e.isComposing) upper(q.ccode, v);
+      q.clerr.textContent = '';
+    });
+    q.ctoken.addEventListener('input', e => {
+      if (!e.isComposing) upper(q.ctoken, q.ctoken.value.toUpperCase().replace(/[^A-Z0-9 -]/g, ''));
+      q.clerr.textContent = '';
+    });
+    q.ctoken.addEventListener('keydown', e => { if (e.key === 'Enter' && !q.claimseat.disabled) { e.preventDefault(); q.claimseat.click(); } });
+    q.lobby.querySelector('[data-s="claim"]').addEventListener('toggle', e => {
+      if (e.currentTarget.open && !q.ccode.value.trim()) {
+        const pend = Y().invite();
+        if (pend) q.ccode.value = pend;
+      }
+    });
+    q.claimseat.addEventListener('click', async e => {
+      if (busy()) return;
+      const b = e.currentTarget;
+      q.clerr.textContent = '';
+      const rcode = Y().parseInvite(q.ccode.value) || q.ccode.value.trim().toUpperCase();
+      const ctoken = cleanClaimCode(q.ctoken.value);
+      if (!isCode(rcode) || !ctoken) {
+        q.clerr.textContent = `Enter the ${CODE_LEN}-character room code and the ${CLAIM_CODE_LEN}-character claim code.`;
+        return;
+      }
+      b.disabled = true; b.setAttribute('aria-busy', 'true');
+      try {
+        const res = await Y().claimSeat(rcode, ctoken);
+        if ('kind' in res) { q.clerr.textContent = claimWords(res.kind, res.roomCode || rcode); return; }
+        q.ccode.value = ''; q.ctoken.value = '';
+        q.lobby.querySelector('[data-s="claim"]').open = false;
+        if (res.joined) {
+          ui.toast('System', `Recovered ${res.hunterName} and joined room ${res.roomCode}.`, { kind: 'info' });
+          lobbyDo({ type: 'joined' }); picked = null; window.scrollTo(0, 0);
+        } else {
+          ui.toast('System', `Recovered ${res.hunterName} on this device.`, { kind: 'info' });
+          q.clerr.textContent = res.joinError || '';
+        }
+      } finally { b.disabled = false; b.setAttribute('aria-busy', 'false'); render(); }
+    });
     q.rejoingm.addEventListener('click', async () => {
       if (busy()) return; q.kerr.textContent = ''; const code = q.rcode.value.trim().toUpperCase(), key = q.rkey.value.trim();
       if (!isCode(code) || !key) { q.kerr.textContent = `Enter the ${CODE_LEN}-character room code and the GM key.`; return; }
@@ -411,8 +468,29 @@ export function register(app) {
     if (x.act === 'remove') {
       const out = ok ? app.api.combat.removeRemote(x.key) : 0; open.delete(x.key);
       ui.toast('System', ok ? `Removed ${n} from the room${out ? ' and the fight' : ''}.` : `Could not remove ${n}: ${whyNot(c)}.`, { kind: ok ? 'info' : 'warning' });
-    } else if (x.act === 'release') ui.toast('System', ok ? 'Released. The player can now claim this hunter on a new device.' : `Could not release: ${whyNot(c)}.`, { kind: ok ? 'info' : 'warning' });
-    else ui.toast('System', ok ? `${n} can rejoin now.` : `Could not allow ${n} back: ${whyNot(c)}.`, { kind: ok ? 'info' : 'warning' });
+    } else if (x.act === 'release') {
+      const claim = ok ? parseReleaseClaim(c.data) : null;
+      ui.toast('System', ok ? 'Released. The player can now claim this hunter on a new device.' : `Could not release: ${whyNot(c)}.`, { kind: ok ? 'info' : 'warning' });
+      if (ok && claim) openClaimDialog(n, Y().room() || '', formatClaimCode(claim.claimCode));
+    } else ui.toast('System', ok ? `${n} can rejoin now.` : `Could not allow ${n} back: ${whyNot(c)}.`, { kind: ok ? 'info' : 'warning' });
+  }
+  /** Shows the GM the one-time claim code for a released seat until dismissed, with one-tap copy. */
+  function openClaimDialog(name, roomCode, shownCode) {
+    const mins = Math.max(1, Math.round(CLAIM_TTL_MS / 60000));
+    const drawn = win => {
+      const btn = win.querySelector('[data-copyclaim]'), codeEl = win.querySelector('[data-claimshown]');
+      btn?.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(shownCode); flash(btn, 'Copied'); }
+        catch { if (codeEl) { const r = document.createRange(); r.selectNodeContents(codeEl); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } flash(btn, 'Select and copy'); } // the browser refused the clipboard: the code is selected for the GM to copy
+      });
+    };
+    void ui.system({
+      title: `Claim code for ${name}`,
+      size: 'form',
+      html: `<div class="rm-claim-box"><div class="rm-claim-code" data-claimshown>${esc(shownCode)}</div><p class="rm-sub">Room code: <b class="rm-mono">${esc(roomCode)}</b></p><p class="rm-sub">Give this one-time code to ${esc(name)}. Use it within ${mins} ${mins === 1 ? 'minute' : 'minutes'}.</p><p class="rm-sub">On the new device, tap Recover a hunter or open Room, open Recover a hunter with a claim code, and enter both codes.</p><div class="rm-btns"><button type="button" data-copyclaim>Copy claim code</button></div></div>`,
+      actions: [{ label: 'Done', value: null, cancel: true, primary: true }],
+      drawn,
+    });
   }
   const sized = (svg, px) => svg.replace('<svg ', `<svg width="${px}" height="${px}" `);
   /** Plain-English card note and confirm warning for any live fight, class offer, or Ledger run on another GM device. */
@@ -470,8 +548,8 @@ export function register(app) {
   }
 
   function lobby(c, gm, toward) {
-    const A = Y(), nodes = { last: q.lobby.querySelector('[data-s=last]'), join: q.lobby.querySelector('[data-s=join]'), create: q.lobby.querySelector('[data-s=create]'), starter: q.lobby.querySelector('[data-s=starter]'), rooms: q.lobby.querySelector('[data-s=rooms]'), key: q.lobby.querySelector('[data-s=key]') };
-    const order = gm ? ['last', 'create', 'starter', 'rooms', 'join', 'key'] : ['last', 'join', 'create', 'key'], sig = order.join();
+    const A = Y(), nodes = { last: q.lobby.querySelector('[data-s=last]'), join: q.lobby.querySelector('[data-s=join]'), claim: q.lobby.querySelector('[data-s=claim]'), create: q.lobby.querySelector('[data-s=create]'), starter: q.lobby.querySelector('[data-s=starter]'), rooms: q.lobby.querySelector('[data-s=rooms]'), key: q.lobby.querySelector('[data-s=key]') };
+    const order = gm ? ['last', 'create', 'starter', 'rooms', 'join', 'claim', 'key'] : ['last', 'join', 'claim', 'create', 'key'], sig = order.join();
     if (q.lobby.dataset.o !== sig) { q.lobby.dataset.o = sig; q.lobby.append(...order.map(k => nodes[k])); }
     nodes.starter.hidden = !gm;
     // last room

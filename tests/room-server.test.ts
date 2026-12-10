@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CATALOG_TTL_MS, DB_EVENTS, DB_STATES, ROOM_TTL_MS, catalogLive, dbHealth, dbStep, dbTransition, keptOut, kickedAfter, pushed, roomLive } from '../src/core/room-server.ts';
+import { CATALOG_TTL_MS, CLAIM_TTL_MS, DB_EVENTS, DB_STATES, ROOM_TTL_MS, catalogLive, claimLive, dbHealth, dbStep, dbTransition, keptOut, kickedAfter, pushed, roomLive } from '../src/core/room-server.ts';
 import type { Db } from '../src/core/room-server.ts';
 import { FREE, OWNER_EVENTS, OWNER_STATES, ownedBy, ownerStep } from '../src/core/sync/owner.ts';
 import type { Owner, OwnerEvent, TokenHash } from '../src/core/sync/owner.ts';
@@ -9,23 +9,33 @@ import { REMOVED_MS, ROOM_SHEETS } from '../src/core/protocol.ts';
 const DAY = 24 * 3600 * 1000, KEY = 'd-player1:h1' as SheetKey;
 
 describe('a room\'s life', () => {
-  test('a room lives 30 days after its last use, to the millisecond', () => {
+  test('a room lives 180 days after its last use, to the millisecond', () => {
     const t0 = Date.parse('2026-11-01T12:00:00.000Z');
-    expect(ROOM_TTL_MS).toBe(30 * DAY);
+    expect(ROOM_TTL_MS).toBe(180 * DAY);
     expect(roomLive(t0, t0)).toBe(true);
-    expect(roomLive(t0, t0 + 30 * DAY)).toBe(true);
-    expect(roomLive(t0, t0 + 30 * DAY + 1)).toBe(false);
+    expect(roomLive(t0, t0 + 180 * DAY)).toBe(true);
+    expect(roomLive(t0, t0 + 180 * DAY + 1)).toBe(false);
+  });
+});
+
+describe('a released seat\'s claim code', () => {
+  test('a claim code stays valid for 15 minutes, to the millisecond', () => {
+    const t0 = Date.parse('2026-11-01T12:00:00.000Z'), exp = t0 + CLAIM_TTL_MS;
+    expect(CLAIM_TTL_MS).toBe(15 * 60 * 1000);
+    expect(claimLive(exp, t0)).toBe(true);
+    expect(claimLive(exp, exp)).toBe(true);
+    expect(claimLive(exp, exp + 1)).toBe(false);
   });
 });
 
 describe('a catalog\'s life', () => {
-  test('an unlinked catalog lives 30 days after its last update, and a catalog linked by a live room stays alive past 30 days', () => {
+  test('an unlinked catalog lives 180 days after its last update, and a catalog linked by a live room stays alive past 180 days', () => {
     const t0 = Date.parse('2026-11-01T12:00:00.000Z');
-    expect(CATALOG_TTL_MS).toBe(30 * DAY);
+    expect(CATALOG_TTL_MS).toBe(180 * DAY);
     expect(catalogLive(t0, false, t0)).toBe(true);
-    expect(catalogLive(t0, false, t0 + 30 * DAY)).toBe(true);
-    expect(catalogLive(t0, false, t0 + 30 * DAY + 1)).toBe(false);
-    expect(catalogLive(t0, true, t0 + 90 * DAY)).toBe(true);
+    expect(catalogLive(t0, false, t0 + 180 * DAY)).toBe(true);
+    expect(catalogLive(t0, false, t0 + 180 * DAY + 1)).toBe(false);
+    expect(catalogLive(t0, true, t0 + 365 * DAY)).toBe(true);
   });
 });
 

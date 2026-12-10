@@ -9,6 +9,8 @@ export type Brand<T, B extends string> = T & { readonly [brand]: B };
 export type Id<B extends string> = Brand<string, B>;
 /** A room's six character code. */
 export type RoomCode = Id<'RoomCode'>;
+/** A one-time claim code for recovering a released seat's stored sheet (8 characters from `CODE_CHARS`). */
+export type ClaimCode = Id<'ClaimCode'>;
 /** A GM's item catalog id (`cat-<6..24 lowercase alnum>`): on the server derived from its `CatalogKey`. */
 export type CatalogId = Id<'CatalogId'>;
 /** The secret key that owns a GM's item catalog (never sent to players). */
@@ -34,9 +36,12 @@ export type SheetKey = Id<'SheetKey'>;
 export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** A room code's length. */
 export const CODE_LEN = 6;
+/** A one-time claim code's length (same unambiguous alphabet as room codes). */
+export const CLAIM_CODE_LEN = 8;
 /** The characters that are not in a code's alphabet, for the words that say so ("no 0, 1, I or O"). */
 export const CODE_LEFT_OUT = [...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter(c => !CODE_CHARS.includes(c));
 const CODE_RE = new RegExp(`^[${CODE_CHARS}]{${CODE_LEN}}$`);
+const CLAIM_CODE_RE = new RegExp(`^[${CODE_CHARS}]{${CLAIM_CODE_LEN}}$`);
 const WORD_RE = /^[\w-]{1,40}$/;
 const SHEET_KEY_RE = /^[\w-]+:[\w.-][\w:.-]*$/;
 const GM_KEY_RE = /^[\w-]{1,80}$/;
@@ -51,6 +56,13 @@ export const ITEM_STAMP_LEN = 16;
 /** The characters of a custom item's stamp. */
 export const ITEM_STAMP_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 export const parseRoomCode = (v: unknown): RoomCode | null => (typeof v === 'string' && CODE_RE.test(v) ? (v as RoomCode) : null);
+/** Strict parser for a canonical 8-character claim code on the wire. */
+export const parseClaimCode = (v: unknown): ClaimCode | null => (typeof v === 'string' && CLAIM_CODE_RE.test(v) ? (v as ClaimCode) : null);
+/** Normalizes a typed or pasted claim code (strips spaces and hyphens, uppercases) and parses it. */
+export const cleanClaimCode = (v: unknown): ClaimCode | null =>
+  (typeof v === 'string' ? parseClaimCode(v.toUpperCase().replace(/[\s-]+/g, '')) : null);
+/** Formats a claim code in two 4-character groups for easy reading across the table (`ABCD-2345`). */
+export const formatClaimCode = (code: ClaimCode): string => `${code.slice(0, 4)}-${code.slice(4)}`;
 export const parseCatalogId = (v: unknown): CatalogId | null => (typeof v === 'string' && CATALOG_ID_RE.test(v) ? (v as CatalogId) : null);
 export const parseCatalogKey = (v: unknown): CatalogKey | null => (typeof v === 'string' && CATALOG_KEY_RE.test(v) ? (v as CatalogKey) : null);
 export const parseItemDefId = (v: unknown): ItemDefId | null =>

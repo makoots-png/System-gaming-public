@@ -4,13 +4,14 @@
 // message, sheet or doc may hold is src/core/protocol.ts. Everything a room holds is in its store: this file keeps no
 // room state of its own, so a restart changes nothing a player sees.
 
-import { CODE_CHARS, CODE_LEN } from './src/core/ids.ts';
+import { CLAIM_CODE_LEN, CODE_CHARS, CODE_LEN, parseClaimCode } from './src/core/ids.ts';
+import type { ClaimCode } from './src/core/ids.ts';
 import { catalogIdOf } from './src/core/catalog-id.ts';
 import { sha256Hex } from './src/core/sha256.ts';
 import { buildApp, type Built } from './scripts/build.ts';
 import { CATALOG_MAX, DOCS, DOC_MAX, SHEET_MAX, WIRES, wireDocs, EVENTS, ROOM_PAGE, apiError, boardTag, catalogReadOf, deviceOf, isEventType, parseCatalogDoc, parseCatalogId, parseCatalogKey, parseCatalogReadIds, parseDeviceId, parseDocName, parseEvent, parseRoomCode, parseSheet, parseSheetKey, sentAgain, servedPage, sheetFor, speaksFor } from './src/core/protocol.ts';
-import type { CatalogDoc, CatalogId, CatalogPointer, DeviceId, DocName, EventId, DocOf, KickedDoc, RoomCode, RoomDocs, RoomEvent, RoomState, RoomSheet, ServedSheet, SheetKey, Stored, StoredEvent, RoomViewer } from './src/core/protocol.ts';
-import { DB_RETRY_MS, STREAM_HEARTBEAT_MS, STREAM_MAX_AGE_MS, STREAM_MAX_LISTENERS, STREAM_RETRY_MS, catalogLive, catalogLiveSince, dbHealth, dbStep, kickedAfter, liveSince, pushed, roomLive } from './src/core/room-server.ts';
+import type { CatalogDoc, CatalogId, CatalogPointer, DeviceId, DocName, EventId, DocOf, KickedDoc, PushedSheet, RoomCode, RoomDocs, RoomEvent, RoomState, RoomSheet, ServedSheet, SheetKey, Stored, StoredEvent, RoomViewer } from './src/core/protocol.ts';
+import { CLAIM_TTL_MS, DB_RETRY_MS, STREAM_HEARTBEAT_MS, STREAM_MAX_AGE_MS, STREAM_MAX_LISTENERS, STREAM_RETRY_MS, catalogLive, catalogLiveSince, claimLive, dbHealth, dbStep, kickedAfter, liveSince, pushed, roomLive } from './src/core/room-server.ts';
 import type { Db, DbEvent, Pushed, RemovalChange } from './src/core/room-server.ts';
 import { ownedBy, ownerOf, ownerStep, parseTokenHash } from './src/core/sync/owner.ts';
 import type { Owner, OwnerEvent, TokenHash } from './src/core/sync/owner.ts';
@@ -78,6 +79,10 @@ type CatalogPut =
 type CatalogLink =
   | { readonly ok: true; readonly pointer: CatalogPointer }
   | { readonly ok: false; readonly why: 'missing' | 'forbidden' };
+/** What `redeemClaim` answered: the recovered seat's sheet key and sheet, or why it was refused. */
+type ClaimRedeem =
+  | { readonly ok: true; readonly key: SheetKey; readonly sheet: PushedSheet }
+  | { readonly ok: false; readonly why: 'invalid' | 'noSheet' };
 /**
  * Where rooms live. It keeps only what a protocol parser accepted and answers it typed; Postgres rows are parsed again
  * on the way out, since the database is outside the process. `now` is the request's clock, read once per request.
@@ -132,6 +137,16 @@ export interface Store {
    * A removal moves it inside `setRemoval`, which alone knows how many of the phone's sheets are left.
    */
   moveOwner(code: RoomCode, dev: DeviceId, event: Exclude<OwnerEvent, { type: 'removed' }>): Promise<Owner>;
+  /**
+   * Frees `deviceOf(key)`'s slot and, when the room holds a live (non-deleted) sheet under `key`, stores a one-time
+   * claim code hash valid until `expiresAt` (replacing any earlier claim for `key`). Answers whether a claim was kept.
+   */
+  releaseWithClaim(code: RoomCode, key: SheetKey, codeHash: TokenHash, expiresAt: number): Promise<boolean>;
+  /**
+   * Consumes a live one-time claim matching `codeHash` at `now`, binds `deviceOf(key)`'s slot to `tokenHash`, and
+   * answers the stored sheet with its `key`. One change of the room: each claim code works at most once.
+   */
+  redeemClaim(code: RoomCode, codeHash: TokenHash, tokenHash: TokenHash, now: number): Promise<ClaimRedeem>;
   /** Creates (`ifRev: 0`) or atomically updates a GM catalog when `ifRev` matches the current rev and `keyHash` matches. */
   putCatalog(id: CatalogId, keyHash: string, ifRev: number, data: CatalogDoc, now: number): Promise<CatalogPut>;
   /** Reads a GM catalog whole by id (for `GET /api/catalogs/:id`), or null when absent or unreadable. */
@@ -175,8 +190,10 @@ function withDoc<K extends DocName>(docs: RoomDocs, name: K, doc: Stored<DocOf<K
 /** The name a removal keeps for a sheet: its hunter's, or none for a tombstone or no sheet. */
 const nameOn = (sheet: RoomSheet | null): string => (sheet && 'hunter' in sheet ? sheet.hunter.name : '');
 
+/** One pending one-time claim code for a released seat in memory: its SHA-256 hash and expiry ms. */
+type MemClaim = { readonly codeHash: TokenHash; readonly expiresAt: number };
 /** A room in memory. `events[i]` has seq i + 1, since the store forgets none; `ids` answers an event id's seq; `rev` bumps on any board or catalog-link change. */
-type MemRoom = { touched: number; rev: number; events: StoredEvent[]; ids: Map<EventId, number>; board: { sheets: Record<SheetKey, Stored<RoomSheet>>; docs: RoomDocs }; keyHash: string; owners: Map<DeviceId, TokenHash>; catalogId: CatalogId | null };
+type MemRoom = { touched: number; rev: number; events: StoredEvent[]; ids: Map<EventId, number>; board: { sheets: Record<SheetKey, Stored<RoomSheet>>; docs: RoomDocs }; keyHash: string; owners: Map<DeviceId, TokenHash>; claims: Map<SheetKey, MemClaim>; catalogId: CatalogId | null };
 /** The slot `dev` has in a memory room. */
 const memOwner = (r: MemRoom, dev: DeviceId): Owner => ownerOf(r.owners.get(dev) ?? null);
 /** Keeps `o` as `dev`'s slot in a memory room: a free slot holds no row. */
@@ -203,6 +220,9 @@ export function memoryStore(): Store {
       const gone = [...rooms].filter(([, r]) => !roomLive(r.touched, now)).map(([c]) => c);
       for (const c of gone) rooms.delete(c);
       book.drop(gone);
+      for (const r of rooms.values()) {
+        for (const [k, cl] of [...r.claims]) if (!claimLive(cl.expiresAt, now)) r.claims.delete(k);
+      }
       const linked = new Set<CatalogId>();
       for (const r of rooms.values()) if (r.catalogId) linked.add(r.catalogId);
       for (const [id, c] of [...catalogs]) if (!catalogLive(c.updated, linked.has(id), now)) catalogs.delete(id);
@@ -210,7 +230,7 @@ export function memoryStore(): Store {
     },
     async create(code, keyHash, now) {
       if (rooms.size >= MEM_ROOMS || rooms.has(code)) return false;
-      rooms.set(code, { touched: now, rev: 0, events: [], ids: new Map(), board: { sheets: {}, docs: {} }, keyHash, owners: new Map(), catalogId: null });
+      rooms.set(code, { touched: now, rev: 0, events: [], ids: new Map(), board: { sheets: {}, docs: {} }, keyHash, owners: new Map(), claims: new Map(), catalogId: null });
       return true;
     },
     async keyHash(code) { return rooms.get(code)?.keyHash ?? null; },
@@ -235,7 +255,11 @@ export function memoryStore(): Store {
     async pushSheet(code, key, from, sheet, now) {
       const r = room(code), { sheets, docs } = r.board;
       const answer = pushed(docs.kicked?.data ?? null, key, key in sheets, Object.keys(sheets).length, now);
-      if (answer === 'stored') { sheets[key] = { at: iso(now), from, data: sheet }; r.rev += 1; }
+      if (answer === 'stored') {
+        sheets[key] = { at: iso(now), from, data: sheet };
+        if ('deleted' in sheet) r.claims.delete(key);
+        r.rev += 1;
+      }
       return answer;
     },
     async setRemoval(code, key, change, now) {
@@ -243,6 +267,7 @@ export function memoryStore(): Store {
       const name = change === 'remove' ? nameOn(sheets[key]?.data ?? null) : null;
       if (change === 'remove') {
         delete sheets[key];
+        r.claims.delete(key);
         const dev = deviceOf(key), left = Object.keys(sheets).filter(k => deviceOf(k as SheetKey) === dev).length;
         keepMemOwner(r, dev, ownerStep(memOwner(r, dev), { type: 'removed', left }));
       }
@@ -254,6 +279,32 @@ export function memoryStore(): Store {
     async putDoc(code, name, from, doc, now) { const r = room(code); withDoc(r.board.docs, name, { at: iso(now), from, data: doc }); r.rev += 1; },
     async owner(code, dev) { return memOwner(room(code), dev); },
     async moveOwner(code, dev, event) { const r = room(code); return keepMemOwner(r, dev, ownerStep(memOwner(r, dev), event)); },
+    async releaseWithClaim(code, key, codeHash, expiresAt) {
+      const r = room(code), dev = deviceOf(key);
+      keepMemOwner(r, dev, ownerStep(memOwner(r, dev), { type: 'release' }));
+      const held = r.board.sheets[key]?.data;
+      if (!held || 'deleted' in held) { r.claims.delete(key); return false; }
+      r.claims.set(key, { codeHash, expiresAt });
+      return true;
+    },
+    async redeemClaim(code, codeHash, tokenHash, now) {
+      const r = room(code);
+      let matched: SheetKey | null = null;
+      for (const [k, cl] of [...r.claims]) {
+        if (sameHash(cl.codeHash, codeHash)) {
+          if (claimLive(cl.expiresAt, now)) matched = k;
+          else r.claims.delete(k);
+        }
+      }
+      if (!matched) return { ok: false, why: 'invalid' };
+      r.claims.delete(matched);
+      const held = r.board.sheets[matched]?.data;
+      if (!held || 'deleted' in held) return { ok: false, why: 'noSheet' };
+      const dev = deviceOf(matched);
+      keepMemOwner(r, dev, ownerStep(ownerStep(memOwner(r, dev), { type: 'release' }), { type: 'write', hash: tokenHash }));
+      r.rev += 1;
+      return { ok: true, key: matched, sheet: held };
+    },
     async putCatalog(id, keyHash, ifRev, data, now) {
       const cur = catalogs.get(id);
       if (!cur) {
@@ -306,6 +357,7 @@ export async function postgresStore(url: string): Promise<Store> {
     await db`CREATE TABLE IF NOT EXISTS sheets (room text NOT NULL, hid text NOT NULL, at bigint NOT NULL, from_id text NOT NULL, data jsonb NOT NULL, PRIMARY KEY (room, hid))`;
     await db`ALTER TABLE rooms ADD COLUMN IF NOT EXISTS gm_key_hash text`;
     await db`CREATE TABLE IF NOT EXISTS sheet_owners (room text NOT NULL, device text NOT NULL, token_hash text NOT NULL, PRIMARY KEY (room, device))`;
+    await db`CREATE TABLE IF NOT EXISTS seat_claims (room text NOT NULL, hid text NOT NULL, code_hash text NOT NULL, expires_at bigint NOT NULL, PRIMARY KEY (room, hid))`;
     await db`CREATE TABLE IF NOT EXISTS catalogs (id text PRIMARY KEY, key_hash text NOT NULL, rev integer NOT NULL, updated bigint NOT NULL, data jsonb NOT NULL)`;
     await db`ALTER TABLE rooms ADD COLUMN IF NOT EXISTS catalog_id text`;
     // A room's last seq is its own counter, taken under the room's row lock; an event id is held once per room. Rows of
@@ -358,6 +410,7 @@ export async function postgresStore(url: string): Promise<Store> {
       await db`DELETE FROM events WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.code = events.room)`;
       await db`DELETE FROM sheets WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.code = sheets.room)`;
       await db`DELETE FROM sheet_owners WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.code = sheet_owners.room)`;
+      await db`DELETE FROM seat_claims WHERE expires_at < ${now} OR NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.code = seat_claims.room)`;
       await db`DELETE FROM catalogs WHERE updated < ${catalogLiveSince(now)} AND NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.catalog_id = catalogs.id AND rooms.touched >= ${liveSince(now)})`;
       book.drop(gone);
       return gone;
@@ -425,6 +478,7 @@ export async function postgresStore(url: string): Promise<Store> {
         const answer = pushed(kicked, key, Number(n?.held) > 0, Number(n?.sheets), now);
         if (answer === 'stored') {
           await put(tx, code, key, from, sheet, now);
+          if ('deleted' in sheet) await tx`DELETE FROM seat_claims WHERE room = ${code} AND hid = ${key}`;
           await tx`UPDATE rooms SET rev = rev + 1 WHERE code = ${code}`;
         }
         return answer;
@@ -435,6 +489,7 @@ export async function postgresStore(url: string): Promise<Store> {
         let name: string | null = null;
         if (change === 'remove') {
           const [row] = await tx`DELETE FROM sheets WHERE room = ${code} AND hid = ${key} RETURNING data`;
+          await tx`DELETE FROM seat_claims WHERE room = ${code} AND hid = ${key}`;
           name = nameOn(row ? parseSheet(key, row.data) : null);
           const dev = deviceOf(key);
           const [n] = await tx`SELECT COUNT(*) AS kept FROM sheets WHERE room = ${code} AND left(hid, 1) <> '_' AND split_part(hid, ':', 1) = ${dev}`;
@@ -455,6 +510,44 @@ export async function postgresStore(url: string): Promise<Store> {
     },
     async owner(code, dev) { return ownerIn(db, code, dev); },
     async moveOwner(code, dev, event) { return inRoom(code, tx => moveIn(tx, code, dev, event)); },
+    async releaseWithClaim(code, key, codeHash, expiresAt) {
+      return inRoom(code, async tx => {
+        await moveIn(tx, code, deviceOf(key), { type: 'release' });
+        const [row] = await tx`SELECT data FROM sheets WHERE room = ${code} AND hid = ${key}`;
+        const sheet = row ? parseSheet(key, row.data) : null;
+        if (!sheet || 'deleted' in sheet) {
+          await tx`DELETE FROM seat_claims WHERE room = ${code} AND hid = ${key}`;
+          return false;
+        }
+        await tx`INSERT INTO seat_claims (room, hid, code_hash, expires_at) VALUES (${code}, ${key}, ${codeHash}, ${expiresAt})
+          ON CONFLICT (room, hid) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at`;
+        return true;
+      });
+    },
+    async redeemClaim(code, codeHash, tokenHash, now) {
+      return inRoom(code, async (tx): Promise<ClaimRedeem> => {
+        const rows = await tx`SELECT hid, code_hash, expires_at FROM seat_claims WHERE room = ${code}`;
+        let matched: SheetKey | null = null;
+        for (const row of rows) {
+          const k = parseSheetKey(row.hid), h = parseTokenHash(row.code_hash), exp = Number(row.expires_at);
+          if (!k || !h || !Number.isFinite(exp)) continue;
+          if (sameHash(h, codeHash)) {
+            if (claimLive(exp, now)) matched = k;
+            else await tx`DELETE FROM seat_claims WHERE room = ${code} AND hid = ${k}`;
+          }
+        }
+        if (!matched) return { ok: false, why: 'invalid' };
+        await tx`DELETE FROM seat_claims WHERE room = ${code} AND hid = ${matched}`;
+        const [row] = await tx`SELECT data FROM sheets WHERE room = ${code} AND hid = ${matched}`;
+        const sheet = row ? parseSheet(matched, row.data) : null;
+        if (!sheet || 'deleted' in sheet) return { ok: false, why: 'noSheet' };
+        const dev = deviceOf(matched);
+        await moveIn(tx, code, dev, { type: 'release' });
+        await moveIn(tx, code, dev, { type: 'write', hash: tokenHash });
+        await tx`UPDATE rooms SET rev = rev + 1 WHERE code = ${code}`;
+        return { ok: true, key: matched, sheet };
+      });
+    },
     async putCatalog(id, keyHash, ifRev, data, now) {
       return db.begin(async (tx): Promise<CatalogPut> => {
         const [row] = await tx`SELECT key_hash, rev FROM catalogs WHERE id = ${id} FOR UPDATE`;
@@ -583,6 +676,10 @@ function newCode(): RoomCode {
     const code = parseRoomCode(Array.from(crypto.getRandomValues(new Uint8Array(CODE_LEN)), b => CODE_CHARS[b % CODE_CHARS.length]).join(''));
     if (code && /\d/.test(code)) return code;
   }
+}
+/** A one-time 8-character claim code for a released seat, using `CODE_CHARS` (40 bits of entropy). */
+function newClaimCode(): ClaimCode {
+  return parseClaimCode(Array.from(crypto.getRandomValues(new Uint8Array(CLAIM_CODE_LEN)), b => CODE_CHARS[b % CODE_CHARS.length]).join(''))!;
 }
 
 /** True when the request carries the room's GM key (a constant-time compare of hashes). */
@@ -880,13 +977,35 @@ async function api(req: Request, parts: string[], database: Database, wakes: Wak
     wakes.wake(code);
     return J({ ok: true, kicked });
   }
-  if (parts[2] === 'release' && parts.length === 3) { // S07: the GM frees a device's slot, so the player's new phone binds it by its first write
+  if (parts[2] === 'release' && parts.length === 3) { // S07 + F29: the GM frees a device's slot, and for a sheet key mints a one-time claim code
     if (m !== 'POST') return J(apiError('method'), 405);
     if (!gm) return J(apiError('gmOnly'), 403);
     const b = await readJson(req); if (b instanceof Response) return b;
     const dev = parseDeviceId(b.device);
     if (!dev) return J(apiError('badDevice'), 400);
-    await st.moveOwner(code, dev, { type: 'release' }); return J({ ok: true });
+    if (b.key === undefined) {
+      await st.moveOwner(code, dev, { type: 'release' });
+      return J({ ok: true });
+    }
+    const key = parseSheetKey(b.key);
+    if (!key || deviceOf(key) !== dev) return J(apiError('badHunterId'), 400);
+    const claimCode = newClaimCode();
+    const codeHash = parseTokenHash(await sha(claimCode))!;
+    const expiresAt = now + CLAIM_TTL_MS;
+    const claimed = await st.releaseWithClaim(code, key, codeHash, expiresAt);
+    return J(claimed ? { ok: true, claimCode, expiresAt: iso(expiresAt) } : { ok: true });
+  }
+  if (parts[2] === 'claim' && parts.length === 3) { // F29: a new phone redeems a one-time claim code for a released seat's stored sheet
+    if (m !== 'POST') return J(apiError('method'), 405);
+    const b = await readJson(req); if (b instanceof Response) return b;
+    const claimCode = parseClaimCode(b.code);
+    if (!claimCode) return J(apiError('badClaim'), 400);
+    const hash = await tokenOf(req);
+    if (!hash) return J(apiError('badDevice'), 400);
+    const codeHash = parseTokenHash(await sha(claimCode))!;
+    const ans = await st.redeemClaim(code, codeHash, hash, now);
+    if (!ans.ok) return J(apiError('invalidClaim'), 404);
+    return J({ ok: true, key: ans.key, sheet: ans.sheet });
   }
   if (parts[2] === 'sheets' && parts.length === 4) {
     if (m !== 'PUT' && m !== 'DELETE') return J(apiError('method'), 405);
