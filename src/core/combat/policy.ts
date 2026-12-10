@@ -53,8 +53,18 @@ export type Policy = (f: Running, me: Body, R: Rules) => TurnChoice;
 const PASS: TurnChoice = { type: 'pass' };
 /** A hunter heals or shields an ally under this share of its max HP. */
 const HURT = 0.5;
-/** A shield strictly below this share of max HP does not stop mending a hurt ally; every base signature per-round passive shield sits at or below it (such as Tanker's 2% Iron Guard). */
+/**
+ * A shield strictly below this share of max HP does not stop a shield-only use on a hurt ally (a recast); every base
+ * signature per-round passive shield sits at or below it (such as Tanker's 2% Iron Guard). A heal stops only under
+ * `HEAL_COVER`, so a hurt Tanker under Unbreakable Bulwark's 8% still drinks or gets healed.
+ */
 export const SHIELD_COVER = 0.05;
+/**
+ * A heal (a potion too) skips a hurt ally holding a live shield of at least this share of its max HP, such as a Shield
+ * Wall's quarter. The smallest share above Unbreakable Bulwark's 8% that keeps chitin-warren's second wave at its 0.85
+ * floor (tests/gate-templates.test.ts): with no skip at all, healers spent turns under Shield Walls and won 0.80.
+ */
+export const HEAL_COVER = 0.09;
 
 const byId = (a: Body, b: Body): number => (a.id < b.id ? -1 : 1);
 const nearest = (me: Body, list: readonly Body[]): Body | undefined =>
@@ -118,7 +128,14 @@ const lacks = (b: Body, a: Ability): boolean => {
   const keys = putsOn(a);
   return keys.length > 0 && keys.some(k => !counting(b.statuses).some(s => s.key === k));
 };
-const mends = (a: Ability): boolean => a.effect?.type === 'heal' || a.effect?.type === 'shield' || a.ops.some(o => o.op === 'shield');
+/** Whether a use heals its target: one that both heals and shields counts as a heal. */
+const heals = (a: Ability): boolean => a.effect?.type === 'heal';
+/** Whether a use only shields its target: it mends a hurt ally only over a shield under `SHIELD_COVER`. */
+const onlyShields = (a: Ability): boolean => !heals(a) && (a.effect?.type === 'shield' || a.ops.some(o => o.op === 'shield'));
+/** Whether `b` holds a live shield of at least `share` of its max HP. */
+const covered = (f: Running, b: Body, share: number): boolean => !!b.shield && b.shield.until > f.now && b.shield.amount >= share * b.sheet.hpMax;
+/** Whether `a` would mend the hurt `b`: a heal under a shield below `HEAL_COVER`, a shield-only use over one below `SHIELD_COVER`. */
+const mendsHurt = (f: Running, a: Ability, b: Body): boolean => (heals(a) && !covered(f, b, HEAL_COVER)) || (onlyShields(a) && !covered(f, b, SHIELD_COVER));
 
 /** The most damaging use among `uses` on any of `targets`, as a choice; null when none may be used. */
 function strongest(f: Running, me: Body, uses: readonly Ability[], targets: readonly Body[], R: Rules): TurnChoice | null {
@@ -164,10 +181,10 @@ function monsterChoice(f: Running, me: Body, all: readonly Ability[], foes: read
  * status on itself it lacks; else steps toward the nearest foe.
  */
 function partyChoice(f: Running, me: Body, uses: readonly Ability[], foes: readonly Body[], R: Rules): TurnChoice {
-  const hurt = alliesOf(f, me).filter(b => rowHp(b) < HURT * b.sheet.hpMax && !(b.shield && b.shield.until > f.now && b.shield.amount >= SHIELD_COVER * b.sheet.hpMax))
+  const hurt = alliesOf(f, me).filter(b => rowHp(b) < HURT * b.sheet.hpMax)
     .sort((a, b) => rowHp(a) / a.sheet.hpMax - rowHp(b) / b.sheet.hpMax || byId(a, b));
   for (const b of hurt) for (const a of uses) {
-    if (!mends(a) || (a.aim === 'self' && b.id !== me.id) || a.aim === 'foe' || a.aim === 'corpse') continue;
+    if (!mendsHurt(f, a, b) || (a.aim === 'self' && b.id !== me.id) || a.aim === 'foe' || a.aim === 'corpse') continue;
     const aim = aimAt(a, me, b, f.grid);
     if (fits(f, me, a, aim, R)) return { type: 'act', ability: a, aim };
   }

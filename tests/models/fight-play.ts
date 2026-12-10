@@ -20,6 +20,8 @@ import { atTier } from '../../src/core/combat/op-amount.ts';
 import type { LandOp, Op, Origin, StackDef, Status, StatusDef, UseOp } from '../../src/core/combat/effect-ops.ts';
 import type { Trigger } from '../../src/core/combat/triggers.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
+import { itemAbility } from '../../src/core/registry/abilities.ts';
+import { iid } from '../fixtures/ids.ts';
 import { needs } from '../../src/core/combat/resolve.ts';
 import type { Aim, Rolls } from '../../src/core/combat/resolve.ts';
 import { dodgeAsk, pendingKey, runningState } from '../../src/core/combat/fight.ts';
@@ -158,6 +160,11 @@ const VEIL = make('support', 'veil', { aim: 'self', shape: { kind: 'self' }, ran
 const BRITTLE = make('curse', 'brittle', { ops: [status('brittle', 2000, { op: 'share', on: 'taken', pct: 25 }, { op: 'sheet', key: 'exposed', amount: 1 }, { op: 'sheet', key: 'armor', amount: { kind: 'number', value: -10 } })] });
 const CLEANSE = make('support', 'cleanse', { effect: null, ops: [{ op: 'dispel', which: 'all' }, { op: 'move', key: 'harmful', take: 'all', from: 'target', as: null }] });
 const PUSH_FIELD = make('blast', 'push-field', { cost: { fatigue: 0, mana: 2, time: 100 as never, cooldown: tick(0) }, effect: null, zoneAct: { act: 'shift', name: null, by: 4 } });
+/**
+ * A Health Potion, two in the bag (registry/abilities.ts `itemAbility`): a use of a bag item, so random play spends one
+ * and the model test's item check (tests/fight-model.test.ts `itemSpendWrong`) has a use to count.
+ */
+const POTION = itemAbility({ id: iid('i7'), name: 'Health Potion', rar: 'common', qty: 2, effects: [{ op: 'heal', amount: f('2d4 + 2'), when: 'use' }] }, RULES)!;
 /** Kai's Boundary as the fight begins: around Kai, until removed, ending with Kai. */
 const KAI_BOUNDARY: Zone = {
   id: zoneId('kai-boundary'), name: 'Boundary', ground: { kind: 'around', anchor: { kind: 'body', id: combatantId('c-kai'), status: null }, radius: tiles(1), grow: null },
@@ -189,7 +196,7 @@ export const ROSTER: readonly NewRow[] = [
   row('c-w2', 'Wolf B', 'foe', 'monster', mon('D', 'skirmisher', 'normal'), [BITE, PLAGUE], { xp: 50, statuses: [RETRIBUTION] }),
   row('c-imp', 'Imp', 'foe', 'monster', mon('D', 'caster', 'normal', { hp: 0.7, dealt: 1, stats: { ins: 8 }, traits: [] }), [CURSE, SHOT, SPRITE], { place: place(15, 11), xp: 40 }),
   // wave 2's blocks on two rows of their own, so the blocks above keep the share of random play they had
-  row('c-kai', 'Kai', 'party', 'hunter', build('agi', 'str', 'light'), [BOUNDARY, SHATTER, HEMOPLAGUE, PARRY, SURGE, SHOVE, TRANSFER, BLINK, REACT],
+  row('c-kai', 'Kai', 'party', 'hunter', build('agi', 'str', 'light'), [BOUNDARY, SHATTER, HEMOPLAGUE, PARRY, SURGE, SHOVE, TRANSFER, BLINK, REACT, POTION],
     { holder: { kind: 'local', hunterId: hunterId('h-kai') }, statuses: [wornStatus('crimson-pact', 'Crimson Pact')] }),
   row('c-shade', 'Shade', 'foe', 'monster', mon('D', 'skirmisher', 'elite'), [BITE, HIDE, RIPOSTE, FOCUS, BRITTLE, VEIL, GRASP, CLEANSE, SWAP, STAND, BLAST, PUSH_FIELD], { xp: 80, statuses: [GUARDED] }),
   row('c-ogre', 'Ogre', 'foe', 'monster', mon('C', 'brute', 'boss'), [STRIKE, HOWL, CHARGE],

@@ -13,7 +13,7 @@ import { weightsFor } from '../src/core/combat/fudge.ts';
 import { drawNeeds, seededSource } from '../src/core/draws.ts';
 import { mythicStepped } from '../src/core/combat/mythic.ts';
 import type { OmenKey } from '../src/core/combat/mythic-types.ts';
-import { AUTO_GROUPS, AUTO_PLAY_WORDS, DEFAULT_AUTO_PLAY, NPC_AUTO_MS, SHIELD_COVER, autoDue, autoGroupOf, autoMonsterTurn, autoPlayDue, autoTurnOf, isAutoRow, sensible, skilled } from '../src/core/combat/policy.ts';
+import { AUTO_GROUPS, AUTO_PLAY_WORDS, DEFAULT_AUTO_PLAY, HEAL_COVER, NPC_AUTO_MS, SHIELD_COVER, autoDue, autoGroupOf, autoMonsterTurn, autoPlayDue, autoTurnOf, isAutoRow, sensible, skilled } from '../src/core/combat/policy.ts';
 import { playBegin, playStep, policySource } from '../src/core/combat/play.ts';
 import type { Play } from '../src/core/combat/play.ts';
 import { newNpc } from '../src/core/registry/npcs.ts';
@@ -1042,13 +1042,47 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     const c1 = sensible(withTinyShield, me1, ON);
     expect(c1.type === 'act' && (c1.ability.id === bigShield.id || c1.ability.id === potion.id)).toBe(true);
 
-    // Holding a substantial 16-HP Shield Wall (>= 5% max HP): skips re-mending and strikes instead
+    // Holding a substantial 16-HP Shield Wall (>= 5% max HP): does not recast the shield, and still drinks (a shield is not HP)
     const withBigShield: Running = {
       ...f0,
       rows: f0.rows.map(r => (r.id === H ? { ...r, shield: { amount: 16, until: tick(f0.now + 1000), label: 'Shield Wall' } } : r)),
     };
     const c2 = sensible(withBigShield, withBigShield.rows.find(r => r.id === H)!, ON);
-    expect(c2.type === 'act' && c2.ability.id).toBe(strike.id);
+    expect(c2.type === 'act' && c2.ability.id).toBe(potion.id);
+    // With no heal to take, the same shield stops the recast and it strikes instead
+    const noPotion: Running = { ...withBigShield, rows: withBigShield.rows.map(r => (r.id === H ? { ...r, abilities: [strike, bigShield] } : r)) };
+    const c3 = sensible(noPotion, noPotion.rows.find(r => r.id === H)!, ON);
+    expect(c3.type === 'act' && c3.ability.id).toBe(strike.id);
+  });
+
+  test('a hurt Tanker under an 8% Unbreakable Bulwark shield still drinks a potion, and an ally still heals it', () => {
+    const T = combatantId('T'), HEALER = combatantId('S');
+    const mend: Ability = {
+      ...abilityOf('support', { id: abilityId('mend'), name: 'Mend', aim: 'ally', range: tiles(6), shape: { kind: 'touch', reach: tiles(6) } }, ON),
+      effect: { type: 'heal', by: 'hand', formula: pf('20') },
+    };
+    const goblin = { ...(monsterRows(statBlock(ON, 'E', { name: 'Goblin', archetype: 'brute', kind: 'normal' }), [M], ON)[0]!), place: place(5, 7) };
+    const tanker = { ...party('tank', 'T', place(5, 6)), abilities: [strike, bigShield, potion] };
+    const healer = { ...party('support', 'S', place(5, 4)), abilities: [strike, mend] };
+    const bulwarked = (f: Running): Running => ({
+      ...f,
+      rows: f.rows.map(r => (r.id === T ? { ...r, life: { at: 'up' as const, hp: Math.floor(r.sheet.hpMax * 0.3) }, shield: { amount: Math.ceil(0.08 * r.sheet.hpMax), until: tick(f.now + 1000), label: 'Unbreakable Bulwark' } } : r)),
+    });
+    const tankTurn = bulwarked(begun('T', tanker, healer, goblin));
+    const own = sensible(tankTurn, tankTurn.rows.find(r => r.id === T)!, ON);
+    expect(own.type === 'act' && own.ability.id, 'the Tanker drinks under its own 8% shield').toBe(potion.id);
+    const healerTurn = bulwarked(begun('S', tanker, healer, goblin));
+    const healed = sensible(healerTurn, healerTurn.rows.find(r => r.id === HEALER)!, ON);
+    expect(healed.type === 'act' && [healed.ability.id, healed.aim], 'the healer mends the Tanker under its 8% shield').toEqual([mend.id, T]);
+    // A shield of HEAL_COVER or more (a Shield Wall's quarter) stops the heal and the potion; one just under it does not
+    expect(HEAL_COVER).toBeGreaterThan(0.08);
+    const walled = (f: Running, share: number): Running => ({ ...f, rows: f.rows.map(r => (r.id === T ? { ...r, shield: { amount: Math.ceil(share * r.sheet.hpMax), until: tick(f.now + 1000), label: 'Shield Wall' } } : r)) });
+    for (const [share, mends] of [[HEAL_COVER, false], [0.25, false], [HEAL_COVER - 0.005, true]] as const) {
+      const own2 = walled(tankTurn, share), mate = walled(healerTurn, share);
+      const drank = sensible(own2, own2.rows.find(r => r.id === T)!, ON), mended = sensible(mate, mate.rows.find(r => r.id === HEALER)!, ON);
+      expect(drank.type === 'act' && drank.ability.id === potion.id, `drinks under a ${share} shield`).toBe(mends);
+      expect(mended.type === 'act' && mended.ability.id === mend.id, `heals the Tanker under a ${share} shield`).toBe(mends);
+    }
   });
 
   test('SHIELD_COVER sits above every signature passive chip shield (including Iron Guard) and below every emergency or active shield (D12)', () => {
@@ -1098,13 +1132,14 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     expect(maxRoundChipShare, 'found a non-ward per-round signature chip shield (Starforger 4%) for policy verification').toBeGreaterThan(0);
     expect(minEmergencyShare, 'every once-per-fight lowHp emergency shield counts as real cover above SHIELD_COVER').toBeGreaterThan(SHIELD_COVER);
 
-    // End-to-end policy check: sensible mends through both Iron Guard (2%) and the largest chip shield (4%),
-    // and treats a shield at SHIELD_COVER (5%) or minEmergencyShare (8%) as real cover.
+    // End-to-end policy check of the recast question: sensible recasts a shield-only use through both Iron Guard (2%)
+    // and the largest chip shield (4%), and treats a shield at SHIELD_COVER (5%) or minEmergencyShare (8%) as real cover
+    // for a recast. A heal is never stopped by a shield, so the potion stays out of these rows.
     const hpMax = hInit.sheet.hpMax;
     const lowHp = Math.max(1, Math.floor(hpMax * 0.3));
     const withShield = (amount: number): Running => ({
       ...fInit,
-      rows: fInit.rows.map(r => (r.id === H ? { ...r, life: { at: 'up' as const, hp: lowHp }, shield: { amount, until: tick(fInit.now + 1000), label: 'Test Shield' } } : r)),
+      rows: fInit.rows.map(r => (r.id === H ? { ...r, abilities: [strike, bigShield], life: { at: 'up' as const, hp: lowHp }, shield: { amount, until: tick(fInit.now + 1000), label: 'Test Shield' } } : r)),
     });
     const pickAt = (share: number) => {
       const f = withShield(Math.max(1, Math.floor(hpMax * share)));

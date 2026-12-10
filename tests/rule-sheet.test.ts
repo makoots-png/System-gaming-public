@@ -7,8 +7,12 @@ import { statusWithDamageType } from '../src/core/registry/damage-catalog.ts';
 import { BUILT_IN_STATUSES } from '../src/core/registry/statuses.ts';
 import { newSave, savedItemBook } from '../src/core/save.ts';
 import { dev } from './fixtures/ids.ts';
+import { tableOverrides } from '../src/core/overrides.ts';
+import type { Rules } from '../src/core/rules.ts';
 import {
+  PATH_LABELS,
   RULE_CHANGE_WORDS,
+  RULE_SECTION_IDS,
   changedOverrideCount,
   changedOverridePaths,
   formatRuleValue,
@@ -158,5 +162,59 @@ describe('rule-sheet: changed-from-default diff and Rules page marks', () => {
     expect(ruleLabel('rankTable.E.breakDays')).toBe('Rank E break days');
     expect(formatRuleValue('solo.personal', false)).toBe('Off');
     expect(formatRuleValue('xpPerLevel', 1500)).toBe('1,500');
+  });
+
+  test('formatRuleValue reads a missing value (undefined) as None, like null', () => {
+    expect(formatRuleValue('fight.kits.new-kit', undefined)).toBe('None');
+    expect(formatRuleValue('dailyTemplate.rewards.title', null)).toBe('None');
+    expect(formatRuleValue('fight.kits.new-kit', { weight: 1 })).toBe('Custom');
+  });
+
+  test('changedOverridePaths names exactly the leaves tableOverrides keeps (one walk)', () => {
+    const ov = {
+      xpPerLevel: 150,
+      solo: { autoHarder: 1.4, personal: RULES.solo.personal },
+      fight: { damageTypes: { 'arc-bolt': 'true' }, round: RULES.fight.round },
+      rankTable: structuredClone(RULES.rankTable),
+    };
+    const kept = tableOverrides(ov);
+    expect(JSON.stringify(kept)).toBe(JSON.stringify({ fight: { damageTypes: { 'arc-bolt': 'true' } }, solo: { autoHarder: 1.4 }, xpPerLevel: 150 }));
+    expect(changedOverridePaths(ov)).toEqual(['fight.damageTypes.arc-bolt', 'solo.autoHarder', 'xpPerLevel']);
+    expect(changedOverridePaths(kept)).toEqual(changedOverridePaths(ov));
+  });
+
+  test('an override equal to shipped in value but not by reference counts as no change', () => {
+    const sameRef = { fight: RULES.fight, solo: RULES.solo, rankTable: RULES.rankTable };
+    const copied = structuredClone(sameRef);
+    expect(copied.fight).not.toBe(RULES.fight);
+    expect(changedOverridePaths(sameRef)).toEqual([]);
+    expect(changedOverridePaths(copied)).toEqual([]);
+    expect(changedOverrideCount(copied)).toBe(0);
+    expect(tableOverrides(sameRef)).toEqual({});
+    expect(tableOverrides(copied)).toEqual({});
+
+    const cloneRules = structuredClone(RULES) as Rules;
+    expect(cloneRules.fight).not.toBe(RULES.fight);
+    expect(ruleChangesOf(cloneRules, { includeGm: true, includePhone: true })).toEqual({ count: 0, changes: [], bySection: {} });
+    expect(ruleChangesOf(rulesOf(copied), { includeGm: true, includePhone: true }).count).toBe(0);
+  });
+
+  test('every PATH_LABELS key is a real dotted path in RULES', () => {
+    const missing = Object.keys(PATH_LABELS).filter(path => {
+      let at: unknown = RULES;
+      for (const k of path.split('.')) {
+        if (at === null || typeof at !== 'object' || !Object.hasOwn(at, k)) return true;
+        at = (at as Record<string, unknown>)[k];
+      }
+      return false;
+    });
+    expect(missing, 'a label for a path RULES does not have never shows; rename the key to the rule it names').toEqual([]);
+  });
+
+  test('every RuleSectionId is a section id of the Rules page (src/views/rulesref.js)', async () => {
+    const src = await Bun.file(`${import.meta.dir}/../src/views/rulesref.js`).text();
+    const ids = new Set([...src.matchAll(/\{ id: '([\w-]+)', title: /g)].map(m => m[1]));
+    expect(ids.size).toBeGreaterThan(0);
+    expect(RULE_SECTION_IDS.filter(id => !ids.has(id)), 'a change marked under a section the page does not render is never shown').toEqual([]);
   });
 });

@@ -183,6 +183,26 @@ test('a GM copies an NPC from the Workshop and from Edit NPC, edits one, and del
   await d.locator('[data-apply]').tap();
   await expect(d).toHaveCount(0);
 
+  await test.step('saving the Map sprite picker unchanged keeps an absent figure absent', async () => {
+    const figureOf = () => page.evaluate(() => {
+      const npc = hunterApp.store.get().library.npcs.find((x: any) => x.name === 'Sera Vance');
+      return npc ? ('figure' in npc ? npc.figure : 'absent') : 'missing';
+    });
+    expect(await figureOf()).toBe('absent');
+    await sec.locator('li', { hasText: 'Sera Vance' }).locator('[data-act="edit"]').tap();
+    await d.locator('[data-pick-sprite]').scrollIntoViewIfNeeded();
+    await d.locator('[data-pick-sprite]').tap();
+    const pickDlg = page.locator('.sys-overlay.show .sys-window:has(.cz-pick)');
+    await expect(pickDlg).toBeVisible();
+    await expect(pickDlg.locator('[data-pf="icon"]')).toHaveAttribute('aria-pressed', 'true');
+    await pickDlg.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(pickDlg).toHaveCount(0);
+    await expect(d.locator('[data-npcm-sprite]')).toContainText('Icon disc');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    expect(await figureOf()).toBe('absent');
+  });
+
   await test.step('Copy NPC under ⋯ in the Workshop creates an independent copy', async () => {
     await sec.locator('li', { hasText: 'Sera Vance' }).getByRole('button', { name: 'More for Sera Vance' }).tap();
     await underMore(page, 'Copy NPC');

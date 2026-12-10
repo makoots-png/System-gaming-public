@@ -366,6 +366,21 @@ test('installTouchPress exempts .danger from coyote tap (D2), lets native clicks
   expect(secondTapBtn.clicks, 'real second tap registers as a second click').toBe(2);
   winBus.emit('pointercancel', { pointerType: 'touch', pointerId: 5 });
 
+  // 2c. A mouse or pen press after a coyote click clears coyoteDedup too (before the touch-only check), so its click is never eaten.
+  for (const [pointerType, pointerId] of [['mouse', 6], ['pen', 8]] as const) {
+    const btn = new FakeElement();
+    docBus.emit('pointerdown', { pointerType: 'touch', pointerId, target: btn, clientX: 60, clientY: 142 });
+    flushRaf();
+    winBus.emit('pointermove', { pointerType: 'touch', pointerId, clientX: 60, clientY: 147 });
+    winBus.emit('pointerup', { pointerType: 'touch', pointerId, clientX: 60, clientY: 147 });
+    flushRaf();
+    expect(btn.clicks, `coyote tap before the ${pointerType} press fires once`).toBe(1);
+    docBus.emit('pointerdown', { pointerType, pointerId: pointerId + 1, target: btn, clientX: 60, clientY: 120 });
+    const pressed = dispatchNativeClick(btn);
+    expect(pressed.prevented || pressed.stopped, `a ${pointerType} click after a coyote click is not eaten`).toBe(false);
+    expect(btn.clicks, `the ${pointerType} click registers as a second click`).toBe(2);
+  }
+
   // 3. D3: travel past 10 px cancels .m-down and skips coyote tap, while letting a browser-judged native click pass through immediately after pointerup (before the next frame).
   const wobbleBtn = new FakeElement();
   docBus.emit('pointerdown', { pointerType: 'touch', pointerId: 3, target: wobbleBtn, clientX: 60, clientY: 120 });

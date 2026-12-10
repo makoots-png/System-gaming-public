@@ -456,6 +456,7 @@ export function register(app) {
           const t = e.target.closest('button'); if (!t) return;
           if (t.hasAttribute('data-pick-sprite')) {
             void app.api.identity.pickMonsterSprite({
+              subject: 'monster',
               name: $('#enm-name').value.trim() || start.name || 'Monster',
               foot: look.foot,
               figure: /** @type {import('../core/registry/sprites/figure-sheet.ts').SpritePngId | 'icon' | ''} */ (look.figure),

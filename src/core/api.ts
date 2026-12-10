@@ -405,14 +405,18 @@ export type IdentityApi = {
   }): Promise<HunterLookPick | null>;
   /** Opens the shared sprite picker for a monster or NPC (Bestiary, NPC maker, or GM fight card); answers the pick on Save, or null on Cancel. */
   pickMonsterSprite(opts: {
+    /**
+     * Who the sprite is for. `'monster'` (Bestiary, fight card) shows the footprint tag, offers a color and lists
+     * enemy figures first. `'npc'` (NPC maker) shows no footprint tag and no color, and lists hunter figures first,
+     * since `Npc` has no footprint or `figureColor`.
+     */
+    readonly subject: 'monster' | 'npc';
     readonly name: string;
     readonly foot?: Foot | null;
     readonly figure: SpritePngId | 'icon' | '';
     readonly color: string;
     readonly autoFigure?: SpritePngId | null;
     readonly allowAuto?: boolean;
-    readonly allowColor?: boolean;
-    readonly huntersFirst?: boolean;
   }): Promise<MonsterSpritePick | null>;
 };
 

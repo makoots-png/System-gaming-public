@@ -24,7 +24,7 @@ import { catalogOfItemDefId, customItemDefId, isBuiltInItemId, isCustomItemDefId
 import type { ItemDefId, MapId, MonsterId, NpcId } from './ids.ts';
 import * as ITEM_REFS from './item-refs.ts';
 import { GATE_BLUEPRINT_BOUNDS, parsePackGate } from './gates/templates.ts';
-import type { GateBlueprint, GateBlueprintData, PackGate, PackGateMonster, PackGateNpc, PackSeedOrIdxRef } from './gates/templates.ts';
+import type { GateBlueprint, GateBlueprintData, PackGate, PackGateMonster, PackGateNpc, PackPlaces, PackSeedOrIdxRef } from './gates/templates.ts';
 import { stripPresetState } from './gates/preset.ts';
 import type { GateMonster, GateNpc } from './gates/gate.ts';
 import { parseMonster } from './registry/monsters.ts';
@@ -226,14 +226,19 @@ export type PackRead =
   | { ok: true; pack: Pack; counts: Record<PackKind, KindCount> }
   | { ok: false; why: 'not-a-pack' | 'newer' | 'older' };
 
-function readList<T>(v: unknown, cap: number, read: (x: unknown) => T | null, count: KindCount): T[] {
-  const out: T[] = [];
+/**
+ * A kind's kept entries (`list`), and where each entry of the data landed (`places`): at its index in the data, its
+ * position in `list`, or null when it was unreadable or past `cap`. A gate's pack index is an index in the data, so
+ * `parsePackGate` moves it through `places`.
+ */
+function readList<T>(v: unknown, cap: number, read: (x: unknown) => T | null, count: KindCount): { list: T[]; places: (number | null)[] } {
+  const list: T[] = [], places: (number | null)[] = [];
   for (const raw of Array.isArray(v) ? v : []) {
-    if (out.length >= cap) { count.over++; continue; }
+    if (list.length >= cap) { count.over++; places.push(null); continue; }
     const x = read(raw);
-    if (x === null) count.unreadable++; else { out.push(x); count.kept++; }
+    if (x === null) { count.unreadable++; places.push(null); } else { places.push(list.length); list.push(x); count.kept++; }
   }
-  return out;
+  return { list, places };
 }
 
 /**
@@ -241,8 +246,9 @@ function readList<T>(v: unknown, cap: number, read: (x: unknown) => T | null, co
  * positive integer. Newer: its schema is above this app's. Older: its schema is below this app's. Each entry is read by
  * its kind's parser (`parseStatusDef` with the shipped rules' dice limits, under a key `STATUS_KEY_RE` accepts that is
  * not a hunter's state chip, `parseItemDef` under a key `parseItemDefId` reads, `parseSkill`, `parseBundle`, `parseMonster`, `parseBattleMap`, `parseFeat`,
- * `parseStory`); one it refuses is counted unreadable, and entries past `PACK_CAP` are counted over. A missing or
- * wrongly typed part holds nothing.
+ * `parseStory`, `parsePackGate`); one it refuses is counted unreadable, and entries past `PACK_CAP` are counted over. A
+ * gate's pack index names the monster, NPC or map at that index in the data, so an unreadable entry ahead of it does
+ * not move it. A missing or wrongly typed part holds nothing.
  */
 export function parsePack(v: unknown): PackRead {
   if (!isObj(v) || v.kind !== 'library') return { ok: false, why: 'not-a-pack' };
@@ -264,20 +270,21 @@ export function parsePack(v: unknown): PackRead {
     const k = parseItemDefId(key), def = k ? parseItemDef(raw) : null;
     if (k && def) { pack.items[k] = def; c.kept++; } else c.unreadable++;
   }
-  pack.skills = readList(lib.skills, PACK_CAP.skills, parseSkill, counts.skills);
-  pack.rewards = readList(lib.rewards, PACK_CAP.rewards, parseBundle, counts.rewards);
-  pack.monsters = readList(v.monsters, PACK_CAP.monsters, parseMonster, counts.monsters);
-  pack.npcs = readList(lib.npcs, PACK_CAP.npcs, parseNpc, counts.npcs);
-  pack.maps = readList(lib.maps, PACK_CAP.maps, x => { const m = parseBattleMap(x, RULES); return m && noId(m); }, counts.maps);
+  pack.skills = readList(lib.skills, PACK_CAP.skills, parseSkill, counts.skills).list;
+  pack.rewards = readList(lib.rewards, PACK_CAP.rewards, parseBundle, counts.rewards).list;
+  const monsters = readList(v.monsters, PACK_CAP.monsters, parseMonster, counts.monsters);
+  const npcs = readList(lib.npcs, PACK_CAP.npcs, parseNpc, counts.npcs);
+  const maps = readList(lib.maps, PACK_CAP.maps, x => { const m = parseBattleMap(x, RULES); return m && noId(m); }, counts.maps);
+  pack.monsters = monsters.list; pack.npcs = npcs.list; pack.maps = maps.list;
   for (const [key, raw] of Object.entries(isObj(lib.feats) ? lib.feats : {})) {
     const c = counts.feats;
     if (c.kept >= PACK_CAP.feats) { c.over++; continue; }
     const def = parseFeatKey(key) ? parseFeat(raw) : null;
     if (def) { pack.feats[key] = def; c.kept++; } else c.unreadable++;
   }
-  pack.stories = readList(lib.stories, PACK_CAP.stories, parseStory, counts.stories);
-  const gateBounds = { monsters: pack.monsters.length, npcs: pack.npcs.length, maps: pack.maps.length };
-  pack.gates = readList(lib.gates, PACK_CAP.gates, x => parsePackGate(x, gateBounds), counts.gates);
+  pack.stories = readList(lib.stories, PACK_CAP.stories, parseStory, counts.stories).list;
+  const places: PackPlaces = { monsters: monsters.places, npcs: npcs.places, maps: maps.places };
+  pack.gates = readList(lib.gates, PACK_CAP.gates, x => parsePackGate(x, places), counts.gates).list;
   return { ok: true, pack, counts };
 }
 

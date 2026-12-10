@@ -276,6 +276,11 @@ export function ledgerFightPartyKeys(
  * - Seeds any missing canon Ledger NPCs (`Tomas Greer`, `Jin-ho Park`, `Mara Vance`, `Sera Lin`) into
  *   `save.library.npcs` by case-insensitive name (capped to free `LIMITS.libraryNpcs` slots) only when the loader
  *   will place them on the gate (a new gate, an in-place upgrade, or a PR 193 gate with no live veterans).
+ * - Repairs `Npc.figure` (`repairStarterNpcFigures`): a library NPC named like one of the four canon allies whose
+ *   `figure` is absent gets its canon map sprite, so an old save's allies stop drawing as discs. An explicit `'icon'` or
+ *   another sprite stays. It runs whenever the loader goes past its first check (with `allowSpawn: false` it returns
+ *   untouched when there is no Tidewall gate to repair or upgrade). `allowSpawn: false` is also the step a staged fight
+ *   launch runs first (`ledgerBeforeStagedFight`).
  * - Ensures Tidewall Cannery Gate carries the current Ledger card and its wave-tagged ally NPC roster (`gate.npcs`):
  *   - Repairs an existing current-card gate in the PR 193 shape (none of the four veterans on the gate's party roster)
  *     in place without touching any other gate field; once any veteran is on the party roster, the GM's edits stay
@@ -375,4 +380,15 @@ export function ledgerLoad(
     addedNpcs: addedNpcObjs.map(n => n.name),
     staged: ledgerStagedFights(nextSave),
   };
+}
+
+/**
+ * The step a staged Cannery fight launch (Start Fight 1 or 2, Edit party on the GM strip) runs first: while a Ledger
+ * run is active, the same `ledgerLoad(..., { allowSpawn: false })` pass Open The Ledger runs, so an old save's canon
+ * ally NPCs get their `Npc.figure` (`repairStarterNpcFigures`) before their fight rows are built. Never spawns a gate.
+ * Returns the exact `save` reference when there is no run or nothing to repair.
+ */
+export function ledgerBeforeStagedFight(save: Save, R: Rules, stamp: Stamp): Save {
+  if (!save.ledger) return save;
+  return ledgerLoad(save, R, stamp, { allowSpawn: false }).save;
 }

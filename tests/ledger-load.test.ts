@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   LEDGER_LOAD_WORDS,
   activeWaveOfFight,
+  ledgerBeforeStagedFight,
   ledgerFightPartyKeys,
   ledgerLoad,
   ledgerNpcCount,
@@ -724,5 +725,47 @@ describe('ledgerStagedFights & ledgerFightPartyKeys', () => {
     // Second run is a strict no-op returning the exact save reference.
     const second = ledgerLoad(repaired.save, RULES, STAMP, { allowSpawn: false });
     expect(second.save).toBe(repaired.save);
+  });
+
+  test('a staged fight launch in a running Ledger repairs a missing NPC figure first, never spawns a gate, and returns the same save when nothing needs it', () => {
+    const started = startLedger(blankGmSave({ room: ROOM }), {
+      at: AT,
+      room: ROOM,
+      R: RULES,
+      seats: [{ key: P1_KEY, name: 'Aria' }],
+    }).save;
+    expect(started.ledger).not.toBeNull();
+    // An old save in the middle of a run: Tomas Greer was seeded before `Npc.figure` existed.
+    const oldMidRun: Save = {
+      ...started,
+      library: {
+        ...started.library,
+        npcs: started.library.npcs.map(n => {
+          if (n.name !== 'Tomas Greer') return n;
+          const copy = { ...n };
+          delete copy.figure;
+          return copy;
+        }),
+      },
+    };
+
+    const repaired = ledgerBeforeStagedFight(oldMidRun, RULES, STAMP);
+    expect(repaired).not.toBe(oldMidRun);
+    expect(repaired.library.npcs.find(n => n.name === 'Tomas Greer')?.figure).toBe('hunter-huntsman');
+    expect(repaired.gates).toBe(oldMidRun.gates);
+    expect(repaired.ledger).toBe(oldMidRun.ledger);
+
+    // A save that needs nothing, and a second launch, keep the exact save reference (no write).
+    expect(ledgerBeforeStagedFight(started, RULES, STAMP)).toBe(started);
+    expect(ledgerBeforeStagedFight(repaired, RULES, STAMP)).toBe(repaired);
+
+    // With no run, a staged launch writes nothing, even on a save the repair would change.
+    const noRun: Save = { ...oldMidRun, ledger: null };
+    expect(ledgerBeforeStagedFight(noRun, RULES, STAMP)).toBe(noRun);
+
+    // A cleared Tidewall gate mid-run gets no fresh gate from a staged launch.
+    const gate = starterGate(repaired)!;
+    const cleared: Save = { ...repaired, gates: [transition(gate, { type: 'clear', day: repaired.world.day })] };
+    expect(ledgerBeforeStagedFight(cleared, RULES, STAMP)).toBe(cleared);
   });
 });

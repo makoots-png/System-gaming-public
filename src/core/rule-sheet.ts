@@ -13,28 +13,15 @@ import {
 import { BUILT_IN_STATUSES } from './registry/statuses.ts';
 import type { BuiltInStatus } from './registry/statuses.ts';
 import type { StatusDef } from './combat/effect-ops.ts';
+import { eachChange, sameVal } from './overrides.ts';
 
-/** Every gameplay section id rendered by the Rules reference page (`src/views/rulesref.js`). */
-export type RuleSectionId =
-  | 'checks'
-  | 'stats'
-  | 'curves'
-  | 'armor'
-  | 'leveling'
-  | 'ranks'
-  | 'ranktable'
-  | 'monsters'
-  | 'daily'
-  | 'rest'
-  | 'conditions'
-  | 'combat'
-  | 'mythic'
-  | 'skills'
-  | 'shadows'
-  | 'gates'
-  | 'loot'
-  | 'crystal'
-  | 'guilds';
+/** Every gameplay section id rendered by the Rules reference page (`src/views/rulesref.js`), in page order. */
+export const RULE_SECTION_IDS = [
+  'checks', 'stats', 'curves', 'armor', 'leveling', 'ranks', 'ranktable', 'monsters', 'daily', 'rest', 'conditions',
+  'combat', 'mythic', 'skills', 'shadows', 'gates', 'loot', 'crystal', 'guilds',
+] as const;
+/** One gameplay section id of the Rules reference page (`RULE_SECTION_IDS`). */
+export type RuleSectionId = (typeof RULE_SECTION_IDS)[number];
 
 /** One rule whose active value differs from shipped `RULES`. */
 export interface RuleChange {
@@ -86,17 +73,6 @@ export const RULE_CHANGE_WORDS = {
 type Rec = Record<string, unknown>;
 const isObj = (v: unknown): v is Rec => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** Structural equality for JSON-shaped rule values. */
-function sameVal(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => sameVal(x, b[i]));
-  if (isObj(a) && isObj(b)) {
-    const ka = Object.keys(a), kb = Object.keys(b);
-    return ka.length === kb.length && ka.every(k => Object.hasOwn(b, k) && sameVal(a[k], b[k]));
-  }
-  return false;
-}
-
 /** Lookup table from damage-type override key to its plain label and shipped damage type. */
 const DAMAGE_ROW_MAP: ReadonlyMap<string, { readonly label: string; readonly shipped: string }> = new Map([
   ...DEFAULT_ATTACK_ROWS.map(r => [r.key, { label: r.label, shipped: DAMAGE_SHORT[r.shipped] }] as const),
@@ -104,8 +80,8 @@ const DAMAGE_ROW_MAP: ReadonlyMap<string, { readonly label: string; readonly shi
   ...BUILT_IN_ABILITY_DAMAGE_ROWS.map(r => [r.id, { label: r.label, shipped: DAMAGE_SHORT[r.shipped] }] as const),
 ]);
 
-/** Plain labels for commonly edited rule paths. Unlisted paths fall back to clean path-based labels. */
-const PATH_LABELS: Readonly<Record<string, string>> = {
+/** Plain labels for commonly edited rule paths, each a real dotted path in `RULES`. Unlisted paths fall back to clean path-based labels. */
+export const PATH_LABELS: Readonly<Record<string, string>> = {
   xpPerLevel: 'XP per level',
   pointsPerLevel: 'Ability points per level',
   streakBonusEvery: 'Daily streak bonus interval (days)',
@@ -346,7 +322,7 @@ export function formatRuleValue(path: string, val: unknown): string {
     if (path.startsWith('fight.damageTypes.') && isDamage(val)) return DAMAGE_SHORT[val];
     return val;
   }
-  if (val === null) return 'None';
+  if (val === null || val === undefined) return 'None';
   if (Array.isArray(val)) {
     if (val.length === 0) return 'None';
     if (val.every(x => typeof x === 'number' || typeof x === 'string')) {
@@ -358,27 +334,17 @@ export function formatRuleValue(path: string, val: unknown): string {
   return 'Custom';
 }
 
-/** Walks a validated override object `ov` against `base` (default `RULES`), returning sorted dotted paths that differ. */
+/**
+ * Walks a validated override object `ov` against `base` (default `RULES`) with `eachChange`, the walk `tableOverrides`
+ * prunes with, returning sorted dotted paths that differ (`gmTables` and `items` skipped).
+ */
 export function changedOverridePaths(ov: Readonly<Rec>, base: unknown = RULES): string[] {
   const out: string[] = [];
-  const walk = (cur: unknown, def: unknown, path: string): void => {
-    if (path === 'fight.damageTypes' && isObj(cur)) {
-      const defMap = isObj(def) ? def : {};
-      for (const k of Object.keys(cur).sort()) {
-        if (!sameVal(cur[k], defMap[k])) out.push(`${path}.${k}`);
-      }
-      return;
-    }
-    if (isObj(cur) && isObj(def)) {
-      for (const k of Object.keys(cur).sort()) {
-        if (!path && (k === 'gmTables' || k === 'items')) continue;
-        walk(cur[k], Object.hasOwn(def, k) ? def[k] : undefined, path ? `${path}.${k}` : k);
-      }
-      return;
-    }
-    if (path && !sameVal(cur, def)) out.push(path);
-  };
-  walk(ov, base, '');
+  if (!isObj(base)) return out;
+  for (const k of Object.keys(ov).sort()) {
+    if (k === 'gmTables' || k === 'items') continue;
+    eachChange(ov[k], Object.hasOwn(base, k) ? base[k] : undefined, keys => { out.push([k, ...keys].join('.')); });
+  }
   return out;
 }
 
@@ -425,6 +391,8 @@ export function ruleChangesOf(R: Rules, opts: RuleChangesOptions = {}): RuleChan
   };
 
   const walk = (cur: unknown, def: unknown, path: string): void => {
+    // `rulesOf` keeps an untouched subtree by reference, so the walk costs only what changed
+    if (cur === def) return;
     if (path === 'fight.damageTypes') {
       const curMap = isObj(cur) ? cur : {};
       const defMap = isObj(def) ? def : {};

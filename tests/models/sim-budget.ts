@@ -31,9 +31,18 @@ export type RowWork = {
   readonly wallMs: number;
 };
 
-/** Max `playStep` turns allowed in any single fight (4.3x the 116-step model peak across all rows, Act 1 Wave 2 (bare, 6p, Lv.2); 10x below PLAY_STEPS_MAX). */
+/**
+ * Max `playStep` turns allowed in any single fight: 3.0x the 169-step peak across all rows (Necromancer solo-army vs
+ * Zaratan), 4.2x the 118-step peak of the rows on `DEFAULT_WORK_BUDGET` (Act 1 Wave 2 (bare, 6p, Lv.2)); 10x below
+ * PLAY_STEPS_MAX. Re-derived Dec 9 after the heal and shield-recast split in policy.ts `partyChoice`, which moved 23
+ * rows by under 1% of their steps; the peaks above did not move with it.
+ */
 export const MAX_FIGHT_STEPS = 500;
-/** Average steps-per-fight budget factor (about 1.5x the highest row average of 89.7 steps/fight, Act 1 Wave 2 (bare, 6p, Lv.2): 8,970 steps in 100 fights). */
+/**
+ * Average steps-per-fight budget factor: about 1.5x the highest average of the rows on `DEFAULT_WORK_BUDGET`, 92.5
+ * steps/fight (Act 1 Wave 2 (bare, 6p, Lv.2): 9,254 steps in 100 fights). Necromancer solo-army vs Zaratan averages
+ * 136.7 (27,342 steps in 200 fights) and fits because its `workBudget(250)` allows 33,750.
+ */
 export const MAX_STEPS_PER_FIGHT = 135;
 
 /** Derives a deterministic `WorkBudget` from a row's maximum fight count. */
@@ -43,7 +52,8 @@ export function workBudget(maxFights: number, maxSteps: number = maxFights === 0
 
 /**
  * Default per-row deterministic work budget for `ROWS` in `tests/fight-sim.test.ts`.
- * Cold-cache maxima across all standard rows: 1,200 fights (`B5`), 65,494 steps (`B5` Angel of the Last Trumpet, interrupt: its `B1` share 34,394 plus its own 31,100), 116 steps in one fight (Act 1 Wave 2).
+ * Cold-cache maxima across the rows on it (Dec 9): 800 fights (`speed beats cannon one on one at C`, and W3 Worldbreaker),
+ * 38,925 steps (W3 Worldbreaker in tests/fight-sim-progression.test.ts), 118 steps in one fight (Act 1 Wave 2 (bare, 6p, Lv.2)).
  */
 export const DEFAULT_WORK_BUDGET: WorkBudget = workBudget(1_500);
 

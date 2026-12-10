@@ -78,7 +78,8 @@ function wroteBack(save: Save, fx: Effect, R: Rules): Save {
  * The save after the reducer's answer `r` to the save's fight: the fight, its links merged into what it came from (no
  * fight, no links), the write-backs, the item spent, the players' totals posted, the `shadow` message of a shadow risen
  * for a player's hunter, then `also`. A refused command changes nothing (`refused`), and so does a refused `also`, an
- * item this phone's hunter no longer holds (`no-item`), or a risen shadow with no room to send it to (`no-room`); the
+ * item this phone's hunter no longer holds (`no-item`), a player's item use in a room whose `spent` events do not match
+ * the reducer's remote spends one for one (`no-spent`), or a risen shadow with no room to send it to (`no-room`); the
  * caller tells the command's reason from `r`.
  */
 export function fought(save: Save, r: Result, b: Beside, R: Rules): Save | Refused {

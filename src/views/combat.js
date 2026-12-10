@@ -127,7 +127,8 @@ export function register(app) {
   const NOT_WRITTEN = /** @type {readonly Effect[]} */ ([{ type: 'refused', reason: 'notNow' }]);
   /**
    * What a refused fight write says beside a read-only tab's (`ui.wrote`): an item this phone's hunter no longer holds,
-   * or a shadow risen for a player's hunter with no room to reach it (fight-save.ts `fought`). Any other kind is a bug.
+   * a player's item use whose `spent` events do not match the fight's (`no-spent`), or a shadow risen for a player's
+   * hunter with no room to reach it (fight-save.ts `fought`). Any other kind is a bug.
    */
   const WRITE_WORDS = { 'no-item': REFUSAL_WORDS.notNow, 'no-room': REFUSAL_WORDS.notNow, 'no-spent': REFUSAL_WORDS.notNow };
   /**
@@ -2081,6 +2082,7 @@ export function register(app) {
         const curFig = r.origin.figure || 'icon';
         const curCol = r.origin.figureColor || '';
         void A().identity.pickMonsterSprite({
+          subject: 'monster',
           name: r.name,
           foot: r.foot || null,
           figure: curFig,

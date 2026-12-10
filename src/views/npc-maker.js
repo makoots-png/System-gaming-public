@@ -345,16 +345,19 @@ export function register(app) {
         el.addEventListener('click', async e => {
           const t = e.target.closest('button'); if (!t) return;
           if (t.hasAttribute('data-pick-sprite')) {
+            const startPick = cur.figure ?? 'icon';
             void app.api.identity.pickMonsterSprite({
+              subject: 'npc',
               name: $('#npcm-name').value.trim() || start.name || 'NPC',
-              figure: cur.figure ?? 'icon',
+              figure: startPick,
               color: '',
               allowAuto: false,
-              allowColor: false,
-              huntersFirst: true,
             }).then(picked => {
               if (!picked) return;
-              cur.figure = picked.figure === 'icon' ? 'icon' : isSpritePngId(picked.figure) ? picked.figure : 'icon';
+              const nextPick = isSpritePngId(picked.figure) ? picked.figure : 'icon';
+              // Saving the pick the picker opened on keeps an absent `figure` absent, so the Ledger's figure repair can still fill it.
+              if (nextPick === startPick) return;
+              cur.figure = nextPick;
               paintSpriteRow();
               shell.changed();
             });

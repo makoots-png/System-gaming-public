@@ -163,11 +163,45 @@ export const monsterId = (v: unknown): MonsterId | null => id(v) as MonsterId | 
 const int = (v: unknown, lo: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.trunc(v)) : d);
 const text = (v: unknown, n: number): string => (typeof v === 'string' ? v.slice(0, n) : '');
 
-/** Bounds for junk only. The spawner makes a handful of lines with counts under 10; the edit form allows `MONSTER_BOUNDS.copies` per line. */
-const MAX_LINES = 50, MAX_COUNT = 999;
+/**
+ * Bounds for junk only, shared by a stored gate and a saved ready gate (templates.ts). The spawner makes a handful of
+ * lines with counts under 10; the edit form allows `MONSTER_BOUNDS.copies` per line. `mapId` is the longest map id
+ * kept, `seed:` and a shipped map's slug included.
+ */
+export const GATE_BOUNDS = { name: 60, notes: 500, lines: 50, count: 999, mapId: 40 } as const;
 
 /** At most this many fighters are kept on a gate: a fight's party is far smaller. */
 const MAX_FOUGHT = 30;
+
+/** The monster lines in `v`, bounded: a line without a monster id is dropped, and a count is 1 to `GATE_BOUNDS.count`. */
+export function readGateMonsters(v: unknown): GateMonster[] {
+  const monsters: GateMonster[] = [];
+  for (const raw of Array.isArray(v) ? v : []) {
+    if (monsters.length >= GATE_BOUNDS.lines) break;
+    const mid = isObj(raw) ? monsterId(raw.monsterId) : null;
+    const wave: GateWave | undefined = isObj(raw) && (raw.wave === 1 || raw.wave === 2) ? raw.wave : undefined;
+    if (mid) {
+      const count = Math.min(GATE_BOUNDS.count, int(raw.count, 1, 1));
+      monsters.push(wave ? { monsterId: mid, count, wave } : { monsterId: mid, count });
+    }
+  }
+  return monsters;
+}
+
+/** The NPC lines in `v`, bounded: a line without an NPC id is dropped, a count is 1 to `NPC_BOUNDS.copies`, and an unknown side is the party's. */
+export function readGateNpcs(v: unknown): GateNpc[] {
+  const npcs: GateNpc[] = [];
+  for (const raw of Array.isArray(v) ? v : []) {
+    if (npcs.length >= GATE_BOUNDS.lines) break;
+    const nid = isObj(raw) ? parseNpcId(raw.npcId) : null;
+    if (!nid) continue;
+    const side = oneOf(raw.side, NPC_SIDES, 'party');
+    const count = Math.min(NPC_BOUNDS.copies, int(raw.count, 1, 1));
+    const wave: GateWave | undefined = raw.wave === 1 || raw.wave === 2 ? raw.wave : undefined;
+    npcs.push(wave ? { npcId: nid, count, side, wave } : { npcId: nid, count, side });
+  }
+  return npcs;
+}
 /**
  * The gate in `value`, bounded, or null when it is not one (not an object, or no id). Keys a gate does not have are
  * dropped. A cleared gate without a day takes the day it was created. Any other status drops a stored cleared day.
@@ -176,32 +210,14 @@ export function parseGate(value: unknown): Gate | null {
   if (!isObj(value)) return null;
   const gid = parseGateId(value.id); if (!gid) return null;
   const d = newGate();
-  const monsters: GateMonster[] = [];
-  for (const raw of Array.isArray(value.monsters) ? value.monsters : []) {
-    if (monsters.length >= MAX_LINES) break;
-    const mid = isObj(raw) ? monsterId(raw.monsterId) : null;
-    const wave: GateWave | undefined = isObj(raw) && (raw.wave === 1 || raw.wave === 2) ? raw.wave : undefined;
-    if (mid) {
-      const count = Math.min(MAX_COUNT, int(raw.count, 1, 1));
-      monsters.push(wave ? { monsterId: mid, count, wave } : { monsterId: mid, count });
-    }
-  }
-  const npcs: GateNpc[] = [];
-  for (const raw of Array.isArray(value.npcs) ? value.npcs : []) {
-    if (npcs.length >= MAX_LINES) break;
-    const nid = isObj(raw) ? parseNpcId(raw.npcId) : null;
-    if (!nid) continue;
-    const side = oneOf(raw.side, NPC_SIDES, 'party');
-    const count = Math.min(NPC_BOUNDS.copies, int(raw.count, 1, 1));
-    const wave: GateWave | undefined = raw.wave === 1 || raw.wave === 2 ? raw.wave : undefined;
-    npcs.push(wave ? { npcId: nid, count, side, wave } : { npcId: nid, count, side });
-  }
+  const monsters = readGateMonsters(value.monsters);
+  const npcs = readGateNpcs(value.npcs);
   const createdDay = int(value.createdDay, 1, d.createdDay);
   const fields: GateFields = {
-    id: gid, name: text(value.name, 60), rank: oneOf(value.rank, RANKS, 'E'), type: oneOf(value.type, GATE_TYPES, 'normal'),
-    breakDay: int(value.breakDay, 0, d.breakDay), monsters, bossId: monsterId(value.bossId), npcs, notes: text(value.notes, 500), createdDay,
+    id: gid, name: text(value.name, GATE_BOUNDS.name), rank: oneOf(value.rank, RANKS, 'E'), type: oneOf(value.type, GATE_TYPES, 'normal'),
+    breakDay: int(value.breakDay, 0, d.breakDay), monsters, bossId: monsterId(value.bossId), npcs, notes: text(value.notes, GATE_BOUNDS.notes), createdDay,
     xpPaid: int(value.xpPaid, 0, 0),
-    mapId: typeof value.mapId === 'string' && value.mapId.length > 0 && value.mapId.length <= 40 ? mapId(value.mapId) : null,
+    mapId: typeof value.mapId === 'string' && value.mapId.length > 0 && value.mapId.length <= GATE_BOUNDS.mapId ? mapId(value.mapId) : null,
     fought: Array.isArray(value.fought) ? value.fought.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80).slice(0, MAX_FOUGHT) : [],
     solo: value.solo === true,
     preset: parseClearPreset(value.preset),

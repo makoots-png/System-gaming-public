@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { RULES } from '../src/core/rules.ts';
 import type { Rank } from '../src/core/rules.ts';
 import { LIMITS, freshSave } from '../src/core/save.ts';
-import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, blueprintFromGate, cloneGateTemplate, droppedNotice, gateTemplateBySlug, parseGateBlueprint, templateRows } from '../src/core/gates/templates.ts';
-import { SPAWN_TYPES, activeGateWave, hasGateWaves, parseGate, waveRoster } from '../src/core/gates/gate.ts';
+import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, SEED_SLUG_MAX, TEMPLATE_RANKS, blueprintFromGate, cloneGateTemplate, droppedNotice, gateTemplateBySlug, parseGateBlueprint, parsePackGate, shippedBlueprint, templateRows } from '../src/core/gates/templates.ts';
+import { GATE_BOUNDS, SPAWN_TYPES, activeGateWave, hasGateWaves, parseGate, waveRoster } from '../src/core/gates/gate.ts';
 import { payGatePreset, stripPresetState } from '../src/core/gates/preset.ts';
 import { parseNpc } from '../src/core/registry/npcs.ts';
 import { parseMonster } from '../src/core/registry/monsters.ts';
@@ -14,8 +14,8 @@ import { defaultParty } from '../src/core/party.ts';
 import { difficultyFactor, effectiveBossLevel, effectiveGateLevel } from '../src/core/gates/difficulty.ts';
 import { partyHeadcount, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
-import { exampleMapBySlug, fightMapOf, gridOfMap, mapOf, parseBattleMap, seedMapId } from '../src/core/registry/maps.ts';
-import { seedMonsters } from '../src/core/registry/monsters.ts';
+import { exampleMapBySlug, fightMapOf, gridOfMap, mapOf, parseBattleMap, seedMapId, seedMaps } from '../src/core/registry/maps.ts';
+import { SEEDS, seedMonsters } from '../src/core/registry/monsters.ts';
 import { fits } from '../src/core/combat/space.ts';
 import { reduce } from '../src/core/combat/fight.ts';
 import { fightDoc } from '../src/core/combat/fight-doc.ts';
@@ -230,8 +230,7 @@ describe('GATE_TEMPLATES deterministic balance bands', () => {
     while (r.state === 'running') r = oddsStep(r, { type: 'step', commands: 500 }, RULES);
     if (r.state !== 'done') throw new Error(`odds failed for ${slug} ${pick}`);
     const rd = readOdds(r.odds);
-    const avgMedHp = rd.party.reduce((s, p) => s + p.hp.mid / p.hpMax, 0) / rd.party.length;
-    return { won: rd.won, rounds: rd.rounds.mid, avgMedHp, stalled: rd.stalled };
+    const avgMedHp = rd.party.reduce((s, p) => s + p.hp.mid / p.hpMax, 0) / rd.party.length;    return { won: rd.won, rounds: rd.rounds.mid, avgMedHp, stalled: rd.stalled };
   }
 
   test('all 4 E-rank templates hold clear win, round, HP, and zero-stall bands for 4 E starters', () => {
@@ -442,5 +441,30 @@ describe('GM-saved ready gate blueprints (library.gates)', () => {
       '1 missing monster line was dropped. The missing boss was dropped. 1 missing NPC line was dropped. The missing map was replaced with Open arena.',
     );
     expect(droppedNotice({ monsters: 0, boss: false, npcs: 0, map: false })).toBeNull();
+  });
+
+  test('a seed slug a pack carries fits a stored map id with its seed: prefix, and every shipped slug fits it', () => {
+    expect('seed:'.length + SEED_SLUG_MAX).toBe(GATE_BOUNDS.mapId);
+    for (const m of seedMaps(RULES)) expect(m.id.length, m.id).toBeLessThanOrEqual(GATE_BOUNDS.mapId);
+    for (const [slug] of SEEDS) expect(slug.length, slug).toBeLessThanOrEqual(SEED_SLUG_MAX);
+    const none = { monsters: [], npcs: [], maps: [] };
+    const longest = 'a'.repeat(SEED_SLUG_MAX), over = 'a'.repeat(SEED_SLUG_MAX + 1);
+    const packed = parsePackGate({ name: 'Long', map: { kind: 'seed', slug: longest }, boss: { kind: 'seed', slug: over } }, none)!;
+    expect(packed.map).toEqual({ kind: 'seed', slug: longest });
+    expect(packed.boss).toBeNull();
+    // The longest slug a pack keeps is still a map id a saved ready gate and a stored gate keep.
+    expect(parseGateBlueprint({ name: 'Long', mapId: seedMapId(longest) })!.mapId).toBe(seedMapId(longest));
+    expect(parseGate({ id: 'g1', mapId: seedMapId(longest) })!.mapId).toBe(seedMapId(longest));
+    expect(parseGateBlueprint({ name: 'Long', mapId: seedMapId(over) })!.mapId).toBeNull();
+  });
+
+  test('a shipped template with a boss level clones with that level once, the same as its blueprint', () => {
+    const base = freshSave(ENV, { onboarded: true });
+    for (const tpl of GATE_TEMPLATES) {
+      const cloned = cloneGateTemplate(base, tpl.slug, STAMP, RULES);
+      if (isRefused(cloned)) throw new Error(`${tpl.slug} refused`);
+      expect(cloned.gate.difficulty, tpl.slug).toEqual(shippedBlueprint(tpl).difficulty);
+      expect(cloned.gate.difficulty.boss, tpl.slug).toEqual(tpl.bossDifficulty !== undefined && tpl.bossId ? { at: 'own', level: tpl.bossDifficulty } : { at: 'follows' });
+    }
   });
 });

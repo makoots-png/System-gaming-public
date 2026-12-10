@@ -688,6 +688,53 @@ describe('ready gates in a pack (R4)', () => {
     expect(rep2.save).toEqual(rep1.save);
   });
 
+  test('an unreadable monster, NPC or map ahead of the ones a ready gate names leaves the gate naming the right ones after import', () => {
+    const made = packOf(gmSave(), AT, 'gates', FROST_CAVERN.id);
+    const bat = parseMonster({ name: 'Cave Bat', rank: 'E' })!;
+    // Each list starts with an entry its parser refuses, so the kept lists are shorter than the data.
+    const doc = {
+      ...made,
+      monsters: [7, bat, ...made.monsters!],
+      library: {
+        ...made.library,
+        npcs: [7, ...made.library.npcs!],
+        maps: [7, ...made.library.maps!],
+        gates: [{
+          ...made.library.gates![0]!,
+          map: { kind: 'pack', index: 1 },
+          monsters: [
+            { monster: { kind: 'pack', index: 2 }, count: 2, wave: 1 },
+            { monster: { kind: 'seed', slug: 'goblin' }, count: 3, wave: 2 },
+            { monster: { kind: 'pack', index: 1 }, count: 1 },
+            { monster: { kind: 'pack', index: 0 }, count: 9 },
+          ],
+          boss: { kind: 'pack', index: 2 },
+          npcs: [{ npc: { kind: 'pack', index: 1 }, count: 1, side: 'party', wave: 1 }, { npc: { kind: 'pack', index: 0 }, count: 4, side: 'foe' }],
+        }],
+      },
+    };
+    const r = read(doc);
+    expect([r.counts.monsters, r.counts.npcs, r.counts.maps]).toEqual([
+      { kept: 2, unreadable: 1, over: 0 }, { kept: 1, unreadable: 1, over: 0 }, { kept: 1, unreadable: 1, over: 0 },
+    ]);
+    const g = r.pack.gates[0]!;
+    expect(g.monsters).toEqual([
+      { monster: { kind: 'pack', index: 1 }, count: 2, wave: 1 },
+      { monster: { kind: 'seed', slug: 'goblin' }, count: 3, wave: 2 },
+      { monster: { kind: 'pack', index: 0 }, count: 1 },
+    ]);
+    expect([g.boss, g.map]).toEqual([{ kind: 'pack', index: 1 }, { kind: 'pack', index: 0 }]);
+    expect(g.npcs).toEqual([{ npc: { kind: 'pack', index: 0 }, count: 1, side: 'party', wave: 1 }]);
+
+    const dst = merge(target(phone()), r.pack, 'add').save;
+    const landed = dst.library.gates[0]!;
+    const monsterName = (id: string | null) => dst.monsters.find(m => m.id === id)?.name;
+    expect(landed.monsters.map(m => monsterName(m.monsterId) ?? m.monsterId)).toEqual(['Ice Warden', seedId<'m'>('goblin'), 'Cave Bat']);
+    expect(monsterName(landed.bossId)).toBe('Ice Warden');
+    expect(landed.npcs.map(n => dst.library.npcs.find(x => x.id === n.npcId)?.name)).toEqual(['Frost Scout']);
+    expect(dst.library.maps.find(m => m.id === landed.mapId)?.name).toBe(HALL.name);
+  });
+
   test('importing a ready gate into a full second phone drops unmerged custom refs cleanly and clones into a live fightable gate on a clean phone', () => {
     const from = gmSave();
     const pack = read(packOf(from, AT, 'gates', FROST_CAVERN.id)).pack;

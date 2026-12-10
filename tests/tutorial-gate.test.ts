@@ -287,6 +287,17 @@ describe('once-per-hunter Practice Gate reward and skip save steps', () => {
     expect(completeTutorialGate(secondDeviceSave, wire.hunter.id, { R: RULES, stamp: STAMP, held: false })).toEqual({ ok: false, why: 'already' });
   });
 
+  test('completeTutorialGate pays the full 35 gold to a hunter in System revive debt and leaves the debt as it was (grant from null)', () => {
+    const base = saveWithTemplate('assassin');
+    const hid = base.hunters[0]!.id;
+    const h0 = { ...base.hunters[0]!, debt: 200 };
+    const paid = completeTutorialGate({ ...base, hunters: [h0] }, hid, { R: RULES, stamp: STAMP, held: false });
+    if (isRefused(paid)) throw new Error(`unexpected refusal: ${paid.why}`);
+    const h1 = paid.save.hunters[0]!;
+    expect(h1.gold, 'no share of the reward goes to the debt').toBe(h0.gold + 35);
+    expect(h1.debt, 'the debt is untouched').toBe(200);
+  });
+
   test('skipTutorialGate marks skipped with zero reward, allows one later completion, and never downgrades done', () => {
     const base = saveWithScratch();
     const hid = base.hunters[0]!.id;

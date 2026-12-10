@@ -229,7 +229,11 @@ function check(before: Fight | null, cmd: Command, after: Fight | null, effects:
   return null;
 }
 
-/** Reducer-level item-spend invariant: every itemSpent effect matches a +1 in row.used for that item ability on a hunter row, and vice versa. */
+/**
+ * Reducer-level item-spend invariant: every itemSpent effect matches a +1 in row.used for that item ability on a hunter
+ * row, and vice versa. Kai's Health Potion (tests/models/fight-play.ts `POTION`) gives random play uses to count, and the
+ * play test requires at least one `itemSpent`.
+ */
 function itemSpendWrong(before: Fight | null, after: Fight, effects: readonly Effect[]): string | null {
   const spentFx = effects.filter((e): e is Extract<Effect, { type: 'itemSpent' }> => e.type === 'itemSpent');
   const expected = new Map<string, number>();
@@ -804,7 +808,7 @@ describe('the reworked fight under random play', () => {
     expect(failures).toEqual([]);
     // a mythic's phase change and omen (Nov 22: 98 and 38 in the 2,500 seeds; an answer met once and a landing a few times, too rare to count on)
     for (const seen of ['turnStarted', 'rollSettle', 'vitals', 'sendRemote', 'shadowHp', 'moved', 'channel', 'staggered', 'crit', 'defeated', 'ended', 'refused', 'phased', 'omen', 'dodgeAsked',
-      'none>setup', 'setup>running', 'running>ended', 'ended>none', 'spread', 'triggerParsed', ...KIT_LINES.map(([k]) => k)]) {
+      'none>setup', 'setup>running', 'running>ended', 'ended>none', 'spread', 'triggerParsed', 'itemSpent', ...KIT_LINES.map(([k]) => k)]) {
       expect(tally.get(seen) ?? 0, `random play reaches ${seen}`).toBeGreaterThan(0);
     }
   // A compute budget, not a wait: the test asserts no time. Measured Nov 19 on the lead's 4-core box after its restart:

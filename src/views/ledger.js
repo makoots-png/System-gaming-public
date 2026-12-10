@@ -75,6 +75,7 @@ import {
 } from '../core/ledger.ts';
 import {
   LEDGER_LOAD_WORDS,
+  ledgerBeforeStagedFight,
   ledgerFightPartyKeys,
   ledgerLoad,
   ledgerNpcCount,
@@ -1256,12 +1257,19 @@ export function register(app) {
     return true;
   }
 
-  /** Launches or edits a staged Cannery fight (`wave`: 1 or 2) via `A().gates.startFight` using the gate's wave roster. */
+  /**
+   * Launches or edits a staged Cannery fight (`wave`: 1 or 2) via `A().gates.startFight` using the gate's wave roster,
+   * after writing `ledgerBeforeStagedFight` (the ally figure repair) when it changes the save.
+   */
   function launchStagedFight(wave, directStart) {
     if (directStart && S().fight) {
       app.go('combat');
       return;
     }
+    const R = app.rules();
+    const stamp = { at: new Date().toISOString(), cap: R.logCap };
+    const cur = S();
+    if (ledgerBeforeStagedFight(cur, R, stamp) !== cur && !gmStep('ledger-load', s => ledgerBeforeStagedFight(s, R, stamp))) return;
     const staged = ledgerStagedFights(S());
     const fight = staged.find(f => f.wave === wave);
     if (!fight) return;

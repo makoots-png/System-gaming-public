@@ -268,8 +268,8 @@ export function refusalWords(r: OverrideRefusal): string {
 }
 
 const UNCHANGED = Symbol('unchanged');
-/** Structural equality for JSON-shaped rule values, used to prune overrides equal to shipped `RULES`. */
-function sameVal(a: unknown, b: unknown): boolean {
+/** Structural equality for JSON-shaped rule values: the one test of whether a rule's value equals another (shipped `RULES`). */
+export function sameVal(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => sameVal(x, b[i]));
   if (isObj(a) && isObj(b)) {
@@ -289,18 +289,36 @@ function canonicalVal(v: unknown): unknown {
 /** Canonicalizes an override map by sorting object keys recursively. */
 export const canonicalOverrides = (ov: Rec): Rec => canonicalVal(ov) as Rec;
 
+/**
+ * The one walk of what an override `v` changes from the rule `base` it overrides (shipped `RULES` or a part of it): calls
+ * `changed` with the keys from `v`'s root and the value of each leaf that differs, in sorted key order. An object over an
+ * object is walked by `v`'s own keys only (a key `base` lacks is compared with undefined); anything else is one leaf
+ * compared whole with `sameVal`. A subtree that is `base` itself is skipped, so an untouched part kept by reference costs nothing.
+ */
+export function eachChange(v: unknown, base: unknown, changed: (keys: readonly string[], value: unknown) => void, keys: readonly string[] = []): void {
+  if (v === base) return;
+  if (isObj(v) && isObj(base)) {
+    for (const k of Object.keys(v).sort()) eachChange(v[k], Object.hasOwn(base, k) ? base[k] : undefined, changed, [...keys, k]);
+    return;
+  }
+  if (!sameVal(v, base)) changed(keys, v);
+}
+
 /** Prunes any leaf or subtree of `v` that equals `base`, keeping only changed leaves in canonical key order. */
 function pruneDefaults(v: unknown, base: unknown): unknown {
-  if (isObj(v) && isObj(base)) {
-    const out: Rec = {};
-    let kept = 0;
-    for (const k of Object.keys(v).sort()) {
-      const next = pruneDefaults(v[k], Object.hasOwn(base, k) ? base[k] : undefined);
-      if (next !== UNCHANGED) { out[k] = next; kept++; }
+  let out: unknown = UNCHANGED;
+  eachChange(v, base, (keys, value) => {
+    const last = keys.at(-1);
+    if (last === undefined) { out = canonicalVal(value); return; }
+    if (!isObj(out)) out = {};
+    let at = out as Rec;
+    for (const k of keys.slice(0, -1)) {
+      const next = Object.hasOwn(at, k) ? at[k] : undefined;
+      at = isObj(next) ? next : (at[k] = {}) as Rec;
     }
-    return kept > 0 ? out : UNCHANGED;
-  }
-  return sameVal(v, base) ? UNCHANGED : canonicalVal(v);
+    at[last] = canonicalVal(value);
+  });
+  return out;
 }
 
 /**
