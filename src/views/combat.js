@@ -1092,7 +1092,7 @@ export function register(app) {
 .cmb-main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
 @media (min-width:1100px){.cmb-main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.cmb-main > .cmb-list{order:1}}
 .cmb-card{border:1px solid var(--line-bright);background:rgba(10,26,46,.7);padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
-.cmb-card.turn{border-color:var(--cyan);border-width:2px}
+.cmb-card.turn{border-color:var(--cyan);box-shadow:inset 0 0 0 1px var(--cyan)}
 .cmb-card .bar{border:0}
 .cmb-card h3{margin:0;font-family:var(--font-display);font-size:19px;color:var(--ice);overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .cmb-tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--line);padding:1px 7px;color:var(--cyan-dim);white-space:nowrap}

@@ -20,7 +20,7 @@ import * as motion from './motion.ts';
 
 const CSS = `
 .journal-pill{font-size:var(--fs-13);padding:3px 12px;letter-spacing:.08em;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--cyan)}
-.journal-pill.has-unread{border-color:var(--gold);border-width:2px;color:var(--gold)}
+.journal-pill.has-unread{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold);color:var(--gold)}
 .jp-ic{display:none}
 .jp-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--gold);color:#141000;font-family:var(--font-mono);font-size:var(--fs-12);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 @media (max-width:720px){#journal-pill .pill{position:relative;width:44px;padding:0}.jp-ic{display:inline;font-size:calc(18px*var(--ts));line-height:1}.jp-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.journal-pill .jp-badge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 4px}}

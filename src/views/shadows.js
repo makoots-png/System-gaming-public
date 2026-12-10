@@ -259,7 +259,7 @@ export function register(app) {
 .sh-cap.full{color:var(--amber,#ffc94d)}
 .sh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;list-style:none;margin:0;padding:0}
 .sh-card{border:1px solid var(--line);background:var(--panel-solid);padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.sh-card.on{border-color:var(--purple);border-width:2px}
+.sh-card.on{border-color:var(--purple);box-shadow:inset 0 0 0 1px var(--purple)}
 .sh-card h3{margin:0;font-size:16px;overflow-wrap:anywhere}
 .sh-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted)}
 .sh-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}

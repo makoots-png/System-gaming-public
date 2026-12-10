@@ -53,8 +53,8 @@ export type Policy = (f: Running, me: Body, R: Rules) => TurnChoice;
 const PASS: TurnChoice = { type: 'pass' };
 /** A hunter heals or shields an ally under this share of its max HP. */
 const HURT = 0.5;
-/** A shield below this share of max HP (such as Tanker's 2% Iron Guard chip) does not stop mending a hurt ally. */
-const SHIELD_COVER = 0.05;
+/** A shield strictly below this share of max HP does not stop mending a hurt ally; every base signature per-round passive shield sits at or below it (such as Tanker's 2% Iron Guard). */
+export const SHIELD_COVER = 0.05;
 
 const byId = (a: Body, b: Body): number => (a.id < b.id ? -1 : 1);
 const nearest = (me: Body, list: readonly Body[]): Body | undefined =>

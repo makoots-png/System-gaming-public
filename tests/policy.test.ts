@@ -13,7 +13,7 @@ import { weightsFor } from '../src/core/combat/fudge.ts';
 import { drawNeeds, seededSource } from '../src/core/draws.ts';
 import { mythicStepped } from '../src/core/combat/mythic.ts';
 import type { OmenKey } from '../src/core/combat/mythic-types.ts';
-import { AUTO_GROUPS, AUTO_PLAY_WORDS, DEFAULT_AUTO_PLAY, NPC_AUTO_MS, autoDue, autoGroupOf, autoMonsterTurn, autoPlayDue, autoTurnOf, isAutoRow, sensible, skilled } from '../src/core/combat/policy.ts';
+import { AUTO_GROUPS, AUTO_PLAY_WORDS, DEFAULT_AUTO_PLAY, NPC_AUTO_MS, SHIELD_COVER, autoDue, autoGroupOf, autoMonsterTurn, autoPlayDue, autoTurnOf, isAutoRow, sensible, skilled } from '../src/core/combat/policy.ts';
 import { playBegin, playStep, policySource } from '../src/core/combat/play.ts';
 import type { Play } from '../src/core/combat/play.ts';
 import { newNpc } from '../src/core/registry/npcs.ts';
@@ -26,7 +26,8 @@ import { tick } from '../src/core/combat/timeline.ts';
 import { cost } from '../src/core/combat/timeline.ts';
 import { abilityId, combatantId } from '../src/core/combat/ability-types.ts';
 import type { Ability } from '../src/core/combat/ability-types.ts';
-import { parseFormula } from '../src/core/formula.ts';
+import { average, parseFormula } from '../src/core/formula.ts';
+import { CLASS_SIGNATURES } from '../src/core/registry/class-powers.ts';
 import { statusKey, statusOn } from '../src/core/combat/effect-ops.ts';
 import type { Body, StatusKey } from '../src/core/combat/effect-ops.ts';
 import type { Rolls } from '../src/core/combat/resolve.ts';
@@ -1048,5 +1049,76 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     };
     const c2 = sensible(withBigShield, withBigShield.rows.find(r => r.id === H)!, ON);
     expect(c2.type === 'act' && c2.ability.id).toBe(strike.id);
+  });
+
+  test('SHIELD_COVER sits above every signature passive chip shield (including Iron Guard) and below every emergency or active shield (D12)', () => {
+    expect(SHIELD_COVER).toBe(0.05);
+    const HP_MAX = 1000;
+    const baseRow = party('tank', 'H', place(5, 5));
+    const fInit = begun(H, { ...baseRow, abilities: [strike, bigShield, potion] }, {
+      ...(monsterRows(statBlock(ON, 'E', { name: 'Goblin', archetype: 'brute', kind: 'normal' }), [M], ON)[0]!),
+      place: place(5, 6),
+    });
+    const hInit = fInit.rows.find(r => r.id === H)!;
+    const sheet = { ...hInit.sheet, hpMax: HP_MAX, phys: 0, magic: 0, sup: 0, armor: 0, resist: 0 };
+    const stats = { str: 0, agi: 0, vit: 0, pow: 0, ins: 0, dis: 0, pre: 0, ctl: 0 };
+    const env = { user: { sheet, stats, hp: 500, missing: 0.5 }, target: { sheet, stats, hp: 500, missing: 0.5 }, charge: 0, spent: 0 };
+
+    let ironGuardShare = 0;
+    let maxTurnStartShare = 0;
+    let maxRoundChipShare = 0;
+    let minEmergencyShare = Infinity;
+
+    for (const [name, sig] of Object.entries(CLASS_SIGNATURES)) {
+      for (const tr of sig?.worn?.def.triggers ?? []) {
+        for (const op of tr.ops) {
+          if (op.op !== 'shield') continue;
+          const share = average(op.amount, env) / HP_MAX;
+          if (share <= 0) continue;
+          if (tr.on === 'turnStart') {
+            if (name === 'Tanker') ironGuardShare = share;
+            maxTurnStartShare = Math.max(maxTurnStartShare, share);
+          }
+          // Per-round passive chip shields that are not full-ward channel triggers (Soulforger's 5% channel ward sits at SHIELD_COVER).
+          if (tr.limit?.kind === 'round' && share < SHIELD_COVER) {
+            maxRoundChipShare = Math.max(maxRoundChipShare, share);
+          }
+          if (tr.limit?.kind === 'round') {
+            expect(share, `${name} (${sig?.worn?.def.label}) round trigger shield stays <= SHIELD_COVER`).toBeLessThanOrEqual(SHIELD_COVER);
+          }
+          if (tr.on === 'lowHp' && tr.limit?.kind === 'fight') {
+            minEmergencyShare = Math.min(minEmergencyShare, share);
+          }
+        }
+      }
+    }
+
+    expect(ironGuardShare, 'Tanker Iron Guard is 2% max HP').toBeCloseTo(0.02, 4);
+    expect(maxTurnStartShare, 'every turnStart passive shield is below SHIELD_COVER').toBeLessThan(SHIELD_COVER);
+    expect(maxRoundChipShare, 'found a non-ward per-round signature chip shield (Starforger 4%) for policy verification').toBeGreaterThan(0);
+    expect(minEmergencyShare, 'every once-per-fight lowHp emergency shield counts as real cover above SHIELD_COVER').toBeGreaterThan(SHIELD_COVER);
+
+    // End-to-end policy check: sensible mends through both Iron Guard (2%) and the largest chip shield (4%),
+    // and treats a shield at SHIELD_COVER (5%) or minEmergencyShare (8%) as real cover.
+    const hpMax = hInit.sheet.hpMax;
+    const lowHp = Math.max(1, Math.floor(hpMax * 0.3));
+    const withShield = (amount: number): Running => ({
+      ...fInit,
+      rows: fInit.rows.map(r => (r.id === H ? { ...r, life: { at: 'up' as const, hp: lowHp }, shield: { amount, until: tick(fInit.now + 1000), label: 'Test Shield' } } : r)),
+    });
+    const pickAt = (share: number) => {
+      const f = withShield(Math.max(1, Math.floor(hpMax * share)));
+      return sensible(f, f.rows.find(r => r.id === H)!, ON);
+    };
+
+    const atIronGuard = pickAt(ironGuardShare);
+    expect(atIronGuard.type === 'act' && (atIronGuard.ability.id === bigShield.id || atIronGuard.ability.id === potion.id), 'mends under Iron Guard 2%').toBe(true);
+    const atMaxChip = pickAt(maxRoundChipShare);
+    expect(atMaxChip.type === 'act' && (atMaxChip.ability.id === bigShield.id || atMaxChip.ability.id === potion.id), 'mends under largest per-round chip shield').toBe(true);
+    const atCover = withShield(Math.ceil(hpMax * SHIELD_COVER));
+    const cCover = sensible(atCover, atCover.rows.find(r => r.id === H)!, ON);
+    expect(cCover.type === 'act' && cCover.ability.id, 'treats SHIELD_COVER (5%) as real cover').toBe(strike.id);
+    const atEmergency = pickAt(minEmergencyShare);
+    expect(atEmergency.type === 'act' && atEmergency.ability.id, 'treats emergency lowHp shield as real cover').toBe(strike.id);
   });
 });

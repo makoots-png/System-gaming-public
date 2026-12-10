@@ -62,7 +62,7 @@ export function register(app) {
     .tb-round{font-family:var(--font-display);letter-spacing:.2em;color:var(--cyan);font-size:18px;margin:0 0 8px}
     .tb-rows{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
     .tb-row{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:8px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
-    .tb-row.cur{border-color:var(--cyan);border-left:3px solid var(--cyan);background:rgba(20,52,88,.7)}
+    .tb-row.cur{border-color:var(--cyan);box-shadow:inset 2px 0 0 0 var(--cyan);background:rgba(20,52,88,.7)}
     .tb-row.down{opacity:.7}.tb-row.dead{opacity:.5}
     .tb-name .lw{margin-left:6px}
     .tb-name{overflow-wrap:anywhere;font-weight:600;min-width:0}
@@ -79,7 +79,7 @@ export function register(app) {
     .tb-conds{grid-column:1/-1;font-size:12px;color:var(--cyan-dim)}
     .tb-me{margin:6px 0}
     .tb-kit{border:1px solid var(--line-bright);background:rgba(10,26,46,.6);padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
-    .tb-kit.my-turn{border-color:var(--cyan);border-width:2px}
+    .tb-kit.my-turn{border-color:var(--cyan);box-shadow:inset 0 0 0 1px var(--cyan)}
     .tb-kh{margin:0;font-family:var(--font-display);letter-spacing:.2em;font-size:16px;color:var(--cyan-dim)}
     .tb-kit.my-turn .tb-kh{color:var(--cyan)}
     .tb-kl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}

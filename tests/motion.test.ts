@@ -1,7 +1,7 @@
 // The motion system's rules that hold without a browser: a count lands on its value, the particle pool has a cap, the
 // tokens are the times the design names, and under reduced motion every move ends at once in its final state.
 import { afterEach, expect, test } from 'bun:test';
-import { BURSTS, DISC_CONTACT_MS, DISC_HITSTOP_MS, DISC_LUNGE_MS, POOL_CAP, burst, countAt, countTo, crossfade, enter, fillTo, frames, impact, isAnimating, lunge, makePool, parseTime, percent, sheetEnter, sheetLeave, sheetSnapBack, spreadOf, stop, tumbleFaces, vignette } from '../src/views/motion.ts';
+import { BURSTS, DISC_CONTACT_MS, DISC_HITSTOP_MS, DISC_LUNGE_MS, POOL_CAP, burst, countAt, countTo, crossfade, enter, fillTo, frames, impact, installTouchPress, isAnimating, lunge, makePool, parseTime, percent, sheetEnter, sheetLeave, sheetSnapBack, spreadOf, stop, tumbleFaces, vignette } from '../src/views/motion.ts';
 
 const css = await Bun.file(import.meta.dir + '/../public/app.css').text();
 const token = (name: string) => parseTime(new RegExp(`${name}:([^;]+);`).exec(css)?.[1] ?? '');
@@ -72,8 +72,24 @@ test('a die tumbles through other faces of the die and lands on the value rolled
 
 // ── reduced motion, with the smallest page the moves touch ──
 const g = globalThis as Record<string, unknown>;
-const saved = { document: g['document'], matchMedia: g['matchMedia'] };
-afterEach(() => { g['document'] = saved.document; g['matchMedia'] = saved.matchMedia; });
+const saved = {
+  document: g['document'],
+  window: g['window'],
+  matchMedia: g['matchMedia'],
+  Element: g['Element'],
+  Node: g['Node'],
+  requestAnimationFrame: g['requestAnimationFrame'],
+  cancelAnimationFrame: g['cancelAnimationFrame'],
+};
+afterEach(() => {
+  g['document'] = saved.document;
+  g['window'] = saved.window;
+  g['matchMedia'] = saved.matchMedia;
+  g['Element'] = saved.Element;
+  g['Node'] = saved.Node;
+  g['requestAnimationFrame'] = saved.requestAnimationFrame;
+  g['cancelAnimationFrame'] = saved.cancelAnimationFrame;
+});
 function reducedPage(choice: 'reduce' | 'os') {
   const made: string[] = [];
   g['document'] = { documentElement: { dataset: { motion: choice === 'reduce' ? 'reduce' : 'os' } }, createElement: (t: string) => { made.push(t); return {}; } };
@@ -216,4 +232,152 @@ test('isAnimating tracks running motion animations without calling element.getAn
   stop(el);
   expect(isAnimating(el)).toBe(false);
   resolveFinish();
+});
+
+test('installTouchPress exempts .danger from coyote tap (D2), lets native clicks pass past 10 px slop (D3), and drops late duplicate clicks after coyote (U2-1)', () => {
+  type Listener = (ev: Record<string, unknown>) => void;
+  const makeBus = () => {
+    const map = new Map<string, Set<Listener>>();
+    return {
+      addEventListener: (type: string, fn: Listener) => {
+        if (!map.has(type)) map.set(type, new Set());
+        map.get(type)!.add(fn);
+      },
+      removeEventListener: (type: string, fn: Listener) => { map.get(type)?.delete(fn); },
+      emit: (type: string, ev: Record<string, unknown>) => {
+        for (const fn of [...(map.get(type) ?? [])]) {
+          if (ev['__stopped']) break;
+          fn(ev);
+        }
+      },
+    };
+  };
+  const docBus = makeBus();
+  const winBus = makeBus();
+  const rafQueue = new Map<number, FrameRequestCallback>();
+  let nextRaf = 1;
+  const flushRaf = () => {
+    const batch = [...rafQueue.entries()];
+    rafQueue.clear();
+    for (const [, fn] of batch) fn(0);
+  };
+
+  class FakeNode {}
+  class FakeElement extends FakeNode {
+    classes: Set<string>;
+    isConnected = true;
+    clicks = 0;
+    rectReads = 0;
+    box = { left: 20, top: 100, right: 120, bottom: 144, width: 100, height: 44 };
+    classList: { add: (c: string) => void; remove: (c: string) => void; contains: (c: string) => boolean };
+    constructor(cls: string[] = []) {
+      super();
+      this.classes = new Set(cls);
+      this.classList = {
+        add: (c: string) => { this.classes.add(c); },
+        remove: (c: string) => { this.classes.delete(c); },
+        contains: (c: string) => this.classes.has(c),
+      };
+    }
+    closest(sel: string) { return sel.includes('button') ? this : null; }
+    matches() { return false; }
+    getAttribute() { return null; }
+    contains(n: unknown) { return n === this; }
+    getBoundingClientRect() { this.rectReads++; return this.box; }
+    click() {
+      this.clicks++;
+      docBus.emit('click', { target: this, preventDefault: () => {}, stopImmediatePropagation: () => {} });
+    }
+  }
+
+  g['Node'] = FakeNode;
+  g['Element'] = FakeElement;
+  g['document'] = {
+    documentElement: { dataset: { motion: 'full' } },
+    addEventListener: docBus.addEventListener,
+    removeEventListener: docBus.removeEventListener,
+  };
+  g['window'] = {
+    addEventListener: winBus.addEventListener,
+    removeEventListener: winBus.removeEventListener,
+  };
+  g['requestAnimationFrame'] = (cb: FrameRequestCallback) => { const id = nextRaf++; rafQueue.set(id, cb); return id; };
+  g['cancelAnimationFrame'] = (id: number) => { rafQueue.delete(id); };
+
+  installTouchPress();
+
+  const dispatchNativeClick = (btn: FakeElement) => {
+    let prevented = false;
+    const ev: Record<string, unknown> = {
+      target: btn,
+      preventDefault: () => { prevented = true; },
+      stopImmediatePropagation: () => { ev['__stopped'] = true; },
+    };
+    docBus.emit('click', ev);
+    if (!prevented && !ev['__stopped']) btn.clicks++;
+    return { prevented, stopped: !!ev['__stopped'] };
+  };
+
+  // 0. Ordinary touch tap whose native click lands never reads layout (getBoundingClientRect) in the frame callback.
+  const plainBtn = new FakeElement();
+  docBus.emit('pointerdown', { pointerType: 'touch', pointerId: 0, target: plainBtn, clientX: 60, clientY: 120 });
+  flushRaf();
+  winBus.emit('pointerup', { pointerType: 'touch', pointerId: 0, clientX: 60, clientY: 120 });
+  dispatchNativeClick(plainBtn);
+  flushRaf();
+  expect(plainBtn.clicks, 'ordinary tap clicks once').toBe(1);
+  expect(plainBtn.rectReads, 'ordinary tap never calls getBoundingClientRect in the frame callback').toBe(0);
+
+  // 1. D2: .danger button never fires coyote click when finger lifts 3 px past edge within slop.
+  const dangerBtn = new FakeElement(['danger']);
+  docBus.emit('pointerdown', { pointerType: 'touch', pointerId: 1, target: dangerBtn, clientX: 60, clientY: 142 });
+  flushRaf();
+  expect(dangerBtn.classes.has('m-down')).toBe(true);
+  winBus.emit('pointermove', { pointerType: 'touch', pointerId: 1, clientX: 60, clientY: 147 });
+  winBus.emit('pointerup', { pointerType: 'touch', pointerId: 1, clientX: 60, clientY: 147 });
+  flushRaf();
+  expect(dangerBtn.clicks, '.danger button never fires coyote tap').toBe(0);
+  expect(dangerBtn.classes.has('m-down')).toBe(false);
+
+  // 2. Non-danger button fires coyote click once, and drops a delayed duplicate native click within 400 ms (U2-1).
+  const okBtn = new FakeElement();
+  docBus.emit('pointerdown', { pointerType: 'touch', pointerId: 2, target: okBtn, clientX: 60, clientY: 142 });
+  flushRaf();
+  winBus.emit('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 60, clientY: 147 });
+  winBus.emit('pointerup', { pointerType: 'touch', pointerId: 2, clientX: 60, clientY: 147 });
+  flushRaf();
+  expect(okBtn.clicks, 'coyote click fires once').toBe(1);
+  const lateDup = dispatchNativeClick(okBtn);
+  expect(lateDup.prevented && lateDup.stopped, 'late native click after coyote is dropped').toBe(true);
+  expect(okBtn.clicks, 'button still fired only once').toBe(1);
+
+  // 2b. A real second tap on the same button after a coyote click clears coyoteDedup on pointerdown and is never eaten.
+  const secondTapBtn = new FakeElement();
+  docBus.emit('pointerdown', { pointerType: 'touch', pointerId: 4, target: secondTapBtn, clientX: 60, clientY: 142 });
+  flushRaf();
+  winBus.emit('pointermove', { pointerType: 'touch', pointerId: 4, clientX: 60, clientY: 147 });
+  winBus.emit('pointerup', { pointerType: 'touch', pointerId: 4, clientX: 60, clientY: 147 });
+  flushRaf();
+  expect(secondTapBtn.clicks, 'first coyote tap fires once').toBe(1);
+  docBus.emit('pointerdown', { pointerType: 'touch', pointerId: 5, target: secondTapBtn, clientX: 60, clientY: 120 });
+  const secondTap = dispatchNativeClick(secondTapBtn);
+  expect(secondTap.prevented, 'second tap click is not prevented').toBe(false);
+  expect(secondTap.stopped, 'second tap click is not stopped').toBe(false);
+  expect(secondTapBtn.clicks, 'real second tap registers as a second click').toBe(2);
+  winBus.emit('pointercancel', { pointerType: 'touch', pointerId: 5 });
+
+  // 3. D3: travel past 10 px cancels .m-down and skips coyote tap, while letting a browser-judged native click pass through immediately after pointerup (before the next frame).
+  const wobbleBtn = new FakeElement();
+  docBus.emit('pointerdown', { pointerType: 'touch', pointerId: 3, target: wobbleBtn, clientX: 60, clientY: 120 });
+  flushRaf();
+  expect(wobbleBtn.classes.has('m-down')).toBe(true);
+  winBus.emit('pointermove', { pointerType: 'touch', pointerId: 3, clientX: 60, clientY: 138 });
+  expect(wobbleBtn.classes.has('m-down'), '.m-down clears past 10 px slop').toBe(false);
+  winBus.emit('pointerup', { pointerType: 'touch', pointerId: 3, clientX: 60, clientY: 147 });
+  const nativePass = dispatchNativeClick(wobbleBtn);
+  expect(nativePass.prevented, 'native click straight after pointerup is not prevented').toBe(false);
+  expect(nativePass.stopped, 'native click straight after pointerup is not stopped').toBe(false);
+  expect(wobbleBtn.clicks, 'browser-judged native click reaches button before the frame').toBe(1);
+  flushRaf();
+  expect(wobbleBtn.clicks, 'coyote tap stays off past 10 px slop after the frame').toBe(1);
 });

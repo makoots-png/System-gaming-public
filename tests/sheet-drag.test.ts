@@ -2,6 +2,7 @@
 // vertical gesture disambiguation against inner scroll, velocity/distance dismiss, and pointercancel rollback.
 import { describe, expect, test } from 'bun:test';
 import {
+  COYOTE_DEDUP_MS,
   COYOTE_PX,
   DISMISS_MAX_PX,
   DISMISS_MIN_PX,
@@ -11,8 +12,10 @@ import {
   TOUCH_SLOP,
   dismissThreshold,
   exceedsTouchSlop,
+  isDuplicateAfterCoyote,
   rubberBand,
   sheetDragStep,
+  shouldCoyoteClick,
   shouldDismissSheet,
   withinCoyote,
 } from '../src/core/sheet-drag.ts';
@@ -33,6 +36,31 @@ describe('touch tolerance and coyote time', () => {
     expect(withinCoyote(20 - COYOTE_PX, 144 + COYOTE_PX, box)).toBe(true);
     expect(withinCoyote(20 - COYOTE_PX - 1, 120, box)).toBe(false);
     expect(withinCoyote(50, 144 + COYOTE_PX + 1, box)).toBe(false);
+  });
+
+  test('shouldCoyoteClick fires only on non-danger edge slips with no native click', () => {
+    const box = { left: 20, top: 100, right: 120, bottom: 144 };
+    // Non-danger edge slip 3 px below bottom edge -> fires
+    expect(shouldCoyoteClick({ x: 60, y: 147, box, clicked: false, danger: false })).toBe(true);
+    // D2: .danger button is exempt from coyote tap
+    expect(shouldCoyoteClick({ x: 60, y: 147, box, clicked: false, danger: true })).toBe(false);
+    // Native click already fired -> never fabricates a second click
+    expect(shouldCoyoteClick({ x: 60, y: 147, box, clicked: true, danger: false })).toBe(false);
+    // Lift inside box -> not an edge slip
+    expect(shouldCoyoteClick({ x: 60, y: 120, box, clicked: false, danger: false })).toBe(false);
+    // Lift beyond COYOTE_PX -> outside coyote band
+    expect(shouldCoyoteClick({ x: 60, y: 144 + COYOTE_PX + 1, box, clicked: false, danger: false })).toBe(false);
+    // Collapsed box -> never fires
+    expect(shouldCoyoteClick({ x: 20, y: 103, box: { left: 20, top: 100, right: 20, bottom: 100 }, clicked: false, danger: false })).toBe(false);
+  });
+
+  test('isDuplicateAfterCoyote matches late clicks within COYOTE_DEDUP_MS (400 ms) and expires after', () => {
+    expect(COYOTE_DEDUP_MS).toBe(400);
+    expect(isDuplicateAfterCoyote(null, 100)).toBe(false);
+    expect(isDuplicateAfterCoyote(1000, 1000)).toBe(true);
+    expect(isDuplicateAfterCoyote(1000, 1400)).toBe(true);
+    expect(isDuplicateAfterCoyote(1000, 1401)).toBe(false);
+    expect(isDuplicateAfterCoyote(1000, 999)).toBe(false);
   });
 });
 

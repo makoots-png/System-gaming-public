@@ -166,9 +166,10 @@ group('the seeds as plan section 3.2 restates them', () => {
     expect([gust.kind, gust.shape.kind === 'radius' && gust.shape.radius, gust.ops.map(o => o.op === 'applyStatus' && o.key)]).toEqual(['blast', 4, ['prone']]);
   });
 
-  test('a multi-attack is one heavy strike: Three Heads costs one and a half actions at one and a half times the damage', () => {
-    const heads = named(seed('cerberus'), 'Three Heads');
-    expect([heads.kind, heads.cost.time, text(heads)]).toEqual(['strike', RULES.fight.cost.heavy, '1.5 * (1d8 + phys)']);
+  test('a multi-attack is one heavy strike: Three Heads costs one and a half actions at one and a half times the damage, and Cerberus tunes HP to 0.9', () => {
+    const cerb = seed('cerberus');
+    const heads = named(cerb, 'Three Heads');
+    expect([cerb.tweak.hp, heads.kind, heads.cost.time, text(heads)]).toEqual([0.9, 'strike', RULES.fight.cost.heavy, '1.5 * (1d8 + phys)']);
   });
 
   test('"+N AC" is a shield on itself: the Hobgoblin\'s Shield Wall', () => {

@@ -5,6 +5,8 @@
 export const TOUCH_SLOP = 10;
 /** Edge-slip coyote margin (px) outside a button box on a touch lift that stayed within TOUCH_SLOP. */
 export const COYOTE_PX = 8;
+/** Window (ms) after a fabricated coyote click during which a late native click on the same button is dropped. */
+export const COYOTE_DEDUP_MS = 400;
 /** Initial upward drag resistance slope (0.25x rubber-band effect) past resting y = 0. */
 export const RUBBER_FACTOR = 0.25;
 /** Soft asymptotic ceiling (px) for upward rubber-band displacement. */
@@ -36,6 +38,37 @@ export const exceedsTouchSlop = (dx: number, dy: number, slop: number = TOUCH_SL
 /** True when `(x, y)` lies inside `box` or within `pad` px of its edges (edge-slip coyote time). */
 export const withinCoyote = (x: number, y: number, box: TouchBox, pad: number = COYOTE_PX): boolean =>
   x >= box.left - pad && x <= box.right + pad && y >= box.top - pad && y <= box.bottom + pad;
+
+/** Inputs to `shouldCoyoteClick` after a non-slopped touch lift. */
+export type CoyoteLift = {
+  readonly x: number;
+  readonly y: number;
+  readonly box: TouchBox;
+  readonly clicked: boolean;
+  readonly danger: boolean;
+  readonly pad?: number;
+};
+
+/**
+ * True when a non-slopped touch lift outside `box` should fabricate a click:
+ * no native click already fired, the button is not `.danger` (D2), the box has non-zero size,
+ * and `(x, y)` landed outside `box` within `COYOTE_PX` of its edges.
+ */
+export function shouldCoyoteClick(lift: CoyoteLift): boolean {
+  if (lift.clicked || lift.danger) return false;
+  const { left, top, right, bottom } = lift.box;
+  if (right <= left || bottom <= top) return false;
+  const inside = lift.x >= left && lift.x <= right && lift.y >= top && lift.y <= bottom;
+  if (inside) return false;
+  return withinCoyote(lift.x, lift.y, lift.box, lift.pad ?? COYOTE_PX);
+}
+
+/** True when a click at `nowMs` lands within `windowMs` after a fabricated coyote click at `coyoteAtMs`. */
+export const isDuplicateAfterCoyote = (
+  coyoteAtMs: number | null,
+  nowMs: number,
+  windowMs: number = COYOTE_DEDUP_MS,
+): boolean => coyoteAtMs !== null && nowMs >= coyoteAtMs && nowMs - coyoteAtMs <= windowMs;
 
 /** Maps raw drag offset to rendered translateY: 1:1 downward, 0.25x asymptotic rubber-band upward. */
 export function rubberBand(rawY: number): number {

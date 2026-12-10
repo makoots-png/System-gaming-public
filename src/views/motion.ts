@@ -13,8 +13,9 @@
 import {
   SHEET_DRAG_IDLE,
   exceedsTouchSlop,
+  isDuplicateAfterCoyote,
   sheetDragStep,
-  withinCoyote,
+  shouldCoyoteClick,
   type SheetDragState,
 } from '../core/sheet-drag.ts';
 
@@ -395,16 +396,18 @@ let touchPressInstalled = false;
  * Installs passive delegated touch press feedback (`.m-down` applied in `requestAnimationFrame` on `pointerdown` for
  * `pointerType === 'touch'`). Zero DOM mutations and zero layout reads inside `pointerdown` or `pointerup` so
  * downstream handlers (such as `map.js` and `bindSheetDrag`) never force a synchronous layout inside a tap, while
- * `.m-down` still lands before frame 1 paints. Cancels `.m-down` before paint or mid-press as soon as travel exceeds
- * `TOUCH_SLOP` (10 px) or a scroll starts, cancels on `pointercancel`, holds 1 painted frame on lift, and applies
- * edge-slip coyote time (`COYOTE_PX`) if a finger within tolerance slips just past a button edge on lift.
+ * `.m-down` still lands before frame 1 paints. Past `TOUCH_SLOP` (10 px) or once a scroll starts, cancels only `.m-down`
+ * and coyote time while letting any browser-judged native click pass through (D3). Cancels on `pointercancel`, holds
+ * 1 painted frame on lift, applies edge-slip coyote time (`COYOTE_PX`) on non-`.danger` buttons (D2) when a finger
+ * within tolerance slips just past a button edge on lift, and drops a late duplicate native click on the same button
+ * for `COYOTE_DEDUP_MS` (400 ms) after a fabricated coyote click.
  */
 export function installTouchPress(): void {
   if (touchPressInstalled || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
   touchPressInstalled = true;
   type ActivePress = { el: HTMLElement; id: number; x: number; y: number; slopped: boolean; downRaf: number };
   let active: ActivePress | null = null;
-  let suppressEl: HTMLElement | null = null;
+  let coyoteDedup: { el: HTMLElement; at: number } | null = null;
 
   const cancelDownRaf = (p: ActivePress) => {
     if (p.downRaf) { cancelAnimationFrame(p.downRaf); p.downRaf = 0; }
@@ -454,8 +457,6 @@ export function installTouchPress(): void {
     detachAll();
     if (cur.slopped) {
       cancelDownRaf(cur);
-      suppressEl = cur.el;
-      requestAnimationFrame(() => { if (suppressEl === cur.el) suppressEl = null; });
       return;
     }
     const pendingDown = cur.downRaf !== 0;
@@ -472,9 +473,9 @@ export function installTouchPress(): void {
         && cur.el.getAttribute('aria-disabled') !== 'true' && !cur.el.closest('[inert], [data-mapbox]');
       if (canCoyote) {
         const box = cur.el.getBoundingClientRect();
-        if (box.width && box.height) {
-          const inside = liftX >= box.left && liftX <= box.right && liftY >= box.top && liftY <= box.bottom;
-          if (!inside && withinCoyote(liftX, liftY, box)) cur.el.click();
+        if (shouldCoyoteClick({ x: liftX, y: liftY, box, clicked, danger: cur.el.classList.contains('danger') })) {
+          cur.el.click();
+          coyoteDedup = { el: cur.el, at: performance.now() };
         }
       }
       if (pendingDown) {
@@ -491,16 +492,21 @@ export function installTouchPress(): void {
   };
 
   document.addEventListener('click', (ev: MouseEvent) => {
-    if (!suppressEl) return;
+    if (!coyoteDedup) return;
+    if (!isDuplicateAfterCoyote(coyoteDedup.at, performance.now())) {
+      coyoteDedup = null;
+      return;
+    }
     const target = ev.target instanceof Node ? ev.target : null;
-    if (target && suppressEl.contains(target)) {
+    if (target && coyoteDedup.el.contains(target)) {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      suppressEl = null;
+      coyoteDedup = null;
     }
   }, { capture: true });
 
   document.addEventListener('pointerdown', (ev: PointerEvent) => {
+    coyoteDedup = null;
     if (ev.pointerType !== 'touch') return;
     const raw = ev.target instanceof Element ? ev.target : null;
     const el = raw?.closest<HTMLElement>(PRESS_SELECTOR) ?? null;

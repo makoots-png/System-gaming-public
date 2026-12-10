@@ -58,7 +58,7 @@ test.describe('live motion: interruptible sheets, touch press, and swipe-to-dism
     });
   }
 
-  test('360px touch press depresses on frame 1, cancels past 10px touch tolerance or during scroll, and never falsely activates', async ({ device }) => {
+  test('360px touch press depresses on frame 1, lets native click pass past 10px slop (D3), exempts .danger from coyote tap (D2), and never activates on scroll', async ({ device }) => {
     const { page } = await device('gm-touch', { viewport: SMALL_PHONE, mouse: false });
     await setupGoblinDenGM(page);
     await gmTab(page, 'live');
@@ -83,9 +83,12 @@ test.describe('live motion: interruptible sheets, touch press, and swipe-to-dism
     expect(downCheck.tf, 'touch pointerdown scales button on frame 1').not.toBe('none');
     expect(downCheck.clearedOnCancel, 'pointercancel clears .m-down immediately').toBe(true);
 
-    // 2. Touch moving past 10 px tolerance clears .m-down before lift and suppresses activation.
+    // 2. D3: Touch moving past 10 px tolerance clears .m-down and skips coyote tap, while letting a browser-judged native click straight after pointerup (before the next frame) pass through.
     const slopResult = await page.evaluate(async () => {
       const btn = document.querySelector('#gm-actions [data-gm-act="award"]') as HTMLElement;
+      let count = 0;
+      const seen = () => { count++; };
+      btn.addEventListener('click', seen);
       const r = btn.getBoundingClientRect();
       const x = r.left + r.width / 2, y = r.top + r.height / 2;
       btn.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 12, pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
@@ -93,26 +96,68 @@ test.describe('live motion: interruptible sheets, touch press, and swipe-to-dism
       const downBefore = btn.classList.contains('m-down');
       window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 12, pointerType: 'touch', clientX: x, clientY: y + 18, bubbles: true }));
       const downAfterSlop = btn.classList.contains('m-down');
-      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 12, pointerType: 'touch', clientX: x, clientY: y + 18, bubbles: true }));
+      // Lift 3 px outside the bottom edge after exceeding 10 px slop, then dispatch the native click BEFORE the frame.
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 12, pointerType: 'touch', clientX: x, clientY: r.bottom + 3, bubbles: true }));
       btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-      return { downBefore, downAfterSlop };
+      const clicksAfterNative = count;
+      await new Promise(res => requestAnimationFrame(() => res(undefined)));
+      const clicksAfterFrame = count;
+      const sheetOpen = !document.getElementById('gm-sheet')?.hidden;
+      btn.removeEventListener('click', seen);
+      return { downBefore, downAfterSlop, clicksAfterNative, clicksAfterFrame, sheetOpen };
     });
     expect(slopResult.downBefore).toBe(true);
     expect(slopResult.downAfterSlop, '.m-down clears once touch moves past 10 px').toBe(false);
+    expect(slopResult.clicksAfterNative, 'native click straight after pointerup passes through past 10 px slop (D3)').toBe(1);
+    expect(slopResult.clicksAfterFrame, 'coyote tap stays off past 10 px slop after the frame').toBe(1);
+    expect(slopResult.sheetOpen, 'native click opens sheet').toBe(true);
+    await page.locator('#gm-sheet [data-gm-sh-close]').tap();
     await expect(page.locator('#gm-sheet')).toBeHidden();
 
-    // 3. Edge-slip coyote time: touch starts near bottom edge, moves 5 px (within 10 px slop) to 3 px outside box, and lifts -> still activates.
-    await page.evaluate(() => {
+    // 3. Edge-slip coyote time: touch starts near bottom edge, moves 5 px (within 10 px slop) to 3 px outside box, and lifts -> activates once, and drops a late duplicate native click (U2-1).
+    const coyoteDedup = await page.evaluate(async () => {
       const btn = document.querySelector('#gm-actions [data-gm-act="bcast"]') as HTMLElement;
+      let count = 0;
+      const seen = () => { count++; };
+      btn.addEventListener('click', seen);
       const r = btn.getBoundingClientRect();
       const x = r.left + r.width / 2;
       btn.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 13, pointerType: 'touch', clientX: x, clientY: r.bottom - 2, bubbles: true }));
       window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 13, pointerType: 'touch', clientX: x, clientY: r.bottom + 3, bubbles: true }));
       window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 13, pointerType: 'touch', clientX: x, clientY: r.bottom + 3, bubbles: true }));
+      await new Promise(res => requestAnimationFrame(() => res(undefined)));
+      const afterCoyote = count;
+      btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      const afterLateNative = count;
+      btn.removeEventListener('click', seen);
+      return { afterCoyote, afterLateNative };
     });
+    expect(coyoteDedup.afterCoyote, 'coyote tap activates non-danger button').toBe(1);
+    expect(coyoteDedup.afterLateNative, 'late duplicate click within 400 ms is dropped').toBe(1);
     await expect(page.locator('#gm-sheet[data-gm-sheet="bcast"]')).toBeVisible();
     await page.locator('#gm-sheet [data-gm-sh-close]').tap();
     await expect(page.locator('#gm-sheet')).toBeHidden();
+
+    // 3b. D2: .danger button is exempt from coyote tap so sliding a finger off a destructive button aborts it.
+    const dangerCoyote = await page.evaluate(async () => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'danger';
+      btn.textContent = 'Delete test';
+      btn.style.cssText = 'position:fixed;left:40px;top:120px;width:120px;height:44px;z-index:9999';
+      document.body.appendChild(btn);
+      let clicks = 0;
+      btn.addEventListener('click', () => { clicks++; });
+      const r = btn.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      btn.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 14, pointerType: 'touch', clientX: x, clientY: r.bottom - 2, bubbles: true }));
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 14, pointerType: 'touch', clientX: x, clientY: r.bottom + 3, bubbles: true }));
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 14, pointerType: 'touch', clientX: x, clientY: r.bottom + 3, bubbles: true }));
+      await new Promise(res => requestAnimationFrame(() => res(undefined)));
+      btn.remove();
+      return clicks;
+    });
+    expect(dangerCoyote, '.danger button never fires coyote tap on edge slip (D2)').toBe(0);
 
     // 4. Real CDP touch scroll starting on a button clears .m-down during the scroll and never activates it.
     const cdp = await page.context().newCDPSession(page);

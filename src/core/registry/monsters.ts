@@ -225,7 +225,7 @@ export const SEEDS: readonly MonsterSeed[] = [
   ['high-orc', 'High Orc', 'C', 'Humanoid', 'brute', 'normal', { hp: 1.2, stats: { ins: -4 } }, [{ kind: 'curse', name: 'War Cry', applies: status('frightened') }],
     ['Rage: +4 damage, resistance to physical when under half HP'],
     'Orc warlords with greataxes.'],
-  ['cerberus', 'Cerberus', 'C', 'Beast', 'brute', 'boss', { hp: 1.1, stats: { ins: 8 } },
+  ['cerberus', 'Cerberus', 'C', 'Beast', 'brute', 'boss', { hp: 0.9, stats: { ins: 8 } },
     [{ kind: 'strike', name: 'Three Heads', heavy: true }, { kind: 'blast', name: 'Hellfire Breath', feet: 30 }],
     ['Hounds of the Gate: calls 1d4 hellhounds at half HP'],
     'Triple-headed guardian of the double dungeon.'],
