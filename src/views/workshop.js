@@ -30,6 +30,7 @@ import { CATALOG_MAX, DOC_MAX, catalogDoc } from '../core/protocol.ts';
 import { CATALOG_CONFLICT_WORDS } from '../core/sync/catalog-publish.ts';
 import { duplicateFeat, featOff, featOn, removeFeat } from '../core/library.ts';
 import { storyMaker } from './story-maker.js';
+import { readyGateMaker } from './gate-fields.js';
 import { storyMeta } from '../core/story/story.ts';
 import { STORY_WORDS, isRunning } from '../core/story/run.ts';
 
@@ -38,19 +39,51 @@ import { STORY_WORDS, isRunning } from '../core/story/run.ts';
  * and GM Prep's Make row (`src/views/gm.js`).
  */
 export const WORKSHOP_KINDS = [
-  { id: 'status', title: 'Statuses', singular: 'Status', empty: 'A status, such as Poisoned or Slowed, adds effects to a hunter or monster.', newLabel: 'New status' },
-  { id: 'item', title: 'Items', singular: 'Item', empty: 'An item is gear, a potion, or loot that a hunter carries, equips, or uses.', newLabel: 'New item' },
-  { id: 'skill', title: 'Skills', singular: 'Skill', empty: 'A skill is an ability a hunter or monster uses in a fight. It can deal damage, heal, shield, or apply a status.', newLabel: 'New skill' },
-  { id: 'monster', title: 'Monsters', singular: 'Monster', empty: 'Create a custom monster with its own rank, archetype, tier, abilities, starting statuses, and loot.', newLabel: 'New monster' },
-  { id: 'npc', title: 'NPCs', singular: 'NPC', empty: 'An NPC is a hunter that no player controls. It fights for the hunters or for the foes, and it takes its turns automatically.', newLabel: 'New NPC' },
-  { id: 'bundle', title: 'Bundles', singular: 'Bundle', empty: 'A bundle is a saved reward you can give again, including XP, gold, items, titles, skills, statuses, or custom favors (boons).', newLabel: 'New bundle' },
-  { id: 'map', title: 'Maps', singular: 'Map', empty: 'A map with walls, cover, rough ground, pits, lasting fields, starting spots, and fog. You can assign a map to a gate.', newLabel: 'New map' },
-  { id: 'feat', title: 'Feats', singular: 'Feat', empty: 'A feat tracks something a hunter does, like defeating 100 beasts, and rewards them automatically. Create your own, or edit or turn off a built-in feat.', newLabel: 'New feat' },
-  { id: 'story', title: 'Stories', singular: 'Story', empty: 'A story is a set of chapters that you open one at a time over several sessions. When you open a chapter, you can display a window to players, send a reward, and issue a quest. Nothing in a story happens until you open its chapter.', newLabel: 'New story' },
-  { id: 'gate', title: 'Ready gates', singular: 'Ready gate', empty: 'A ready gate saves a gate\'s map, monsters, NPCs, difficulty, notes, and clear rewards so you can reuse or share it. Save any gate from the Gates screen.', newLabel: '' },
+  { id: 'status', title: 'Statuses', singular: 'Status', empty: 'A status, such as Poisoned or Slowed, adds effects to a hunter or monster.', newLabel: 'New status', makeLabel: 'Make status' },
+  { id: 'item', title: 'Items', singular: 'Item', empty: 'An item is gear, a potion, or loot that a hunter carries, equips, or uses.', newLabel: 'New item', makeLabel: 'Make item' },
+  { id: 'skill', title: 'Skills', singular: 'Skill', empty: 'A skill is an ability a hunter or monster uses in a fight. It can deal damage, heal, shield, or apply a status.', newLabel: 'New skill', makeLabel: 'Make skill' },
+  { id: 'monster', title: 'Monsters', singular: 'Monster', empty: 'Create a custom monster with its own rank, archetype, tier, abilities, starting statuses, and loot.', newLabel: 'New monster', makeLabel: 'Make monster' },
+  { id: 'npc', title: 'NPCs', singular: 'NPC', empty: 'An NPC is a hunter that no player controls. It fights for the hunters or for the foes, and it takes its turns automatically.', newLabel: 'New NPC', makeLabel: 'Make NPC' },
+  { id: 'bundle', title: 'Bundles', singular: 'Bundle', empty: 'A bundle is a saved reward you can give again, including XP, gold, items, titles, skills, statuses, or custom favors (boons).', newLabel: 'New bundle', makeLabel: 'Make bundle' },
+  { id: 'map', title: 'Maps', singular: 'Map', empty: 'A map with walls, cover, rough ground, pits, lasting fields, starting spots, and fog. You can assign a map to a gate.', newLabel: 'New map', makeLabel: 'Make map' },
+  { id: 'feat', title: 'Feats', singular: 'Feat', empty: 'A feat tracks something a hunter does, like defeating 100 beasts, and rewards them automatically. Create your own, or edit or turn off a built-in feat.', newLabel: 'New feat', makeLabel: 'Make feat' },
+  { id: 'story', title: 'Stories', singular: 'Story', empty: 'A story is a set of chapters that you open one at a time over several sessions. When you open a chapter, you can display a window to players, send a reward, and issue a quest. Nothing in a story happens until you open its chapter.', newLabel: 'New story', makeLabel: 'Make story' },
+  { id: 'gate', title: 'Ready gates', singular: 'Ready gate', empty: 'A ready gate saves a gate\'s map, monsters, NPCs, difficulty, notes, and clear rewards so you can reuse or share it. Create one here or save any gate from the Gates screen.', newLabel: 'New ready gate', makeLabel: 'Make ready gate' },
 ];
 const WORKSHOP_TABS = WORKSHOP_KINDS.map(k => ({ id: k.id, label: k.title }));
 const WORKSHOP_TAB_IDS = WORKSHOP_KINDS.map(k => k.id);
+
+/**
+ * Opens the New maker for Workshop kind `kind` (shared by Workshop and GM Prep's Make row).
+ * Items intentionally use `loot.ref({})` (`keep: true`) so both callers always save to `library.items`.
+ * @param {import('./app.ts').App} app
+ * @param {string} kind
+ */
+export async function newWorkshopEntry(app, kind) {
+  const A = app.api;
+  if (kind === 'status') return void await A.forge.status({ mode: 'library' });
+  if (kind === 'item') return void await A.loot.ref({});
+  if (kind === 'skill') return void await A.skills.make({ give: [] });
+  if (kind === 'monster') return void await A.bestiary.make(null);
+  if (kind === 'npc') return void await A.npcs.make(null);
+  if (kind === 'bundle') return void await bundleMaker(app, null);
+  if (kind === 'map') return void await A.maps.make(null);
+  if (kind === 'feat') return void await featMaker(app, null);
+  if (kind === 'story') return void await storyMaker(app, null);
+  if (kind === 'gate') return void await readyGateMaker(app, null);
+}
+
+/**
+ * Writes `kind` to both the Workshop view tab and device memory (`workshop-tab`).
+ * @param {import('./app.ts').App} app
+ * @param {string} kind
+ */
+function setWorkshopTab(app, kind) {
+  const tabId = oneOf(kind, WORKSHOP_TAB_IDS, 'status');
+  app.store.device('workshop-tab').write(tabId);
+  app.setTab('workshop', tabId);
+  return tabId;
+}
 /** Input debounce for cross-kind search (measured 180 ms max / 53 ms avg on a 1,220-entry library at 360 px). */
 const SEARCH_DEBOUNCE_MS = 120;
 /** Each section's kind in a pack (src/core/pack.ts). */
@@ -151,7 +184,7 @@ export function register(app) {
           boss ? `Boss: ${boss}` : '',
           npcCount ? `${npcCount} NPC${npcCount === 1 ? '' : 's'}` : '',
         ].filter(Boolean).join(' · ');
-        return [r.slug, r.name, `${r.rank}-rank ${r.type}`, meta, ['addGate', 'startGate', 'dup', 'del', 'share']];
+        return [r.slug, r.name, `${r.rank}-rank ${r.type}`, meta, ['edit', 'addGate', 'startGate', 'dup', 'del', 'share']];
       });
     }
     if (kind === 'npc') {
@@ -240,8 +273,8 @@ export function register(app) {
     const { spec, rows, built } = data;
     const { id: kind, title, empty, newLabel } = spec;
     const headBtn = newLabel
-      ? `${kind === 'item' ? '<button type="button" data-open-shop>Stock shop</button>' : ''}<button type="button" class="primary" data-new>${esc(newLabel)}</button>`
-      : kind === 'gate' ? '<button type="button" data-open-gates>Open Gates</button>' : '';
+      ? `${kind === 'item' ? '<button type="button" data-open-shop>Stock shop</button>' : kind === 'gate' ? '<button type="button" data-open-gates>Open Gates</button>' : ''}<button type="button" class="primary" data-new>${esc(newLabel)}</button>`
+      : '';
     const builtFold = built.length
       ? `<details class="ws-fold ws-built" data-fold="built"${searching ? ' open' : ''}><summary>${BUILT_LABEL[kind]} (${built.length})</summary><ul class="ws-list">${built.map(rowHtml).join('')}</ul></details>`
       : '';
@@ -256,9 +289,9 @@ export function register(app) {
   // ── what a button does ──
   async function act(kind, a, id) {
     const L = lib();
+    if (a === 'new') return void await newWorkshopEntry(app, kind);
     if (a === 'share') return void await A().share.entry(PACK_KIND[kind], id);
     if (kind === 'status') {
-      if (a === 'new') return void await A().forge.status({ mode: 'library' });
       const def = L.statuses[id];
       if (a === 'edit') return void await A().forge.status({ mode: 'library', edit: id });
       if (a === 'dup' && def) {
@@ -275,7 +308,7 @@ export function register(app) {
       return;
     }
     if (kind === 'feat') {
-      if (a === 'new' || a === 'edit') return void await featMaker(app, a === 'new' ? null : id);
+      if (a === 'edit') return void await featMaker(app, id);
       const d = L.feats[id] || (BUILT_IN_FEATS.find(([k]) => k === id) || [])[1];
       if (!d) return;
       if (a === 'off' || a === 'on' || a === 'dup') {
@@ -289,7 +322,6 @@ export function register(app) {
     }
     if (kind === 'item') {
       const defId = parseItemDefId(id), def = defId && Object.hasOwn(L.items, defId) ? L.items[defId] : null;
-      if (a === 'new') return void await A().loot.ref({});
       if (!defId) return;
       const it = A().inventory.grant(refGrant(defId));
       if (a === 'shopAdd' || a === 'shopDel') {
@@ -313,7 +345,6 @@ export function register(app) {
     }
     if (kind === 'skill') {
       const k = L.skills.find(x => x.id === id);
-      if (a === 'new') return void await A().skills.make({ give: [] });
       if (!k) return;
       if (a === 'edit') return void await A().skills.make({ initial: k });
       if (a === 'give') return void await A().skills.give(k);
@@ -323,7 +354,6 @@ export function register(app) {
     }
     if (kind === 'bundle') {
       const b = A().bundles.list().find(x => x.id === id);
-      if (a === 'new') return void await bundleMaker(app, null);
       if (!b) return;
       if (a === 'award') return A().award.open(b.rewards, b.id);
       if (a === 'edit') return void await bundleMaker(app, b);
@@ -336,7 +366,6 @@ export function register(app) {
     }
     if (kind === 'story') {
       const st = L.stories.find(x => x.id === id);
-      if (a === 'new') return void await storyMaker(app, null);
       if (!st) return;
       if (a === 'turnOn') return void await A().stories.turnOn(st.id);
       if (a === 'edit') return void await storyMaker(app, st);
@@ -349,6 +378,7 @@ export function register(app) {
     if (kind === 'gate') {
       const bp = L.gates.find(x => x.id === id);
       if (!bp) return;
+      if (a === 'edit') return void await readyGateMaker(app, bp);
       if (a === 'addGate') {
         const g = A().gates.addTemplate(bp.id);
         if (!g) return;
@@ -367,7 +397,6 @@ export function register(app) {
     }
     if (kind === 'map') {
       const mp = L.maps.find(x => x.id === id);
-      if (a === 'new') return void await A().maps.make(null);
       if (!mp) return;
       if (a === 'edit') return void await A().maps.make(mp);
       if (a === 'dup') return void dup('maps', mp, 'mp', 40, LIMITS.libraryMaps);
@@ -376,7 +405,6 @@ export function register(app) {
     }
     if (kind === 'npc') {
       const N = A().npcs;
-      if (a === 'new') return void await N.make(null);
       const n = id ? N.get(id) : null;
       if (!n) return;
       if (a === 'edit') return void await N.make(n);
@@ -392,7 +420,6 @@ export function register(app) {
       return;
     }
     const B = A().bestiary, m = id ? B.get(id) : null;
-    if (a === 'new') return void await B.make(null);
     if (!m) return;
     if (a === 'edit') return void await B.make(m);
     if (a === 'dup') return void B.save({ ...m, name: copyName(m.name, store.get().monsters.map(x => x.name), 60) }, true);
@@ -424,9 +451,8 @@ export function register(app) {
       }
     }
     if (qInput && qInput.value) qInput.value = '';
-    tabMemory.write(tabId);
     const same = app.tab('workshop') === tabId;
-    app.setTab('workshop', tabId);
+    setWorkshopTab(app, tabId);
     if (same && hadQuery) paint(el);
     const btn = el.querySelector(`[data-ws-tab="${tabId}"]`);
     if (btn) {

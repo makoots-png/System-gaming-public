@@ -1445,9 +1445,13 @@ function searchable(sel) {
   q.setAttribute('aria-label', `Search ${sel.getAttribute('aria-label') || 'the list'}`);
   // its typing changes only the list it filters: the form around it reads nothing from it
   for (const type of ['input', 'change']) q.addEventListener(type, e => e.stopPropagation());
+  q.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); sel.focus(); }
+  });
   q.addEventListener('input', () => {
     const t = q.value.trim().toLowerCase();
     for (const o of sel.options) o.hidden = !!t && !!o.value && !o.selected && !o.text.toLowerCase().includes(t);
+    for (const g of sel.querySelectorAll('optgroup')) g.hidden = [...g.children].every(o => o.hidden);
   });
   sel.replaceWith(box);
   box.append(q, sel);
@@ -1504,7 +1508,7 @@ export function register(app) {
 .mk-fx-top{display:flex;gap:6px;align-items:center}
 .mk-fx-top select{flex:1 1 0;min-width:0}
 .mk-pick{display:flex;flex-direction:column;gap:4px;flex:1 1 0;min-width:0}
-.mk-pick .mk-pick-q{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
+.mk-pick .mk-pick-q,.mk-pick select{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
 .mk-keep{flex:1 1 0;min-width:0;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
 .mk-fx-two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:6px}
 .mk-tiers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}

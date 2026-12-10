@@ -123,6 +123,26 @@ test('Workshop shows 10 kind chips with live counts, switches one kind at a time
     await expect(ws(page).locator('[data-ws-clear]').first()).toBeHidden();
   });
 
+  await test.step('filling search and tapping a chip inside the 120 ms debounce flushes the search first', async () => {
+    const search = ws(page).locator('[data-ws-q]');
+    // 1. Change query to match Monster and immediately tap the Monster chip without waiting for debounce:
+    //    flush must paint the new matches so Monster stays in search mode with Frost Wolf visible.
+    await search.fill('frost');
+    await ws(page).locator('[data-ws-tab="monster"]').tap();
+    await expect(search).toHaveValue('frost');
+    await expect(ws(page).locator('[data-ws="monster"] li', { hasText: 'Frost Wolf' })).toBeVisible();
+    await expect(ws(page).locator('[data-ws-body]')).toHaveAttribute('role', 'region');
+
+    // 2. Empty search and immediately tap the active chip inside 120 ms:
+    //    flush must clear search results and restore the idle tabpanel instead of leaving stale results.
+    await search.fill('');
+    await ws(page).locator('[data-ws-tab="gate"]').tap();
+    await expect(search).toHaveValue('');
+    await expect(ws(page).locator('[data-ws-body]')).toHaveAttribute('role', 'tabpanel');
+    await expect(ws(page).locator('[data-ws]')).toHaveCount(1);
+    await expect(ws(page).locator('[data-ws="gate"]')).toBeVisible();
+  });
+
   await test.step('last chosen Workshop kind is remembered on the device across a reload', async () => {
     await workshopTab(page, 'map');
     await page.reload();
@@ -143,7 +163,7 @@ test('Workshop shows 10 kind chips with live counts, switches one kind at a time
   });
 });
 
-test('GM Prep Make row offers all 10 Workshop kinds and opens each maker (and Gates for Ready gate)', async ({ device }) => {
+test('GM Prep Make row offers all 10 Workshop kinds and opens every maker including Ready gate', async ({ device }) => {
   const page = (await device('gm', { viewport: SMALL_PHONE })).page;
   await setupGoblinDenGM(page);
   await gmTab(page, 'prep');
@@ -162,6 +182,7 @@ test('GM Prep Make row offers all 10 Workshop kinds and opens each maker (and Ga
     ['map', 'New map', page.locator('.mpm-overlay [role=dialog]')],
     ['feat', 'New feat', page.locator('.fm-overlay [role=dialog]')],
     ['story', 'New story', page.locator('.stm-overlay [role=dialog]')],
+    ['gate', 'New ready gate', page.locator('.gfm-overlay [role=dialog]')],
   ];
 
   for (const [kind, heading, dlg] of modals) {
@@ -172,11 +193,6 @@ test('GM Prep Make row offers all 10 Workshop kinds and opens each maker (and Ga
       await expect(dlg).toHaveCount(0);
     });
   }
-
-  await test.step('Make ready gate opens the Gates screen', async () => {
-    await page.locator('#gm-make [data-make="gate"]').tap();
-    await expect(page.locator('#view-gates')).toBeVisible();
-  });
 });
 
 test('at 1280 Workshop wraps kind chips cleanly and GM Prep Make row fits without sideways overflow', async ({ device }) => {

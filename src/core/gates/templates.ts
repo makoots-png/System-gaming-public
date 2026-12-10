@@ -403,6 +403,8 @@ export const GATE_TEMPLATE_WORDS = {
   quickStartButton: 'Quick start',
   editPartyButton: 'Edit party',
   addButton: 'Add to gates',
+  newButton: 'New ready gate',
+  editButton: 'Edit',
   saveAsReadyButton: 'Save as ready gate',
   savePromptTitle: 'Save as ready gate',
   savePromptBody: 'Save the map, monsters, NPCs, difficulty, notes, and clear rewards to reuse or share later. Status and raid progress are left out.',

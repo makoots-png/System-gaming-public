@@ -1,9 +1,10 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, gmSection, gmRulesAdvanced, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
 import { RETURN_WORDS, returnNotice } from '../../src/core/hunter/penalty.ts';
 import { newNpc, npcSheet, npcTierPreset, npcXp } from '../../src/core/registry/npcs.ts';
+import { GATE_TEMPLATE_WORDS } from '../../src/core/gates/templates.ts';
 
 /**
  * Each of `n` hunters' share of what a world gate pays, by the rule (design 4.1): a pot of `gateParty` times the
@@ -1850,4 +1851,306 @@ test('GM saves a gate as a ready gate, launches it from GM Gate sheet, deletes t
   const playerText = await player.locator('#view-gates').innerText();
   expect(playerText).not.toContain('Save as ready gate');
   expect(playerText).not.toContain('Friday Goblin Vault');
+});
+
+test('Ready gates can be created and edited in place from Workshop and Gates, with searchable pickers and readable phone monster rows at 360px', async ({ device }) => {
+  const page = (await device('gm', { viewport: SMALL_PHONE })).page;
+  await setupGoblinDenGM(page);
+
+  // Seed 2 custom maps (1 + 12 built-in + 2 custom = 15 > 14 -> searchable map picker) and 15 NPCs (> 14 -> searchable NPC picker).
+  await page.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.library.maps.push(
+        { id: 'mp901', name: 'Amber Foundry', w: 12, h: 10, tiles: '.'.repeat(120), fog: false, sight: 8, starts: { party: [], foe: [] }, zones: [] },
+        { id: 'mp902', name: 'Glass Spire', w: 12, h: 10, tiles: '.'.repeat(120), fog: true, sight: 6, starts: { party: [], foe: [] }, zones: [] },
+      );
+      for (let i = 1; i <= 15; i++) {
+        d.library.npcs.push({
+          id: `npc_${900 + i}`,
+          name: i === 12 ? 'Sera Vance' : `Guild Scout ${i}`,
+          rank: 'D',
+          defaultSide: i === 12 ? 'foe' : 'party',
+          archetype: 'skirmisher',
+          tier: 'normal',
+          skill: 3,
+          tweak: {},
+          abilities: [],
+          statuses: [],
+          notes: '',
+        });
+      }
+    }, 'test-c7-setup');
+  });
+
+  await test.step('New ready gate from Workshop uses Start from a template, omits live status and break day, and saves to library.gates', async () => {
+    await workshopTab(page, 'gate');
+    await expect(page.locator('#view-workshop [data-ws="gate"] [data-new]')).toHaveText(GATE_TEMPLATE_WORDS.newButton);
+    await page.locator('#view-workshop [data-ws="gate"] [data-new]').tap();
+
+    const dlg = page.locator('.gfm-overlay [role=dialog]');
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByRole('heading', { name: 'New ready gate' })).toBeVisible();
+    await expect(dlg.locator('select[name="status"]')).toHaveCount(0);
+    await expect(dlg.locator('input[name="breakDay"]')).toHaveCount(0);
+
+    // Blank name is refused calmly
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg.locator('[data-err]')).toContainText('Name the ready gate.');
+
+    // Start from a shipped template populates the form cleanly
+    await dlg.locator('[data-mk-starts] [data-start="drainage-culvert-crawl"]').tap();
+    await expect(dlg.locator('input[name="name"]')).toHaveValue('Drainage Culvert Crawl');
+    await dlg.locator('input[name="name"]').fill('Obsidian Trench');
+    await dlg.locator('select[name="rank"]').selectOption('C');
+    await dlg.locator('select[name="type"]').selectOption('red');
+
+    // Searchable map picker filters across Library and Built-in optgroups and hides empty optgroups
+    const mapSel = dlg.locator('select[name="map"]');
+    const mapField = mapSel.locator('xpath=ancestor::span[contains(@class,"mk-pick")]');
+    await expect(mapField.locator('.mk-pick-q')).toBeVisible();
+    // Clear selected Built-in map to Open arena so typing "glass" hides every Built-in option and the Built-in optgroup itself
+    await mapSel.selectOption('');
+    await mapField.locator('.mk-pick-q').fill('glass');
+    const mapFilter = await mapSel.evaluate((s: HTMLSelectElement) => {
+      const opts = [...s.options];
+      const byVal = (v: string) => opts.find(o => o.value === v)?.hidden ?? null;
+      const grpHidden = (label: string) => (s.querySelector(`optgroup[label="${label}"]`) as HTMLOptGroupElement | null)?.hidden ?? null;
+      return {
+        glassHidden: byVal('mp902'),
+        amberHidden: byVal('mp901'),
+        cryptHidden: byVal('seed:sunken-crypt'),
+        libraryGrpHidden: grpHidden('Library'),
+        builtInGrpHidden: grpHidden('Built-in'),
+      };
+    });
+    expect(mapFilter).toEqual({
+      glassHidden: false,
+      amberHidden: true,
+      cryptHidden: true,
+      libraryGrpHidden: false,
+      builtInGrpHidden: true,
+    });
+    await mapSel.selectOption('mp902');
+
+    // Searchable boss picker filters the bestiary and hides non-matching options
+    const bossSel = dlg.locator('select[name="boss"]');
+    const bossField = bossSel.locator('xpath=ancestor::span[contains(@class,"mk-pick")]');
+    await expect(bossField.locator('.mk-pick-q')).toBeVisible();
+    await bossField.locator('.mk-pick-q').fill('igris');
+    const bossFilter = await bossSel.evaluate((s: HTMLSelectElement) => {
+      const opts = [...s.options];
+      return {
+        igrisHidden: opts.find(o => o.value === 'seed:igris')?.hidden ?? null,
+        goblinHidden: opts.find(o => o.value === 'seed:goblin')?.hidden ?? null,
+      };
+    });
+    expect(bossFilter).toEqual({ igrisHidden: false, goblinHidden: true });
+    await bossSel.selectOption('seed:igris');
+
+    // Searchable NPC picker filters >14 NPCs, hides non-matching NPCs, and auto-sets Fights for from defaultSide
+    await dlg.locator('[data-act="add-npc"]').tap();
+    const npcRow = dlg.locator('[data-nrow]').first();
+    const npcSearch = npcRow.locator('.mk-pick-q');
+    await expect(npcSearch).toBeVisible();
+    await npcSearch.fill('sera');
+    const npcFilter = await npcRow.locator('select[name="nid"]').evaluate((s: HTMLSelectElement) => {
+      const opts = [...s.options];
+      return {
+        seraHidden: opts.find(o => o.value === 'npc_912')?.hidden ?? null,
+        otherHidden: opts.find(o => o.value === 'npc_905')?.hidden ?? null,
+      };
+    });
+    expect(npcFilter).toEqual({ seraHidden: false, otherHidden: true });
+    await npcRow.locator('select[name="nid"]').selectOption('npc_912');
+    await expect(npcRow.locator('select[name="nside"]')).toHaveValue('foe');
+
+    // Phone monster row at 360px: full-width Monster select over one Count/Wave/Remove row with zero sideways overflow
+    const firstRow = dlg.locator('[data-mrow]:not([data-nrow])').first();
+    const rowGeom = await firstRow.evaluate(el => {
+      const rowRect = el.getBoundingClientRect();
+      const m = el.querySelector('select[name="mid"]')!.getBoundingClientRect();
+      const c = el.querySelector('input[name="cnt"]')!.getBoundingClientRect();
+      const w = el.querySelector('select[name="wave"]')!.getBoundingClientRect();
+      const r = el.querySelector('[data-act="rm-row"]')!.getBoundingClientRect();
+      return {
+        fullWidthMonster: m.width >= rowRect.width - 2,
+        controlsBelow: c.top >= m.bottom - 1 && Math.abs(c.bottom - w.bottom) <= 2 && Math.abs(w.bottom - r.bottom) <= 2,
+        ordered: c.right <= w.left + 1 && w.right <= r.left + 1,
+        rmHeight: r.height,
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      };
+    });
+    expect(rowGeom.fullWidthMonster).toBe(true);
+    expect(rowGeom.controlsBelow).toBe(true);
+    expect(rowGeom.ordered).toBe(true);
+    expect(rowGeom.rmHeight).toBeGreaterThanOrEqual(44);
+    expect(rowGeom.pageOverflow).toBe(false);
+
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg).toHaveCount(0);
+
+    const saved = await page.evaluate(() => hunterApp.store.get().library.gates.find((g: any) => g.name === 'Obsidian Trench'));
+    expect(saved).toMatchObject({ name: 'Obsidian Trench', rank: 'C', type: 'red', mapId: 'mp902', bossId: 'seed:igris' });
+    expect(saved.npcs).toEqual([{ npcId: 'npc_912', count: 1, side: 'foe' }]);
+    expect('status' in saved).toBe(false);
+    expect('breakDay' in saved).toBe(false);
+  });
+
+  await test.step('Saved ready gate gets Edit in Workshop and in the Ready Gates panel, and Ready Gates panel gets New ready gate', async () => {
+    // Edit from Workshop by tapping the saved row
+    await page.locator('#view-workshop [data-ws="gate"] li', { hasText: 'Obsidian Trench' }).locator('[data-act="edit"]').tap();
+    const dlg = page.locator('.gfm-overlay [role=dialog]');
+    await expect(dlg.getByRole('heading', { name: 'Edit ready gate' })).toBeVisible();
+    await expect(dlg.locator('[data-mk-starts]')).toHaveCount(0);
+    await dlg.locator('textarea[name="notes"]').fill('Edited in Workshop.');
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg).toHaveCount(0);
+
+    // Go to Gates -> Ready gates fold: verify New ready gate button and Edit on the saved card
+    await go(page, 'gates');
+    const fold = page.locator('#view-gates #gt-tpls');
+    await fold.locator('summary').tap();
+    await expect(fold.locator('[data-act="tpl-new"]')).toHaveText(GATE_TEMPLATE_WORDS.newButton);
+
+    const savedCard = fold.locator('[data-tpl-custom="true"]', { hasText: 'Obsidian Trench' });
+    await expect(savedCard).toContainText('Edited in Workshop.');
+    await savedCard.locator('[data-act="tpl-edit"]').tap();
+    await expect(dlg.getByRole('heading', { name: 'Edit ready gate' })).toBeVisible();
+    await dlg.locator('input[name="name"]').fill('Obsidian Trench II');
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg).toHaveCount(0);
+
+    await expect(fold.locator('[data-tpl-custom="true"]', { hasText: 'Obsidian Trench II' })).toBeVisible();
+    const count = await page.evaluate(() => hunterApp.store.get().library.gates.length);
+    expect(count).toBe(1);
+
+    // New ready gate from Ready gates panel also opens the maker
+    await fold.locator('[data-act="tpl-new"]').tap();
+    await expect(dlg.getByRole('heading', { name: 'New ready gate' })).toBeVisible();
+    await dlg.locator('input[name="name"]').fill('Quick Vault');
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg).toHaveCount(0);
+    expect(await page.evaluate(() => hunterApp.store.get().library.gates.length)).toBe(2);
+  });
+
+  await test.step('Editing a ready gate with deleted monster, boss, NPC, and map preserves all ids unchanged and flags a stale preset when rank changes', async () => {
+    await page.evaluate(() => {
+      hunterApp.store.update((d: any) => {
+        d.library.gates.push({
+          id: 'gt99',
+          name: 'Orphan Vault',
+          rank: 'B',
+          type: 'double',
+          mapId: 'mp999',
+          monsters: [{ monsterId: 'm999', count: 2 }],
+          bossId: 'm998',
+          npcs: [{ npcId: 'npc_999', count: 1, side: 'foe' }],
+          difficulty: { gate: { at: 'default' }, boss: { at: 'follows' } },
+          solo: false,
+          notes: 'References deleted entities.',
+          preset: { at: 'edited', xp: 400, gold: 120, crystal: 2, items: [] },
+        });
+      }, 'test-c7-orphan-gate');
+    });
+    await workshopTab(page, 'gate');
+    await page.locator('#view-workshop [data-ws="gate"] li[data-id="gt99"] [data-act="edit"]').tap();
+    const dlg = page.locator('.gfm-overlay [role=dialog]');
+    await expect(dlg).toBeVisible();
+    const unknownLabels = await dlg.evaluate(root => {
+      const selText = (q: string) => {
+        const s = root.querySelector(q) as HTMLSelectElement | null;
+        return s && s.selectedOptions[0] ? s.selectedOptions[0].textContent : null;
+      };
+      return {
+        monster: selText('select[name="mid"]'),
+        boss: selText('select[name="boss"]'),
+        npc: selText('select[name="nid"]'),
+        map: selText('select[name="map"]'),
+      };
+    });
+    expect(unknownLabels).toEqual({
+      monster: 'Unknown monster',
+      boss: 'Unknown monster',
+      npc: 'Unknown NPC',
+      map: 'Unknown map',
+    });
+    // Changing rank flags the saved clear reward as set for the previous roster; restoring rank clears the note
+    await expect(dlg.locator('.mk-preview')).not.toContainText('set for the previous roster');
+    await dlg.locator('select[name="rank"]').selectOption('A');
+    await expect(dlg.locator('.mk-preview')).toContainText('set for the previous roster');
+    await dlg.locator('select[name="rank"]').selectOption('B');
+    await expect(dlg.locator('.mk-preview')).not.toContainText('set for the previous roster');
+
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg).toHaveCount(0);
+
+    const saved = await page.evaluate(() => hunterApp.store.get().library.gates.find((g: any) => g.id === 'gt99'));
+    expect(saved).toMatchObject({
+      id: 'gt99',
+      name: 'Orphan Vault',
+      rank: 'B',
+      type: 'double',
+      mapId: 'mp999',
+      monsters: [{ monsterId: 'm999', count: 2 }],
+      bossId: 'm998',
+      npcs: [{ npcId: 'npc_999', count: 1, side: 'foe' }],
+      preset: { at: 'edited', xp: 400, gold: 120, crystal: 2, items: [] },
+    });
+    await go(page, 'gates');
+  });
+
+  await test.step('Live gate edit form keeps status and breakDay, has searchable monster picker, and starts/runs unchanged', async () => {
+    const liveId = await page.evaluate(() => hunterApp.store.get().gates[0].id);
+    const card = gateCard(page, liveId);
+    await card.locator('[data-act="edit"]').tap();
+    const form = card.locator('form[data-form="edit"]');
+    await expect(form).toBeVisible();
+    await expect(form.locator('select[name="status"]')).toBeVisible();
+    await expect(form.locator('input[name="breakDay"]')).toBeVisible();
+
+    // Monster picker is searchable, hides non-matching options, and Enter moves focus to select instead of submitting
+    const monRow = form.locator('[data-mrow]:not([data-nrow])').first();
+    const monSearch = monRow.locator('.mk-pick-q');
+    await expect(monSearch).toBeVisible();
+    await monSearch.fill('shaman');
+    const monFilter = await monRow.locator('select[name="mid"]').evaluate((s: HTMLSelectElement) => {
+      const opts = [...s.options];
+      return {
+        shamanHidden: opts.find(o => o.value === 'seed:goblin-shaman')?.hidden ?? null,
+        ratHidden: opts.find(o => o.value === 'seed:tunnel-rat')?.hidden ?? null,
+      };
+    });
+    expect(monFilter).toEqual({ shamanHidden: false, ratHidden: true });
+    await monSearch.press('Enter');
+    await expect(form).toBeVisible();
+    await monRow.locator('select[name="mid"]').selectOption('seed:goblin-shaman');
+
+    // Phone monster row at 360px in live edit panel: full-width Monster select over one Count/Wave/Remove row
+    const liveGeom = await monRow.evaluate(el => {
+      const rowRect = el.getBoundingClientRect();
+      const m = el.querySelector('select[name="mid"]')!.getBoundingClientRect();
+      const c = el.querySelector('input[name="cnt"]')!.getBoundingClientRect();
+      const w = el.querySelector('select[name="wave"]')!.getBoundingClientRect();
+      const r = el.querySelector('[data-act="rm-row"]')!.getBoundingClientRect();
+      return {
+        fullWidthMonster: m.width >= rowRect.width - 2,
+        controlsBelow: c.top >= m.bottom - 1 && Math.abs(c.bottom - w.bottom) <= 2 && Math.abs(w.bottom - r.bottom) <= 2,
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      };
+    });
+    expect(liveGeom.fullWidthMonster).toBe(true);
+    expect(liveGeom.controlsBelow).toBe(true);
+    expect(liveGeom.pageOverflow).toBe(false);
+
+    await form.locator('button[type="submit"]').tap();
+    await expect(form).toHaveCount(0);
+    await expect(card).toContainText('Goblin Shaman');
+
+    // Live gate starts and enters combat cleanly
+    await card.locator('[data-act="encounter"]').tap();
+    const startDlg = page.locator('.sys-overlay.show [role=dialog], .mk-overlay [role=dialog]').first();
+    await expect(startDlg).toBeVisible();
+    await startDlg.locator('[data-apply], button.primary').first().tap();
+    await expect(page.locator('#view-combat')).toBeVisible();
+  });
 });

@@ -1,17 +1,17 @@
 // gates.js: U08. Gates and dungeons: world day, spawn, break, encounter hand-off, clear + loot.
 // The world day and the gates change only through the steps of src/core/gates/world.ts (a gate's status through `transition`).
 import { refGrant } from '../core/registry/item-book.ts';
-import { parseItemDefId, parseNpcId, parsePresetLineId, parseSheetKey, presetLineId } from '../core/ids.ts';
-import { GATE_BOUNDS, GATE_STATUSES, GATE_TYPES, SPAWN_TYPES, activeGateWave, can, countdown, gateXp as rosterXp, hasGateWaves, monsterId, newGate, parseGate, waveRoster, xpDue } from '../core/gates/gate.ts';
+import { parseItemDefId, parsePresetLineId, parseSheetKey, presetLineId } from '../core/ids.ts';
+import { GATE_BOUNDS, SPAWN_TYPES, activeGateWave, can, countdown, gateXp as rosterXp, hasGateWaves, newGate, parseGate, waveRoster, xpDue } from '../core/gates/gate.ts';
 import { PRESET_ITEMS_MAX, PRESET_WORDS, gatePreset, isActivePreset, presetStep, refKey } from '../core/gates/preset.ts';
 import { OFFER_WORDS } from '../core/hunter/class-offer.ts';
 import { DIFFICULTY_WORDS, difficultyFactor, effectiveBossLevel, effectiveGateLevel, parseDifficultyLevel, scaleNpcForGate, withDifficulty } from '../core/gates/difficulty.ts';
 import { PARTY_SCALE_WORDS, gateNpcHeadcountRows, partyHeadcount, scaleMonsterForParty, scaleNpcForParty } from '../core/gates/party-scale.ts';
 import { defaultParty } from '../core/party.ts';
-import { bossDifficultyHtml, difficultySliderHtml, readEditDifficultyEvents, wireDifficultyLive } from './difficulty-control.js';
+import { difficultySliderHtml, wireDifficultyLive } from './difficulty-control.js';
+import { GATE_STATUS_LABEL, GATE_TYPE_LABEL, gateFieldsCss, mountGateFields, readLiveGate, readyGateMaker } from './gate-fields.js';
 import { editToggleHtml } from './edit-guard.ts';
 import { RANKS } from '../core/save.ts';
-import { isSeedMapId } from '../core/registry/maps.ts';
 import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, blueprintFromGate, cloneGateTemplate, droppedNotice, templateRows } from '../core/gates/templates.ts';
 import { copyName, namedLike, removeEntry, saveEntry, savedWords } from '../core/library.ts';
 import { atLibrary, isRefused } from '../core/save-step.ts';
@@ -22,8 +22,8 @@ import { oneOf } from '../core/one-of.ts';
 import { lootShareOf, placeholderName, recommendPreset, rollGate } from '../core/gates/spawn.ts';
 import { gradeLabel } from '../core/effects.ts';
 import { lootPool } from '../core/registry/items.ts';
-import { MONSTER_BOUNDS, copiesOf, monsterSheetOf, monsterXp } from '../core/registry/monsters.ts';
-import { NPC_BOUNDS, NPC_SIDES, npcSheet, npcXp } from '../core/registry/npcs.ts';
+import { monsterSheetOf, monsterXp } from '../core/registry/monsters.ts';
+import { npcSheet, npcXp } from '../core/registry/npcs.ts';
 import { combatantId } from '../core/combat/ability-types.ts';
 import { npcRows } from '../core/combat/rows.ts';
 import { advanceDay as advanceWorld, closeGate, deleteGate, editGate, enterGate, mergeWorld as mergeDoc, sessionStarted, spawnGate, worldDoc as worldDocOf, worldDocUnmerged, worldEmptyWords } from '../core/gates/world.ts';
@@ -42,8 +42,8 @@ import { questGateNavCss, questGateNavHtml } from './quest-gate-nav.ts';
 import { DOC_MAX } from '../core/protocol.ts';
 import { RULE_SAVE_WORDS } from '../core/hunter/build.ts';
 import { ruleFieldByPath, ruleFieldSaid, ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
-const STATUS_LABEL = { detected: 'Detected', raiding: 'Raiding', cleared: 'Cleared', broken: 'Dungeon break', closed: 'Closed' };
-const TYPE_LABEL = { normal: 'Normal', red: 'Red', double: 'Double', break: 'Break' };
+const STATUS_LABEL = GATE_STATUS_LABEL;
+const TYPE_LABEL = GATE_TYPE_LABEL;
 const typeChip = t => (t === 'break' ? 'Dungeon break' : `${TYPE_LABEL[t] || t} gate`);
 /** A gate still to be cleared: detected, raiding or broken. The rest are listed under Finished gates. */
 const active = g => can(g, 'clear');
@@ -592,6 +592,7 @@ export function register(app) {
 
   // ── view ──
   questGateNavCss(ui.css);
+  gateFieldsCss(ui.css);
   ui.css('gates', `
 .gt-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .gt-day{font-family:var(--font-display);font-weight:700;font-size:26px;letter-spacing:.08em;text-transform:uppercase;color:var(--ice);font-variant-numeric:tabular-nums;margin-right:auto}
@@ -624,10 +625,6 @@ export function register(app) {
 .gt-panel .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .gt-chk{display:flex;align-items:center;gap:10px;min-height:var(--ctl-h);min-width:0;overflow-wrap:anywhere;padding:0 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-1);cursor:pointer}
 .gt-chk input{width:20px;height:20px;flex:0 0 auto}
-.gt-mrow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
-.gt-mrow .field:first-child{flex:1 1 160px;min-width:0}.gt-mrow .field.n{flex:0 0 80px}.gt-mrow .field.s{flex:1 1 136px;min-width:0}.gt-mrow .field.w{flex:0 0 118px}
-.gt-npcs{border:1px solid var(--line);padding:10px;margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
-.gt-npcs legend{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan-dim);padding:0 6px}
 .gt-pitems{display:flex;flex-direction:column;gap:8px}
 .gt-prow{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-1)}
 .gt-pchk{border:0;background:none;padding:0;min-height:var(--ctl-h)}
@@ -649,7 +646,9 @@ export function register(app) {
 .gt-tpls{margin-top:14px;border-top:1px solid var(--line);padding-top:4px}
 .gt-tpls summary{cursor:pointer;color:var(--cyan);min-height:40px;display:flex;align-items:center;font-weight:600}
 @media (pointer:coarse),(max-width:720px){.gt-tpls summary{min-height:44px}}
-.gt-tpl-filter{margin-top:8px;gap:6px}
+.gt-tpl-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.gt-tpl-bar button{min-height:var(--ctl-h)}
+.gt-tpl-filter{gap:6px}
 .gt-tpl-filter>button{flex:0 1 auto;min-width:44px;min-height:var(--ctl-h)}
 .gt-tpl-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:10px}
 .gt-tpl{border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-2);padding:12px 14px;min-width:0}
@@ -704,8 +703,9 @@ export function register(app) {
           ${difficultySliderHtml({ idPrefix: 'gt-sp', name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: app.rules().fight.difficulty.default, R: app.rules() })}
           <button type="submit" class="primary">Spawn gate</button></form>
         <details class="gt-tpls" id="gt-tpls" data-gm><summary data-tpl-summary>${esc(GATE_TEMPLATE_WORDS.foldTitle(GATE_TEMPLATES.length))}</summary>
-          <div class="seg gt-tpl-filter" role="group" aria-label="${esc(GATE_TEMPLATE_WORDS.filterLabel)}">
+          <div class="gt-tpl-bar"><div class="seg gt-tpl-filter" role="group" aria-label="${esc(GATE_TEMPLATE_WORDS.filterLabel)}">
             <button type="button" data-tpl-rank="all" aria-pressed="true">${esc(GATE_TEMPLATE_WORDS.filterAll)}</button>${TEMPLATE_RANKS.map(r => `<button type="button" data-tpl-rank="${esc(r)}" aria-pressed="false">${esc(r)}</button>`).join('')}<button type="button" data-tpl-rank="S" aria-pressed="false" hidden>S</button></div>
+            <button type="button" data-act="tpl-new">${esc(GATE_TEMPLATE_WORDS.newButton)}</button></div>
           <div class="gt-tpl-list" id="gt-tpl-list"></div></details>
         <section class="gt-solo" id="gt-solo" aria-label="${esc(SOLO_WORDS.room)}" hidden></section>
         <div class="gt-list" id="gt-list"></div>
@@ -806,7 +806,12 @@ export function register(app) {
         const mode = entry.mode;
         const prefillMonsterId = entry.monsterId ?? null;
         const g = gate(id);
-        slot.replaceChildren(ui.h(mode === 'clear' ? clearPanel(g) : mode === 'preset' ? presetPanel(g) : editPanel(g, prefillMonsterId)));
+        if (mode === 'edit') {
+          if (g) mountGateFields(app, slot, { use: 'live', initial: g, idPrefix: `gt-ed-${g.id}`, prefillMonsterId });
+          else slot.replaceChildren();
+          return;
+        }
+        slot.replaceChildren(ui.h(mode === 'clear' ? clearPanel(g) : presetPanel(g)));
       }
       // local hunters, then room players; value = hunter id or remote key
       const payees = () => [...store.get().hunters.map(h => ({ id: h.id, name: h.name })), ...remotes().map(r => ({ id: r.key, name: r.data.name }))];
@@ -922,56 +927,6 @@ export function register(app) {
           ${presetItemsBlock(items)}
           <div class="gt-acts"><button type="button" data-act="cancel-panel">${esc(PRESET_WORDS.cancelClear)}</button><button type="button" data-act="preset-reset">${esc(PRESET_WORDS.reset)}</button><button type="submit" class="primary">Confirm clear</button></div></form>`;
       }
-      function editPanel(g, prefillMonsterId = null) {
-        const all = api.bestiary.list();
-        const allNpcs = api.npcs.list();
-        const prefill = prefillMonsterId ? api.bestiary.get(prefillMonsterId) : null;
-        const prefillBoss = prefill && (prefill.kind === 'boss' || prefill.kind === 'mythic') ? prefill.id : g.bossId;
-        const prefillMonsters = prefill && prefill.kind !== 'boss' && prefill.kind !== 'mythic' && !g.monsters.some(x => x.monsterId === prefill.id)
-          ? [...g.monsters, { monsterId: prefill.id, count: 1 }]
-          : g.monsters;
-        const mopt = sel => all.map(m => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.name)} (${esc(m.rank)}${m.kind === 'normal' ? '' : `, ${m.kind}`})</option>`).join('');
-        const wopt = w => `<option value="">Single fight</option><option value="1"${w === 1 ? ' selected' : ''}>Wave 1</option><option value="2"${w === 2 ? ' selected' : ''}>Wave 2</option>`;
-        const row = m => `<div class="gt-mrow" data-mrow>${ui.field('Monster', `<select name="mid">${mopt(m.monsterId)}</select>`)}${ui.field('Count', `<input type="number" name="cnt" min="1" max="${MONSTER_BOUNDS.copies}" inputmode="numeric" value="${esc(m.count)}">`).replace('class="field"', 'class="field n"')}${ui.field('Wave', `<select name="wave">${wopt(m.wave)}</select>`).replace('class="field"', 'class="field w"')}<button type="button" class="danger" data-act="rm-row" aria-label="Remove this monster">Remove</button></div>`;
-        const nopt = sel => {
-          const found = allNpcs.some(n => n.id === sel);
-          const missing = sel && !found ? `<option value="${esc(sel)}" selected>Unknown NPC</option>` : '';
-          return missing + allNpcs.map(n => `<option value="${esc(n.id)}"${n.id === sel ? ' selected' : ''}>${esc(n.name)} (${esc(n.rank)}${n.tier === 'normal' ? '' : `, ${n.tier}`})</option>`).join('');
-        };
-        const nsopt = side => `<option value="party"${side === 'party' ? ' selected' : ''}>Hunters (ally)</option><option value="foe"${side === 'foe' ? ' selected' : ''}>Foes</option>`;
-        const nwopt = w => `<option value=""${!w ? ' selected' : ''}>All waves</option><option value="1"${w === 1 ? ' selected' : ''}>Wave 1</option><option value="2"${w === 2 ? ' selected' : ''}>Wave 2</option>`;
-        const nrow = x => `<div class="gt-mrow gt-nrow" data-nrow>${ui.field('NPC', `<select name="nid">${nopt(x.npcId)}</select>`)}${ui.field('Count', `<input type="number" name="ncnt" min="1" max="${NPC_BOUNDS.copies}" inputmode="numeric" value="${esc(x.count)}">`).replace('class="field"', 'class="field n"')}${ui.field('Fights for', `<select name="nside">${nsopt(x.side)}</select>`).replace('class="field"', 'class="field s"')}${ui.field('Wave', `<select name="nwave">${nwopt(x.wave)}</select>`).replace('class="field"', 'class="field w"')}<button type="button" class="danger" data-act="rm-npc" aria-label="Remove this NPC">Remove</button></div>`;
-        const sOpt = (list, sel, label = v => v) => list.map(v => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(label(v))}</option>`).join('');
-        const gNpcs = g.npcs || [];
-        return `<form class="gt-panel" data-form="edit" aria-label="Edit gate">
-          <div class="grid2">${ui.field('Name', `<input type="text" name="name" maxlength="60" value="${esc(g.name)}">`)}
-            ${ui.field('Rank', `<select name="rank">${sOpt(RANKS, g.rank)}</select>`)}
-            ${ui.field('Type', `<select name="type">${sOpt(GATE_TYPES, g.type, v => TYPE_LABEL[v] || v)}</select>`)}
-            ${ui.field('Status', `<select name="status">${sOpt(Object.keys(STATUS_LABEL), g.status, v => STATUS_LABEL[v] || v)}</select>`)}
-            ${ui.field('Breaks on day', `<input type="number" name="breakDay" min="1" inputmode="numeric" value="${esc(g.breakDay)}">`)}</div>
-          <div class="lbl">Monsters</div><div data-rows>${prefillMonsters.map(row).join('')}</div>
-          <div><button type="button" data-act="add-row">+ Add monster</button></div>
-          ${ui.field('Boss', `<select name="boss"><option value="">No boss</option>${mopt(prefillBoss)}</select>`)}
-          <fieldset class="gt-npcs" data-gate-npcs><legend>NPCs in this gate</legend>
-            <div data-nrows>${gNpcs.map(nrow).join('')}</div>
-            ${!allNpcs.length && !gNpcs.length ? '<p class="empty" data-npcs-empty>No NPCs in your library yet. Build one in the Workshop first.</p>' : ''}
-            <div><button type="button" data-act="add-npc"${allNpcs.length ? '' : ' disabled'}>Add NPC to raid</button></div>
-          </fieldset>
-          ${difficultySliderHtml({ idPrefix: `gt-ed-${g.id}`, name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: effectiveGateLevel(g.difficulty, app.rules()), isSet: g.difficulty.gate.at === 'set', R: app.rules() })}
-          ${bossDifficultyHtml({ idPrefix: `gt-ed-${g.id}`, gateLevel: effectiveGateLevel(g.difficulty, app.rules()), bossTrack: g.difficulty.boss, hasBoss: !!g.bossId, R: app.rules() })}
-          ${(() => {
-            const allMaps = api.maps.list(), customMaps = allMaps.filter(m => !isSeedMapId(m.id)), seedList = allMaps.filter(m => isSeedMapId(m.id));
-            const opt = m => `<option value="${esc(m.id)}"${m.id === g.mapId ? ' selected' : ''}>${esc(m.name)}</option>`;
-            const grp = (label, list) => (list.length ? `<optgroup label="${esc(label)}">${list.map(opt).join('')}</optgroup>` : '');
-            return ui.field('Battle map', `<select name="map"><option value="">Open arena</option>${grp('Library', customMaps)}${grp('Built-in', seedList)}</select>`);
-          })()}
-          ${ui.field('Notes', `<textarea name="notes" rows="2" maxlength="500">${esc(g.notes)}</textarea>`)}
-          <label class="gt-chk"><input type="checkbox" name="solo"${g.solo ? ' checked' : ''}><span>${esc(SOLO_WORDS.open)}</span></label>
-          <div class="gt-notes" data-solo-npc-note>${esc(SOLO_WORDS.openNpcNote)}</div>
-          <template data-row-tpl>${row({ monsterId: all[0]?.id || '', count: 1 })}</template>
-          <template data-npc-tpl>${nrow({ npcId: allNpcs[0]?.id || '', count: 1, side: allNpcs[0]?.defaultSide || 'party' })}</template>
-          <div class="dlg-actions"><button type="button" data-act="cancel-panel">Cancel</button><button type="submit" class="primary">Save gate</button></div></form>`;
-      }
 
       function sharedCard(g, d) {
         const c = countdown(g, d), t = c.words, cls = c.tone ?? '';
@@ -1085,7 +1040,7 @@ export function register(app) {
             ? `<div class="gt-notes">${esc(PRESET_WORDS.summary(d.preset, false, ui.fmt))}</div>` : '';
           const soloLine = row.custom && d.solo ? `<div class="gt-notes">${esc(SOLO_WORDS.open)}</div>` : '';
           const customActs = row.custom
-            ? `<button type="button" data-act="tpl-share" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.shareButton)}</button><button type="button" class="danger" data-act="tpl-del" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.deleteButton)}</button>`
+            ? `<button type="button" data-act="tpl-edit" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.editButton)}</button><button type="button" data-act="tpl-share" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.shareButton)}</button><button type="button" class="danger" data-act="tpl-del" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.deleteButton)}</button>`
             : '';
           return `<article class="gt-tpl t-${esc(row.type)}" data-tpl-card="${esc(row.slug)}"${row.custom ? ' data-tpl-custom="true"' : ''} aria-label="${esc(row.rank)}-rank ${esc(typeChip(row.type))} ${esc(row.name)}">
             <div class="gt-head">${ui.rankBadge(row.rank)}<span class="gt-tpl-name">${esc(row.name)}</span>
@@ -1181,6 +1136,12 @@ export function register(app) {
         const b = e.target.closest('[data-act]'); if (!b) return;
         const act = b.dataset.act, card = b.closest('.gate'), id = card && card.dataset.id;
         if (!app.isGM()) return;
+        if (act === 'tpl-new') { await readyGateMaker(app, null); return; }
+        if (act === 'tpl-edit') {
+          const bp = store.get().library.gates.find(x => x.id === (b.dataset.tplSlug || ''));
+          if (bp) await readyGateMaker(app, bp);
+          return;
+        }
         if (act === 'tpl-clone') {
           const g = api.gates.addTemplate(b.dataset.tplSlug || '');
           if (!g) return;
@@ -1289,13 +1250,6 @@ export function register(app) {
         else if (act === 'cancel-panel') { openPanel.delete(id); clearDrafts.delete(id); refresh(id); }
         else if (act === 'close') { if (await ui.confirm({ title: 'Close this gate?', body: 'A closed gate can no longer break.', confirmLabel: 'Close gate' })) ui.wrote('! Gate', store.apply('gate-close', s => closeGate(s, id, stamp()))); }
         else if (act === 'delete') { const g = gate(id); if (await ui.confirm({ title: 'Delete this gate?', body: g ? `You cannot undo deleting ${g.name}.` : 'You cannot undo deleting this gate.', danger: true, confirmLabel: 'Delete gate' })) ui.wrote('! Gate', store.apply('gate-delete', s => deleteGate(s, id))); }
-        else if (act === 'add-row') { const f = b.closest('form'); f.querySelector('[data-rows]').appendChild(ui.h(f.querySelector('[data-row-tpl]').innerHTML)); }
-        else if (act === 'rm-row') b.closest('[data-mrow]').remove();
-        else if (act === 'add-npc') {
-          const f = b.closest('form'), tpl = f.querySelector('[data-npc-tpl]');
-          if (tpl) { f.querySelector('[data-npcs-empty]')?.remove(); f.querySelector('[data-nrows]').appendChild(ui.h(tpl.innerHTML)); }
-        }
-        else if (act === 'rm-npc') b.closest('[data-nrow]').remove();
       });
 
       const syncClearSummary = (f, g) => {
@@ -1352,11 +1306,6 @@ export function register(app) {
             const next = soloRuleSet(s, { hours: hrs });
             return f ? withRuleLog(s, next, ruleFieldSaid(f, hrs), new Date().toISOString(), app.rules().logCap) : next;
           }), RULE_SAVE_WORDS)) render();
-          return;
-        }
-        if (e.target.matches('form[data-form=edit] [data-nrow] select[name=nid]') && app.isGM()) {
-          const npc = npcOf(e.target.value), sideSel = e.target.closest('[data-nrow]')?.querySelector('select[name=nside]');
-          if (npc && sideSel) sideSel.value = npc.defaultSide;
           return;
         }
         const pf = e.target.closest('form[data-form=preset],form[data-form=clear]');
@@ -1442,25 +1391,10 @@ export function register(app) {
           if (!(await clearGate(id, hids, clearData))) { openPanel.set(id, { mode: 'clear' }); return; }
           clearDrafts.delete(id);
         } else if (kind === 'edit') {
-          const rows = [...f.querySelectorAll('[data-mrow]:not([data-nrow])')].map(r => {
-            const mid = monsterId(r.querySelector('[name=mid]').value);
-            const w = Number(r.querySelector('[name=wave]')?.value);
-            return mid ? { monsterId: mid, count: copiesOf(r.querySelector('[name=cnt]').value), ...(w === 1 || w === 2 ? { wave: /** @type {import('../core/gates/gate.ts').GateWave} */ (w) } : {}) } : null;
-          }).filter(Boolean);
-          const npcLines = [...f.querySelectorAll('[data-nrow]')].map(r => {
-            const nid = parseNpcId(r.querySelector('[name=nid]')?.value);
-            if (!nid) return null;
-            const cnt = Math.max(1, Math.min(NPC_BOUNDS.copies, Math.trunc(Number(r.querySelector('[name=ncnt]')?.value)) || 1));
-            const side = oneOf(r.querySelector('[name=nside]')?.value, NPC_SIDES, 'party');
-            const w = Number(r.querySelector('[name=nwave]')?.value);
-            return { npcId: nid, count: cnt, side, ...(w === 1 || w === 2 ? { wave: /** @type {import('../core/gates/gate.ts').GateWave} */ (w) } : {}) };
-          }).filter(Boolean);
           openPanel.delete(id);
           const g = gate(id);
           // a refused edit keeps the panel open with what was typed: nothing redraws it
-          if (g && !ui.wrote('! Gate', store.apply('gate-edit', s => editGate(s, id, { name: f.name.value, rank: oneOf(f.rank.value, RANKS, g.rank), type: oneOf(f.type.value, GATE_TYPES, g.type),
-            breakDay: Number(f.breakDay.value), monsters: rows, bossId: monsterId(f.boss.value), npcs: npcLines, notes: f.notes.value, mapId: f.map.value || null, status: oneOf(f.status.value, GATE_STATUSES, g.status), solo: f.solo ? f.solo.checked : g.solo,
-            difficultyEvents: readEditDifficultyEvents(f, g.difficulty, app.rules()) }, stamp(), app.rules())))) { openPanel.set(id, { mode: 'edit' }); return; }
+          if (g && !ui.wrote('! Gate', store.apply('gate-edit', s => editGate(s, id, readLiveGate(f, g, app.rules()), stamp(), app.rules())))) { openPanel.set(id, { mode: 'edit' }); return; }
         }
         refresh(id);
       });

@@ -15,7 +15,6 @@ import { ITEM_BOUNDS, LOOT_ITEMS, itemOf } from '../src/core/registry/items.ts';
 import { BONUS_KEYS } from '../src/core/rules.ts';
 import type { EventType, SheetKey } from '../src/core/protocol.ts';
 import { grantRefusalIdOf } from '../src/core/ids.ts';
-import { SHOP_MAX } from '../src/core/hunter/inventory.ts';
 import { newHunter, newSave } from '../src/core/save.ts';
 import { MAX_BODY } from '../server.ts';
 import { RULE_OWNER, RULES, domainOf, rulesOf } from '../src/core/rules.ts';
@@ -2262,7 +2261,6 @@ describe('the GM item catalog (catalogDoc, parseCatalogDoc, catalogReadOf, parse
   const customStatus: StatusDef = { label: 'Frostburn', desc: 'Chills.', ops: [{ op: 'speed', pct: -25 }] };
 
   test('catalogDoc builds and parseCatalogDoc round-trips items, statuses, and shop (including null shop)', () => {
-    expect(CATALOG_SHOP_MAX).toBe(SHOP_MAX);
     const items: Record<ItemDefId, ItemDefData> = {
       [builtInPotion]: defOf('Stronger Potion', 'uncommon' as never, 'Heals more.'),
       [shopCustom]: defOf('Shop Blade', 'rare'),

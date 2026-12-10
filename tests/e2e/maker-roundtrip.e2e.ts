@@ -417,6 +417,18 @@ test('Non-Workshop GM editors: quest, gate, clear preset, title, guild, rules ov
     expect('status' in saved).toBe(false);
     expect('fought' in saved).toBe(false);
     expect('xpPaid' in saved).toBe(false);
+
+    // Also round-trip the saved ready gate through Edit ready gate in Workshop without losing preset, difficulty, waves, map, or notes.
+    await workshopTab(page, 'gate');
+    await page.locator(`#view-workshop [data-ws="gate"] li[data-id="${saved.id}"] [data-act="edit"]`).tap();
+    const gfm = page.locator('.gfm-overlay [role=dialog]');
+    await expect(gfm).toBeVisible();
+    await expect(gfm.locator('select[name="status"]')).toHaveCount(0);
+    await expect(gfm.locator('input[name="breakDay"]')).toHaveCount(0);
+    await gfm.locator('[data-apply]').tap();
+    await expect(gfm).toHaveCount(0);
+    const afterEdit = await page.evaluate(id => hunterApp.store.get().library.gates.find((x: any) => x.id === id), saved.id);
+    expect(afterEdit).toEqual(saved);
   });
 
   await test.step('hunter title editor (preserves full desc bound, bonus, seedKey, band, worn, active)', async () => {

@@ -15,10 +15,7 @@ import { oneOf } from '../core/one-of.ts';
 import { standsFor } from '../core/protocol.ts';
 import { weighed, weighsFor, weightOf, weightOn, weightStep, weightsJoined } from '../core/table-weight.ts';
 import { cheatSheet } from './rulesref.js';
-import { bundleMaker } from './reward-editor.js';
-import { featMaker } from './feat-maker.js';
-import { storyMaker } from './story-maker.js';
-import { WORKSHOP_KINDS } from './workshop.js';
+import { WORKSHOP_KINDS, newWorkshopEntry } from './workshop.js';
 import { UNFINISHED_ROWS, isEmptyReward, newRewards, rewardLines, stripRewardJob } from '../core/rewards.ts';
 import { canonicalRareClass, canonicalUniqueClass } from '../core/registry/jobs.ts';
 import { plainJobRefusalText, uniqueJobRefusalText } from '../core/hunter/grant.ts';
@@ -60,7 +57,7 @@ import { loadStarterCampaign } from './starter.js';
 import { statusTipAttrs } from './tooltip.ts';
 
 /** The Make row on the GM Prep tab: derived from Workshop's kind table (src/views/workshop.js). */
-const MAKE = WORKSHOP_KINDS.map(k => [k.id, k.singular]);
+const MAKE = WORKSHOP_KINDS.map(k => [k.id, k.singular, k.makeLabel]);
 const GM_TABS = [{ id: 'live', label: 'Live' }, { id: 'prep', label: 'Prep' }];
 const GM_TAB_IDS = ['live', 'prep'];
 const PREP_SECS = ['cheat', 'stories', 'classes', 'tables', 'rules'];
@@ -1691,16 +1688,7 @@ export function register(app) {
   // ── the Make row: each button opens the maker the Workshop opens ──
   function make(kind) {
     if (kind === 'workshop') return app.go('workshop');
-    if (kind === 'status') return void A().forge.status({ mode: 'library' });
-    if (kind === 'item') return void A().loot.item({});
-    if (kind === 'skill') return void A().skills.make({ give: [] });
-    if (kind === 'monster') return void A().bestiary.make(null);
-    if (kind === 'npc') return void A().npcs.make(null);
-    if (kind === 'bundle') return void bundleMaker(app, null);
-    if (kind === 'map') return void A().maps.make(null);
-    if (kind === 'feat') return void featMaker(app, null);
-    if (kind === 'story') return void storyMaker(app, null);
-    if (kind === 'gate') return app.go('gates');
+    return void newWorkshopEntry(app, kind);
   }
 
   function paintLedger() {
@@ -1835,7 +1823,7 @@ export function register(app) {
         ].join('') + `</div>`;
       const prepHtml = `<div class="gm-pane" data-gm-pane="prep" hidden>`
         + `<div class="gm-prep-top" id="gm-prep-top"><nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
-          <div class="gm-make-row">${MAKE.map(([k, l]) => `<button type="button" data-make="${k}" aria-label="${esc(k === 'gate' ? 'Open Gates for ready gate' : l === 'NPC' ? 'Make NPC' : `Make ${l.toLowerCase()}`)}">${esc(l)}</button>`).join('')}</div></nav>
+          <div class="gm-make-row">${MAKE.map(([k, l, aria]) => `<button type="button" data-make="${k}" aria-label="${esc(aria)}">${esc(l)}</button>`).join('')}</div></nav>
           <div class="gm-prep-jumps" id="gm-prep-jumps" role="navigation" aria-label="Prep screens">${PREP_JUMPS.map(([id, label]) => `<button type="button" class="quiet" data-prep-go="${id}">${esc(label)}</button>`).join('')}</div></div>`
         + [
           section('cheat', 'GM cheat sheet', `
