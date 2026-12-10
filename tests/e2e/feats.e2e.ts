@@ -114,7 +114,7 @@ test('the GM turns feats off in the GM view: a hunter who then finishes a sevent
     const panel = gm.locator('#view-status [data-panel="chronicle"]');
     await expect(panel.locator('[data-chr-off]')).toHaveText('Feats are turned off. Nothing counts toward a feat until they are on again.');
     await expect(panel.locator('[data-chr-shown]')).toHaveCount(0);
-    await go(gm, 'gm');
+    await go(gm, 'house-rules');
     await gm.locator('[data-feats="on"]').tap();
     expect(await gm.evaluate(() => hunterApp.rules().feats.on)).toBe(true);
     await go(gm, 'status');

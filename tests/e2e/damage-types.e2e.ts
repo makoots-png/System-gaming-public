@@ -1,6 +1,6 @@
 // Browser tests for GM-editable damage types: Rules editor controls, makers (weapon, consumable, ability), and room sync.
 import { mkdir } from 'node:fs/promises';
-import { test, expect, onboardGM, onboardPlayer, createRoom, go, gmSection } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, go, gmSection, gmTab } from './helpers.ts';
 
 async function openGmRules(page: import('@playwright/test').Page) {
   await gmSection(page, 'rules');
@@ -13,7 +13,10 @@ test('GM edits Poisoned and Arc Bolt damage types in Rules editor, and creates a
   await test.step('GM changes Poisoned to Arcane and Arc Bolt to True in Rules editor', async () => {
     await openGmRules(page);
     await expect(page.locator('#gm-dt')).toContainText('Armor reduces physical damage. Resist reduces arcane damage. True damage is not reduced.');
+    await page.locator('#gm-dt-statuses-fold > summary').tap();
     await expect(page.locator('#gm-dt')).toContainText('Poisoned deals');
+    await expect(page.locator('#gm-dt')).not.toContainText('Executioner deals');
+    await page.locator('[data-hr-sw-set="fight.keystone.on"][data-hr-sw-val="on"]').tap();
     await expect(page.locator('#gm-dt')).toContainText('Executioner deals');
     await expect(page.locator('#gm-dt')).toContainText('Spellblade deals');
     await expect(page.locator('#gm-dt')).toContainText('Riposte deals');
@@ -38,6 +41,7 @@ test('GM edits Poisoned and Arc Bolt damage types in Rules editor, and creates a
   });
 
   await test.step('GM creates a true-damage weapon in the Item maker', async () => {
+    await gmTab(page, 'prep');
     await page.locator('#gm-make [data-make="item"]').tap();
     const dlg = page.locator('.lf-overlay [role=dialog]');
     await expect(dlg).toBeVisible();
@@ -76,6 +80,7 @@ test('GM damage-type overrides for Poisoned and Arc Bolt reach a player phone in
 
   // GM sets Poisoned -> arcane and Arc Bolt -> true
   await openGmRules(gm);
+  await gm.locator('#gm-dt-statuses-fold > summary').tap();
   await gm.locator('[data-dt-kind="status"][data-dt-key="poisoned"][data-dt-val="arcane"]').tap();
   await gm.locator('#gm-dt-abilities-fold > summary').tap();
   await gm.locator('#gm-dt-q').fill('Arc Bolt');
@@ -100,6 +105,7 @@ test('damage-type controls fit 360 px and 390 px viewports with no horizontal sc
     await openGmRules(page);
     await page.locator('#gm-dt').evaluate(el => el.scrollIntoView({ block: 'start' }));
     if (shotDir) await page.screenshot({ path: `${shotDir}/gm-rules-dt-top-${tag}.png` });
+    await page.locator('#gm-dt-statuses-fold > summary').tap();
     await page.locator('#gm-dt-attacks-fold > summary').tap();
     await page.locator('#gm-dt-abilities-fold > summary').tap();
     await page.locator('#gm-dt-q').fill('Arc Bolt');
@@ -122,6 +128,7 @@ test('damage-type controls fit 360 px and 390 px viewports with no horizontal sc
     if (shotDir) await page.screenshot({ path: `${shotDir}/gm-rules-dt-folds-${tag}.png` });
 
     // Item maker weapon damage type chips
+    await gmTab(page, 'prep');
     await page.locator('#gm-make [data-make="item"]').scrollIntoViewIfNeeded();
     await page.locator('#gm-make [data-make="item"]').tap();
     const itemDlg = page.locator('.lf-overlay [role=dialog]');

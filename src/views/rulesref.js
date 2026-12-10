@@ -23,6 +23,9 @@ const STAT_USE = {
 const fmtX = n => String(Math.round(n * 100) / 100);
 
 const CSS = `
+.rr-head{flex-wrap:wrap;gap:8px}
+.rr-hr-btn{margin-left:auto;min-height:var(--ctl-h);padding:4px 10px;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
+.rr-hr-btn[hidden]{display:none}
 .rr-search{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
 .rr-search .field{flex:1 1 220px}
 .rr-search input{width:100%}
@@ -276,7 +279,7 @@ export function register(app) {
           `<b>Random gate:</b> rank odds ${RANKS.map(r => `${esc(r)} ${pct(R.gateSpawn.rank, r)}%`).join(', ')}. Type odds: ${Object.keys(R.gateSpawn.type).map(k => `${esc(k)} ${pct(R.gateSpawn.type, k)}%`).join(', ')}.`,
           'Roll from the Dice tab or the Dice button. Every roll is logged with who rolled it.',
           'Tap the PLAYER button at the top to switch to GM mode for XP grants, free stat edits, and gate and fight tools. In a room, the GM is the person who created it.',
-          'The GM can change any number on this page in the GM view, under House rules, and updates appear here right away.']),
+          'The GM can change any number on this page in House rules, and updates appear here right away.']),
       ] },
     ];
   }
@@ -322,13 +325,18 @@ export function register(app) {
   }
 
   function mountRules(el, compact) {
-    el.innerHTML = `<section class="win"><span class="cb"></span><h2>Rules</h2>
+    el.innerHTML = `<section class="win"><span class="cb"></span><h2 class="rr-head"><span>Rules</span><button type="button" class="quiet rr-hr-btn" data-rr-hr hidden>${esc(HOUSE_RULES_WORDS.sectionTitle)}</button></h2>
       <div class="rr-search">${ui.field('Search the rules', '<input type="text" data-rr-q maxlength="60" placeholder="e.g. fatigue, DC, shadow" autocomplete="off">')}<span class="empty" data-rr-count aria-live="polite"></span></div>
       <div class="rr-changed" data-rr-changed hidden></div>
       <nav class="rr-toc" aria-label="Rules sections" data-rr-toc></nav></section>
       <div data-rr-body></div>
       <section class="win" data-rr-none hidden><span class="cb"></span><p class="rr-none">No rules match that search.</p></section>
       ${compact ? '' : `<p class="rr-credit" data-rr-credit>${creditHtml()}</p>`}`;
+    el.querySelector('[data-rr-hr]')?.addEventListener('click', () => {
+      if (!app.isGM()) return;
+      if (app.drawer.active() === 'rules') app.drawer.close(false);
+      app.api.houseRules.open();
+    });
     el.querySelector('[data-rr-q]').addEventListener('input', () => applyFilter(el));
     el.querySelector('[data-rr-changed]').addEventListener('change', e => {
       if (e.target && e.target.matches('[data-rr-only]')) applyFilter(el);
@@ -348,6 +356,8 @@ export function register(app) {
   }
 
   function updateRules(el, compact) {
+    const hrBtn = el.querySelector('[data-rr-hr]');
+    if (hrBtn) hrBtn.hidden = !app.isGM();
     const h = store.active();
     const sig = JSON.stringify(rules()) + '|' + store.get().settings.dailyResetHour + '|' + app.isGM() + '|' + (h ? `${h.rank}:${JSON.stringify(h.guild)}` : '');
     const body = el.querySelector('[data-rr-body]');

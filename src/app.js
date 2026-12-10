@@ -186,7 +186,7 @@ function desktopWorkspaces() {
         { id: 'gm', label: 'Table', icon: '♛', covers: ['gm'] },
         { id: 'combat', label: 'Fight', icon: '⚔', covers: ['combat'] },
         { id: 'quests', label: 'Quests', icon: '✦', covers: ['quests', 'gates'] },
-        { id: 'workshop', label: 'Prep', icon: '⚒', covers: ['workshop', 'bestiary', 'shadows', 'keystones'], sub: ['workshop', 'bestiary', 'shadows', 'keystones'] },
+        { id: 'workshop', label: 'Prep', icon: '⚒', covers: ['workshop', 'house-rules', 'bestiary', 'shadows', 'keystones'], sub: ['workshop', 'house-rules', 'bestiary', 'shadows', 'keystones'] },
         { id: 'room', label: 'Room', icon: '◉', covers: ['room'] },
       ]
     : [
@@ -474,7 +474,7 @@ function moreGroups() {
     },
     ...(gm ? [{
       title: 'Prep',
-      items: [routeItem('workshop'), routeItem('bestiary')].filter(Boolean),
+      items: [routeItem('workshop'), routeItem('house-rules'), routeItem('bestiary')].filter(Boolean),
     }] : []),
     {
       title: 'Reference',

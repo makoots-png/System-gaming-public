@@ -1,4 +1,4 @@
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, openHpAdjust, gmAction, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, openHpAdjust, gmAction, gmSection, gmTab, gmRulesAdvanced, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
 import { RULE_SAVE_WORDS } from '../../src/core/hunter/build.ts';
 import { available } from '../../src/core/hunter/progress.ts';
 
@@ -370,8 +370,9 @@ test('table rules reach every phone: GM sets pointsPerLevel 5, player levels up 
     await expect(gm.locator('#gm-r-changed [data-gm-rules-count]')).toHaveText('No rules changed from default.');
     await gm.locator('#gm-r-text').fill('{"pointsPerLevel":5,"solo":{"autoHarder":1.5}}');
     await gm.locator('#gm-r-save').tap();
-    await expect(gm.locator('#gm-hsum-rules')).toHaveText('2 changed');
     await expect(gm.locator('#gm-r-changed [data-gm-rules-count]')).toHaveText('2 rules changed from default.');
+    await gmTab(gm, 'prep');
+    await expect(gm.locator('#gm-hsum-rules')).toHaveText('2 changed');
     await expect.poll(() => player.evaluate(() => hunterApp.rules().pointsPerLevel), { timeout: 20_000 }).toBe(5);
     expect(await player.evaluate(() => hunterApp.rules().solo.autoHarder)).toBe(1.5);
 

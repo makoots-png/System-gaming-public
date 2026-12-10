@@ -409,7 +409,7 @@ export async function openHpAdjust(page: Page): Promise<void> {
 
 export type GmTab = 'live' | 'prep';
 export type GmActionKind = 'award' | 'bcast' | 'quest' | 'gate';
-const GM_PREP_SECS = new Set(['cheat', 'stories', 'classes', 'tables', 'rules']);
+const GM_PREP_SECS = new Set(['cheat', 'stories', 'classes', 'tables']);
 const GM_ACTION_SECS = new Set<string>(['award', 'bcast', 'quest', 'gate']);
 
 /** Open GM Table (if not already visible) and switch to the named sub-tab (`live` or `prep`). */
@@ -434,9 +434,14 @@ export async function gmAction(page: Page, kind: GmActionKind): Promise<Locator>
   return sheet;
 }
 
-/** Open GM Table, switch to the tab owning `sec`, and expand that section (or open its action sheet). */
+/** Open GM Table, switch to the tab owning `sec`, and expand that section (or open House rules / action sheet). */
 export async function gmSection(page: Page, sec: string): Promise<Locator> {
   if (GM_ACTION_SECS.has(sec)) return gmAction(page, sec as GmActionKind);
+  if (sec === 'rules') {
+    if (!(await page.locator('#view-house-rules').isVisible())) await go(page, 'house-rules');
+    await expect(page.locator('#gm-rules')).toBeVisible();
+    return page.locator('#view-house-rules');
+  }
   await gmTab(page, GM_PREP_SECS.has(sec) ? 'prep' : 'live');
   const tog = page.locator(`#view-gm [data-tog="${sec}"]`);
   if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();

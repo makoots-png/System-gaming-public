@@ -28,7 +28,8 @@ import { pickables, sheetName, visibleLocalHunters } from '../core/party.ts';
 import { tapWords } from '../core/sync/taps.ts';
 import { BACKUP_WORDS, backupSaveErrorWords } from '../core/room-backup.ts';
 import { RULE_SAVE_WORDS, primerRuleSet, rollTableReset, rollTableSaved } from '../core/hunter/build.ts';
-import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
+import { HOUSE_RULES_WORDS, ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
+import { RULE_CHANGE_WORDS, ruleChangesOf } from '../core/rule-sheet.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
 import { atHunter } from '../core/save-step.ts';
 import { CHRONICLE_WORDS, boardLine } from '../core/hunter/chronicle-view.ts';
@@ -60,7 +61,7 @@ import { statusTipAttrs } from './tooltip.ts';
 const MAKE = WORKSHOP_KINDS.map(k => [k.id, k.singular, k.makeLabel]);
 const GM_TABS = [{ id: 'live', label: 'Live' }, { id: 'prep', label: 'Prep' }];
 const GM_TAB_IDS = ['live', 'prep'];
-const PREP_SECS = ['cheat', 'stories', 'classes', 'tables', 'rules'];
+const PREP_SECS = ['cheat', 'stories', 'classes', 'tables'];
 const ACTION_SHEETS = ['award', 'bcast', 'quest', 'gate'];
 const ACTION_TITLES = { award: 'Award', bcast: 'System broadcast', quest: 'Issue quest', gate: 'Gates and world day' };
 const PREP_JUMPS = [['shop', 'Shop'], ['bestiary', 'Bestiary'], ['shadows', 'Shadows'], ['keystones', 'Keystones']];
@@ -201,6 +202,12 @@ export function register(app) {
 .gm-prep-top{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
 .gm-prep-jumps{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .gm-prep-jumps button{min-height:var(--ctl-h);padding:4px 10px;font-size:13px}
+.gm-prep-rules{display:flex;width:100%;flex:1 1 100%;border-top:1px solid var(--line-hair);padding-top:8px}
+.gm-prep-rules-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:var(--ctl-h);padding:6px 12px;text-align:left;background:var(--surf-2);border:1px solid var(--border-1);border-radius:var(--radius-2);color:var(--ice)}
+.gm-prep-rules-btn:hover{border-color:var(--border-2)}
+.gm-prep-rules-t{font-size:14px;font-weight:600;color:var(--ice)}
+.gm-prep-rules-meta{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+.gm-prep-rules-go{color:var(--cyan-dim);font-size:16px;line-height:1}
 .gm-sec>.gm-body{margin-top:4px}
 .gm-sec h2{padding:0}
 .gm-hsum{font-size:13px;color:var(--cyan-dim);letter-spacing:.04em;text-transform:none;font-family:var(--font-body,inherit);font-weight:400;overflow-wrap:anywhere;min-width:0}
@@ -1145,6 +1152,7 @@ export function register(app) {
   app.api.gm = {
     /** @param {import('../core/api.ts').GmSectionId} id */
     openSection(id) {
+      if (id === 'rules') { A().houseRules.open(); return; }
       if (ACTION_SHEETS.includes(id)) {
         app.setTab('gm', 'live');
         app.go('gm');
@@ -1706,15 +1714,15 @@ export function register(app) {
     // Live and Prep panes each arrange independently for phone (<1100) vs desktop (>=1100) and wide (>=1500).
     // During a Ledger run (or while Tidewall Cannery Gate is uncleared), Mission 1 leads Live above the fold.
     const LIVE_ORDER = ['party', 'ledger', 'waiting', 'cards', 'log', 'trade'];
-    const PREP_ORDER = ['cheat', 'stories', 'classes', 'tables', 'rules'];
+    const PREP_ORDER = ['cheat', 'stories', 'classes', 'tables'];
     const PREP_PLAN2 = [
-      ['stories', 'classes', 'cheat'],
-      ['tables', 'rules'],
+      ['stories', 'classes'],
+      ['tables', 'cheat'],
     ];
     const PREP_PLAN3 = [
       ['stories', 'classes'],
-      ['tables', 'cheat'],
-      ['rules'],
+      ['tables'],
+      ['cheat'],
     ];
     const L = app.layout || { desktop: () => false, wide: () => false };
     const desk = L.desktop(), wide = L.wide();
@@ -1824,7 +1832,8 @@ export function register(app) {
       const prepHtml = `<div class="gm-pane" data-gm-pane="prep" hidden>`
         + `<div class="gm-prep-top" id="gm-prep-top"><nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
           <div class="gm-make-row">${MAKE.map(([k, l, aria]) => `<button type="button" data-make="${k}" aria-label="${esc(aria)}">${esc(l)}</button>`).join('')}</div></nav>
-          <div class="gm-prep-jumps" id="gm-prep-jumps" role="navigation" aria-label="Prep screens">${PREP_JUMPS.map(([id, label]) => `<button type="button" class="quiet" data-prep-go="${id}">${esc(label)}</button>`).join('')}</div></div>`
+          <div class="gm-prep-jumps" id="gm-prep-jumps" role="navigation" aria-label="Prep screens">${PREP_JUMPS.map(([id, label]) => `<button type="button" class="quiet" data-prep-go="${id}">${esc(label)}</button>`).join('')}</div>
+          <div class="gm-prep-rules" id="gm-prep-rules"><button type="button" class="gm-prep-rules-btn" data-prep-go="house-rules"><span class="gm-prep-rules-t">${esc(HOUSE_RULES_WORDS.sectionTitle)}</span><span class="gm-prep-rules-meta"><span class="gm-hsum" id="gm-hsum-rules"></span><span class="gm-prep-rules-go" aria-hidden="true">›</span></span></button></div></div>`
         + [
           section('cheat', 'GM cheat sheet', `
           <div class="gm-row"><button type="button" class="primary" id="gm-s-go">Start session</button><button type="button" id="gm-s-end" hidden>End the night</button></div>
@@ -1838,7 +1847,6 @@ export function register(app) {
           <div id="gm-t-edit">${ui.field('Table entries (one per line)', '<textarea id="gm-t-list" rows="6" spellcheck="false"></textarea>')}
             <div class="gm-row"><button type="button" id="gm-t-save">Save list</button><button type="button" id="gm-t-reset">Reset to defaults</button></div>
             <div class="gm-msg" id="gm-t-msg" role="status"></div></div>`),
-          section('rules', 'House rules', '<div id="gm-rules"></div>', false, true),
         ].join('') + `</div>`;
       el.innerHTML = tabsHtml + liveHtml + prepHtml;
       ensureSheet();
@@ -1874,6 +1882,7 @@ export function register(app) {
         if (t.dataset.gmAct) { openAction(oneOf(t.dataset.gmAct, ['award', 'bcast', 'quest', 'gate'], 'award'), t); return; }
         if (t.dataset.inspect) { openInspect(t.dataset.inspect, t.dataset.inspectRemote === '1', t); return; }
         if (t.hasAttribute('data-gm-open-stories')) { app.api.gm.openSection('stories'); return; }
+        if (t.dataset.prepGo === 'house-rules') { app.go('house-rules'); return; }
         if (t.dataset.prepGo === 'shop') { void A().inventory.openShopEditor(); return; }
         if (t.dataset.prepGo === 'bestiary') { app.go('bestiary'); return; }
         if (t.dataset.prepGo === 'shadows') { app.go('shadows'); return; }
@@ -1956,7 +1965,8 @@ export function register(app) {
       const endPrepEl = $('#gm-s-end'); if (endPrepEl) endPrepEl.hidden = noSession;
       if (activeSheet && activeSheet.kind === 'gate') renderGateSheet();
       syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue();
-      $('#gm-hsum-rules').textContent = A().houseRules.paint($('#gm-rules'));
+      const hrSum = $('#gm-hsum-rules');
+      if (hrSum) hrSum.textContent = RULE_CHANGE_WORDS.summaryChip(ruleChangesOf(app.rules(), { includeGm: true, includePhone: true }).count);
     },
   });
 

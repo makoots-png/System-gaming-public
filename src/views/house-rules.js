@@ -1,9 +1,9 @@
-// house-rules.js: the GM's House rules section (mounted inside GM > Prep). Renders the four Table style cards
-// (Standard, Fast One-Shot, Gritty, Solo-Friendly) with diff preview and Undo, the nine table switches in Neon's
-// order, the 38 curated plain-form rule fields in five groups (with bounds, defaults, per-field Reset, percent display
-// for shares, Rank E gold hints for priceBase multiples, and switch-driven muting for keystones and timed personal
-// gates), Damage types, Grievous Wounds, and folded Advanced raw JSON. Every rule write goes through
-// src/core/hunter/build.ts (`ruleSet`, `rulesSaved`, `rulesReset`).
+// house-rules.js: the GM's House rules view (`#/house-rules`). Renders a live filter over switches and fields, the four
+// Table style cards (Standard, Fast One-Shot, Gritty, Solo-Friendly) with diff preview and Undo, the nine table switches
+// in Neon's order, the 38 curated plain-form rule fields in five groups (with bounds, defaults, per-field Reset, percent
+// display for shares, Rank E gold hints for priceBase multiples, and switch-driven muting for keystones and timed
+// personal gates), folded Damage types (with Keystone rows hidden while Keystones are off), Grievous Wounds, and folded
+// Advanced raw JSON. Every rule write goes through src/core/hunter/build.ts (`ruleSet`, `rulesSaved`, `rulesReset`).
 import { RANKS, parseOverrides, refusalWords } from '../edge/rules.ts';
 import { tableOverrides } from '../core/overrides.ts';
 import { sent } from '../core/award.ts';
@@ -35,6 +35,7 @@ import {
   fieldInputValue,
   fieldLabel,
   fieldPriceHint,
+  filterHouseRules,
   houseRulesTargetForSection,
   isFieldChanged,
   isFieldMuted,
@@ -62,9 +63,22 @@ const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const domId = (prefix, path) => `${prefix}-${path.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
 const STYLE = `
+#view-house-rules > .view-main{max-width:920px;margin-inline:auto}
 .hr-wrap{display:flex;flex-direction:column;gap:14px;min-width:0}
+.hr-filter{display:flex;flex-direction:column;gap:6px;min-width:0}
+.hr-filter-row{display:flex;align-items:flex-end;gap:8px;min-width:0}
+.hr-filter-row .field{flex:1 1 0;min-width:0}
+.hr-filter-row input{width:100%;min-height:var(--ctl-h)}
+.hr-filter-clear{flex:0 0 auto;min-height:var(--ctl-h);padding:4px 12px}
+.hr-filter-clear[hidden]{display:none}
+.hr-filter-count{font-size:12px;color:var(--cyan-dim);min-height:0}
+.hr-filter-count:empty{display:none}
+.hr-filter-empty{margin:0}
+.hr-filter-empty[hidden]{display:none}
 .hr-styles-sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+.hr-styles-sec[hidden],.gm-r-chg[hidden],.hr-sec-h[hidden],.hr-switches[hidden],.hr-groups[hidden],.hr-group[hidden],.hr-sw[hidden],.hr-field[hidden],.gm-dt[hidden],.hr-adv[hidden],.hr-foot[hidden]{display:none}
 .hr-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media (min-width:1100px){.hr-styles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .hr-style-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;min-height:var(--ctl-h);padding:10px;text-align:left;background:var(--surf-2);border:1px solid var(--border-1);border-radius:var(--radius-2);color:var(--ice);font-family:inherit;letter-spacing:normal;white-space:normal;min-width:0}
 .hr-style-card:hover{border-color:var(--border-2)}
 .hr-style-card.is-active{border:2px solid var(--cyan);padding:9px}
@@ -305,6 +319,7 @@ export function register(app) {
     if (hrWrite('gm-rules', s => ruleSet(s, sw.path, nextVal), [ruleSwitchSaid(sw.path, on)])) {
       setFieldError(sw.path, '');
       syncFields(app.rules());
+      applyFilter();
       say(`${sw.label}: ${on ? 'On' : 'Off'}.`);
     }
   }
@@ -413,6 +428,9 @@ export function register(app) {
     const statusBox = $('#gm-dt-statuses'), atkBox = $('#gm-dt-attacks'), abBox = $('#gm-dt-abilities');
     if (!statusBox || !atkBox || !abBox) return;
     const R = app.rules();
+    const keystoneOn = Boolean(R.fight.keystone.on);
+    const statusSum = $('#gm-dt-statuses-fold > summary');
+    if (statusSum) statusSum.textContent = keystoneOn ? W.damageStatusesKeystoneSummary : W.damageStatusesSummary;
     const statusHtml = [
       ...DAMAGING_STATUS_KEYS.map(key => {
         const curDef = R.conditions[key] || BUILT_IN_STATUSES[key];
@@ -420,7 +438,9 @@ export function register(app) {
         const current = statusDamageTypeOf(curDef) || shipped;
         return dtRowHtml({ kind: 'status', key, label: curDef.label || key, current, shipped });
       }),
-      ...KEYSTONE_DAMAGE_ROWS.map(r => dtRowHtml({ kind: 'rule', key: r.key, label: r.label, sub: 'Keystone', current: damageTypeOf(r.key, r.shipped, R), shipped: r.shipped })),
+      ...(keystoneOn
+        ? KEYSTONE_DAMAGE_ROWS.map(r => dtRowHtml({ kind: 'rule', key: r.key, label: r.label, sub: 'Keystone', current: damageTypeOf(r.key, r.shipped, R), shipped: r.shipped }))
+        : []),
     ].join('');
     if (statusBox.dataset.sig !== statusHtml) { statusBox.dataset.sig = statusHtml; statusBox.innerHTML = statusHtml; }
 
@@ -432,7 +452,7 @@ export function register(app) {
       k.type === 'active' && k.ability?.effect && isDamage(k.ability.effect.type)
         ? [{ id: k.ability.id, label: k.name, group: 'Custom', shipped: k.ability.effect.type }]
         : []);
-    const allAbilities = [...BUILT_IN_ABILITY_DAMAGE_ROWS, ...customSkills]
+    const allAbilities = [...BUILT_IN_ABILITY_DAMAGE_ROWS.filter(r => keystoneOn || r.group !== 'Keystone'), ...customSkills]
       .filter(r => !q || r.label.toLowerCase().includes(q) || r.group.toLowerCase().includes(q));
     const abHtml = allAbilities.length
       ? allAbilities.map(r => dtRowHtml({ kind: 'rule', key: r.id, label: r.label, sub: r.group, current: damageTypeOf(r.id, r.shipped, R), shipped: r.shipped })).join('')
@@ -590,24 +610,109 @@ export function register(app) {
     </details>`;
   }
 
+  function applyFilter() {
+    if (!root) return;
+    const inp = $('#hr-filter');
+    const q = inp instanceof HTMLInputElement ? inp.value : '';
+    const res = filterHouseRules(q);
+    const R = app.rules();
+    const clearBtn = $('#hr-filter-clear');
+    const countEl = $('#hr-filter-count');
+    const emptyEl = $('#hr-filter-empty');
+    if (clearBtn) clearBtn.hidden = !res.active;
+    if (countEl) countEl.textContent = res.active ? W.filterCount(res.total) : '';
+    if (emptyEl) emptyEl.hidden = !res.active || res.total > 0;
+
+    for (const sel of ['#hr-styles-sec', '#gm-r-changed', '#gm-dt', '#gm-gw', '#gm-r-adv', '.hr-foot']) {
+      const el = $(sel);
+      if (el) el.hidden = res.active;
+    }
+
+    const swHead = $('[data-hr-switches-h]'), swBox = $('#hr-switches');
+    if (swHead) swHead.hidden = res.active && res.switchPaths.size === 0;
+    if (swBox) swBox.hidden = res.active && res.switchPaths.size === 0;
+    root.querySelectorAll('[data-hr-sw]').forEach(row => {
+      if (row instanceof HTMLElement) row.hidden = res.active && !res.switchPaths.has(row.dataset.hrSw || '');
+    });
+
+    const fHead = $('[data-hr-fields-h]'), grpBox = $('#hr-groups');
+    if (fHead) fHead.hidden = res.active && res.fieldPaths.size === 0;
+    if (grpBox) grpBox.hidden = res.active && res.fieldPaths.size === 0;
+
+    const wasFiltering = root.dataset.hrFiltering === '1';
+    if (res.active && !wasFiltering) {
+      root.dataset.hrFiltering = '1';
+      root.querySelectorAll('[data-hr-group]').forEach(grp => {
+        if (grp instanceof HTMLDetailsElement) grp.dataset.hrWasOpen = grp.open ? '1' : '0';
+      });
+    } else if (!res.active && wasFiltering) {
+      root.dataset.hrFiltering = '';
+      root.querySelectorAll('[data-hr-group]').forEach(grp => {
+        if (grp instanceof HTMLDetailsElement) {
+          grp.open = grp.dataset.hrWasOpen === '1';
+          delete grp.dataset.hrWasOpen;
+        }
+      });
+    }
+
+    root.querySelectorAll('[data-hr-group]').forEach(grp => {
+      if (!(grp instanceof HTMLDetailsElement)) return;
+      const gid = /** @type {import('../core/rule-fields.ts').RuleGroupId} */ (grp.dataset.hrGroup || '');
+      const hasMatch = !res.active || res.groupIds.has(gid);
+      grp.hidden = !hasMatch;
+      if (res.active && hasMatch) grp.open = true;
+      grp.querySelectorAll('[data-hr-field]').forEach(row => {
+        if (row instanceof HTMLElement) row.hidden = res.active && !res.fieldPaths.has(row.dataset.hrField || '');
+      });
+    });
+
+    const ksNote = $('[data-hr-mute-note="keystoneOff"]');
+    if (ksNote) {
+      const hasKsField = !res.active || RULE_FIELDS.some(f => f.mutedWhen === 'keystoneOff' && res.fieldPaths.has(f.path));
+      ksNote.hidden = Boolean(R.fight.keystone.on) || !hasKsField;
+    }
+    const soloNote = $('[data-hr-mute-note="soloPersonalOff"]');
+    if (soloNote) {
+      const hasSoloField = !res.active || RULE_FIELDS.some(f => f.mutedWhen === 'soloPersonalOff' && res.fieldPaths.has(f.path));
+      soloNote.hidden = Boolean(R.solo.personal) || !hasSoloField;
+    }
+  }
+
+  function clearFilter(focusInput = false) {
+    const inp = $('#hr-filter');
+    if (inp instanceof HTMLInputElement) {
+      if (inp.value) inp.value = '';
+      applyFilter();
+      if (focusInput) inp.focus({ preventScroll: true });
+    }
+  }
+
   function mountInto(box) {
     root = box;
     box.innerHTML = `<div class="hr-wrap">
+      <div class="hr-filter" id="hr-filter-bar">
+        <div class="hr-filter-row">
+          ${ui.field(W.filterLabel, `<input type="text" id="hr-filter" maxlength="60" placeholder="${esc(W.filterPlaceholder)}" autocomplete="off">`)}
+          <button type="button" class="quiet hr-filter-clear" id="hr-filter-clear" hidden>${esc(W.filterClear)}</button>
+        </div>
+        <span class="hr-filter-count" id="hr-filter-count" aria-live="polite"></span>
+      </div>
+      <p class="empty hr-filter-empty" id="hr-filter-empty" hidden>${esc(W.filterEmpty)}</p>
       <div class="hr-styles-sec" id="hr-styles-sec" data-hr-styles-sec>
         <h3 class="hr-sec-h">${esc(PW.heading)}</h3>
         <div class="hr-styles" id="hr-styles" data-hr-styles>${RULE_PRESETS.map(styleCardHtml).join('')}</div>
         <div class="hr-style-panel" id="hr-style-panel" data-hr-style-panel hidden></div>
       </div>
       <div class="gm-r-chg" id="gm-r-changed" data-gm-rules-changed></div>
-      <h3 class="hr-sec-h">${esc(W.switchesHeading)}</h3>
+      <h3 class="hr-sec-h" data-hr-switches-h>${esc(W.switchesHeading)}</h3>
       <div class="hr-switches" id="hr-switches" data-hr-switches>${RULE_SWITCHES.map(switchHtml).join('')}</div>
-      <h3 class="hr-sec-h">${esc(W.fieldsHeading)}</h3>
+      <h3 class="hr-sec-h" data-hr-fields-h>${esc(W.fieldsHeading)}</h3>
       <div class="hr-groups" id="hr-groups" data-hr-groups>${RULE_FIELD_GROUPS.map(groupHtml).join('')}</div>
       <div class="gm-dt" id="gm-dt">
         <span class="lbl">Damage types</span>
         <p class="empty">${esc(DAMAGE_HELP_LINE)}</p>
         <p class="empty">Fights already running and saved copies of skills or monsters keep their current damage type.</p>
-        <div class="gm-dt-list" id="gm-dt-statuses"></div>
+        <details class="gm-dt-fold" id="gm-dt-statuses-fold"><summary>${esc(W.damageStatusesSummary)}</summary><div class="gm-dt-list" id="gm-dt-statuses"></div></details>
         <details class="gm-dt-fold" id="gm-dt-attacks-fold"><summary>Default attacks</summary><div class="gm-dt-list" id="gm-dt-attacks"></div></details>
         <details class="gm-dt-fold" id="gm-dt-abilities-fold"><summary>Abilities</summary>
           <div class="gm-dt-q">${ui.field('Filter abilities', '<input type="text" id="gm-dt-q" maxlength="60" placeholder="Search skills, monsters, or mythic moves" autocomplete="off">')}</div>
@@ -637,6 +742,7 @@ export function register(app) {
     box.addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.id === 'hr-filter-clear') { clearFilter(true); return; }
       if (b.dataset.hrStyle) { toggleStylePreview(b.dataset.hrStyle); return; }
       if (b.dataset.hrStyleApply) { void applyStyle(b.dataset.hrStyleApply); return; }
       if (b.hasAttribute('data-hr-style-cancel')) { stylePanel = { ...stylePanel, previewId: null }; syncStyles(); return; }
@@ -664,6 +770,7 @@ export function register(app) {
     box.addEventListener('input', e => {
       const t = e.target;
       if (!t || !(t instanceof HTMLElement)) return;
+      if (t.id === 'hr-filter') { applyFilter(); return; }
       if (t.id === 'gm-r-text') { t.dataset.dirty = '1'; liveRules(); return; }
       if (t.id === 'gm-dt-q') { renderDamageTypes(); return; }
       if (t instanceof HTMLInputElement && (t.dataset.hrLo || t.dataset.hrHi)) {
@@ -680,8 +787,13 @@ export function register(app) {
     });
 
     box.addEventListener('keydown', e => {
-      if (e.key !== 'Enter') return;
       const t = e.target;
+      if (e.key === 'Escape' && t instanceof HTMLInputElement && t.id === 'hr-filter' && t.value) {
+        e.preventDefault();
+        clearFilter(true);
+        return;
+      }
+      if (e.key !== 'Enter') return;
       if (t instanceof HTMLInputElement && t.matches('[data-gw-input]')) {
         e.preventDefault();
         setGrievousCut(t.value, t.dataset.gwLabel || 'Grievous Wounds');
@@ -891,11 +1003,14 @@ export function register(app) {
     if (!pendingTarget || !root) return;
     const target = pendingTarget;
     pendingTarget = null;
+    clearFilter(false);
     if (target === 'switches') {
       $('#hr-switches')?.scrollIntoView({ block: 'start' });
       return;
     }
     if (target === 'damage') {
+      const fold = $('#gm-dt-statuses-fold');
+      if (fold instanceof HTMLDetailsElement) fold.open = true;
       $('#gm-dt')?.scrollIntoView({ block: 'start' });
       return;
     }
@@ -911,7 +1026,7 @@ export function register(app) {
   }
 
   app.on('view', ({ id }) => {
-    if (id === 'gm') applyPendingTarget();
+    if (id === 'house-rules') applyPendingTarget();
     else pendingTarget = null;
   });
 
@@ -924,6 +1039,7 @@ export function register(app) {
       const summary = syncRuleChanges();
       syncSwitches(R);
       syncFields(R);
+      applyFilter();
       renderDamageTypes();
       renderGrievousCuts();
       syncJson();
@@ -931,8 +1047,25 @@ export function register(app) {
     },
     open(sectionId) {
       pendingTarget = sectionId ? houseRulesTargetForSection(sectionId) : null;
-      A().gm.openSection('rules');
+      app.go('house-rules');
       if (pendingTarget && root && root.offsetParent !== null) applyPendingTarget();
     },
   };
+
+  app.registerView({
+    id: 'house-rules',
+    label: W.sectionTitle,
+    icon: '§',
+    order: 63,
+    gmOnly: true,
+    mount(el) {
+      el.innerHTML = `<section class="win"><span class="cb"></span><h2>${esc(W.sectionTitle)}</h2><div id="gm-rules"></div></section>`;
+      const box = el.querySelector('#gm-rules');
+      if (box instanceof HTMLElement) A().houseRules.paint(box);
+    },
+    update(el) {
+      const box = el.querySelector('#gm-rules');
+      if (box instanceof HTMLElement) A().houseRules.paint(box);
+    },
+  });
 }

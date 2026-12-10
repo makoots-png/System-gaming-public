@@ -209,6 +209,13 @@ export const HOUSE_RULES_WORDS = {
   resetField: 'Reset',
   changedBadge: 'Changed',
   editLink: 'Edit',
+  filterLabel: 'Filter rules',
+  filterPlaceholder: 'e.g. rest, fatigue, shop, shadow',
+  filterClear: 'Clear',
+  filterEmpty: 'No switches or rule numbers match that search.',
+  filterCount: (n: number): string => (n === 1 ? '1 match' : `${n} matches`),
+  damageStatusesSummary: 'Statuses',
+  damageStatusesKeystoneSummary: 'Statuses and keystones',
   basePriceUnit: 'x base price',
   rangeOrderError: 'Minimum cannot be higher than maximum.',
   muteNote: {
@@ -448,6 +455,79 @@ export function withRuleLog<S extends Pick<Save, 'log' | 'seq'>, W extends strin
 ): S | Refused<W> {
   if (isRefused(next) || next === prev) return next;
   return told(next, { at, cap }, said);
+}
+
+/** Result of filtering House rules switches and curated fields by a search query. */
+export interface HouseRulesFilterResult {
+  readonly active: boolean;
+  readonly switchPaths: ReadonlySet<string>;
+  readonly fieldPaths: ReadonlySet<string>;
+  readonly groupIds: ReadonlySet<RuleGroupId>;
+  readonly total: number;
+}
+
+const MUTE_SWITCH_PATH: Readonly<Record<RuleMuteWhen, string>> = {
+  keystoneOff: 'fight.keystone.on',
+  soloPersonalOff: 'solo.personal',
+};
+
+const filterTerms = (query: string): readonly string[] =>
+  query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+
+const matchesTerms = (haystack: string, terms: readonly string[]): boolean => {
+  const lower = haystack.toLowerCase();
+  return terms.every(t => lower.includes(t));
+};
+
+/** Whether switch `sw` matches search `query` against its label and description line. */
+export function switchMatchesFilter(sw: RuleSwitch, query: string): boolean {
+  const terms = filterTerms(query);
+  if (!terms.length) return true;
+  return matchesTerms(`${sw.label} ${sw.line}`, terms);
+}
+
+/** Whether field `f` matches search `query` against its label (and controlling switch label when mutedWhen is set). */
+export function fieldMatchesFilter(f: RuleField, query: string): boolean {
+  const terms = filterTerms(query);
+  if (!terms.length) return true;
+  const ctrlSw = f.mutedWhen ? ruleSwitchByPath(MUTE_SWITCH_PATH[f.mutedWhen]) : null;
+  const text = ctrlSw ? `${fieldLabel(f)} ${ctrlSw.label}` : fieldLabel(f);
+  return matchesTerms(text, terms);
+}
+
+/** Filters `RULE_SWITCHES` and `RULE_FIELDS` by `query` using their labels. */
+export function filterHouseRules(query: string): HouseRulesFilterResult {
+  const terms = filterTerms(query);
+  if (!terms.length) {
+    return {
+      active: false,
+      switchPaths: new Set(RULE_SWITCHES.map(s => s.path)),
+      fieldPaths: new Set(RULE_FIELDS.map(f => f.path)),
+      groupIds: new Set(RULE_FIELD_GROUPS.map(g => g.id)),
+      total: RULE_SWITCHES.length + RULE_FIELDS.length,
+    };
+  }
+  const switchPaths = new Set<string>();
+  for (const sw of RULE_SWITCHES) {
+    if (matchesTerms(`${sw.label} ${sw.line}`, terms)) switchPaths.add(sw.path);
+  }
+  const fieldPaths = new Set<string>();
+  const groupIds = new Set<RuleGroupId>();
+  for (const f of RULE_FIELDS) {
+    const ctrlSw = f.mutedWhen ? ruleSwitchByPath(MUTE_SWITCH_PATH[f.mutedWhen]) : null;
+    const text = ctrlSw ? `${fieldLabel(f)} ${ctrlSw.label}` : fieldLabel(f);
+    if (matchesTerms(text, terms)) {
+      fieldPaths.add(f.path);
+      groupIds.add(f.group);
+    }
+  }
+  return {
+    active: true,
+    switchPaths,
+    fieldPaths,
+    groupIds,
+    total: switchPaths.size + fieldPaths.size,
+  };
 }
 
 function buildNested(path: string, value: unknown): Record<string, unknown> {

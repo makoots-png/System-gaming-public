@@ -1081,11 +1081,11 @@ export type GmApi = {
   openSection(id: GmSectionId): void;
 };
 
-/** The GM House rules editor (src/views/house-rules.js). */
+/** The GM House rules screen (src/views/house-rules.js, `#/house-rules`). */
 export type HouseRulesApi = {
-  /** Draws the GM House rules section (switches, curated rule fields, damage types, Grievous Wounds, and Advanced JSON) in `box`; answers its head summary chip. */
+  /** Draws the GM House rules screen (filter, table styles, switches, curated rule fields, damage types, Grievous Wounds, and Advanced JSON) in `box`; answers its head summary chip. */
   paint(box: HTMLElement): string;
-  /** Opens the GM House rules section and opens/scrolls to the group covering Rules page section `sectionId` (if any). */
+  /** Opens the GM House rules screen and opens/scrolls to the group or fold covering Rules page section `sectionId` (if any). */
   open(sectionId?: RuleSectionId): void;
 };
 

@@ -21,7 +21,9 @@ import {
   fieldHelpText,
   fieldInputValue,
   fieldLabel,
+  fieldMatchesFilter,
   fieldPriceHint,
+  filterHouseRules,
   houseRulesTargetForSection,
   isFieldChanged,
   isFieldMuted,
@@ -37,6 +39,7 @@ import {
   ruleSwitchSaid,
   ruleValueAt,
   shareToPct,
+  switchMatchesFilter,
   withRuleLog,
 } from '../src/core/rule-fields.ts';
 
@@ -232,5 +235,44 @@ describe('rule-fields: switches and curated fields contract', () => {
     });
     expect(loaded.notice).toBeNull();
     expect(loaded.save.rulesOverrides).toEqual({ pointsPerLevel: 5 });
+  });
+
+  test('filterHouseRules filters switches and curated fields by label cleanly', () => {
+    const empty = filterHouseRules('   ');
+    expect(empty.active).toBe(false);
+    expect(empty.switchPaths.size).toBe(RULE_SWITCHES.length);
+    expect(empty.fieldPaths.size).toBe(RULE_FIELDS.length);
+    expect(empty.groupIds.size).toBe(RULE_FIELD_GROUPS.length);
+
+    const rest = filterHouseRules('rest');
+    expect(rest.active).toBe(true);
+    expect([...rest.switchPaths]).toEqual(['levelUpRestore']);
+    expect([...rest.fieldPaths]).toEqual(['rest.perGate', 'rest.hp', 'rest.mana', 'rest.fatigue']);
+    expect([...rest.groupIds]).toEqual(['rest']);
+    expect(rest.total).toBe(5);
+
+    const ks = filterHouseRules('KEYSTONE');
+    expect([...ks.switchPaths]).toEqual(['fight.keystone.on']);
+    expect([...ks.fieldPaths]).toEqual(['fight.keystone.markRank', 'fight.keystone.pairRank', 'fight.keystone.apexRank']);
+    expect([...ks.groupIds]).toEqual(['leveling']);
+
+    const multi = filterHouseRules('personal gate');
+    expect(multi.switchPaths.has('solo.personal')).toBe(true);
+    expect(multi.fieldPaths.has('solo.hours')).toBe(true);
+    expect(multi.fieldPaths.has('crystal.personalShare')).toBe(true);
+
+    const none = filterHouseRules('zzzznotarule');
+    expect(none.active).toBe(true);
+    expect(none.total).toBe(0);
+    expect(none.switchPaths.size).toBe(0);
+    expect(none.fieldPaths.size).toBe(0);
+    expect(none.groupIds.size).toBe(0);
+
+    const restHp = RULE_FIELDS.find(f => f.path === 'rest.hp')!;
+    const ksSw = RULE_SWITCHES.find(s => s.path === 'fight.keystone.on')!;
+    expect(fieldMatchesFilter(restHp, 'rest hp')).toBe(true);
+    expect(fieldMatchesFilter(restHp, 'shadow')).toBe(false);
+    expect(switchMatchesFilter(ksSw, 'rank d')).toBe(true);
+    expect(switchMatchesFilter(ksSw, 'shadow')).toBe(false);
   });
 });

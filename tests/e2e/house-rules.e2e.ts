@@ -14,7 +14,9 @@ import {
   dismissAll,
   go,
   gmSection,
+  gmTab,
   openApp,
+  openMore,
   SMALL_PHONE,
   LAPTOP,
 } from './helpers.ts';
@@ -170,12 +172,12 @@ test('GM changes switches and plain rule fields without JSON, sees muting and hi
     await go(player, 'rules');
     await expect(player.locator('#view-rules [data-rr-edit]')).toHaveCount(0);
 
-    // Warm jump from #/rules -> #/gm
+    // Warm jump from #/rules -> #/house-rules
     await go(gm, 'rules');
     const shadowsEdit = gm.locator('#rr-shadows [data-rr-edit="shadows"]');
     await expect(shadowsEdit).toBeVisible();
     await shadowsEdit.tap();
-    await expect(gm.locator('#view-gm')).toBeVisible();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
     await expect(gm.locator('[data-hr-group="shadows"]')).toHaveAttribute('open', '');
     await expect(gm.locator('[data-hr-num="shadow.maxAttempts"]')).toBeVisible();
     await expect.poll(() => gm.evaluate(() => {
@@ -183,16 +185,16 @@ test('GM changes switches and plain rule fields without JSON, sees muting and hi
       return r ? r.top >= -4 && r.top < window.innerHeight : false;
     })).toBe(true);
 
-    // Cold reload directly on #/rules (before #view-gm has ever mounted) -> Edit link opens and scrolls to Shadows
+    // Cold reload directly on #/rules (before #view-house-rules has ever mounted) -> Edit link opens and scrolls to Shadows
     await gm.goto('/#/rules', { waitUntil: 'networkidle' });
     await gm.reload({ waitUntil: 'networkidle' });
     await gm.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-top a').length > 0, null, { timeout: 15_000 });
     await dismissAll(gm, 4);
-    expect(await gm.locator('#gm-rules').count(), 'GM view is truly cold before tapping Edit').toBe(0);
+    expect(await gm.locator('#gm-rules').count(), 'House rules view is truly cold before tapping Edit').toBe(0);
     const coldEdit = gm.locator('#rr-shadows [data-rr-edit="shadows"]');
     await expect(coldEdit).toBeVisible();
     await coldEdit.tap();
-    await expect(gm.locator('#view-gm')).toBeVisible();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
     await expect(gm.locator('[data-hr-group="shadows"]')).toHaveAttribute('open', '');
     await expect(gm.locator('[data-hr-num="shadow.maxAttempts"]')).toBeVisible();
     await expect.poll(() => gm.evaluate(() => {
@@ -418,5 +420,129 @@ test('GM previews, applies, and undoes Table styles in a 2x2 phone grid while ke
     await dlg.getByRole('button', { name: RULE_PRESET_WORDS.applyLabel('Fast One-Shot') }).tap();
     await expect(gm.locator('[data-hr-style="oneshot"] [data-hr-style-active]')).toBeVisible();
     expect(await gm.evaluate(() => hunterApp.rules().xpPerLevel)).toBe(50);
+  });
+});
+
+test('House rules opens from More, Prep, and Rules header, filters switches and fields, folds Damage types, and hides Keystone rows while off', async ({ device }) => {
+  const gm = (await device('gm-d1', { viewport: SMALL_PHONE })).page;
+  const player = (await device('player-d1', { viewport: SMALL_PHONE })).page;
+  await onboardGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Taro', code);
+  await dismissAll(player, 4);
+
+  await test.step('player sees no House rules button in Rules header or More', async () => {
+    await go(player, 'rules');
+    await expect(player.locator('#view-rules [data-rr-hr]')).toBeHidden();
+    await openMore(player);
+    await expect(player.locator('#more-sheet [data-more-route="house-rules"]')).toHaveCount(0);
+    await player.locator('#more-sheet [data-more-close]').tap();
+  });
+
+  await test.step('GM opens House rules in one tap from More, Prep pointer row, and Rules header, and open load at 360 is compact', async () => {
+    // From More
+    await openMore(gm);
+    await gm.locator('#more-sheet [data-more-route="house-rules"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+
+    const openControls = await gm.evaluate(() => {
+      const main = document.getElementById('main')!;
+      return [...main.querySelectorAll('button, input, select, textarea, details > summary, a[href]')]
+        .filter(el => {
+          if (!(el instanceof HTMLElement)) return false;
+          if (el.hidden || el.closest('[hidden]') || el.closest('[inert]')) return false;
+          const closed = el.closest('details:not([open])');
+          if (closed) {
+            const sum = closed.querySelector(':scope > summary');
+            if (!sum || (el !== sum && !sum.contains(el))) return false;
+          }
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        })
+        .length;
+    });
+    expect(openControls, 'open load drops from 88 to about 40 at 360px').toBeLessThanOrEqual(42);
+    await expect(gm.locator('#gm-dt-statuses-fold')).not.toHaveAttribute('open', '');
+
+    // From Rules header
+    await go(gm, 'rules');
+    await expect(gm.locator('#view-rules [data-rr-hr]')).toBeVisible();
+    await gm.locator('#view-rules [data-rr-hr]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+
+    // Flip one rule, then verify Prep has no House rules fold and shows one pointer row with live change count
+    await gm.locator('[data-hr-sw-set="feats.on"][data-hr-sw-val="off"]').tap();
+    await gmTab(gm, 'prep');
+    await expect(gm.locator('#view-gm .gm-sec[data-sec="rules"]')).toHaveCount(0);
+    await expect(gm.locator('#gm-prep-rules')).toBeVisible();
+    await expect(gm.locator('#gm-hsum-rules')).toHaveText('1 changed');
+    await gm.locator('#gm-prep-rules [data-prep-go="house-rules"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await gm.locator('[data-hr-sw-set="feats.on"][data-hr-sw-val="on"]').tap();
+  });
+
+  await test.step('typing in Filter rules filters switches and fields, auto-opens matching groups, and restores state on Clear', async () => {
+    const filter = gm.locator('#hr-filter');
+    await expect(gm.locator('[data-hr-group="rest"]')).not.toHaveAttribute('open', '');
+    await filter.fill('rest');
+    await expect(gm.locator('#hr-filter-count')).toHaveText('5 matches');
+    await expect(gm.locator('#hr-styles-sec')).toBeHidden();
+    await expect(gm.locator('#gm-dt')).toBeHidden();
+    await expect(gm.locator('#hr-switches [data-hr-sw]:not([hidden])')).toHaveCount(1);
+    await expect(gm.locator('[data-hr-sw="levelUpRestore"]')).toBeVisible();
+    await expect(gm.locator('[data-hr-group="rest"]')).toHaveAttribute('open', '');
+    await expect(gm.locator('[data-hr-group="rest"] [data-hr-field]:not([hidden])')).toHaveCount(4);
+    await expect(gm.locator('[data-hr-group="shadows"]')).toBeHidden();
+
+    // No-match message
+    await filter.fill('zzzznotarule');
+    await expect(gm.locator('#hr-filter-count')).toHaveText('0 matches');
+    await expect(gm.locator('#hr-filter-empty')).toBeVisible();
+
+    // Clear restores full view and pre-filter closed state of rest group
+    await gm.locator('#hr-filter-clear').tap();
+    await expect(filter).toHaveValue('');
+    await expect(gm.locator('#hr-filter-empty')).toBeHidden();
+    await expect(gm.locator('#hr-styles-sec')).toBeVisible();
+    await expect(gm.locator('#gm-dt')).toBeVisible();
+    await expect(gm.locator('[data-hr-group="rest"]')).not.toHaveAttribute('open', '');
+  });
+
+  await test.step('Keystone damage-type rows hide while Keystones are off, preserve overrides, and Rules Edit link opens the fold', async () => {
+    // Open Damage types statuses fold with Keystones off -> only 4 built-in status rows
+    await gm.locator('#gm-dt-statuses-fold > summary').tap();
+    await expect(gm.locator('#gm-dt-statuses [data-dt-row]')).toHaveCount(4);
+
+    // Turn Keystones on -> 4 statuses + 7 Keystone rows = 11 rows; override Executioner -> True
+    await gm.locator('[data-hr-sw-set="fight.keystone.on"][data-hr-sw-val="on"]').tap();
+    await expect(gm.locator('#gm-dt-statuses [data-dt-row]')).toHaveCount(11);
+    await gm.locator('[data-dt-kind="rule"][data-dt-key="keystone-executioner"][data-dt-val="true"]').tap();
+
+    // Turn Keystones off -> 7 Keystone rows hide again, override untouched
+    await gm.locator('[data-hr-sw-set="fight.keystone.on"][data-hr-sw-val="off"]').tap();
+    await expect(gm.locator('#gm-dt-statuses [data-dt-row]')).toHaveCount(4);
+    const kept = await gm.evaluate(() => hunterApp.store.get().rulesOverrides?.fight?.damageTypes?.['keystone-executioner']);
+    expect(kept).toBe('true');
+
+    // Close fold, set a filter, jump to Rules, tap Edit on Armor and Resist -> clears filter and opens Damage types fold
+    await gm.locator('#gm-dt-statuses-fold > summary').tap();
+    await expect(gm.locator('#gm-dt-statuses-fold')).not.toHaveAttribute('open', '');
+    await gm.locator('#hr-filter').fill('rest');
+    await go(gm, 'rules');
+    await gm.locator('#rr-armor [data-rr-edit="armor"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await expect(gm.locator('#hr-filter')).toHaveValue('');
+    await expect(gm.locator('#gm-dt-statuses-fold')).toHaveAttribute('open', '');
+    await expect(gm.locator('#gm-dt-statuses [data-dt-row]').first()).toBeVisible();
+  });
+
+  await test.step('desktop Prep workspace sub-bar includes House rules', async () => {
+    await gm.setViewportSize(LAPTOP);
+    await go(gm, 'workshop');
+    const subLink = gm.locator('#nav-sub a[href="#/house-rules"]');
+    await expect(subLink).toBeVisible();
+    await subLink.click();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await expect(subLink).toHaveAttribute('aria-current', 'page');
   });
 });
