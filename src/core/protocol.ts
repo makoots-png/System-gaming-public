@@ -185,7 +185,6 @@ const apiErr = <C extends string, L extends string>(code: C, legacy: L, text: st
  * Distinct from /api/health diagnostic codes (`dbHealth` in src/core/room-server.ts and Postgres codes in server.ts).
  */
 export const API_ERRORS = {
-  badBackup: apiErr('BAD_BACKUP', 'bad backup'),
   badCatalog: apiErr('BAD_CATALOG', 'bad catalog'),
   badCatalogKey: apiErr('BAD_CATALOG_KEY', 'bad catalog key'),
   badClaim: apiErr('BAD_CLAIM', 'bad claim'),
@@ -202,7 +201,6 @@ export const API_ERRORS = {
   invalidClaim: apiErr('INVALID_CLAIM', 'invalid claim'),
   method: apiErr('METHOD', 'method'),
   noDatabase: apiErr('NO_DATABASE', 'no database'),
-  noSuchBackup: apiErr('NO_SUCH_BACKUP', 'no such backup'),
   noSuchCatalog: apiErr('NO_SUCH_CATALOG', 'no such catalog'),
   noSuchRoom: apiErr('NO_SUCH_ROOM', 'no such room'),
   notFound: apiErr('NOT_FOUND', 'not found'),
@@ -2396,76 +2394,6 @@ export function parseCatalogRead(v: unknown): CatalogRead | null {
   });
 }
 
-// ── the GM's room campaign backup (F28) ──
-/**
- * Largest campaign backup JSON the room server stores, in UTF-8 bytes (1 MiB). Measured campaign sizes:
- * fresh export 4.2 KiB, frozen schema-6 fixture 10.7 KiB, 6 hunters + 10 ready gates + 10 maps + 200 log entries 70.1 KiB,
- * heavy 8-hunter + 30-gate + 30-map + 200-log + 100-roll campaign 105.1 KiB. 1 MiB leaves ~10x headroom over a heavy
- * campaign while staying safely bounded on Postgres and memory stores.
- */
-export const BACKUP_MAX = 1024 * 1024;
-/** Why a room campaign backup was saved. */
-export const BACKUP_REASONS = ['session-start', 'session-end', 'manual'] as const;
-export type BackupReason = (typeof BACKUP_REASONS)[number];
-/** Compact metadata returned on GM room polls and PUT /backup answers without loading the campaign JSON blob. */
-export type BackupMeta = { readonly at: string; readonly session: number; readonly reason: BackupReason; readonly bytes: number };
-/** Full campaign backup stored for a room and returned by GET /api/rooms/:code/backup (GM key required). */
-export type StoredBackup = BackupMeta & { readonly data: Record<string, unknown> };
-const BACKUP_FORBIDDEN_SYNC = ['deviceToken', 'gmKey', 'gmKeys', 'catalogKeys'] as const;
-
-/** Parses a room backup reason, or null when invalid. */
-export function parseBackupReason(v: unknown): BackupReason | null {
-  return typeof v === 'string' && (BACKUP_REASONS as readonly string[]).includes(v) ? v as BackupReason : null;
-}
-
-/** Parses room backup metadata (`at`, `session`, `reason`, `bytes`), or null when malformed. */
-export function parseBackupMeta(v: unknown): BackupMeta | null {
-  if (!isObj(v)) return null;
-  const at = own(v, 'at'), session = own(v, 'session'), reason = parseBackupReason(own(v, 'reason')), bytes = own(v, 'bytes');
-  if (typeof at !== 'string' || at.length > 40 || !Number.isFinite(Date.parse(at))) return null;
-  if (typeof session !== 'number' || !Number.isInteger(session) || session < 0 || session > 999999) return null;
-  if (!reason) return null;
-  if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 1 || bytes > BACKUP_MAX) return null;
-  return { at, session, reason, bytes };
-}
-
-/**
- * Validates and strips `__proto__` from a campaign backup payload (`exportedSave(save, false)`).
- * Refuses non-campaign payloads, payloads over `BACKUP_MAX` UTF-8 bytes, or any payload carrying phone/key secrets
- * (`settings.deviceId`, `settings.sync.deviceToken`, `gmKey`, `gmKeys`, `catalogKeys`).
- */
-export function parseBackupData(v: unknown): { readonly data: Record<string, unknown>; readonly bytes: number } | null {
-  if (!isObj(v)) return null;
-  const schema = own(v, 'schema');
-  if (typeof schema !== 'number' || !Number.isInteger(schema) || schema < 1 || schema > 100) return null;
-  if (!Array.isArray(own(v, 'hunters')) || own(v, 'kind') === 'hunter') return null;
-  const settings = own(v, 'settings');
-  if (settings !== undefined) {
-    if (!isObj(settings)) return null;
-    if (own(settings, 'deviceId') !== undefined) return null;
-    const sync = own(settings, 'sync');
-    if (sync !== undefined) {
-      if (!isObj(sync)) return null;
-      for (const k of BACKUP_FORBIDDEN_SYNC) if (own(sync, k) !== undefined) return null;
-    }
-  }
-  const copy = plainCopy(v);
-  if (!isObj(copy)) return null;
-  const bytes = utf8Bytes(JSON.stringify(copy));
-  if (bytes < 1 || bytes > BACKUP_MAX) return null;
-  return { data: copy, bytes };
-}
-
-/** Parses a `GET /api/rooms/:code/backup` response on the client, or null when malformed. */
-export function parseBackupAnswer(v: unknown): StoredBackup | null {
-  if (!isObj(v)) return null;
-  const meta = parseBackupMeta(v);
-  if (!meta) return null;
-  const parsed = parseBackupData(own(v, 'data'));
-  if (!parsed) return null;
-  return { ...meta, bytes: parsed.bytes, data: parsed.data };
-}
-
 // ── the poll answer ──
 /** A sheet or doc as the server keeps it: when it was written, by which phone. */
 export type Stored<T> = { at: string; from: DeviceId; data: T };
@@ -2474,7 +2402,7 @@ export type StoredEvent = RoomEvent & { seq: number; at: string; from: DeviceId 
 export type RoomDocs = { [K in DocName]?: Stored<Docs[K]> };
 type RoomStateBase = {
   gm: boolean; now: string; presence?: Record<DeviceId, string>; events: StoredEvent[]; next: number; more: boolean;
-  catalog?: CatalogPointer; backup?: BackupMeta; tag?: string;
+  catalog?: CatalogPointer; tag?: string;
 };
 /**
  * What `GET /api/rooms/:code` answers. `next` is the cursor to ask from next; `more` says the page was full. Only the
@@ -2522,11 +2450,6 @@ export function parseRoomState(v: unknown): RoomState | null {
     if (catalog !== undefined) {
       const ptr = parseCatalogPointer(catalog);
       if (ptr) base.catalog = ptr;
-    }
-    const backup = own(o, 'backup');
-    if (backup !== undefined) {
-      const meta = parseBackupMeta(backup);
-      if (meta) base.backup = meta;
     }
     const rawTag = own(o, 'tag');
     if (typeof rawTag === 'string' && rawTag.length > 0 && rawTag.length <= 80) base.tag = rawTag;

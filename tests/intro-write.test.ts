@@ -1,8 +1,8 @@
 // The GM's serialized `_intro` doc writer machine (src/core/sync/intro-write.ts): stale-poll guard, retries on failed
 // PUTs, coalescing with per-call outcome resolution, stretch-leave cleanup, and randomized invariant walk.
 import { describe, expect, test } from 'bun:test';
-import { introEnd, introRecordAnswer, introSetCard, introStart, introStep } from '../src/core/intro.ts';
-import type { IntroDoc, SheetKey } from '../src/core/protocol.ts';
+import { introEnd, introStart, introStep } from '../src/core/intro.ts';
+import type { IntroDoc } from '../src/core/protocol.ts';
 import {
   INTRO_RETRY_DELAYS_MS,
   INTRO_WRITE_EVENTS,
@@ -11,7 +11,6 @@ import {
   INTRO_WRITE_STATES,
   INTRO_WRITE_TABLE,
   INTRO_WRITE_WORDS,
-  dropTagForKeptIntro,
   introPollStamp,
   introWriteStep,
   keepLocalIntro,
@@ -105,34 +104,6 @@ describe('stale-poll guard (Must-fix 1)', () => {
     expect(d.state.at).toBe('idle');
     expect(keepLocalIntro(d.state, beforeWrite)).toBe(true);
     expect(keepLocalIntro(d.state, duringRetry)).toBe(true);
-  });
-
-  test('dropTagForKeptIntro drops the server board tag when keepLocalIntro discards a different server _intro doc', () => {
-    const c16Empty = introSetCard(DOC_0, 16, '2026-11-27T20:00:10.000Z')!;
-    const c16Kai = introRecordAnswer(c16Empty, { key: 'd-kai:h1' as SheetKey, name: 'Kai' }, 'run-1', '2026-11-27T20:00:11.000Z')!;
-    const c16EmptyLater = { ...c16Empty, at: '2026-11-27T20:00:12.000Z' };
-
-    // Keeping local empty Card 16 over server's answered Card 16 must drop r.tag so next poll does not get `same: true`.
-    expect(dropTagForKeptIntro(true, c16Empty, c16Kai)).toBe(true);
-    // Keeping local doc over an identical server doc (differing only in `at`) can safely retain r.tag.
-    expect(dropTagForKeptIntro(true, c16Empty, c16EmptyLater)).toBe(false);
-    // Normal poll that did not override server `_intro` never drops r.tag.
-    expect(dropTagForKeptIntro(false, c16Empty, c16Kai)).toBe(false);
-  });
-
-  test('an identical write while the same doc is already sending coalesces waiters without a duplicate PUT', () => {
-    const d = driver();
-    d.write(DOC_1, 'call-1');
-    d.write({ ...DOC_1, at: '2026-11-27T20:00:99.000Z' }, 'call-2');
-    expect(d.state.at).toBe('sending');
-    expect(d.puts).toHaveLength(1);
-    d.answered('stored');
-    expect(d.state.at).toBe('idle');
-    expect(d.puts).toHaveLength(1);
-    expect(d.answers).toEqual([
-      { waiter: 'call-1', ok: true },
-      { waiter: 'call-2', ok: true },
-    ]);
   });
 });
 

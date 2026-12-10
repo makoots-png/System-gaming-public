@@ -24,6 +24,7 @@ import { ARCHETYPE_LIST, MONSTER_TRAITS, xpOf } from './monsters.ts';
 import type { StartStatus } from './monsters.ts';
 import { isIconKey } from './icons.ts';
 import type { IconKey } from './icons.ts';
+import { figureFitsFootprint, isSpritePngId, type SpritePngId } from './sprites/figure-sheet.ts';
 import { abilityWorth, worthLine } from './worth.ts';
 import type { Worth, WorthRules } from './worth.ts';
 
@@ -108,6 +109,8 @@ export type Npc = {
   abilities: Ability[];
   statuses: StartStatus[];
   icon?: IconKey;
+  /** GM-picked 1x1 PNG map figure, `'icon'` to force the SVG disc, or absent (never chosen: draws disc). */
+  figure?: SpritePngId | 'icon';
   notes: string;
 };
 
@@ -174,6 +177,7 @@ export function newNpc(o: Partial<NpcTemplate> = {}, R: Pick<Rules, 'fight'> = R
     abilities: o.abilities ? JSON.parse(JSON.stringify(o.abilities)) as Ability[] : [],
     statuses: o.statuses ? o.statuses.map(s => ({ ...s })) : [],
     ...(o.icon !== undefined ? { icon: o.icon } : {}),
+    ...(o.figure !== undefined ? { figure: o.figure } : {}),
     notes: o.notes ?? '',
   };
 }
@@ -226,7 +230,7 @@ function parseStartStatuses(v: unknown): StartStatus[] {
  * `RULES.fight.npc.defaultSkill` = 3, `tweak` `NO_TWEAK`). Custom abilities are read by `parseAbility` under shipped
  * `RULES` (oversized or unreadable entries dropped, capped at `NPC_BOUNDS.abilities` = 11). Starting statuses keep valid
  * non-chip keys (each once, cap 8, stacks clamped to shipped `RULES.fight.kit.stackCap`). `icon` is kept only when valid
- * in the icon registry. Every unknown key is dropped.
+ * in the icon registry; `figure` is kept when `'icon'` or a valid 1x1 `SpritePngId`. Every unknown key is dropped.
  */
 export function parseNpc(v: unknown): NpcTemplate | null {
   if (!isObj(v)) return null;
@@ -250,6 +254,11 @@ export function parseNpc(v: unknown): NpcTemplate | null {
     notes: typeof v.notes === 'string' ? v.notes.slice(0, B.notes) : '',
   };
   if (isIconKey(v.icon)) out.icon = v.icon;
+  if (v.figure === 'icon') {
+    out.figure = 'icon';
+  } else if (isSpritePngId(v.figure) && figureFitsFootprint(v.figure)) {
+    out.figure = v.figure;
+  }
   return out;
 }
 

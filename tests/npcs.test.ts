@@ -685,4 +685,39 @@ describe('NPC pack round-trip', () => {
     if (!read.ok) return;
     expect(read.counts.npcs).toEqual({ kept: PACK_CAP.npcs, unreadable: 0, over: 10 });
   });
+
+  test('parseNpc keeps valid 1x1 figure ids and explicit "icon", rejects multi-tile or unknown figures, and round-trips through saves and packs', () => {
+    expect(parseNpc({ name: 'Absent Fig' })?.figure).toBeUndefined();
+    expect(parseNpc({ name: 'Disc Fig', figure: 'icon' })?.figure).toBe('icon');
+    expect(parseNpc({ name: 'Hunter Fig', figure: 'hunter-shocktrooper' })?.figure).toBe('hunter-shocktrooper');
+    expect(parseNpc({ name: 'Enemy 1x1 Fig', figure: 'enemy-goblin' })?.figure).toBe('enemy-goblin');
+    // Multi-tile (2x2 / 3x3) and unknown ids are dropped cleanly.
+    expect(parseNpc({ name: 'Giant Fig', figure: 'enemy-giant' })?.figure).toBeUndefined();
+    expect(parseNpc({ name: 'Dragon Fig', figure: 'enemy-kamish' })?.figure).toBeUndefined();
+    expect(parseNpc({ name: 'Unknown Fig', figure: 'not-a-figure' })?.figure).toBeUndefined();
+
+    const ally: Npc = { ...newNpc({ name: 'Guild Scout', figure: 'hunter-huntsman' }), id: npcid('npc_31') };
+    const disc: Npc = { ...newNpc({ name: 'Disc Guard', figure: 'icon' }), id: npcid('npc_32') };
+    const legacy: Npc = { ...newNpc({ name: 'Legacy Ally' }), id: npcid('npc_33') };
+    expect(copyNpc(ally, npcid('npc_34')).figure).toBe('hunter-huntsman');
+
+    const src = newSave(dev('d-fig-src'));
+    src.library.npcs = [ally, disc, legacy];
+    const repaired = repairSave(clone(src), env());
+    expect(repaired.library.npcs.map(n => [n.name, n.figure])).toEqual([
+      ['Guild Scout', 'hunter-huntsman'],
+      ['Disc Guard', 'icon'],
+      ['Legacy Ally', undefined],
+    ]);
+
+    const doc = packOf(src, '2026-12-09T00:00:00.000Z', 'npcs');
+    const parsedPack = parsePack(clone(doc));
+    expect(parsedPack.ok).toBe(true);
+    if (!parsedPack.ok) return;
+    expect(parsedPack.pack.npcs.map(n => [n.name, n.figure])).toEqual([
+      ['Guild Scout', 'hunter-huntsman'],
+      ['Disc Guard', 'icon'],
+      ['Legacy Ally', undefined],
+    ]);
+  });
 });

@@ -7,7 +7,6 @@
 // `introPollStamp` and `keepLocalIntro` close the stale-poll hole: a poll sent while a PUT is already in flight (or
 // before a newer write starts) must keep the GM's locally written `_intro` doc even if the poll arrives after the PUT
 // finishes and returns to `idle`.
-import { sameIntroDoc } from '../intro.ts';
 import type { IntroDoc } from '../protocol.ts';
 import type { Gen } from './link.ts';
 
@@ -91,18 +90,6 @@ export const introPollStamp = (s: IntroWrite<unknown>): IntroPollStamp => ({
 export const keepLocalIntro = (s: IntroWrite<unknown>, stamp: IntroPollStamp): boolean =>
   stamp.inFlight || stamp.seq !== s.seq || s.at !== 'idle';
 
-/**
- * Whether a poll that kept local `localDoc` over a different `serverDoc` must drop the poll's `r.tag` (`null`)
- * instead of storing it. Storing `r.tag` after discarding a different server `_intro` doc causes every later poll
- * with `?have=<r.tag>` to answer `same: true`, permanently hiding a second GM's newer `_intro` update (such as Card
- * 16 answers) until an unrelated room write bumps `rev`.
- */
-export const dropTagForKeptIntro = (
-  keptLocal: boolean,
-  localDoc: IntroDoc | null,
-  serverDoc: IntroDoc | null,
-): boolean => keptLocal && !sameIntroDoc(localDoc, serverDoc);
-
 /** Steps the GM `_intro` write machine on `e`, returning the next state and edge effects. */
 export function introWriteStep<R>(s: IntroWrite<R>, e: IntroWriteEvent<R>): IntroWriteResult<R> {
   if (e.type === 'left') {
@@ -135,12 +122,6 @@ export function introWriteStep<R>(s: IntroWrite<R>, e: IntroWriteEvent<R>): Intr
       };
     }
     if (s.at === 'sending') {
-      if (sameIntroDoc(s.doc, e.doc)) {
-        return {
-          state: { ...s, seq, waiters: [...s.waiters, e.reply] },
-          effects: [],
-        };
-      }
       return {
         state: { at: 'sendingQueued', seq, gen: s.gen, doc: s.doc, waiters: s.waiters, queued: e.doc, queuedWaiters: [e.reply] },
         effects: [],

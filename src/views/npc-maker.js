@@ -8,6 +8,7 @@
 // and preview. Exposes `app.api.npcs`.
 import { RANKS, rankIdx } from '../edge/rules.ts';
 import { pick } from '../edge/roll.ts';
+import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
 import { oneOf } from '../core/one-of.ts';
 import { STAT_KEYS, STAT_LABELS } from '../core/stats.ts';
 import { ARCHETYPE_ATTACKS } from '../core/registry/abilities.ts';
@@ -31,6 +32,7 @@ import {
   parseNpc,
 } from '../core/registry/npcs.ts';
 import { npcDeleteConfirmBody } from '../core/gates/gate.ts';
+import { FIGURE_LABELS, FIGURE_SHEETS, FIGURE_THUMB_SIZE, figureThumbOffset, isSpritePngId } from '../core/registry/sprites/figure-sheet.ts';
 import { iconField } from './maker.js';
 import { npcSkillSliderHtml, wireNpcSkillLive } from './difficulty-control.js';
 
@@ -73,6 +75,11 @@ export function register(app) {
 .npcm-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .npcm-edit-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .npcm-edit-acts button{flex:1 1 130px;min-height:var(--control-h)}
+.npcm-sprite{display:flex;align-items:center;gap:10px;padding:8px 10px;margin:6px 0 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2)}
+.npcm-sthumb{position:relative;flex:none;width:${FIGURE_THUMB_SIZE}px;height:${FIGURE_THUMB_SIZE}px;overflow:hidden;border:1px solid var(--border-1);border-radius:var(--radius-2);background:rgba(4,7,15,.65);display:flex;align-items:center;justify-content:center;color:var(--cyan-dim);font-size:12px}
+.npcm-sstrip{position:absolute;top:0;left:0;display:block;background-repeat:no-repeat;image-rendering:pixelated;pointer-events:none}
+.npcm-smeta{flex:1 1 auto;min-width:0;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
+.npcm-sprite button{flex:none;min-height:var(--control-h)}
 @media (min-width:460px){.npcm-tweak-mults{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:520px){.npcm-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 `);
@@ -110,6 +117,8 @@ export function register(app) {
       tierPreset: npcPresetOf(start, R0),
       skill: start.skill,
       autoPreset: !own,
+      figure: start.figure,
+      figGen: 0,
     };
     const abilities = start.abilities.map(a => JSON.parse(JSON.stringify(a)));
     const statuses = start.statuses.map(st => ({ ...st }));
@@ -161,6 +170,8 @@ export function register(app) {
                 </div>
               </div>
             </details>
+            <div class="lbl">Map sprite</div>
+            <div class="npcm-sprite" data-npcm-sprite></div>
             <div data-icon></div>
             ${ui.field('GM notes (only you see these)', `<textarea id="npcm-notes" maxlength="${B.notes}" placeholder="Tactics, personality, or story notes">${esc(start.notes)}</textarea>`)}
             <div data-mk-preview></div>
@@ -280,6 +291,33 @@ export function register(app) {
           subject: () => ({ thing: 'monster', monster: { archetype: cur.archetype } }),
         });
 
+        /** Renders the NPC's 1x1 Map sprite row and hydrates its PNG preview strip when a figure is picked. */
+        function paintSpriteRow() {
+          const box = $('[data-npcm-sprite]'); if (!box) return;
+          cur.figGen += 1;
+          const gen = cur.figGen;
+          const resFig = isSpritePngId(cur.figure) ? cur.figure : null;
+          const lbl = resFig ? FIGURE_LABELS[resFig] : 'Icon disc';
+          const off = resFig ? figureThumbOffset(FIGURE_SHEETS[resFig], FIGURE_THUMB_SIZE) : null;
+          box.innerHTML = `<span class="npcm-sthumb" data-npcm-sthumb>${resFig && off ? `<span class="npcm-sstrip" data-npcm-sstrip style="left:${off.left}px;top:${off.top}px"></span>` : 'Disc'}</span>
+            <span class="npcm-smeta">${esc(lbl)}</span>
+            <button type="button" class="quiet" data-pick-sprite>Change</button>`;
+          if (resFig) {
+            const paint = strip => {
+              const st = box.querySelector('[data-npcm-sstrip]'); if (!st) return;
+              st.style.width = `${strip.stripW}px`;
+              st.style.height = `${strip.stripH}px`;
+              st.style.backgroundImage = `url("${strip.url}")`;
+              st.style.backgroundSize = `${strip.stripW}px ${strip.stripH}px`;
+              st.dataset.figId = strip.id;
+              st.dataset.figColor = strip.color;
+            };
+            const hit = peekSpriteStrip(resFig, null);
+            if (hit) paint(hit);
+            else void loadSpriteStrip(resFig, null).then(strip => { if (strip && cur.figGen === gen && box.isConnected) paint(strip); });
+          }
+        }
+
         wireNpcSkillLive(el, () => app.rules(), step => {
           cur.skill = step;
           shell.changed();
@@ -287,11 +325,16 @@ export function register(app) {
 
         lists();
         paintPower();
+        paintSpriteRow();
 
         /** Reads and validates the current form through `parseNpc`; shows an error and returns null on missing name. */
         function readParsed() {
           const pickIcon = iconRow.pick();
-          const form = { ...formNpc(), ...(pickIcon ? { icon: pickIcon } : {}) };
+          const form = {
+            ...formNpc(),
+            ...(pickIcon ? { icon: pickIcon } : {}),
+            ...(cur.figure !== undefined ? { figure: cur.figure } : {}),
+          };
           if (!form.name) { shell.error('Give the NPC a name.'); $('#npcm-name').focus(); return null; }
           const out = parseNpc(form);
           if (!out) { shell.error('Give the NPC a name.'); $('#npcm-name').focus(); return null; }
@@ -301,6 +344,22 @@ export function register(app) {
 
         el.addEventListener('click', async e => {
           const t = e.target.closest('button'); if (!t) return;
+          if (t.hasAttribute('data-pick-sprite')) {
+            void app.api.identity.pickMonsterSprite({
+              name: $('#npcm-name').value.trim() || start.name || 'NPC',
+              figure: cur.figure ?? 'icon',
+              color: '',
+              allowAuto: false,
+              allowColor: false,
+              huntersFirst: true,
+            }).then(picked => {
+              if (!picked) return;
+              cur.figure = picked.figure === 'icon' ? 'icon' : isSpritePngId(picked.figure) ? picked.figure : 'icon';
+              paintSpriteRow();
+              shell.changed();
+            });
+            return;
+          }
           if (t.hasAttribute('data-roll-name')) {
             const inp = $('#npcm-name');
             inp.value = rollNpcName(inp.value);

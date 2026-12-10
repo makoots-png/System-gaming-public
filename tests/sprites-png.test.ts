@@ -1068,7 +1068,7 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       expect(doc?.footprint).toEqual({ w: 1, h: 1 });
     }
 
-    // 2. All 43 bestiary SEEDS have their own PNG figure (zero 'icon' rows remain after art unit A4, zero shared figures remain after A5).
+    // 2. All 43 bestiary SEEDS map to a PNG enemy figure (zero 'icon' rows; D10 drops the hard unique-figure constraint so variant seeds may reuse a figure).
     const seedSlugs = new Set(SEEDS.map(s => s[0]));
     expect(Object.keys(PNG_SEED_TABLE).length).toBe(seedSlugs.size);
     for (const slug of seedSlugs) {
@@ -1076,22 +1076,6 @@ describe('PNG-backed upstream sprite registry (Fable r18 / Neon r23)', () => {
       expect(target, `missing PNG_SEED_TABLE row for seed '${slug}'`).toBeDefined();
       expect(target, `seed '${slug}' must map to a PNG figure, not 'icon'`).not.toBe('icon');
       expect(PNG_SPRITE_BY_ID[target!]?.role, `seed '${slug}' -> '${target}'`).toBe('enemy');
-    }
-
-    // 2b. No two seeds in PNG_SEED_TABLE share a figure unless explicitly exempted here with a reason (none after art unit A5).
-    const SHARED_SEED_FIGURE_REASONS: Readonly<Record<string, string>> = {};
-    const seedsByFigure = new Map<string, string[]>();
-    for (const [slug, figure] of Object.entries(PNG_SEED_TABLE)) {
-      const list = seedsByFigure.get(figure) ?? [];
-      list.push(slug);
-      seedsByFigure.set(figure, list);
-    }
-    for (const [figure, slugs] of seedsByFigure) {
-      if (slugs.length <= 1) continue;
-      expect(
-        SHARED_SEED_FIGURE_REASONS[figure],
-        `seeds [${slugs.join(', ')}] share PNG figure '${figure}' without a listed reason`,
-      ).toBeDefined();
     }
 
     // 3. All 16 MonsterTypes (each row is either a 1x1 enemy doc or 'icon').

@@ -221,5 +221,5 @@ export const story: Walk<StoryTemplate> = fields<StoryTemplate>({ name: none, wh
 /** An NPC without its id: its custom abilities and its starting statuses. */
 export const npc: Walk<NpcTemplate> = fields<NpcTemplate>({
   name: none, rank: none, archetype: none, tier: none, tweak: none, defaultSide: none, skill: none,
-  abilities: list(ability), statuses: list(startStatus), icon: none, notes: none,
+  abilities: list(ability), statuses: list(startStatus), icon: none, figure: none, notes: none,
 });

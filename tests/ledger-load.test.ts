@@ -29,6 +29,7 @@ import type { ParseEnv, Save } from '../src/core/save.ts';
 import { combatantId } from '../src/core/combat/ability-types.ts';
 import { reduce as fightReduce } from '../src/core/combat/fight.ts';
 import { rowIcon } from '../src/core/combat/row-icon.ts';
+import { rowFigure } from '../src/core/combat/row-figure.ts';
 import { hunterRow, monsterRows, npcRows } from '../src/core/combat/rows.ts';
 import { newNpc, npcPresetOf } from '../src/core/registry/npcs.ts';
 import { seedMonsters } from '../src/core/registry/monsters.ts';
@@ -94,17 +95,18 @@ describe('ledgerLoad: pure idempotent one-action Ledger loader', () => {
     expect(res.save.library.stories).toEqual([]);
     expect(res.save.storyRuns).toEqual([]);
 
-    // Seeds the 4 existing story NPCs into save.library.npcs as E-rank Support allies with distinct role icons (never player seats).
+    // Seeds the 4 existing story NPCs into save.library.npcs as E-rank Support allies with distinct role icons and real map figures (never player seats).
     expect(res.save.library.npcs.map(n => n.name)).toEqual([...LEDGER_NPC_NAMES]);
-    expect(res.save.library.npcs.map(n => [n.name, n.icon])).toEqual([
-      ['Tomas Greer', 'sword'],
-      ['Jin-ho Park', 'dagger'],
-      ['Mara Vance', 'shield'],
-      ['Sera Lin', 'heal'],
+    expect(res.save.library.npcs.map(n => [n.name, n.icon, n.figure])).toEqual([
+      ['Tomas Greer', 'sword', 'hunter-huntsman'],
+      ['Jin-ho Park', 'dagger', 'hunter-assassin'],
+      ['Mara Vance', 'shield', 'hunter-shocktrooper'],
+      ['Sera Lin', 'heal', 'hunter-adept-female'],
     ]);
     for (const n of res.save.library.npcs) {
       const [row] = npcRows(n, [combatantId(`ic-${n.id}`)], RULES, { side: 'party' });
       expect(rowIcon(row!, null)).toBe(n.icon!);
+      expect(rowFigure(row!, null)).toEqual({ figure: n.figure!, color: null });
     }
     expect(res.save.library.maps).toEqual([]);
     expect(gate.mapId).toBe(STARTER_MAP_ID);
@@ -440,7 +442,8 @@ describe('ledgerLoad: pure idempotent one-action Ledger loader', () => {
     const res = ledgerLoad(withCustom, RULES, STAMP);
     expect(res.addedNpcs).toEqual(['Tomas Greer', 'Jin-ho Park', 'Mara Vance']);
     expect(res.save.library.npcs).toHaveLength(4);
-    expect(res.save.library.npcs[0]).toEqual(customSera);
+    // Custom Sera keeps every field (id, rank, skill, notes) while absent `figure` is filled by Ledger figure repair.
+    expect(res.save.library.npcs[0]).toEqual({ ...customSera, figure: 'hunter-adept-female' });
     // Wave 2 roster on gate.npcs points directly to custom Sera's id.
     expect(waveRoster(res.gate!, 2).npcs.some(n => n.npcId === customSera.id)).toBe(true);
     expect(res.staged[1]!.allyNames).toContain(customSera.name);
@@ -683,5 +686,43 @@ describe('ledgerStagedFights & ledgerFightPartyKeys', () => {
     expect(LEDGER_LOAD_WORDS.npcsReadyChip(4)).toBe('4 of 4 ally NPCs ready');
     expect(LEDGER_LOAD_WORDS.startFightButton(1)).toBe('Start Fight 1');
     expect(LEDGER_LOAD_WORDS.rerunFightButton(2)).toBe('Run Fight 2 again');
+  });
+
+  test('repairs missing figure on legacy canon Ledger NPCs while preserving explicit "icon", custom figures, and non-Ledger NPCs, and stays strictly idempotent', () => {
+    const first = ledgerLoad(blankGmSave({ room: ROOM }), RULES, STAMP);
+    const customNpc = {
+      ...newNpc({ name: 'Dock Medic', rank: 'E', archetype: 'caster', defaultSide: 'party', skill: 3 }, RULES),
+      id: saveId('npc_', 777),
+    };
+    // Simulate a legacy save: Tomas and Sera lack `figure`, Mara was explicitly set to `'icon'` (disc), Jin-ho has a custom figure.
+    const legacyNpcs = first.save.library.npcs.map(n => {
+      const copy = { ...n };
+      if (n.name === 'Tomas Greer' || n.name === 'Sera Lin') delete copy.figure;
+      else if (n.name === 'Mara Vance') copy.figure = 'icon';
+      else if (n.name === 'Jin-ho Park') copy.figure = 'enemy-igris';
+      return copy;
+    });
+    const legacySave: Save = {
+      ...first.save,
+      library: { ...first.save.library, npcs: [...legacyNpcs, customNpc] },
+    };
+
+    const repaired = ledgerLoad(legacySave, RULES, STAMP, { allowSpawn: false });
+    expect(repaired.save).not.toBe(legacySave);
+    expect(repaired.addedGate).toBe(false);
+    expect(repaired.upgradedGate).toBe(false);
+    expect(repaired.repairedRoster).toBe(false);
+    expect(repaired.addedNpcs).toEqual([]);
+    expect(repaired.save.library.npcs.map(n => [n.name, n.figure])).toEqual([
+      ['Tomas Greer', 'hunter-huntsman'],
+      ['Jin-ho Park', 'enemy-igris'],
+      ['Mara Vance', 'icon'],
+      ['Sera Lin', 'hunter-adept-female'],
+      ['Dock Medic', undefined],
+    ]);
+
+    // Second run is a strict no-op returning the exact save reference.
+    const second = ledgerLoad(repaired.save, RULES, STAMP, { allowSpawn: false });
+    expect(second.save).toBe(repaired.save);
   });
 });

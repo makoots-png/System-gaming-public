@@ -114,6 +114,22 @@ test('a GM creates an NPC in the Workshop, uses Roll a name and the skill slider
     await stSel.selectOption('hasted');
     await expect(d.locator('[data-statuses] li')).toHaveCount(1);
 
+    // Map sprite picker: Auto and Color hidden, hunters listed first, picks a 1x1 figure cleanly.
+    const spriteBtn = d.locator('[data-pick-sprite]');
+    await spriteBtn.scrollIntoViewIfNeeded();
+    await expect(d.locator('[data-npcm-sprite]')).toContainText('Icon disc');
+    await spriteBtn.tap();
+    const pickDlg = page.locator('.sys-overlay.show .sys-window:has(.cz-pick)');
+    await expect(pickDlg).toBeVisible();
+    await expect(pickDlg.locator('[data-pf=""]')).toHaveCount(0);
+    await expect(pickDlg.locator('[data-cz-color-sec]')).toBeHidden();
+    const firstFigId = await pickDlg.locator('.cz-fig-btn').first().getAttribute('data-pf');
+    expect(firstFigId?.startsWith('hunter-')).toBe(true);
+    await pickDlg.locator('[data-pf="hunter-adept-female"]').tap();
+    await pickDlg.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(pickDlg).toHaveCount(0);
+    await expect(d.locator('[data-npcm-sprite]')).toContainText('Adept 2');
+
     await d.locator('#npcm-notes').fill('Stays back and shields wounded rookies.');
     await d.locator('[data-apply]').tap();
     await expect(d).toHaveCount(0);
@@ -130,10 +146,26 @@ test('a GM creates an NPC in the Workshop, uses Roll a name and the skill slider
       tier: 'normal',
       defaultSide: 'party',
       skill: 4,
+      figure: 'hunter-adept-female',
       notes: 'Stays back and shields wounded rookies.',
     });
     expect(saved[0].abilities).toHaveLength(1);
     expect(saved[0].statuses).toEqual([{ key: 'hasted', rounds: 3 }]);
+
+    // Switching back to Icon disc stores explicit `figure: 'icon'`.
+    await sec.locator('li', { hasText: 'Han Seo-jun' }).locator('[data-act="edit"]').tap();
+    await expect(d.locator('[data-npcm-sprite]')).toContainText('Adept 2');
+    await d.locator('[data-pick-sprite]').scrollIntoViewIfNeeded();
+    await d.locator('[data-pick-sprite]').tap();
+    await expect(pickDlg).toBeVisible();
+    await pickDlg.locator('[data-pf="icon"]').tap();
+    await pickDlg.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(pickDlg).toHaveCount(0);
+    await expect(d.locator('[data-npcm-sprite]')).toContainText('Icon disc');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const afterDisc = await page.evaluate(() => hunterApp.store.get().library.npcs[0]?.figure);
+    expect(afterDisc).toBe('icon');
   });
 });
 

@@ -707,6 +707,7 @@ export const WORST_NPC: Npc = {
     ],
     statuses: [{ key: 'hasted', rounds: 2 }, { key: 'burning', rounds: null, stacks: 3 }],
     icon: 'bow',
+    figure: 'hunter-huntsman',
     notes: 'Stays behind the front line and prioritizes healing injured rookies.',
   }), 'WORST_NPC'),
   id: saveId('npc_', 915),

@@ -113,6 +113,7 @@ export function register(app) {
    *   hName: string; hJob: string; hRank: string;
    *   mName: string; mFoot: import('../core/registry/sprites/types.ts').SpriteFootprint | null;
    *   mAuto: import('../core/registry/sprites/figure-sheet.ts').SpritePngId | null; mAllowAuto: boolean;
+   *   mAllowColor: boolean; mShowFoot: boolean; mHuntersFirst: boolean;
    *   undo: { f: string; c: string; e: string }[];
    * }}
    */
@@ -120,6 +121,7 @@ export function register(app) {
     mode: 'hunter', e: '', c: '', f: '', gen: 0,
     hName: '', hJob: '', hRank: 'E',
     mName: '', mFoot: null, mAuto: null, mAllowAuto: false,
+    mAllowColor: true, mShowFoot: true, mHuntersFirst: false,
     undo: [],
   };
   const pickHunter = () => ({ name: pick.hName, job: pick.hJob, rank: pick.hRank });
@@ -236,7 +238,7 @@ export function register(app) {
   };
   const canRandomizeMonster = () => {
     const figs = figuresForFootprint(pick.mFoot);
-    return figs.length > 1 || (figs.length === 1 && figureCanRecolor(figs[0]));
+    return figs.length > 1 || (pick.mAllowColor && figs.length === 1 && figureCanRecolor(figs[0]));
   };
   const syncPickerDom = (root, opts = {}) => {
     if (!root) return;
@@ -255,9 +257,9 @@ export function register(app) {
       }
       for (const b of root.querySelectorAll('[data-pe]')) b.setAttribute('aria-pressed', String(b.dataset.pe === pick.e));
     } else {
-      const canCol = Boolean(resolvedFig && figureCanRecolor(resolvedFig));
+      const canCol = pick.mAllowColor && Boolean(resolvedFig && figureCanRecolor(resolvedFig));
       const fixedNote = root.querySelector('[data-cz-fixed-note]');
-      if (fixedNote) fixedNote.hidden = !resolvedFig || canCol;
+      if (fixedNote) fixedNote.hidden = !pick.mAllowColor || !resolvedFig || canCol;
       const colSec = root.querySelector('[data-cz-color-sec]');
       if (colSec) colSec.hidden = !canCol;
     }
@@ -283,8 +285,11 @@ export function register(app) {
     const prevLabel = previewLabelOf(h, resolvedFig);
     const actClip = resolvedFig ? resolveFigureClip(FIGURE_SHEETS[resolvedFig], 'slash') : null;
     const actDisabled = !actClip || actClip.clip.cells.length < 2;
-    const figs = isMonster ? figuresForFootprint(pick.mFoot) : PNG_HUNTER_WARDROBE;
-    const canColor = !isMonster || Boolean(resolvedFig && figureCanRecolor(resolvedFig));
+    const baseFigs = isMonster ? figuresForFootprint(pick.mFoot) : PNG_HUNTER_WARDROBE;
+    const figs = isMonster && pick.mHuntersFirst
+      ? [...baseFigs.filter(isHunterFigureId), ...baseFigs.filter(id => !isHunterFigureId(id))]
+      : baseFigs;
+    const canColor = !isMonster || (pick.mAllowColor && Boolean(resolvedFig && figureCanRecolor(resolvedFig)));
     const palette = isMonster ? MONSTER_FIGURE_COLORS : HUNTER_COLORS;
     const footTag = isMonster && pick.mFoot && (pick.mFoot.w > 1 || pick.mFoot.h > 1) ? `${pick.mFoot.w}×${pick.mFoot.h}` : '1×1';
     const presetsHtml = isMonster ? '' : `<div class="lbl">Presets</div>
@@ -313,7 +318,7 @@ export function register(app) {
           ${palette.map(c => `<button type="button" data-pc="${c}" aria-pressed="${pick.c === c}" aria-label="Color ${COLOR_NAMES[c] || c}"><span class="cz-sw" style="--sw:${c}"></span></button>`).join('')}
         </div>
       </div>
-      ${isMonster ? `<p class="cz-note" data-cz-fixed-note${!resolvedFig || canColor ? ' hidden' : ''}>Fixed palette (cannot be recolored).</p>` : ''}`;
+      ${isMonster ? `<p class="cz-note" data-cz-fixed-note${!pick.mAllowColor || !resolvedFig || canColor ? ' hidden' : ''}>Fixed palette (cannot be recolored).</p>` : ''}`;
     const emblemSec = isMonster ? '' : `<div class="lbl">Emblem</div>
       <div class="cz-grid" role="group" aria-label="Emblem">
         <button type="button" data-pe="" aria-pressed="${!pick.e}" aria-label="Initial">${badge({ ...(h || {}), emblem: '', color: pick.c }, 'sm')}</button>
@@ -325,12 +330,12 @@ export function register(app) {
           <span class="cz-fig-prev" data-cz-prev-box aria-hidden="true"><span class="cz-fig-strip" data-cz-prev-fig></span><span class="cz-prev-disc">Icon disc</span></span>
           <div class="cz-prev-side">
             ${isMonster ? '' : `<span data-cz-prev-badge>${badge({ ...(h || {}), emblem: pick.e, color: pick.c })}</span>`}
-            <div class="cz-prev-meta"><strong class="cz-prev-name" data-cz-prev-name>${esc(prevLabel)}</strong><span class="cz-note">${isMonster ? `${esc(pick.mName || 'Monster')} · ${footTag}` : 'Shown to your party and the GM.'}</span></div>
+            <div class="cz-prev-meta"><strong class="cz-prev-name" data-cz-prev-name>${esc(prevLabel)}</strong><span class="cz-note">${isMonster ? (pick.mShowFoot ? `${esc(pick.mName || 'Monster')} · ${footTag}` : esc(pick.mName || 'NPC')) : 'Shown to your party and the GM.'}</span></div>
           </div>
         </div>
         <div class="cz-prev-tools">
           <button type="button" class="quiet" data-cz-action aria-label="Play attack animation"${actDisabled ? ' disabled' : ''}>Action</button>
-          <button type="button" class="quiet" data-cz-rand aria-label="Randomize sprite and color"${isMonster && !canRandomizeMonster() ? ' disabled' : ''}>Randomize</button>
+          <button type="button" class="quiet" data-cz-rand aria-label="${isMonster && !pick.mAllowColor ? 'Randomize sprite' : 'Randomize sprite and color'}"${isMonster && !canRandomizeMonster() ? ' disabled' : ''}>Randomize</button>
           <button type="button" class="quiet" data-cz-undo${pick.undo.length ? '' : ' disabled'}>Undo</button>
         </div>
       </div>
@@ -363,13 +368,20 @@ export function register(app) {
       const curFig = resolvedPickFigure(h) || pick.f;
       const curCol = pick.c || (pick.mode === 'hunter' ? DEFAULT_SPRITE_LOOK.accentHex : '');
       const next = pick.mode === 'monster'
-        ? randomMonsterLook({ figure: curFig, color: curCol }, pick.mFoot, cryptoRandom(), cryptoRandom())
+        ? randomMonsterLook({ figure: curFig, color: pick.mAllowColor ? curCol : '' }, pick.mFoot, cryptoRandom(), cryptoRandom())
         : randomHunterLook({ figure: curFig, color: curCol }, cryptoRandom(), cryptoRandom());
       if (!next) return;
+      let nextFig = next.figure;
+      if (pick.mode === 'monster' && !pick.mAllowColor && nextFig === curFig) {
+        const figs = figuresForFootprint(pick.mFoot);
+        const idx = figs.indexOf(nextFig);
+        if (figs.length > 1 && idx >= 0) nextFig = figs[(idx + 1) % figs.length];
+      }
+      const nextCol = pick.mode === 'monster' && !pick.mAllowColor ? '' : next.color;
       pushUndo();
-      const colorChanged = next.color !== pick.c;
-      pick.f = next.figure;
-      pick.c = next.color;
+      const colorChanged = nextCol !== pick.c;
+      pick.f = nextFig;
+      pick.c = nextCol;
       syncPickerDom(root, { recolorThumbs: colorChanged });
       return;
     }
@@ -397,18 +409,22 @@ export function register(app) {
     }
     syncPickerDom(root, { recolorThumbs: kind === 'c' || pick.c !== prevColor });
   });
-  /** Shared monster sprite picker helper (exposed on `identity.pickMonsterSprite` in U3). */
+  /** Shared monster and NPC sprite picker helper (exposed on `identity.pickMonsterSprite` in U3). */
   const pickMonsterSprite = async opts => {
+    const showFoot = opts.foot !== undefined;
     const foot = opts.foot && (opts.foot.w > 1 || opts.foot.h > 1) ? opts.foot : null;
     const allowAuto = Boolean(opts.allowAuto);
+    const allowColor = opts.allowColor !== false;
+    const huntersFirst = Boolean(opts.huntersFirst);
     const startFig = opts.figure === 'icon' ? 'icon' : isSpritePngId(opts.figure) ? opts.figure : (allowAuto ? '' : 'icon');
     const startAuto = isSpritePngId(opts.autoFigure) ? opts.autoFigure : null;
     const resolved = startFig === 'icon' ? null : isSpritePngId(startFig) ? startFig : startAuto;
-    const startCol = resolved && figureCanRecolor(resolved) && isMonsterFigureColor(opts.color) ? opts.color : '';
+    const startCol = allowColor && resolved && figureCanRecolor(resolved) && isMonsterFigureColor(opts.color) ? opts.color : '';
     Object.assign(pick, {
       mode: 'monster', e: '', c: startCol, f: startFig,
       hName: '', hJob: '', hRank: 'E',
       mName: String(opts.name || 'Monster'), mFoot: foot, mAuto: startAuto, mAllowAuto: allowAuto,
+      mAllowColor: allowColor, mShowFoot: showFoot, mHuntersFirst: huntersFirst,
       undo: [],
     });
     const v = await ui.system({
@@ -422,7 +438,7 @@ export function register(app) {
     const finalFig = pick.f === 'icon' ? /** @type {const} */ ('icon') : isSpritePngId(pick.f) ? pick.f : /** @type {const} */ ('');
     return {
       figure: finalFig,
-      color: finalRes && figureCanRecolor(finalRes) && isMonsterFigureColor(pick.c) ? pick.c : '',
+      color: allowColor && finalRes && figureCanRecolor(finalRes) && isMonsterFigureColor(pick.c) ? pick.c : '',
     };
   };
   /** Opens the picker over an active onboarding overlay (`openWindow('maker')`) so it does not queue behind onboard. */

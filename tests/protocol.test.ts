@@ -1384,6 +1384,30 @@ describe('the fight doc', () => {
     expect(wireRow(hunterRow), 'a worst-case awakened hunter row with 5 keystones is no longer than the worst-case monster row').toBeLessThanOrEqual(wireRow(monsterRow));
     const summon = { ...hunterRow, kind: 'summon', key: null, figure: null, figureColor: null, life: { at: 'dead' }, owner: 'm-31', left: 12345.6, statuses: monsterRow.statuses };
     expect(wireRow(summon), 'a worst-case summon row is no longer than the worst-case monster row').toBeLessThanOrEqual(wireRow(monsterRow));
+    const allyNpcRow = { ...hunterRow, side: 'party', key: null, figure: 'hunter-necromancer-female' as const, figureColor: null, statuses: monsterRow.statuses };
+    const foeNpcRow = {
+      id: hunterRow.id, name: hunterRow.name, side: 'foe', key: null, place: hunterRow.place, at: hunterRow.at, speed: hunterRow.speed, band: hunterRow.band,
+      statuses: monsterRow.statuses, shield: hunterRow.shield, shieldLeft: hunterRow.shieldLeft, channel: hunterRow.channel, taunt: hunterRow.taunt,
+      icon: hunterRow.icon, figure: 'hunter-necromancer-female' as const, figureColor: null, kind: 'hunter', life: { at: 'up' },
+      stagger: { fill: 12345, max: 99999, staggered: 1.5 },
+    };
+    expect(wireRow(allyNpcRow), 'a worst-case party NPC row with the longest figure is no longer than the worst-case monster row').toBeLessThanOrEqual(wireRow(monsterRow));
+    expect(wireRow(foeNpcRow), 'a worst-case foe NPC row with stagger and the longest figure is no longer than the worst-case monster row').toBeLessThanOrEqual(wireRow(monsterRow));
+    // Prove a full DOC_ROWS worst-case doc containing party and foe NPC rows with figures fits under 8/9 of DOC_MAX and round-trips whole.
+    for (const table of [false, true]) {
+      const base = worstDoc(table);
+      const rowsWithNpcs = base.rows.map((r, i) => {
+        if (i >= DOC_MYTHICS + 8 && i < DOC_MYTHICS + 12) return { ...allyNpcRow, id: r.id };
+        if (i >= DOC_MYTHICS + 12 && i < DOC_MYTHICS + 16) return { ...foeNpcRow, id: r.id };
+        return r;
+      });
+      const npcDoc = { ...base, rows: rowsWithNpcs };
+      const wire = copy(fightWire(npcDoc as never)) as Raw;
+      expect(JSON.stringify(wire).length, 'worst-case doc with 8 NPC rows carrying figures fits under 8/9 of DOC_MAX').toBeLessThanOrEqual(DOC_MAX * 8 / 9);
+      const read = DOCS.fight(wire) as Raw;
+      expect(read.rows.slice(DOC_MYTHICS + 8, DOC_MYTHICS + 16).map((r: Raw) => r.figure)).toEqual(many(8, () => 'hunter-necromancer-female'));
+      if (!table) expect(read).toEqual(npcDoc as never);
+    }
   });
 
   // Measured bytes for 30 worst-case monster rows all carrying 4 longest-key keystones (120 chips) plus map figure ids fit under DOC_MAX.

@@ -97,11 +97,12 @@ export function monsterFigure(m: {
 
 /**
  * A fight row's map figure and optional team/accent color:
- * - Shadows, summons, and NPCs (`kind: 'hunter'` with monster origin): null in Cut 1.
- * - Monsters: `origin.figure` when set and its document footprint matches the row's own `foot` (absent means 1x1),
- *   with `origin.figureColor` when the figure supports recoloring and the color is in `MONSTER_FIGURE_COLORS`.
- * - Hunters: `hunterFigure(hunter)` and valid `HUNTER_COLORS` color (or null for default rank/System color); null when
- *   the hunter's sheet is not on this phone or footprint does not match.
+ * - Shadows and summons: null (stay icon discs).
+ * - Monsters and NPCs (`origin.kind === 'monster'`): `origin.figure` when set and its document footprint matches the
+ *   row's own `foot` (absent means 1x1), with `origin.figureColor` when the figure supports recoloring and the color
+ *   is in `MONSTER_FIGURE_COLORS`.
+ * - Hunters (`kind: 'hunter'` with hunter origin): `hunterFigure(hunter)` and valid `HUNTER_COLORS` color (or null
+ *   for default rank/System color); null when the hunter's sheet is not on this phone or footprint does not match.
  */
 export function rowFigure(
   b: Pick<Body, 'kind' | 'origin' | 'foot'>,
@@ -110,7 +111,6 @@ export function rowFigure(
   const foot = b.foot ?? DEFAULT_FOOTPRINT;
   if (b.kind === 'shadow' || b.kind === 'summon') return null;
   if (b.origin.kind === 'monster') {
-    if (b.kind !== 'monster') return null;
     const id = b.origin.figure;
     if (!isSpritePngId(id) || !figureFitsFootprint(id, foot)) return null;
     const color = figureCanRecolor(id) && isMonsterFigureColor(b.origin.figureColor) ? b.origin.figureColor : null;

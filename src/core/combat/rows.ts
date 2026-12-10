@@ -51,7 +51,7 @@ import { usesGates } from './uses.ts';
 import { mythicStart } from './mythic.ts';
 import { extractBonusOf } from './extraction.ts';
 import { monsterFigure } from './row-figure.ts';
-import { figureCanRecolor, type SpritePngId } from '../registry/sprites/figure-sheet.ts';
+import { figureCanRecolor, figureFitsFootprint, isSpritePngId, type SpritePngId } from '../registry/sprites/figure-sheet.ts';
 import { isMonsterFigureColor } from '../registry/sprites/palettes.ts';
 import { MAX_ABILITIES, MAX_STATUSES, NAME_MAX } from './fight-types.ts';
 import type { NewRow } from './fight-types.ts';
@@ -374,7 +374,7 @@ export function monsterRows(m: RowMonster, ids: readonly CombatantId[], R: RowRu
 // ── NPCs ──
 
 /** The fields of a saved NPC template a fight row reads. */
-export type RowNpc = Pick<NpcTemplate, 'name' | 'rank' | 'archetype' | 'tier' | 'tweak' | 'defaultSide' | 'skill' | 'abilities' | 'statuses' | 'icon'>;
+export type RowNpc = Pick<NpcTemplate, 'name' | 'rank' | 'archetype' | 'tier' | 'tweak' | 'defaultSide' | 'skill' | 'abilities' | 'statuses' | 'icon' | 'figure'>;
 
 /** Per-fight overrides when adding copies of an NPC template to a fight. */
 export type NpcRowOptions = {
@@ -403,9 +403,11 @@ export function npcRows(
   const side = opts.side ?? n.defaultSide;
   const skill = opts.skill ?? n.skill;
   const tweak = opts.tweak ?? tweakOfMonster(n.tweak);
+  const figure = isSpritePngId(n.figure) && figureFitsFootprint(n.figure) ? n.figure : undefined;
   const origin: Origin = {
     kind: 'monster', name: cut(n.name), rank: n.rank, archetype: n.archetype, monsterKind: n.tier, tweak,
     ...(n.icon ? { icon: n.icon } : {}),
+    ...(figure ? { figure } : {}),
   };
   const tier = rankIdx(n.rank);
   const abilities = distinct([ARCHETYPE_ATTACKS[n.archetype](R), ...n.abilities], R);

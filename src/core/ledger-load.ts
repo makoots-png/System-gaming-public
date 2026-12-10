@@ -22,6 +22,7 @@ import {
   buildStarterGate,
   hasStarterGateVeteran,
   repairStarterGateNpcs,
+  repairStarterNpcFigures,
   starterGate,
   upgradeStarterGateInPlace,
   upgradeableStarterGate,
@@ -312,10 +313,12 @@ export function ledgerLoad(
   let seq = save.seq;
   const next = <P extends string>(prefix: P): IdOf<P> => saveId(prefix, ++seq);
 
-  const needsRosterRepair = existingGate !== null && !hasStarterGateVeteran(existingGate, save.library.npcs);
+  const repairedExistingNpcs = repairStarterNpcFigures(save.library.npcs);
+  const repairedNpcFigures = repairedExistingNpcs !== save.library.npcs;
+  const needsRosterRepair = existingGate !== null && !hasStarterGateVeteran(existingGate, repairedExistingNpcs);
   const shouldSeedNpcs = existingGate === null || needsRosterRepair;
   const addedNpcObjs = shouldSeedNpcs ? buildMissingStarterNpcs(save, () => next('npc_'), R) : [];
-  const allNpcs = addedNpcObjs.length > 0 ? [...save.library.npcs, ...addedNpcObjs] : save.library.npcs;
+  const allNpcs = addedNpcObjs.length > 0 ? [...repairedExistingNpcs, ...addedNpcObjs] : [...repairedExistingNpcs];
 
   let newGateObj: Gate | null = null;
   let upgradedGateObj: Gate | null = null;
@@ -334,7 +337,7 @@ export function ledgerLoad(
     newGateObj = buildStarterGate(next('g'), save.world.day, allNpcs, STARTER_MAP_ID);
   }
 
-  if (addedNpcObjs.length === 0 && !newGateObj && !upgradedGateObj && !updatedGateObj) {
+  if (addedNpcObjs.length === 0 && !repairedNpcFigures && !newGateObj && !upgradedGateObj && !updatedGateObj) {
     return {
       save,
       gate: existingGate,
@@ -350,7 +353,7 @@ export function ledgerLoad(
   const gates = replacedGate
     ? save.gates.map(g => (g.id === replacedGate.id ? replacedGate : g))
     : save.gates;
-  const library = addedNpcObjs.length > 0
+  const library = (addedNpcObjs.length > 0 || repairedNpcFigures)
     ? { ...save.library, npcs: allNpcs }
     : save.library;
 

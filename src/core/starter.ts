@@ -32,6 +32,7 @@ import { newNpc } from './registry/npcs.ts';
 import type { Npc } from './registry/npcs.ts';
 import type { IconKey } from './registry/icons.ts';
 import { STARTER_MAP_ID } from './registry/maps.ts';
+import type { SpritePngId } from './registry/sprites/figure-sheet.ts';
 import type { Rules } from './rules.ts';
 import { LEDGER_WORDS } from './ledger-copy.ts';
 import { builtInItemId, saveId, seedId } from './ids.ts';
@@ -147,17 +148,22 @@ export type StarterNpc = {
   readonly name: string;
   readonly archetype: Npc['archetype'];
   readonly icon: IconKey;
+  readonly figure: SpritePngId;
   readonly skills: readonly SkillDef[];
   readonly notes: string;
 };
 
 /** The four canon Ledger veterans seeded into `save.library.npcs` as E-rank Support allies. */
 export const STARTER_NPCS: readonly StarterNpc[] = [
-  { name: 'Tomas Greer', archetype: 'brute', icon: 'sword', skills: [], notes: 'Ledger Fight 1 veteran (Fighter).' },
-  { name: 'Jin-ho Park', archetype: 'skirmisher', icon: 'dagger', skills: [], notes: 'Ledger Fight 2 veteran (Assassin).' },
-  { name: 'Mara Vance', archetype: 'brute', icon: 'shield', skills: [STARTER_SKILLS.shieldWall], notes: 'Ledger Fight 1 veteran (Tanker).' },
-  { name: 'Sera Lin', archetype: 'caster', icon: 'heal', skills: [STARTER_SKILLS.mendingAura], notes: 'Ledger Fight 2 veteran (Healer).' },
+  { name: 'Tomas Greer', archetype: 'brute', icon: 'sword', figure: 'hunter-huntsman', skills: [], notes: 'Ledger Fight 1 veteran (Fighter).' },
+  { name: 'Jin-ho Park', archetype: 'skirmisher', icon: 'dagger', figure: 'hunter-assassin', skills: [], notes: 'Ledger Fight 2 veteran (Assassin).' },
+  { name: 'Mara Vance', archetype: 'brute', icon: 'shield', figure: 'hunter-shocktrooper', skills: [STARTER_SKILLS.shieldWall], notes: 'Ledger Fight 1 veteran (Tanker).' },
+  { name: 'Sera Lin', archetype: 'caster', icon: 'heal', figure: 'hunter-adept-female', skills: [STARTER_SKILLS.mendingAura], notes: 'Ledger Fight 2 veteran (Healer).' },
 ];
+
+const STARTER_NPC_FIGURE_BY_NAME: ReadonlyMap<string, SpritePngId> = new Map(
+  STARTER_NPCS.map(spec => [spec.name.toLowerCase(), spec.figure]),
+);
 
 /** Canonical names of the four Ledger story NPCs seeded as E-rank Support allies (never player seats). */
 export const LEDGER_NPC_NAMES: readonly string[] = STARTER_NPCS.map(n => n.name);
@@ -435,12 +441,30 @@ export function buildMissingStarterNpcs(save: Pick<Save, 'library'>, nextId: () 
           defaultSide: 'party',
           skill: 3,
           icon: spec.icon,
+          figure: spec.figure,
           abilities,
           notes: spec.notes,
         }, R),
         id: nextId(),
       };
     });
+}
+
+/**
+ * Fills `figure` on canon Ledger NPCs (`STARTER_NPCS`, matched case-insensitively by name) only where the field is
+ * absent (`undefined`), leaving any GM-chosen figure or explicit `'icon'` disc choice untouched. Returns the exact
+ * input array reference when nothing changed.
+ */
+export function repairStarterNpcFigures(npcs: readonly Npc[]): readonly Npc[] {
+  let changed = false;
+  const next = npcs.map(n => {
+    if (n.figure !== undefined) return n;
+    const figure = STARTER_NPC_FIGURE_BY_NAME.get(n.name.toLowerCase());
+    if (!figure) return n;
+    changed = true;
+    return { ...n, figure };
+  });
+  return changed ? next : npcs;
 }
 
 /** Builds a fresh detected Tidewall Cannery Gate from `STARTER_GATE` with wave-tagged ally NPCs resolved from `npcs` and the shipped Tidewall Cannery seed map (or caller override `starterMapId`). */

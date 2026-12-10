@@ -222,13 +222,10 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure(seedBySlug('head-usher'))).toBe('enemy-head-usher');
     expect(monsterFigure(seedBySlug('the-fourth-rider'))).toBe('enemy-fourth-rider');
 
-    // Every bestiary seed resolves to its own unique PNG figure (none fall back to an icon disc, none share)
-    const seenSeedFigures = new Set<string>();
+    // Every bestiary seed resolves to a PNG figure (none fall back to an icon disc; D10 allows variant seeds to share figures)
     for (const seed of SEEDS_LIST) {
       const fig = monsterFigure(seed);
       expect(fig, `seed ${seed.id} must resolve to a PNG figure`).not.toBeNull();
-      expect(seenSeedFigures.has(fig!), `seed ${seed.id} shares figure ${fig}`).toBe(false);
-      seenSeedFigures.add(fig!);
     }
 
     // Custom monster without GM icon falls back to PNG_TYPE_TABLE
@@ -243,7 +240,7 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(monsterFigure({ name: 'Crypt Reaver', type: 'Undead', icon: 'skull' })).toBeNull();
   });
 
-  test('rowFigure resolves large figures from row.foot, refuses mismatched footprints, and returns null for shadows, summons, NPCs, and missing sheets', () => {
+  test('rowFigure resolves large figures from row.foot, resolves NPC figures, refuses mismatched footprints, and returns null for shadows, summons, disc NPCs, and missing sheets', () => {
     const h = withFigure(withBadge(newHunter(RULES), 'sword', '#4dd8ff'), 'hunter-adept');
     const hRow = hunterRow(h, combatantId('c1'), RULES);
     const igrisRow = monsterRows(seedBySlug('igris'), [combatantId('c2')], RULES)[0]!;
@@ -255,7 +252,11 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     const hobgoblinRow = monsterRows(seedBySlug('hobgoblin'), [combatantId('c9')], RULES)[0]!;
     const iceBearRow = monsterRows(seedBySlug('red-gate-ice-bear'), [combatantId('c10')], RULES)[0]!;
     const sRow = shadowRow({ id: saveId('sh', 1), name: 'Igris Shadow', rank: 'A', archetype: 'brute', grade: 'Elite', hp: 20 }, h.id, combatantId('c1'), combatantId('c6'), RULES);
-    const nRow = npcRows({ name: 'Captain', rank: 'B', archetype: 'brute', tier: 'elite', tweak: NO_TWEAK, defaultSide: 'party', skill: 3, abilities: [], statuses: [] }, [combatantId('c7')], RULES)[0]!;
+    const nDiscRow = npcRows({ name: 'Captain', rank: 'B', archetype: 'brute', tier: 'elite', tweak: NO_TWEAK, defaultSide: 'party', skill: 3, abilities: [], statuses: [] }, [combatantId('c7')], RULES)[0]!;
+    const nIconRow = npcRows({ name: 'Scout', rank: 'E', archetype: 'skirmisher', tier: 'normal', tweak: NO_TWEAK, defaultSide: 'party', skill: 3, abilities: [], statuses: [], figure: 'icon' }, [combatantId('c12')], RULES)[0]!;
+    const nAllyRow = npcRows({ name: 'Mara Vance', rank: 'E', archetype: 'brute', tier: 'normal', tweak: NO_TWEAK, defaultSide: 'party', skill: 3, abilities: [], statuses: [], figure: 'hunter-shocktrooper' }, [combatantId('c13')], RULES)[0]!;
+    const nFoeRow = npcRows({ name: 'Rival', rank: 'C', archetype: 'skirmisher', tier: 'elite', tweak: NO_TWEAK, defaultSide: 'foe', skill: 4, abilities: [], statuses: [], figure: 'enemy-goblin' }, [combatantId('c14')], RULES)[0]!;
+    const nLargeBadRow = npcRows({ name: 'Giant NPC', rank: 'B', archetype: 'brute', tier: 'boss', tweak: NO_TWEAK, defaultSide: 'foe', skill: 3, abilities: [], statuses: [], figure: 'enemy-giant' }, [combatantId('c15')], RULES)[0]!;
 
     expect(rowFigure(hRow, h)).toEqual({ figure: 'hunter-adept', color: '#4dd8ff' });
     expect(rowFigure(hRow, null)).toBeNull();
@@ -279,10 +280,15 @@ describe('Unit 4: monster and row figure resolution + footprint guard', () => {
     expect(rowFigure({ kind: 'monster', origin: kamishRow.origin, foot: { w: 2, h: 2 } }, null)).toBeNull();
     expect(rowFigure({ kind: 'monster', origin: igrisRow.origin, foot: { w: 2, h: 2 } }, null)).toBeNull();
 
-    // Shadows, summons, and NPCs stay discs in Cut 1.
+    // Shadows and summons stay discs; NPCs with a 1x1 figure resolve their sprite while absent/'icon'/non-1x1 stay discs.
     expect(rowFigure(sRow, null)).toBeNull();
     expect(rowFigure({ kind: 'summon', origin: igrisRow.origin }, null)).toBeNull();
-    expect(rowFigure(nRow, h)).toBeNull();
+    expect(rowFigure(nDiscRow, h)).toBeNull();
+    expect(rowFigure(nIconRow, null)).toBeNull();
+    expect(rowFigure(nLargeBadRow, null)).toBeNull();
+    expect(nAllyRow.origin.kind === 'monster' && nAllyRow.origin.figure).toBe('hunter-shocktrooper');
+    expect(rowFigure(nAllyRow, null)).toEqual({ figure: 'hunter-shocktrooper', color: null });
+    expect(rowFigure(nFoeRow, null)).toEqual({ figure: 'enemy-goblin', color: null });
   });
 });
 
@@ -348,15 +354,17 @@ describe('Unit 4: fight-parse, fight-doc round-trip, and map-view scene/topMargi
     const giantRow = monsterRows(seedBySlug('giant'), [combatantId('c3')], RULES)[0]!;
     const customUndead = { ...statBlock(RULES, 'C', { name: 'Bone Stalker', type: 'Undead' }), id: null };
     const undeadRow = monsterRows(customUndead, [combatantId('c4')], RULES)[0]!;
+    const allyNpcRow = npcRows({ name: 'Mara Vance', rank: 'E', archetype: 'brute', tier: 'normal', tweak: NO_TWEAK, defaultSide: 'party', skill: 3, abilities: [], statuses: [], figure: 'hunter-shocktrooper' }, [combatantId('c5')], RULES)[0]!;
 
-    const added = reduce(null, { type: 'add', fightId: fightId('f1'), rows: [hRow, igrisRow, giantRow, undeadRow], openings: [] }, { rules: RULES });
+    const added = reduce(null, { type: 'add', fightId: fightId('f1'), rows: [hRow, igrisRow, giantRow, undeadRow, allyNpcRow], openings: [] }, { rules: RULES });
     const started = reduce(added.fight!, { type: 'start', openings: [] }, { rules: RULES }).fight!;
 
-    // parseFight round-trip preserves Origin.figure
+    // parseFight round-trip preserves Origin.figure (including on NPC rows)
     const parsed = parseFight(JSON.parse(JSON.stringify(started)), RULES)!;
     expect(parsed.rows.find(r => r.id === 'c2')!.origin).toMatchObject({ figure: 'enemy-igris' });
     expect(parsed.rows.find(r => r.id === 'c3')!.origin).toMatchObject({ figure: 'enemy-vault-giant' });
     expect(parsed.rows.find(r => r.id === 'c4')!.origin).toMatchObject({ figure: 'enemy-igris' });
+    expect(parsed.rows.find(r => r.id === 'c5')!.origin).toMatchObject({ figure: 'hunter-shocktrooper' });
 
     // Old saved fight missing Origin.figure parses cleanly and draws as disc (null)
     const legacyRaw = JSON.parse(JSON.stringify(started));
@@ -385,6 +393,7 @@ describe('Unit 4: fight-parse, fight-doc round-trip, and map-view scene/topMargi
     // 2x2 giant carries both its footprint and its 2x2 figure across the fight doc wire
     expect(read.rows.find(r => r.id === 'c3')).toMatchObject({ foot: { w: 2, h: 2 }, figure: 'enemy-vault-giant', figureColor: null });
     expect(read.rows.find(r => r.id === 'c4')).toMatchObject({ figure: 'enemy-igris', figureColor: null });
+    expect(read.rows.find(r => r.id === 'c5')).toMatchObject({ kind: 'hunter', side: 'party', figure: 'hunter-shocktrooper', figureColor: null });
 
     // Unknown figure/color on wire degrade cleanly to null without refusing the doc
     const wireUnknown = JSON.parse(JSON.stringify(wire));
@@ -402,8 +411,10 @@ describe('Unit 4: fight-parse, fight-doc round-trip, and map-view scene/topMargi
 
     expect(gmScene.tokens.find(t => t.id === 'c1')).toMatchObject({ figure: 'hunter-necromancer', figureColor: PICK_COLOR, facing: 1 });
     expect(gmScene.tokens.find(t => t.id === 'c2')).toMatchObject({ figure: 'enemy-igris', figureColor: null, facing: -1 });
+    expect(gmScene.tokens.find(t => t.id === 'c5')).toMatchObject({ figure: 'hunter-shocktrooper', figureColor: null, facing: 1 });
     expect(playerScene.tokens.find(t => t.id === 'c1')).toMatchObject({ figure: 'hunter-necromancer', figureColor: PICK_COLOR, facing: 1 });
     expect(playerScene.tokens.find(t => t.id === 'c2')).toMatchObject({ figure: 'enemy-igris', figureColor: null, facing: -1 });
+    expect(playerScene.tokens.find(t => t.id === 'c5')).toMatchObject({ figure: 'hunter-shocktrooper', figureColor: null, facing: 1 });
     // Non-palette color on hunter normalizes to null in rowFigure
     const offColor = withFigure(withBadge(newHunter(RULES), 'sword', '#123456'), 'hunter-necromancer');
     expect(rowFigure(hRow, offColor)).toEqual({ figure: 'hunter-necromancer', color: null });
