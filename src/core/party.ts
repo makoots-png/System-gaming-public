@@ -2,7 +2,6 @@
 // here (or `createHunter` in save.ts), in `store.apply` (src/core/save-step.ts). The room's bound hunter follows a
 // deleted one here, through bind.ts `rebindTo` as every rebind does (the join's time stays); the room link's own
 // fields are sync.ts's.
-import { newHunter } from './hunter/hunter.ts';
 import type { HunterRef, SheetKey } from './ids.ts';
 import type { Hunter, Save } from './save.ts';
 import type { Rules } from './rules.ts';
@@ -10,6 +9,8 @@ import { atSync, refuse } from './save-step.ts';
 import type { Refused } from './save-step.ts';
 import { rebindTo } from './sync/bind.ts';
 import { heardStep } from './item-refs.ts';
+import { untouched } from './untouched.ts';
+export { untouched };
 
 /**
  * A hunter a picker offers: this phone's or a player's (by its sheet key), the id its control carries (a hunter id or a
@@ -50,27 +51,6 @@ export function removeHunter(save: Save, hid: string, fresh: Hunter | null): Sav
   const next: Save = { ...save, hunters, settings: { ...save.settings, activeHunterId: active } };
   return heardStep(save.settings.sync.boundHunterId === hid ? atSync(sy => rebindTo(sy, active))(next) : next);
 }
-
-/** Two plain values (what a save holds: numbers, strings, lists and objects) are the same, whatever the key order. */
-function same(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]));
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  const ka = Object.keys(a), kb = Object.keys(b) as (keyof typeof b)[];
-  return ka.length === kb.length && ka.every(k => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
-}
-/** What play changes on a hunter: everything but who it is (id, name, emblem, color, figure, the seed mark), when it last changed, its tutorial state, and the daily quest every new hunter gets with its own id and day. */
-function played(h: Hunter): unknown {
-  const { id: _id, name: _name, emblem: _emblem, color: _color, figure: _figure, seed: _seed, updatedAt: _at, tutorial: _tutorial, quests, daily, ...rest } = h;
-  return { ...rest, quests: quests.filter(q => q.kind !== 'daily'), streak: daily.streak, lastCompleteKey: daily.lastCompleteKey };
-}
-/**
- * Whether nothing was ever played on hunter `h`: all that play changes is as `newHunter` makes it under rules `R` (no
- * level, XP, gold, stat point, item, skill, title, shadow, quest of its own, condition, note, loadout, boon, build, job
- * or lost HP). Its name is not read. The GM's Add party in a room leaves such a hunter of the GM's own phone out
- * (combat.js): the room's players bring their own.
- */
-export const untouched = (h: Hunter, R: Rules): boolean => same(played(h), played(newHunter(R)));
 
 /** A remote player sheet whose phone polled within this window (10 minutes) counts as present in the default party. */
 export const RECENT_POLL_MS = 10 * 60_000;

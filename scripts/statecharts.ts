@@ -294,6 +294,12 @@ export const DOC = new URL('../docs/state-machines.md', import.meta.url).pathnam
 /** The sorted state kinds and event types of a machine walk (used for drift-lock alphabet pins). */
 export type MachineAlphabet = { readonly kinds: readonly string[]; readonly events: readonly string[] };
 
+/**
+ * Collects canonical event tokens for `ev` emitted from state `from` into `out`.
+ * Memoizes dynamic `{ of(state) }` event objects by `(ev, prefix, kindsOf(from))`: this assumes a dynamic `of`
+ * function's event tokens depend only on the from-state's `kindsOf(from)` (never varying between two states of the
+ * same kind). Inclusion of `prefix` ensures one dynamic event wrapped under multiple `to` prefixes records every prefix.
+ */
 function collectEventTokens(
   ev: unknown,
   from: unknown,
@@ -309,8 +315,14 @@ function collectEventTokens(
   }
   if (ev && typeof ev === 'object') {
     const rec = ev as Record<string, unknown>;
+    if (typeof rec.to === 'string' && rec.e && typeof rec.e === 'object') {
+      collectEventTokens(rec.e, from, kindsOf, out, seenDynamic, `${prefix}${rec.to}:`);
+      return;
+    }
+    if (typeof rec.type === 'string') { out.add(prefix ? `${prefix}${rec.type}` : rec.type); return; }
+    if (typeof rec.kind === 'string') { out.add(prefix ? `${prefix}${rec.kind}` : rec.kind); return; }
     if (typeof rec.of === 'function') {
-      const k = kindsOf(from).join('|');
+      const k = `${prefix}\0${kindsOf(from).join('|')}`;
       let seenKinds = seenDynamic.get(ev);
       if (!seenKinds) { seenKinds = new Set(); seenDynamic.set(ev, seenKinds); }
       if (seenKinds.has(k)) return;
@@ -318,12 +330,6 @@ function collectEventTokens(
       collectEventTokens((rec.of as (s: unknown) => unknown)(from), from, kindsOf, out, seenDynamic, prefix);
       return;
     }
-    if (typeof rec.to === 'string' && rec.e && typeof rec.e === 'object') {
-      collectEventTokens(rec.e, from, kindsOf, out, seenDynamic, `${prefix}${rec.to}:`);
-      return;
-    }
-    if (typeof rec.type === 'string') { out.add(prefix ? `${prefix}${rec.type}` : rec.type); return; }
-    if (typeof rec.kind === 'string') { out.add(prefix ? `${prefix}${rec.kind}` : rec.kind); return; }
     if ('records' in rec && 'held' in rec) {
       const tok = `records=${Boolean(rec.records)},held=${Boolean(rec.held)}`;
       out.add(prefix ? `${prefix}${tok}` : tok);

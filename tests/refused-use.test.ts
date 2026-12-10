@@ -20,7 +20,7 @@ import { tick } from '../src/core/combat/timeline.ts';
 import { zoneId } from '../src/core/combat/zones.ts';
 import type { Zone } from '../src/core/combat/zones.ts';
 import { affordCheck, costOf, hpPriceTotal } from '../src/core/combat/charge.ts';
-import { chargeRefusalWords, TABLE_REFUSAL_WORDS } from '../src/core/combat/refusal-words.ts';
+import { chargeRefusalWords, staleRemoteWords, TABLE_REFUSAL_WORDS } from '../src/core/combat/refusal-words.ts';
 import { bodyCantAfford, docCantAfford } from '../src/core/combat/fight-view.ts';
 import { fightDoc, fightWire } from '../src/core/combat/fight-doc.ts';
 import { DOCS } from '../src/core/protocol.ts';
@@ -612,5 +612,11 @@ describe('Bug 1: refused uses never end or spend the turn', () => {
     // GM's fight row can still pay; the GM refuses a real shortfall without ending the turn.
     const cheapMana = { ...hemoPool, cost: { ...hemoPool.cost, mana: 15 } };
     expect(docCantAfford(parsed, me, 'E', { mana: 0, sheet: { costCut: 0 } }, cheapMana, RULES)).toBeNull();
+  });
+
+  test('staleRemoteWords names one hunter or counts and lists multiple hunters (F23)', () => {
+    expect(staleRemoteWords(['Kai'])).toBe("Your phone is not connected to the room, so Kai's sheet may be out of date. Reconnect, then add Kai.");
+    expect(staleRemoteWords(['Kai', 'Mira'])).toBe('Your phone is not connected to the room, so 2 player sheets may be out of date (Kai, Mira). Reconnect, then add them.');
+    expect(staleRemoteWords([])).toBe('Your phone is not connected to the room, so player sheets may be out of date. Reconnect, then add them.');
   });
 });

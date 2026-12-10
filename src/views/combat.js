@@ -373,26 +373,28 @@ export function register(app) {
   /** @returns {JoinRow} */
   const hunterJoin = h => ({ row: hunterRow(h, newId(), rules()), monsterId: null });
   /** @returns {JoinRow} */
-  const remoteJoin = r => ({ row: remoteRow(r.data, r.key, newId(), rules()), monsterId: null });
-  /** @returns {JoinRow} */
   const shadowJoin = (s, hunter, ownerRowId) => ({ row: shadowRow(s, hunter, ownerRowId, newId(), rules()), monsterId: null });
-  /** @returns {JoinRow} */
-  const remoteShadowJoin = (s, key, ownerRowId) => ({ row: remoteShadowRow(s, key, ownerRowId, newId(), rules()), monsterId: null });
   /**
    * The one fresh-sheet gate for remote fight joins: builds `JoinRow`s only from fresh sheets and names every skipped
    * stale sheet so no join path can stand up a dead remote player from a cached sheet.
    * @template {import('../core/api.ts').RemoteSheet} T
    * @param {readonly T[]} list
-   * @param {(r: T) => JoinRow | null} [build]
+   * @param {{ shadow: import('../core/combat/rows.ts').RowShadow; ownerRowId: import('../core/combat/ability-types.ts').CombatantId | null }} [withShadow]
    */
-  function freshRemoteJoins(list, build = remoteJoin) {
+  function freshRemoteJoins(list, withShadow) {
+    /** @param {T} r @returns {JoinRow} */
+    const remoteJoin = r => ({ row: remoteRow(r.data, r.key, newId(), rules()), monsterId: null });
+    /** @param {import('../core/combat/rows.ts').RowShadow} s @param {import('../core/ids.ts').SheetKey} key @param {import('../core/combat/ability-types.ts').CombatantId} ownerRowId @returns {JoinRow} */
+    const remoteShadowJoin = (s, key, ownerRowId) => ({ row: remoteShadowRow(s, key, ownerRowId, newId(), rules()), monsterId: null });
     /** @type {JoinRow[]} */
     const joins = [];
     /** @type {string[]} */
     const stale = [];
     for (const r of list) {
       if (r.fresh) {
-        const j = build(r);
+        const j = withShadow
+          ? (withShadow.ownerRowId ? remoteShadowJoin(withShadow.shadow, r.key, withShadow.ownerRowId) : null)
+          : remoteJoin(r);
         if (j) joins.push(j);
       } else stale.push(r.data.name);
     }
@@ -2051,7 +2053,7 @@ export function register(app) {
           const rm = remoteList().find(x => x.key === ownerKey), s = rm && (rm.data.shadows || []).find(x => x.id === sid);
           if (!rm || !s) return;
           const ownerRow = f ? f.rows.find(x => remoteKeyOf(x) === rm.key) : null;
-          const { joins, stale } = freshRemoteJoins([rm], x => (ownerRow ? remoteShadowJoin(s, x.key, ownerRow.id) : null));
+          const { joins, stale } = freshRemoteJoins([rm], { shadow: s, ownerRowId: ownerRow ? ownerRow.id : null });
           if (stale.length) { toast(staleRemoteWords(stale), 'warning'); return; }
           if (!ownerRow) { toast(`Add ${rm.data.name} first, then ${rm.data.name}'s shadows.`, 'warning'); return; }
           if (f && f.rows.some(x => x.holder && x.holder.kind === 'remoteShadow' && x.holder.remote === rm.key && x.holder.shadowId === s.id)) {

@@ -43,6 +43,7 @@ import { parseFeats } from './hunter/feats.ts';
 import type { FeatDef } from './hunter/feats.ts';
 import { parseObjectiveCount } from './hunter/counts.ts';
 import { questReaches } from './hunter/quest-secret.ts';
+import { SYNC_OWNER } from './sync-owner.ts';
 import { oneOf } from './one-of.ts';
 import type { Hunter, Objective, Quest, QuestKind, QuestStatus, Rank, Rewards } from './save.ts';
 import { isChainJob, isClassName, isUniqueClass } from './registry/jobs.ts';
@@ -2411,7 +2412,10 @@ export type BackupReason = (typeof BACKUP_REASONS)[number];
 export type BackupMeta = { readonly at: string; readonly session: number; readonly reason: BackupReason; readonly bytes: number };
 /** Full campaign backup stored for a room and returned by GET /api/rooms/:code/backup (GM key required). */
 export type StoredBackup = BackupMeta & { readonly data: Record<string, unknown> };
-const BACKUP_FORBIDDEN_SYNC = ['deviceToken', 'gmKey', 'gmKeys', 'catalogKeys'] as const;
+/** Only `'campaign'` fields of `SYNC_OWNER` may appear in a room backup's `settings.sync`; every `'phone'`, `'key'`, and unknown field is refused. */
+const BACKUP_ALLOWED_SYNC = new Set(
+  Object.entries(SYNC_OWNER).filter(([, owner]) => owner === 'campaign').map(([k]) => k),
+);
 
 /** Parses a room backup reason, or null when invalid. */
 export function parseBackupReason(v: unknown): BackupReason | null {
@@ -2431,8 +2435,8 @@ export function parseBackupMeta(v: unknown): BackupMeta | null {
 
 /**
  * Validates and strips `__proto__` from a campaign backup payload (`exportedSave(save, false)`).
- * Refuses non-campaign payloads, payloads over `BACKUP_MAX` UTF-8 bytes, or any payload carrying phone/key secrets
- * (`settings.deviceId`, `settings.sync.deviceToken`, `gmKey`, `gmKeys`, `catalogKeys`).
+ * Refuses non-campaign payloads, payloads over `BACKUP_MAX` UTF-8 bytes, `settings.deviceId`, or any
+ * `settings.sync` field that is not a `'campaign'` field in `SYNC_OWNER` (refusing all phone, key, and unknown fields).
  */
 export function parseBackupData(v: unknown): { readonly data: Record<string, unknown>; readonly bytes: number } | null {
   if (!isObj(v)) return null;
@@ -2446,7 +2450,7 @@ export function parseBackupData(v: unknown): { readonly data: Record<string, unk
     const sync = own(settings, 'sync');
     if (sync !== undefined) {
       if (!isObj(sync)) return null;
-      for (const k of BACKUP_FORBIDDEN_SYNC) if (own(sync, k) !== undefined) return null;
+      for (const k of Object.keys(sync)) if (own(sync, k) !== undefined && !BACKUP_ALLOWED_SYNC.has(k)) return null;
     }
   }
   const copy = plainCopy(v);

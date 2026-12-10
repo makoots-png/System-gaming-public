@@ -378,10 +378,14 @@ export const store = {
    * a step that recorded none costs it a length check of each hunter's inbox. Before it, an offer whose letter the step
    * let go before it was ever sent ends with its goods back (src/core/trade/offer.ts `lettersKept`), and so does a stash
    * put waiting for the GM's phone (src/core/trade/stash.ts `asksKept`), whichever step let it go (a full outbox, a
-   * rebind, the room gone); a save with no offer records and no asks costs it nothing.
+   * rebind, the room gone); a save with no offer records and no asks costs it nothing. A write that turns `onboarded`
+   * true, or takes the save from no room into one, asks the browser to keep the save (`requestPersistentStorage`); the
+   * save says when, not the write's reason.
    */
   apply(reason: string, step: Step<Save>): Applied {
     if (!mayChange(life)) return refuse(READ_ONLY);
+    const wasOnboarded = state.settings.onboarded;
+    const wasRoom = state.settings.sync.room;
     const answered = step(state);
     if (isRefused(answered)) return answered;
     const R = rules(), next = asksKept(lettersKept(answered, R), R);
@@ -394,7 +398,7 @@ export const store = {
       return { ...stepTime(next, new Date()), ...at, R, feats: featsFor(R, BUILT_IN_FEATS, room ? room.library : next.library.feats), seat: rewardSeatOf(next) };
     });
     store.update(s => { writeInto(s, done); }, reason);
-    if (reason.startsWith('onboard-') || reason === 'sync-join' || reason === 'sync-claim' || reason === 'sync-link') void requestPersistentStorage();
+    if ((!wasOnboarded && state.settings.onboarded) || (wasRoom === null && state.settings.sync.room !== null)) void requestPersistentStorage();
     return { ok: true };
   },
   /** A new id of the kind `prefix` names (src/core/ids.ts `SaveIds`), from the save's `seq`. */

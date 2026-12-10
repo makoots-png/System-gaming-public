@@ -54,6 +54,36 @@ describe('golden machine alphabet pins and owner alignment (F13)', () => {
     expect(alphabetPin({ kinds: ['idle', 'running'], events: ['start'] })).not.toBe(base);
   });
 
+  test('machineAlphabet memoizes dynamic of-events per prefix and keeps to/type/kind precedence ahead of of', () => {
+    const sharedDynamic = { of: () => ({ kind: 'act' }) };
+    const bothTypeAndOf = { type: 'fixed', of: () => ({ type: 'fromOf' }) };
+    const bothKindAndOf = { kind: 'staticKind', of: () => ({ kind: 'fromOf' }) };
+    const bothToAndOf = { to: 'sub', e: { type: 'inner' }, of: () => ({ type: 'fromOf' }) };
+    const alpha = machineAlphabet({
+      machine: {
+        name: 'synthetic',
+        walked: '',
+        where: [],
+        kinds: ['a'],
+        kindsOf: () => ['a'],
+        views: [],
+        walk: () => ({ starts: ['a'], states: ['a'], steps: [] }),
+      },
+      walk: {
+        starts: ['a'],
+        states: ['a'],
+        steps: [
+          { from: 'a', to: 'a', event: { to: 'left', e: sharedDynamic } },
+          { from: 'a', to: 'a', event: { to: 'right', e: sharedDynamic } },
+          { from: 'a', to: 'a', event: bothTypeAndOf },
+          { from: 'a', to: 'a', event: bothKindAndOf },
+          { from: 'a', to: 'a', event: bothToAndOf },
+        ],
+      },
+    });
+    expect(alpha.events).toEqual(['fixed', 'left:act', 'right:act', 'staticKind', 'sub:inner']);
+  });
+
   test('every golden machine matches its pinned state/event alphabet in GOLDEN_MACHINE_PINS', () => {
     const byName = new Map(built.map(b => [b.machine.name, b]));
     const pathsOf = new Map<string, string[]>();

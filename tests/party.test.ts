@@ -220,8 +220,6 @@ describe('recovering a released seat (src/core/sync/claim.ts)', () => {
     items: [{ kind: 'ref', id: iid('i9'), defId: CUSTOM_ID, qty: 1 }],
   });
 
-  const isBlank = (h: Hunter): boolean => untouched(h, RULES);
-
   test('neutralSeed produces an untouched hunter, and an owned seed phone accepts a released seat claim', () => {
     const fresh = freshSave(env, { onboarded: false });
     expect(untouched(neutralSeed(fresh.hunters[0]!, 'Hunter'), RULES)).toBe(true);
@@ -230,8 +228,8 @@ describe('recovering a released seat (src/core/sync/claim.ts)', () => {
       ...owned,
       settings: { ...owned.settings, sync: { ...owned.settings.sync, seen: { [ROOM]: { seq: 12, at: '2026-11-14T10:00:00.000Z' } } } },
     };
-    expect(claimBlock(withSeen, isBlank)).toBeNull();
-    const next = ok(seatClaimed(withSeen, ROOM, { key: KEY, sheet: { hunter: recoveredHunter(), defs: { [CUSTOM_ID]: CUSTOM_DEF } } }, isBlank));
+    expect(claimBlock(withSeen, RULES)).toBeNull();
+    const next = ok(seatClaimed(withSeen, ROOM, { key: KEY, sheet: { hunter: recoveredHunter(), defs: { [CUSTOM_ID]: CUSTOM_DEF } } }, RULES));
     expect(next.hunters).toHaveLength(1);
     expect(next.hunters[0]!.name).toBe('Mira');
     expect(next.hunters[0]!.level).toBe(5);
@@ -249,36 +247,36 @@ describe('recovering a released seat (src/core/sync/claim.ts)', () => {
 
     // 1. Played hunter
     const playedSave: Save = { ...blank, hunters: [{ ...blank.hunters[0]!, name: 'Local Hero', gold: 99 }] };
-    expect(claimBlock(playedSave, isBlank)).toBe('notBlank');
-    expect(seatClaimed(playedSave, ROOM, claimed, isBlank)).toEqual({ ok: false, why: 'notBlank' });
+    expect(claimBlock(playedSave, RULES)).toBe('notBlank');
+    expect(seatClaimed(playedSave, ROOM, claimed, RULES)).toEqual({ ok: false, why: 'notBlank' });
     expect(playedSave.settings.deviceId).toBe(blank.settings.deviceId);
     expect(playedSave.hunters[0]!.gold).toBe(99);
 
     // 2. Seed hunter (unowned sample or played seed: seed === true is never treated as disposable)
     const rawSeed = freshSave(env, { onboarded: false });
     const playedSeed: Save = { ...rawSeed, hunters: [{ ...rawSeed.hunters[0]!, gold: 50 }] };
-    expect(claimBlock(rawSeed, isBlank)).toBe('notBlank');
-    expect(seatClaimed(rawSeed, ROOM, claimed, isBlank)).toEqual({ ok: false, why: 'notBlank' });
-    expect(claimBlock(playedSeed, isBlank)).toBe('notBlank');
-    expect(seatClaimed(playedSeed, ROOM, claimed, isBlank)).toEqual({ ok: false, why: 'notBlank' });
+    expect(claimBlock(rawSeed, RULES)).toBe('notBlank');
+    expect(seatClaimed(rawSeed, ROOM, claimed, RULES)).toEqual({ ok: false, why: 'notBlank' });
+    expect(claimBlock(playedSeed, RULES)).toBe('notBlank');
+    expect(seatClaimed(playedSeed, ROOM, claimed, RULES)).toEqual({ ok: false, why: 'notBlank' });
 
     // 3. Multiple hunters (even if untouched)
     const twoHunters = addHunter(blank, named('h2', 'Second'));
-    expect(claimBlock(twoHunters, isBlank)).toBe('notBlank');
-    expect(seatClaimed(twoHunters, ROOM, claimed, isBlank)).toEqual({ ok: false, why: 'notBlank' });
+    expect(claimBlock(twoHunters, RULES)).toBe('notBlank');
+    expect(seatClaimed(twoHunters, ROOM, claimed, RULES)).toEqual({ ok: false, why: 'notBlank' });
 
     // 4. GM key held (active gmKey or ring gmKeys)
     const withGmKey: Save = { ...blank, settings: { ...blank.settings, sync: { ...blank.settings.sync, gmKey: GM_KEY } } };
     const withGmRing: Save = { ...blank, settings: { ...blank.settings, sync: { ...blank.settings.sync, gmKeys: { [ROOM]: GM_KEY } } } };
-    expect(claimBlock(withGmKey, isBlank)).toBe('gmKeys');
-    expect(seatClaimed(withGmKey, ROOM, claimed, isBlank)).toEqual({ ok: false, why: 'gmKeys' });
-    expect(claimBlock(withGmRing, isBlank)).toBe('gmKeys');
-    expect(seatClaimed(withGmRing, ROOM, claimed, isBlank)).toEqual({ ok: false, why: 'gmKeys' });
+    expect(claimBlock(withGmKey, RULES)).toBe('gmKeys');
+    expect(seatClaimed(withGmKey, ROOM, claimed, RULES)).toEqual({ ok: false, why: 'gmKeys' });
+    expect(claimBlock(withGmRing, RULES)).toBe('gmKeys');
+    expect(seatClaimed(withGmRing, ROOM, claimed, RULES)).toEqual({ ok: false, why: 'gmKeys' });
 
     // 5. Fight open
     const withFight: Save = { ...blank, fight: { id: 'f1' } as never };
-    expect(claimBlock(withFight, isBlank)).toBe('inFight');
-    expect(seatClaimed(withFight, ROOM, claimed, isBlank)).toEqual({ ok: false, why: 'inFight' });
+    expect(claimBlock(withFight, RULES)).toBe('inFight');
+    expect(seatClaimed(withFight, ROOM, claimed, RULES)).toEqual({ ok: false, why: 'inFight' });
   });
 
   test('every ClaimKind has plain words in claimWords', () => {

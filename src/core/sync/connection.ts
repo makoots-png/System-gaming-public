@@ -1,6 +1,7 @@
 // connection.ts: what the room pill and the Room view show, from the link, the push, whether the room refused the
 // GM's fight doc as too big, and how many posted messages the room does not have yet (src/core/sync/outbox.ts). Pure. The one place that merges them, so a sheet the server would not take reads as that,
 // never as "reconnecting".
+import { POLL_MS } from './link.ts';
 import type { Gen, Link } from './link.ts';
 import type { Push } from './push.ts';
 
@@ -52,9 +53,29 @@ export function postNews(posted: PostAnswer, conn: Connection): PostNews {
   if ('why' in posted) return posted.why === 'noRoom' ? 'noRoom' : 'refused';
   return GOES[conn] ? 'sent' : 'waits';
 }
-/** Whether the GM's cached remote sheets were read in this live stretch while the link is healthy. */
-export const sheetsAreFresh = (link: Link, shownGen: Gen | null): boolean =>
-  link.at === 'live' && link.health === 'ok' && shownGen === link.gen;
+/**
+ * Longest time since the last applied room poll started before the GM's cached remote sheets count as stale (15 s:
+ * 3x normal table poll interval). Covers a hidden or locked GM phone whose timers froze without firing `offline`.
+ */
+export const SHEET_FRESH_MS = POLL_MS * 3;
+/**
+ * Whether the GM's cached remote sheets were read in this live stretch while the link is healthy and within
+ * `maxAgeMs` (default `SHEET_FRESH_MS`) of the last applied poll start (`lastPollAt`, local epoch ms).
+ */
+export const sheetsAreFresh = (
+  link: Link,
+  shownGen: Gen | null,
+  lastPollAt: number,
+  nowMs: number,
+  maxAgeMs = SHEET_FRESH_MS,
+): boolean =>
+  link.at === 'live'
+  && link.health === 'ok'
+  && shownGen === link.gen
+  && Number.isFinite(lastPollAt)
+  && lastPollAt > 0
+  && Number.isFinite(nowMs)
+  && nowMs - lastPollAt <= maxAgeMs;
 
 /** The words after a use reported to the GM was posted (`uses.told`'s `sent`): going now, or waiting for the room. */
 export const reportWords = (conn: Connection): string => (postNews({ ok: true }, conn) === 'sent' ? 'Sent to the GM.' : conn === 'waiting' ? 'Saved. The GM gets it once the room confirms it.' : 'Saved. The GM gets it when your phone reconnects to the room.');

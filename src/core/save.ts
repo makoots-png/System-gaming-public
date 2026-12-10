@@ -15,6 +15,8 @@ import type { Gate, GateMonster, GateNpc, GateStatus, GateType } from './gates/g
 import { parseGateBlueprint } from './gates/templates.ts';
 import type { GateBlueprint } from './gates/templates.ts';
 import { parseApplied, parseHeld } from './applied.ts';
+import { SYNC_OWNER } from './sync-owner.ts';
+export { SYNC_OWNER };
 import { parseOutbox } from './sync/outbox.ts';
 import { parseSeen } from './sync/seen.ts';
 import { parseFightHeard } from './sync/fight-heard.ts';
@@ -206,19 +208,6 @@ export type SyncSettings = {
   catalogKeys?: Record<CatalogId, CatalogKey>;
   /** The last catalog id, rev and canonical doc hash this phone published (sync/catalog-publish.ts). */
   catalogSent?: CatalogSent;
-};
-/**
- * Whose each field of the sync settings is (docs/agent-handoff/audit/notes-sync-3.md). `campaign`: the room the campaign
- * plays in, its place there and the hunter it sends, which a file carries and a save swapped in brings. `phone`: this
- * phone's identity to the room and its dealings with rooms under it (the room knows a hunter as this device and the
- * hunter's id), never in a file and kept across every swap. `key`: a GM key, this phone's credential, in a file only
- * when asked and merged into the ring on a swap (`keepPhone`). A new field does not typecheck until it has an owner.
- */
-export const SYNC_OWNER: { readonly [K in keyof SyncSettings]-?: 'campaign' | 'phone' | 'key' } = {
-  room: 'campaign', cursor: 'campaign', lastRoom: 'campaign', boundHunterId: 'campaign',
-  gmKey: 'key', gmKeys: 'key', catalogKeys: 'key',
-  deviceToken: 'phone', serverOk: 'phone', joined: 'phone', outbox: 'phone', held: 'phone', applied: 'phone', heard: 'phone', asked: 'phone', offers: 'phone', seen: 'phone',
-  weights: 'phone', words: 'phone', pending: 'phone', catalogSent: 'phone',
 };
 /** The fields of `sync` that `owner` owns, as they are. */
 const ownedBy = (sync: SyncSettings, owner: (typeof SYNC_OWNER)[keyof SyncSettings]): Partial<SyncSettings> =>

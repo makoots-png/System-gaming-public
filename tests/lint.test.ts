@@ -1430,8 +1430,9 @@ test('a view posts a room message through the outbox, never sends it once', asyn
 test('only src/edge/sync.ts writes the save\'s outbox, with the steps of src/core/sync/outbox.ts', async () => {
   // The outbox is one machine per message (docs/state-machines.md, "A message to the room"). A second writer would
   // move a message past its table: a message marked sent that never went, or one sent twice from two places.
-  // bind.ts: the bind of a player's hunter drops its tombstone with outbox.ts `rebound`, as party.ts does at a delete
-  const owners = ['src/edge/sync.ts', 'src/core/sync/outbox.ts', 'src/core/save.ts', 'src/core/party.ts', 'src/core/sync/bind.ts'];
+  // bind.ts: the bind of a player's hunter drops its tombstone with outbox.ts `rebound`, as party.ts does at a delete.
+  // sync-owner.ts writes nothing: its `SYNC_OWNER` table names the outbox field's owner ('phone').
+  const owners = ['src/edge/sync.ts', 'src/core/sync/outbox.ts', 'src/core/save.ts', 'src/core/party.ts', 'src/core/sync/bind.ts', 'src/core/sync-owner.ts'];
   const writes = /\boutbox\s*=(?![=>])|\boutbox\s*:\s*(?!Outbox\b)/;
   const hits = (await sourceLines('src')).filter(line => !owners.includes(line.file) && !isComment(line.text) && writes.test(line.text));
   expect(report(hits), 'post with app.api.sync.post; the box changes only in sync.ts through outbox.ts (post, step, reloaded, roomGone, rebound).').toEqual([]);
@@ -4792,5 +4793,72 @@ test('only approved gold and item writers call addGold or putItem (rewards must 
   expect(
     report(hits),
     'route rewards through grant() in src/core/hunter/grant.ts instead of calling addGold() or putItem() directly (or document a non-reward owner in tests/lint.test.ts)',
+  ).toEqual([]);
+});
+
+test('nothing outside freshRemoteJoins calls remoteJoin, remoteShadowJoin, remoteRow, or remoteShadowRow', async () => {
+  // F23 / review-g82: every remote player or remote shadow entering a fight must pass through `freshRemoteJoins` in
+  // `src/views/combat.js` so no join path can stand up a dead remote player from a stale cached sheet.
+  const callRe = /(?<![.\w$])(?:remoteJoin|remoteShadowJoin|remoteRow|remoteShadowRow)\s*\(/;
+  const isRowDecl = /^\s*export\s+(?:function|const)\s+(?:remoteRow|remoteShadowRow)\b/;
+
+  const freshSpan = (src: string): { startLine: number; endLine: number } | null => {
+    const m = /\bfunction\s+freshRemoteJoins\s*\([^)]*\)\s*\{/.exec(src);
+    if (!m) return null;
+    const startLine = src.slice(0, m.index).split('\n').length;
+    let depth = 1, i = m.index + m[0].length;
+    for (; i < src.length && depth > 0; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}') depth--;
+    }
+    const endLine = src.slice(0, i).split('\n').length;
+    return { startLine, endLine };
+  };
+
+  const outsideHits = (file: string, src: string): Line[] => {
+    const span = file === 'src/views/combat.js' ? freshSpan(src) : null;
+    const lines = src.split('\n');
+    const bad: Line[] = [];
+    for (let idx = 0; idx < lines.length; idx++) {
+      const lineNo = idx + 1, text = lines[idx]!;
+      if (isComment(text)) continue;
+      if (file === 'src/core/combat/rows.ts' && isRowDecl.test(text)) continue;
+      if (span && lineNo >= span.startLine && lineNo <= span.endLine) continue;
+      if (callRe.test(text)) bad.push({ file, line: lineNo, text });
+    }
+    return bad;
+  };
+
+  // Self-tests: catches calls outside freshRemoteJoins and allows calls inside it.
+  const okSample = [
+    'function freshRemoteJoins(list) {',
+    '  const remoteJoin = r => ({ row: remoteRow(r.data, r.key, id, R) });',
+    '  const remoteShadowJoin = (s, k, o) => ({ row: remoteShadowRow(s, k, o, id, R) });',
+    '  return remoteJoin(list[0]) || remoteShadowJoin(s, k, o);',
+    '}',
+  ].join('\n');
+  expect(outsideHits('src/views/combat.js', okSample)).toEqual([]);
+  expect(outsideHits('src/views/combat.js', `${okSample}\nadd([remoteJoin(rm)]);`).length).toBe(1);
+  expect(outsideHits('src/views/combat.js', `${okSample}\nadd([remoteShadowJoin(s, rm.key, owner.id)]);`).length).toBe(1);
+  expect(outsideHits('src/views/combat.js', `${okSample}\nconst x = remoteRow(rm.data, rm.key, id, R);`).length).toBe(1);
+  expect(outsideHits('src/views/bestiary.js', 'const x = remoteShadowRow(s, key, owner, id, R);').length).toBe(1);
+
+  const combatSrc = await Bun.file(`${ROOT}/src/views/combat.js`).text();
+  const span = freshSpan(combatSrc);
+  expect(span, 'freshRemoteJoins exists in src/views/combat.js').not.toBeNull();
+  const body = combatSrc.split('\n').slice(span!.startLine - 1, span!.endLine).join('\n');
+  expect(body.includes('remoteJoin('), 'freshRemoteJoins calls remoteJoin').toBe(true);
+  expect(body.includes('remoteShadowJoin('), 'freshRemoteJoins calls remoteShadowJoin').toBe(true);
+
+  const hits: Line[] = [];
+  const names = (await readdir(`${ROOT}/src`, { recursive: true })).filter(name => /\.(ts|js)$/.test(name)).sort();
+  for (const name of names) {
+    const file = `src/${name}`;
+    const src = await Bun.file(`${ROOT}/${file}`).text();
+    hits.push(...outsideHits(file, src));
+  }
+  expect(
+    report(hits),
+    'route every remote fight join through freshRemoteJoins in src/views/combat.js instead of calling remoteJoin, remoteShadowJoin, remoteRow, or remoteShadowRow directly',
   ).toEqual([]);
 });

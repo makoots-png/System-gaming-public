@@ -68,11 +68,15 @@ export function preparedRestoreSave(backupSave: Save, code: RoomCode): Save {
 /**
  * Compares the current device's save against the room's stored backup so the restore confirmation dialog can show
  * both timestamps, both summaries, and a danger warning whenever this device's save is newer than the room backup.
+ * Compares `localSave.savedAt` against `backupSave.savedAt` (same clock family on the same device, falling back to
+ * `meta.at` only if `backupSave.savedAt` is absent), while keeping `meta.at` as `backupAt` for display.
  */
 export function restoreComparison(localSave: Save, meta: BackupMeta, backupSave: Save): RestoreComparison {
   const localRaw = typeof localSave.savedAt === 'string' && localSave.savedAt ? localSave.savedAt : null;
   const localMs = localRaw ? Date.parse(localRaw) : NaN;
-  const backupMs = Date.parse(meta.at);
+  const backupSavedRaw = typeof backupSave.savedAt === 'string' && backupSave.savedAt ? backupSave.savedAt : null;
+  const backupSavedMs = backupSavedRaw ? Date.parse(backupSavedRaw) : NaN;
+  const backupMs = Number.isFinite(backupSavedMs) ? backupSavedMs : Date.parse(meta.at);
   const localAt = Number.isFinite(localMs) ? localRaw : null;
   const localNewer = localAt !== null && Number.isFinite(backupMs) && localMs > backupMs;
   return {

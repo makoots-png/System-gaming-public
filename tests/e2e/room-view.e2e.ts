@@ -856,6 +856,25 @@ test('a GM saves a campaign backup at session start and End the night, wipes sto
     stashGold: 420,
   });
   await expect(wipedGm.locator(V + '[data-roster]')).toContainText('Sora Guard');
+
+  // Verify the player's own phone stays live in the room with their hunter and room state intact after GM restore.
+  await expect.poll(() => player.evaluate(() => ({
+    seat: hunterApp.seat(),
+    room: hunterApp.api.sync.room(),
+    conn: hunterApp.api.sync.conn(),
+    hunter: hunterApp.store.active().name,
+    bound: hunterApp.api.sync.bound()?.name ?? null,
+    stashGold: hunterApp.api.sync.doc('stash')?.gold ?? null,
+    hasGate: (hunterApp.api.sync.doc('world')?.gates ?? []).some((g: { name?: string }) => g.name === 'Ash Vault Gate'),
+  }))).toEqual({
+    seat: 'player',
+    room: code,
+    conn: 'live',
+    hunter: 'Sora Guard',
+    bound: 'Sora Guard',
+    stashGold: 420,
+    hasGate: true,
+  });
 });
 
 test('restoring an older room backup over a newer local save shows both dates and warns before overwriting (F28)', async ({ device }) => {

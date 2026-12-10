@@ -44,7 +44,7 @@
 // same write as what the page's events land on a player's phone and what the page says of offers on every phone (`apply`,
 // `landPage`), so a reload never finds one without the other.
 // The save's `outbox` only here, with a step of src/core/sync/outbox.ts (`boxDo`, and `rebound` at a bind).
-import { serverNowMs, setActive, untouched } from '../core/party.ts';
+import { serverNowMs, setActive } from '../core/party.ts';
 import { claimBlock, seatClaimed } from '../core/sync/claim.ts';
 import { campaignBackupData } from '../core/room-backup.ts';
 import type { BackupFetchResult, BackupSaveResult } from '../core/room-backup.ts';
@@ -1189,7 +1189,7 @@ export function register(app: SyncHost): void {
   const remoteSheets = (): RemoteSheet[] => {
     if (!gmRoom()) return [];
     const holders = store.get().classHolders;
-    const fresh = sheetsAreFresh(link, shown.gen);
+    const fresh = sheetsAreFresh(link, shown.gen, lastPollAt, Date.now());
     return Object.entries(view().sheets).flatMap(([text, s]) => {
       const key = parseSheetKey(text);
       if (!key || !('hunter' in s.data)) return [];
@@ -1521,8 +1521,7 @@ export function register(app: SyncHost): void {
     if (link.at === 'off' || link.at === 'upgrading') return { ok: false, kind: 'offline', roomCode: code };
     if (room() !== null) return { ok: false, kind: 'inRoom', roomCode: code };
     // Check blank-phone eligibility BEFORE posting so a local refusal never consumes the server's one-time code.
-    const isBlank = (h: Hunter): boolean => untouched(h, app.rules());
-    const blocked = claimBlock(store.get(), isBlank);
+    const blocked = claimBlock(store.get(), app.rules());
     if (blocked) return { ok: false, kind: blocked, roomCode: code };
     let a: Answer;
     try {
@@ -1539,7 +1538,7 @@ export function register(app: SyncHost): void {
     }
     const parsed = parseClaimAnswer(a.data);
     if (!parsed) return { ok: false, kind: 'server', roomCode: code };
-    const applied = store.apply('sync-claim', s => seatClaimed(s, code, parsed, isBlank));
+    const applied = store.apply('sync-claim', s => seatClaimed(s, code, parsed, app.rules()));
     if (isRefused(applied)) {
       if (applied.why === 'inFight' || applied.why === 'gmKeys' || applied.why === 'notBlank') return { ok: false, kind: applied.why, roomCode: code };
       ui.wrote('System', applied);

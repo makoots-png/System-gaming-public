@@ -273,12 +273,12 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
 
   test('a change is written once, after the frame that shows it; a wait left from an earlier change never writes a later one before its frame (SMX-sync-9.1)', async () => {
     let persistCalls = 0;
-    let resolvePersist!: () => void;
-    const persistCalled = new Promise<void>(r => { resolvePersist = r; });
+    let nextPersist: (() => void) | null = null;
+    const waitPersist = (): Promise<void> => new Promise<void>(r => { nextPersist = r; });
     const prevNav = g.navigator;
     Object.assign(g, {
       localStorage: storage, sessionStorage: storage,
-      navigator: { storage: { persisted: async () => false, persist: async () => { persistCalls++; resolvePersist(); return true; } } },
+      navigator: { storage: { persisted: async () => false, persist: async () => { persistCalls++; const r = nextPersist; nextPersist = null; r?.(); return true; } } },
       document: { visibilityState: 'visible', addEventListener: () => {} },
       addEventListener: () => {},
       requestAnimationFrame: (fn: () => void): number => { const id = ++page.ids; page.frames.push({ id, fn }); return id; },
@@ -325,10 +325,25 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       expect(page.writes.length, 'and the frame that comes later writes nothing more').toBe(4);
       expect(store.life()).toEqual({ at: 'ready', write: 'clean' });
 
-      // Finishing onboarding (or joining a room) triggers requestPersistentStorage and awaits its promise cleanly.
-      expect(store.apply('onboard-skip', s => ({ ...s, settings: { ...s.settings, onboarded: true } }))).toEqual({ ok: true });
-      await persistCalled;
-      expect(persistCalls, 'completing onboarding asks for persistent storage once (F27)').toBe(1);
+      // Turning onboarded true asks for persistent storage regardless of the reason string, and repeating while already onboarded does not ask again.
+      const onboardedPersist = waitPersist();
+      expect(store.apply('renamed-finish-reason', s => ({ ...s, settings: { ...s.settings, onboarded: true } }))).toEqual({ ok: true });
+      await onboardedPersist;
+      expect(persistCalls, 'completing onboarding asks for persistent storage from the save transition, not the reason string (F27)').toBe(1);
+      expect(store.apply('onboard-again', s => ({ ...s, settings: { ...s.settings, onboarded: true } }))).toEqual({ ok: true });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(persistCalls, 'an already-onboarded apply does not re-ask even with an onboard- reason').toBe(1);
+
+      // Moving settings.sync.room from null to a room code asks for persistent storage regardless of reason, and cursor updates in that room do not re-ask.
+      const roomPersist = waitPersist();
+      expect(store.apply('renamed-room-reason', s => ({ ...s, settings: { ...s.settings, sync: { ...s.settings.sync, room: 'ABC234' as NonNullable<typeof s.settings.sync.room> } } }))).toEqual({ ok: true });
+      await roomPersist;
+      expect(persistCalls, 'setting a room from none asks for persistent storage from the save transition (F27)').toBe(2);
+      expect(store.apply('sync-link', s => ({ ...s, settings: { ...s.settings, sync: { ...s.settings.sync, cursor: 5 } } }))).toEqual({ ok: true });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(persistCalls, 'staying in the same room does not re-ask on sync-link').toBe(2);
       drawFrame();
 
       // Export from a ready tab (used by the stuck-update takeover) strips phone secrets while preserving unsaved edits.

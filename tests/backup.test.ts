@@ -24,7 +24,7 @@ import {
   parseRoomState,
 } from '../src/core/protocol.ts';
 import type { BackupMeta } from '../src/core/protocol.ts';
-import { createHunter, freshSave, keepPhone, parseSaveValue } from '../src/core/save.ts';
+import { SYNC_OWNER, createHunter, freshSave, keepPhone, parseSaveValue } from '../src/core/save.ts';
 import { RULES } from '../src/core/rules.ts';
 import { parseCatalogKey } from '../src/core/ids.ts';
 import type { CatalogId, CatalogKey, DeviceId, GmKey } from '../src/core/ids.ts';
@@ -80,16 +80,22 @@ describe('campaign backup payload and protocol validation (F28)', () => {
     // Reject bad schema / missing hunters
     expect(parseBackupData({ ...base, schema: '6' })).toBeNull();
     expect(parseBackupData({ ...base, hunters: null })).toBeNull();
-    // Reject phone/key secrets if a buggy caller tries to upload them
+    // Reject every non-campaign sync field derived from SYNC_OWNER (phone and key fields) and unknown sync fields
     expect(parseBackupData({ ...base, settings: { ...(base.settings as object), deviceId: 'd-leak' } })).toBeNull();
     const baseSettings = base.settings as Record<string, unknown>;
     const baseSync = baseSettings.sync as Record<string, unknown>;
-    for (const secret of ['deviceToken', 'gmKey', 'gmKeys', 'catalogKeys'] as const) {
-      expect(
-        parseBackupData({ ...base, settings: { ...baseSettings, sync: { ...baseSync, [secret]: 'secret' } } }),
-        `rejects leaked ${secret}`,
-      ).toBeNull();
+    for (const [field, owner] of Object.entries(SYNC_OWNER)) {
+      const candidate = { ...base, settings: { ...baseSettings, sync: { ...baseSync, [field]: 'x' } } };
+      if (owner === 'campaign') {
+        expect(parseBackupData(candidate), `accepts campaign sync field ${field}`).not.toBeNull();
+      } else {
+        expect(parseBackupData(candidate), `rejects ${owner} sync field ${field}`).toBeNull();
+      }
     }
+    expect(
+      parseBackupData({ ...base, settings: { ...baseSettings, sync: { ...baseSync, unknownFutureKey: 'secret' } } }),
+      'rejects unknown sync fields outside SYNC_OWNER campaign set',
+    ).toBeNull();
     // Reject oversized payloads past BACKUP_MAX
     const huge = { ...base, pad: 'x'.repeat(BACKUP_MAX) };
     expect(parseBackupData(huge)).toBeNull();
@@ -209,6 +215,27 @@ describe('restore preparation, date comparison, and copy (F28)', () => {
     // Missing savedAt is treated as not newer
     local.savedAt = '';
     expect(restoreComparison(local, meta, backup).localNewer).toBe(false);
+  });
+
+  test('restoreComparison compares localSave.savedAt against backupSave.savedAt while keeping meta.at for display', () => {
+    const local = freshSave(ENV, { onboarded: true });
+    local.savedAt = '2026-12-09T22:02:00.000Z';
+
+    const backup = freshSave(ENV, { onboarded: true });
+    backup.savedAt = '2026-12-09T22:00:00.000Z';
+    // Server clock (meta.at) is 5 minutes ahead of this device's clock.
+    const metaAhead: BackupMeta = { at: '2026-12-09T22:05:00.000Z', session: 2, reason: 'manual', bytes: 8000 };
+
+    const cmpAhead = restoreComparison(local, metaAhead, backup);
+    expect(cmpAhead.localNewer, 'same-device rollback still warns even when server clock meta.at is ahead').toBe(true);
+    expect(cmpAhead.backupAt, 'keeps meta.at for display').toBe('2026-12-09T22:05:00.000Z');
+
+    // Reverse skew: server clock behind, but backupSave.savedAt is actually newer than localSave.savedAt.
+    local.savedAt = '2026-12-09T21:58:00.000Z';
+    const metaBehind: BackupMeta = { at: '2026-12-09T21:55:00.000Z', session: 2, reason: 'manual', bytes: 8000 };
+    const cmpBehind = restoreComparison(local, metaBehind, backup);
+    expect(cmpBehind.localNewer, 'newer backupSave.savedAt does not warn even when server clock meta.at is behind').toBe(false);
+    expect(cmpBehind.backupAt, 'keeps meta.at for display').toBe('2026-12-09T21:55:00.000Z');
   });
 
   test('every backup error kind and reason produces non-empty plain words', () => {
