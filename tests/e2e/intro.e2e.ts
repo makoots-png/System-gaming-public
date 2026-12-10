@@ -772,3 +772,146 @@ test('full-motion player follow crossfade from card 1 to card 2 keeps zero paddi
   expect(snap.imgAnimationName).toBe('none');
   expect(snap.imgTransform).toBe(snap.liveAtSwap);
 });
+
+test('overlapping GM poll that keeps local _intro over a newer server _intro drops the stale tag and picks up Card 16 answers', async ({ device }) => {
+  const gm = (await device('gm-tag-race', { viewport: PHONE, blockServiceWorker: true })).page;
+  const gm2 = (await device('gm2-tag-race', { viewport: PHONE, blockServiceWorker: true })).page;
+  await onboardGM(gm);
+  const code = await createRoom(gm);
+  const gmKey = await gm.evaluate(() => hunterApp.store.get().settings.sync.gmKey as string);
+
+  await gm.evaluate(() => hunterApp.api.intro.startTable());
+  await expect(gm.locator(OVERLAY)).toBeVisible();
+  await expect(gm.locator('[data-intro-count]')).toHaveText('Title');
+
+  await onboardGM(gm2);
+  await gm2.evaluate(async ([c, k]) => {
+    await hunterApp.api.sync.rejoinGM(c, k);
+  }, [code, gmKey] as const);
+  await expect(gm2.locator(OVERLAY)).toBeVisible({ timeout: 15_000 });
+  await expect(gm2.locator('[data-intro-count]')).toHaveText('Title', { timeout: 15_000 });
+
+  // Trap gm's PUT _intro (Card 16, answered: []) so an overlapping GET starts while the PUT is in flight
+  // (`keepLocalIntro` is true for that GET). Hold that GET until gm2 writes Kai's answer to `_intro`, then
+  // deliver the GET (which carries gm2's newer `_intro` AND its server `tag`!). Before the fix, gm kept its
+  // local `answered: []` yet stored `shown.tag = r.tag`, causing every subsequent poll to return `same: true`
+  // and leaving gm stuck on "No answers yet." forever.
+  let trapPut = false;
+  let putInFlight = false;
+  let capturedGet = false;
+  let deliveredGet = false;
+  let releaseGet!: () => void;
+  const canDeliverGet = new Promise<void>(resolve => { releaseGet = resolve; });
+
+  await gm.route(`**/api/rooms/${code}/sheets/_intro`, async route => {
+    if (!trapPut || route.request().method() !== 'PUT') {
+      await route.continue();
+      return;
+    }
+    trapPut = false;
+    putInFlight = true;
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    const res = await route.fetch();
+    await route.fulfill({ response: res });
+    putInFlight = false;
+  });
+
+  await gm.route(u => u.pathname === `/api/rooms/${code}` && u.search.length > 0, async route => {
+    if (!putInFlight || capturedGet || route.request().method() !== 'GET') {
+      await route.continue();
+      return;
+    }
+    capturedGet = true;
+    // Wait until gm's Card 16 PUT finishes AND gm2 writes Kai's answer, then fetch the server's latest board.
+    await canDeliverGet;
+    const res = await route.fetch();
+    const body = await res.json();
+    expect(body.docs?.intro?.data?.intro?.answered?.some((a: any) => a.name === 'Kai')).toBe(true);
+    await route.fulfill({ response: res });
+    deliveredGet = true;
+  });
+
+  trapPut = true;
+  const putDone = gm.evaluate(async () => {
+    const cur = hunterApp.api.sync.doc('intro');
+    if (cur?.intro) await hunterApp.api.sync.setIntro({ intro: { ...cur.intro, card: 16 }, at: new Date().toISOString() });
+  });
+
+  await expect.poll(() => capturedGet, { timeout: 10_000 }).toBe(true);
+  await putDone;
+  await expect(gm.locator('[data-intro-count]')).toHaveText('16 / 16');
+  await expect(gm.locator('[data-intro-answered]')).toHaveText('No answers yet.');
+
+  // gm2 sees Card 16 and records Kai's answer directly on `_intro` (bumping server rev).
+  await expect(gm2.locator('[data-intro-count]')).toHaveText('16 / 16', { timeout: 15_000 });
+  await gm2.evaluate(async () => {
+    const cur = hunterApp.api.sync.doc('intro');
+    if (cur?.intro) {
+      await hunterApp.api.sync.setIntro({
+        intro: { ...cur.intro, answered: [{ key: 'd-kai:h1' as any, name: 'Kai' }] },
+        at: new Date().toISOString(),
+      });
+    }
+  });
+  await expect(gm2.locator('[data-intro-answered]')).toContainText('Kai');
+
+  // Now deliver gm's overlapping GET carrying gm2's newer `_intro` and its tag.
+  releaseGet();
+  await expect.poll(() => deliveredGet, { timeout: 10_000 }).toBe(true);
+
+  // Next poll must NOT get stuck on `same: true`; gm must pick up Kai from the server.
+  await expect(gm.locator('[data-intro-answered]')).toContainText('Kai', { timeout: 6_000 });
+});
+
+test('GM that heard a Card 16 answer writes it back on sync:docs if a second GM overwrites _intro without it', async ({ device }) => {
+  const gm = (await device('gm-remerge', { viewport: PHONE, blockServiceWorker: true })).page;
+  const gm2 = (await device('gm2-remerge', { viewport: PHONE, blockServiceWorker: true })).page;
+  const p1 = (await device('kai-remerge', { viewport: PHONE, blockServiceWorker: true })).page;
+
+  await onboardGM(gm);
+  const code = await createRoom(gm);
+  const gmKey = await gm.evaluate(() => hunterApp.store.get().settings.sync.gmKey as string);
+
+  await onboardPlayer(p1, 'Kai', code);
+  await dismissAll(p1);
+  await expect.poll(() => gm.evaluate(() => hunterApp.api.sync.remoteSheets().some((s: any) => s.data.name === 'Kai')), { timeout: 20_000 }).toBe(true);
+
+  await gm.evaluate(() => hunterApp.api.intro.startTable());
+  await expect(gm.locator(OVERLAY)).toBeVisible();
+  await gm.evaluate(async () => {
+    const cur = hunterApp.api.sync.doc('intro');
+    if (cur?.intro) await hunterApp.api.sync.setIntro({ intro: { ...cur.intro, card: 16 }, at: new Date().toISOString() });
+  });
+  await expect(gm.locator('[data-intro-count]')).toHaveText('16 / 16');
+
+  // Kai answers Card 16 via a real introAnswer event BEFORE gm2 joins, so only gm hears the event
+  // (gm2 starts at head with an empty heardAnswers list and cannot restore Kai itself).
+  await expect(p1.locator('[data-intro-stage]')).toHaveAttribute('data-intro-card', '16', { timeout: 15_000 });
+  await p1.locator('[data-intro-answer]').tap();
+  await expect(p1.locator('[data-intro-answer]')).toHaveText('Answered');
+  await expect(gm.locator('[data-intro-answered]')).toContainText('Kai', { timeout: 15_000 });
+
+  await onboardGM(gm2);
+  await gm2.evaluate(async ([c, k]) => {
+    await hunterApp.api.sync.rejoinGM(c, k);
+  }, [code, gmKey] as const);
+  await expect(gm2.locator(OVERLAY)).toBeVisible({ timeout: 15_000 });
+  await expect(gm2.locator('[data-intro-count]')).toHaveText('16 / 16', { timeout: 15_000 });
+  await expect(gm2.locator('[data-intro-answered]')).toContainText('Kai', { timeout: 15_000 });
+
+  // gm2 overwrites `_intro` with `answered: []` (simulating a stale concurrent last-write-wins PUT).
+  // No new `introAnswer` event arrives and gm2 has no heardAnswers; only gm's `sync:docs` listener can write Kai back.
+  await gm2.evaluate(async () => {
+    const cur = hunterApp.api.sync.doc('intro');
+    if (cur?.intro) {
+      await hunterApp.api.sync.setIntro({
+        intro: { ...cur.intro, answered: [] },
+        at: new Date().toISOString(),
+      });
+    }
+  });
+
+  // Both gm2 (which just wrote `answered: []`) and gm must converge back to Kai via gm's `sync:docs` re-merge.
+  await expect(gm2.locator('[data-intro-answered]')).toContainText('Kai', { timeout: 10_000 });
+  await expect(gm.locator('[data-intro-answered]')).toContainText('Kai', { timeout: 10_000 });
+});

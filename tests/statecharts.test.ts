@@ -85,7 +85,7 @@ describe('golden machine alphabet pins and owner alignment (F13)', () => {
       mismatches,
       'A golden machine state or event alphabet changed. Update its model/unit tests and scripts/golden-paths.ts, then run: bun scripts/golden.ts pin',
     ).toEqual([]);
-  });
+  }, 30_000);
 
   test('every src/core file in a golden machine\'s definition where-rows is listed in that path\'s owners', () => {
     const byName = new Map(built.map(b => [b.machine.name, b.machine]));

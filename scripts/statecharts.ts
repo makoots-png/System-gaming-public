@@ -294,28 +294,58 @@ export const DOC = new URL('../docs/state-machines.md', import.meta.url).pathnam
 /** The sorted state kinds and event types of a machine walk (used for drift-lock alphabet pins). */
 export type MachineAlphabet = { readonly kinds: readonly string[]; readonly events: readonly string[] };
 
-function eventTokens(ev: unknown, from: unknown): string[] {
-  if (typeof ev === 'string') return [ev];
-  if (Array.isArray(ev)) return ev.flatMap(item => eventTokens(item, from));
+function collectEventTokens(
+  ev: unknown,
+  from: unknown,
+  kindsOf: (s: unknown) => readonly string[],
+  out: Set<string>,
+  seenDynamic: Map<object, Set<string>>,
+  prefix = '',
+): void {
+  if (typeof ev === 'string') { out.add(prefix ? `${prefix}${ev}` : ev); return; }
+  if (Array.isArray(ev)) {
+    for (const item of ev) collectEventTokens(item, from, kindsOf, out, seenDynamic, prefix);
+    return;
+  }
   if (ev && typeof ev === 'object') {
     const rec = ev as Record<string, unknown>;
-    if (typeof rec.to === 'string' && rec.e && typeof rec.e === 'object') {
-      return eventTokens(rec.e, from).map(t => `${rec.to}:${t}`);
+    if (typeof rec.of === 'function') {
+      const k = kindsOf(from).join('|');
+      let seenKinds = seenDynamic.get(ev);
+      if (!seenKinds) { seenKinds = new Set(); seenDynamic.set(ev, seenKinds); }
+      if (seenKinds.has(k)) return;
+      seenKinds.add(k);
+      collectEventTokens((rec.of as (s: unknown) => unknown)(from), from, kindsOf, out, seenDynamic, prefix);
+      return;
     }
-    if (typeof rec.type === 'string') return [rec.type];
-    if (typeof rec.kind === 'string') return [rec.kind];
-    if (typeof rec.of === 'function') return eventTokens((rec.of as (s: unknown) => unknown)(from), from);
-    if ('records' in rec && 'held' in rec) return [`records=${Boolean(rec.records)},held=${Boolean(rec.held)}`];
-    return [Object.keys(rec).sort().join('+')];
+    if (typeof rec.to === 'string' && rec.e && typeof rec.e === 'object') {
+      collectEventTokens(rec.e, from, kindsOf, out, seenDynamic, `${prefix}${rec.to}:`);
+      return;
+    }
+    if (typeof rec.type === 'string') { out.add(prefix ? `${prefix}${rec.type}` : rec.type); return; }
+    if (typeof rec.kind === 'string') { out.add(prefix ? `${prefix}${rec.kind}` : rec.kind); return; }
+    if ('records' in rec && 'held' in rec) {
+      const tok = `records=${Boolean(rec.records)},held=${Boolean(rec.held)}`;
+      out.add(prefix ? `${prefix}${tok}` : tok);
+      return;
+    }
+    const tok = Object.keys(rec).sort().join('+');
+    out.add(prefix ? `${prefix}${tok}` : tok);
+    return;
   }
-  return [String(ev)];
+  const tok = String(ev);
+  out.add(prefix ? `${prefix}${tok}` : tok);
 }
 
 /** Extracts the canonical sorted state kinds and event types observed in a built machine walk. */
 export function machineAlphabet(b: Pick<Built, 'machine' | 'walk'>): MachineAlphabet {
   const kinds = [...new Set(b.machine.kinds)].sort();
-  const events = [...new Set(b.walk.steps.flatMap(s => eventTokens(s.event, s.from)))].sort();
-  return { kinds, events };
+  const out = new Set<string>();
+  const seenDynamic = new Map<object, Set<string>>();
+  for (const s of b.walk.steps) {
+    collectEventTokens(s.event, s.from, b.machine.kindsOf, out, seenDynamic);
+  }
+  return { kinds, events: [...out].sort() };
 }
 
 /** Deterministic 12-hex-char SHA-256 pin of a machine's canonical state and event alphabet. */
