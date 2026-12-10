@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { BORROW_WORDS, BUY_REFUSALS, BUY_WORDS, GEAR_WORDS, SHOP_CLOSED, WEAR_EVENTS, WEAR_STATES, addGold, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, handLockedBy, putItem, removeItem, removeShopItem, sell, sellPrice, sellable, setGold, shopCreditLine, shopOpen, takeItems, unequip, wearMove, wearOf, wearPlan, wearSet, withShop, wornCount, wornOf, writeShopItem } from '../src/core/hunter/inventory.ts';
+import { BORROW_WORDS, BUY_REFUSALS, BUY_WORDS, GEAR_WORDS, SHOP_CLOSED, SHOP_MAX, SHOP_STOCK_WORDS, WEAR_EVENTS, WEAR_STATES, addGold, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, handLockedBy, inShop, putItem, removeItem, sell, sellPrice, sellable, setGold, shopCreditLine, shopOpen, shopToggled, takeItems, unequip, wearMove, wearOf, wearPlan, wearSet, withShop, wornCount, wornOf, writeShopItem } from '../src/core/hunter/inventory.ts';
 import type { WearEvent, WearState, WearWhy } from '../src/core/hunter/inventory.ts';
 import { LOADOUT_WORDS, saveLoadout, swapLoadout } from '../src/core/hunter/loadouts.ts';
 import { borrowCap } from '../src/core/hunter/revive-standing.ts';
@@ -11,7 +11,7 @@ import { adhocGrant, itemDefDataOf, refGrant } from '../src/core/registry/item-b
 import type { HeldItem } from '../src/core/registry/item-book.ts';
 import type { ItemDefId } from '../src/core/ids.ts';
 import { FOREIGN_CHARM_DEF, FOREIGN_CHARM_ID, GM_CATALOG_ID, adhocOf, customId, defOf, rulesWith } from './fixtures/items.ts';
-import { SHOP_ITEMS, SLOTS, STARTER_GEAR, WEAR_LIMIT, itemOf, parseItem, priceOf } from '../src/core/registry/items.ts';
+import { DEFAULT_SHOP_IDS, SHOP_ITEMS, SLOTS, STARTER_GEAR, WEAR_LIMIT, itemOf, parseItem, priceOf } from '../src/core/registry/items.ts';
 import type { ItemTemplate, Slot } from '../src/core/registry/items.ts';
 import { RANKS, RULES } from '../src/core/rules.ts';
 import type { Rules } from '../src/core/rules.ts';
@@ -615,13 +615,55 @@ describe('shop borrowing (cap A: 1.5 times rank base price, shared Hunter.debt)'
 });
 
 describe('the GM\'s shop', () => {
-  test('an edit replaces the item it was opened on, a new one goes at the end, a removal takes its place out, and no item is listed twice', () => {
+  test('writeShopItem replaces the item it was opened on, expands null from DEFAULT_SHOP_IDS, appends if absent, and never lists an item twice', () => {
     const shown = [POTION_ID, SHIELD_ID];
-    expect(writeShopItem(shown, POTION_ID, customId('dear-potion'))).toEqual([customId('dear-potion'), SHIELD_ID]);
-    expect(writeShopItem(shown, null, customId('ring-a'))).toEqual([POTION_ID, SHIELD_ID, customId('ring-a')]);
-    expect(writeShopItem(shown, null, SHIELD_ID)).toEqual([POTION_ID, SHIELD_ID]);
-    expect(removeShopItem(shown, 0)).toEqual([SHIELD_ID]);
+    const base = { shop: shown as ItemDefId[] | null, other: 3 };
+    expect(writeShopItem(base, POTION_ID, customId('dear-potion'))).toEqual({ shop: [customId('dear-potion'), SHIELD_ID], other: 3 });
+    expect(writeShopItem(base, customId('missing'), customId('ring-a')).shop).toEqual([POTION_ID, SHIELD_ID, customId('ring-a')]);
+    expect(writeShopItem(base, POTION_ID, SHIELD_ID).shop).toEqual([SHIELD_ID]);
     expect(shown).toEqual([POTION_ID, SHIELD_ID]);
+
+    const first = DEFAULT_SHOP_IDS[0]!;
+    const fromNull = writeShopItem({ shop: null as ItemDefId[] | null }, first, customId('custom-first'));
+    expect(fromNull.shop).toEqual([customId('custom-first'), ...DEFAULT_SHOP_IDS.slice(1)]);
+  });
+
+  test('shopToggled expands null from DEFAULT_SHOP_IDS on the first toggle, round-trips add and remove, deduplicates, and enforces SHOP_MAX', () => {
+    const base = { shop: null as ItemDefId[] | null, other: 7 };
+    const stockedDefault = DEFAULT_SHOP_IDS[0]!;
+    const extra = customId('frost-bomb');
+    expect(inShop(base, stockedDefault)).toBe(true);
+    expect(inShop(base, extra)).toBe(false);
+
+    // First toggle when save.shop is null adds to a copy of DEFAULT_SHOP_IDS
+    const added = ok(shopToggled(base, extra));
+    expect(added.other).toBe(7);
+    expect(added.shop).toEqual([...DEFAULT_SHOP_IDS, extra]);
+    expect(inShop(added, extra)).toBe(true);
+
+    // Second toggle removes it again (round-trip back to DEFAULT_SHOP_IDS list)
+    const removed = ok(shopToggled(added, extra));
+    expect(removed.shop).toEqual([...DEFAULT_SHOP_IDS]);
+    expect(inShop(removed, extra)).toBe(false);
+
+    // First toggle on a default item removes it from the expanded list
+    const withoutDefault = ok(shopToggled(base, stockedDefault));
+    expect(withoutDefault.shop).toEqual(DEFAULT_SHOP_IDS.filter(id => id !== stockedDefault));
+    expect(inShop(withoutDefault, stockedDefault)).toBe(false);
+
+    // Deduplicates existing duplicates and toggles cleanly
+    const duped = { shop: [POTION_ID, SHIELD_ID, POTION_ID] };
+    expect(ok(shopToggled(duped, POTION_ID)).shop).toEqual([SHIELD_ID]);
+    expect(ok(shopToggled(duped, extra)).shop).toEqual([POTION_ID, SHIELD_ID, extra]);
+
+    // Refuses adding past SHOP_MAX, while removing at SHOP_MAX still succeeds
+    const full = { shop: Array.from({ length: SHOP_MAX }, (_, i) => customId(`item${String(i).padStart(4, '0')}`)) };
+    expect(new Set(full.shop).size).toBe(SHOP_MAX);
+    expect(shopToggled(full, extra)).toEqual({ ok: false, why: 'full' });
+    expect(SHOP_STOCK_WORDS.full).toContain(String(SHOP_MAX));
+    const trimmed = ok(shopToggled(full, full.shop[0]!));
+    expect(trimmed.shop).toHaveLength(SHOP_MAX - 1);
+    expect(inShop(trimmed, full.shop[0]!)).toBe(false);
   });
 });
 

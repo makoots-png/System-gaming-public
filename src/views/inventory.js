@@ -6,12 +6,13 @@ import { gateKeyConfirmText, itemOps, itemSource } from '../core/effects.ts';
 import { builtInItems, DEFAULT_SHOP_IDS, lootPool, parseItem, SLOT_LABELS, valueOf, WEAR_LIMIT, weightOf } from '../core/registry/items.ts';
 import { adhocGrant, grantDefs, itemDefDataOf, refGrant, resolveDef, resolveGrant } from '../core/registry/item-book.ts';
 import { heardStep } from '../core/item-refs.ts';
-import { isCustomItemDefId, parseItemDefId } from '../core/ids.ts';
+import { catalogOfItemDefId, isBuiltInItemId, isCustomItemDefId, parseItemDefId } from '../core/ids.ts';
 import { itemAbilityId } from '../core/registry/abilities.ts';
 import { itemIcon } from '../core/registry/icon-defaults.ts';
 import { icon, sprite } from './icons.ts';
+import { enter } from './motion.ts';
 import { editToggleHtml } from './edit-guard.ts';
-import { BAG_EDIT_WORDS, BORROW_WORDS, GEAR_WORDS, SHOP_CLOSED, addGold, bagEdit, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, handLockedBy, heldItem, putItem, removeItem, removeShopItem, sell, sellable, sellPrice as sellPriceOf, sellTotal, shopCreditLine, shopOpen, stackOf, unequip, wearMove, wearPlan, withShop, wornCount, wornOf, writeShopItem } from '../core/hunter/inventory.ts';
+import { BAG_EDIT_WORDS, BORROW_WORDS, GEAR_WORDS, SHOP_CLOSED, SHOP_STOCK_WORDS, addGold, bagEdit, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, handLockedBy, heldItem, inShop, putItem, removeItem, sell, sellable, sellPrice as sellPriceOf, sellTotal, shopCreditLine, shopOpen, shopToggled, stackOf, unequip, wearMove, wearPlan, withShop, wornCount, wornOf, writeShopItem } from '../core/hunter/inventory.ts';
 import { CRYSTAL_BUYERS, CRYSTAL_WORDS, addCrystal, buyerRate, buyerStatus, defaultBuyer, sellCrystalStep, sellPlan } from '../core/hunter/crystal.ts';
 import { stepTime } from '../core/day.ts';
 import { fitted } from '../core/hunter/sheet.ts';
@@ -30,6 +31,9 @@ const BAG_TABS = ['items', 'offers', 'stash', 'shop'];
 /** The Shop's type filter choices (view-only, no save field). */
 const SHOP_KINDS = ['all', 'gear', 'consumable', 'key'];
 const shopKindMatch = (t, kind) => kind === 'all' || (kind === 'consumable' ? t.type === 'consumable' : kind === 'key' ? t.type === 'key' : t.type === 'weapon' || t.type === 'armor' || t.type === 'accessory');
+/** Filter chips in the GM's Stock shop editor (view-only, lives in the open dialog). */
+const SHOP_EDIT_FILTERS = [['all', 'All'], ['stocked', 'In shop'], ['custom', 'Workshop'], ['gear', 'Gear'], ['consumable', 'Consumables'], ['key', 'Keys']];
+const SHOP_EDIT_FILTER_IDS = SHOP_EDIT_FILTERS.map(([k]) => k);
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
 
@@ -59,8 +63,6 @@ export function register(app) {
   const shopList = () => (app.seat() === 'player' ? app.api.sync.catalogShop() : store.get().shop) ?? [...DEFAULT_SHOP_IDS];
   /** The shop's items as they read now, each with its id. */
   const shopItems = () => shopList().map(defId => ({ ...resolveGrant(refGrant(defId), rules()), defId }));
-  /** The GM's shop after `f` changes the list shown: it becomes the GM's own at its first edit. */
-  const shopEdit = f => store.apply('shop-edit', s => withShop(s, f(shopList())));
   /**
    * A change to one hunter's bag. What is worn is on the sheet, and taking a worn thing away (selling it, removing it,
    * using up the last) lowers its maxima as unequipping does, so HP, mana and fatigue are fitted after every change,
@@ -124,8 +126,195 @@ export function register(app) {
     return true;
   }
 
+  /** The one GM shop stock editor: searchable checklist of Workshop and built-in items, with New item at the top. */
+  function openShopEditor() {
+    if (!app.isGM()) return Promise.resolve();
+    return new Promise(resolve => {
+      const trigger = document.activeElement;
+      const uid = 'sh' + Math.random().toString(36).slice(2, 7);
+      const state = { filter: 'all', sig: '' };
+      const el = ui.h(`<div class="overlay sys-overlay show shoped-ov">
+        <div class="sys-window dlg-plain shoped-win dlg-wide" role="dialog" aria-modal="true" aria-labelledby="${uid}-t">
+          <div class="shoped-head">
+            <div class="shoped-head-main">
+              <h2 class="n-big shoped-title" id="${uid}-t">Stock shop</h2>
+              <p class="shoped-sub" data-sh-count role="status" aria-live="polite"></p>
+            </div>
+            <button type="button" class="quiet" data-sh-done>Done</button>
+          </div>
+          <div class="shoped-top-acts">
+            <button type="button" class="primary" data-shop-new>New item</button>
+            <button type="button" class="quiet" data-sh-reset hidden>Reset to default</button>
+          </div>
+          <div class="shoped-search" role="search">
+            <input type="text" data-sh-q maxlength="60" placeholder="Search by name, rarity, or type" aria-label="Search items" autocomplete="off" spellcheck="false">
+            <button type="button" class="quiet shoped-q-clear" data-sh-clear hidden>Clear</button>
+          </div>
+          <div class="shoped-chips seg" role="group" aria-label="Filter shop items">${SHOP_EDIT_FILTERS.map(([k, l]) =>
+            `<button type="button" data-sh-filter="${k}" aria-pressed="${k === 'all'}">${esc(l)}</button>`).join('')}</div>
+          <div class="shoped-list" data-sh-list><div data-sh-rows></div></div>
+        </div></div>`);
+      const win = el.firstElementChild;
+      const countEl = el.querySelector('[data-sh-count]');
+      const resetBtn = el.querySelector('[data-sh-reset]');
+      const qInput = el.querySelector('[data-sh-q]');
+      const clearBtn = el.querySelector('[data-sh-clear]');
+      const listEl = el.querySelector('[data-sh-list]');
+      const rowsEl = el.querySelector('[data-sh-rows]');
+
+      const entryOf = (defId, source, stockedSet, R, own) => {
+        const it = resolveGrant(refGrant(defId), R);
+        const price = valueOf(it, R);
+        const rank = R.rarities[it.rar] ? R.rarities[it.rar].rank : '';
+        const meta = metaLine(it);
+        const editable = isBuiltInItemId(defId) || (!!own && catalogOfItemDefId(defId) === own);
+        const hay = [it.name, it.rar, rank ? `rank ${rank}` : '', it.type, it.slot ? (SLOT_LABELS[it.slot] || it.slot) : '', it.desc].filter(Boolean).join(' ').toLowerCase();
+        return { defId, source, it, price, meta, editable, stocked: stockedSet.has(defId), hay };
+      };
+      const rowHtml = e => `<li class="shoped-row${e.stocked ? ' on' : ''}" data-sh-item="${esc(e.defId)}">
+        <label class="shoped-row-lbl">
+          <input type="checkbox" data-shop-toggle="${esc(e.defId)}"${e.stocked ? ' checked' : ''}>
+          <span class="shoped-row-body">
+            <span class="shoped-row-top">${pic(e.it)}<span class="shoped-nm">${esc(e.it.name)}</span><span class="shoped-price">${fmt(e.price)} g</span></span>
+            <span class="shoped-row-sub">${chip(e.it.rar)}${e.meta ? `<span class="shoped-meta">${e.meta}</span>` : ''}</span>
+          </span>
+        </label>
+        ${e.editable ? `<button type="button" class="quiet shoped-edit" data-shop-item-edit="${esc(e.defId)}" aria-label="Edit ${esc(e.it.name)}">Edit</button>` : ''}
+      </li>`;
+
+      const render = () => {
+        const s = store.get(), R = rules(), own = s.library.catalogId;
+        const stockedList = shopList(), stockedSet = new Set(stockedList);
+        const total = stockedSet.size, isDefault = s.shop === null;
+        countEl.textContent = `${total} ${total === 1 ? 'item' : 'items'} in shop${isDefault ? ' (default)' : ''}`;
+        resetBtn.hidden = isDefault;
+        const qRaw = qInput.value.trim();
+        clearBtn.hidden = !qRaw;
+        const tokens = qRaw ? qRaw.toLowerCase().split(/\s+/).filter(Boolean) : [];
+        const matches = e => {
+          if (state.filter === 'stocked' && !e.stocked) return false;
+          if (state.filter === 'custom' && e.source !== 'custom') return false;
+          if ((state.filter === 'gear' || state.filter === 'consumable' || state.filter === 'key') && !shopKindMatch(e.it, state.filter)) return false;
+          return !tokens.length || tokens.every(t => e.hay.includes(t));
+        };
+        const customIds = Object.keys(s.library.items).flatMap(k => { const id = parseItemDefId(k); return id && isCustomItemDefId(id) ? [id] : []; });
+        const builtIds = builtInItems(R).map(i => i.defId);
+        const known = new Set([...customIds, ...builtIds]);
+        const extraIds = stockedList.filter(id => !known.has(id));
+        const groups = [
+          { key: 'custom', head: 'Workshop items', items: customIds.map(id => entryOf(id, 'custom', stockedSet, R, own)).filter(matches) },
+          { key: 'builtin', head: 'Built-in items', items: builtIds.map(id => entryOf(id, 'builtin', stockedSet, R, own)).filter(matches) },
+          { key: 'extra', head: 'Other stocked items', items: extraIds.map(id => entryOf(id, 'extra', stockedSet, R, own)).filter(matches) },
+        ].filter(g => g.items.length > 0);
+        const sig = `${state.filter}|${qRaw}|${groups.map(g => `${g.key}:${g.items.map(e => `${e.defId}=${e.it.name}=${e.it.rar}=${e.price}=${e.meta}`).join(',')}`).join(';')}`;
+        if (sig === state.sig && rowsEl.children.length > 0) {
+          for (const input of rowsEl.querySelectorAll('input[data-shop-toggle]')) {
+            const defId = parseItemDefId(input.dataset.shopToggle);
+            const on = !!defId && stockedSet.has(defId);
+            if (input.checked !== on) input.checked = on;
+            const li = input.closest('.shoped-row');
+            if (li) li.classList.toggle('on', on);
+          }
+          return;
+        }
+        const prevScroll = listEl.scrollTop;
+        state.sig = sig;
+        if (!groups.length) {
+          const msg = qRaw ? `No items match "${qRaw}".`
+            : state.filter === 'stocked' ? 'The shop is empty. Switch to All to add items.'
+              : state.filter === 'custom' ? 'No Workshop items yet. Tap New item to create one.'
+                : 'No items match this filter.';
+          rowsEl.innerHTML = `<p class="shoped-empty">${esc(msg)}</p>${qRaw ? '<div class="shoped-empty-acts"><button type="button" data-sh-clear>Clear search</button></div>' : ''}`;
+        } else {
+          rowsEl.innerHTML = groups.map(g => `<section data-sh-group="${g.key}"><h3 class="shoped-h">${esc(g.head)} (${g.items.length})</h3><ul class="shoped-rows">${g.items.map(rowHtml).join('')}</ul></section>`).join('');
+        }
+        listEl.scrollTop = prevScroll;
+      };
+
+      const unsub = store.subscribe(() => render());
+      const done = () => {
+        unsub();
+        ui.closeWindow(me);
+        if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+        resolve(undefined);
+      };
+      const me = ui.openWindow('shelf', () => { document.body.appendChild(el); return { root: el, win }; }, e => {
+        if (e.key === 'Escape') {
+          e.preventDefault(); e.stopPropagation();
+          if (document.activeElement === qInput && qInput.value) {
+            qInput.value = '';
+            render();
+            return;
+          }
+          done();
+          return;
+        }
+        if (e.key === 'Tab') ui.trapTab(e, win);
+      });
+
+      qInput.addEventListener('input', () => render());
+      el.addEventListener('change', e => {
+        const input = e.target && e.target.closest && e.target.closest('input[data-shop-toggle]');
+        if (!input) return;
+        const defId = parseItemDefId(input.dataset.shopToggle);
+        if (!defId) return;
+        const w = store.apply('shop-edit', s => shopToggled(s, defId));
+        if (!ui.wrote('Shop', w, SHOP_STOCK_WORDS)) input.checked = inShop(store.get(), defId);
+      });
+      el.addEventListener('click', async e => {
+        if (e.target === el) { done(); return; }
+        const btn = e.target.closest('button'); if (!btn) return;
+        if (btn.hasAttribute('data-sh-done')) { done(); return; }
+        if (btn.hasAttribute('data-sh-clear')) {
+          qInput.value = '';
+          qInput.focus({ preventScroll: true });
+          render();
+          return;
+        }
+        if (btn.dataset.shFilter !== undefined) {
+          state.filter = oneOf(btn.dataset.shFilter, SHOP_EDIT_FILTER_IDS, 'all');
+          for (const c of el.querySelectorAll('[data-sh-filter]')) c.setAttribute('aria-pressed', String(c === btn));
+          listEl.scrollTop = 0;
+          render();
+          return;
+        }
+        if (btn.hasAttribute('data-shop-new')) {
+          const g = await app.api.loot.ref({});
+          if (g && g.kind === 'ref') {
+            const w = store.apply('shop-edit', s => (inShop(s, g.defId) ? s : shopToggled(s, g.defId)));
+            if (ui.wrote('Shop', w, SHOP_STOCK_WORDS)) {
+              const added = resolveGrant(refGrant(g.defId), rules());
+              ui.toast('Shop', `${added.name} added to the shop.`);
+            }
+          }
+          return;
+        }
+        if (btn.hasAttribute('data-sh-reset')) {
+          if (await ui.confirm({ title: 'Reset shop?', body: 'Restore the default shop list.', danger: true, confirmLabel: 'Reset shop' })) {
+            if (ui.wrote('Shop', store.apply('shop-edit', s => withShop(s, null)))) {
+              ui.toast('Shop', 'Shop reset to default.');
+            }
+          }
+          return;
+        }
+        if (btn.dataset.shopItemEdit !== undefined) {
+          const defId = parseItemDefId(btn.dataset.shopItemEdit);
+          if (!defId) return;
+          const it = resolveGrant(refGrant(defId), rules());
+          await app.api.loot.edit(defId, it);
+        }
+      });
+
+      render();
+      void enter(win);
+      void enter(el, 'fade');
+      el.querySelector('[data-sh-done]').focus();
+    });
+  }
+
   const api = app.api.inventory = {
     shop: () => shopItems(),
+    openShopEditor: () => openShopEditor(),
     bag: h => bagOf(h, rules()),
     worn: h => wornOf(h, rules()),
     grant: g => resolveGrant(g, rules()),
@@ -247,6 +436,42 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
   button.eq-empty-tog{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin:8px 0 0;border:1px dashed var(--border-2);color:var(--cyan-dim)}
   button.eq-empty-tog[hidden]{display:none}
 }
+.shoped-ov{align-items:stretch}
+.shoped-win.sys-window{display:flex;flex-direction:column;overflow:visible;text-align:left;padding:14px 14px 0;height:calc(100dvh - 32px - var(--sat) - var(--sab));max-height:calc(100dvh - 32px - var(--sat) - var(--sab));margin:auto}
+.shoped-head{display:flex;align-items:flex-start;gap:10px;flex:0 0 auto}
+.shoped-head-main{flex:1 1 auto;min-width:0}
+.shoped-win .n-big.shoped-title{font-size:20px;margin:0;overflow-wrap:anywhere}
+.shoped-sub{margin:2px 0 0;font-size:13px;color:var(--cyan-dim);font-variant-numeric:tabular-nums}
+.shoped-head button,.shoped-top-acts button,.shoped-q-clear{min-height:var(--ctl-h);flex:0 0 auto}
+.shoped-top-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 8px;flex:0 0 auto}
+.shoped-search{display:flex;align-items:center;gap:6px;flex:0 0 auto;margin-bottom:6px}
+.shoped-search input{flex:1 1 auto;min-width:0;min-height:var(--ctl-h)}
+.shoped-q-clear{min-width:var(--ctl-h)}
+.shoped-chips.seg{flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;gap:6px;padding:2px 0 8px;scrollbar-width:thin}
+.shoped-chips.seg>button{flex:0 0 auto;min-height:var(--ctl-h);white-space:nowrap;padding:0 12px}
+.shoped-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 2px 14px;border-top:1px solid var(--line)}
+.shoped-h{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan-dim);margin:12px 0 6px}
+.shoped-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.shoped-row{display:flex;flex-wrap:nowrap;align-items:stretch;gap:4px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);min-width:0}
+.shoped-row.on{border-color:var(--border-2)}
+.shoped-row-lbl{flex:1 1 auto;min-width:0;min-height:var(--ctl-h);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 10px;cursor:pointer}
+.shoped-row-lbl input{width:20px;height:20px;margin:0;flex:0 0 auto;accent-color:var(--cyan)}
+.shoped-row-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+.shoped-row-top{display:flex;align-items:center;gap:6px;min-width:0}
+.shoped-row-top .inv-ic{--ic:var(--icon-bag);flex:0 0 auto}
+.shoped-nm{flex:1 1 auto;min-width:0;font-weight:600;color:var(--ice);overflow-wrap:anywhere}
+.shoped-price{flex:0 0 auto;font-family:var(--font-mono);font-size:13px;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.shoped-row-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.shoped-meta{font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
+.shoped-edit{flex:0 0 auto;align-self:center;min-height:var(--ctl-h);min-width:var(--ctl-h);padding:0 10px;margin-right:2px}
+.shoped-empty{margin:14px 0 8px;font-size:14px;color:var(--muted)}
+.shoped-empty-acts{display:flex;gap:8px;flex-wrap:wrap}
+.shoped-empty-acts button{min-height:var(--ctl-h)}
+@media (min-width:1100px){
+  .shoped-win.sys-window{overflow:hidden;padding:18px 20px 0;height:calc(100vh - 48px);height:calc(100dvh - 48px);max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px)}
+  .shoped-chips.seg{flex-wrap:wrap;overflow-x:visible}
+  .shoped-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}
 `);
 
   const chip = r => `<span class="rar rar-${esc(r)}">${esc(r)}</span>`;
@@ -335,7 +560,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
           <div class="inv-bar">
             ${ui.field('Filter by rank', `<select name="shop-rank"><option value="all">All ranks</option>${RANKS.map(r => `<option value="${r}">Rank ${r}</option>`).join('')}</select>`)}
             ${ui.field('Filter by type', '<select name="shop-kind"><option value="all">All</option><option value="gear">Gear</option><option value="consumable">Consumables</option><option value="key">Keys</option></select>')}
-            <button type="button" class="gm-only" data-shop-add hidden>Add shop item</button><button type="button" class="gm-only" data-shop-reset data-edit-del hidden>Reset shop</button>${editToggleHtml('gm-only', 'data-shop-edit-toggle hidden')}
+            <button type="button" class="gm-only" data-shop-add hidden>Stock shop</button>
           </div>
           <p class="empty" role="note" data-shop-closed hidden></p>
           <p class="note" data-shop-credit hidden></p>
@@ -375,9 +600,9 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
       /** The GM's shop item: its own custom item edited for every copy; a built-in or another table's item made into one of this campaign's in its place. */
       const editShop = async t => {
         const own = store.get().library.catalogId;
-        if (t && own && t.defId.startsWith(`c:${own}:`)) { await app.api.loot.edit(t.defId, t); return; }
-        const g = await app.api.loot.ref(t ? { initial: t } : {});
-        if (g && g.kind === 'ref') ui.wrote('System', shopEdit(shown => writeShopItem(shown, t ? t.defId : null, g.defId)));
+        if (own && catalogOfItemDefId(t.defId) === own) { await app.api.loot.edit(t.defId, t); return; }
+        const g = await app.api.loot.ref({ initial: t });
+        if (g && g.kind === 'ref') ui.wrote('System', store.apply('shop-edit', s => writeShopItem(s, t.defId, g.defId)));
       };
 
       const setTab = t => {
@@ -535,14 +760,8 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
             ui.toast('System', !isRefused(plan2) && plan2.borrow > 0 ? BORROW_WORDS.bought(tpl.name, plan2) : `Purchased ${tpl.name}.`);
           }
         } else if (d.shopEdit !== undefined) { const tpl = shopItems()[Number(d.shopEdit)]; if (tpl) await editShop(tpl); }
-        else if (d.shopDel !== undefined) {
-          const tpl = shopItems()[Number(d.shopDel)];
-          if (tpl && await ui.confirm({ title: 'Remove from shop?', body: tpl.name, danger: true, confirmLabel: 'Remove from shop' })) ui.wrote('System', shopEdit(shown => removeShopItem(shown, Number(d.shopDel))));
-        } else if (b.hasAttribute('data-shop-add')) await editShop(null);
+        else if (b.hasAttribute('data-shop-add')) await api.openShopEditor();
         else if (b.hasAttribute('data-additem')) await newBagItem();
-        else if (b.hasAttribute('data-shop-reset')) {
-          if (await ui.confirm({ title: 'Reset shop?', body: 'Restore the default shop list.', danger: true, confirmLabel: 'Reset shop' })) ui.wrote('System', store.apply('shop-edit', s => withShop(s, null)));
-        }
       });
     },
     update(el) { renderInvBody(el); },
@@ -558,7 +777,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
       el.querySelector('[data-additem]').hidden = tab === 'offers' || tab === 'stash';
       const waiting = app.api.trade.waiting(h.id);
       el.querySelector('[data-tab="offers"]').textContent = waiting ? `Offers (${waiting})` : 'Offers';
-      el.querySelectorAll('.gm-only').forEach(b => { b.hidden = !gm || (b.hasAttribute('data-shop-add') || b.hasAttribute('data-shop-reset') || b.hasAttribute('data-shop-edit-toggle') ? tab !== 'shop' : false); });
+      el.querySelectorAll('.gm-only').forEach(b => { b.hidden = !gm || (b.hasAttribute('data-shop-add') ? tab !== 'shop' : false); });
       const R = rules(), bag = bagOf(h, R), equippedIds = new Set(Object.values(wornOf(h, R)).filter(Boolean)), own = store.get().library.catalogId;
       const filter = el.querySelector('[name=filter]').value;
       if (tab === 'items') {
@@ -602,7 +821,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
           return `<li class="inv-card" data-shopitem="${esc(t.name)}"><div class="top">${pic(t)}${nameBtn('inv-shop', String(n), t)}${chip(t.rar)}<span class="inv-qty">${fmt(price)} g</span></div>
             ${itemDetail('inv-shop', String(n), t)}${metaLine(t) ? `<div class="meta">${metaLine(t)}</div>` : ''}
             <div class="acts">${open ? `<button type="button" data-buy="${n}" aria-label="${aria}"${blocked ? ' aria-disabled="true"' : ''}>${esc(label)}</button>` : ''}
-              ${gm ? `<button type="button" data-shop-edit="${n}" aria-label="Edit shop item ${esc(t.name)}">Edit</button><button type="button" class="icon-btn danger" data-shop-del="${n}" data-edit-del aria-label="Remove ${esc(t.name)} from shop">&times;</button>` : ''}</div></li>`;
+              ${gm ? `<button type="button" data-shop-edit="${n}" aria-label="Edit shop item ${esc(t.name)}">Edit</button>` : ''}</div></li>`;
         }).join('') || `<li class="empty">${shopAll.length ? 'No shop items match those filters.' : 'The shop is empty.'}</li>`;
       }
   }

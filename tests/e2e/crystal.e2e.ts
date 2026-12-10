@@ -204,11 +204,16 @@ test('a GM who edits the shop\'s S Resurrection Crystal to another price keeps i
   expect([shop.value, shop.revive]).toEqual([50000, true]);
 
   await page.locator('#view-status [data-shop-add]').tap();
+  const sh = page.locator('.shoped-ov [role=dialog]');
+  await expect(sh).toBeVisible();
+  await sh.locator('[data-shop-new]').tap();
   await d.locator('#lf-name').fill('Phoenix Feather');
   await d.locator('[data-chips="type"] [data-chip="consumable"]').tap();
   await d.locator('#lf-revive').check();
   await d.locator('[data-apply]').tap();
   await expect(d).toHaveCount(0);
+  await sh.locator('[data-sh-done]').tap();
+  await expect(sh).toHaveCount(0);
   const feather = await page.evaluate(() => hunterApp.api.inventory.shop().find((i: any) => i.name === 'Phoenix Feather'));
   expect([feather.type, feather.revive]).toEqual(['consumable', true]);
 });

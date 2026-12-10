@@ -95,6 +95,21 @@ test('Workshop shows 10 kind chips with live counts, switches one kind at a time
     await ws(page).locator('[data-ws-tab="monster"]').tap();
     await expect(search).toHaveValue('frost');
     await expect(ws(page).locator('[data-ws="monster"] li', { hasText: 'Frost Wolf' })).toBeVisible();
+    // Arrow keys while searching move focus across 0-match chips without clearing the query; Enter activates and clears
+    const itemTab = ws(page).locator('[data-ws-tab="item"]');
+    const skillTab = ws(page).locator('[data-ws-tab="skill"]');
+    await itemTab.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(skillTab).toBeFocused();
+    await expect(search).toHaveValue('frost');
+    await expect(ws(page).locator('[data-ws="monster"]')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(search).toHaveValue('');
+    await expect(ws(page).locator('[data-ws]')).toHaveCount(1);
+    await expect(ws(page).locator('[data-ws="skill"]')).toBeVisible();
+
+    await search.fill('frost');
+    await expect(ws(page).locator('[data-ws="monster"]')).toBeVisible();
     // Ready gates has 0 matches for "frost": tapping its chip clears search and opens Ready gates
     await ws(page).locator('[data-ws-tab="gate"]').tap();
     await expect(search).toHaveValue('');

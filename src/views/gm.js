@@ -66,7 +66,7 @@ const GM_TAB_IDS = ['live', 'prep'];
 const PREP_SECS = ['cheat', 'stories', 'classes', 'tables', 'rules'];
 const ACTION_SHEETS = ['award', 'bcast', 'quest', 'gate'];
 const ACTION_TITLES = { award: 'Award', bcast: 'System broadcast', quest: 'Issue quest', gate: 'Gates and world day' };
-const PREP_JUMPS = [['bestiary', 'Bestiary'], ['shadows', 'Shadows'], ['keystones', 'Keystones']];
+const PREP_JUMPS = [['shop', 'Shop'], ['bestiary', 'Bestiary'], ['shadows', 'Shadows'], ['keystones', 'Keystones']];
 
 // ── seed roll tables (GM-editable; edits persist in rulesOverrides.gmTables, gate names in rulesOverrides.gateNames) ──
 const SEED = {
@@ -1886,6 +1886,7 @@ export function register(app) {
         if (t.dataset.gmAct) { openAction(oneOf(t.dataset.gmAct, ['award', 'bcast', 'quest', 'gate'], 'award'), t); return; }
         if (t.dataset.inspect) { openInspect(t.dataset.inspect, t.dataset.inspectRemote === '1', t); return; }
         if (t.hasAttribute('data-gm-open-stories')) { app.api.gm.openSection('stories'); return; }
+        if (t.dataset.prepGo === 'shop') { void A().inventory.openShopEditor(); return; }
         if (t.dataset.prepGo === 'bestiary') { app.go('bestiary'); return; }
         if (t.dataset.prepGo === 'shadows') { app.go('shadows'); return; }
         if (t.dataset.prepGo === 'keystones') { app.go('keystones'); return; }

@@ -17,7 +17,7 @@
 // it in death", then "Whole shop should be closed in death." A crystal still reaches a dead hunter from the GM (an award)
 // or from another hunter (goods.ts `handOver`, offer.ts), and the dead hunter may use it (use.ts `useItem`): the owner,
 // Nov 22, a crystal handed over after the death counts as bought before it.
-import { SLOTS, WEAR_LIMIT, valueOf } from '../registry/items.ts';
+import { DEFAULT_SHOP_IDS, SLOTS, WEAR_LIMIT, valueOf } from '../registry/items.ts';
 import type { PriceRules, Priced, Slot } from '../registry/items.ts';
 import { resolveGrant, resolveItem, sameItemDef } from '../registry/item-book.ts';
 import type { HeldItem, ItemDefData, ItemGrant, ItemResolveRules, ResolvedItem } from '../registry/item-book.ts';
@@ -266,16 +266,37 @@ export function wearSet<H extends Carrying>(
 const emptySlot = <H extends Carrying>(h: H, worn: Record<Slot, ItemId | null>, slot: Slot): H => ({ ...h, equipped: { ...worn, [slot]: null } });
 
 // ── the shop: `save.shop`, ids of defs, null for the built-in list ──
+/** Maximum items the GM's shop can stock (also `CATALOG_SHOP_MAX` in protocol.ts). */
+export const SHOP_MAX = 200;
+/** What a refused shop stock write says (`ui.wrote`'s words). */
+export const SHOP_STOCK_WORDS: Readonly<Record<'full', string>> = {
+  full: `You can stock up to ${SHOP_MAX} items in the shop. Remove an item before adding another.`,
+};
+/** Whether item def `defId` is stocked in `save.shop` (or in `DEFAULT_SHOP_IDS` while `save.shop` is null). */
+export const inShop = (save: { readonly shop: readonly ItemDefId[] | null }, defId: ItemDefId): boolean =>
+  (save.shop === null ? DEFAULT_SHOP_IDS : save.shop).includes(defId);
 /** The save with the GM's shop list `shop` (a copy), or with none: the built-in shop is shown (items.ts `DEFAULT_SHOP_IDS`). */
 export const withShop = <S extends { shop: ItemDefId[] | null }>(save: S, shop: readonly ItemDefId[] | null): S => ({ ...save, shop: shop === null ? null : [...new Set(shop)] });
-/** The shop list after the item maker saved item `id`: in place of `was` (the id it was opened on), else added at the end. */
-export function writeShopItem(shown: readonly ItemDefId[], was: ItemDefId | null, id: ItemDefId): ItemDefId[] {
-  const at = was === null ? -1 : shown.indexOf(was);
-  const next = at >= 0 ? shown.map((t, i) => (i === at ? id : t)) : [...shown, id];
-  return [...new Set(next)];
+/**
+ * Toggles item def `defId` in the GM's shop: removes it when stocked, adds it at the end when not. When `save.shop`
+ * is `null` (the default shop), the first toggle expands `DEFAULT_SHOP_IDS` into the GM's own list before toggling.
+ * Refused `full` when adding would exceed `SHOP_MAX`.
+ */
+export function shopToggled<S extends { shop: ItemDefId[] | null }>(save: S, defId: ItemDefId): S | Refused<'full'> {
+  const cur = save.shop === null ? [...DEFAULT_SHOP_IDS] : [...new Set(save.shop)];
+  if (cur.includes(defId)) return withShop(save, cur.filter(id => id !== defId));
+  if (cur.length >= SHOP_MAX) return refuse('full');
+  return withShop(save, [...cur, defId]);
 }
-/** The shop list without its `index`th item. */
-export const removeShopItem = (shown: readonly ItemDefId[], index: number): ItemDefId[] => shown.filter((_, i) => i !== index);
+/**
+ * Replaces `was` with `id` in the GM's shop (or appends `id` if `was` is no longer listed), expanding `save.shop === null`
+ * from `DEFAULT_SHOP_IDS` on the first edit.
+ */
+export function writeShopItem<S extends { shop: ItemDefId[] | null }>(save: S, was: ItemDefId, id: ItemDefId): S {
+  const cur = save.shop === null ? [...DEFAULT_SHOP_IDS] : [...new Set(save.shop)];
+  const at = cur.indexOf(was);
+  return withShop(save, at >= 0 ? cur.map((t, i) => (i === at ? id : t)) : [...cur, id]);
+}
 
 // ── a bag line put, taken, removed ──
 /**

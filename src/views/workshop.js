@@ -18,6 +18,7 @@ import { atLibrary } from '../core/save-step.ts';
 import { ITEM_DEL_WORDS, copyName, duplicateEntry, namedLike, removeEntry, removeItemDef, removeStatus, removeStory, saveEntry, saveItemDef, saveStatus, savedWords } from '../core/library.ts';
 import { builtInItems } from '../core/registry/items.ts';
 import { refGrant } from '../core/registry/item-book.ts';
+import { SHOP_STOCK_WORDS, inShop, shopToggled } from '../core/hunter/inventory.ts';
 import { isBuiltInItemId, isCustomItemDefId, parseItemDefId } from '../core/ids.ts';
 import { exampleSkills, exampleStatuses } from '../core/registry/kit-examples.ts';
 import { BUILT_IN_BUNDLES, MOMENT_WORDS } from '../core/registry/bundles.ts';
@@ -112,7 +113,7 @@ export function register(app) {
 `);
 
   // ── each kind's rows: [id, name, tag, meta, actions] ──
-  const ACTS = { edit: 'Edit', dup: 'Duplicate', copyNpc: 'Copy NPC', del: 'Delete', reset: 'Reset', give: 'Give to…', award: 'Award…', turnOn: 'Start story…', addGate: 'Add to gates', startGate: 'Start fight', share: 'Share', off: 'Turn off', on: 'Turn on' };
+  const ACTS = { edit: 'Edit', dup: 'Duplicate', copyNpc: 'Copy NPC', del: 'Delete', reset: 'Reset', give: 'Give to…', award: 'Award…', turnOn: 'Start story…', addGate: 'Add to gates', startGate: 'Start fight', share: 'Share', off: 'Turn off', on: 'Turn on', shopAdd: 'Add to shop', shopDel: 'Remove from shop' };
   function rowsOf(kind, catLeft) {
     const L = lib();
     if (kind === 'status') {
@@ -122,12 +123,14 @@ export function register(app) {
         A().effects.describe(conds[k], null, k).join(' · ') || conds[k].desc || '', ['edit', 'dup', isBuiltIn(k) ? 'reset' : 'del', 'share']]);
     }
     if (kind === 'item') {
+      const s = store.get();
       const ids = Object.keys(L.items).flatMap(k => { const id = parseItemDefId(k); return id ? [id] : []; });
       return [...ids.filter(isCustomItemDefId), ...ids.filter(isBuiltInItemId)].map(id => {
-        const it = A().inventory.grant(refGrant(id)), builtIn = isBuiltInItemId(id);
-        return [id, it.name, [builtIn ? 'changed built-in' : '', it.rar, catLeft.includes(id) ? 'too large to send to players' : ''].filter(Boolean).join(', '),
+        const it = A().inventory.grant(refGrant(id)), builtIn = isBuiltInItemId(id), stocked = inShop(s, id);
+        const shopAct = stocked ? 'shopDel' : 'shopAdd';
+        return [id, it.name, [builtIn ? 'changed built-in' : '', it.rar, stocked ? 'in shop' : '', catLeft.includes(id) ? 'too large to send to players' : ''].filter(Boolean).join(', '),
           [it.type, ...A().effects.describeItem(it)].filter(Boolean).join(' · '),
-          builtIn ? ['edit', 'reset'] : ['edit', 'dup', 'del', 'share']];
+          builtIn ? ['edit', shopAct, 'reset'] : ['edit', shopAct, 'dup', 'del', 'share']];
       });
     }
     if (kind === 'skill') return L.skills.map(k => [k.id, k.name, k.type, A().skills.lines(k).join(' · '), ['edit', 'dup', 'del', 'give', 'share']]);
@@ -173,8 +176,9 @@ export function register(app) {
       return [m.id, m.name, `${m.rank}-rank ${m.kind} ${m.archetype}`, `HP ${ui.fmt(s.hpMax)} · Armor ${s.armor} · Resist ${s.resist} · Speed ${s.speed}${m.abilities.length ? ` · ${m.abilities.map(a => a.name).join(', ')}` : ''}`, ['edit', 'dup', 'del', 'share']];
     });
   }
-  /** What a row shows beside it: Give to…, Award…, Turn on…, and Add to gates stay in sight; Start fight, Duplicate, Copy NPC, Share, Delete and Reset are behind "⋯". */
-  const INLINE = ['give', 'award', 'turnOn', 'addGate'], MORE = ['startGate', 'dup', 'copyNpc', 'share', 'off', 'on', 'reset', 'del'];
+  /** What a row shows beside it: Give to…, Award…, Start story…, Add to gates, and Add/Remove from shop stay in sight; Start fight, Duplicate, Copy NPC, Share, Delete and Reset are behind "⋯". */
+  const INLINE = ['give', 'award', 'turnOn', 'addGate', 'shopAdd', 'shopDel'], MORE = ['startGate', 'dup', 'copyNpc', 'share', 'off', 'on', 'reset', 'del'];
+  const actAria = (a, name) => (a === 'shopAdd' ? `Add ${name} to shop` : a === 'shopDel' ? `Remove ${name} from shop` : `${ACTS[a].replace('…', '')} ${name}`);
   const rowHtml = ([id, name, tag, meta, acts]) => {
     const inline = acts.filter(a => INLINE.includes(a)), more = MORE.filter(a => acts.includes(a));
     const body = `<span><span class="nm">${esc(name)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}</span>${meta ? `<span class="meta">${esc(meta)}</span>` : ''}`;
@@ -182,7 +186,7 @@ export function register(app) {
       ? `<button type="button" class="ws-row" data-act="edit" aria-label="Edit ${esc(name)}">${body}</button>`
       : `<div class="ws-row">${body}</div>`;
     return `<li data-id="${esc(id)}" data-more="${more.join(' ')}">${main}
-      ${inline.length || more.length ? `<div class="ws-acts">${inline.map(a => `<button type="button" data-act="${a}" aria-label="${esc(ACTS[a].replace('…', ''))} ${esc(name)}">${ACTS[a]}</button>`).join('')}${more.length ? `<button type="button" class="icon-btn" data-act="more" aria-label="More for ${esc(name)}" aria-haspopup="dialog">⋯</button>` : ''}</div>` : ''}</li>`;
+      ${inline.length || more.length ? `<div class="ws-acts">${inline.map(a => `<button type="button" data-act="${a}" aria-label="${esc(actAria(a, name))}">${ACTS[a]}</button>`).join('')}${more.length ? `<button type="button" class="icon-btn" data-act="more" aria-label="More for ${esc(name)}" aria-haspopup="dialog">⋯</button>` : ''}</div>` : ''}</li>`;
   };
   // ── the kits' examples (registry/kit-examples.ts): a GM copies one into the library and changes it there ──
   /** The examples of a kind as rows: [id, name, tag, meta]. */
@@ -270,10 +274,13 @@ export function register(app) {
       });
     }
     if (kind === 'item') {
+      const s = store.get();
       return builtInItems(app.rules()).filter(i => !Object.hasOwn(lib().items, i.defId)).flatMap(i => {
+        const stocked = inShop(s, i.defId);
+        const tag = [i.rar, stocked ? 'in shop' : ''].filter(Boolean).join(', ');
         const meta = [i.type, ...A().effects.describeItem(i)].filter(Boolean).join(' · ');
-        if (searching && !matchesTokens(tokens, [i.name, i.rar, meta])) return [];
-        return [[i.defId, i.name, i.rar, meta, ['edit']]];
+        if (searching && !matchesTokens(tokens, [i.name, tag, meta])) return [];
+        return [[i.defId, i.name, tag, meta, ['edit', stocked ? 'shopDel' : 'shopAdd']]];
       });
     }
     if (kind === 'feat') {
@@ -298,7 +305,7 @@ export function register(app) {
     const { spec, rows, built, examples } = data;
     const { id: kind, title, empty, newLabel } = spec;
     const headBtn = newLabel
-      ? `<button type="button" class="primary" data-new>${esc(newLabel)}</button>`
+      ? `${kind === 'item' ? '<button type="button" data-open-shop>Stock shop</button>' : ''}<button type="button" class="primary" data-new>${esc(newLabel)}</button>`
       : kind === 'gate' ? '<button type="button" data-open-gates>Open Gates</button>' : '';
     const builtFold = built.length
       ? `<details class="ws-fold ws-built" data-fold="built"${searching ? ' open' : ''}><summary>${BUILT_LABEL[kind]} (${built.length})</summary><ul class="ws-list">${built.map(rowHtml).join('')}</ul></details>`
@@ -351,6 +358,14 @@ export function register(app) {
       if (a === 'new') return void await A().loot.ref({});
       if (!defId) return;
       const it = A().inventory.grant(refGrant(defId));
+      if (a === 'shopAdd' || a === 'shopDel') {
+        if (!def && !isBuiltInItemId(defId)) return;
+        const wasIn = inShop(store.get(), defId);
+        if (ui.wrote('Workshop', store.apply('shop-edit', s => shopToggled(s, defId)), SHOP_STOCK_WORDS)) {
+          ui.toast('Workshop', wasIn ? `${it.name} removed from the shop.` : `${it.name} added to the shop.`);
+        }
+        return;
+      }
       if (a === 'edit' && (def || isBuiltInItemId(defId))) return void await A().loot.edit(defId, it);
       if (!def) return;
       if (a === 'dup') {
@@ -458,7 +473,7 @@ export function register(app) {
   }
 
   function activateTab(el, tabId, focusBtn) {
-    clearSearchTimer();
+    if (searchTimer) paint(el);
     const qInput = el.querySelector('[data-ws-q]');
     const hadQuery = !!(qInput && qInput.value.trim());
     // While searching, tapping a kind chip that has matches keeps the query and jumps to that kind's results.
@@ -621,6 +636,17 @@ export function register(app) {
                 : null;
         if (!next) return;
         e.preventDefault();
+        const qInput = el.querySelector('[data-ws-q]');
+        if (qInput && qInput.value.trim()) {
+          if (searchTimer) paint(el);
+          for (const b of el.querySelectorAll('[data-ws-tab]')) b.tabIndex = b.dataset.wsTab === next ? 0 : -1;
+          const nextBtn = el.querySelector(`[data-ws-tab="${next}"]`);
+          if (nextBtn) {
+            nextBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            nextBtn.focus({ preventScroll: true });
+          }
+          return;
+        }
         activateTab(el, next, true);
       });
       el.addEventListener('click', e => {
@@ -634,6 +660,7 @@ export function register(app) {
         }
         if (b.hasAttribute('data-bestiary')) { app.go('bestiary'); return; }
         if (b.hasAttribute('data-open-gates')) { app.go('gates'); return; }
+        if (b.hasAttribute('data-open-shop')) { void A().inventory.openShopEditor(); return; }
         if (b.hasAttribute('data-share-all')) { void A().share.open(); return; }
         if (b.dataset.catResolve) { A().sync.resolveCatalog(b.dataset.catResolve === 'theirs' ? 'theirs' : 'mine'); return; }
         const kind = b.closest('[data-ws]') && b.closest('[data-ws]').dataset.ws; if (!kind) return;

@@ -20,7 +20,7 @@ const DEMO_CATALOG = catalogIdOf(parseCatalogKey('ck_demo_by_name_key_0123456789
 const common = customItemDefId(DEMO_CATALOG, 'rationcommon0000');
 const rare = customItemDefId(DEMO_CATALOG, 'rationrare000000');
 const edited = customItemDefId(DEMO_CATALOG, 'rationrare999000');
-const shop = writeShopItem([common, rare], rare, edited);
+const shop = writeShopItem({ shop: [common, rare] }, rare, edited).shop!;
 console.log('shop after editing the 2nd Ration:', shop.join(', '));
 console.log(shop[0] !== common || shop[1] !== edited ? 'FAULT: the common row was overwritten, the rare row tapped is unchanged' : 'ok');
 

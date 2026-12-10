@@ -4,6 +4,7 @@
 // src/core/hunter/hunter.ts, and the repair's tools src/core/repair.ts, both below this file: a module this file loads
 // (the outbox, the story runs, protocol.ts) may load them, never this file.
 // A change to the shape of a save is made here and in tests/save.test.ts.
+import { SHOP_MAX } from './hunter/inventory.ts';
 import { parseFeats } from './hunter/feats.ts';
 import type { FeatDef } from './hunter/feats.ts';
 import { STATUS_KEY_RE } from './combat/effect-ops.ts';
@@ -401,8 +402,6 @@ export function savedItemBook(save: { readonly library: Pick<Library, 'items'>; 
   const heard = Object.entries(save.heardItems).filter(([id]) => id.startsWith('c:'));
   return heard.length ? { ...Object.fromEntries(heard), ...save.library.items } : save.library.items;
 }
-/** The most ids the GM's shop lists. */
-export const SHOP_MAX = 200;
 /** The most item lines one fight's drop holds: a monster's loot bound (registry/monsters.ts `lootItems`) times the eight monsters of a fight. */
 const LOOT_GRANTS_MAX = 160;
 /** The longest id of a fight a drop names: what the fight's parser reads as one (fight-parse.ts `idText`). */

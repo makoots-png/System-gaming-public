@@ -426,6 +426,8 @@ export type IdentityApi = {
 export type InventoryApi = {
   /** The shop's items as they read now, each with its def id (`save.shop`, or the built-in shop). */
   shop(): (ResolvedGrant & { readonly defId: ItemDefId })[];
+  /** Opens the GM's shop stock editor (tick existing built-in and Workshop items, create a new item, or reset to default). */
+  openShopEditor(): Promise<void>;
   /**
    * A hunter's bag, each line resolved (inventory.ts `bagOf`) under the rules in force: on the GM's phone a player's
    * custom item reads from the defs its sheet carries. The one way a view reads a bag.

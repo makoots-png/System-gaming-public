@@ -6,6 +6,7 @@ import { GATE_STATUSES, GATE_TYPES, monsterId, shownGate } from './gates/gate.ts
 import { isStateChip } from './hunter/chips.ts';
 import type { GateFields, GateId, GateStatus, ShownGate } from './gates/gate.ts';
 import { QUEST_KINDS, QUEST_STATUSES, SHADOW_GRADES, parseSheetHunter } from './hunter/hunter.ts';
+import { SHOP_MAX } from './hunter/inventory.ts';
 import { CLASS_NAME_MAX, CLASS_OFFER_MAX_HUNTERS, CLASS_OFFER_MAX_POOL, parseClassOfferId } from './hunter/class-locker.ts';
 import type { ClassOfferTitleStamp } from './hunter/class-locker.ts';
 import {
@@ -2199,7 +2200,7 @@ export const CATALOG_MAX = 256 * 1024;
 /** The most item def ids one `POST /api/rooms/:code/catalog/read` request may ask for. */
 export const CATALOG_READ_MAX = 400;
 /** Entry bounds for a catalog doc besides `CATALOG_MAX`. */
-export const CATALOG_ITEMS_MAX = 400, CATALOG_STATUSES_MAX = 200, CATALOG_SHOP_MAX = 200;
+export const CATALOG_ITEMS_MAX = 400, CATALOG_STATUSES_MAX = 200, CATALOG_SHOP_MAX = SHOP_MAX;
 const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;
 
 /**
