@@ -8,6 +8,8 @@ import { DEFAULT_DIFFICULTY, withDifficulty } from '../src/core/gates/difficulty
 import { isRefused } from '../src/core/save-step.ts';
 import type { Refused } from '../src/core/save-step.ts';
 import { told } from '../src/core/session-log.ts';
+import { RULES } from '../src/core/rules.ts';
+import { parseBattleMap, seedMapId } from '../src/core/registry/maps.ts';
 import { den, gid, mid } from './models/gate-events.ts';
 import { dev } from './fixtures/ids.ts';
 
@@ -100,13 +102,13 @@ describe('the world day\'s moves (SMX-gates-7)', () => {
     });
   }
   test('the GM\'s edit of a break day to today breaks a gate nobody is in, and a merged later day breaks it too (SMX-gates-7.2)', () => {
-    const edited = ok(editGate(world(), 'g-den', { name: 'Goblin Den', rank: 'E', type: 'normal', breakDay: 3, monsters: [], bossId: null, notes: '', mapId: null, status: 'detected', solo: false }, stamp));
+    const edited = ok(editGate(world(), 'g-den', { name: 'Goblin Den', rank: 'E', type: 'normal', breakDay: 3, monsters: [], bossId: null, notes: '', mapId: null, status: 'detected', solo: false }, stamp, RULES));
     expect(edited.gates[0]).toMatchObject({ breakDay: 3, status: 'broken' });
     const merged = mergeWorld(world(), { day: 10, gates: [] }, () => null, stamp);
     expect([merged.world.day, merged.gates[0]!.status]).toEqual([10, 'broken']);
   });
   test('the GM\'s edit of a break day to today leaves a gate a party is in open (SMX-gates-7.2)', () => {
-    const edited = ok(editGate({ ...world(), gates: [den('raiding')] }, 'g-den', { name: 'Goblin Den', rank: 'E', type: 'normal', breakDay: 3, monsters: [], bossId: null, notes: '', mapId: null, status: 'raiding', solo: false }, stamp));
+    const edited = ok(editGate({ ...world(), gates: [den('raiding')] }, 'g-den', { name: 'Goblin Den', rank: 'E', type: 'normal', breakDay: 3, monsters: [], bossId: null, notes: '', mapId: null, status: 'raiding', solo: false }, stamp, RULES));
     expect(edited.gates[0]).toMatchObject({ breakDay: 3, status: 'raiding' });
   });
 });
@@ -193,24 +195,32 @@ describe('a Clear', () => {
 
 describe('the GM\'s edit', () => {
   const edit = { name: '  Den II ', rank: 'D' as const, type: 'red' as const, breakDay: 9, monsters: [{ monsterId: mid('m-goblin'), count: 2 }], bossId: null, notes: 'x', mapId: 'mp-none', status: 'raiding' as const, solo: true };
-  test('writes the fields and the status; a map the library lacks is none', () => {
-    const g = ok(editGate(world(), 'g-den', edit, stamp)).gates[0]!;
+  test('writes the fields and the status; a map neither shipped nor in the library is none, while seed and library maps resolve', () => {
+    const g = ok(editGate(world(), 'g-den', edit, stamp, RULES)).gates[0]!;
     expect(g).toMatchObject({ name: 'Den II', rank: 'D', type: 'red', breakDay: 9, bossId: null, notes: 'x', mapId: null, status: 'raiding', solo: true });
+
+    const withSeed = ok(editGate(world(), 'g-den', { ...edit, mapId: seedMapId('sunken-crypt') }, stamp, RULES)).gates[0]!;
+    expect(withSeed.mapId).toBe(seedMapId('sunken-crypt'));
+
+    const custom = parseBattleMap({ id: 'mp7', name: 'Vault', w: 6, h: 6, tiles: '.'.repeat(36) }, RULES)!;
+    const base = world();
+    const withLib = ok(editGate({ ...base, library: { ...base.library, maps: [custom] } }, 'g-den', { ...edit, mapId: custom.id }, stamp, RULES)).gates[0]!;
+    expect(withLib.mapId).toBe(custom.id);
   });
   test('an empty name and a break day of 0 keep the old ones; a break day under 0 is day 1', () => {
-    const g = ok(editGate(world(), 'g-den', { ...edit, name: ' ', breakDay: 0 }, stamp)).gates[0]!;
+    const g = ok(editGate(world(), 'g-den', { ...edit, name: ' ', breakDay: 0 }, stamp, RULES)).gates[0]!;
     expect(g).toMatchObject({ name: 'Goblin Den', breakDay: 5 });
-    expect(ok(editGate(world(), 'g-den', { ...edit, breakDay: -4 }, stamp)).gates[0]!.breakDay).toBe(1);
+    expect(ok(editGate(world(), 'g-den', { ...edit, breakDay: -4 }, stamp, RULES)).gates[0]!.breakDay).toBe(1);
   });
   test('an edit to the same values leaves the gate as it was', () => {
     const d = den('detected'), same = { name: d.name, rank: d.rank, type: d.type, breakDay: d.breakDay, monsters: d.monsters, bossId: d.bossId, notes: d.notes, mapId: null, status: d.status, solo: d.solo };
-    expect(ok(editGate(world(), 'g-den', same, stamp)).gates).toEqual(world().gates);
+    expect(ok(editGate(world(), 'g-den', same, stamp, RULES)).gates).toEqual(world().gates);
   });
   test('an edit applies difficultyEvents and clears a boss override when bossId is removed', () => {
     const d = den('detected'), baseEdit = { name: d.name, rank: d.rank, type: d.type, breakDay: d.breakDay, monsters: d.monsters, bossId: d.bossId, notes: d.notes, mapId: null, status: d.status, solo: d.solo };
-    const set = ok(editGate(world(), 'g-den', { ...baseEdit, difficultyEvents: [{ type: 'setGate', level: 8 }, { type: 'setBoss', level: 10 }] }, stamp));
+    const set = ok(editGate(world(), 'g-den', { ...baseEdit, difficultyEvents: [{ type: 'setGate', level: 8 }, { type: 'setBoss', level: 10 }] }, stamp, RULES));
     expect(set.gates[0]!.difficulty).toEqual({ gate: { at: 'set', level: 8 }, boss: { at: 'own', level: 10 } });
-    const clearedBoss = ok(editGate(set, 'g-den', { ...baseEdit, bossId: null }, stamp));
+    const clearedBoss = ok(editGate(set, 'g-den', { ...baseEdit, bossId: null }, stamp, RULES));
     expect(clearedBoss.gates[0]!.difficulty).toEqual({ gate: { at: 'set', level: 8 }, boss: { at: 'follows' } });
   });
 });

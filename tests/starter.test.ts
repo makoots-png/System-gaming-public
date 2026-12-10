@@ -33,7 +33,7 @@ import { activeGateWave, hasGateWaves, parseGate, transition, waveRoster } from 
 import { isRefused } from '../src/core/save-step.ts';
 import { parseNpcId, saveId, seedId } from '../src/core/ids.ts';
 import { newNpc, npcPresetOf } from '../src/core/registry/npcs.ts';
-import { TIDEWALL_CANNERY_MAP, mapId, starterBattleMap } from '../src/core/registry/maps.ts';
+import { STARTER_MAP_ID, TIDEWALL_CANNERY_MAP, mapId, mapOf, starterBattleMap } from '../src/core/registry/maps.ts';
 import { dev } from './fixtures/ids.ts';
 
 const NOW = new Date('2026-11-12T12:00:00.000Z');
@@ -198,16 +198,16 @@ describe('the starter campaign, one atomic step', () => {
     expect(repaired.library.npcs).toEqual(s.library.npcs);
   });
 
-  test('seeds Tidewall Cannery battle map into save.library.maps and assigns Tidewall Cannery Gate.mapId to it', () => {
-    expect(s.library.maps).toHaveLength(1);
-    const m = s.library.maps[0]!;
+  test('assigns Tidewall Cannery Gate.mapId to the shipped seed map without copying into save.library.maps', () => {
+    expect(s.library.maps).toHaveLength(0);
+    expect(s.gates[0]!.mapId).toBe(STARTER_MAP_ID);
+    const m = mapOf(s, s.gates[0]!.mapId, RULES)!;
     expect(m.name).toBe(TIDEWALL_CANNERY_MAP.name);
     expect([m.w, m.h, m.fog, m.sight]).toEqual([14, 10, false, 10]);
-    expect(s.gates[0]!.mapId).toBe(m.id);
 
     const repaired = repairSave(JSON.parse(JSON.stringify(s)), env());
-    expect(repaired.library.maps).toEqual(s.library.maps);
-    expect(repaired.gates[0]!.mapId).toBe(m.id);
+    expect(repaired.library.maps).toEqual([]);
+    expect(repaired.gates[0]!.mapId).toBe(STARTER_MAP_ID);
   });
 
   test('every generated id is unique and the log begins with Campaign begun', () => {
@@ -271,7 +271,7 @@ describe('includePregens: false and refusals', () => {
     expect(starterCampaign(loadedFull, stamp, RULES, { includePregens: false })).toEqual({ ok: false, why: 'already' });
   });
 
-  test('Tidewall Cannery map seeding is case-insensitive, never overwrites a GM map or non-null gate.mapId, and respects LIMITS.libraryMaps', () => {
+  test('Tidewall Cannery Gate uses seed:tidewall-cannery without touching library.maps, even at LIMITS.libraryMaps, and keeps legacy copies resolving', () => {
     const base = install();
     const customCannery = {
       ...starterBattleMap(RULES, mapId('mp-gm-custom')),
@@ -281,9 +281,12 @@ describe('includePregens: false and refusals', () => {
     const withCustomMap: Save = { ...base, library: { ...base.library, maps: [customCannery] } };
     const loaded = ok(starterCampaign(withCustomMap, stamp, RULES, { includePregens: false }));
     expect(loaded.library.maps).toEqual([customCannery]);
-    expect(loaded.gates[0]!.mapId).toBe(customCannery.id);
+    expect(loaded.gates[0]!.mapId).toBe(STARTER_MAP_ID);
+    expect(mapOf(loaded, loaded.gates[0]!.mapId, RULES)?.name).toBe(TIDEWALL_CANNERY_MAP.name);
+    expect(mapOf(loaded, customCannery.id, RULES)).toEqual(customCannery);
     expect(starterCampaign(loaded, stamp, RULES, { includePregens: false })).toEqual({ ok: false, why: 'already' });
 
+    // Even with a full 50/50 map library, Tidewall Cannery Gate gets its shipped seed map without exceeding LIMITS.libraryMaps.
     const fullMaps = Array.from({ length: LIMITS.libraryMaps }, (_, i) => ({
       ...starterBattleMap(RULES, saveId('mp', i + 1)),
       name: `Arena ${i + 1}`,
@@ -291,30 +294,23 @@ describe('includePregens: false and refusals', () => {
     const fullMapSave: Save = { ...base, library: { ...base.library, maps: fullMaps } };
     const loadedFull = ok(starterCampaign(fullMapSave, stamp, RULES, { includePregens: false }));
     expect(loadedFull.library.maps).toEqual(fullMaps);
-    expect(loadedFull.gates[0]!.mapId).toBeNull();
+    expect(loadedFull.gates[0]!.mapId).toBe(STARTER_MAP_ID);
     expect(starterCampaign(loadedFull, stamp, RULES, { includePregens: false })).toEqual({ ok: false, why: 'already' });
 
-    // Pre-B1a save with gate.mapId: null and no Tidewall Cannery map restores the map and wires mapId; non-null custom mapId stays untouched.
+    // Existing gate with a custom mapId or Open arena (mapId: null) stays untouched without modifying library.maps.
     const full = ok(starterCampaign(install(), stamp, RULES));
-    const preB1aNullMap: Save = {
+    const openArenaSave: Save = {
       ...full,
-      library: { ...full.library, maps: [] },
       gates: [{ ...full.gates[0]!, mapId: null }],
     };
-    expect(starterMissing(preB1aNullMap, { includePregens: true }).map).toBe(true);
-    const restored = ok(starterCampaign(preB1aNullMap, stamp, RULES));
-    expect(restored.library.maps.map(m => m.name)).toEqual([TIDEWALL_CANNERY_MAP.name]);
-    expect(restored.gates[0]!.mapId).toBe(restored.library.maps[0]!.id);
-    expect(starterCampaign(restored, stamp, RULES)).toEqual({ ok: false, why: 'already' });
+    expect(starterCampaign(openArenaSave, stamp, RULES)).toEqual({ ok: false, why: 'already' });
 
     const customGateMap = mapId('mp-custom-arena');
-    const preB1aCustomMap: Save = {
+    const customMapSave: Save = {
       ...full,
-      library: { ...full.library, maps: [] },
       gates: [{ ...full.gates[0]!, mapId: customGateMap }],
     };
-    const keptCustom = ok(starterCampaign(preB1aCustomMap, stamp, RULES));
-    expect(keptCustom.gates[0]!.mapId).toBe(customGateMap);
+    expect(starterCampaign(customMapSave, stamp, RULES)).toEqual({ ok: false, why: 'already' });
   });
 
   test('includePregens: false preserves existing custom hunters and keeps activeHunterId valid', () => {

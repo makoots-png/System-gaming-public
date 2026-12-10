@@ -441,4 +441,19 @@ test('a GM copies Sunken Crypt from Battle maps to copy in the Workshop, edits i
   await gm.locator('.sys-overlay.show', { hasText: 'Sunken Crypt' }).locator('.sys-actions button', { hasText: 'Share' }).tap();
   await expect(gm.locator('.sys-overlay.show', { hasText: 'Share code' }).locator('[data-pack-code]')).toHaveValue(/^HS1\./);
   await answerWindow(gm, 'Share code', 'Close');
+
+  // Editing a shipped seed map in the map maker saves a fresh mp<n> copy without writing a seed: id into library.maps
+  await gm.evaluate(() => {
+    const seed = hunterApp.api.maps.get('seed:drainage-culvert');
+    if (seed) void hunterApp.api.maps.make(seed);
+  });
+  await expect(maker(gm)).toBeVisible();
+  await expect(maker(gm)).toContainText('Edit copy of Drainage Culvert');
+  await expect(maker(gm).locator('[data-asnew]')).toHaveCount(0);
+  await maker(gm).locator('[data-name]').fill('Custom Culvert');
+  await maker(gm).locator('[data-apply]').tap();
+  await expect(maker(gm)).toHaveCount(0);
+  const libMaps = await gm.evaluate(() => hunterApp.store.get().library.maps.map((m: any) => ({ id: m.id, name: m.name })));
+  expect(libMaps.some((m: any) => m.name === 'Custom Culvert' && /^mp\d+$/.test(m.id))).toBe(true);
+  expect(libMaps.some((m: any) => m.id.startsWith('seed:'))).toBe(false);
 });

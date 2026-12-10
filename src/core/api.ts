@@ -10,7 +10,7 @@ import type { FeatBook } from './hunter/feats.ts';
 import type { End, Op, SheetStatus, Source, StackRule, StatusDef } from './combat/effect-ops.ts';
 import type { Trigger } from './combat/triggers.ts';
 import type { LootDrop } from './gates/spawn.ts';
-import type { BackupMeta, BackupReason, DocName, DocOf, EventBody, EventId, EventStamp, EventType, HunterFace, QuestOffer, RoomCode, RoomEvent, SystemKind, UsedWhat } from './protocol.ts';
+import type { DocName, DocOf, EventBody, EventId, EventStamp, EventType, HunterFace, QuestOffer, RoomCode, RoomEvent, SystemKind, UsedWhat } from './protocol.ts';
 import type { Hunter, Item, Monster, Objective, QuestKind, Rank, Rewards, Save, Skill, Slot } from './save.ts';
 import type { TableSeen } from './sync/fight-heard.ts';
 import type { Stats } from './stats.ts';
@@ -25,7 +25,6 @@ import type { PackKind } from './pack.ts';
 import type { Connection, RosterEntry } from './sync/connection.ts';
 import type { Call } from './sync/outbox.ts';
 import type { ClaimKind } from './sync/taps.ts';
-import type { BackupFetchResult, BackupSaveResult } from './room-backup.ts';
 import type { ItemTemplate } from './registry/items.ts';
 import type { HeldItem, ItemGrant, ResolvedGrant, ResolvedItem } from './registry/item-book.ts';
 import type { IconKey } from './registry/icons.ts';
@@ -258,6 +257,10 @@ export type GatesApi = {
    * Never mutates the gate on tap: Cancel leaves the gate untouched. Answers whether the fight started.
    */
   startFight(id: string, opts?: { readonly wave?: string; readonly partyKeys?: readonly string[]; readonly directStart?: boolean }): Promise<boolean>;
+  /** Clones ready gate template `slug` into `save.gates` pointing at its shipped seed map (`seed:<slug>`). Null when refused or missing. */
+  addTemplate(slug: string): Gate | null;
+  /** Clones ready gate template `slug` and starts its fight directly on its paired seed map. Answers whether the fight started. */
+  startTemplate(slug: string): Promise<boolean>;
   /**
    * Write-free helper: opens Gates to put monster `monsterId` in a gate (direct Edit form for a lone open gate,
    * quick gate picker when two or more gates are open, or the Spawn gate form with a toast when no gate is open).
@@ -452,13 +455,13 @@ export type LoadoutsApi = {
   swap(hid: string, id: string): { skipped: string[]; kept: string[] } | null;
 };
 
-/** The GM's battle maps (src/views/map-maker.js), each as `parseBattleMap` reads it. */
+/** Battle maps (src/views/map-maker.js): the 12 shipped seed maps (`seed:<slug>`) and the GM's own (`library.maps`). */
 export type MapsApi = {
   list(): readonly BattleMap[];
   get(id: string): BattleMap | null;
-  /** Opens the map maker for `m` (null: a new map); answers the map as saved, or null on Cancel. */
+  /** Opens the map maker for `m` (null: a new map; a shipped seed saves as a new `mp<n>` copy); answers the map as saved, or null on Cancel. */
   make(m: BattleMap | null): Promise<BattleMap | null>;
-  /** Deletes a saved map; answers whether it was deleted. */
+  /** Deletes a saved map from `library.maps`; answers whether it was deleted. */
   remove(id: string): boolean;
 };
 
@@ -835,12 +838,6 @@ export type SyncApi = {
   resolveCatalog(choice: 'mine' | 'theirs'): void;
   /** Writes the room's `_intro` doc as GM (one serialized PUT at a time; never republished on poll). */
   setIntro(doc: import('./protocol.ts').IntroDoc): Promise<boolean>;
-  /** Metadata of the GM's saved campaign backup in the current live room, or null when absent or not GM. */
-  roomBackup(): BackupMeta | null;
-  /** Saves this GM's campaign file (`exportedSave(save, false)`) into the live room store under `reason`. */
-  backupRoom(reason: BackupReason): Promise<BackupSaveResult>;
-  /** Loads the live room's saved campaign backup (GM key required) for preview and restore. */
-  fetchRoomBackup(): Promise<BackupFetchResult>;
 };
 
 /** Sharing the GM's custom content (src/views/io.js): a pack as a code or a file (src/core/pack.ts). */

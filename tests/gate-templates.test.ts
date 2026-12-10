@@ -3,13 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import { RULES } from '../src/core/rules.ts';
 import type { Rank } from '../src/core/rules.ts';
 import { LIMITS, freshSave } from '../src/core/save.ts';
-import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate, gateTemplateBySlug } from '../src/core/gates/templates.ts';
+import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate, gateTemplateBySlug, templateRows } from '../src/core/gates/templates.ts';
 import { SPAWN_TYPES, activeGateWave, hasGateWaves, waveRoster } from '../src/core/gates/gate.ts';
 import { defaultParty } from '../src/core/party.ts';
 import { difficultyFactor, effectiveBossLevel, effectiveGateLevel } from '../src/core/gates/difficulty.ts';
 import { partyHeadcount, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
-import { exampleMapBySlug, fightMapOf, gridOfMap, mapId, parseBattleMap } from '../src/core/registry/maps.ts';
+import { exampleMapBySlug, fightMapOf, gridOfMap, mapOf, parseBattleMap, seedMapId } from '../src/core/registry/maps.ts';
 import { seedMonsters } from '../src/core/registry/monsters.ts';
 import { fits } from '../src/core/combat/space.ts';
 import { reduce } from '../src/core/combat/fight.ts';
@@ -19,7 +19,7 @@ import { hunterRow, monsterRows } from '../src/core/combat/rows.ts';
 import { combatantId } from '../src/core/combat/ability-types.ts';
 import { IDLE, oddsStep, readOdds } from '../src/core/combat/odds.ts';
 import type { OddsRun } from '../src/core/combat/odds.ts';
-import { fightId, parseGateId } from '../src/core/ids.ts';
+import { fightId, saveId } from '../src/core/ids.ts';
 import { isRefused } from '../src/core/save-step.ts';
 import { PREGENS, starterCampaign } from '../src/core/starter.ts';
 import { confirm, raiseMany } from '../src/core/hunter/progress.ts';
@@ -33,14 +33,6 @@ const STAMP = { at: AT, cap: RULES.logCap };
 const ENV = { now: new Date(AT), newDeviceId: () => dev('d-tpl'), newDeviceToken: () => 'tok-tpl-1234567890' };
 const MONSTERS = seedMonsters(RULES);
 const monsterById = new Map(MONSTERS.map(m => [m.id, m]));
-
-const makeIds = () => {
-  let g = 100, m = 100;
-  return {
-    gateId: () => parseGateId(`g_${++g}`)!,
-    mapId: () => mapId(`mp_${++m}`),
-  };
-};
 
 describe('GATE_TEMPLATES data and map/bestiary integrity', () => {
   test('ships 10 unique E to A gate templates referencing only existing non-scripted seeds and shipped example maps', () => {
@@ -113,51 +105,49 @@ describe('GATE_TEMPLATES data and map/bestiary integrity', () => {
   });
 });
 
-describe('cloneGateTemplate atomic step', () => {
-  test('clones gate + paired map in one step, reuses existing map by case-insensitive name, and keeps worldDoc clean', () => {
-    const ids = makeIds();
+describe('cloneGateTemplate atomic step and templateRows', () => {
+  test('clones gate pointing at its shipped seed map without copying into library.maps, mints id from save.seq, and keeps worldDoc clean', () => {
     const base = freshSave(ENV, { onboarded: true });
-    const first = cloneGateTemplate(base, 'drainage-culvert-crawl', ids, STAMP, RULES);
+    const seqBefore = base.seq;
+    const first = cloneGateTemplate(base, 'drainage-culvert-crawl', STAMP, RULES);
     expect(isRefused(first)).toBe(false);
     if (isRefused(first)) return;
 
-    expect(first.mapAdded).toBe(true);
-    expect(first.mapReused).toBe(false);
-    expect(first.mapSkippedFull).toBe(false);
     expect(first.mapName).toBe('Drainage Culvert');
     expect(first.save.gates).toHaveLength(1);
-    expect(first.save.library.maps).toHaveLength(1);
+    expect(first.save.library.maps).toHaveLength(0);
+    expect(first.save.seq).toBeGreaterThan(seqBefore);
+    expect(first.gate.id).toBe(saveId('g', seqBefore + 1));
     expect(first.gate.name).toBe('Drainage Culvert Crawl');
     expect(first.gate.rank).toBe('E');
     expect(first.gate.type).toBe('normal');
     expect(first.gate.status).toBe('detected');
     expect(first.gate.breakDay).toBe(base.world.day + RULES.rankTable.E.breakDays);
-    expect(first.gate.mapId).toBe(first.save.library.maps[0]!.id);
+    expect(first.gate.mapId).toBe(seedMapId('drainage-culvert'));
+    expect(mapOf(first.save, first.gate.mapId, RULES)?.name).toBe('Drainage Culvert');
     expect(hasGateWaves(first.gate)).toBe(true);
     expect(first.save.log[0]?.title).toBe('Gate detected');
 
-    // Second clone of the same template reuses the existing map without duplicating it in library.maps.
-    const second = cloneGateTemplate(first.save, 'drainage-culvert-crawl', ids, STAMP, RULES);
+    // Second clone mints a distinct gate id from seq and points at the same shipped seed map with zero library copies.
+    const second = cloneGateTemplate(first.save, 'drainage-culvert-crawl', STAMP, RULES);
     expect(isRefused(second)).toBe(false);
     if (isRefused(second)) return;
-    expect(second.mapAdded).toBe(false);
-    expect(second.mapReused).toBe(true);
-    expect(second.mapSkippedFull).toBe(false);
     expect(second.save.gates).toHaveLength(2);
-    expect(second.save.library.maps).toHaveLength(1);
-    expect(second.gate.mapId).toBe(first.gate.mapId);
+    expect(second.save.library.maps).toHaveLength(0);
+    expect(second.gate.mapId).toBe(seedMapId('drainage-culvert'));
     expect(second.gate.id).not.toBe(first.gate.id);
 
-    // Case-insensitive reuse preserves an already-edited map rather than overwriting it.
+    // Existing custom map with the same name stays untouched in library.maps while the template still references its shipped seed.
     const customMap = parseBattleMap({ id: 'mp_custom', name: 'sunken crypt', w: 10, h: 10, tiles: '.'.repeat(100), fog: false, sight: 12 }, RULES)!;
-    const withEdited = { ...second.save, library: { ...second.save.library, maps: [...second.save.library.maps, customMap] } };
-    const crypt = cloneGateTemplate(withEdited, 'sunken-crypt-of-ledger-row', ids, STAMP, RULES);
+    const withEdited = { ...second.save, library: { ...second.save.library, maps: [customMap] } };
+    const crypt = cloneGateTemplate(withEdited, 'sunken-crypt-of-ledger-row', STAMP, RULES);
     expect(isRefused(crypt)).toBe(false);
     if (isRefused(crypt)) return;
-    expect(crypt.mapReused).toBe(true);
-    expect(crypt.gate.mapId).toBe(customMap.id);
+    expect(crypt.gate.mapId).toBe(seedMapId('sunken-crypt'));
+    expect(mapOf(crypt.save, crypt.gate.mapId, RULES)?.fog).toBe(true);
     expect(crypt.gate.difficulty.boss).toEqual({ at: 'own', level: 1 });
-    expect(crypt.save.library.maps.find(m => m.id === customMap.id)?.sight).toBe(12);
+    expect(crypt.save.library.maps).toEqual([customMap]);
+    expect(mapOf(crypt.save, customMap.id, RULES)?.sight).toBe(12);
 
     // Player-visible worldDoc never leaks mapId, monsters, bossId, notes, or difficulty.
     const wd = worldDoc(crypt.save, crypt.save.world.day, new Set(), crypt.save.world.session);
@@ -169,31 +159,38 @@ describe('cloneGateTemplate atomic step', () => {
     expect(raw).not.toContain('Drainage Culvert"');
   });
 
-  test('respects LIMITS.libraryMaps when library is full and refuses unknown slugs', () => {
-    const ids = makeIds();
+  test('succeeds with a full 50/50 map library without losing its paired seed map, refuses unknown slugs, and templateRows formats shared row text', () => {
     const base = freshSave(ENV, { onboarded: true });
     const filledMaps = Array.from({ length: LIMITS.libraryMaps }, (_, i) =>
       parseBattleMap({ id: `mp_fill_${i}`, name: `Filler Map ${i + 1}`, w: 8, h: 8, tiles: '.'.repeat(64) }, RULES)!,
     );
     const fullSave = { ...base, library: { ...base.library, maps: filledMaps } };
-    const res = cloneGateTemplate(fullSave, 'bart-line-nine-outage', ids, STAMP, RULES);
+    const res = cloneGateTemplate(fullSave, 'bart-line-nine-outage', STAMP, RULES);
     expect(isRefused(res)).toBe(false);
     if (isRefused(res)) return;
 
-    expect(res.mapAdded).toBe(false);
-    expect(res.mapReused).toBe(false);
-    expect(res.mapSkippedFull).toBe(true);
     expect(res.save.library.maps).toHaveLength(LIMITS.libraryMaps);
-    expect(res.gate.mapId).toBeNull();
+    expect(res.gate.mapId).toBe(seedMapId('flooded-subway'));
+    expect(mapOf(res.save, res.gate.mapId, RULES)?.name).toBe('Flooded Subway');
     expect(res.gate.type).toBe('red');
     expect(hasGateWaves(res.gate)).toBe(false);
-    expect(GATE_TEMPLATE_WORDS.addedToast(res.gate.name, res.mapName, {
-      mapAdded: res.mapAdded,
-      mapSkippedFull: res.mapSkippedFull,
-      mapCap: LIMITS.libraryMaps,
-    })).toContain(`${LIMITS.libraryMaps} maps`);
+    expect(GATE_TEMPLATE_WORDS.addedToast(res.gate.name, res.mapName)).toBe('Added BART Line Nine Outage using map Flooded Subway.');
 
-    expect(cloneGateTemplate(base, 'does-not-exist', ids, STAMP, RULES)).toEqual({ ok: false, why: 'missing' });
+    expect(cloneGateTemplate(base, 'does-not-exist', STAMP, RULES)).toEqual({ ok: false, why: 'missing' });
+
+    const allRows = templateRows(RULES);
+    expect(allRows).toHaveLength(10);
+    expect(templateRows(RULES, 'E')).toHaveLength(4);
+    expect(GATE_TEMPLATE_WORDS.redGate).toBe('Red gate');
+    expect(GATE_TEMPLATE_WORDS.doubleGate).toBe('Double gate');
+    const bartRow = allRows.find(r => r.slug === 'bart-line-nine-outage')!;
+    expect(bartRow.meta).toBe('Flooded Subway · Single fight · Red gate');
+    expect(bartRow.mapLine).toBe('Map: Flooded Subway (14 by 10)');
+    const doubleRow = allRows.find(r => r.slug === 'double-dungeon-obsidian-hall')!;
+    expect(doubleRow.meta).toBe('Obsidian Antechamber · 2 waves · Double gate');
+    const cryptRow = allRows.find(r => r.slug === 'sunken-crypt-of-ledger-row')!;
+    expect(cryptRow.meta).toBe('Sunken Crypt · 2 waves');
+    expect(cryptRow.mapLine).toBe('Map: Sunken Crypt (12 by 10, fog)');
   });
 });
 
@@ -210,8 +207,7 @@ describe('GATE_TEMPLATES deterministic balance bands', () => {
   });
 
   function simWave(slug: string, pick: 1 | 2 | 'all', partyRows: ReturnType<typeof hunterRow>[], runs = 20) {
-    const ids = makeIds();
-    const cloned = cloneGateTemplate(freshSave(ENV, { onboarded: true }), slug, ids, STAMP, RULES);
+    const cloned = cloneGateTemplate(freshSave(ENV, { onboarded: true }), slug, STAMP, RULES);
     if (isRefused(cloned)) throw new Error(cloned.why);
     const g = cloned.gate;
     const ex = exampleMapBySlug(gateTemplateBySlug(slug)!.mapSlug, RULES)!;
@@ -274,13 +270,12 @@ describe('2-tap direct-start launch equivalence (B1e)', () => {
   test('direct-start on a cloned ready gate yields the identical Running fight state as the manual partyDialog path', () => {
     const base = starterCampaign(freshSave(ENV, { onboarded: true }), STAMP, RULES);
     if (isRefused(base)) throw new Error(base.why);
-    const ids = makeIds();
-    const cloned = cloneGateTemplate(base, 'drainage-culvert-crawl', ids, STAMP, RULES);
+    const cloned = cloneGateTemplate(base, 'drainage-culvert-crawl', STAMP, RULES);
     if (isRefused(cloned)) throw new Error(cloned.why);
 
     const g = cloned.gate;
     expect(activeGateWave(g)).toBe(1);
-    const map = cloned.save.library.maps.find(m => m.id === g.mapId)!;
+    const map = mapOf(cloned.save, g.mapId, RULES)!;
     expect(map.name).toBe('Drainage Culvert');
 
     const def = defaultParty(cloned.save.hunters, [], { inRoom: false, nowMs: Date.parse(AT), R: RULES });

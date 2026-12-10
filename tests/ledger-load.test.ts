@@ -22,7 +22,7 @@ import {
   upgradeableStarterGate,
 } from '../src/core/starter.ts';
 import { transition, waveRoster } from '../src/core/gates/gate.ts';
-import { TIDEWALL_CANNERY_MAP, mapId, starterBattleMap } from '../src/core/registry/maps.ts';
+import { STARTER_MAP_ID, TIDEWALL_CANNERY_MAP, mapId, mapOf, starterBattleMap } from '../src/core/registry/maps.ts';
 import { RULES } from '../src/core/rules.ts';
 import { LIMITS, createHunter, freshSave, newSave, parseSave, repairSave } from '../src/core/save.ts';
 import type { ParseEnv, Save } from '../src/core/save.ts';
@@ -106,8 +106,9 @@ describe('ledgerLoad: pure idempotent one-action Ledger loader', () => {
       const [row] = npcRows(n, [combatantId(`ic-${n.id}`)], RULES, { side: 'party' });
       expect(rowIcon(row!, null)).toBe(n.icon!);
     }
-    expect(res.save.library.maps.map(m => m.name)).toEqual([TIDEWALL_CANNERY_MAP.name]);
-    expect(gate.mapId).toBe(res.save.library.maps[0]!.id);
+    expect(res.save.library.maps).toEqual([]);
+    expect(gate.mapId).toBe(STARTER_MAP_ID);
+    expect(mapOf(res.save, gate.mapId, RULES)?.name).toBe(TIDEWALL_CANNERY_MAP.name);
     expect(ledgerNpcCount(res.save)).toBe(4);
     const idOf = (name: string) => res.save.library.npcs.find(n => n.name === name)!.id;
     for (const n of res.save.library.npcs) {
@@ -460,15 +461,16 @@ describe('ledgerLoad: pure idempotent one-action Ledger loader', () => {
     expect(ledgerLoad(loadedFull.save, RULES, STAMP).save).toBe(loadedFull.save);
   });
 
-  test('seeds Tidewall Cannery map idempotently, respects GM edits and Open arena choice, repairs unfought null-map pre-B1a saves, and respects LIMITS.libraryMaps', () => {
+  test('wires Tidewall Cannery Gate to seed:tidewall-cannery without touching library.maps, respects Open arena choice, and works with a full 50/50 map library', () => {
     const customMap = { ...starterBattleMap(RULES, mapId('mp-gm')), name: 'tidewall cannery', sight: 15 };
     const withCustom: Save = { ...blankGmSave(), library: { ...blankGmSave().library, maps: [customMap] } };
     const loadedCustom = ledgerLoad(withCustom, RULES, STAMP);
     expect(loadedCustom.save.library.maps).toEqual([customMap]);
-    expect(loadedCustom.gate!.mapId).toBe(customMap.id);
+    expect(loadedCustom.gate!.mapId).toBe(STARTER_MAP_ID);
+    expect(mapOf(loadedCustom.save, customMap.id, RULES)).toEqual(customMap);
     expect(ledgerLoad(loadedCustom.save, RULES, STAMP).save).toBe(loadedCustom.save);
 
-    // GM explicitly chose Open arena (mapId: null) while Tidewall Cannery is already in library -> never overwritten.
+    // GM explicitly chose Open arena (mapId: null) -> never overwritten.
     const openChoice: Save = {
       ...loadedCustom.save,
       gates: [{ ...loadedCustom.gate!, mapId: null }],
@@ -477,18 +479,7 @@ describe('ledgerLoad: pure idempotent one-action Ledger loader', () => {
     expect(afterOpen.save).toBe(openChoice);
     expect(afterOpen.gate!.mapId).toBeNull();
 
-    // Pre-B1a unfought Tidewall Cannery Gate with mapId: null and no Tidewall Cannery map -> seeds map and wires mapId.
-    const preB1a: Save = {
-      ...loadedCustom.save,
-      library: { ...loadedCustom.save.library, maps: [] },
-      gates: [{ ...loadedCustom.gate!, mapId: null }],
-    };
-    const repairedMap = ledgerLoad(preB1a, RULES, STAMP);
-    expect(repairedMap.save.library.maps.map(m => m.name)).toEqual([TIDEWALL_CANNERY_MAP.name]);
-    expect(repairedMap.gate!.mapId).toBe(repairedMap.save.library.maps[0]!.id);
-    expect(ledgerLoad(repairedMap.save, RULES, STAMP).save).toBe(repairedMap.save);
-
-    // Full map library (50/50) never blocks loading or stores a dangling mapId.
+    // Full map library (50/50) still gets the shipped seed map without adding to library.maps.
     const fullMaps = Array.from({ length: LIMITS.libraryMaps }, (_, i) => ({
       ...starterBattleMap(RULES, saveId('mp', i + 1)),
       name: `Arena ${i + 1}`,
@@ -496,7 +487,8 @@ describe('ledgerLoad: pure idempotent one-action Ledger loader', () => {
     const fullSave: Save = { ...blankGmSave(), library: { ...blankGmSave().library, maps: fullMaps } };
     const loadedFull = ledgerLoad(fullSave, RULES, STAMP);
     expect(loadedFull.save.library.maps).toEqual(fullMaps);
-    expect(loadedFull.gate!.mapId).toBeNull();
+    expect(loadedFull.gate!.mapId).toBe(STARTER_MAP_ID);
+    expect(mapOf(loadedFull.save, loadedFull.gate!.mapId, RULES)?.name).toBe(TIDEWALL_CANNERY_MAP.name);
     expect(ledgerLoad(loadedFull.save, RULES, STAMP).save).toBe(loadedFull.save);
   });
 

@@ -12,10 +12,15 @@ import { parseZone } from '../combat/fight-parse.ts';
 import { MAX_ZONES, zoneId } from '../combat/zones.ts';
 import type { Ground, Zone } from '../combat/zones.ts';
 import type { Fog } from '../combat/fight-types.ts';
+import { seedId } from '../ids.ts';
 import type { MapId } from '../ids.ts';
 
 export type { MapId };
 export const mapId = (s: string): MapId => s as MapId;
+/** The stable seed id for a shipped battle map (`seed:<slug>`). */
+export const seedMapId = (slug: string): MapId => seedId<'mp'>(slug);
+/** The shipped seed map id for Mission 1 (`Tidewall Cannery`). */
+export const STARTER_MAP_ID: MapId = seedMapId('tidewall-cannery');
 
 /** A map's zone: always on a fixed list of tiles (a map has no body to lay an aura around). */
 export type MapZone = Zone & { readonly ground: Extract<Ground, { kind: 'tiles' }> };
@@ -111,8 +116,8 @@ export const TIDEWALL_CANNERY_MAP = {
   ],
 } as const;
 
-/** Parses the shipped `Tidewall Cannery` starter battle map under `id` (defaults to `mp-tidewall`). */
-export function starterBattleMap(R: Rules, id: MapId = mapId('mp-tidewall')): BattleMap {
+/** Parses the shipped `Tidewall Cannery` starter battle map under `id` (defaults to `seed:tidewall-cannery`). */
+export function starterBattleMap(R: Rules, id: MapId = STARTER_MAP_ID): BattleMap {
   const parsed = parseBattleMap({ ...TIDEWALL_CANNERY_MAP, id }, R);
   if (!parsed) throw new Error('invalid starter battle map');
   return parsed;
@@ -569,22 +574,51 @@ const EXAMPLE_MAP_RAW: readonly RawExampleMap[] = [
   },
 ];
 
+const parseSeedEntry = (entry: RawExampleMap, R: Rules): BattleMap => {
+  const parsed = parseBattleMap({ ...entry.raw, id: seedMapId(entry.slug) }, R);
+  if (!parsed) throw new Error(`invalid seed battle map: ${entry.slug}`);
+  return parsed;
+};
+
+/** Whether `id` names one of the 12 shipped seed battle maps (`seed:<slug>`). */
+export function isSeedMapId(id: string | null | undefined): boolean {
+  return typeof id === 'string' && EXAMPLE_MAP_RAW.some(e => seedMapId(e.slug) === id);
+}
+
+/** The 12 shipped tactical battle maps as seed registry entries under `seed:<slug>`, in E to S order. */
+export function seedMaps(R: Rules): readonly BattleMap[] {
+  return EXAMPLE_MAP_RAW.map(entry => parseSeedEntry(entry, R));
+}
+
+/** One shipped seed battle map by its slug, or null when no shipped map holds that slug. */
+export function seedMapBySlug(slug: string, R: Rules): BattleMap | null {
+  const entry = EXAMPLE_MAP_RAW.find(x => x.slug === slug);
+  return entry ? parseSeedEntry(entry, R) : null;
+}
+
+/** Looks up battle map `id`: shipped seed maps first (`seed:<slug>`, parsing at most one map), then `save.library.maps`, or null when absent. */
+export function mapOf(
+  save: { readonly library: { readonly maps: readonly BattleMap[] } },
+  id: string | null | undefined,
+  R: Rules,
+): BattleMap | null {
+  if (!id) return null;
+  const seed = EXAMPLE_MAP_RAW.find(e => seedMapId(e.slug) === id);
+  return seed ? seedMapBySlug(seed.slug, R) : save.library.maps.find(m => m.id === id) ?? null;
+}
+
 /** The 12 shipped tactical battle maps, parsed cleanly through `parseBattleMap` in E to S order. */
 export function exampleMaps(R: Rules): readonly ExampleBattleMap[] {
-  return EXAMPLE_MAP_RAW.map(entry => {
-    const parsed = parseBattleMap({ ...entry.raw, id: mapId(`ex-${entry.slug}`) }, R);
-    if (!parsed) throw new Error(`invalid example battle map: ${entry.slug}`);
-    return { slug: entry.slug, rank: entry.rank, summary: entry.summary, map: parsed };
-  });
+  const maps = seedMaps(R);
+  return EXAMPLE_MAP_RAW.map((entry, i) => ({ slug: entry.slug, rank: entry.rank, summary: entry.summary, map: maps[i]! }));
 }
 
 /** One shipped example battle map by its slug, or null when no example holds that slug. */
 export function exampleMapBySlug(slug: string, R: Rules): ExampleBattleMap | null {
   const entry = EXAMPLE_MAP_RAW.find(x => x.slug === slug);
   if (!entry) return null;
-  const parsed = parseBattleMap({ ...entry.raw, id: mapId(`ex-${entry.slug}`) }, R);
-  if (!parsed) throw new Error(`invalid example battle map: ${entry.slug}`);
-  return { slug: entry.slug, rank: entry.rank, summary: entry.summary, map: parsed };
+  const map = seedMapBySlug(entry.slug, R);
+  return map ? { slug: entry.slug, rank: entry.rank, summary: entry.summary, map } : null;
 }
 
 type Rec = Record<string, unknown>;

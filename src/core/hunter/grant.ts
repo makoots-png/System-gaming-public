@@ -58,18 +58,12 @@ import { canRaise, debtStep, paysDebt, raiseOwes, standingStep } from './revive-
 import type { DebtPaid, DebtXpCut, Raise } from './revive-standing.ts';
 import { guildGoldStep, guildPaidLog, takesGuildCut } from './guild.ts';
 import type { GuildGoldCut } from './guild.ts';
-import { saveId, sheetKeyOf } from '../ids.ts';
+import { idsFrom, sheetKeyOf } from '../ids.ts';
 import type { HunterId, IdOf, RoomCode } from '../ids.ts';
 import type { DayKey } from '../day.ts';
 
 /** Where a hunter's HP, mana, fatigue and statuses live now: its sheet, or a fight's row (this phone's or the GM's). */
 export type VitalsAt = 'sheet' | 'fight';
-
-/** Ids taken from a save's `seq` in turn, as `store.id(prefix)` would: `next` answers one, `seq` the counter after them. */
-export function idsFrom(seq: number): { next: <P extends string>(prefix: P) => IdOf<P>; seq: () => number } {
-  let n = seq;
-  return { next: prefix => saveId(prefix, ++n), seq: () => n };
-}
 
 /** When a step happens: its time, today's day key (src/core/rules.ts `dayKey`) and the rules. */
 export type Day = { at: string; today: DayKey; R: Rules };

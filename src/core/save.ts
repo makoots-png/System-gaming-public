@@ -369,9 +369,13 @@ const monsters = (run: RepairRun, value: unknown): Monster[] =>
 /** The GM's reward bundles, each read by `parseBundle`; one without a name is dropped, one without an id takes the default's. */
 const bundles = (run: RepairRun, value: unknown): RewardBundle[] =>
   (Array.isArray(value) ? value : []).filter(isObj).flatMap(raw => { const t = parseBundle(raw); return t ? [refill<RewardBundle>(run, raw, t, 'rb0', 'rb')] : []; });
-/** The GM's battle maps, each read by `parseBattleMap`; one without a name is dropped, one without an id takes the default's. */
+/** The GM's battle maps, each read by `parseBattleMap`; one without a name or under a `seed:` id is dropped, one without an id takes the default's. */
 const maps = (run: RepairRun, value: unknown): BattleMap[] =>
-  (Array.isArray(value) ? value : []).filter(isObj).flatMap(raw => { const t = parseBattleMap(raw, run.R); return t ? [refill<BattleMap>(run, raw, t, 'mp0', 'mp')] : []; });
+  (Array.isArray(value) ? value : []).filter(isObj).flatMap(raw => {
+    if (typeof raw.id === 'string' && raw.id.startsWith('seed:')) return [];
+    const t = parseBattleMap(raw, run.R);
+    return t ? [refill<BattleMap>(run, raw, t, 'mp0', 'mp')] : [];
+  });
 /** The GM's stories, each read by `parseStory`; one without a name or a chapter is dropped, one without an id takes the default's. */
 const stories = (run: RepairRun, value: unknown): Story[] =>
   (Array.isArray(value) ? value : []).filter(isObj).flatMap(raw => { const t = parseStory(raw); return t ? [refill<Story>(run, raw, t, 'st0', 'st')] : []; });

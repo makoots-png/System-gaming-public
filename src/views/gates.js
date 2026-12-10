@@ -10,9 +10,9 @@ import { PARTY_SCALE_WORDS, gateNpcHeadcountRows, partyHeadcount, scaleMonsterFo
 import { defaultParty } from '../core/party.ts';
 import { bossDifficultyHtml, difficultySliderHtml, readEditDifficultyEvents, wireDifficultyLive } from './difficulty-control.js';
 import { editToggleHtml } from './edit-guard.ts';
-import { LIMITS, RANKS } from '../core/save.ts';
-import { exampleMapBySlug, mapId } from '../core/registry/maps.ts';
-import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate } from '../core/gates/templates.ts';
+import { RANKS } from '../core/save.ts';
+import { isSeedMapId } from '../core/registry/maps.ts';
+import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate, templateRows } from '../core/gates/templates.ts';
 import { cryptoRandom } from '../edge/roll.ts';
 import { clearCrystalFor, settleClear, settleClearPreset, shareEach } from '../core/gates/pay.ts';
 import { REWARD_BOUNDS } from '../core/rewards.ts';
@@ -251,30 +251,29 @@ export function register(app) {
   const startFight = (id, opts) => startGateFight(app, id, opts);
   const startEncounter = startFight;
 
-  /** Clones ready gate template `slug` into `save.gates` and ensures its paired map exists in `save.library.maps`. */
-  function cloneTemplate(slug) {
+  /**
+   * Clones ready gate template `slug` into `save.gates` pointing at its shipped seed map (`seed:<slug>`).
+   * @type {import('../core/api.ts').GatesApi['addTemplate']}
+   */
+  function addTemplate(slug) {
     const cloned = { res: null };
     const w = store.apply('gate-template-clone', s => {
-      const r = cloneGateTemplate(s, slug, { gateId: () => store.id('g'), mapId: () => mapId(store.id('mp')) }, stamp(), app.rules());
+      const r = cloneGateTemplate(s, slug, stamp(), app.rules());
       if (isRefused(r)) return r;
       cloned.res = r;
       return r.save;
     });
     if (!ui.wrote('! Gate', w) || !cloned.res) return null;
-    return cloned.res;
+    return cloned.res.gate;
   }
-  /** Clones ready gate template `slug` and starts its fight directly on its paired map without a second confirm. */
-  async function cloneAndStart(slug) {
-    const res = cloneTemplate(slug);
-    if (!res) return false;
-    if (res.mapSkippedFull) {
-      ui.toast('Gates', GATE_TEMPLATE_WORDS.addedToast(res.gate.name, res.mapName, {
-        mapAdded: res.mapAdded,
-        mapSkippedFull: res.mapSkippedFull,
-        mapCap: LIMITS.libraryMaps,
-      }), { kind: 'warning' });
-    }
-    return startGateFight(app, res.gate.id, { directStart: true });
+  /**
+   * Clones ready gate template `slug` and starts its fight directly on its paired seed map without a second confirm.
+   * @type {import('../core/api.ts').GatesApi['startTemplate']}
+   */
+  async function startTemplate(slug) {
+    const g = addTemplate(slug);
+    if (!g) return false;
+    return startGateFight(app, g.id, { directStart: true });
   }
 
   function enter(id) {
@@ -703,7 +702,7 @@ export function register(app) {
         const def = defaultParty(s.hunters, remotes(), { inRoom: app.seat() === 'gm', nowMs: sync().serverNow(), R });
         return def.hunters.length + def.remotes.length > 0;
       };
-      const sigOf = g => JSON.stringify([g, day(), app.isGM(), hasDefaultParty(), app.rules().fight.difficulty, app.rules().fight.partyScale, previewSize(g), (g.monsters || []).map(m => monsterOf(m.monsterId)?.name), monsterOf(g.bossId)?.name, (g.npcs || []).map(x => { const n = npcOf(x.npcId); return n ? [n.name, n.rank, n.tier, n.tweak] : null; }), soloLeft().includes(g.id), !!store.get().classOffer]);
+      const sigOf = g => JSON.stringify([g, day(), app.isGM(), hasDefaultParty(), app.rules().fight.difficulty, app.rules().fight.partyScale, previewSize(g), g.mapId ? api.maps.get(g.mapId)?.name : null, (g.monsters || []).map(m => monsterOf(m.monsterId)?.name), monsterOf(g.bossId)?.name, (g.npcs || []).map(x => { const n = npcOf(x.npcId); return n ? [n.name, n.rank, n.tier, n.tweak] : null; }), soloLeft().includes(g.id), !!store.get().classOffer]);
       // the one countdown (gate.ts `countdown`), as a player's card reads it; a red gate open still adds its inside time
       const timer = g => { const c = countdown(g, day()); return g.type === 'red' && active(g) && g.status !== 'broken' ? `${c.words} · time inside runs 10x faster` : c.words; };
       const timerCls = g => countdown(g, day()).tone ?? '';
@@ -924,7 +923,12 @@ export function register(app) {
           </fieldset>
           ${difficultySliderHtml({ idPrefix: `gt-ed-${g.id}`, name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: effectiveGateLevel(g.difficulty, app.rules()), isSet: g.difficulty.gate.at === 'set', R: app.rules() })}
           ${bossDifficultyHtml({ idPrefix: `gt-ed-${g.id}`, gateLevel: effectiveGateLevel(g.difficulty, app.rules()), bossTrack: g.difficulty.boss, hasBoss: !!g.bossId, R: app.rules() })}
-          ${ui.field('Battle map', `<select name="map"><option value="">Open arena</option>${api.maps.list().map(m => `<option value="${esc(m.id)}"${m.id === g.mapId ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`)}
+          ${(() => {
+            const allMaps = api.maps.list(), customMaps = allMaps.filter(m => !isSeedMapId(m.id)), seedList = allMaps.filter(m => isSeedMapId(m.id));
+            const opt = m => `<option value="${esc(m.id)}"${m.id === g.mapId ? ' selected' : ''}>${esc(m.name)}</option>`;
+            const grp = (label, list) => (list.length ? `<optgroup label="${esc(label)}">${list.map(opt).join('')}</optgroup>` : '');
+            return ui.field('Battle map', `<select name="map"><option value="">Open arena</option>${grp('Library', customMaps)}${grp('Built-in', seedList)}</select>`);
+          })()}
           ${ui.field('Notes', `<textarea name="notes" rows="2" maxlength="500">${esc(g.notes)}</textarea>`)}
           <label class="gt-chk"><input type="checkbox" name="solo"${g.solo ? ' checked' : ''}><span>${esc(SOLO_WORDS.open)}</span></label>
           <div class="gt-notes" data-solo-npc-note>${esc(SOLO_WORDS.openNpcNote)}</div>
@@ -1003,14 +1007,13 @@ export function register(app) {
         const R = app.rules();
         const activeBtn = el.querySelector('#gt-tpls [data-tpl-rank][aria-pressed="true"]');
         const filterRank = activeBtn ? activeBtn.dataset.tplRank : 'all';
-        const list = filterRank === 'all' ? GATE_TEMPLATES : GATE_TEMPLATES.filter(t => t.rank === filterRank);
+        const rows = templateRows(R, oneOf(filterRank, RANKS, 'all'));
         const monLi = m => { const mo = monsterOf(m.monsterId); return `<li><span class="cnt">×${esc(m.count)}</span><span>${esc(mo ? mo.name : 'Unknown monster')}</span></li>`; };
-        const html = list.map(t => {
-          const ex = exampleMapBySlug(t.mapSlug, R);
+        const html = rows.map(row => {
+          const t = row.template;
           const boss = t.bossId ? monsterOf(t.bossId) : null;
           const bossLi = t.bossId ? `<li class="boss"><span>Boss</span><span>${esc(boss ? boss.name : 'Unknown boss')}</span></li>` : '';
-          const waved = hasGateWaves({ monsters: [...t.monsters], bossId: t.bossId });
-          const roster = waved
+          const roster = row.waved
             ? (() => {
                 const w1 = waveRoster({ monsters: [...t.monsters], bossId: t.bossId }, 1);
                 const w2 = waveRoster({ monsters: [...t.monsters], bossId: t.bossId }, 2);
@@ -1018,13 +1021,13 @@ export function register(app) {
                   + `<li class="gt-wave-h">Wave 2</li>${w2.monsters.map(monLi).join('')}${bossLi}`;
               })()
             : `${t.monsters.map(monLi).join('')}${bossLi}`;
-          return `<article class="gt-tpl t-${esc(t.type)}" data-tpl-card="${esc(t.slug)}" aria-label="${esc(t.rank)}-rank ${esc(typeChip(t.type))} ${esc(t.name)}">
-            <div class="gt-head">${ui.rankBadge(t.rank)}<span class="gt-tpl-name">${esc(t.name)}</span>
-              <span class="gt-chip ty-${esc(t.type)}">${esc(typeChip(t.type))}</span><span class="gt-tpl-waves">${esc(waved ? GATE_TEMPLATE_WORDS.twoWaves : GATE_TEMPLATE_WORDS.singleFight)}</span></div>
-            ${ex ? `<div class="gt-notes">${esc(GATE_TEMPLATE_WORDS.mapLine(ex.map.name, ex.map.w, ex.map.h, ex.map.fog))}</div>` : ''}
+          return `<article class="gt-tpl t-${esc(row.type)}" data-tpl-card="${esc(row.slug)}" aria-label="${esc(row.rank)}-rank ${esc(typeChip(row.type))} ${esc(row.name)}">
+            <div class="gt-head">${ui.rankBadge(row.rank)}<span class="gt-tpl-name">${esc(row.name)}</span>
+              <span class="gt-chip ty-${esc(row.type)}">${esc(typeChip(row.type))}</span><span class="gt-tpl-waves">${esc(row.wavesText)}</span></div>
+            ${row.mapLine ? `<div class="gt-notes">${esc(row.mapLine)}</div>` : ''}
             <ul class="gt-mons" aria-label="Monsters">${roster}</ul>
             <div class="gt-notes">${esc(t.notes)}</div>
-            <div class="gt-acts"><button type="button" class="primary" data-act="tpl-start" data-tpl-slug="${esc(t.slug)}">${esc(GATE_TEMPLATE_WORDS.startButton)}</button><button type="button" data-act="tpl-clone" data-tpl-slug="${esc(t.slug)}">${esc(GATE_TEMPLATE_WORDS.addButton)}</button></div></article>`;
+            <div class="gt-acts"><button type="button" class="primary" data-act="tpl-start" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.startButton)}</button><button type="button" data-act="tpl-clone" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.addButton)}</button></div></article>`;
         }).join('');
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
       }
@@ -1111,16 +1114,13 @@ export function register(app) {
         const act = b.dataset.act, card = b.closest('.gate'), id = card && card.dataset.id;
         if (!app.isGM()) return;
         if (act === 'tpl-clone') {
-          const res = cloneTemplate(b.dataset.tplSlug || '');
-          if (!res) return;
-          ui.toast('Gates', GATE_TEMPLATE_WORDS.addedToast(res.gate.name, res.mapName, {
-            mapAdded: res.mapAdded,
-            mapSkippedFull: res.mapSkippedFull,
-            mapCap: LIMITS.libraryMaps,
-          }), { kind: res.mapSkippedFull ? 'warning' : 'info' });
+          const g = api.gates.addTemplate(b.dataset.tplSlug || '');
+          if (!g) return;
+          const map = g.mapId ? api.maps.get(g.mapId) : null;
+          ui.toast('Gates', GATE_TEMPLATE_WORDS.addedToast(g.name, map ? map.name : GATE_TEMPLATE_WORDS.openArena), { kind: 'info' });
           return;
         }
-        if (act === 'tpl-start') { await cloneAndStart(b.dataset.tplSlug || ''); return; }
+        if (act === 'tpl-start') { await api.gates.startTemplate(b.dataset.tplSlug || ''); return; }
         if (act === 'solo-on' || act === 'solo-off') { ui.wrote('Gates', store.apply('gm-rules', s => soloRuleSet(s, { personal: act === 'solo-on' }))); return; }
         if (act === 'day') ui.wrote('Gates', advanceDay(Number(b.dataset.n)));
         else if (act === 'day-n') { const n = await ui.promptNum({ title: 'Advance world day', label: 'Days to advance (use a negative number to go back)', value: 5, min: -30, max: 365 }); if (n) ui.wrote('Gates', advanceDay(n)); }
@@ -1341,7 +1341,7 @@ export function register(app) {
           // a refused edit keeps the panel open with what was typed: nothing redraws it
           if (g && !ui.wrote('! Gate', store.apply('gate-edit', s => editGate(s, id, { name: f.name.value, rank: oneOf(f.rank.value, RANKS, g.rank), type: oneOf(f.type.value, GATE_TYPES, g.type),
             breakDay: Number(f.breakDay.value), monsters: rows, bossId: monsterId(f.boss.value), npcs: npcLines, notes: f.notes.value, mapId: f.map.value || null, status: oneOf(f.status.value, GATE_STATUSES, g.status), solo: f.solo ? f.solo.checked : g.solo,
-            difficultyEvents: readEditDifficultyEvents(f, g.difficulty, app.rules()) }, stamp())))) { openPanel.set(id, { mode: 'edit' }); return; }
+            difficultyEvents: readEditDifficultyEvents(f, g.difficulty, app.rules()) }, stamp(), app.rules())))) { openPanel.set(id, { mode: 'edit' }); return; }
         }
         refresh(id);
       });
@@ -1408,5 +1408,5 @@ export function register(app) {
     refreshView();
   }
 
-  app.api.gates = { spawn, roll, advanceDay, startSession, tick, startFight, openGateForMonster };
+  app.api.gates = { spawn, roll, advanceDay, startSession, tick, startFight, addTemplate, startTemplate, openGateForMonster };
 }

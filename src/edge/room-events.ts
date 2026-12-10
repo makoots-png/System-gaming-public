@@ -8,7 +8,8 @@
 // of it landed, and a repeat changes nothing. Each change is a core step (src/core/hunter/grant.ts, quests.ts).
 import { describeStatus } from '../core/combat/effect-ops.ts';
 import type { SheetStatus } from '../core/combat/effect-ops.ts';
-import { chainStep, grant, idsFrom, noteFacts, raisedLine, sheetEdit } from '../core/hunter/grant.ts';
+import { chainStep, grant, noteFacts, raisedLine, sheetEdit } from '../core/hunter/grant.ts';
+import { idsFrom } from '../core/ids.ts';
 import type { Granted, SheetEdit, StepDone } from '../core/hunter/grant.ts';
 import { heldItem } from '../core/hunter/inventory.ts';
 import { chained, issueQuest, withTold } from '../core/hunter/quests.ts';

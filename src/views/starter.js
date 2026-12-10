@@ -40,7 +40,7 @@ export async function loadStarterCampaign(app) {
   ui.css('starter', STYLE);
 
   const missingAll = starterMissing(store.get(), { includePregens: true });
-  if (!missingAll.gate && !missingAll.map && missingAll.pregens.length === 0 && missingAll.npcs.length === 0) {
+  if (!missingAll.gate && missingAll.pregens.length === 0 && missingAll.npcs.length === 0) {
     const r = store.apply('starter-load', starterStep(app, { includePregens: true }));
     return ui.wrote('Starter campaign', r, STARTER_REFUSAL_WORDS);
   }

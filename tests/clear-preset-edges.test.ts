@@ -150,7 +150,7 @@ describe('clear-preset adversarial repros', () => {
       name: soloGate.name, rank: soloGate.rank, type: soloGate.type, breakDay: soloGate.breakDay,
       monsters: soloGate.monsters, bossId: soloGate.bossId, notes: soloGate.notes, mapId: soloGate.mapId,
       status: 'detected', solo: true,
-    }, STAMP));
+    }, STAMP, RULES));
 
     const targetGate: SoloGate = { kind: 'world', id: soloGate.id };
     const readyCtx: ReadyCtx = { R: RULES, route: 'local', held: false, nowMs: Date.parse(AT) };
@@ -185,7 +185,7 @@ describe('clear-preset adversarial repros', () => {
       name: soloGate.name, rank: soloGate.rank, type: soloGate.type, breakDay: soloGate.breakDay,
       monsters: soloGate.monsters, bossId: soloGate.bossId, notes: soloGate.notes, mapId: soloGate.mapId,
       status: 'detected', solo: true,
-    }, STAMP));
+    }, STAMP, RULES));
 
     const paidRun = { eid: 'd-p1-run2' as never, by: KAI, gate: soloGate.id as GateId, name: 'Kai', outcome: 'won' as const, rounds: 3, life: 'up' as const };
     const plan = soloPlan(reopened, paidRun, RULES);

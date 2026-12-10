@@ -7,7 +7,7 @@
 // fight on it. Exposes app.api.maps.
 import { TERRAIN, TERRAINS } from '../core/combat/space.ts';
 import { zoneTone } from '../core/combat/zones.ts';
-import { MAP_BOUNDS, mapFormRaw, mapFromForm, mapToForm, openArena, parseBattleMap } from '../core/registry/maps.ts';
+import { MAP_BOUNDS, isSeedMapId, mapFormRaw, mapFromForm, mapOf, mapToForm, openArena, parseBattleMap, seedMaps } from '../core/registry/maps.ts';
 import { MAX_ZONES } from '../core/combat/zones.ts';
 import { oneOf } from '../core/one-of.ts';
 import { atLibrary } from '../core/save-step.ts';
@@ -21,7 +21,7 @@ const TILE = 22;
 export function register(app) {
   const { store, ui } = app;
   const { esc } = ui;
-  const list = () => store.get().library.maps;
+  const custom = () => store.get().library.maps;
 
   ui.css('map-maker', `
 .mpm-size{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
@@ -54,16 +54,18 @@ export function register(app) {
 `);
 
   /**
-   * The maker for `m` (null: a new map). Answers the map as saved, or null.
+   * The maker for `m` (null: a new map; a shipped seed saves as a new `mp<n>` copy). Answers the map as saved, or null.
    * @param {import('../core/registry/maps.ts').BattleMap | null} m
    */
   function make(m) {
     const M = app.api.maker, R = app.rules(), base = m || { ...openArena(R), name: '' };
+    const own = !!(m && custom().some(x => x.id === m.id));
+    const builtIn = !!(m && !own && isSeedMapId(m.id));
     // the form's state: the tiles as characters, zones with their tiles as indices, starts as indices
     const st = mapToForm(base);
     let brush = 'wall', zoneAt = 0, eff = /** @type {import('../core/api.ts').MakerEffects | null} */ (null), painting = false;
     return M.open({
-      tag: '! Map', title: m ? `Edit ${m.name}` : 'New map', save: 'Save map', cls: 'mpm', wide: true,
+      tag: '! Map', title: own ? `Edit ${m.name}` : builtIn ? `Edit copy of ${m.name}` : 'New map', save: 'Save map', cls: 'mpm', wide: true,
       build(el, shell) {
         const step = (k, label) => `<span class="mpm-step"><span class="lbl">${label}</span><button type="button" class="icon-btn" data-step="${k}" data-d="-1" aria-label="Fewer ${k === 'w' ? 'columns' : 'rows'}">−</button><b data-size="${k}"></b><button type="button" class="icon-btn" data-step="${k}" data-d="1" aria-label="More ${k === 'w' ? 'columns' : 'rows'}">+</button></span>`;
         el.innerHTML = `<div class="mpm-cols"><div class="mpm-col"><label class="field"><span class="lbl">Name</span><input type="text" maxlength="${MAP_BOUNDS.name}" data-name value="${esc(st.name)}" autocomplete="off"></label>
@@ -73,7 +75,7 @@ export function register(app) {
           </div><div class="mpm-col"><div class="mpm-zone" data-zonebox hidden></div>
           <label class="mk-check"><input type="checkbox" data-fog${st.fog ? ' checked' : ''}><span>Fog of war (party only sees within sight range)</span></label>
           <label class="field"><span class="lbl">Sight range (tiles)</span><input type="number" min="${MAP_BOUNDS.sight[0]}" max="${MAP_BOUNDS.sight[1]}" inputmode="numeric" data-sight value="${st.sight}"></label>
-          ${m ? '<button type="button" data-asnew>Save as a new map</button>' : ''}
+          ${own ? '<button type="button" data-asnew>Save as a new map</button>' : ''}
           <div data-mk-preview></div></div></div>`;
         /** @param {string} s */
         const $ = s => el.querySelector(s), gridEl = $('[data-grid]');
@@ -197,15 +199,15 @@ export function register(app) {
             ];
           },
           blocked: () => !st.name.trim() || !!(eff && eff.blocked()),
-          save: () => saveAs(m ? m.id : store.id('mp')),
+          save: () => saveAs(own ? m.id : store.id('mp')),
         };
       },
     });
   }
 
   app.api.maps = {
-    list: () => list(),
-    get: id => list().find(m => m.id === id) || null,
+    list: () => [...seedMaps(app.rules()), ...custom()],
+    get: id => mapOf(store.get(), id, app.rules()),
     make,
     remove: id => ui.wrote('Workshop', store.apply('library-map-del', atLibrary(l => removeEntry(l, 'maps', id)))),
   };

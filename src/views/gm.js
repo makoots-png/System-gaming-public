@@ -21,12 +21,11 @@ import { canonicalRareClass, canonicalUniqueClass } from '../core/registry/jobs.
 import { plainJobRefusalText, uniqueJobRefusalText } from '../core/hunter/grant.ts';
 import { GIVE_HOLD_MS, SHELF_WORDS, readRecent, recentGives } from '../core/registry/bundles.ts';
 import { giveShelf } from './give-shelf.js';
-import { LIMITS, LOG_KINDS } from '../core/save.ts';
+import { LOG_KINDS } from '../core/save.ts';
 import { questOffer } from '../core/hunter/quests.ts';
 import { SECRET_WORDS, questReaches } from '../core/hunter/quest-secret.ts';
 import { pickables, sheetName, visibleLocalHunters } from '../core/party.ts';
 import { tapWords } from '../core/sync/taps.ts';
-import { BACKUP_WORDS, backupSaveErrorWords } from '../core/room-backup.ts';
 import { damageTypeSet, featsSwitched, primerRuleSet, resetRuleNumbers, resetTable, writeTable } from '../core/rules.ts';
 import { RULE_SAVE_WORDS, roomRulesFits, rulesSaved, rulesWritten } from '../core/hunter/build.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
@@ -41,8 +40,7 @@ import { BLANK_DRAFT, awardKeepsPending, awardSaid, draftStep, gmAward, sendAppr
 import { PENDING_WORDS, localHunter, pendingApproveAll, pendingApproved, pendingAwardEvent, pendingEdited, pendingHeard, pendingOf, pendingRefused, rewardWaits, waitingIn } from '../core/hunter/pending.ts';
 import { LOOT_WORDS, dropDealt, dropLine, dropWaiting, lootOffered } from '../core/gates/pay.ts';
 import { SPAWN_TYPES, activeGateWave, can as canGate, hasGateWaves } from '../core/gates/gate.ts';
-import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate } from '../core/gates/templates.ts';
-import { exampleMapBySlug, mapId } from '../core/registry/maps.ts';
+import { GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, templateRows } from '../core/gates/templates.ts';
 import { DIFFICULTY_WORDS, parseDifficultyLevel } from '../core/gates/difficulty.ts';
 import { difficultySliderHtml, wireDifficultyLive } from './difficulty-control.js';
 import { stepTime } from '../core/day.ts';
@@ -575,7 +573,7 @@ export function register(app) {
         if (!app.isGM()) return;
         const slug = b.dataset.gmTplStart;
         closeSheet();
-        void doQuickTemplateStart(slug);
+        void A().gates.startTemplate(slug);
         return;
       }
       if (handleCardClick(b)) return;
@@ -1509,16 +1507,7 @@ export function register(app) {
   function startSession() {
     const backup = store.backupNow('session'), r = A().gates.startSession(backup);
     if (!r.ok) return say('#gm-s-msg', 'Could not start the session because the world day could not advance.', true);
-    const base = `Session ${r.session} began on day ${r.day}. ${backup ? 'A backup was saved.' : 'Could not save a backup in this browser.'}`;
-    say('#gm-s-msg', base, !backup);
-    if (app.seat() === 'gm') {
-      void A().sync.backupRoom('session-start').then(res => {
-        const msgEl = document.querySelector('#gm-s-msg');
-        if (!msgEl || !msgEl.textContent.startsWith(`Session ${r.session} began on day ${r.day}.`)) return;
-        if ('kind' in res) say('#gm-s-msg', `${base} ${backupSaveErrorWords(res.kind)}`, true);
-        else say('#gm-s-msg', `${base} ${BACKUP_WORDS.sessionSaved}`, !backup);
-      });
-    }
+    say('#gm-s-msg', `Session ${r.session} began on day ${r.day}. ${backup ? 'A backup was saved.' : 'Could not save a backup in this browser.'}`, !backup);
   }
 
   // ── spawn gate / quick fight launch / world day ──
@@ -1548,39 +1537,10 @@ export function register(app) {
     if (tplBox) {
       const activeBtn = sheet.querySelector('[data-gm-tpl-rank][aria-pressed="true"]');
       const filterRank = activeBtn instanceof HTMLElement ? (activeBtn.dataset.gmTplRank || 'all') : 'all';
-      const list = filterRank === 'all' ? GATE_TEMPLATES : GATE_TEMPLATES.filter(t => t.rank === filterRank);
-      const html = list.map(t => {
-        const ex = exampleMapBySlug(t.mapSlug, R);
-        const waved = hasGateWaves({ monsters: [...t.monsters], bossId: t.bossId });
-        const parts = [
-          ex ? ex.map.name : GATE_TEMPLATE_WORDS.openArena,
-          waved ? GATE_TEMPLATE_WORDS.twoWaves : GATE_TEMPLATE_WORDS.singleFight,
-          ...(t.type === 'red' ? ['Red gate'] : t.type === 'double' ? ['Double gate'] : []),
-        ];
-        return `<div class="gm-g-row" data-gm-tpl-row="${esc(t.slug)}"><div class="gm-g-info"><div class="gm-g-top">${ui.rankBadge(t.rank)}<span class="gm-g-name">${esc(t.name)}</span></div><div class="gm-g-meta">${esc(parts.join(' · '))}</div></div><div class="gm-g-acts"><button type="button" data-gm-tpl-start="${esc(t.slug)}">${esc(GATE_TEMPLATE_WORDS.startButton)}</button></div></div>`;
-      }).join('');
+      const rows = templateRows(R, oneOf(filterRank, RANKS, 'all'));
+      const html = rows.map(row => `<div class="gm-g-row" data-gm-tpl-row="${esc(row.slug)}"><div class="gm-g-info"><div class="gm-g-top">${ui.rankBadge(row.rank)}<span class="gm-g-name">${esc(row.name)}</span></div><div class="gm-g-meta">${esc(row.meta)}</div></div><div class="gm-g-acts"><button type="button" data-gm-tpl-start="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.startButton)}</button></div></div>`).join('');
       if (tplBox.dataset.sig !== html) { tplBox.dataset.sig = html; tplBox.innerHTML = html; }
     }
-  }
-  /** Clones ready gate template `slug` and starts its fight directly on its paired map without a second confirm. */
-  async function doQuickTemplateStart(slug) {
-    const cloned = { res: null };
-    const stamp = { at: new Date().toISOString(), cap: app.rules().logCap };
-    const w = store.apply('gate-template-clone', s => {
-      const r = cloneGateTemplate(s, slug, { gateId: () => store.id('g'), mapId: () => mapId(store.id('mp')) }, stamp, app.rules());
-      if (isRefused(r)) return r;
-      cloned.res = r;
-      return r.save;
-    });
-    if (!ui.wrote('! Gate', w) || !cloned.res) return;
-    if (cloned.res.mapSkippedFull) {
-      ui.toast('Gates', GATE_TEMPLATE_WORDS.addedToast(cloned.res.gate.name, cloned.res.mapName, {
-        mapAdded: cloned.res.mapAdded,
-        mapSkippedFull: cloned.res.mapSkippedFull,
-        mapCap: LIMITS.libraryMaps,
-      }), { kind: 'warning' });
-    }
-    await A().gates.startFight(cloned.res.gate.id, { directStart: true });
   }
   function doSpawn() {
     const rank = $('#gm-g-rank').value, type = $('#gm-g-type').value, name = $('#gm-g-name').value.trim();

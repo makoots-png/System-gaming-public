@@ -221,6 +221,11 @@ export const parseNpcId = (v: unknown): NpcId | null => { const id = parseSaveId
 export const seedId = <K extends keyof SaveIds>(slug: string): SaveIds[K] => `seed:${slug}` as SaveIds[K];
 /** The id `prefix` and the number `n` make: the one maker of a new save id. */
 export const saveId = <P extends string>(prefix: P, n: number): IdOf<P> => `${prefix}${n}` as IdOf<P>;
+/** Ids taken from a save's `seq` in turn, as `store.id(prefix)` would: `next` answers one, `seq` the counter after them. */
+export function idsFrom(seq: number): { next: <P extends string>(prefix: P) => IdOf<P>; seq: () => number } {
+  let n = seq;
+  return { next: prefix => saveId(prefix, ++n), seq: () => n };
+}
 /** A rule title's key (src/core/rules.ts `titles`; a held title's `seedKey`): lower-case words and hyphens, at most 40; else null. */
 export const titleKey = (v: unknown): string | null => (typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(v) ? v : null);
 /** A hunter this phone acts on: one of its own save's, or one on another phone, by its sheet key in the room. */

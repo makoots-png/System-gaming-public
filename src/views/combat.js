@@ -40,7 +40,7 @@ import { combatantId } from '../core/combat/ability-types.ts';
 import { tick } from '../core/combat/timeline.ts';
 import { MAX_ZONES, zoneId } from '../core/combat/zones.ts';
 import { statusGlance } from '../core/detail.ts';
-import { MAP_BOUNDS, fightMapOf, openArena } from '../core/registry/maps.ts';
+import { MAP_BOUNDS, fightMapOf, mapOf, openArena } from '../core/registry/maps.ts';
 import { place } from '../core/combat/space.ts';
 import { cryptoRandom, rollNeeds, rollOpenings, rollSettle } from '../edge/roll.ts';
 import { openingWeights, settleWeights, weightsFor } from '../core/combat/fudge.ts';
@@ -414,7 +414,7 @@ export function register(app) {
     if (!joins.length) return 0;
     const f = fight(), monsters = Object.fromEntries(joins.flatMap(j => (j.monsterId ? [[j.row.id, j.monsterId]] : [])));
     // a new fight is fought on its gate's map, or on the open arena: one path for both (src/core/registry/maps.ts)
-    const m = f ? null : mapOf(gate), rows = joins.map(j => j.row);
+    const m = f ? null : gateMap(gate), rows = joins.map(j => j.row);
     const fx = send({
       type: 'add', fightId: f ? f.id : fightId(store.id('f')), rows,
       openings: running(f) ? rollOpenings(rows.map(r => r.id), cryptoRandom, openingWeights(f, rows)) : [],
@@ -423,10 +423,10 @@ export function register(app) {
     }, { monsters, ...(gate ? { gate } : {}) });
     return refused(fx) ? 0 : rows.length;
   }
-  /** The map a fight from `gate` is fought on: the one the gate names in the library, else the open arena. */
-  function mapOf(gate) {
-    const g = gate ? store.get().gates.find(x => x.id === gate) : null, id = g && g.mapId;
-    return (id && store.get().library.maps.find(x => x.id === id)) || openArena(rules());
+  /** The map a fight from `gate` is fought on: the one the gate names (seed or library), else the open arena. */
+  function gateMap(gate) {
+    const s = store.get(), g = gate ? s.gates.find(x => x.id === gate) : null;
+    return mapOf(s, g && g.mapId, rules()) || openArena(rules());
   }
   /** The side the GM marked surprised before the start (kits design 8.7.5): its first turns come a round later. */
   let surprised = /** @type {import('../core/combat/space.ts').Side | null} */ (null);

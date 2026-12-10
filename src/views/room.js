@@ -4,7 +4,6 @@ import { CLAIM_CODE_LEN, CODE_LEFT_OUT, CODE_LEN, cleanClaimCode, formatClaimCod
 import { parseReleaseClaim } from '../core/protocol.ts';
 import { CLAIM_TTL_MS } from '../core/room-server.ts';
 import { claimWords, tapWords } from '../core/sync/taps.ts';
-import { BACKUP_WORDS, backupFetchErrorWords, backupSaveErrorWords, preparedRestoreSave, restoreComparison, restoreConfirmCopy } from '../core/room-backup.ts';
 import * as motion from './motion.ts';
 import { qrSvg } from '../core/qr.js';
 import { PRIMER_WORDS, ROOM_IS, ROOM_PATH } from '../core/first-run.ts';
@@ -86,7 +85,6 @@ const STYLE = `
   #view-room .rm-fields>button{width:auto;max-width:320px;align-self:flex-start}
   #view-room .rm-pact{flex-direction:row;flex-wrap:wrap}
   #view-room .rm-r .rm-btns{width:auto;max-width:320px}
-  #view-room [data-backupbox] .rm-btns{max-width:none}
   #view-room .rm-r .rm-btns button{flex:0 1 auto}
   .rm-claim-box .rm-btns button{flex:0 1 auto}
   #view-room [data-wordsec] .wd-box{max-width:74ch}
@@ -125,7 +123,7 @@ export function register(app) {
   // a code checked as it is typed says what a failed join for it would (src/core/sync/taps.ts)
   const chk = (r, code) => !r ? ['', 'Checking...'] : !r.ok ? ['bad', tapWords('net', code)] : !r.exists ? ['bad', tapWords('notfound', code)] : r.gm ? ['ok', 'You are the GM of this room. You will rejoin as GM.'] : ['ok', 'Room found.'];
   const upper = (n, v) => { if (n.value === v) return; const a = n.selectionStart, e = n.selectionEnd, same = v.length === n.value.length; n.value = v; if (same && a != null) n.setSelectionRange(a, e); }; // keeps the caret when a letter is upper-cased mid-code
-  const ERRS = ['err', 'lerr', 'cerr', 'gerr', 'kerr', 'ierr', 'clerr', 'bkerr'], clearErrs = () => { for (const k of ERRS) q[k].textContent = ''; };
+  const ERRS = ['err', 'lerr', 'cerr', 'gerr', 'kerr', 'ierr', 'clerr'], clearErrs = () => { for (const k of ERRS) q[k].textContent = ''; };
   const ago = ms => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? `${s} sec ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} hr ago`; };
 
   const TPL = `
@@ -169,7 +167,6 @@ export function register(app) {
     </details>
     <details class="win" data-s="key"><summary>Rejoin as GM with a key</summary>
       <div class="rm-fields">
-        <p class="rm-sub">${esc(BACKUP_WORDS.rejoinHint)}</p>
         <label class="field"><span class="lbl">Room code</span><input type="text" data-rcode placeholder="ABC234" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label>
         <label class="field"><span class="lbl">GM key</span><input type="password" data-rkey autocomplete="off" spellcheck="false"></label>
         <button type="button" data-rejoingm>Rejoin as GM</button><div class="sys-err" role="alert" data-kerr></div>
@@ -216,18 +213,9 @@ export function register(app) {
         <p class="rm-sub" data-cl="unsent" hidden>Your sheet has unsent changes.</p><p class="rm-sub" data-cl="locked" hidden>This hunter is claimed by another device. Ask the GM to release it.</p>
         <button type="button" data-retry hidden>Reconnect now</button>
       </section>
-      <section class="win" data-backupbox hidden><span class="cb"></span><h2>${esc(BACKUP_WORDS.heading)}</h2>
-        <p class="rm-sub" data-backupstate></p>
-        <div class="rm-btns">
-          <button type="button" data-backupnow>${esc(BACKUP_WORDS.backupBtn)}</button>
-          <button type="button" data-restorebackup disabled>${esc(BACKUP_WORDS.restoreBtn)}</button>
-        </div>
-        <div class="sys-err" role="alert" data-bkerr></div>
-      </section>
       <details class="win" data-tools><summary>GM tools</summary>
         <div class="rm-fields">
           <div class="rm-row" data-keyrow hidden><label class="field row-full"><span class="lbl">GM key (keep it private)</span><input type="password" data-gmkey readonly aria-label="GM key" autocomplete="off" spellcheck="false"></label><button type="button" data-showkey aria-pressed="false">Show</button><button type="button" data-copykey>Copy</button></div>
-          <p class="rm-sub" data-keyhint hidden>${esc(BACKUP_WORDS.keyHint)}</p>
           <div data-roomshost="c"></div>
         </div>
       </details>
@@ -455,48 +443,6 @@ export function register(app) {
       if (app.seat() !== 'gm') return;
       ui.wrote('Room', store.apply('gm-rules', s => tutorialRuleSet(s, !app.rules().tutorial.on)));
     });
-    q.backupnow.addEventListener('click', async () => {
-      if (app.seat() !== 'gm' || q.backupnow.disabled) return;
-      q.bkerr.textContent = '';
-      q.backupnow.disabled = true; q.backupnow.setAttribute('aria-busy', 'true');
-      try {
-        const res = await Y().backupRoom('manual');
-        if ('kind' in res) q.bkerr.textContent = backupSaveErrorWords(res.kind);
-        else ui.toast('Room', BACKUP_WORDS.backedUpToast, { kind: 'good' });
-      } finally { q.backupnow.setAttribute('aria-busy', 'false'); render(); }
-    });
-    q.restorebackup.addEventListener('click', async () => {
-      if (app.seat() !== 'gm' || q.restorebackup.disabled) return;
-      q.bkerr.textContent = '';
-      q.restorebackup.disabled = true; q.restorebackup.setAttribute('aria-busy', 'true');
-      try {
-        const fetched = await Y().fetchRoomBackup();
-        if ('kind' in fetched) { q.bkerr.textContent = backupFetchErrorWords(fetched.kind); return; }
-        const read = store.read(JSON.stringify(fetched.backup.data));
-        if ('error' in read) { q.bkerr.textContent = read.error; return; }
-        if (read.kind !== 'campaign') { q.bkerr.textContent = backupFetchErrorWords('badBackup'); return; }
-        const fmtDate = iso => new Date(iso).toLocaleString();
-        const check = restoreComparison(store.get(), fetched.backup, read.save);
-        const copy = restoreConfirmCopy(check, fmtDate);
-        const yes = await ui.warn({
-          tag: 'Warning',
-          title: copy.title,
-          body: copy.body,
-          lines: [...copy.lines],
-          actions: [{ label: copy.confirmLabel, value: true, danger: true }, { label: 'Cancel', value: false, cancel: true }],
-        });
-        if (yes !== true || app.seat() !== 'gm' || Y().room() !== fetched.code) return;
-        const prepared = preparedRestoreSave(read.save, fetched.code);
-        let r = store.importSave(prepared, false);
-        if (r === 'unkept' && await ui.confirm({ title: BACKUP_WORDS.unbackedTitle, body: BACKUP_WORDS.unbackedBody, danger: true, confirmLabel: BACKUP_WORDS.unbackedConfirm })) {
-          r = store.importSave(prepared, true);
-        }
-        if (r === 'replaced') {
-          ui.toast('Room', BACKUP_WORDS.restoredToast, { kind: 'good' });
-          window.scrollTo(0, 0);
-        }
-      } finally { q.restorebackup.setAttribute('aria-busy', 'false'); render(); }
-    });
     // roster actions
     el.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -636,7 +582,7 @@ export function register(app) {
     setCode(q.roomcode, code);
     q.gmtablebar.hidden = !gm;
     if (!gm) q.claimbox.hidden = true;
-    q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.primerbox.hidden = !gm; q.tutorialbox.hidden = !gm; q.backupbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
+    q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.primerbox.hidden = !gm; q.tutorialbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
     place(q.sharebox, gm ? q.sharehost_g : q.sharehost_p);
     place(q.roomsbox, q.roomshost_c);
     // connection
@@ -717,15 +663,8 @@ export function register(app) {
     const tutorialOn = app.rules().tutorial.on;
     set(q.tutorialstate, tutorialOn ? TUTORIAL_RULE_WORDS.onState : TUTORIAL_RULE_WORDS.offState);
     set(q.tutorialtoggle, tutorialOn ? TUTORIAL_RULE_WORDS.turnOff : TUTORIAL_RULE_WORDS.turnOn);
-    // Campaign backup in the room store (F28)
-    const bk = A.roomBackup();
-    set(q.backupstate, bk ? BACKUP_WORDS.summary(bk, iso => new Date(iso).toLocaleString()) : BACKUP_WORDS.noneYet);
-    const bkBusy = q.backupnow.getAttribute('aria-busy') === 'true';
-    const rsBusy = q.restorebackup.getAttribute('aria-busy') === 'true';
-    q.backupnow.disabled = bkBusy || rsBusy || store.readOnly;
-    q.restorebackup.disabled = !bk || bkBusy || rsBusy || store.readOnly;
     // GM tools
-    const key = sy().gmKey; q.keyrow.hidden = !key; q.keyhint.hidden = !key; if (key && q.gmkey.value !== key) q.gmkey.value = key;
+    const key = sy().gmKey; q.keyrow.hidden = !key; if (key && q.gmkey.value !== key) q.gmkey.value = key;
     roomsRows(A.gmRooms().filter(r => !r.current));
   }
   function drawQr(link, gm) {

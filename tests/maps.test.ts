@@ -7,12 +7,19 @@ import { MAX_ZONES } from '../src/core/combat/zones.ts';
 import {
   fightMapOf,
   gridOfMap,
+  isSeedMapId,
   MAP_BOUNDS,
   mapFromForm,
+  mapId,
+  mapOf,
   mapToForm,
   openArena,
   parseBattleMap,
+  seedMapBySlug,
+  seedMapId,
+  seedMaps,
   starterBattleMap,
+  STARTER_MAP_ID,
   TIDEWALL_CANNERY_MAP,
 } from '../src/core/registry/maps.ts';
 import { packOf, parsePack } from '../src/core/pack.ts';
@@ -119,6 +126,49 @@ describe('a battle map', () => {
       expect(parsed.pack.maps).toHaveLength(1);
       expect({ ...parsed.pack.maps[0]!, id: m.id }).toEqual(m);
     }
+  });
+
+  test('seedMaps pins the 12 shipped seed slugs and mapOf checks seeds first then library.maps', () => {
+    const pinnedSlugs = [
+      'tidewall-cannery',
+      'drainage-culvert',
+      'sunken-crypt',
+      'flooded-subway',
+      'chitin-burrows',
+      'overgrown-courtyard',
+      'sunken-cistern',
+      'frostbite-gorge',
+      'obsidian-antechamber',
+      'cinder-forge',
+      'bloodred-throne',
+      'shattered-caldera',
+    ] as const;
+    const seeds = seedMaps(RULES);
+    expect(seeds).toHaveLength(12);
+    expect(seeds.map(m => m.id)).toEqual(pinnedSlugs.map(seedMapId));
+    expect(seeds[0]!.id).toBe(STARTER_MAP_ID);
+    expect(seeds[0]!.name).toBe(TIDEWALL_CANNERY_MAP.name);
+    expect(new Set(seeds.map(m => m.id)).size).toBe(12);
+    for (const s of seeds) {
+      expect(isSeedMapId(s.id)).toBe(true);
+      expect(s.id.startsWith('seed:')).toBe(true);
+    }
+    expect(isSeedMapId('mp1')).toBe(false);
+    expect(isSeedMapId('seed:no-such-map')).toBe(false);
+    expect(isSeedMapId(null)).toBe(false);
+
+    const crypt = seedMapBySlug('sunken-crypt', RULES)!;
+    expect(crypt.id).toBe(seedMapId('sunken-crypt'));
+    expect(seedMapBySlug('no-such-map', RULES)).toBeNull();
+
+    // Legacy saved copy in library.maps keeps resolving by its mp<n> id; a library entry colliding with a seed id loses to the seed.
+    const legacyCopy = parseBattleMap({ ...TIDEWALL_CANNERY_MAP, id: mapId('mp7'), name: 'Tidewall Cannery', sight: 14 }, RULES)!;
+    const spoofedSeed = parseBattleMap({ id: STARTER_MAP_ID, name: 'Spoofed', w: 6, h: 6, tiles: '.'.repeat(36) }, RULES)!;
+    const save = { library: { maps: [legacyCopy, spoofedSeed] } };
+    expect(mapOf(save, STARTER_MAP_ID, RULES)?.name).toBe(TIDEWALL_CANNERY_MAP.name);
+    expect(mapOf(save, legacyCopy.id, RULES)).toEqual(legacyCopy);
+    expect(mapOf(save, 'mp-missing', RULES)).toBeNull();
+    expect(mapOf(save, null, RULES)).toBeNull();
   });
 
 });

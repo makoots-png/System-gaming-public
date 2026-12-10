@@ -1,19 +1,19 @@
 // templates.ts: 10 ready-to-run E to A gate templates paired with shipped battle maps (`registry/maps.ts`) and bestiary
 // seeds (`registry/monsters.ts`), plus the one atomic save step (`cloneGateTemplate`) that copies a template into
-// `save.gates` and ensures its paired map is in `save.library.maps` (reusing an existing map of the same name).
-// Pure: no DOM, no storage, no network. Writes strictly through `saveEntry`, `parseGate`, `withDifficulty`, and `spawnGate`.
-import type { GateId, MapId, MonsterId } from '../ids.ts';
-import { seedId } from '../ids.ts';
+// `save.gates` pointing at its shipped seed map (`seed:<slug>`) without touching `save.library.maps`.
+// Pure: no DOM, no storage, no network. Mints gate ids from `save.seq` (`idsFrom`) and writes through `parseGate`,
+// `withDifficulty`, and `spawnGate`.
+import type { MonsterId } from '../ids.ts';
+import { idsFrom, seedId } from '../ids.ts';
 import type { Rank, Rules } from '../rules.ts';
 import type { Stamp } from '../session-log.ts';
-import { isRefused, refuse } from '../save-step.ts';
+import { refuse } from '../save-step.ts';
 import type { Refused } from '../save-step.ts';
-import { namedLike, saveEntry } from '../library.ts';
-import { exampleMapBySlug } from '../registry/maps.ts';
+import { seedMapBySlug } from '../registry/maps.ts';
 import type { DifficultyLevel } from './difficulty.ts';
 import { withDifficulty } from './difficulty.ts';
 import type { Gate, GateMonster, GateWave, SPAWN_TYPES } from './gate.ts';
-import { parseGate } from './gate.ts';
+import { hasGateWaves, parseGate } from './gate.ts';
 import type { WorldParts } from './world.ts';
 import { spawnGate } from './world.ts';
 
@@ -208,86 +208,78 @@ export const GATE_TEMPLATE_WORDS = {
   openArena: 'Open arena',
   singleFight: 'Single fight',
   twoWaves: '2 waves',
+  redGate: 'Red gate',
+  doubleGate: 'Double gate',
   waveLabel: (wave: 1 | 2): string => `Wave ${wave}`,
   mapLine: (name: string, w: number, h: number, fog: boolean): string =>
     (fog ? `Map: ${name} (${w} by ${h}, fog)` : `Map: ${name} (${w} by ${h})`),
-  addedToast: (
-    gateName: string,
-    mapName: string,
-    opts: { readonly mapAdded: boolean; readonly mapSkippedFull: boolean; readonly mapCap: number },
-  ): string => {
-    if (opts.mapSkippedFull) {
-      return `Added ${gateName}. Your map library is full (${opts.mapCap} maps), so it uses the open arena. Delete a map in the Workshop to add ${mapName}.`;
-    }
-    return opts.mapAdded
-      ? `Added ${gateName} and copied map ${mapName}.`
-      : `Added ${gateName} using map ${mapName}.`;
-  },
+  addedToast: (gateName: string, mapName: string): string =>
+    `Added ${gateName} using map ${mapName}.`,
 } as const;
 
-/** ID generators supplied by the caller (`store.id('g')` and `mapId(store.id('mp'))`). */
-export type GateTemplateIds = {
-  readonly gateId: () => GateId;
-  readonly mapId: () => MapId;
+/** Derived display row for one ready gate template, shared by Gates (`Ready gates`) and GM Live (`Gate sheet`). */
+export type TemplateRow = {
+  readonly template: GateTemplate;
+  readonly slug: string;
+  readonly name: string;
+  readonly rank: Rank;
+  readonly type: TemplateGateType;
+  readonly waved: boolean;
+  readonly wavesText: string;
+  readonly mapName: string;
+  readonly mapLine: string;
+  /** Compact metadata line for the GM Gate sheet: `<Map> · <Waves>[ · Red gate | Double gate]`. */
+  readonly meta: string;
 };
+
+/** Builds derived display rows for the shipped ready gate templates, optionally filtered by `rank`. */
+export function templateRows(R: Rules, rank?: Rank | 'all'): readonly TemplateRow[] {
+  const list = rank && rank !== 'all' ? GATE_TEMPLATES.filter(t => t.rank === rank) : GATE_TEMPLATES;
+  return list.map(t => {
+    const map = seedMapBySlug(t.mapSlug, R);
+    const waved = hasGateWaves({ monsters: [...t.monsters], bossId: t.bossId });
+    const wavesText = waved ? GATE_TEMPLATE_WORDS.twoWaves : GATE_TEMPLATE_WORDS.singleFight;
+    const mapName = map ? map.name : GATE_TEMPLATE_WORDS.openArena;
+    const mapLine = map ? GATE_TEMPLATE_WORDS.mapLine(map.name, map.w, map.h, map.fog) : '';
+    const meta = [
+      mapName,
+      wavesText,
+      ...(t.type === 'red' ? [GATE_TEMPLATE_WORDS.redGate] : t.type === 'double' ? [GATE_TEMPLATE_WORDS.doubleGate] : []),
+    ].join(' · ');
+    return { template: t, slug: t.slug, name: t.name, rank: t.rank, type: t.type, waved, wavesText, mapName, mapLine, meta };
+  });
+}
 
 /** Result of cloning a ready gate template in one atomic save step. */
 export type CloneGateTemplateResult<S> = {
   readonly save: S;
   readonly gate: Gate;
   readonly mapName: string;
-  readonly mapAdded: boolean;
-  readonly mapReused: boolean;
-  readonly mapSkippedFull: boolean;
 };
 
 /** Why cloning a ready gate template was refused. */
 export type CloneGateTemplateWhy = 'missing';
 
 /**
- * Clones ready gate template `slug` into `save.gates` and ensures its paired battle map exists in `save.library.maps`
- * (reusing an existing library map matched case-insensitively by name, or adding it through `saveEntry` when under
- * `LIMITS.libraryMaps`). If the map library is already full, the gate still spawns on the open arena (`mapId: null`,
- * `mapSkippedFull: true`) so `LIMITS.libraryMaps` is never exceeded.
+ * Clones ready gate template `slug` into `save.gates` pointing at its shipped seed battle map (`seed:<slug>`)
+ * without copying into `save.library.maps`. Mints the new gate id from `save.seq` (`idsFrom`) and writes `seq` back.
  */
 export function cloneGateTemplate<S extends WorldParts>(
   save: S,
   slug: string,
-  ids: GateTemplateIds,
   stamp: Stamp,
   R: Rules,
 ): CloneGateTemplateResult<S> | Refused<CloneGateTemplateWhy> {
   const tpl = gateTemplateBySlug(slug);
   if (!tpl) return refuse('missing');
-  const ex = exampleMapBySlug(tpl.mapSlug, R);
-  if (!ex) return refuse('missing');
+  const map = seedMapBySlug(tpl.mapSlug, R);
+  if (!map) return refuse('missing');
 
-  let nextLib = save.library;
-  let resolvedMapId: MapId | null = null;
-  let mapAdded = false;
-  let mapReused = false;
-  let mapSkippedFull = false;
-
-  const existing = namedLike(save.library.maps, ex.map.name, null);
-  if (existing) {
-    resolvedMapId = existing.id;
-    mapReused = true;
-  } else {
-    const freshMap = { ...ex.map, id: ids.mapId() };
-    const saved = saveEntry(save.library, 'maps', freshMap);
-    if (isRefused(saved)) {
-      mapSkippedFull = true;
-    } else {
-      nextLib = saved;
-      resolvedMapId = freshMap.id;
-      mapAdded = true;
-    }
-  }
-
+  const ids = idsFrom(save.seq);
   const today = save.world.day;
   const breakDays = (R.rankTable[tpl.rank] ?? R.rankTable.E).breakDays;
   const base = parseGate({
-    id: ids.gateId(),
+    id: ids.next('g'),
     name: tpl.name,
     rank: tpl.rank,
     type: tpl.type,
@@ -295,7 +287,7 @@ export function cloneGateTemplate<S extends WorldParts>(
     breakDay: today + breakDays,
     monsters: tpl.monsters.map(m => (m.wave ? { monsterId: m.monsterId, count: m.count, wave: m.wave } : { monsterId: m.monsterId, count: m.count })),
     bossId: tpl.bossId,
-    mapId: resolvedMapId,
+    mapId: map.id,
     notes: tpl.notes,
   });
   if (!base) return refuse('missing');
@@ -303,7 +295,6 @@ export function cloneGateTemplate<S extends WorldParts>(
   const gate = tpl.bossDifficulty !== undefined && base.bossId !== null
     ? withDifficulty(base, [{ type: 'setBoss', level: tpl.bossDifficulty }])
     : base;
-  const withLib: S = nextLib === save.library ? save : { ...save, library: nextLib };
-  const nextSave = spawnGate(withLib, gate, [], stamp);
-  return { save: nextSave, gate, mapName: ex.map.name, mapAdded, mapReused, mapSkippedFull };
+  const nextSave = spawnGate({ ...save, seq: ids.seq() }, gate, [], stamp);
+  return { save: nextSave, gate, mapName: map.name };
 }

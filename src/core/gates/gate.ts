@@ -39,7 +39,7 @@ export type GateFields = {
   /** NPCs placed in this gate's raid (GM-only in worldDoc/shownOf; join solo runs counted through partyHeadcount). */
   npcs: GateNpc[];
   notes: string; createdDay: number; xpPaid: number;
-  /** The battle map its fights are fought on (an id in the GM's `library.maps`), or null for the open arena. */
+  /** The battle map its fights are fought on (a shipped seed map id or an id in the GM's `library.maps`), or null for the open arena. */
   mapId: MapId | null;
   /**
    * Who fought its last fight that was settled (`settleEncounter`, pay.ts): local hunter ids and players' sheet keys.

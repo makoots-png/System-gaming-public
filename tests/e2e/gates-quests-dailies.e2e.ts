@@ -1355,14 +1355,15 @@ test('GM clones a ready gate from Ready gates (10), reuses its paired map, edits
         maps: s.library.maps.length,
         gateId: g?.id ?? null,
         mapId: g?.mapId ?? null,
-        mapName: s.library.maps.find((m: any) => m.id === g?.mapId)?.name ?? null,
+        mapName: g?.mapId ? hunterApp.api.maps.get(g.mapId)?.name ?? null : null,
       };
     });
-    expect(afterFirst.maps).toBe(mapsBefore + 1);
+    expect(afterFirst.maps).toBe(mapsBefore);
+    expect(afterFirst.mapId).toBe('seed:drainage-culvert');
     expect(afterFirst.mapName).toBe('Drainage Culvert');
     expect(afterFirst.gateId).toBeTruthy();
 
-    // Cloning the same template a second time reuses the map by name rather than copying it twice.
+    // Cloning the same template a second time references the same shipped seed map without adding to library.maps.
     await fold.locator('[data-tpl-card="drainage-culvert-crawl"] [data-act="tpl-clone"]').tap();
     const afterSecond = await gm.evaluate(() => {
       const s = hunterApp.store.get();
@@ -1370,12 +1371,12 @@ test('GM clones a ready gate from Ready gates (10), reuses its paired map, edits
       return {
         maps: s.library.maps.length,
         gateCount: matching.length,
-        sameMap: matching.length === 2 && matching[0].mapId === matching[1].mapId,
+        sameMap: matching.length === 2 && matching[0].mapId === 'seed:drainage-culvert' && matching[1].mapId === 'seed:drainage-culvert',
       };
     });
-    expect(afterSecond).toEqual({ maps: mapsBefore + 1, gateCount: 2, sameMap: true });
+    expect(afterSecond).toEqual({ maps: mapsBefore, gateCount: 2, sameMap: true });
 
-    // The cloned gate is a standard editable gate showing its waves and paired map.
+    // The cloned gate is a standard editable gate showing its waves and paired seed map, and Edit keeps the seed selected.
     const clonedCard = gateCard(gm, afterFirst.gateId!);
     await expect(clonedCard).toContainText('Map: Drainage Culvert');
     await expect(clonedCard).toContainText('Wave 1');
@@ -1384,9 +1385,11 @@ test('GM clones a ready gate from Ready gates (10), reuses its paired map, edits
     await clonedCard.locator('[data-act="edit"]').tap();
     const editForm = clonedCard.locator('.gt-panel[data-form="edit"]');
     await expect(editForm).toBeVisible();
+    await expect(editForm.locator('select[name="map"]')).toHaveValue('seed:drainage-culvert');
     await editForm.locator('input[name="name"]').fill('Culvert Patrol');
     await editForm.locator('button[type="submit"]').tap();
     await expect(clonedCard.locator('.gt-name')).toHaveText('Culvert Patrol');
+    await expect(clonedCard).toContainText('Map: Drainage Culvert');
   });
 
   await test.step('player phone never sees Ready gates fold or GM-only template map and monster details', async () => {

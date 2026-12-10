@@ -10,6 +10,7 @@ import { spawnGate } from './gates/world.ts';
 import { saveId, seedId } from './ids.ts';
 import type { GateId, IdOf, MonsterId, NpcId } from './ids.ts';
 import type { LedgerSeat } from './ledger-types.ts';
+import { STARTER_MAP_ID } from './registry/maps.ts';
 import { SEEDS } from './registry/monsters.ts';
 import type { Rules } from './rules.ts';
 import type { Save } from './save.ts';
@@ -17,14 +18,10 @@ import type { Stamp } from './session-log.ts';
 import {
   LEDGER_NPC_NAMES,
   STARTER_GATE,
-  buildMissingStarterMap,
   buildMissingStarterNpcs,
   buildStarterGate,
   hasStarterGateVeteran,
-  hasStarterMap,
-  isGateUnfought,
   repairStarterGateNpcs,
-  resolveStarterGateMapId,
   starterGate,
   upgradeStarterGateInPlace,
   upgradeableStarterGate,
@@ -320,35 +317,24 @@ export function ledgerLoad(
   const addedNpcObjs = shouldSeedNpcs ? buildMissingStarterNpcs(save, () => next('npc_'), R) : [];
   const allNpcs = addedNpcObjs.length > 0 ? [...save.library.npcs, ...addedNpcObjs] : save.library.npcs;
 
-  const hasMap = hasStarterMap(save.library.maps);
-  const shouldSeedMap = existingGate === null
-    ? !hasMap
-    : (existingGate.mapId === null && isGateUnfought(save, existingGate) && !hasMap);
-  const addedMapObj = shouldSeedMap ? buildMissingStarterMap(save, () => next('mp'), R) : null;
-  const allMaps = addedMapObj ? [...save.library.maps, addedMapObj] : save.library.maps;
-  const starterMapId = resolveStarterGateMapId(allMaps);
-
   let newGateObj: Gate | null = null;
   let upgradedGateObj: Gate | null = null;
   let updatedGateObj: Gate | null = null;
   let repairedRoster = false;
 
   if (existingGate) {
-    const repairedNpcs = repairStarterGateNpcs(existingGate, allNpcs);
-    const repaired = repairedNpcs.mapId === null && addedMapObj !== null
-      ? { ...repairedNpcs, mapId: addedMapObj.id }
-      : repairedNpcs;
+    const repaired = repairStarterGateNpcs(existingGate, allNpcs);
     if (repaired !== existingGate) {
       updatedGateObj = repaired;
       repairedRoster = needsRosterRepair && hasStarterGateVeteran(repaired, allNpcs);
     }
   } else if (upgradeTarget) {
-    upgradedGateObj = upgradeStarterGateInPlace(upgradeTarget, allNpcs, starterMapId);
+    upgradedGateObj = upgradeStarterGateInPlace(upgradeTarget, allNpcs, STARTER_MAP_ID);
   } else if (allowSpawn) {
-    newGateObj = buildStarterGate(next('g'), save.world.day, allNpcs, starterMapId);
+    newGateObj = buildStarterGate(next('g'), save.world.day, allNpcs, STARTER_MAP_ID);
   }
 
-  if (addedNpcObjs.length === 0 && !addedMapObj && !newGateObj && !upgradedGateObj && !updatedGateObj) {
+  if (addedNpcObjs.length === 0 && !newGateObj && !upgradedGateObj && !updatedGateObj) {
     return {
       save,
       gate: existingGate,
@@ -364,8 +350,8 @@ export function ledgerLoad(
   const gates = replacedGate
     ? save.gates.map(g => (g.id === replacedGate.id ? replacedGate : g))
     : save.gates;
-  const library = (addedNpcObjs.length > 0 || addedMapObj !== null)
-    ? { ...save.library, npcs: allNpcs, maps: allMaps }
+  const library = addedNpcObjs.length > 0
+    ? { ...save.library, npcs: allNpcs }
     : save.library;
 
   let nextSave: Save = {

@@ -183,15 +183,15 @@ const UNIT_CASES: Record<UnitMakerId, () => void> = {
       difficultyEvents: [],
     };
     // Prove editGate actually writes edit.npcs (starting from npcs: []), preserves on omit, clears on [], and parseGate round-trips it.
-    const written = editGate(save, gate.id, { ...edit, npcs: [...gate.npcs] }, STAMP);
+    const written = editGate(save, gate.id, { ...edit, npcs: [...gate.npcs] }, STAMP, RULES);
     expect(isRefused(written)).toBe(false);
     if (!isRefused(written)) {
       expect(written.gates[0]).toEqual(gate);
       expect(parseGate(JSON.parse(JSON.stringify(written.gates[0])))).toEqual(gate);
-      const kept = editGate(written, gate.id, edit, STAMP);
+      const kept = editGate(written, gate.id, edit, STAMP, RULES);
       expect(isRefused(kept)).toBe(false);
       if (!isRefused(kept)) expect(kept.gates[0]!.npcs).toEqual(gate.npcs);
-      const cleared = editGate(written, gate.id, { ...edit, npcs: [] }, STAMP);
+      const cleared = editGate(written, gate.id, { ...edit, npcs: [] }, STAMP, RULES);
       expect(isRefused(cleared)).toBe(false);
       if (!isRefused(cleared)) expect(cleared.gates[0]!.npcs).toEqual([]);
     }

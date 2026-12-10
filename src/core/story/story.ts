@@ -7,13 +7,14 @@
 // A new part of a chapter is the recipe "A part of a chapter" (notes section 9): a field of `Chapter`, its reader in
 // `parseChapter`, its words in `chapterWindow` and `storyLines`, and a case in tests/story.test.ts.
 import { dueAt } from '../day.ts';
-import { grant, idsFrom } from '../hunter/grant.ts';
+import { grant } from '../hunter/grant.ts';
 import type { Day, Granted, VitalsAt } from '../hunter/grant.ts';
 import { record } from '../hunter/chronicle.ts';
 import { cleanObjectives, issueQuest, withTold } from '../hunter/quests.ts';
 import { GM_QUEST_KINDS } from '../hunter/quest-rights.ts';
 import { newRewards, parseRewards, parseWords, rewardLines } from '../rewards.ts';
 import type { RewardRules, Rewards, SystemWords } from '../rewards.ts';
+import { idsFrom } from '../ids.ts';
 import type { HunterId, StoryId } from '../ids.ts';
 import { oneOf } from '../one-of.ts';
 import type { QuestOffer } from '../protocol.ts';

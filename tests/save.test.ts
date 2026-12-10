@@ -714,12 +714,20 @@ describe('what a repair fixes', () => {
     expect(parseRaw({ schema: SCHEMA, hunters: [], library: {} }).library.rewards).toEqual([]);
   });
 
-  test('the GM\'s battle maps: each named, read by parseBattleMap, an id each, at most 50', () => {
-    const library = { maps: [{ id: 'mp1', name: ' Crypt ', w: 6, h: 4, tiles: '#'.repeat(24), fog: true, mood: 'grim' }, { name: '' }, 'junk', { name: 'Field' }] };
+  test('the GM\'s battle maps: each named, read by parseBattleMap, an id each, seed: ids dropped, at most 50', () => {
+    const library = { maps: [
+      { id: 'mp1', name: ' Crypt ', w: 6, h: 4, tiles: '#'.repeat(24), fog: true, mood: 'grim' },
+      { id: 'seed:tidewall-cannery', name: 'Spoofed Seed', w: 6, h: 4, tiles: '.'.repeat(24) },
+      { id: 'seed:custom-hand-edit', name: 'Fake Seed', w: 6, h: 4, tiles: '.'.repeat(24) },
+      { name: '' },
+      'junk',
+      { name: 'Field' },
+    ] };
     const kept = parseRaw({ schema: SCHEMA, hunters: [], library }).library.maps;
     expect(kept.map(m => [m.name, m.w, m.h, m.fog])).toEqual([['Crypt', 6, 4, true], ['Field', RULES.fight.grid.w, RULES.fight.grid.h, false]]);
     expect(kept[0]).not.toHaveProperty('mood');
     expect(kept[1]!.id).toMatch(/^mp/);
+    expect(kept.some(m => m.id.startsWith('seed:'))).toBe(false);
     const many = Array.from({ length: 60 }, (_, i) => ({ id: `mp${i + 1}`, name: `M${i}` }));
     expect(parseRaw({ schema: SCHEMA, hunters: [], library: { maps: many } }).library.maps).toHaveLength(50);
     expect(parseRaw({ schema: SCHEMA, hunters: [], library: {} }).library.maps).toEqual([]);

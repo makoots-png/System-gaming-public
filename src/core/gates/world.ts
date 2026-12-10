@@ -13,6 +13,7 @@ import type { Refused, Step } from '../save-step.ts';
 import { fought } from '../combat/fight-save.ts';
 import type { Beside } from '../combat/fight-save.ts';
 import type { Result } from '../combat/fight-types.ts';
+import { mapOf } from '../registry/maps.ts';
 import type { Rules } from '../rules.ts';
 import { told } from '../session-log.ts';
 import { compareTimes } from '../day.ts';
@@ -176,17 +177,17 @@ export type GateEdit = {
 };
 /**
  * The GM's edit of gate `id`: an empty name or a break day of 0 keeps the old one, a break day under 1 is day 1, a map
- * the library lacks none. Then difficulty events (with `bossRemoved` when `bossId` is cleared), status, and the break
- * check of an edit (`BREAK_CHECK.edited`).
+ * neither shipped nor in the library becomes none. Then difficulty events (with `bossRemoved` when `bossId` is cleared),
+ * status, and the break check of an edit (`BREAK_CHECK.edited`).
  */
-export function editGate<S extends WorldParts>(save: S, id: string, edit: GateEdit, stamp: Stamp): Next<S> {
+export function editGate<S extends WorldParts>(save: S, id: string, edit: GateEdit, stamp: Stamp, R: Rules): Next<S> {
   const at = save.gates.findIndex(g => g.id === id);
   if (at < 0) return refuse('missing');
   const old = save.gates[at]!;
   const fields: Gate = {
     ...old, name: edit.name.trim().slice(0, 60) || old.name, rank: edit.rank, type: edit.type, breakDay: Math.max(1, Math.trunc(edit.breakDay) || old.breakDay),
     monsters: edit.monsters, bossId: edit.bossId, npcs: edit.npcs ?? old.npcs, notes: edit.notes.trim().slice(0, 500),
-    mapId: save.library.maps.find(m => m.id === edit.mapId)?.id ?? null, solo: edit.solo,
+    mapId: mapOf(save, edit.mapId, R)?.id ?? null, solo: edit.solo,
   };
   const diffEvents: DifficultyEvent[] = [
     ...(edit.difficultyEvents ?? []),
