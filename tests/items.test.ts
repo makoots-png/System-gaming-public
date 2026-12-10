@@ -633,11 +633,12 @@ group('ranked Gate Keys (F6, F31)', () => {
     expect(lootPool(RULES).filter(i => i.type === 'key' && i.key)).toHaveLength(6);
   });
 
-  test('parseItem keeps key.rank only on type key with a valid rank and drops it otherwise', () => {
+  test('parseItem keeps key.rank only on type key with a valid rank and drops it otherwise, and drops tell on type key', () => {
     expect(parseItem({ name: 'Silver Key', type: 'key', rar: 'rare', key: { rank: 'C' } })?.key).toEqual({ rank: 'C' });
     expect(parseItem({ name: 'Plain Key', type: 'key', rar: 'common' })).not.toHaveProperty('key');
     expect(parseItem({ name: 'Bad Rank Key', type: 'key', rar: 'common', key: { rank: 'Z' } })).not.toHaveProperty('key');
     expect(parseItem({ name: 'Not A Key', type: 'misc', rar: 'common', key: { rank: 'E' } })).not.toHaveProperty('key');
+    expect(parseItem({ name: 'Quiet Key', type: 'key', rar: 'common', key: { rank: 'E' }, tell: true })).not.toHaveProperty('tell');
   });
 });
 

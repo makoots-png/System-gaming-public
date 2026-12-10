@@ -526,8 +526,19 @@ test('in a room with timed personal gates off, buying and using a Gate Key opens
   await keyCard.locator('[data-buy]').tap();
   await expect(kai!.page.locator('#toasts .toast').last()).toContainText('Purchased Gate Key (E).');
 
-  // Switch to Items, tap Open gate, confirm, and jump to Gates from the System window
+  // Switch to Items; inventory.use (table.js one-tap path) must not spend a Gate Key without confirmation
   await kai!.page.locator('#view-status [data-tab="items"]').tap();
+  const oneTapResult = await kai!.page.evaluate(() => {
+    const d = hunterApp.store.get();
+    const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+    const keyLine = h.items.find((x: any) => x.kind === 'ref' && x.defId === 'b:gate-key-e');
+    const used = hunterApp.api.inventory.use(h.id, keyLine.id);
+    const after = hunterApp.store.get().hunters.find((x: any) => x.id === h.id)!;
+    return { used, gates: after.solo.gates.length, qty: after.items.find((x: any) => x.id === keyLine.id)?.qty ?? 0 };
+  });
+  expect(oneTapResult).toEqual({ used: false, gates: 0, qty: 1 });
+
+  // Tap Open gate, confirm, and jump to Gates from the System window
   const bagKey = kai!.page.locator('#view-status [data-item]', { hasText: 'Gate Key (E)' });
   await bagKey.locator('[data-use]').tap();
   const confirmDlg = kai!.page.locator('.sys-overlay.show', { hasText: 'Use Gate Key (E)?' });

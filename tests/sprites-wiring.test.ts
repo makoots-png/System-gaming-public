@@ -36,7 +36,7 @@ import { openGrid, place, tiles } from '../src/core/combat/space.ts';
 import { cost, tick } from '../src/core/combat/timeline.ts';
 import { NO_TWEAK } from '../src/core/hunter/derive.ts';
 import { newHunter, parseSheetHunter } from '../src/core/hunter/hunter.ts';
-import { untouched } from '../src/core/party.ts';
+import { untouched } from '../src/core/untouched.ts';
 import { withBadge, withFigure } from '../src/core/hunter/identity.ts';
 import { fightId, parseDeviceId, parseSheetKey, saveId } from '../src/core/ids.ts';
 import { DOCS, DOC_MAX } from '../src/core/protocol.ts';

@@ -35,7 +35,7 @@ import { cid, day, dev, gmKey, hid, iid, qid, rbid, room, shid, tid } from './fi
 import { dayKey } from '../src/core/day.ts';
 import { rowHp } from '../src/core/combat/row-hp.ts';
 import { bagOf } from '../src/core/hunter/inventory.ts';
-import { untouched } from '../src/core/party.ts';
+import { untouched } from '../src/core/untouched.ts';
 import { DAGGER_DEF_ID, customId } from './fixtures/items.ts';
 
 type Raw = Record<string, any>;

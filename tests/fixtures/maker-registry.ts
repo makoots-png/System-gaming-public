@@ -39,6 +39,7 @@ export const ROUNDTRIP_REGISTRY = [
   { id: 'roll-tables', viewFile: 'src/views/gm.js', opensMaker: false, coverage: 'both', description: 'GM roll tables editor (gm.js + settings.ts)' },
   { id: 'item-def', viewFile: 'src/views/loot.js', opensMaker: true, coverage: 'unit', description: 'Item def save by id: the Bag\'s Edit and the Workshop\'s (library.ts saveItemDef, item sync PR 2)' },
   { id: 'typed-weapon', viewFile: 'src/views/loot.js', opensMaker: true, coverage: 'both', description: 'Weapon with custom damageType (loot.js + items.ts)' },
+  { id: 'gate-key', viewFile: 'src/views/loot.js', opensMaker: true, coverage: 'both', description: 'Gate Key item carrying key.rank (loot.js + items.ts)' },
   { id: 'true-ability', viewFile: 'src/views/skills.js', opensMaker: true, coverage: 'both', description: 'Active skill with true damage effect (skills.js + maker.js)' },
   { id: 'grievous-cut', viewFile: 'src/views/skills.js', opensMaker: true, coverage: 'both', description: 'Active skill applying Grievous Wounds with custom healing cut (skills.js + maker.js)' },
   { id: 'dispel-helpful', viewFile: 'src/views/skills.js', opensMaker: true, coverage: 'both', description: 'Active skill dispelling helpful statuses (skills.js + maker.js)' },

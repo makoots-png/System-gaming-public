@@ -16,7 +16,6 @@ import { parseGateBlueprint } from './gates/templates.ts';
 import type { GateBlueprint } from './gates/templates.ts';
 import { parseApplied, parseHeld } from './applied.ts';
 import { SYNC_OWNER } from './sync-owner.ts';
-export { SYNC_OWNER };
 import { parseOutbox } from './sync/outbox.ts';
 import { parseSeen } from './sync/seen.ts';
 import { parseFightHeard } from './sync/fight-heard.ts';

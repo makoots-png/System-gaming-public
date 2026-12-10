@@ -447,6 +447,7 @@ export type InventoryApi = {
   rollLoot(rank: Rank, o?: { boss?: boolean; share?: number }): LootDrop<ItemGrant>[];
   equip(hid: string, itemId: string): boolean;
   unequip(hid: string, slot: Slot): void;
+  /** Uses a consumable item (never a Gate Key: keys open only through the Bag's confirmed `gates.useKey` path). */
   use(hid: string, itemId: string): unknown;
   /** The purchase written, or why not: the step's refusal (inventory.ts `buy`: `dead`, `borrow-off`, `no-payoff`, `over-cap`), `no-hunter`, `no-item` for a template that does not read, or the store's. */
   buy(hid: string, defId: ItemDefId): Applied;

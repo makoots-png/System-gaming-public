@@ -257,7 +257,16 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
     get length(): number { return disk.size; },
   };
   const g = globalThis as unknown as Record<string, unknown>;
-  const real = { setTimeout: g.setTimeout, clearTimeout: g.clearTimeout };
+  const real = {
+    setTimeout: g.setTimeout,
+    clearTimeout: g.clearTimeout,
+    addEventListener: g.addEventListener,
+    localStorage: g.localStorage,
+    sessionStorage: g.sessionStorage,
+    document: g.document,
+    requestAnimationFrame: g.requestAnimationFrame,
+    cancelAnimationFrame: g.cancelAnimationFrame,
+  };
   /** Moves the clock to `t`, running each timer that falls due on the way, in order. */
   const advance = (t: number): void => {
     for (;;) {
@@ -346,6 +355,24 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       expect(persistCalls, 'staying in the same room does not re-ask on sync-link').toBe(2);
       drawFrame();
 
+      // Swapping in an onboarded save by importSave or restore on a phone not yet onboarded asks for persistent storage.
+      const onboardedCopy = JSON.parse(JSON.stringify(store.get()));
+      store.update(s => { s.settings.onboarded = false; s.settings.sync.room = null; });
+      drawFrame();
+      const importPersist = waitPersist();
+      expect(store.importSave(onboardedCopy)).toBe('replaced');
+      await importPersist;
+      expect(persistCalls, 'importSave onto an un-onboarded phone asks for persistent storage').toBe(3);
+
+      // Backup the onboarded save, reset onboarded to false, then restore the backup: restore asks for persistent storage too.
+      expect(store.backupNow('manual')).toBe(true);
+      store.update(s => { s.settings.onboarded = false; s.settings.sync.room = null; });
+      drawFrame();
+      const restorePersist = waitPersist();
+      expect(store.restore(0)).toBe('replaced');
+      await restorePersist;
+      expect(persistCalls, 'restore onto an un-onboarded phone asks for persistent storage').toBe(4);
+
       // Export from a ready tab (used by the stuck-update takeover) strips phone secrets while preserving unsaved edits.
       store.update(s => {
         s.hunters[0]!.name = 'Unsaved During Stuck';
@@ -359,6 +386,7 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       expect(exported.settings.sync.gmKeys).toBeUndefined();
     } finally {
       Object.assign(g, real, { navigator: prevNav });
+      for (const [k, v] of Object.entries(real)) if (v === undefined) delete g[k];
     }
   });
 });

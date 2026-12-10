@@ -336,10 +336,15 @@ export type Replaced = 'replaced' | 'unkept';
  */
 function replace(next: Save, backupReason: string, reason: string, anyway: boolean): Replaced {
   if (!pushBackup(backupReason, currentText(), backupCap(state)) && !anyway) return 'unkept';
+  const wasOnboarded = state.settings.onboarded;
+  const wasRoom = state.settings.sync.room;
   // a campaign whose catalog this phone holds no key for gets a catalog of its own at once (item-refs.ts `importRekey`)
   state = importRekey(keepPhone(next, state), randCatalogKey());
   newCampaignTold(state);
   carry(storeStep(life, { type: 'replaced' }), null, true);
+  if ((!wasOnboarded && state.settings.onboarded) || (wasRoom === null && state.settings.sync.room !== null)) {
+    void requestPersistentStorage();
+  }
   emit({ reason, replaced: true });
   return 'replaced';
 }

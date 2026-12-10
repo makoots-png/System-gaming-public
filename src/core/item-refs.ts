@@ -7,7 +7,7 @@
 // What the walk covers is a campaign's content: its hunters (bags, quests' rewards), the stash, the shop, the loot
 // waiting, the gates' clear presets, the monsters' loot, the library's rewards, feats and stories, and the daily
 // reward's override. A phone's own records (offers, asks, outbox) are this phone's and never come in a file
-// (save.ts `SYNC_OWNER`): an offer's goods carry their defs whole, and `heardStep` keeps those while the offer is open.
+// (sync-owner.ts `SYNC_OWNER`): an offer's goods carry their defs whole, and `heardStep` keeps those while the offer is open.
 import { catalogIdOf } from './catalog-id.ts';
 import { catalogOfItemDefId, customItemDefId, isCustomItemDefId, stampOfItemDefId } from './ids.ts';
 import type { CatalogId, CatalogKey, ItemDefId } from './ids.ts';

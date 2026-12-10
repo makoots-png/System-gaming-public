@@ -41,7 +41,7 @@ export const MAX_FIGHT_STEPS = 500;
 /**
  * Average steps-per-fight budget factor: about 1.5x the highest average of the rows on `DEFAULT_WORK_BUDGET`, 92.5
  * steps/fight (Act 1 Wave 2 (bare, 6p, Lv.2): 9,254 steps in 100 fights). Necromancer solo-army vs Zaratan averages
- * 136.7 (27,342 steps in 200 fights) and fits because its `workBudget(250)` allows 33,750.
+ * 136.7 (27,342 steps in 200 fights) and carries its own explicit 200 steps/fight budget in `tests/necromancer-solo-sim.test.ts`.
  */
 export const MAX_STEPS_PER_FIGHT = 135;
 

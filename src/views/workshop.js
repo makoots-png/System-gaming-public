@@ -7,8 +7,8 @@
 import { BUILT_IN_STATUSES } from '../core/registry/statuses.ts';
 import { monsterSheetOf } from '../core/registry/monsters.ts';
 import { NPC_BOUNDS, NPC_SKILL_INFO, copyNpc, npcPresetOf, npcWorth } from '../core/registry/npcs.ts';
-import { npcDeleteConfirmBody } from '../core/gates/gate.ts';
-import { GATE_BLUEPRINT_BOUNDS, GATE_TEMPLATE_WORDS, templateRows } from '../core/gates/templates.ts';
+import { GATE_BOUNDS, npcDeleteConfirmBody } from '../core/gates/gate.ts';
+import { GATE_TEMPLATE_WORDS, templateRows } from '../core/gates/templates.ts';
 import { LIMITS } from '../core/save.ts';
 import { atLibrary } from '../core/save-step.ts';
 import { ITEM_DEL_WORDS, copyName, duplicateEntry, namedLike, removeEntry, removeItemDef, removeStatus, removeStory, saveEntry, saveItemDef, saveStatus, savedWords } from '../core/library.ts';
@@ -342,7 +342,7 @@ export function register(app) {
         return;
       }
       if (a === 'startGate') return void await A().gates.startTemplate(bp.id);
-      if (a === 'dup') return void dup('gates', bp, 'gt', GATE_BLUEPRINT_BOUNDS.name, LIMITS.libraryGates);
+      if (a === 'dup') return void dup('gates', bp, 'gt', GATE_BOUNDS.name, LIMITS.libraryGates);
       if (a === 'del' && await ui.confirm({ title: GATE_TEMPLATE_WORDS.deleteTitle(bp.name), body: GATE_TEMPLATE_WORDS.deleteBody, danger: true, confirmLabel: GATE_TEMPLATE_WORDS.deleteConfirm })) {
         if (ui.wrote('Workshop', store.apply('library-gate-del', atLibrary(l => removeEntry(l, 'gates', bp.id))))) {
           ui.toast('Workshop', GATE_TEMPLATE_WORDS.deletedToast(bp.name));

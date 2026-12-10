@@ -21,9 +21,18 @@ export type ItemEffects = { readonly rar: string; readonly grade?: Grade; readon
 export const REVIVE_TEXT = `Revives a dead hunter at ${REVIVE_HP} HP (outside a fight).`;
 /** What a rank-capped consumable says on its detail card (src/core/hunter/use.ts `usableAtRank`). */
 export const RANK_CAP_TEXT = 'For hunters of this rarity\'s rank or lower.';
+/** The reward-cap shape printed in keyed personal gate lines (`solo.ts` `keyCeiling`). */
+export type GateKeyCapValues = { readonly xp: number; readonly gold: number; readonly crystal: number; readonly maxItems: number };
+/** The keyed personal gate settlement sentence, with exact cap values when supplied (`solo.ts` `keyCeiling`). */
+export const gateKeyCapText = (rank: Rank, cap?: GateKeyCapValues): string => (cap
+  ? `Rewards settle right away (up to ${cap.xp.toLocaleString('en-US')} XP, ${cap.gold.toLocaleString('en-US')} gold, ${cap.crystal.toLocaleString('en-US')} mana crystal, and ${cap.maxItems} ${cap.maxItems === 1 ? 'item' : 'items'}).`
+  : `Rewards settle right away within the ${rank}-rank cap.`);
 /** What a Gate Key says on its detail card and maker preview (src/core/gates/solo.ts `keyUsed`). */
 export const gateKeyText = (rank: Rank): string =>
-  `Opens one ${rank}-rank personal gate. Rewards settle right away within the ${rank}-rank cap.`;
+  `Opens one ${rank}-rank personal gate. ${gateKeyCapText(rank)}`;
+/** What the Gate Key confirm dialog says before spending one (`inventory.js`). */
+export const gateKeyConfirmText = (name: string, rank: Rank, hours: number, cap?: GateKeyCapValues): string =>
+  `Spend 1 ${name} to open one ${rank}-rank personal gate. It stays open for ${hours} ${hours === 1 ? 'hour' : 'hours'}. ${gateKeyCapText(rank, cap)}`;
 
 /** Every op an item does when used. */
 export const effectsOf = (item: ItemEffects): Op[] => [...(item.effects ?? [])];

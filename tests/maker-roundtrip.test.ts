@@ -44,6 +44,7 @@ import {
   WORST_FEAT_COUNT,
   WORST_GUILD,
   WORST_IDENTITY,
+  WORST_ITEM_KEY,
   WORST_ITEM_TYPED_WEAPON,
   WORST_MAP,
   WORST_MONSTER_BOSS,
@@ -307,6 +308,14 @@ const UNIT_CASES: Record<UnitMakerId, () => void> = {
     const back = parseItem(JSON.parse(JSON.stringify(tpl)));
     expect(back).toEqual(tpl);
     expect(back?.damageType).toBe('true');
+  },
+
+  'gate-key'() {
+    const { id: _id, ...tpl } = WORST_ITEM_KEY;
+    const back = parseItem(JSON.parse(JSON.stringify(tpl)));
+    expect(back).toEqual(tpl);
+    expect(back?.key).toEqual({ rank: 'C' });
+    expect(back).not.toHaveProperty('tell');
   },
 
   'true-ability'() {

@@ -4862,3 +4862,48 @@ test('nothing outside freshRemoteJoins calls remoteJoin, remoteShadowJoin, remot
     'route every remote fight join through freshRemoteJoins in src/views/combat.js instead of calling remoteJoin, remoteShadowJoin, remoteRow, or remoteShadowRow directly',
   ).toEqual([]);
 });
+
+test('only src/core/gates/solo.ts passes SelfPayCtx.approved', async () => {
+  // review-g15: SelfPayCtx.approved bypasses the one reward router (pending.ts `ROUTE`). Only keyed personal gate
+  // settlement in `src/core/gates/solo.ts` (clamped by `keyCeiling`) may pass it.
+  const APPROVED_ALLOWED = new Set(['src/core/gates/solo.ts', 'src/core/hunter/pending.ts']);
+  const selfPayRefRe = /\b(?:selfPay|selfPaid|SelfPayCtx)\b/;
+  const approvedPropRe = /(?:^|[{,\s])approved\s*(?::|,|\})/;
+
+  const badApprovedHits = (file: string, src: string): Line[] => {
+    if (APPROVED_ALLOWED.has(file)) return [];
+    if (!selfPayRefRe.test(src)) return [];
+    const lines = src.split('\n');
+    const bad: Line[] = [];
+    for (let idx = 0; idx < lines.length; idx++) {
+      const text = lines[idx]!;
+      if (isComment(text)) continue;
+      const code = text.replace(/\/\/.*$/, '');
+      if (approvedPropRe.test(code)) bad.push({ file, line: idx + 1, text });
+    }
+    return bad;
+  };
+
+  // Self-tests: catches direct, spread, shorthand, and typed-ctx passing of `approved` outside solo.ts.
+  expect(badApprovedHits('src/core/gates/solo.ts', 'selfPay(s, hid, r, { ...c, approved: true });')).toEqual([]);
+  expect(badApprovedHits('src/core/hunter/pending.ts', 'export type SelfPayCtx = { readonly approved?: boolean };')).toEqual([]);
+  expect(badApprovedHits('src/core/hunter/noticed.ts', 'selfPaid(s, hid, r, { ...c, seat: ALONE });')).toEqual([]);
+  expect(badApprovedHits('src/core/hunter/noticed.ts', 'selfPaid(s, hid, r, { ...c, approved: true });').length).toBe(1);
+  expect(badApprovedHits('src/core/hunter/noticed.ts', 'const ctx: SelfPayCtx = { ...c, approved };\nselfPay(s, hid, r, ctx);').length).toBe(1);
+  expect(badApprovedHits('src/core/gates/pay.ts', 'selfPay(s, hid, r, { ...c, ...(ok ? { approved: true } : {}) });').length).toBe(1);
+
+  const soloSrc = await Bun.file(`${ROOT}/src/core/gates/solo.ts`).text();
+  expect(approvedPropRe.test(soloSrc), 'src/core/gates/solo.ts still passes SelfPayCtx.approved').toBe(true);
+
+  const hits: Line[] = [];
+  const names = (await readdir(`${ROOT}/src`, { recursive: true })).filter(name => /\.(ts|js)$/.test(name)).sort();
+  for (const name of names) {
+    const file = `src/${name}`;
+    const src = await Bun.file(`${ROOT}/${file}`).text();
+    hits.push(...badApprovedHits(file, src));
+  }
+  expect(
+    report(hits),
+    'only src/core/gates/solo.ts may pass SelfPayCtx.approved (all other self-paid rewards must route through pending.ts ROUTE)',
+  ).toEqual([]);
+});

@@ -22,6 +22,7 @@ import {
   WORST_ITEM_BULWARK,
   WORST_ITEM_CONSUMABLE,
   WORST_ITEM_FINESSE,
+  WORST_ITEM_KEY,
   WORST_ITEM_TYPED_WEAPON,
   WORST_ITEM_WORN,
   WORST_MAP,
@@ -51,7 +52,7 @@ import {
 const COVERED_E2E_IDS: readonly MakerId[] = [
   'status', 'item', 'skill', 'skill-swap', 'monster', 'npc', 'rewards', 'bundle', 'map', 'feat', 'story',
   'quest', 'gate', 'gate-blueprint', 'preset', 'title', 'guild', 'identity', 'rules-overrides', 'roll-tables',
-  'typed-weapon', 'true-ability', 'grievous-cut', 'dispel-helpful', 'zone-erase', 'stacks-by', 'overhealed',
+  'typed-weapon', 'gate-key', 'true-ability', 'grievous-cut', 'dispel-helpful', 'zone-erase', 'stacks-by', 'overhealed',
 ];
 
 const mustFormula = (text: string) => {
@@ -123,6 +124,7 @@ const WORST_ITEMS = {
   finesse: defOf(WORST_ITEM_FINESSE),
   consumable: defOf(WORST_ITEM_CONSUMABLE),
   typedWeapon: defOf(WORST_ITEM_TYPED_WEAPON),
+  gateKey: defOf(WORST_ITEM_KEY),
 };
 
 test('registry check: every e2e-registered maker and editor is exercised by this suite', () => {
@@ -195,6 +197,7 @@ test('Workshop makers: open worst-case saved values across all eight kinds and s
     { label: 'item (finesse strike weapon with formula dice)', ws: 'item', id: itemIds.finesse, overlay: '.lf-overlay', expected: WORST_ITEMS.finesse, read: () => libraryItem(itemIds.finesse) },
     { label: 'item (consumable revive/rankCap/tell/target)', ws: 'item', id: itemIds.consumable, overlay: '.lf-overlay', expected: WORST_ITEMS.consumable, read: () => libraryItem(itemIds.consumable) },
     { label: 'typed-weapon (weapon with damageType true)', ws: 'item', id: itemIds.typedWeapon, overlay: '.lf-overlay', expected: WORST_ITEMS.typedWeapon, read: () => libraryItem(itemIds.typedWeapon) },
+    { label: 'gate-key (key item carrying key.rank)', ws: 'item', id: itemIds.gateKey, overlay: '.lf-overlay', expected: WORST_ITEMS.gateKey, read: () => libraryItem(itemIds.gateKey) },
     { label: 'skill (active with null-duration zone + kits)', ws: 'skill', id: WORST_SKILL_ACTIVE.id, overlay: '.skm-overlay', expected: WORST_SKILL_ACTIVE, read: () => page.evaluate(id => hunterApp.store.get().library.skills.find((x: any) => x.id === id), WORST_SKILL_ACTIVE.id) },
     { label: 'skill (reaction)', ws: 'skill', id: WORST_SKILL_REACTION.id, overlay: '.skm-overlay', expected: WORST_SKILL_REACTION, read: () => page.evaluate(id => hunterApp.store.get().library.skills.find((x: any) => x.id === id), WORST_SKILL_REACTION.id) },
     { label: 'skill (passive large bonus + worn icon/label)', ws: 'skill', id: WORST_SKILL_PASSIVE.id, overlay: '.skm-overlay', expected: WORST_SKILL_PASSIVE, read: () => page.evaluate(id => hunterApp.store.get().library.skills.find((x: any) => x.id === id), WORST_SKILL_PASSIVE.id) },

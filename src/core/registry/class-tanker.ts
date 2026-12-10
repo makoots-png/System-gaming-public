@@ -82,7 +82,7 @@ const BASE_GUARD: ClassWorn = makeIronGuard({
   roundShield: '0.02 * hpmax',
 });
 
-const UNBREAKABLE_BULWARK: ClassWorn = makeIronGuard({
+export const UNBREAKABLE_BULWARK: ClassWorn = makeIronGuard({
   key: KEY_GUARD_UP,
   label: 'Unbreakable Bulwark',
   desc: 'Take 12% less damage, gain 8 armor and 8 magic resist, and gain an 8% max HP shield at the start of each round.',

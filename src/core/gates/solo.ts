@@ -35,6 +35,7 @@ import type { LifeState, Maxima, Vitals } from '../hunter/vitals.ts';
 import { isEmptyReward, newRewards } from '../rewards.ts';
 import type { Rewards } from '../rewards.ts';
 import { clearCrystalEach, personalCrystal } from '../hunter/crystal.ts';
+import { gateKeyCapText } from '../effects.ts';
 import { resolveGrant } from '../registry/item-book.ts';
 import type { ItemGrant, ResolvedItem } from '../registry/item-book.ts';
 import { RARITIES } from '../registry/items.ts';
@@ -196,13 +197,18 @@ export type KeyCeiling = {
 
 /**
  * The advance-approval reward cap for a keyed personal gate of `rank` under `R`: at most `solo.pack[1]` normal
- * monsters' XP at `rank`, at most the rank's top loot gold times `solo.lootShare`, `personalCrystal(rank, R)`, and at
- * most 1 non-reviving item whose rarity appears with positive weight on `rank`'s loot table.
+ * monsters' XP at `rank` (including trait XP factors and any typed seed monster XP on normal non-scripted seeds of
+ * `rank`), at most the rank's top loot gold times `solo.lootShare`, `personalCrystal(rank, R)`, and at most 1
+ * non-reviving item whose rarity appears with positive weight on `rank`'s loot table.
  */
 export function keyCeiling(rank: Rank, R: Rules): KeyCeiling {
   const rankRow = R.rankTable[rank] ?? R.rankTable.E;
   const maxPack = Math.max(1, R.solo.pack[1] ?? R.solo.pack[0] ?? 1);
-  const xp = Math.max(0, Math.round(rankRow.xp * R.fight.kinds.normal.xp)) * maxPack;
+  const baseNormalXp = Math.max(0, Math.round(rankRow.xp * R.fight.kinds.normal.xp));
+  const maxSeedXp = seedMonsters(R)
+    .filter(m => m.kind === 'normal' && !m.scripted && m.rank === rank)
+    .reduce((hi, m) => Math.max(hi, monsterXp(m, R)), baseNormalXp);
+  const xp = maxSeedXp * maxPack;
   const lootRow = R.loot[rank] ?? R.loot.E;
   const hiGold = lootRow.gold ? Math.max(lootRow.gold[0] ?? 0, lootRow.gold[1] ?? lootRow.gold[0] ?? 0) : 0;
   const gold = Math.max(0, Math.floor(hiGold * R.solo.lootShare));
@@ -960,9 +966,9 @@ export const SOLO_WORDS = {
   keyPays: (rank: Rank): string => `Pays right away (${rank}-rank cap)`,
 } as const;
 /** The lines of a personal gate's news window ("A GATE HAS APPEARED"): its rank, that it is entered alone (and keyed settlement if opened by a key), when it closes. */
-export const personalNews = (g: Pick<PersonalGate, 'rank' | 'closesAt' | 'keyRank'>, nowMs: number): string[] => [
+export const personalNews = (g: Pick<PersonalGate, 'rank' | 'closesAt' | 'keyRank'>, nowMs: number, R?: Rules): string[] => [
   `Rank: ${g.rank}`,
-  g.keyRank ? `Opened with a Gate Key. Rewards settle right away within the ${g.keyRank}-rank cap.` : 'This is a personal gate. Enter it alone.',
+  g.keyRank ? `Opened with a Gate Key. ${gateKeyCapText(g.keyRank, R ? keyCeiling(g.keyRank, R) : undefined)}` : 'This is a personal gate. Enter it alone.',
   `${closesIn(g, nowMs)}.`,
 ];
 /** When a personal gate closes, from `nowMs`: in hours, or in minutes in its last hour. */

@@ -23,9 +23,10 @@ import { ITEM_BOUNDS } from './registry/items.ts';
 import { catalogOfItemDefId, customItemDefId, isBuiltInItemId, isCustomItemDefId, parseItemDefId, saveId, seedId, seedSlugOf } from './ids.ts';
 import type { ItemDefId, MapId, MonsterId, NpcId } from './ids.ts';
 import * as ITEM_REFS from './item-refs.ts';
-import { GATE_BLUEPRINT_BOUNDS, parsePackGate } from './gates/templates.ts';
+import { parsePackGate } from './gates/templates.ts';
 import type { GateBlueprint, GateBlueprintData, PackGate, PackGateMonster, PackGateNpc, PackPlaces, PackSeedOrIdxRef } from './gates/templates.ts';
 import { stripPresetState } from './gates/preset.ts';
+import { GATE_BOUNDS } from './gates/gate.ts';
 import type { GateMonster, GateNpc } from './gates/gate.ts';
 import { parseMonster } from './registry/monsters.ts';
 import type { MonsterTemplate } from './registry/monsters.ts';
@@ -467,7 +468,7 @@ export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: Me
       preset: g.preset,
     };
   });
-  const mergedGates = mergeNamed<GateBlueprint>(L.gates, resolvedGates, mode, PACK_CAP.gates, GATE_BLUEPRINT_BOUNDS.name, () => saveId('gt', ++seq), report.gates);
+  const mergedGates = mergeNamed<GateBlueprint>(L.gates, resolvedGates, mode, PACK_CAP.gates, GATE_BOUNDS.name, () => saveId('gt', ++seq), report.gates);
   const library: Library = {
     statuses,
     items: merged.items,

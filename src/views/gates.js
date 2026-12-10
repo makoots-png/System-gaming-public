@@ -1,9 +1,8 @@
 // gates.js: U08. Gates and dungeons: world day, spawn, break, encounter hand-off, clear + loot.
 // The world day and the gates change only through the steps of src/core/gates/world.ts (a gate's status through `transition`).
 import { refGrant } from '../core/registry/item-book.ts';
-import { heardStep } from '../core/item-refs.ts';
 import { parseItemDefId, parseNpcId, parsePresetLineId, parseSheetKey, presetLineId } from '../core/ids.ts';
-import { GATE_STATUSES, GATE_TYPES, SPAWN_TYPES, activeGateWave, can, countdown, gateXp as rosterXp, hasGateWaves, monsterId, newGate, parseGate, waveRoster, xpDue } from '../core/gates/gate.ts';
+import { GATE_BOUNDS, GATE_STATUSES, GATE_TYPES, SPAWN_TYPES, activeGateWave, can, countdown, gateXp as rosterXp, hasGateWaves, monsterId, newGate, parseGate, waveRoster, xpDue } from '../core/gates/gate.ts';
 import { PRESET_ITEMS_MAX, PRESET_WORDS, gatePreset, isActivePreset, presetStep, refKey } from '../core/gates/preset.ts';
 import { OFFER_WORDS } from '../core/hunter/class-offer.ts';
 import { DIFFICULTY_WORDS, difficultyFactor, effectiveBossLevel, effectiveGateLevel, parseDifficultyLevel, scaleNpcForGate, withDifficulty } from '../core/gates/difficulty.ts';
@@ -13,7 +12,7 @@ import { bossDifficultyHtml, difficultySliderHtml, readEditDifficultyEvents, wir
 import { editToggleHtml } from './edit-guard.ts';
 import { RANKS } from '../core/save.ts';
 import { isSeedMapId } from '../core/registry/maps.ts';
-import { GATE_BLUEPRINT_BOUNDS, GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, blueprintFromGate, cloneGateTemplate, droppedNotice, templateRows } from '../core/gates/templates.ts';
+import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, blueprintFromGate, cloneGateTemplate, droppedNotice, templateRows } from '../core/gates/templates.ts';
 import { copyName, namedLike, removeEntry, saveEntry, savedWords } from '../core/library.ts';
 import { atLibrary, isRefused } from '../core/save-step.ts';
 import { cryptoRandom } from '../edge/roll.ts';
@@ -432,7 +431,7 @@ export function register(app) {
       for (const g of h.solo.gates) {
         const key = `personal|${h.id}|${g.id}`; if (!news.includes(g.id) || asking.has(key)) continue;
         asking.add(key);
-        void ui.system({ tag: '! Gate', kind: 'quest', title: 'A GATE HAS APPEARED', body: `${many ? `${h.name}: ` : ''}${g.name}`, lines: personalNews(g, Date.now()), actions: ok })
+        void ui.system({ tag: '! Gate', kind: 'quest', title: 'A GATE HAS APPEARED', body: `${many ? `${h.name}: ` : ''}${g.name}`, lines: personalNews(g, Date.now(), R), actions: ok })
           .then(() => { asking.delete(key); store.tell({ type: 'answered', campaign: told.campaign, topic, id: g.id }); });
       }
     }
@@ -451,7 +450,7 @@ export function register(app) {
       const r = keyUsed(s, hid, itemId, { now: new Date(), R: app.rules(), held: readyCtx(hid).held, seed: oddsSeed() });
       if (isRefused(r)) return r;
       done.used = r;
-      return heardStep(r.save);
+      return r.save;
     });
     if (!ui.wrote('! Gate', w, keyUseWords(app.rules().solo.held)) || !done.used) return null;
     const g = done.used.gate, told = store.told(), key = `personal|${hid}|${g.id}`;
@@ -463,7 +462,7 @@ export function register(app) {
       kind: 'quest',
       title: 'A GATE HAS APPEARED',
       body: g.name,
-      lines: personalNews(g, Date.now()),
+      lines: personalNews(g, Date.now(), app.rules()),
       actions: [
         { label: 'Go to Gates', value: 'gates', primary: true },
         { label: 'Understood', value: null, cancel: true },
@@ -1203,14 +1202,14 @@ export function register(app) {
           const g = gate(id); if (!g) return;
           const existing = store.get().library.gates;
           const baseName = (g.name || '').trim() || `${g.rank}-Rank Gate`;
-          const suggested = namedLike(existing, baseName, null) ? copyName(baseName, existing.map(x => x.name), GATE_BLUEPRINT_BOUNDS.name) : baseName;
+          const suggested = namedLike(existing, baseName, null) ? copyName(baseName, existing.map(x => x.name), GATE_BOUNDS.name) : baseName;
           const picked = await ui.promptText({
             tag: 'Gates',
             title: GATE_TEMPLATE_WORDS.savePromptTitle,
             body: GATE_TEMPLATE_WORDS.savePromptBody,
             label: GATE_TEMPLATE_WORDS.savePromptLabel,
             value: suggested,
-            maxlength: GATE_BLUEPRINT_BOUNDS.name,
+            maxlength: GATE_BOUNDS.name,
             confirmLabel: GATE_TEMPLATE_WORDS.savePromptConfirm,
           });
           if (picked === null) return;

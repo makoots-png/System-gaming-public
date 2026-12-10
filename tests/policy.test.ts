@@ -28,6 +28,7 @@ import { abilityId, combatantId } from '../src/core/combat/ability-types.ts';
 import type { Ability } from '../src/core/combat/ability-types.ts';
 import { average, parseFormula } from '../src/core/formula.ts';
 import { CLASS_SIGNATURES } from '../src/core/registry/class-powers.ts';
+import { UNBREAKABLE_BULWARK } from '../src/core/registry/class-tanker.ts';
 import { statusKey, statusOn } from '../src/core/combat/effect-ops.ts';
 import type { Body, StatusKey } from '../src/core/combat/effect-ops.ts';
 import type { Rolls } from '../src/core/combat/resolve.ts';
@@ -1055,7 +1056,7 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     expect(c3.type === 'act' && c3.ability.id).toBe(strike.id);
   });
 
-  test('a hurt Tanker under an 8% Unbreakable Bulwark shield still drinks a potion, and an ally still heals it', () => {
+  test('a hurt Tanker under an Unbreakable Bulwark shield still drinks a potion, and an ally still heals it', () => {
     const T = combatantId('T'), HEALER = combatantId('S');
     const mend: Ability = {
       ...abilityOf('support', { id: abilityId('mend'), name: 'Mend', aim: 'ally', range: tiles(6), shape: { kind: 'touch', reach: tiles(6) } }, ON),
@@ -1064,18 +1065,26 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     const goblin = { ...(monsterRows(statBlock(ON, 'E', { name: 'Goblin', archetype: 'brute', kind: 'normal' }), [M], ON)[0]!), place: place(5, 7) };
     const tanker = { ...party('tank', 'T', place(5, 6)), abilities: [strike, bigShield, potion] };
     const healer = { ...party('support', 'S', place(5, 4)), abilities: [strike, mend] };
+    const baseFight = begun('T', tanker, healer, goblin);
+    const HP_PROBE = 1000;
+    const probeSheet = { ...baseFight.rows.find(r => r.id === T)!.sheet, hpMax: HP_PROBE, phys: 0, magic: 0, sup: 0, armor: 0, resist: 0 };
+    const probeStats = { str: 0, agi: 0, vit: 0, pow: 0, ins: 0, dis: 0, pre: 0, ctl: 0 };
+    const probeEnv = { user: { sheet: probeSheet, stats: probeStats, hp: 300, missing: 0.7 }, target: { sheet: probeSheet, stats: probeStats, hp: 300, missing: 0.7 }, charge: 0, spent: 0 };
+    const bulwarkOp = UNBREAKABLE_BULWARK.def.triggers?.find(tr => tr.on === 'turnStart')?.ops.find(op => op.op === 'shield');
+    expect(bulwarkOp, 'UNBREAKABLE_BULWARK has a turnStart shield op').toBeDefined();
+    const bulwarkShare = average(bulwarkOp!.amount, probeEnv) / HP_PROBE;
     const bulwarked = (f: Running): Running => ({
       ...f,
-      rows: f.rows.map(r => (r.id === T ? { ...r, life: { at: 'up' as const, hp: Math.floor(r.sheet.hpMax * 0.3) }, shield: { amount: Math.ceil(0.08 * r.sheet.hpMax), until: tick(f.now + 1000), label: 'Unbreakable Bulwark' } } : r)),
+      rows: f.rows.map(r => (r.id === T ? { ...r, life: { at: 'up' as const, hp: Math.floor(r.sheet.hpMax * 0.3) }, shield: { amount: Math.ceil(bulwarkShare * r.sheet.hpMax), until: tick(f.now + 1000), label: UNBREAKABLE_BULWARK.def.label } } : r)),
     });
-    const tankTurn = bulwarked(begun('T', tanker, healer, goblin));
+    const tankTurn = bulwarked(baseFight);
     const own = sensible(tankTurn, tankTurn.rows.find(r => r.id === T)!, ON);
-    expect(own.type === 'act' && own.ability.id, 'the Tanker drinks under its own 8% shield').toBe(potion.id);
+    expect(own.type === 'act' && own.ability.id, 'the Tanker drinks under its own Unbreakable Bulwark shield').toBe(potion.id);
     const healerTurn = bulwarked(begun('S', tanker, healer, goblin));
     const healed = sensible(healerTurn, healerTurn.rows.find(r => r.id === HEALER)!, ON);
-    expect(healed.type === 'act' && [healed.ability.id, healed.aim], 'the healer mends the Tanker under its 8% shield').toEqual([mend.id, T]);
+    expect(healed.type === 'act' && [healed.ability.id, healed.aim], 'the healer mends the Tanker under its Unbreakable Bulwark shield').toEqual([mend.id, T]);
     // A shield of HEAL_COVER or more (a Shield Wall's quarter) stops the heal and the potion; one just under it does not
-    expect(HEAL_COVER).toBeGreaterThan(0.08);
+    expect(HEAL_COVER).toBeGreaterThan(bulwarkShare);
     const walled = (f: Running, share: number): Running => ({ ...f, rows: f.rows.map(r => (r.id === T ? { ...r, shield: { amount: Math.ceil(share * r.sheet.hpMax), until: tick(f.now + 1000), label: 'Shield Wall' } } : r)) });
     for (const [share, mends] of [[HEAL_COVER, false], [0.25, false], [HEAL_COVER - 0.005, true]] as const) {
       const own2 = walled(tankTurn, share), mate = walled(healerTurn, share);
@@ -1134,7 +1143,7 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
 
     // End-to-end policy check of the recast question: sensible recasts a shield-only use through both Iron Guard (2%)
     // and the largest chip shield (4%), and treats a shield at SHIELD_COVER (5%) or minEmergencyShare (8%) as real cover
-    // for a recast. A heal is never stopped by a shield, so the potion stays out of these rows.
+    // for a recast. A heal is stopped only at HEAL_COVER, so the potion stays out of these rows.
     const hpMax = hInit.sheet.hpMax;
     const lowHp = Math.max(1, Math.floor(hpMax * 0.3));
     const withShield = (amount: number): Running => ({

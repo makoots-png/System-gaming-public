@@ -141,7 +141,7 @@ export type ItemSeed =
   | Common & Powers & { type: 'armor'; slot: ArmorSlot; kit: Kit; bonus?: ItemBonus }
   | Common & Powers & { type: 'accessory'; slot: 'neck' | 'orb' | 'ring1' | 'ring2'; bonus: ItemBonus }
   | Common & { type: 'consumable'; effects: Op[]; revive?: true; rankCap?: true; tell?: true }
-  | Common & { type: 'key'; key?: GateKey; tell?: true }
+  | Common & { type: 'key'; key?: GateKey }
   | Common & { type: 'material' | 'misc' };
 
 // What a consumable does when used: a Health Potion heals 50% of max HP (`HALF_HP`), Mana Potion restores 4 mana,
@@ -202,7 +202,7 @@ export const SHOP_ITEMS: readonly ItemSeed[] = [
       rar,
       type: 'key',
       key: { rank },
-      desc: `Use from your bag outside a fight to open one ${rank}-rank personal gate. Rewards settle right away within the ${rank}-rank cap.`,
+      desc: 'Use from your bag outside a fight.',
     };
   }),
 ];
@@ -557,7 +557,7 @@ export function itemOf(R: Pick<Rules, 'fight'> & { readonly conditions: Conditio
       return { ...base, slot: null, bonus: {}, ...(effects.length ? { effects } : {}), ...(def.revive ? { revive: true } : {}), ...(def.rankCap ? { rankCap: true } : {}), ...(def.tell ? { tell: true } : {}) };
     }
     case 'key':
-      return { ...base, slot: null, bonus: {}, ...(def.key ? { key: { rank: def.key.rank } } : {}), ...(def.tell ? { tell: true } : {}) };
+      return { ...base, slot: null, bonus: {}, ...(def.key ? { key: { rank: def.key.rank } } : {}) };
     default: return { ...base, slot: null, bonus: {} };
   }
 }
@@ -577,7 +577,7 @@ const text = (v: unknown, n: number): string => (typeof v === 'string' ? v.slice
  * keeps each bonus key (`BONUS_KEYS`) that is not 0. Each effect is read by the fight's op
  * reader with the shipped rules' dice limits (as a reward is), one it refuses dropped, at most 12. `grade` is kept when it
  * is 1 or -1 (anything else is the middle, left out, so one item is never two stacks by a 0), `attack` when it is
- * strike or shot, `target` only when it is `other`, `tell` only when it is true, `revive`
+ * strike or shot, `target` only when it is `other`, `tell` only when it is true on a non-key item, `revive`
  * only when it is true on a consumable, `icon` only when it is a key of the icon registry (an unknown one is dropped, the
  * default shows), and its powers (`worn`, `active`) by `parsePowers` on a type that is worn (`WORN_TYPES`). Every other
  * key is dropped. An item past its size (size.ts `THING_MAX.item`, its powers included), or whose worn status or active
@@ -615,7 +615,7 @@ export function parseItem(v: unknown): ItemTemplate | null {
     .slice(0, B.effects);
   if (effects.length) out.effects = effects;
   if (v.target === 'other') out.target = 'other';
-  if (v.tell === true) out.tell = true;
+  if (v.tell === true && out.type !== 'key') out.tell = true;
   if (v.revive === true && out.type === 'consumable') out.revive = true;
   if (v.rankCap === true && out.type === 'consumable') out.rankCap = true;
   if (out.type === 'key' && isObj(v.key)) {

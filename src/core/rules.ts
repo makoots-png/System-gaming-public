@@ -1015,7 +1015,7 @@ export type Rules = typeof RULES;
 export type FightRules = Rules['fight'];
 
 /**
- * Who owns each top-level key of `RULES` (as `SYNC_OWNER` in `save.ts` does for sync settings):
+ * Who owns each top-level key of `RULES` (as `SYNC_OWNER` in `sync-owner.ts` does for sync settings):
  * - `table`: shared across every phone in a room via the `rules` doc (`RoomRules.ov`); a player in a room plays by the
  *   room's table rules over shipped `RULES`, never their own overrides. For `rarities`, each rarity's `rank` is table-owned
  *   while its `color` stays phone-owned (`hunter/build.ts`).

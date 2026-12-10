@@ -28,9 +28,6 @@ import { spawnGate } from './world.ts';
 /** Spawnable gate type allowed on a ready gate template (`normal`, `red`, or `double`). */
 export type TemplateGateType = (typeof SPAWN_TYPES)[number];
 
-/** Bounds for a saved ready gate blueprint: a stored gate's (`GATE_BOUNDS`, gate.ts). */
-export const GATE_BLUEPRINT_BOUNDS = GATE_BOUNDS;
-
 /** The prefix of a shipped seed's id (`seed:<slug>`, ids.ts `seedId`). */
 const SEED_PREFIX = 'seed:';
 /** The longest seed slug a pack reference carries: `seed:` and the slug fit in a stored gate's map id (`GATE_BOUNDS.mapId`). */
@@ -288,10 +285,10 @@ const SEED_MONSTER_IDS: ReadonlySet<MonsterId> = new Set(SEEDS.map(s => seedId<'
  */
 export function parseGateBlueprint(value: unknown): GateBlueprintData | null {
   if (!isObj(value)) return null;
-  const name = cutText(value.name, GATE_BLUEPRINT_BOUNDS.name).trim();
+  const name = cutText(value.name, GATE_BOUNDS.name).trim();
   if (!name) return null;
   const rawMap = value.mapId;
-  const mapId = typeof rawMap === 'string' && rawMap.length > 0 && rawMap.length <= GATE_BLUEPRINT_BOUNDS.mapId ? toMapId(rawMap) : null;
+  const mapId = typeof rawMap === 'string' && rawMap.length > 0 && rawMap.length <= GATE_BOUNDS.mapId ? toMapId(rawMap) : null;
   return {
     name,
     rank: oneOf(value.rank, RANKS, 'E'),
@@ -302,7 +299,7 @@ export function parseGateBlueprint(value: unknown): GateBlueprintData | null {
     npcs: readGateNpcs(value.npcs),
     difficulty: parseGateDifficulty(value.difficulty),
     solo: value.solo === true,
-    notes: cutText(value.notes, GATE_BLUEPRINT_BOUNDS.notes),
+    notes: cutText(value.notes, GATE_BOUNDS.notes),
     preset: parseBlueprintPreset(value.preset),
   };
 }
@@ -360,20 +357,20 @@ function parsePackIdxRef(v: unknown, places: readonly (number | null)[]): PackId
  */
 export function parsePackGate(value: unknown, places: PackPlaces): PackGate | null {
   if (!isObj(value)) return null;
-  const name = cutText(value.name, GATE_BLUEPRINT_BOUNDS.name).trim();
+  const name = cutText(value.name, GATE_BOUNDS.name).trim();
   if (!name) return null;
   const monsters: PackGateMonster[] = [];
   for (const raw of Array.isArray(value.monsters) ? value.monsters : []) {
-    if (monsters.length >= GATE_BLUEPRINT_BOUNDS.lines) break;
+    if (monsters.length >= GATE_BOUNDS.lines) break;
     const ref = isObj(raw) ? parseSeedOrIdxRef(raw.monster, places.monsters) : null;
     if (!ref) continue;
     const wave: GateWave | undefined = raw.wave === 1 || raw.wave === 2 ? raw.wave : undefined;
-    const count = Math.min(GATE_BLUEPRINT_BOUNDS.count, intLo(raw.count, 1, 1));
+    const count = Math.min(GATE_BOUNDS.count, intLo(raw.count, 1, 1));
     monsters.push(wave ? { monster: ref, count, wave } : { monster: ref, count });
   }
   const npcs: PackGateNpc[] = [];
   for (const raw of Array.isArray(value.npcs) ? value.npcs : []) {
-    if (npcs.length >= GATE_BLUEPRINT_BOUNDS.lines) break;
+    if (npcs.length >= GATE_BOUNDS.lines) break;
     const ref = isObj(raw) ? parsePackIdxRef(raw.npc, places.npcs) : null;
     if (!ref) continue;
     const side = oneOf(raw.side, NPC_SIDES, 'party');
@@ -391,7 +388,7 @@ export function parsePackGate(value: unknown, places: PackPlaces): PackGate | nu
     npcs,
     difficulty: parseGateDifficulty(value.difficulty),
     solo: value.solo === true,
-    notes: cutText(value.notes, GATE_BLUEPRINT_BOUNDS.notes),
+    notes: cutText(value.notes, GATE_BOUNDS.notes),
     preset: parseBlueprintPreset(value.preset),
   };
 }

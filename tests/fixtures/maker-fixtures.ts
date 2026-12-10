@@ -229,6 +229,25 @@ export const WORST_ITEM_TYPED_WEAPON: Item = {
   id: saveId('i', 914),
 };
 
+export const WORST_ITEM_KEY: Item = {
+  ...must(parseItem({
+    name: 'Shadow Crypt Key',
+    rar: 'rare',
+    type: 'key',
+    slot: null,
+    qty: 1,
+    value: 1600,
+    dice: '',
+    bonus: {},
+    desc: 'A cold iron key stamped for a C-rank personal gate.',
+    armor: 0,
+    resist: 0,
+    icon: 'key',
+    key: { rank: 'C' },
+  }), 'WORST_ITEM_KEY'),
+  id: saveId('i', 915),
+};
+
 // ── 3. Skills ──
 export const WORST_SKILL_TRUE: Skill = {
   ...must(parseSkill({

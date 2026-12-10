@@ -138,7 +138,7 @@ export function register(app) {
           <div data-worth-box></div>
           <div data-mk-preview></div>
           <p class="lf-spend" data-spend hidden></p>
-          ${gm ? `<label class="lf-chk"><input type="checkbox" id="lf-tell"${was && was.tell ? ' checked' : ''}><span>Notify GM when used</span></label>` : ''}
+          ${gm ? `<label class="lf-chk" data-tell-w><input type="checkbox" id="lf-tell"${was && was.tell ? ' checked' : ''}><span>Notify GM when used</span></label>` : ''}
           ${gm ? `<label class="lf-chk" data-revive-w><input type="checkbox" id="lf-revive"${was && was.revive ? ' checked' : ''}><span>${esc(REVIVE_TEXT)}</span></label>` : ''}
           ${gm ? `<label class="lf-chk" data-rank-cap-w><input type="checkbox" id="lf-rank-cap"${was && was.rankCap ? ' checked' : ''}><span>Limit to hunters of this rarity's rank or lower</span></label>` : ''}
           ${gm ? `<label class="lf-chk" data-gate-key-w><input type="checkbox" id="lf-gate-key"${was && was.key ? ' checked' : ''}><span>Opens a personal gate of this rarity's rank</span></label>` : ''}
@@ -222,7 +222,7 @@ export function register(app) {
           if (weapon && out.slot === 'weapon' && $('#lf-twohanded').checked) out.twoHanded = true;
           const effects = fx.ops(); if (effects.length) out.effects = effects;
           if (effectsOf(out).length && M.picked(el, 'target') === 'other') out.target = 'other';
-          if (gm ? $('#lf-tell').checked : was && was.tell) out.tell = true;
+          if (type !== 'key' && (gm ? $('#lf-tell').checked : was && was.tell)) out.tell = true;
           if (kitPick && type === 'armor' && out.slot && Object.hasOwn(KIT_SHARE, out.slot)) out.kit = kitPick;
           // only a GM makes an item revive or rank-capped; a player's edit of one keeps it
           if (type === 'consumable' && (gm ? $('#lf-revive').checked : was && was.revive)) out.revive = true;
@@ -263,6 +263,7 @@ export function register(app) {
           $('[data-weapon]').hidden = type !== 'weapon';
           $('[data-grade-w]').hidden = type === 'misc';
           if (gm) {
+            $('[data-tell-w]').hidden = type === 'key';
             $('[data-revive-w]').hidden = type !== 'consumable';
             $('[data-rank-cap-w]').hidden = type !== 'consumable';
             $('[data-gate-key-w]').hidden = type !== 'key';

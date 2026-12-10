@@ -69,7 +69,11 @@ import { SOLO_MYTHIC_RULES } from './fixtures/mythic-hunters.ts';
 
 const AT = '2026-11-26T12:00:00.000Z';
 const ADDS_RUNS = 100;
-const SOLO_BUDGET = workBudget(250);
+// Necromancer solo-army rows field 6 combatants (hero + 4 shadows + boss) and average up to 136.7 steps/fight (vs
+// Zaratan), above MAX_STEPS_PER_FIGHT (135), so they carry their own 200 steps/fight budget rather than inflating maxFights.
+const SOLO_ARMY_STEPS_PER_FIGHT = 200;
+const SOLO_ARMY_BUDGET = workBudget(SOLO_RUNS, SOLO_RUNS * SOLO_ARMY_STEPS_PER_FIGHT);
+const SOLO_ADDS_BUDGET = workBudget(ADDS_RUNS + 1, (ADDS_RUNS + 1) * SOLO_ARMY_STEPS_PER_FIGHT);
 
 /** Exact recorded solo-army win baselines for Necromancer after Move + Action rebalance (Fork 2: plain uses ceiling 1.0 + pinned shadow-attrition pressure floor). */
 const NECROMANCER_BASELINES: Readonly<Record<MythicScriptId, number>> = {
@@ -391,7 +395,7 @@ describe('Necromancer solo-army vs Mythic bosses (4 gating rows via soloRow)', (
         baseline: NECROMANCER_BASELINES[mythicId],
         tallies: [{ name: 'arise casts (boss-only)', actual: 0, min: 0 }],
       });
-    }, SOLO_BUDGET);
+    }, SOLO_ARMY_BUDGET);
   }
 
   simTest('Necromancer solo-army reported row: plain Mythic boss + 4 S-rank normal adds (exercises Arise and Reform)', () => {
@@ -407,7 +411,7 @@ describe('Necromancer solo-army vs Mythic bosses (4 gating rows via soloRow)', (
     const ariseCasts = probe.tally.hero?.acts[NECRO_ARISE_ID] ?? 0;
     console.log(`[solo-mythic-army:adds] Necromancer vs plain + 4 S normals: ${(res.winRate * 100).toFixed(1)}% (${res.wins}/${res.runs}, mean ${res.meanRounds.toFixed(1)} rounds, ${res.capped} capped, probe Arise casts: ${ariseCasts})`);
     expect(res.capped).toBe(0);
-  }, SOLO_BUDGET);
+  }, SOLO_ADDS_BUDGET);
 
   simTest('PR A: GM Adjust roll is strictly monotonic on PR 3 Necromancer Arise fixture and respects nat 20/1 bounds and fudge isolation', () => {
     const arise = hero.row.abilities.find(a => a.id === NECRO_ARISE_ID)!;

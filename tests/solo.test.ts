@@ -32,7 +32,8 @@ import { diceOf, mean } from '../src/core/formula.ts';
 import { abilityOf, formulaOf } from '../src/core/registry/ability-kinds.ts';
 import type { OddsRun, RowEnd, RunEnd, Weighed } from '../src/core/combat/odds.ts';
 import type { OddsApi } from '../src/core/api.ts';
-import { SOLO_REFUSAL_WORDS, clampKeyReward, keyCeiling, keyUseWords, keyUsed, pooled, ranOn, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
+import { SOLO_REFUSAL_WORDS, clampKeyReward, keyCeiling, keyUseWords, keyUsed, personalNews, pooled, ranOn, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
+import { gateKeyCapText, gateKeyConfirmText, gateKeyText } from '../src/core/effects.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
 import { DOCS, DOC_MAX, newEvent, parseEvent } from '../src/core/protocol.ts';
 import type { ReadyCtx, SoloGate, SoloRoute, SoloRun, SoloTarget } from '../src/core/gates/solo.ts';
@@ -1427,5 +1428,67 @@ describe('Gate Keys, advance approval, and timer-only solo.personal (F6, F7, F31
     expect(keyed.gates[0]?.keyRank).toBe('B');
     const invalid = parseSolo({ clock: { at: 'off' }, gates: [{ ...pgate(1), keyRank: 'NOPE' }] });
     expect(invalid.gates[0]).not.toHaveProperty('keyRank');
+  });
+
+  test('soloTick with solo.personal off keeps an unexpired keyed gate and closes an expired one', () => {
+    expect(RULES.solo.personal).toBe(false);
+    const openKeyed: PersonalGate = { ...pgate(1, AT, 24), keyRank: 'E' };
+    const expiredKeyed: PersonalGate = { ...pgate(2, new Date(NOW - 30 * HOUR).toISOString(), 24), keyRank: 'C' };
+    const sBoth = alone({ solo: { clock: { at: 'off' }, gates: [openKeyed, expiredKeyed] } });
+
+    const ticked = ok(soloTick(sBoth, { now: new Date(AT), R: RULES, gm: false, seed: 5 }));
+    expect(ticked.opened).toEqual([]);
+    const hAfter = hunter(ticked.save);
+    expect(hAfter.solo.clock).toEqual({ at: 'off' });
+    expect(hAfter.solo.gates).toEqual([openKeyed]);
+    expect(hAfter.chronicle.inbox.some(f => f.kind === 'closed' && f.name === expiredKeyed.name && f.rank === expiredKeyed.rank)).toBe(true);
+
+    // Ticking again while only the unexpired keyed gate remains changes nothing and keeps the gate intact
+    expect(soloTick(ticked.save, { now: new Date(NOW + HOUR), R: RULES, gm: false, seed: 5 })).toEqual({ ok: false, why: 'unchanged' });
+  });
+
+  test('soloRan clamps crystal to keyRank when a keyed gate carries a higher rank than keyRank', () => {
+    const higherRankGate: PersonalGate = { ...pgate(1), rank: 'C', keyRank: 'E' };
+    const rawCrystal = personalCrystal('C', RULES);
+    const capE = keyCeiling('E', RULES);
+    expect(rawCrystal).toBeGreaterThan(capE.crystal);
+
+    const s0 = alone({ solo: { clock: { at: 'off' }, gates: [higherRankGate] } });
+    const ran = ok(soloRan(
+      s0,
+      H1,
+      { kind: 'personal', id: higherRankGate.id },
+      runOf(s0, endOf('won', {})),
+      NO_LOOT,
+      { day: OFF_DAY, ready: { R: RULES, route: IN_ROOM, held: false, nowMs: NOW }, seat: { seat: 'player', room: ROOM } },
+    ));
+    expect(ran.keyed).toBe(true);
+    expect(hunter(ran.save).crystal).toBe(capE.crystal);
+    expect(hunter(ran.save).crystal).toBeLessThan(rawCrystal);
+  });
+
+  test('keyCeiling XP includes trait XP factors on normal seeds so GM trait XP raises do not clip keyed clears', () => {
+    // Pick a rank that has a normal non-scripted seed carrying a trait
+    const traited = seedMonsters(RULES).find(m => m.kind === 'normal' && !m.scripted && (m.tweak.traits?.length ?? 0) > 0)!;
+    expect(traited, 'shipped normal non-scripted seed with a trait exists').toBeDefined();
+    const trait = traited.tweak.traits![0]!;
+    const raised = rulesOf({ fight: { traits: { [trait]: { xp: 1.5 } } } });
+    const baseCap = keyCeiling(traited.rank, RULES);
+    const raisedCap = keyCeiling(traited.rank, raised);
+    expect(raisedCap.xp).toBeGreaterThan(baseCap.xp);
+    expect(raisedCap.xp).toBe(Math.round(raised.rankTable[traited.rank].xp * raised.fight.kinds.normal.xp * 1.5) * (raised.solo.pack[1] ?? 1));
+  });
+
+  test('gateKeyCapText, gateKeyText, gateKeyConfirmText, and personalNews share one sentence and handle 1 hour singular', () => {
+    const capE = keyCeiling('E', RULES);
+    expect(gateKeyText('E')).toBe(`Opens one E-rank personal gate. ${gateKeyCapText('E')}`);
+    expect(gateKeyConfirmText('Gate Key (E)', 'E', 1, capE)).toContain('It stays open for 1 hour.');
+    expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain('It stays open for 24 hours.');
+    expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain(`${capE.xp} XP`);
+    expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain(`${capE.gold} gold`);
+    expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain(`${capE.crystal} mana crystal`);
+    const keyedGate: PersonalGate = { ...pgate(1, AT, 24), keyRank: 'E' };
+    expect(personalNews(keyedGate, NOW)[1]).toBe(`Opened with a Gate Key. ${gateKeyCapText('E')}`);
+    expect(personalNews(keyedGate, NOW, RULES)[1]).toBe(`Opened with a Gate Key. ${gateKeyCapText('E', capE)}`);
   });
 });

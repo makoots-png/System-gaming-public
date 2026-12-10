@@ -24,7 +24,8 @@ import {
   parseRoomState,
 } from '../src/core/protocol.ts';
 import type { BackupMeta } from '../src/core/protocol.ts';
-import { SYNC_OWNER, createHunter, freshSave, keepPhone, parseSaveValue } from '../src/core/save.ts';
+import { SYNC_OWNER } from '../src/core/sync-owner.ts';
+import { createHunter, freshSave, keepPhone, parseSaveValue } from '../src/core/save.ts';
 import { RULES } from '../src/core/rules.ts';
 import { parseCatalogKey } from '../src/core/ids.ts';
 import type { CatalogId, CatalogKey, DeviceId, GmKey } from '../src/core/ids.ts';

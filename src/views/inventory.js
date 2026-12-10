@@ -2,7 +2,7 @@
 import { BONUS_KEYS, BONUS_LABELS, RANKS, TIERS, rules } from '../edge/rules.ts';
 import { ITEM_TYPES, SLOTS } from '../core/save.ts';
 import { oneOf } from '../core/one-of.ts';
-import { itemOps, itemSource } from '../core/effects.ts';
+import { gateKeyConfirmText, itemOps, itemSource } from '../core/effects.ts';
 import { builtInItems, DEFAULT_SHOP_IDS, lootPool, parseItem, SLOT_LABELS, valueOf, WEAR_LIMIT, weightOf } from '../core/registry/items.ts';
 import { adhocGrant, grantDefs, itemDefDataOf, refGrant, resolveDef, resolveGrant } from '../core/registry/item-book.ts';
 import { heardStep } from '../core/item-refs.ts';
@@ -22,6 +22,7 @@ import { itemNamedLike, saveItemDef, savedWords } from '../core/library.ts';
 import { atHunter, both, isRefused, refuse } from '../core/save-step.ts';
 import { cryptoRandom, rollSettle } from '../edge/roll.ts';
 import { rollLoot } from '../core/gates/spawn.ts';
+import { keyCeiling } from '../core/gates/solo.ts';
 import { postNews, reportWords } from '../core/sync/connection.ts';
 
 /** The Bag's tabs: its items, the offers to and from its hunter and the party stash (both trade.js), the shop. */
@@ -151,8 +152,6 @@ export function register(app) {
     unequip(hid, slot) { ui.wrote('System', onBag(hid, 'unequip', x => unequip(x, slot, inFight(hid), rules())), GEAR_WORDS); },
     use(hid, itemId) {
       const h = store.hunter(hid);
-      const keyIt = h ? usableKey(h, itemId, rules()) : null;
-      if (keyIt) return !!app.api.gates.useKey(hid, itemId);
       const it = h ? usable(h, itemId, rules()) : null;
       if (!it) return false;
       // an item that revives is never the fight's: a dead hunter's row stays in the fight until it ends (use.ts)
@@ -497,10 +496,11 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
           if (keyIt) {
             const yes = await ui.confirm({
               title: `Use ${keyIt.name}?`,
-              body: `Spend 1 ${keyIt.name} to open a ${keyIt.key.rank}-rank personal gate. It stays open for ${R.solo.stays} hours, and rewards settle right away within the ${keyIt.key.rank}-rank cap.`,
+              body: gateKeyConfirmText(keyIt.name, keyIt.key.rank, R.solo.stays, keyCeiling(keyIt.key.rank, R)),
               confirmLabel: 'Open gate',
             });
-            if (!yes) return;
+            if (yes) app.api.gates.useKey(id, d.use);
+            return;
           }
           api.use(id, d.use);
         }

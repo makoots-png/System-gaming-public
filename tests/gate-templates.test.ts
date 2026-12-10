@@ -230,7 +230,8 @@ describe('GATE_TEMPLATES deterministic balance bands', () => {
     while (r.state === 'running') r = oddsStep(r, { type: 'step', commands: 500 }, RULES);
     if (r.state !== 'done') throw new Error(`odds failed for ${slug} ${pick}`);
     const rd = readOdds(r.odds);
-    const avgMedHp = rd.party.reduce((s, p) => s + p.hp.mid / p.hpMax, 0) / rd.party.length;    return { won: rd.won, rounds: rd.rounds.mid, avgMedHp, stalled: rd.stalled };
+    const avgMedHp = rd.party.reduce((s, p) => s + p.hp.mid / p.hpMax, 0) / rd.party.length;
+    return { won: rd.won, rounds: rd.rounds.mid, avgMedHp, stalled: rd.stalled };
   }
 
   test('all 4 E-rank templates hold clear win, round, HP, and zero-stall bands for 4 E starters', () => {

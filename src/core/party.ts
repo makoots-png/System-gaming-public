@@ -10,7 +10,6 @@ import type { Refused } from './save-step.ts';
 import { rebindTo } from './sync/bind.ts';
 import { heardStep } from './item-refs.ts';
 import { untouched } from './untouched.ts';
-export { untouched };
 
 /**
  * A hunter a picker offers: this phone's or a player's (by its sheet key), the id its control carries (a hunter id or a

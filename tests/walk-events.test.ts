@@ -3,6 +3,7 @@
 // added to the union and its list but left out of the walk's events (tests/models/*-events.ts) would pass the pin unseen.
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { build, whereCoreFiles } from '../scripts/statecharts.ts';
 import { goldenMachineNames } from '../scripts/golden-paths.ts';
 import { TUTORIAL_EVENTS } from '../src/core/tutorial-gate.ts';
@@ -37,6 +38,8 @@ import { RECORD_EVENTS as RECORD_WALK } from './models/trade-events.ts';
 import { WALK_EVENTS as WEAR_WALK } from './models/gear-events.ts';
 import { WALK_EVENTS as QUEST_WALK } from './models/quest-events.ts';
 import { WALK_EVENTS as ATTEMPT_WALK } from './models/attempt-events.ts';
+
+const ROOT = join(import.meta.dir, '..');
 
 /** The event name a walk's event carries: a bare name, or its `type` or `kind`. */
 const nameOf = (e: unknown): string => (typeof e === 'string' ? e : (e as { type?: string; kind?: string }).type ?? (e as { kind?: string }).kind ?? '');
@@ -89,13 +92,14 @@ describe('each golden machine walk covers its reducer\'s exported event list', (
     expect(row.events.filter(e => !walked.has(row.as?.[e] ?? e))).toEqual([]);
   });
 
-  for (const [list, file] of Object.entries(TABLE_TESTED)) test(`${file} plays every event of ${list}`, () => {
-    expect(readFileSync(file, 'utf8')).toMatch(new RegExp(`\\b${list}\\b`));
+  for (const [list, file] of Object.entries(TABLE_TESTED)) test(`${file} names ${list} (pointer to its table test)`, () => {
+    expect(readFileSync(join(ROOT, file), 'utf8')).toMatch(new RegExp(`\\b${list}\\b`));
   });
 
   test('every *_EVENTS list in a golden machine\'s where-rows has a row here, a table test, or is walked by its chart directly', async () => {
     const built = build();
-    const chartText = readdirSync('scripts/charts').filter(f => f.endsWith('.ts')).map(f => readFileSync(`scripts/charts/${f}`, 'utf8')).join('\n');
+    const chartDir = join(ROOT, 'scripts/charts');
+    const chartText = readdirSync(chartDir).filter(f => f.endsWith('.ts')).map(f => readFileSync(join(chartDir, f), 'utf8')).join('\n');
     const files = [...new Set(goldenMachineNames().flatMap(name => {
       const b = built.find(x => x.machine.name === name);
       if (!b) throw new Error(`${name} is not a built machine`);
