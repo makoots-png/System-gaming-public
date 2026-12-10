@@ -9,8 +9,8 @@ import type { ClaimCode } from './src/core/ids.ts';
 import { catalogIdOf } from './src/core/catalog-id.ts';
 import { sha256Hex } from './src/core/sha256.ts';
 import { buildApp, type Built } from './scripts/build.ts';
-import { CATALOG_MAX, DOCS, DOC_MAX, SHEET_MAX, WIRES, wireDocs, EVENTS, ROOM_PAGE, apiError, boardTag, catalogReadOf, deviceOf, isEventType, parseCatalogDoc, parseCatalogId, parseCatalogKey, parseCatalogReadIds, parseDeviceId, parseDocName, parseEvent, parseRoomCode, parseSheet, parseSheetKey, sentAgain, servedPage, sheetFor, speaksFor } from './src/core/protocol.ts';
-import type { CatalogDoc, CatalogId, CatalogPointer, DeviceId, DocName, EventId, DocOf, KickedDoc, PushedSheet, RoomCode, RoomDocs, RoomEvent, RoomState, RoomSheet, ServedSheet, SheetKey, Stored, StoredEvent, RoomViewer } from './src/core/protocol.ts';
+import { BACKUP_MAX, CATALOG_MAX, DOCS, DOC_MAX, SHEET_MAX, WIRES, wireDocs, EVENTS, ROOM_PAGE, apiError, boardTag, catalogReadOf, deviceOf, isEventType, parseBackupData, parseBackupMeta, parseBackupReason, parseCatalogDoc, parseCatalogId, parseCatalogKey, parseCatalogReadIds, parseDeviceId, parseDocName, parseEvent, parseRoomCode, parseSheet, parseSheetKey, sentAgain, servedPage, sheetFor, speaksFor } from './src/core/protocol.ts';
+import type { BackupMeta, BackupReason, CatalogDoc, CatalogId, CatalogPointer, DeviceId, DocName, EventId, DocOf, KickedDoc, PushedSheet, RoomCode, RoomDocs, RoomEvent, RoomState, RoomSheet, ServedSheet, SheetKey, Stored, StoredBackup, StoredEvent, RoomViewer } from './src/core/protocol.ts';
 import { CLAIM_TTL_MS, DB_RETRY_MS, STREAM_HEARTBEAT_MS, STREAM_MAX_AGE_MS, STREAM_MAX_LISTENERS, STREAM_RETRY_MS, catalogLive, catalogLiveSince, claimLive, dbHealth, dbStep, kickedAfter, liveSince, pushed, roomLive } from './src/core/room-server.ts';
 import type { Db, DbEvent, Pushed, RemovalChange } from './src/core/room-server.ts';
 import { ownedBy, ownerOf, ownerStep, parseTokenHash } from './src/core/sync/owner.ts';
@@ -50,7 +50,7 @@ const codeOf = (e: unknown): string => {
 /** Who the `_kicked` doc is from: the server writes it, no phone. */
 const SERVER_DEVICE = 'server' as DeviceId;
 export const MAX_BODY = 64 * 1024;
-const CATALOG_BODY_MAX = CATALOG_MAX + 1024, MEM_ROOMS = 2000, MEM_CATALOGS = 2000, PRESENCE_MAX = 200;
+const CATALOG_BODY_MAX = CATALOG_MAX + 1024, BACKUP_BODY_MAX = BACKUP_MAX + 1024, MEM_ROOMS = 2000, MEM_CATALOGS = 2000, PRESENCE_MAX = 200;
 const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;
 /** Constant-time compare of two hex hashes. */
 function sameHash(got: string, want: string): boolean {
@@ -157,6 +157,12 @@ export interface Store {
   catalogPointer(code: RoomCode): Promise<CatalogPointer | null>;
   /** Reads the catalog linked to room `code` (for `POST /api/rooms/:code/catalog/read`), or null if unlinked or unreadable. */
   roomCatalog(code: RoomCode): Promise<{ readonly id: CatalogId; readonly rev: number; readonly data: CatalogDoc } | null>;
+  /** Stores or replaces the GM's campaign backup for room `code` (F28) and answers its metadata. */
+  putBackup(code: RoomCode, data: Record<string, unknown>, session: number, reason: BackupReason, bytes: number, now: number): Promise<BackupMeta>;
+  /** Reads only the metadata of room `code`'s campaign backup (never loading its JSON blob), or null when none exists. */
+  backupMeta(code: RoomCode): Promise<BackupMeta | null>;
+  /** Reads the full campaign backup of room `code` (for `GET /api/rooms/:code/backup`), or null when none exists or unreadable. */
+  getBackup(code: RoomCode): Promise<StoredBackup | null>;
   see(code: RoomCode, dev: DeviceId, now: number): void;
   presence(code: RoomCode): ReadonlyMap<DeviceId, number>;
   close(): Promise<void>;
@@ -193,7 +199,7 @@ const nameOn = (sheet: RoomSheet | null): string => (sheet && 'hunter' in sheet 
 /** One pending one-time claim code for a released seat in memory: its SHA-256 hash and expiry ms. */
 type MemClaim = { readonly codeHash: TokenHash; readonly expiresAt: number };
 /** A room in memory. `events[i]` has seq i + 1, since the store forgets none; `ids` answers an event id's seq; `rev` bumps on any board or catalog-link change. */
-type MemRoom = { touched: number; rev: number; events: StoredEvent[]; ids: Map<EventId, number>; board: { sheets: Record<SheetKey, Stored<RoomSheet>>; docs: RoomDocs }; keyHash: string; owners: Map<DeviceId, TokenHash>; claims: Map<SheetKey, MemClaim>; catalogId: CatalogId | null };
+type MemRoom = { touched: number; rev: number; events: StoredEvent[]; ids: Map<EventId, number>; board: { sheets: Record<SheetKey, Stored<RoomSheet>>; docs: RoomDocs }; keyHash: string; owners: Map<DeviceId, TokenHash>; claims: Map<SheetKey, MemClaim>; catalogId: CatalogId | null; backup: StoredBackup | null };
 /** The slot `dev` has in a memory room. */
 const memOwner = (r: MemRoom, dev: DeviceId): Owner => ownerOf(r.owners.get(dev) ?? null);
 /** Keeps `o` as `dev`'s slot in a memory room: a free slot holds no row. */
@@ -230,7 +236,7 @@ export function memoryStore(): Store {
     },
     async create(code, keyHash, now) {
       if (rooms.size >= MEM_ROOMS || rooms.has(code)) return false;
-      rooms.set(code, { touched: now, rev: 0, events: [], ids: new Map(), board: { sheets: {}, docs: {} }, keyHash, owners: new Map(), claims: new Map(), catalogId: null });
+      rooms.set(code, { touched: now, rev: 0, events: [], ids: new Map(), board: { sheets: {}, docs: {} }, keyHash, owners: new Map(), claims: new Map(), catalogId: null, backup: null });
       return true;
     },
     async keyHash(code) { return rooms.get(code)?.keyHash ?? null; },
@@ -336,6 +342,16 @@ export function memoryStore(): Store {
       const id = room(code).catalogId, c = id ? catalogs.get(id) : null;
       return c ? { id: c.id, rev: c.rev, data: c.data } : null;
     },
+    async putBackup(code, data, session, reason, bytes, now) {
+      const r = room(code), meta: BackupMeta = { at: iso(now), session, reason, bytes };
+      r.backup = { ...meta, data };
+      return meta;
+    },
+    async backupMeta(code) {
+      const b = room(code).backup;
+      return b ? { at: b.at, session: b.session, reason: b.reason, bytes: b.bytes } : null;
+    },
+    async getBackup(code) { return room(code).backup; },
     see: book.see,
     presence: book.of,
     async close() {},
@@ -358,6 +374,7 @@ export async function postgresStore(url: string): Promise<Store> {
     await db`ALTER TABLE rooms ADD COLUMN IF NOT EXISTS gm_key_hash text`;
     await db`CREATE TABLE IF NOT EXISTS sheet_owners (room text NOT NULL, device text NOT NULL, token_hash text NOT NULL, PRIMARY KEY (room, device))`;
     await db`CREATE TABLE IF NOT EXISTS seat_claims (room text NOT NULL, hid text NOT NULL, code_hash text NOT NULL, expires_at bigint NOT NULL, PRIMARY KEY (room, hid))`;
+    await db`CREATE TABLE IF NOT EXISTS room_backups (room text PRIMARY KEY, at bigint NOT NULL, session integer NOT NULL, reason text NOT NULL, bytes integer NOT NULL, data jsonb NOT NULL)`;
     await db`CREATE TABLE IF NOT EXISTS catalogs (id text PRIMARY KEY, key_hash text NOT NULL, rev integer NOT NULL, updated bigint NOT NULL, data jsonb NOT NULL)`;
     await db`ALTER TABLE rooms ADD COLUMN IF NOT EXISTS catalog_id text`;
     // A room's last seq is its own counter, taken under the room's row lock; an event id is held once per room. Rows of
@@ -411,6 +428,7 @@ export async function postgresStore(url: string): Promise<Store> {
       await db`DELETE FROM sheets WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.code = sheets.room)`;
       await db`DELETE FROM sheet_owners WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.code = sheet_owners.room)`;
       await db`DELETE FROM seat_claims WHERE expires_at < ${now} OR NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.code = seat_claims.room)`;
+      await db`DELETE FROM room_backups WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.code = room_backups.room)`;
       await db`DELETE FROM catalogs WHERE updated < ${catalogLiveSince(now)} AND NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.catalog_id = catalogs.id AND rooms.touched >= ${liveSince(now)})`;
       book.drop(gone);
       return gone;
@@ -603,6 +621,30 @@ export async function postgresStore(url: string): Promise<Store> {
         return null;
       }
       return { id, rev, data };
+    },
+    async putBackup(code, data, session, reason, bytes, now) {
+      return inRoom(code, async tx => {
+        await tx`INSERT INTO room_backups (room, at, session, reason, bytes, data) VALUES (${code}, ${now}, ${session}, ${reason}, ${bytes}, ${data}::jsonb)
+          ON CONFLICT (room) DO UPDATE SET at = EXCLUDED.at, session = EXCLUDED.session, reason = EXCLUDED.reason, bytes = EXCLUDED.bytes, data = EXCLUDED.data`;
+        return { at: iso(now), session, reason, bytes };
+      });
+    },
+    async backupMeta(code) {
+      const [row] = await db`SELECT at, session, reason, bytes FROM room_backups WHERE room = ${code}`;
+      if (!row) return null;
+      const atMs = Number(row.at);
+      const meta = Number.isFinite(atMs) ? parseBackupMeta({ at: iso(atMs), session: Number(row.session), reason: row.reason, bytes: Number(row.bytes) }) : null;
+      if (!meta) { unread('backup', code, 'meta'); return null; }
+      return meta;
+    },
+    async getBackup(code) {
+      const [row] = await db`SELECT at, session, reason, bytes, data FROM room_backups WHERE room = ${code}`;
+      if (!row) return null;
+      const atMs = Number(row.at);
+      const meta = Number.isFinite(atMs) ? parseBackupMeta({ at: iso(atMs), session: Number(row.session), reason: row.reason, bytes: Number(row.bytes) }) : null;
+      const parsed = meta ? parseBackupData(row.data) : null;
+      if (!meta || !parsed) { unread('backup', code, 'data'); return null; }
+      return { ...meta, bytes: parsed.bytes, data: parsed.data };
     },
     see: book.see,
     presence: book.of,
@@ -901,31 +943,50 @@ async function api(req: Request, parts: string[], database: Database, wakes: Wak
     const viewer: RoomViewer = gm ? { kind: 'gm' } : dev && (await proven(req, st, code, dev)) ? { kind: 'phone', device: dev } : { kind: 'anyone' };
     const have = query.get('have');
     const viewerPrefix = viewer.kind === 'phone' ? `phone:${viewer.device}:` : `${viewer.kind}:`;
-    const baseOf = (page: Page, catalog: CatalogPointer | null) => ({
+    const baseOf = (page: Page, catalog: CatalogPointer | null, backup: BackupMeta | null) => ({
       gm,
       now: iso(now), // S11: server clock for everyone (joinedAt / kick stamps); presence stays GM-only
       ...(gm ? { presence: Object.fromEntries([...st.presence(code)].map(([d, t]) => [d, iso(t)])) } : {}),
       ...servedPage(page, viewer, dev),
       ...(catalog ? { catalog } : {}),
+      ...(gm && backup ? { backup } : {}),
     });
-    let page: Page, board: Board, catalog: CatalogPointer | null;
+    let page: Page, board: Board, catalog: CatalogPointer | null, backup: BackupMeta | null;
     if (have !== null && have.startsWith(viewerPrefix)) {
       let rev: number;
-      [page, rev, catalog] = await Promise.all([st.events(code, after), st.rev(code), st.catalogPointer(code)]);
+      [page, rev, catalog, backup] = await Promise.all([st.events(code, after), st.rev(code), st.catalogPointer(code), gm ? st.backupMeta(code) : Promise.resolve(null)]);
       const tag = boardTag(viewer, rev);
       if (have === tag) {
-        const sameAnswer: RoomState = { ...baseOf(page, catalog), tag, same: true };
+        const sameAnswer: RoomState = { ...baseOf(page, catalog, backup), tag, same: true };
         return J(sameAnswer);
       }
       board = await st.board(code);
     } else {
-      [page, board, catalog] = await Promise.all([st.events(code, after), st.board(code), st.catalogPointer(code)]);
+      [page, board, catalog, backup] = await Promise.all([st.events(code, after), st.board(code), st.catalogPointer(code), gm ? st.backupMeta(code) : Promise.resolve(null)]);
     }
     const sheets: Record<SheetKey, Stored<ServedSheet>> = {}, bags = faceBags(board.docs);
     for (const [key, s] of Object.entries(board.sheets) as [SheetKey, Stored<RoomSheet>][]) sheets[key] = { ...s, data: sheetFor(key, s.data, viewer, bags) };
-    const answer: RoomState = { ...baseOf(page, catalog), sheets, docs: board.docs, tag: boardTag(viewer, board.rev) };
+    const answer: RoomState = { ...baseOf(page, catalog, backup), sheets, docs: board.docs, tag: boardTag(viewer, board.rev) };
     // the docs go out in the shape `DOCS` reads (`WIRES`), filtered for `viewer`; the store keeps them as read
     return J({ ...answer, docs: wireDocs(board.docs, viewer) });
+  }
+  if (parts[2] === 'backup' && parts.length === 3) { // F28: GM-only campaign backup and restore in the room store
+    if (m !== 'PUT' && m !== 'GET') return J(apiError('method'), 405);
+    if (!gm) return J(apiError('gmOnly'), 403);
+    if (m === 'GET') {
+      const bk = await st.getBackup(code);
+      if (!bk) return J(apiError('noSuchBackup'), 404);
+      return J(bk);
+    }
+    const b = await readJson(req, BACKUP_BODY_MAX); if (b instanceof Response) return b;
+    const reason = parseBackupReason(b.reason);
+    const session = b.session;
+    if (!reason || typeof session !== 'number' || !Number.isInteger(session) || session < 0 || session > 999999) return J(apiError('badBackup'), 400);
+    if (utf8Bytes(JSON.stringify(b.data ?? null)) > BACKUP_MAX) return J(apiError('tooLarge'), 413);
+    const parsed = parseBackupData(b.data);
+    if (!parsed) return J(apiError('badBackup'), 400);
+    const meta = await st.putBackup(code, parsed.data, session, reason, parsed.bytes, now);
+    return J({ ok: true, backup: meta });
   }
   if (parts[2] === 'catalog' && parts.length === 3) {
     if (m !== 'PUT') return J(apiError('method'), 405);

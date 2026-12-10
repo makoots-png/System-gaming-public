@@ -46,6 +46,8 @@
 // The save's `outbox` only here, with a step of src/core/sync/outbox.ts (`boxDo`, and `rebound` at a bind).
 import { serverNowMs, setActive, untouched } from '../core/party.ts';
 import { claimBlock, seatClaimed } from '../core/sync/claim.ts';
+import { campaignBackupData } from '../core/room-backup.ts';
+import type { BackupFetchResult, BackupSaveResult } from '../core/room-backup.ts';
 import { stepTime } from '../core/day.ts';
 import { BUILD } from './build.ts';
 import { reported } from './report.ts';
@@ -78,11 +80,11 @@ import type { Rules } from '../core/rules.ts';
 import type { Seat } from '../core/role.ts';
 import type { AppApi, ClaimResult, ForeignDoc, RemoteSheet, RoomFace, SyncApi } from '../core/api.ts';
 import {
-  API_ERRORS, CATALOG_MAX, DOCS, DOC_MAX, EMPTY_ROOM_RULES, REMOVED_MS, SHEET_MAX, catalogDoc, newEvent, parseApiError, parseCatalogDoc,
+  API_ERRORS, BACKUP_MAX, CATALOG_MAX, DOCS, DOC_MAX, EMPTY_ROOM_RULES, REMOVED_MS, SHEET_MAX, catalogDoc, newEvent, parseApiError, parseBackupAnswer, parseBackupMeta, parseCatalogDoc,
   parseCatalogPointer, parseCatalogRead, parseClaimAnswer, parseRoomCode, parseRoomState, stampTime,
 } from '../core/protocol.ts';
 import type {
-  CatalogDoc, CatalogPointer, CatalogRead, DeviceId, DocName, DocOf, EventBody, EventStamp, EventType, IntroDoc, RoomCode,
+  BackupMeta, BackupReason, CatalogDoc, CatalogPointer, CatalogRead, DeviceId, DocName, DocOf, EventBody, EventStamp, EventType, IntroDoc, RoomCode,
   RoomDocs, RoomEvent, RoomState, ServedSheet, SheetKey, Stored, StoredEvent, SystemKind,
 } from '../core/protocol.ts';
 import type { SystemAction, ToastKind, WarningInput } from '../core/warning.ts';
@@ -190,8 +192,8 @@ const tapped = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => (...a: A)
 /** How the tap machine answers a tap's promise. */
 type Reply = { resolve(v: string): void; reject(e: TapError): void };
 /** The room data of one poll answer, for the link gen it was applied in. */
-type Shown = { gen: Gen | null; tag: string | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; presence: Record<string, string>; presenceOk: boolean; presenceSig: string; catalog: CatalogPointer | null };
-const NOTHING_SHOWN: Shown = { gen: null, tag: null, sheets: {}, docs: {}, presence: {}, presenceOk: false, presenceSig: '', catalog: null };
+type Shown = { gen: Gen | null; tag: string | null; sheets: Record<SheetKey, Stored<ServedSheet>>; docs: RoomDocs; presence: Record<string, string>; presenceOk: boolean; presenceSig: string; catalog: CatalogPointer | null; backup: BackupMeta | null };
+const NOTHING_SHOWN: Shown = { gen: null, tag: null, sheets: {}, docs: {}, presence: {}, presenceOk: false, presenceSig: '', catalog: null, backup: null };
 /** A catalog read fetched during a player poll before docs and events are applied. */
 type CatFetched = { readonly read: CatalogRead; readonly asked: readonly ItemDefId[] };
 /** A reply and the room data that came with it, for the `apply` effect. */
@@ -699,7 +701,9 @@ export function register(app: SyncHost): void {
     const docs = !r.same && keepIntro && sameStretch && shown.docs.intro ? { ...rawDocs, intro: shown.docs.intro } : rawDocs;
     const nextTag = r.same && !sameStretch ? null : (r.tag ?? null);
     const boardChanged = prevGen !== link.gen || nextTag === null || nextTag !== prevTag;
-    shown = { gen: link.gen, tag: nextTag, sheets: nextSheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, presenceSig: prevPresenceSig, catalog: r.catalog ?? null };
+    const prevBackupAt = prevGen === link.gen ? (shown.backup?.at ?? null) : null;
+    const nextBackup = r.backup ?? null;
+    shown = { gen: link.gen, tag: nextTag, sheets: nextSheets, docs, presence: presenceOk ? r.presence ?? {} : {}, presenceOk, presenceSig: prevPresenceSig, catalog: r.catalog ?? null, backup: nextBackup };
     // a message the room took before this phone's join came while the phone was out of the room: it is told in one window
     const joined = link.at === 'live' && link.key === null ? joinedAt(sy(), link.code) : null;
     const page = r.events.filter(e => e.seq > after).sort((a, b) => a.seq - b.seq);
@@ -722,6 +726,7 @@ export function register(app: SyncHost): void {
       app.emit('sync:docs', { docs: shown.docs });
     }
     emitPresenceIfChanged(prevPresenceSig);
+    if ((nextBackup?.at ?? null) !== prevBackupAt) emitStatus();
     if (gmRoom()) {
       if (preEmit) absorbMergeDocSeen(preEmit);
       seedDocSeen();
@@ -1550,6 +1555,64 @@ export function register(app: SyncHost): void {
       return { ok: true, hunterName: h.name, roomCode: code, joined: false, joinError: `Recovered ${h.name} on this device, but could not join room ${code} yet. Enter ${code} above and tap Join.` };
     }
   }
+  /** Metadata of the GM's saved campaign backup in the current live room, or null when absent or not GM. */
+  const roomBackup = (): BackupMeta | null => (gmRoom() && shown.gen === link.gen ? shown.backup : null);
+  /** Saves this GM's campaign file (`exportedSave(save, false)`) into the live room store under `reason`. */
+  async function backupRoom(reason: BackupReason): Promise<BackupSaveResult> {
+    if (store.readOnly) return { ok: false, kind: 'readOnly' };
+    const gm = gmRoom(), gen = link.gen;
+    if (!gm) return { ok: false, kind: 'notGm' };
+    const save = store.get();
+    const data = campaignBackupData(save, new Date().toISOString());
+    if (new TextEncoder().encode(JSON.stringify(data)).length > BACKUP_MAX) return { ok: false, kind: 'tooLarge' };
+    let a: Answer;
+    try {
+      a = await inStretch(gen, signal => fetchApi('PUT', `/rooms/${encodeURIComponent(gm.code)}/backup`, {
+        body: { reason, session: save.world.session, data },
+        key: gm.key,
+        signal,
+        timeoutMs: REQ_MS,
+      }));
+    } catch (e) {
+      return { ok: false, kind: failKind(e) === 'server' ? 'server' : 'offline' };
+    }
+    if (a.status === 413) return { ok: false, kind: 'tooLarge' };
+    if (a.status === 403 || a.status === 404) return { ok: false, kind: 'notGm' };
+    if (a.status === 400) return { ok: false, kind: 'badBackup' };
+    if (a.status < 200 || a.status >= 300) return { ok: false, kind: 'server' };
+    const meta = parseBackupMeta(isObj(a.data) ? a.data.backup : null);
+    if (!meta) return { ok: false, kind: 'server' };
+    if (shown.gen === gen && link.gen === gen) {
+      shown = { ...shown, backup: meta };
+      emitStatus();
+    }
+    return { ok: true, backup: meta };
+  }
+  /** Loads the live room's saved campaign backup (GM key required) for preview and restore. */
+  async function fetchRoomBackup(): Promise<BackupFetchResult> {
+    if (store.readOnly) return { ok: false, kind: 'readOnly' };
+    const gm = gmRoom(), gen = link.gen;
+    if (!gm) return { ok: false, kind: 'notGm' };
+    let a: Answer;
+    try {
+      a = await inStretch(gen, signal => fetchApi('GET', `/rooms/${encodeURIComponent(gm.code)}/backup`, {
+        key: gm.key,
+        signal,
+        timeoutMs: REQ_MS,
+      }));
+    } catch (e) {
+      return { ok: false, kind: failKind(e) === 'server' ? 'server' : 'offline' };
+    }
+    if (a.status === 404) {
+      const { code: errCode } = parseApiError(a.data);
+      return { ok: false, kind: errCode === API_ERRORS.noSuchBackup.code ? 'noBackup' : 'notGm' };
+    }
+    if (a.status === 403) return { ok: false, kind: 'notGm' };
+    if (a.status < 200 || a.status >= 300) return { ok: false, kind: 'server' };
+    const parsed = parseBackupAnswer(a.data);
+    if (!parsed) return { ok: false, kind: 'badBackup' };
+    return { ok: true, code: gm.code, backup: parsed };
+  }
   /** Forget the GM key of a room. Forgetting the key of the room this phone runs leaves that room. */
   function forgetKey(code: string): void {
     const key = (sy().gmKeys || {})[code]; if (!key) return;
@@ -1800,14 +1863,14 @@ export function register(app: SyncHost): void {
     retry: async (): Promise<void> => linkDo({ type: 'retry' }),
     gmRooms: () => Object.keys(sy().gmKeys || {}).reverse().map(code => ({ code, current: code === room() })), // newest first
     kick: kickSheet, allowBack, recentKicks, release: releaseSheet, claimSeat, forget,
-    catalogShop, catalogConflict, resolveCatalog, setIntro,
+    catalogShop, catalogConflict, resolveCatalog, setIntro, roomBackup, backupRoom, fetchRoomBackup,
   };
 
   // ── the page and the network ──
   app.on('change', change => {
+    if (change.replaced) { removalDo({ type: 'replaced' }); catPubDo({ type: 'reset' }); }
     if (store.readOnly) { linkDo({ type: 'readOnly' }); catPubDo({ type: 'reset' }); }
     else if (change.replaced || (change.reason === 'storage' && otherRoom())) linkDo({ type: 'replaced', room: storedRoom(), last: storedLast(sy().lastRoom) });
-    if (change.replaced) { removalDo({ type: 'replaced' }); catPubDo({ type: 'reset' }); }
     bindHeard();
     republish();
     syncCatalog(false);

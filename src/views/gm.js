@@ -26,6 +26,7 @@ import { questOffer } from '../core/hunter/quests.ts';
 import { SECRET_WORDS, questReaches } from '../core/hunter/quest-secret.ts';
 import { pickables, sheetName, visibleLocalHunters } from '../core/party.ts';
 import { tapWords } from '../core/sync/taps.ts';
+import { BACKUP_WORDS, backupSaveErrorWords } from '../core/room-backup.ts';
 import { damageTypeSet, featsSwitched, primerRuleSet, resetRuleNumbers, resetTable, writeTable } from '../core/rules.ts';
 import { RULE_SAVE_WORDS, roomRulesFits, rulesSaved, rulesWritten } from '../core/hunter/build.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
@@ -1508,7 +1509,16 @@ export function register(app) {
   function startSession() {
     const backup = store.backupNow('session'), r = A().gates.startSession(backup);
     if (!r.ok) return say('#gm-s-msg', 'Could not start the session because the world day could not advance.', true);
-    say('#gm-s-msg', `Session ${r.session} began on day ${r.day}. ${backup ? 'A backup was saved.' : 'Could not save a backup in this browser.'}`, !backup);
+    const base = `Session ${r.session} began on day ${r.day}. ${backup ? 'A backup was saved.' : 'Could not save a backup in this browser.'}`;
+    say('#gm-s-msg', base, !backup);
+    if (app.seat() === 'gm') {
+      void A().sync.backupRoom('session-start').then(res => {
+        const msgEl = document.querySelector('#gm-s-msg');
+        if (!msgEl || !msgEl.textContent.startsWith(`Session ${r.session} began on day ${r.day}.`)) return;
+        if ('kind' in res) say('#gm-s-msg', `${base} ${backupSaveErrorWords(res.kind)}`, true);
+        else say('#gm-s-msg', `${base} ${BACKUP_WORDS.sessionSaved}`, !backup);
+      });
+    }
   }
 
   // ── spawn gate / quick fight launch / world day ──
