@@ -30,6 +30,7 @@ export const ROUNDTRIP_REGISTRY = [
   { id: 'story', viewFile: 'src/views/story-maker.js', packKind: 'stories', opensMaker: true, coverage: 'both', description: 'Story maker (library.stories)' },
   { id: 'quest', viewFile: 'src/views/quests.js', opensMaker: false, coverage: 'both', description: 'Quest editor (quests.js + quest-fields.js)' },
   { id: 'gate', viewFile: 'src/views/gates.js', opensMaker: false, coverage: 'both', description: 'Gate edit panel (gates.js + difficulty-control.js)' },
+  { id: 'gate-blueprint', viewFile: 'src/views/gates.js', packKind: 'gates', opensMaker: false, coverage: 'both', description: 'Saved ready gate blueprint (library.gates + pack gates)' },
   { id: 'preset', viewFile: 'src/views/gates.js', opensMaker: false, coverage: 'both', description: 'Gate clear preset panel (gates.js + preset.ts)' },
   { id: 'title', viewFile: 'src/views/hunter.js', opensMaker: false, coverage: 'both', description: 'Hunter title editor (hunter.js + record.ts)' },
   { id: 'guild', viewFile: 'src/views/guild.js', opensMaker: false, coverage: 'both', description: 'Guild membership editor (guild.js + guild.ts projection)' },

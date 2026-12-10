@@ -48,6 +48,21 @@ export type ClearPreset =
 
 export const NO_PRESET: Extract<ClearPreset, { at: 'none' }> = { at: 'none' };
 
+/** Clear preset carried by a saved ready gate blueprint: never `paid`, and every item line has `to: null`. */
+export type BlueprintPreset = Extract<ClearPreset, { at: 'none' | 'recommended' | 'edited' }>;
+
+/** Strips live settlement state (`paidAt`, hunter assignments `to`) from `p` for storage on a reusable gate blueprint. */
+export function stripPresetState(p: ClearPreset): BlueprintPreset {
+  if (p.at === 'none') return NO_PRESET;
+  return {
+    at: p.at === 'paid' ? 'edited' : p.at,
+    xp: p.xp,
+    gold: p.gold,
+    crystal: p.crystal,
+    items: p.items.map(l => ({ id: l.id, item: { ...l.item }, checked: l.checked, to: null })),
+  };
+}
+
 export const PRESET_EVENTS = [
   'recommend', 'setGold', 'setCrystal', 'setXp', 'toggleItem', 'assignItem', 'addItem', 'removeItem', 'clear', 'pay',
 ] as const;
@@ -346,6 +361,12 @@ export function parseClearPreset(v: unknown): ClearPreset {
     return paidAt ? { at: 'paid', xp, gold, crystal, items, paidAt } : NO_PRESET;
   }
   return { at, xp, gold, crystal, items };
+}
+
+/** Reads a stored blueprint preset at the boundary: converts `paid` to `edited`, clears every line's `to` to `null`. */
+export function parseBlueprintPreset(v: unknown): BlueprintPreset {
+  const normalized = isObj(v) && v.at === 'paid' ? { ...v, at: 'edited' } : v;
+  return stripPresetState(parseClearPreset(normalized));
 }
 
 /**

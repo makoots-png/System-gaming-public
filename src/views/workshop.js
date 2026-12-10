@@ -8,6 +8,7 @@ import { BUILT_IN_STATUSES } from '../core/registry/statuses.ts';
 import { monsterSheetOf } from '../core/registry/monsters.ts';
 import { NPC_BOUNDS, NPC_SKILL_INFO, copyNpc, npcPresetOf, npcWorth } from '../core/registry/npcs.ts';
 import { npcDeleteConfirmBody } from '../core/gates/gate.ts';
+import { GATE_BLUEPRINT_BOUNDS, GATE_TEMPLATE_WORDS, templateRows } from '../core/gates/templates.ts';
 import { LIMITS } from '../core/save.ts';
 import { atLibrary } from '../core/save-step.ts';
 import { ITEM_DEL_WORDS, copyName, duplicateEntry, namedLike, removeEntry, removeItemDef, removeStatus, removeStory, saveEntry, saveItemDef, saveStatus, savedWords } from '../core/library.ts';
@@ -41,11 +42,12 @@ const KINDS = [
   ['map', 'Maps', 'A map with walls, cover, rough ground, pits, lasting fields, starting spots, and fog. You can assign a map to a gate.', 'New map'],
   ['feat', 'Feats', 'A feat tracks something a hunter does, like defeating 100 beasts, and rewards them automatically. Create your own, or edit or turn off a built-in feat.', 'New feat'],
   ['story', 'Stories', 'A story is a set of chapters that you open one at a time over several sessions. When you open a chapter, you can display a window to players, send a reward, and issue a quest. Nothing in a story happens until you open its chapter.', 'New story'],
+  ['gate', 'Ready gates', 'A ready gate saves a gate\'s map, monsters, NPCs, difficulty, notes, and clear rewards so you can reuse or share it. Save any gate from the Gates screen.', ''],
 ];
 /** The fold of examples to copy under a section: its heading, by kind. */
 const EXAMPLES_LABEL = { status: 'Example statuses to copy', skill: 'Example skills to copy', bundle: 'Awards for roleplay to copy', map: 'Battle maps to copy', story: 'Stories to copy' };
 /** Each section's kind in a pack (src/core/pack.ts). */
-const PACK_KIND = { status: 'statuses', item: 'items', skill: 'skills', monster: 'monsters', npc: 'npcs', bundle: 'rewards', map: 'maps', feat: 'feats', story: 'stories' };
+const PACK_KIND = { status: 'statuses', item: 'items', skill: 'skills', monster: 'monsters', npc: 'npcs', bundle: 'rewards', map: 'maps', feat: 'feats', story: 'stories', gate: 'gates' };
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -84,7 +86,7 @@ export function register(app) {
 `);
 
   // ── each kind's rows: [id, name, tag, meta, actions] ──
-  const ACTS = { edit: 'Edit', dup: 'Duplicate', copyNpc: 'Copy NPC', del: 'Delete', reset: 'Reset', give: 'Give to…', award: 'Award…', turnOn: 'Start story…', share: 'Share', off: 'Turn off', on: 'Turn on' };
+  const ACTS = { edit: 'Edit', dup: 'Duplicate', copyNpc: 'Copy NPC', del: 'Delete', reset: 'Reset', give: 'Give to…', award: 'Award…', turnOn: 'Start story…', addGate: 'Add to gates', startGate: 'Start fight', share: 'Share', off: 'Turn off', on: 'Turn on' };
   function rowsOf(kind, catLeft) {
     const L = lib();
     if (kind === 'status') {
@@ -112,6 +114,23 @@ export function register(app) {
     }
     if (kind === 'bundle') return A().bundles.list().map(b => [b.id, b.name, '', rewardLines(app.rules(), b.rewards).join(' · '), ['award', 'edit', 'dup', 'del', 'share']]);
     if (kind === 'story') return L.stories.map(st => [st.id, st.name, isRunning(store.get().storyRuns, st.id) ? STORY_WORDS.running : '', storyMeta(st), ['turnOn', 'edit', 'dup', 'del', 'share']]);
+    if (kind === 'gate') {
+      const s = store.get(), R = app.rules();
+      return templateRows(R, 'all', s).filter(r => r.custom).map(r => {
+        const d = r.design;
+        const monCount = d.monsters.reduce((n, m) => n + m.count, 0);
+        const boss = d.bossId ? A().bestiary.get(d.bossId)?.name : null;
+        const npcCount = d.npcs.reduce((n, x) => n + x.count, 0);
+        const meta = [
+          r.mapName,
+          r.wavesText,
+          monCount ? `${monCount} monster${monCount === 1 ? '' : 's'}` : '',
+          boss ? `Boss: ${boss}` : '',
+          npcCount ? `${npcCount} NPC${npcCount === 1 ? '' : 's'}` : '',
+        ].filter(Boolean).join(' · ');
+        return [r.slug, r.name, `${r.rank}-rank ${r.type}`, meta, ['addGate', 'startGate', 'dup', 'del', 'share']];
+      });
+    }
     if (kind === 'npc') {
       const R = app.rules();
       const SIDE_TAG = { party: 'Ally', foe: 'Foe' };
@@ -128,12 +147,15 @@ export function register(app) {
       return [m.id, m.name, `${m.rank}-rank ${m.kind} ${m.archetype}`, `HP ${ui.fmt(s.hpMax)} · Armor ${s.armor} · Resist ${s.resist} · Speed ${s.speed}${m.abilities.length ? ` · ${m.abilities.map(a => a.name).join(', ')}` : ''}`, ['edit', 'dup', 'del', 'share']];
     });
   }
-  /** What a row shows beside it: Give to…, Award… and Turn on… stay in sight; Duplicate, Copy NPC, Share, Delete and Reset are behind "⋯". */
-  const INLINE = ['give', 'award', 'turnOn'], MORE = ['dup', 'copyNpc', 'share', 'off', 'on', 'reset', 'del'];
+  /** What a row shows beside it: Give to…, Award…, Turn on…, and Add to gates stay in sight; Start fight, Duplicate, Copy NPC, Share, Delete and Reset are behind "⋯". */
+  const INLINE = ['give', 'award', 'turnOn', 'addGate'], MORE = ['startGate', 'dup', 'copyNpc', 'share', 'off', 'on', 'reset', 'del'];
   const rowHtml = ([id, name, tag, meta, acts]) => {
     const inline = acts.filter(a => INLINE.includes(a)), more = MORE.filter(a => acts.includes(a));
-    return `<li data-id="${esc(id)}" data-more="${more.join(' ')}"><button type="button" class="ws-row" data-act="edit" aria-label="Edit ${esc(name)}"><span><span class="nm">${esc(name)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}</span>
-      ${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</button>
+    const body = `<span><span class="nm">${esc(name)}</span>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}</span>${meta ? `<span class="meta">${esc(meta)}</span>` : ''}`;
+    const main = acts.includes('edit')
+      ? `<button type="button" class="ws-row" data-act="edit" aria-label="Edit ${esc(name)}">${body}</button>`
+      : `<div class="ws-row">${body}</div>`;
+    return `<li data-id="${esc(id)}" data-more="${more.join(' ')}">${main}
       ${inline.length || more.length ? `<div class="ws-acts">${inline.map(a => `<button type="button" data-act="${a}" aria-label="${esc(ACTS[a].replace('…', ''))} ${esc(name)}">${ACTS[a]}</button>`).join('')}${more.length ? `<button type="button" class="icon-btn" data-act="more" aria-label="More for ${esc(name)}" aria-haspopup="dialog">⋯</button>` : ''}</div>` : ''}</li>`;
   };
   // ── the kits' examples (registry/kit-examples.ts): a GM copies one into the library and changes it there ──
@@ -210,8 +232,11 @@ export function register(app) {
     const built = kind === 'status' ? Object.keys(BUILT_IN_STATUSES).filter(k => !Object.hasOwn(lib().statuses, k)) : [];
     const builtItems = kind === 'item' ? builtInItems(app.rules()).filter(i => !Object.hasOwn(lib().items, i.defId)) : [];
     const builtFeats = kind === 'feat' ? BUILT_IN_FEATS.filter(([k]) => !Object.hasOwn(lib().feats, k)) : [];
+    const headBtn = newLabel
+      ? `<button type="button" class="primary" data-new>${esc(newLabel)}</button>`
+      : kind === 'gate' ? '<button type="button" data-open-gates>Open Gates</button>' : '';
     return `<section class="win ws-sec" data-ws="${kind}" aria-label="${esc(title)}"><span class="cb"></span>
-      <div class="ws-head"><h2>${esc(title)}</h2><button type="button" class="primary" data-new>${esc(newLabel)}</button></div>
+      <div class="ws-head"><h2>${esc(title)}</h2>${headBtn}</div>
       ${kind === 'feat' && !app.rules().feats.on ? `<p class="ws-empty" data-ws-featsoff>${esc(FEATS_SWITCH_WORDS.workshopOff)}</p>` : ''}
       ${rows.length ? `<ul class="ws-list">${rows.map(rowHtml).join('')}</ul>` : `<p class="ws-empty">${esc(empty)}</p>`}
       ${built.length ? `<details class="ws-fold ws-built"><summary>Built-in statuses (${built.length})</summary><ul class="ws-list">${built.map(k => rowHtml([k, String(BUILT_IN_STATUSES[k].label), '', '', ['edit']])).join('')}</ul></details>` : ''}
@@ -306,6 +331,25 @@ export function register(app) {
       if (a === 'del' && await ui.confirm({ title: `Delete ${st.name}?`, body: 'Chapters already opened stay with the hunters.', danger: true, confirmLabel: 'Delete story' })) ui.wrote('Workshop', store.apply('library-story-del', s => removeStory(s, st.id)));
       return;
     }
+    if (kind === 'gate') {
+      const bp = L.gates.find(x => x.id === id);
+      if (!bp) return;
+      if (a === 'addGate') {
+        const g = A().gates.addTemplate(bp.id);
+        if (!g) return;
+        const map = g.mapId ? A().maps.get(g.mapId) : null;
+        ui.toast('Workshop', GATE_TEMPLATE_WORDS.addedToast(g.name, map ? map.name : GATE_TEMPLATE_WORDS.openArena));
+        return;
+      }
+      if (a === 'startGate') return void await A().gates.startTemplate(bp.id);
+      if (a === 'dup') return void dup('gates', bp, 'gt', GATE_BLUEPRINT_BOUNDS.name, LIMITS.libraryGates);
+      if (a === 'del' && await ui.confirm({ title: GATE_TEMPLATE_WORDS.deleteTitle(bp.name), body: GATE_TEMPLATE_WORDS.deleteBody, danger: true, confirmLabel: GATE_TEMPLATE_WORDS.deleteConfirm })) {
+        if (ui.wrote('Workshop', store.apply('library-gate-del', atLibrary(l => removeEntry(l, 'gates', bp.id))))) {
+          ui.toast('Workshop', GATE_TEMPLATE_WORDS.deletedToast(bp.name));
+        }
+      }
+      return;
+    }
     if (kind === 'map') {
       const mp = L.maps.find(x => x.id === id);
       if (a === 'new') return void await A().maps.make(null);
@@ -351,6 +395,7 @@ export function register(app) {
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.hasAttribute('data-bestiary')) { app.go('bestiary'); return; }
+        if (b.hasAttribute('data-open-gates')) { app.go('gates'); return; }
         if (b.hasAttribute('data-share-all')) { void A().share.open(); return; }
         if (b.dataset.catResolve) { A().sync.resolveCatalog(b.dataset.catResolve === 'theirs' ? 'theirs' : 'mine'); return; }
         const kind = b.closest('[data-ws]') && b.closest('[data-ws]').dataset.ws; if (!kind) return;

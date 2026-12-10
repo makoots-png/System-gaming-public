@@ -1804,3 +1804,50 @@ test('a seated player phone rolling over before its first poll keeps a renamed o
     expect([after.xp - before.xp, after.gold - before.gold, after.bonusPoints - before.bonusPoints]).toEqual([40, 15, 0]);
   });
 });
+
+test('GM saves a gate as a ready gate, launches it from GM Gate sheet, deletes the saved copy without harming active gates, and players see none of it', async ({ device }) => {
+  const gm = (await device('gm')).page;
+  const player = (await device('player')).page;
+  await setupGoblinDenGM(gm);
+  const code = await createRoom(gm);
+  await onboardPlayer(player, 'Yuna Park', code);
+  await dismissAll(gm);
+  await dismissAll(player);
+
+  await go(gm, 'gates');
+  const firstGateId = await gm.evaluate(() => hunterApp.store.get().gates[0].id);
+  const card = gateCard(gm, firstGateId);
+  await card.locator('[data-act="save-ready"]').tap();
+  const promptDlg = gm.locator('.sys-overlay.show .sys-window');
+  await expect(promptDlg).toBeVisible();
+  await promptDlg.locator('input').fill('Friday Goblin Vault');
+  await promptDlg.locator('.sys-actions button.primary').tap();
+  await expect(promptDlg).toHaveCount(0);
+
+  const fold = gm.locator('#view-gates #gt-tpls');
+  await expect(fold.locator('summary')).toContainText('Ready gates (11)');
+  await fold.locator('summary').tap();
+  const savedCard = fold.locator('[data-tpl-custom="true"]', { hasText: 'Friday Goblin Vault' });
+  await expect(savedCard).toBeVisible();
+
+  // GM Live -> Gate sheet shows the saved ready gate first with its Saved tag.
+  await go(gm, 'gm');
+  await gm.locator('#view-gm [data-gm-act="gate"]').tap();
+  const gmRow = gm.locator('[data-gm-gate-tpls] [data-gm-tpl-row]').first();
+  await expect(gmRow).toContainText('Friday Goblin Vault');
+  await expect(gmRow).toContainText('Saved');
+  await gm.locator('[data-gm-sh-close]').tap();
+
+  // Deleting the saved ready gate leaves active gates intact.
+  await go(gm, 'gates');
+  await savedCard.locator('[data-act="tpl-del"]').tap();
+  await gm.locator('.sys-overlay.show .sys-actions button.danger').tap();
+  await expect(fold.locator('summary')).toContainText('Ready gates (10)');
+  await expect(gateCard(gm, firstGateId)).toBeVisible();
+
+  // Player phone never sees Save as ready gate or Ready gates.
+  await go(player, 'gates');
+  const playerText = await player.locator('#view-gates').innerText();
+  expect(playerText).not.toContain('Save as ready gate');
+  expect(playerText).not.toContain('Friday Goblin Vault');
+});

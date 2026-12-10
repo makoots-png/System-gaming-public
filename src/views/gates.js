@@ -12,11 +12,12 @@ import { bossDifficultyHtml, difficultySliderHtml, readEditDifficultyEvents, wir
 import { editToggleHtml } from './edit-guard.ts';
 import { RANKS } from '../core/save.ts';
 import { isSeedMapId } from '../core/registry/maps.ts';
-import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate, templateRows } from '../core/gates/templates.ts';
+import { GATE_BLUEPRINT_BOUNDS, GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, blueprintFromGate, cloneGateTemplate, droppedNotice, templateRows } from '../core/gates/templates.ts';
+import { copyName, namedLike, removeEntry, saveEntry, savedWords } from '../core/library.ts';
+import { atLibrary, isRefused } from '../core/save-step.ts';
 import { cryptoRandom } from '../edge/roll.ts';
 import { clearCrystalFor, settleClear, settleClearPreset, shareEach } from '../core/gates/pay.ts';
 import { REWARD_BOUNDS } from '../core/rewards.ts';
-import { isRefused } from '../core/save-step.ts';
 import { oneOf } from '../core/one-of.ts';
 import { lootShareOf, placeholderName, recommendPreset, rollGate } from '../core/gates/spawn.ts';
 import { gradeLabel } from '../core/effects.ts';
@@ -252,7 +253,7 @@ export function register(app) {
   const startEncounter = startFight;
 
   /**
-   * Clones ready gate template `slug` into `save.gates` pointing at its shipped seed map (`seed:<slug>`).
+   * Clones a ready gate (`slug`: shipped template slug or saved ready gate id `gt<n>`) into `save.gates`.
    * @type {import('../core/api.ts').GatesApi['addTemplate']}
    */
   function addTemplate(slug) {
@@ -264,6 +265,8 @@ export function register(app) {
       return r.save;
     });
     if (!ui.wrote('! Gate', w) || !cloned.res) return null;
+    const dropped = droppedNotice(cloned.res.dropped);
+    if (dropped) ui.toast('Gates', dropped, { kind: 'warning' });
     return cloned.res.gate;
   }
   /**
@@ -668,9 +671,9 @@ export function register(app) {
           ${ui.field('Gate type', `<select name="type">${opts([['', 'Random'], ...SPAWN_TYPES.map(t => [t, t[0].toUpperCase() + t.slice(1)])])}</select>`)}
           ${difficultySliderHtml({ idPrefix: 'gt-sp', name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: app.rules().fight.difficulty.default, R: app.rules() })}
           <button type="submit" class="primary">Spawn gate</button></form>
-        <details class="gt-tpls" id="gt-tpls" data-gm><summary>${esc(GATE_TEMPLATE_WORDS.foldTitle(GATE_TEMPLATES.length))}</summary>
+        <details class="gt-tpls" id="gt-tpls" data-gm><summary data-tpl-summary>${esc(GATE_TEMPLATE_WORDS.foldTitle(GATE_TEMPLATES.length))}</summary>
           <div class="seg gt-tpl-filter" role="group" aria-label="${esc(GATE_TEMPLATE_WORDS.filterLabel)}">
-            <button type="button" data-tpl-rank="all" aria-pressed="true">${esc(GATE_TEMPLATE_WORDS.filterAll)}</button>${TEMPLATE_RANKS.map(r => `<button type="button" data-tpl-rank="${esc(r)}" aria-pressed="false">${esc(r)}</button>`).join('')}</div>
+            <button type="button" data-tpl-rank="all" aria-pressed="true">${esc(GATE_TEMPLATE_WORDS.filterAll)}</button>${TEMPLATE_RANKS.map(r => `<button type="button" data-tpl-rank="${esc(r)}" aria-pressed="false">${esc(r)}</button>`).join('')}<button type="button" data-tpl-rank="S" aria-pressed="false" hidden>S</button></div>
           <div class="gt-tpl-list" id="gt-tpl-list"></div></details>
         <section class="gt-solo" id="gt-solo" aria-label="${esc(SOLO_WORDS.room)}" hidden></section>
         <div class="gt-list" id="gt-list"></div>
@@ -734,6 +737,7 @@ export function register(app) {
           can(g, 'clear') && g.preset.at !== 'paid' ? `<button type="button" data-act="preset">${esc(PRESET_WORDS.button)}</button>` : '',
           can(g, 'clear') ? '<button type="button" data-act="clear" class="primary">Clear gate</button>' : '',
           '<button type="button" data-act="edit">Edit</button>',
+          `<button type="button" data-act="save-ready">${esc(GATE_TEMPLATE_WORDS.saveAsReadyButton)}</button>`,
           can(g, 'close') ? '<button type="button" data-act="close">Close gate</button>' : '',
           '<button type="button" data-act="delete" class="danger" data-edit-del>Delete</button>',
         ].join('');
@@ -999,35 +1003,58 @@ export function register(app) {
         const el = card && card.querySelector('[data-solorun]');
         if (el) motion.progress(el, null, SOLO_WORDS.running(at.round, at.moves));
       }
-      /** Renders the GM-only Ready gates fold list filtered by the pressed rank button (cleared for players). */
+      /** Renders the GM-only Ready gates fold list (GM-saved ready gates first, then the 10 shipped templates) filtered by rank. */
       function renderTemplates() {
         const box = q('#gt-tpl-list');
         if (!box) return;
         if (!app.isGM()) { if (box.dataset.sig) { delete box.dataset.sig; box.replaceChildren(); } return; }
-        const R = app.rules();
+        const s = store.get(), R = app.rules();
+        const sumEl = q('[data-tpl-summary]');
+        const totalReady = GATE_TEMPLATES.length + s.library.gates.length;
+        if (sumEl) sumEl.textContent = GATE_TEMPLATE_WORDS.foldTitle(totalReady);
+        const sBtn = el.querySelector('#gt-tpls [data-tpl-rank="S"]');
+        const hasS = s.library.gates.some(g => g.rank === 'S');
+        if (sBtn instanceof HTMLElement) {
+          sBtn.hidden = !hasS;
+          if (!hasS && sBtn.getAttribute('aria-pressed') === 'true') {
+            sBtn.setAttribute('aria-pressed', 'false');
+            el.querySelector('#gt-tpls [data-tpl-rank="all"]')?.setAttribute('aria-pressed', 'true');
+          }
+        }
         const activeBtn = el.querySelector('#gt-tpls [data-tpl-rank][aria-pressed="true"]');
         const filterRank = activeBtn ? activeBtn.dataset.tplRank : 'all';
-        const rows = templateRows(R, oneOf(filterRank, RANKS, 'all'));
+        const rows = templateRows(R, oneOf(filterRank, RANKS, 'all'), s);
         const monLi = m => { const mo = monsterOf(m.monsterId); return `<li><span class="cnt">×${esc(m.count)}</span><span>${esc(mo ? mo.name : 'Unknown monster')}</span></li>`; };
+        const npcLi = x => { const n = npcOf(x.npcId), role = x.side === 'party' ? 'Ally NPC' : 'Foe NPC'; return `<li><span class="cnt">×${esc(x.count)}</span><span>${esc(n ? n.name : 'Unknown NPC')}</span><span class="mx">${esc(role)}</span></li>`; };
         const html = rows.map(row => {
-          const t = row.template;
-          const boss = t.bossId ? monsterOf(t.bossId) : null;
-          const bossLi = t.bossId ? `<li class="boss"><span>Boss</span><span>${esc(boss ? boss.name : 'Unknown boss')}</span></li>` : '';
+          const d = row.design;
+          const boss = d.bossId ? monsterOf(d.bossId) : null;
+          const bossLi = d.bossId ? `<li class="boss"><span>Boss</span><span>${esc(boss ? boss.name : 'Unknown boss')}</span></li>` : '';
           const roster = row.waved
             ? (() => {
-                const w1 = waveRoster({ monsters: [...t.monsters], bossId: t.bossId }, 1);
-                const w2 = waveRoster({ monsters: [...t.monsters], bossId: t.bossId }, 2);
-                return `<li class="gt-wave-h">Wave 1</li>${w1.monsters.map(monLi).join('')}`
-                  + `<li class="gt-wave-h">Wave 2</li>${w2.monsters.map(monLi).join('')}${bossLi}`;
+                const w1 = waveRoster({ monsters: [...d.monsters], bossId: d.bossId, npcs: [...d.npcs] }, 1);
+                const w2 = waveRoster({ monsters: [...d.monsters], bossId: d.bossId, npcs: [...d.npcs] }, 2);
+                return `<li class="gt-wave-h">Wave 1</li>${w1.monsters.map(monLi).join('')}${w1.npcs.map(npcLi).join('')}`
+                  + `<li class="gt-wave-h">Wave 2</li>${w2.monsters.map(monLi).join('')}${bossLi}${w2.npcs.map(npcLi).join('')}`;
               })()
-            : `${t.monsters.map(monLi).join('')}${bossLi}`;
-          return `<article class="gt-tpl t-${esc(row.type)}" data-tpl-card="${esc(row.slug)}" aria-label="${esc(row.rank)}-rank ${esc(typeChip(row.type))} ${esc(row.name)}">
+            : `${[...d.monsters.map(monLi), ...d.npcs.map(npcLi)].join('')}${bossLi}`;
+          const diffLine = row.custom && (d.difficulty.gate.at === 'set' || d.difficulty.boss.at === 'own')
+            ? `<div class="gt-notes">${esc(DIFFICULTY_WORDS.cardSummary(d.difficulty, !!d.bossId, R))}</div>` : '';
+          const presetLine = row.custom && d.preset.at !== 'none'
+            ? `<div class="gt-notes">${esc(PRESET_WORDS.summary(d.preset, false, ui.fmt))}</div>` : '';
+          const soloLine = row.custom && d.solo ? `<div class="gt-notes">${esc(SOLO_WORDS.open)}</div>` : '';
+          const customActs = row.custom
+            ? `<button type="button" data-act="tpl-share" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.shareButton)}</button><button type="button" class="danger" data-act="tpl-del" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.deleteButton)}</button>`
+            : '';
+          return `<article class="gt-tpl t-${esc(row.type)}" data-tpl-card="${esc(row.slug)}"${row.custom ? ' data-tpl-custom="true"' : ''} aria-label="${esc(row.rank)}-rank ${esc(typeChip(row.type))} ${esc(row.name)}">
             <div class="gt-head">${ui.rankBadge(row.rank)}<span class="gt-tpl-name">${esc(row.name)}</span>
+              ${row.custom ? `<span class="gt-chip st-detected">${esc(GATE_TEMPLATE_WORDS.savedTag)}</span>` : ''}
               <span class="gt-chip ty-${esc(row.type)}">${esc(typeChip(row.type))}</span><span class="gt-tpl-waves">${esc(row.wavesText)}</span></div>
             ${row.mapLine ? `<div class="gt-notes">${esc(row.mapLine)}</div>` : ''}
-            <ul class="gt-mons" aria-label="Monsters">${roster}</ul>
-            <div class="gt-notes">${esc(t.notes)}</div>
-            <div class="gt-acts"><button type="button" class="primary" data-act="tpl-start" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.startButton)}</button><button type="button" data-act="tpl-clone" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.addButton)}</button></div></article>`;
+            ${roster ? `<ul class="gt-mons" aria-label="Monsters">${roster}</ul>` : ''}
+            ${diffLine}${presetLine}${soloLine}
+            ${d.notes ? `<div class="gt-notes">${esc(d.notes)}</div>` : ''}
+            <div class="gt-acts"><button type="button" class="primary" data-act="tpl-start" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.startButton)}</button><button type="button" data-act="tpl-clone" data-tpl-slug="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.addButton)}</button>${customActs}</div></article>`;
         }).join('');
         if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
       }
@@ -1121,6 +1148,40 @@ export function register(app) {
           return;
         }
         if (act === 'tpl-start') { await api.gates.startTemplate(b.dataset.tplSlug || ''); return; }
+        if (act === 'tpl-share') { const slug = b.dataset.tplSlug || ''; if (slug) await api.share.entry('gates', slug); return; }
+        if (act === 'tpl-del') {
+          const bp = store.get().library.gates.find(x => x.id === (b.dataset.tplSlug || ''));
+          if (!bp) return;
+          if (await ui.confirm({ title: GATE_TEMPLATE_WORDS.deleteTitle(bp.name), body: GATE_TEMPLATE_WORDS.deleteBody, danger: true, confirmLabel: GATE_TEMPLATE_WORDS.deleteConfirm })) {
+            if (ui.wrote('Gates', store.apply('library-gate-del', atLibrary(l => removeEntry(l, 'gates', bp.id))))) {
+              ui.toast('Gates', GATE_TEMPLATE_WORDS.deletedToast(bp.name));
+            }
+          }
+          return;
+        }
+        if (act === 'save-ready') {
+          const g = gate(id); if (!g) return;
+          const existing = store.get().library.gates;
+          const baseName = (g.name || '').trim() || `${g.rank}-Rank Gate`;
+          const suggested = namedLike(existing, baseName, null) ? copyName(baseName, existing.map(x => x.name), GATE_BLUEPRINT_BOUNDS.name) : baseName;
+          const picked = await ui.promptText({
+            tag: 'Gates',
+            title: GATE_TEMPLATE_WORDS.savePromptTitle,
+            body: GATE_TEMPLATE_WORDS.savePromptBody,
+            label: GATE_TEMPLATE_WORDS.savePromptLabel,
+            value: suggested,
+            maxlength: GATE_BLUEPRINT_BOUNDS.name,
+            confirmLabel: GATE_TEMPLATE_WORDS.savePromptConfirm,
+          });
+          if (picked === null) return;
+          const bp = blueprintFromGate(g, picked);
+          if (!bp) { ui.toast('Gates', savedWords('gate', picked).blank, { kind: 'warning' }); return; }
+          const newId = store.id('gt');
+          if (ui.wrote('Gates', store.apply('library-gate-save', atLibrary(l => saveEntry(l, 'gates', { ...bp, id: newId }))), savedWords('gate', bp.name))) {
+            ui.toast('Gates', GATE_TEMPLATE_WORDS.savedToast(bp.name));
+          }
+          return;
+        }
         if (act === 'solo-on' || act === 'solo-off') { ui.wrote('Gates', store.apply('gm-rules', s => soloRuleSet(s, { personal: act === 'solo-on' }))); return; }
         if (act === 'day') ui.wrote('Gates', advanceDay(Number(b.dataset.n)));
         else if (act === 'day-n') { const n = await ui.promptNum({ title: 'Advance world day', label: 'Days to advance (use a negative number to go back)', value: 5, min: -30, max: 365 }); if (n) ui.wrote('Gates', advanceDay(n)); }

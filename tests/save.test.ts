@@ -751,6 +751,30 @@ describe('what a repair fixes', () => {
     expect(parseRaw({ schema: SCHEMA, hunters: [], library: {} }).library.stories).toEqual([]);
   });
 
+  test('saved ready gates repair cleanly: drop seed ids and blank names, renumber bad ids to gt<n>, cap at 50, and default empty on older schema-6 saves', () => {
+    const many = Array.from({ length: 65 }, (_, i) => ({ id: `gt${i + 1}`, name: `Blueprint ${i + 1}`, rank: 'C' }));
+    expect(parseRaw({ schema: SCHEMA, hunters: [], library: { gates: many } }).library.gates).toHaveLength(50);
+    expect(parseRaw({ schema: SCHEMA, hunters: [], library: {} }).library.gates).toEqual([]);
+    const repaired = parseRaw({
+      schema: SCHEMA,
+      seq: 20,
+      hunters: [],
+      library: {
+        gates: [
+          { id: 'seed:drainage-culvert-crawl', name: 'Shipped copy' },
+          { id: 'gt1', name: '   ' },
+          { id: 'bad-id', name: 'Renumbered Gate', rank: 'B', type: 'break', status: 'cleared', xpPaid: 999 },
+          { id: 'gt5', name: 'Kept Gate', rank: 'A' },
+        ],
+      },
+    });
+    expect(repaired.library.gates).toHaveLength(2);
+    expect(repaired.library.gates[0]).toMatchObject({ name: 'Renumbered Gate', rank: 'B', type: 'normal' });
+    expect(repaired.library.gates[0]!.id).toMatch(/^gt\d+$/);
+    expect('status' in repaired.library.gates[0]!).toBe(false);
+    expect(repaired.library.gates[1]!.id as string).toBe('gt5');
+  });
+
   test('the stories on the table: each read by parseStoryRun, an id each; every running one kept and the newest 12 ended', () => {
     const run = (id: string, at: string, chapter = 0) => ({ id, story: 'st1', name: 'The wager', who: { at: 'hunters', refs: [{ kind: 'local', hunterId: 'h1' }, { kind: 'x' }] }, state: { at, chapter, endedAt: '2026-11-19T10:00:00.000Z', session: 2 }, opens: 2, opened: [{ chapter: 0, to: [], at: '', session: 1 }, { chapter: 'x' }] });
     const kept = parseRaw({ schema: SCHEMA, hunters: [], storyRuns: [run('sr1', 'running', 1), { id: 'sr2', story: 'st1', state: { at: 'paused', chapter: 0 } }, 'junk'] }).storyRuns;

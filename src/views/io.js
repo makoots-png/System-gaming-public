@@ -44,8 +44,8 @@ const CODE_ERROR = {
   newer: 'This code is from a newer version of the app. Update the app, then try again.',
   older: 'This code is from an older version and cannot be imported. Ask for a new share code from the current version, or create it fresh in the Workshop.',
 };
-/** The custom content of a campaign file, read as a pack: its library and its monsters. */
-const campaignPack = raw => parsePack({ schema: SCHEMA, kind: 'library', library: raw.library, monsters: raw.monsters });
+/** The custom content of a campaign file, read as a pack: its library (with gate designs packed by index) and its monsters. */
+const campaignPack = save => parsePack(packOf(save, save.savedAt || ''));
 const flash = (b, t) => { if (!b.dataset.lbl) b.dataset.lbl = b.textContent; b.textContent = t; clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = b.dataset.lbl; }, 2000); };
 
 /** @param {import('./app.ts').App} app */
@@ -66,7 +66,7 @@ export function register(app) {
   }
   async function shareOpen() {
     const c = libraryCounts(), total = PACK_KINDS.reduce((n, k) => n + c[k], 0);
-    if (!total) return void ui.toast('System', 'Nothing to share yet. Create custom content (a status, item, skill, monster, NPC, bundle, map, feat, or story) in the Workshop first.', { kind: 'warning' });
+    if (!total) return void ui.toast('System', 'Nothing to share yet. Create custom content (a status, item, skill, monster, NPC, bundle, map, feat, story, or ready gate) in the Workshop first.', { kind: 'warning' });
     /** @type {import('./ui.js').SystemAction[]} */
     const kinds = [{ label: 'Cancel', value: null, cancel: true }, { label: `Everything (${total})`, value: 'all', primary: true },
       ...PACK_KINDS.filter(k => c[k]).map(k => ({ label: `${PACK_WORDS[k][2]} (${c[k]})`, value: k }))];
@@ -390,7 +390,7 @@ export function register(app) {
       const box = el.closest('.panel');
       if (box) { box.setAttribute('data-set-block', 'save-backup'); box.setAttribute('data-io-share', ''); }
       el.innerHTML = `<div class="data-actions"><button type="button" class="primary" data-share>Share custom content</button></div>
-        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, and stories to another device or campaign as a code or file. It never includes hunters or room keys.</p>
+        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, and ready gates to another device or campaign as a code or file. It never includes hunters or room keys.</p>
         ${ui.field('Paste a code', '<textarea data-paste rows="3" spellcheck="false" autocomplete="off" placeholder="HS1.…"></textarea>')}
         <div class="data-actions"><button type="button" data-read-code>Read code</button></div>
         <p class="io-help">Use Import above for a shared file. You see a preview before anything changes.</p>`;

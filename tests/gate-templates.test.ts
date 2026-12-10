@@ -3,8 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import { RULES } from '../src/core/rules.ts';
 import type { Rank } from '../src/core/rules.ts';
 import { LIMITS, freshSave } from '../src/core/save.ts';
-import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, cloneGateTemplate, gateTemplateBySlug, templateRows } from '../src/core/gates/templates.ts';
-import { SPAWN_TYPES, activeGateWave, hasGateWaves, waveRoster } from '../src/core/gates/gate.ts';
+import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, blueprintFromGate, cloneGateTemplate, droppedNotice, gateTemplateBySlug, parseGateBlueprint, templateRows } from '../src/core/gates/templates.ts';
+import { SPAWN_TYPES, activeGateWave, hasGateWaves, parseGate, waveRoster } from '../src/core/gates/gate.ts';
+import { payGatePreset, stripPresetState } from '../src/core/gates/preset.ts';
+import { parseNpc } from '../src/core/registry/npcs.ts';
+import { parseMonster } from '../src/core/registry/monsters.ts';
+import { builtInItemId, presetLineId, seedId } from '../src/core/ids.ts';
+import { refGrant } from '../src/core/registry/item-book.ts';
 import { defaultParty } from '../src/core/party.ts';
 import { difficultyFactor, effectiveBossLevel, effectiveGateLevel } from '../src/core/gates/difficulty.ts';
 import { partyHeadcount, scaleMonsterForParty } from '../src/core/gates/party-scale.ts';
@@ -333,5 +338,109 @@ describe('2-tap direct-start launch equivalence (B1e)', () => {
     expect(GATE_TEMPLATE_WORDS.editPartyButton).toBe('Edit party');
     expect(GATE_TEMPLATE_WORDS.waveLabel(1)).toBe('Wave 1');
     expect(GATE_TEMPLATE_WORDS.waveLabel(2)).toBe('Wave 2');
+  });
+});
+
+describe('GM-saved ready gate blueprints (library.gates)', () => {
+  test('blueprintFromGate strips live world state, paid preset timestamps, and hunter assignments, and converts break to normal', () => {
+    const base = freshSave(ENV, { onboarded: true });
+    const h = base.hunters[0]!;
+    const live = parseGate({
+      id: 'g99',
+      name: 'Obsidian Rift',
+      rank: 'S',
+      type: 'break',
+      status: 'cleared',
+      clearedDay: 4,
+      createdDay: 2,
+      breakDay: 6,
+      xpPaid: 1200,
+      fought: [h.id],
+      bossFell: true,
+      classOffer: true,
+      solo: true,
+      mapId: seedMapId('sunken-crypt'),
+      monsters: [{ monsterId: seedId<'m'>('goblin'), count: 3, wave: 1 }],
+      bossId: seedId<'m'>('kasaka'),
+      npcs: [{ npcId: 'npc_5', count: 1, side: 'party', wave: 2 }],
+      difficulty: { gate: { at: 'set', level: 8 }, boss: { at: 'own', level: 9 } },
+      notes: 'Watch the flooded tiles.',
+      preset: {
+        at: 'edited',
+        xp: 500,
+        gold: 200,
+        crystal: 40,
+        items: [{ id: presetLineId(1), item: refGrant(builtInItemId('minor-healing-potion')), checked: true, to: { kind: 'local', hunterId: h.id } }],
+      },
+    })!;
+    const paidSave = payGatePreset({ ...base, gates: [live] }, live.id, AT);
+    expect(isRefused(paidSave)).toBe(false);
+    if (isRefused(paidSave)) return;
+    const paidGate = paidSave.gates[0]!;
+    const bp = blueprintFromGate(paidGate);
+    expect(bp).not.toBeNull();
+    if (!bp) return;
+    expect(bp.name).toBe('Obsidian Rift');
+    expect(bp.rank).toBe('S');
+    expect(bp.type).toBe('normal');
+    expect(bp.solo).toBe(true);
+    expect(bp.difficulty).toEqual({ gate: { at: 'set', level: 8 }, boss: { at: 'own', level: 9 } });
+    expect(bp.preset).toEqual(stripPresetState(paidGate.preset));
+    expect(bp.preset.at).toBe('edited');
+    if (bp.preset.at !== 'none') expect(bp.preset.items[0]!.to).toBeNull();
+    expect(parseGateBlueprint({ name: '   ' })).toBeNull();
+    expect(parseGateBlueprint(null)).toBeNull();
+  });
+
+  test('templateRows lists GM-saved ready gates first beside the 10 shipped ones and cloneGateTemplate drops missing refs with a clear notice', () => {
+    const base = freshSave(ENV, { onboarded: true });
+    const customMon = { ...parseMonster({ name: 'Rift Hound', rank: 'B' })!, id: saveId('m', 50) };
+    const customNpc = { ...parseNpc({ name: 'Guide Lin', rank: 'B', defaultSide: 'party' })!, id: saveId('npc_', 50) };
+    const customMap = parseBattleMap({ id: 'mp50', name: 'Rift Bridge', w: 10, h: 8, tiles: '.'.repeat(80) }, RULES)!;
+    const bp = {
+      ...parseGateBlueprint({
+        name: 'Bridge Assault',
+        rank: 'S',
+        type: 'double',
+        mapId: customMap.id,
+        monsters: [{ monsterId: customMon.id, count: 2 }, { monsterId: saveId('m', 999), count: 1 }],
+        bossId: saveId('m', 998),
+        npcs: [{ npcId: customNpc.id, count: 1, side: 'party' }, { npcId: saveId('npc_', 999), count: 1, side: 'foe' }],
+        difficulty: { gate: { at: 'set', level: 6 }, boss: { at: 'own', level: 9 } },
+        solo: true,
+        notes: 'Hold the center span.',
+      })!,
+      id: saveId('gt', 1),
+    };
+    const withBp = {
+      ...base,
+      monsters: [customMon],
+      library: { ...base.library, maps: [customMap], npcs: [customNpc], gates: [bp] },
+    };
+
+    const allRows = templateRows(RULES, 'all', withBp);
+    expect(allRows).toHaveLength(11);
+    expect(allRows[0]!.custom).toBe(true);
+    expect(allRows[0]!.name).toBe('Bridge Assault');
+    expect(allRows[0]!.meta).toBe('Saved · Rift Bridge · Single fight · Double gate');
+    expect(templateRows(RULES, 'S', withBp).map(r => r.name)).toEqual(['Bridge Assault']);
+
+    // Clone when custom map is removed too: drops missing monster, boss, NPC, and map, and reports all four.
+    const withoutMap = { ...withBp, library: { ...withBp.library, maps: [] } };
+    expect(templateRows(RULES, 'S', withoutMap)[0]!.mapLine).toBe(GATE_TEMPLATE_WORDS.missingMapLine);
+    const cloned = cloneGateTemplate(withoutMap, bp.id, STAMP, RULES);
+    expect(isRefused(cloned)).toBe(false);
+    if (isRefused(cloned)) return;
+    expect(cloned.gate.mapId).toBeNull();
+    expect(cloned.gate.monsters).toEqual([{ monsterId: customMon.id, count: 2 }]);
+    expect(cloned.gate.bossId).toBeNull();
+    expect(cloned.gate.difficulty.boss).toEqual({ at: 'follows' });
+    expect(cloned.gate.npcs).toEqual([{ npcId: customNpc.id, count: 1, side: 'party' }]);
+    expect(cloned.gate.solo).toBe(true);
+    expect(cloned.dropped).toEqual({ monsters: 1, boss: true, npcs: 1, map: true });
+    expect(droppedNotice(cloned.dropped)).toBe(
+      '1 missing monster line was dropped. The missing boss was dropped. 1 missing NPC line was dropped. The missing map was replaced with Open arena.',
+    );
+    expect(droppedNotice({ monsters: 0, boss: false, npcs: 0, map: false })).toBeNull();
   });
 });

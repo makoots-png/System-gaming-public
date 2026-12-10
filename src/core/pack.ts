@@ -13,16 +13,20 @@ import { isRefused } from './save-step.ts';
 import { parseFeatKey } from './ids.ts';
 import { freeStatusKey, isStatusKey } from './combat/effect-ops.ts';
 import type { StatusDef, StatusKey } from './combat/effect-ops.ts';
-import { battleMap, bundle, feat, item, monster, namedIn, npc, rekeyed, skill, statusDef, story } from './status-refs.ts';
+import { battleMap, bundle, feat, item, monster, namedIn, npc, packGate, rekeyed, skill, statusDef, story } from './status-refs.ts';
 import type { Walk } from './status-refs.ts';
 import { parseStatusDef } from './combat/fight-parse.ts';
 import { isStateChip } from './hunter/chips.ts';
 import { parseItemDef } from './registry/item-book.ts';
 import type { ItemDefData } from './registry/item-book.ts';
 import { ITEM_BOUNDS } from './registry/items.ts';
-import { catalogOfItemDefId, customItemDefId, isBuiltInItemId, isCustomItemDefId, parseItemDefId } from './ids.ts';
-import type { ItemDefId } from './ids.ts';
+import { catalogOfItemDefId, customItemDefId, isBuiltInItemId, isCustomItemDefId, parseItemDefId, saveId, seedId, seedSlugOf } from './ids.ts';
+import type { ItemDefId, MapId, MonsterId, NpcId } from './ids.ts';
 import * as ITEM_REFS from './item-refs.ts';
+import { GATE_BLUEPRINT_BOUNDS, parsePackGate } from './gates/templates.ts';
+import type { GateBlueprint, GateBlueprintData, PackGate, PackGateMonster, PackGateNpc, PackSeedOrIdxRef } from './gates/templates.ts';
+import { stripPresetState } from './gates/preset.ts';
+import type { GateMonster, GateNpc } from './gates/gate.ts';
 import { parseMonster } from './registry/monsters.ts';
 import type { MonsterTemplate } from './registry/monsters.ts';
 import { NPC_BOUNDS, parseNpc } from './registry/npcs.ts';
@@ -41,13 +45,13 @@ import { STORY_BOUNDS, parseStory } from './story/story.ts';
 import type { Story, StoryTemplate } from './story/story.ts';
 
 /** In the Workshop's order. */
-export const PACK_KINDS = ['statuses', 'items', 'skills', 'monsters', 'npcs', 'rewards', 'maps', 'feats', 'stories'] as const;
+export const PACK_KINDS = ['statuses', 'items', 'skills', 'monsters', 'npcs', 'rewards', 'maps', 'feats', 'stories', 'gates'] as const;
 export type PackKind = (typeof PACK_KINDS)[number];
 /** Each kind's words where a pack is shared or read (io.js): one, more than one, and its heading. The typecheck asks for a new kind's. */
 export const PACK_WORDS: { readonly [K in PackKind]: readonly [one: string, many: string, heading: string] } = {
   statuses: ['status', 'statuses', 'Statuses'], items: ['item', 'items', 'Items'], skills: ['skill', 'skills', 'Skills'],
   monsters: ['monster', 'monsters', 'Monsters'], npcs: ['NPC', 'NPCs', 'NPCs'], rewards: ['bundle', 'bundles', 'Bundles'], maps: ['map', 'maps', 'Maps'],
-  feats: ['feat', 'feats', 'Feats'], stories: ['story', 'stories', 'Stories'],
+  feats: ['feat', 'feats', 'Feats'], stories: ['story', 'stories', 'Stories'], gates: ['ready gate', 'ready gates', 'Ready gates'],
 };
 export type BundleTemplate = Omit<RewardBundle, 'id'>;
 export type MapTemplate = Omit<BattleMap, 'id'>;
@@ -60,13 +64,15 @@ export type Pack = {
   /** The GM's feats by key (hunter/feats.ts); a key travels, so a hunter keeps its progress on a feat two tables share. */
   feats: Record<string, FeatDef>;
   stories: StoryTemplate[];
+  /** Gate designs referencing built-ins by seed slug and custom monsters, NPCs and maps by index in this pack. */
+  gates: PackGate[];
 };
 /** A pack as it is written to a file or a code. A part with nothing in it is left out. */
 export type PackDoc = {
   schema: typeof SCHEMA; kind: 'library'; savedAt: string;
   library: {
     statuses?: Record<string, StatusDef>; items?: Record<ItemDefId, ItemDefData>; skills?: SkillTemplate[]; rewards?: BundleTemplate[]; maps?: MapTemplate[]; feats?: Record<string, FeatDef>;
-    stories?: StoryTemplate[]; npcs?: NpcTemplate[];
+    stories?: StoryTemplate[]; npcs?: NpcTemplate[]; gates?: PackGate[];
   };
   monsters?: MonsterTemplate[];
 };
@@ -77,32 +83,78 @@ export type PackDoc = {
 export const PACK_CAP: Readonly<Record<PackKind, number>> = {
   statuses: LIMITS.libraryStatuses, items: LIMITS.libraryItems, skills: LIMITS.librarySkills, rewards: LIMITS.libraryRewards, monsters: 200,
   npcs: LIMITS.libraryNpcs, maps: LIMITS.libraryMaps, feats: LIMITS.libraryFeats,
-  stories: LIMITS.libraryStories,
+  stories: LIMITS.libraryStories, gates: LIMITS.libraryGates,
 };
 
 type Rec = Record<string, unknown>;
 const isObj = (v: unknown): v is Rec => v !== null && typeof v === 'object' && !Array.isArray(v);
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-const newPack = (): Pack => ({ statuses: {}, items: {}, skills: [], rewards: [], monsters: [], npcs: [], maps: [], feats: {}, stories: [] });
+const newPack = (): Pack => ({ statuses: {}, items: {}, skills: [], rewards: [], monsters: [], npcs: [], maps: [], feats: {}, stories: [], gates: [] });
 const each = <T>(f: (k: PackKind) => T): Record<PackKind, T> => Object.fromEntries(PACK_KINDS.map(k => [k, f(k)])) as Record<PackKind, T>;
 
-/** How many of a pack's entries are in it. */
-export const packCounts = (p: Pack): Record<PackKind, number> => each(k => (k === 'statuses' || k === 'feats' || k === 'items' ? Object.keys(p[k]).length : p[k].length));
+/** How many of a pack's (or a save library's) entries are in it. */
+export const packCounts = (p: { readonly [K in PackKind]: K extends 'statuses' | 'feats' | 'items' ? Readonly<Record<string, unknown>> : readonly unknown[] }): Record<PackKind, number> =>
+  each(k => (k === 'statuses' || k === 'feats' || k === 'items' ? Object.keys(p[k]).length : p[k].length));
 
 // ── statuses named by an entry ──
 /** One entry of a kind, as a pack carries it. */
 type PackEntry<K extends PackKind> = Pack[K] extends readonly (infer E)[] ? E : Pack[K] extends Record<string, infer V> ? V : never;
 /** Where each kind's entry names statuses: its walk (status-refs.ts), read to list them and to rename them. */
 const STATUS_REFS: { readonly [K in PackKind]: Walk<PackEntry<K>> } = {
-  statuses: statusDef, items: item, skills: skill, rewards: bundle, monsters: monster, npcs: npc, maps: battleMap, feats: feat, stories: story,
+  statuses: statusDef, items: item, skills: skill, rewards: bundle, monsters: monster, npcs: npc, maps: battleMap, feats: feat, stories: story, gates: packGate,
 };
 
 // ── making a pack ──
 const noId = <T extends { id: string }>({ id: _id, ...rest }: T): Omit<T, 'id'> => copy(rest);
 
+function toPackGate(
+  g: GateBlueprint,
+  monsterIdx: ReadonlyMap<MonsterId, number>,
+  npcIdx: ReadonlyMap<NpcId, number>,
+  mapIdx: ReadonlyMap<MapId, number>,
+): PackGate {
+  const refMonster = (mid: MonsterId): PackSeedOrIdxRef | null => {
+    const slug = seedSlugOf(mid);
+    if (slug) return { kind: 'seed', slug };
+    const idx = monsterIdx.get(mid);
+    return idx !== undefined ? { kind: 'pack', index: idx } : null;
+  };
+  const refMap = (mpid: MapId | null): PackSeedOrIdxRef | null => {
+    if (!mpid) return null;
+    const slug = seedSlugOf(mpid);
+    if (slug) return { kind: 'seed', slug };
+    const idx = mapIdx.get(mpid);
+    return idx !== undefined ? { kind: 'pack', index: idx } : null;
+  };
+  const monsters: PackGateMonster[] = [];
+  for (const m of g.monsters) {
+    const ref = refMonster(m.monsterId);
+    if (ref) monsters.push(m.wave ? { monster: ref, count: m.count, wave: m.wave } : { monster: ref, count: m.count });
+  }
+  const npcs: PackGateNpc[] = [];
+  for (const n of g.npcs) {
+    const idx = npcIdx.get(n.npcId);
+    if (idx !== undefined) npcs.push(n.wave ? { npc: { kind: 'pack', index: idx }, count: n.count, side: n.side, wave: n.wave } : { npc: { kind: 'pack', index: idx }, count: n.count, side: n.side });
+  }
+  return {
+    name: g.name,
+    rank: g.rank,
+    type: g.type,
+    map: refMap(g.mapId),
+    monsters,
+    boss: g.bossId ? refMonster(g.bossId) : null,
+    npcs,
+    difficulty: copy(g.difficulty),
+    solo: g.solo,
+    notes: g.notes,
+    preset: copy(stripPresetState(g.preset)),
+  };
+}
+
 /**
  * A pack of `save`'s custom content: everything, one kind, or (with `id`) one entry of that kind (a status by its key).
- * It also holds every library status its entries name, and the ones those name, so it stands alone on another phone.
+ * It also holds every library status, custom item, custom monster, custom NPC and custom map its entries name (and the
+ * statuses those name), so it stands alone on another phone.
  * It holds no hunter, no room, no setting: only the library and the GM's monsters.
  */
 export function packOf(save: Pick<Save, 'library' | 'monsters'>, savedAt: string, kind: PackKind | 'all' = 'all', id: string | null = null): PackDoc {
@@ -110,20 +162,38 @@ export function packOf(save: Pick<Save, 'library' | 'monsters'>, savedAt: string
   const pick = <T extends { id: string }>(k: PackKind, list: readonly T[]): T[] => (!wants(k) ? [] : id === null ? [...list] : list.filter(x => x.id === id));
   const itemIds = new Set<ItemDefId>(!wants('items') ? [] : id === null ? Object.keys(L.items) as ItemDefId[] : Object.hasOwn(L.items, id) ? [id as ItemDefId] : []);
   const skills = pick('skills', L.skills), rewards = pick('rewards', L.rewards), monsters = pick('monsters', save.monsters);
-  const npcs = pick('npcs', L.npcs), maps = pick('maps', L.maps), stories = pick('stories', L.stories);
+  const npcs = pick('npcs', L.npcs), maps = pick('maps', L.maps), stories = pick('stories', L.stories), selectedGates = pick('gates', L.gates);
   const statusKeys = new Set<string>(!wants('statuses') ? [] : id === null ? Object.keys(L.statuses) : Object.hasOwn(L.statuses, id) ? [id] : []);
   const featKeys = !wants('feats') ? [] : id === null ? Object.keys(L.feats) : Object.hasOwn(L.feats, id) ? [id] : [];
+  // custom monsters, NPCs and maps referenced by packed gates travel with them so the pack stands alone
+  if (selectedGates.length) {
+    const haveM = new Set(monsters.map(m => m.id)), byM = new Map(save.monsters.map(m => [m.id, m]));
+    const haveN = new Set(npcs.map(n => n.id)), byN = new Map(L.npcs.map(n => [n.id, n]));
+    const haveMp = new Set(maps.map(m => m.id)), byMp = new Map(L.maps.map(m => [m.id, m]));
+    const addM = (mid: MonsterId | null) => { if (mid && !seedSlugOf(mid) && !haveM.has(mid) && byM.has(mid)) { haveM.add(mid); monsters.push(byM.get(mid)!); } };
+    for (const g of selectedGates) {
+      for (const line of g.monsters) addM(line.monsterId);
+      addM(g.bossId);
+      for (const line of g.npcs) if (!haveN.has(line.npcId) && byN.has(line.npcId)) { haveN.add(line.npcId); npcs.push(byN.get(line.npcId)!); }
+      if (g.mapId && !seedSlugOf(g.mapId) && !haveMp.has(g.mapId) && byMp.has(g.mapId)) { haveMp.add(g.mapId); maps.push(byMp.get(g.mapId)!); }
+    }
+  }
+  const monsterIdx = new Map(monsters.map((m, i) => [m.id, i]));
+  const npcIdx = new Map(npcs.map((n, i) => [n.id, i]));
+  const mapIdx = new Map(maps.map((m, i) => [m.id, i]));
+  const packedGates = selectedGates.map(g => toPackGate(g, monsterIdx, npcIdx, mapIdx));
   const named = new Set<StatusKey>(), R = STATUS_REFS;
   for (const k of featKeys) namedIn(R.feats, L.feats[k]!, named);
   // a custom item an entry gives travels with it, so the pack stands alone (item-refs.ts names where an id sits)
   const givenIds = new Set<ItemDefId>(), I = ITEM_REFS;
   for (const k of featKeys) I.namedIn(I.feat, L.feats[k]!, givenIds);
   rewards.forEach(b => I.namedIn(I.bundle, b, givenIds)); monsters.forEach(m => I.namedIn(I.monster, m, givenIds)); stories.forEach(st => I.namedIn(I.story, st, givenIds));
+  selectedGates.forEach(g => I.namedIn(I.gateBlueprint, g, givenIds));
   for (const g of givenIds) if (isCustomItemDefId(g) && Object.hasOwn(L.items, g)) itemIds.add(g);
   const items = [...itemIds].map(k => L.items[k]!);
   items.forEach(i => namedIn(R.items, i, named)); skills.forEach(k => namedIn(R.skills, k, named));
   rewards.forEach(b => namedIn(R.rewards, b, named)); monsters.forEach(m => namedIn(R.monsters, m, named)); npcs.forEach(n => namedIn(R.npcs, n, named)); maps.forEach(m => namedIn(R.maps, m, named));
-  stories.forEach(s => namedIn(R.stories, s, named));
+  stories.forEach(s => namedIn(R.stories, s, named)); packedGates.forEach(g => namedIn(R.gates, g, named));
   for (const k of statusKeys) namedIn(R.statuses, L.statuses[k]!, named);
   // a status named by a status that joins: follow until nothing new joins
   const queue = [...named];
@@ -143,6 +213,7 @@ export function packOf(save: Pick<Save, 'library' | 'monsters'>, savedAt: string
   if (featKeys.length) library.feats = Object.fromEntries(featKeys.map(k => [k, copy(L.feats[k]!)]));
   if (stories.length) library.stories = stories.map(noId);
   if (npcs.length) library.npcs = npcs.map(noId);
+  if (packedGates.length) library.gates = packedGates.map(copy);
   const doc: PackDoc = { schema: SCHEMA, kind: 'library', savedAt, library };
   if (monsters.length) doc.monsters = monsters.map(noId);
   return doc;
@@ -205,6 +276,8 @@ export function parsePack(v: unknown): PackRead {
     if (def) { pack.feats[key] = def; c.kept++; } else c.unreadable++;
   }
   pack.stories = readList(lib.stories, PACK_CAP.stories, parseStory, counts.stories);
+  const gateBounds = { monsters: pack.monsters.length, npcs: pack.npcs.length, maps: pack.maps.length };
+  pack.gates = readList(lib.gates, PACK_CAP.gates, x => parsePackGate(x, gateBounds), counts.gates);
   return { ok: true, pack, counts };
 }
 
@@ -254,22 +327,26 @@ function mergeStatuses(have: Record<string, StatusDef>, incoming: Record<string,
 }
 
 /**
- * A named list after a merge. Add: an entry whose name the list has arrives as "Name 2" under a new id. Replace: an
- * entry overwrites the list's first of the same name and keeps its id. A new entry past `cap` is counted full.
+ * A named list after a merge, and the id each incoming pack index landed under (`map`). Add: an entry whose name the
+ * list has arrives as "Name 2" under a new id. Replace: an entry overwrites the list's first of the same name and
+ * keeps its id. A new entry past `cap` is counted full and omitted from `map`.
  */
 function mergeNamed<T extends { id: string; name: string }>(have: readonly T[], incoming: readonly Omit<T, 'id'>[], mode: MergeMode,
-  cap: number, nameMax: number, newId: () => string, count: KindMerge): T[] {
+  cap: number, nameMax: number, newId: () => T['id'], count: KindMerge): { readonly list: T[]; readonly map: ReadonlyMap<number, T['id']> } {
   const out = [...have];
-  for (const t of incoming) {
+  const map = new Map<number, T['id']>();
+  for (let i = 0; i < incoming.length; i++) {
+    const t = incoming[i]!;
     const at = mode === 'replace' ? out.findIndex(x => x.name === t.name) : -1;
-    if (at >= 0) { out[at] = { ...t, id: out[at]!.id } as T; count.replaced++; continue; }
+    if (at >= 0) { const keep = out[at]!.id; out[at] = { ...t, id: keep } as T; map.set(i, keep); count.replaced++; continue; }
     if (out.length >= cap) { count.full++; continue; }
     const names = new Set(out.map(x => x.name));
     const name = names.has(t.name) ? suffixed(t.name, nameMax, n => names.has(n)) : t.name;
     if (name !== t.name) count.renamed++;
-    out.push({ ...t, name, id: newId() } as T); count.added++;
+    const nid = newId();
+    out.push({ ...t, name, id: nid } as T); map.set(i, nid); count.added++;
   }
-  return out;
+  return { list: out, map };
 }
 
 /**
@@ -342,19 +419,61 @@ export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: Me
   const merged = mergeItems(L.items, Object.fromEntries(Object.entries(p.items).map(([k, d]) => [k, rekeyed(R.items, d, map)])), L.catalogId, mode, mint, report.items);
   const moved = (x: ItemDefId): ItemDefId => merged.map.get(x) ?? x, I = ITEM_REFS;
   p.rewards = p.rewards.map(b => I.bundle(b, moved)); p.monsters = p.monsters.map(m => I.monster(m, moved)); p.stories = p.stories.map(st => I.story(st, moved));
+  p.gates = p.gates.map(g => I.gateBlueprint(g, moved));
   p.feats = Object.fromEntries(Object.entries(p.feats).map(([k, d]) => [k, I.feat(d, moved)]));
+  const mergedSkills = mergeNamed<Skill>(L.skills, p.skills.map(k => rekeyed(R.skills, k, map)), mode, PACK_CAP.skills, 60, () => saveId('s', ++seq), report.skills);
+  const mergedRewards = mergeNamed<RewardBundle>(L.rewards, p.rewards.map(b => rekeyed(R.rewards, b, map)), mode, PACK_CAP.rewards, 60, () => saveId('rb', ++seq), report.rewards);
+  const mergedMaps = mergeNamed<BattleMap>(L.maps, p.maps.map(m => rekeyed(R.maps, m, map)), mode, PACK_CAP.maps, 40, () => mapId(id('mp')()), report.maps);
+  const mergedFeats = mergeFeats(L, p.feats, map, mode, report.feats);
+  const mergedStories = mergeNamed<Story>(L.stories, p.stories.map(s => rekeyed(R.stories, s, map)), mode, PACK_CAP.stories, STORY_BOUNDS.name, () => saveId('st', ++seq), report.stories);
+  const mergedNpcs = mergeNamed<Npc>(L.npcs, p.npcs.map(n => rekeyed(R.npcs, n, map)), mode, PACK_CAP.npcs, NPC_BOUNDS.name, () => saveId('npc_', ++seq), report.npcs);
+  const mergedMonsters = mergeNamed<Monster>(copy(target.monsters), p.monsters.map(m => rekeyed(R.monsters, m, map)), mode, PACK_CAP.monsters, 60, () => saveId('m', ++seq), report.monsters);
+  const resolveMonster = (ref: PackSeedOrIdxRef): MonsterId | null => (ref.kind === 'seed' ? seedId<'m'>(ref.slug) : mergedMonsters.map.get(ref.index) ?? null);
+  const resolveMap = (ref: PackSeedOrIdxRef | null): MapId | null => (!ref ? null : ref.kind === 'seed' ? seedId<'mp'>(ref.slug) : mergedMaps.map.get(ref.index) ?? null);
+  const resolvedGates: GateBlueprintData[] = p.gates.map(raw => {
+    const g = rekeyed(R.gates, raw, map);
+    const gMonsters: GateMonster[] = [];
+    for (const line of g.monsters) {
+      const mid = resolveMonster(line.monster);
+      if (mid) gMonsters.push(line.wave ? { monsterId: mid, count: line.count, wave: line.wave } : { monsterId: mid, count: line.count });
+    }
+    const bossId = g.boss ? resolveMonster(g.boss) : null;
+    const gNpcs: GateNpc[] = [];
+    for (const line of g.npcs) {
+      const nid = mergedNpcs.map.get(line.npc.index) ?? null;
+      if (nid) gNpcs.push(line.wave ? { npcId: nid, count: line.count, side: line.side, wave: line.wave } : { npcId: nid, count: line.count, side: line.side });
+    }
+    const difficulty = bossId === null && g.difficulty.boss.at === 'own'
+      ? { gate: g.difficulty.gate, boss: { at: 'follows' as const } }
+      : g.difficulty;
+    return {
+      name: g.name,
+      rank: g.rank,
+      type: g.type,
+      mapId: resolveMap(g.map),
+      monsters: gMonsters,
+      bossId,
+      npcs: gNpcs,
+      difficulty,
+      solo: g.solo,
+      notes: g.notes,
+      preset: g.preset,
+    };
+  });
+  const mergedGates = mergeNamed<GateBlueprint>(L.gates, resolvedGates, mode, PACK_CAP.gates, GATE_BLUEPRINT_BOUNDS.name, () => saveId('gt', ++seq), report.gates);
   const library: Library = {
     statuses,
     items: merged.items,
     catalogId: L.catalogId,
-    skills: mergeNamed<Skill>(L.skills, p.skills.map(k => rekeyed(R.skills, k, map)), mode, PACK_CAP.skills, 60, id('s'), report.skills),
-    rewards: mergeNamed<RewardBundle>(L.rewards, p.rewards.map(b => rekeyed(R.rewards, b, map)), mode, PACK_CAP.rewards, 60, id('rb'), report.rewards),
-    maps: mergeNamed<BattleMap>(L.maps, p.maps.map(m => rekeyed(R.maps, m, map)), mode, PACK_CAP.maps, 40, () => mapId(id('mp')()), report.maps),
-    feats: mergeFeats(L, p.feats, map, mode, report.feats),
-    stories: mergeNamed<Story>(L.stories, p.stories.map(s => rekeyed(R.stories, s, map)), mode, PACK_CAP.stories, STORY_BOUNDS.name, id('st'), report.stories),
-    npcs: mergeNamed<Npc>(L.npcs, p.npcs.map(n => rekeyed(R.npcs, n, map)), mode, PACK_CAP.npcs, NPC_BOUNDS.name, id('npc_'), report.npcs),
+    skills: mergedSkills.list,
+    rewards: mergedRewards.list,
+    maps: mergedMaps.list,
+    feats: mergedFeats,
+    stories: mergedStories.list,
+    npcs: mergedNpcs.list,
+    gates: mergedGates.list,
   };
-  const monsters = mergeNamed<Monster>(copy(target.monsters), p.monsters.map(m => rekeyed(R.monsters, m, map)), mode, PACK_CAP.monsters, 60, id('m'), report.monsters);
+  const monsters = mergedMonsters.list;
   const out = { ...target, library, monsters, seq };
   const isFullSave = (s: MergeTarget): s is Save => 'heardItems' in s && 'hunters' in s && 'settings' in s;
   return { save: (isFullSave(out) ? I.heardStep(out) : out) as S, report };

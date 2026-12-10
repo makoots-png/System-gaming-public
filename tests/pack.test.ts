@@ -9,8 +9,11 @@ import type { Save } from '../src/core/save.ts';
 import { writeInto } from '../src/core/save-step.ts';
 import { builtInDefData, parseItemDef } from '../src/core/registry/item-book.ts';
 import type { ItemDefData } from '../src/core/registry/item-book.ts';
-import { customItemDefId } from '../src/core/ids.ts';
-import type { CatalogId, ItemDefId } from '../src/core/ids.ts';
+import { customItemDefId, presetLineId, saveId, seedId } from '../src/core/ids.ts';
+import type { CatalogId, GateBlueprintId, ItemDefId } from '../src/core/ids.ts';
+import { cloneGateTemplate, parseGateBlueprint } from '../src/core/gates/templates.ts';
+import type { GateBlueprint } from '../src/core/gates/templates.ts';
+import { DEFAULT_DIFFICULTY } from '../src/core/gates/difficulty.ts';
 import { DAGGER_DEF_ID, GM_CATALOG_ID, OTHER_CATALOG_ID, customId, grantRef, stampSeq } from './fixtures/items.ts';
 import { parseMonster } from '../src/core/registry/monsters.ts';
 import type { Monster } from '../src/core/registry/monsters.ts';
@@ -59,8 +62,25 @@ const WAGER: Story = { ...parseStory({ name: 'The wager', for: 'hunters', chapte
   { words: { title: 'The house pays' }, quest: { title: 'Win again', objectives: [{ label: 'Solo run won', target: 1 }], rewards: { statuses: [{ key: 'frostbite', rounds: 1 }] } } },
 ] })!, id: 'st4' as StoryId };
 const HUNT = { id: rbid('rb8'), name: 'Wolf hunt', rewards: { ...newRewards(), xp: 100, boons: [{ name: 'One free reroll', text: 'Reroll one die.' }] } };
+/** A GM-saved ready gate naming the custom monster, custom NPC, custom map, a shipped seed monster, and a preset holding Frost Shard. */
+const FROST_CAVERN: GateBlueprint = {
+  ...parseGateBlueprint({
+    name: 'Frost Cavern',
+    rank: 'C',
+    type: 'red',
+    mapId: HALL.id,
+    monsters: [{ monsterId: WARDEN.id, count: 2, wave: 1 }, { monsterId: seedId<'m'>('goblin'), count: 3, wave: 2 }],
+    bossId: WARDEN.id,
+    npcs: [{ npcId: SCOUT_NPC.id, count: 1, side: 'party', wave: 1 }],
+    difficulty: { gate: { at: 'set', level: 7 }, boss: { at: 'own', level: 8 } },
+    solo: true,
+    notes: 'Freezing tunnel run.',
+    preset: { at: 'edited', xp: 400, gold: 150, crystal: 25, items: [{ id: presetLineId(1), item: grantRef(SHARD_ID), checked: true, to: null }] },
+  })!,
+  id: saveId('gt', 5),
+};
 
-/** A GM's save with one custom status, item, skill, monster, reward bundle, map, feat and story. */
+/** A GM's save with one custom status, item, skill, monster, reward bundle, map, feat, story, NPC, and ready gate. */
 function gmSave(): Save {
   const s = newSave(dev('d1'));
   s.seq = 10;
@@ -74,6 +94,7 @@ function gmSave(): Save {
   s.library.feats = { 'frost-ward': copy(FROST_WARD) };
   s.library.stories = [copy(WAGER)];
   s.library.npcs = [copy(SCOUT_NPC)];
+  s.library.gates = [copy(FROST_CAVERN)];
   return s;
 }
 const read = (v: unknown): Extract<PackRead, { ok: true }> => {
@@ -98,7 +119,7 @@ describe('a pack made and read back', () => {
   test('one of each kind arrives on an empty phone as it was made, under new ids', () => {
     const from = gmSave();
     const r = read(packOf(from, AT));
-    expect(packCounts(r.pack)).toEqual({ statuses: 1, items: 1, skills: 1, rewards: 1, monsters: 1, npcs: 1, maps: 1, feats: 1, stories: 1 });
+    expect(packCounts(r.pack)).toEqual({ statuses: 1, items: 1, skills: 1, rewards: 1, monsters: 1, npcs: 1, maps: 1, feats: 1, stories: 1, gates: 1 });
     const { save } = mergePack(target(phone()), r.pack, 'add', stampSeq('n'));
     expect(save.library.statuses).toEqual(from.library.statuses);
     expect(defs(save)).toEqual(defs(from));
@@ -109,6 +130,16 @@ describe('a pack made and read back', () => {
     expect(noIds(save.library.maps)).toEqual(noIds(from.library.maps));
     expect(save.library.feats).toEqual(from.library.feats);
     expect(noIds(save.library.stories)).toEqual(noIds(from.library.stories));
+    expect(save.library.gates).toHaveLength(1);
+    const arrivedGate = save.library.gates[0]!;
+    expect(arrivedGate.name).toBe('Frost Cavern');
+    expect(arrivedGate.mapId).toBe(save.library.maps[0]!.id);
+    expect(arrivedGate.monsters).toEqual([
+      { monsterId: save.monsters[0]!.id, count: 2, wave: 1 },
+      { monsterId: seedId<'m'>('goblin'), count: 3, wave: 2 },
+    ]);
+    expect(arrivedGate.bossId).toBe(save.monsters[0]!.id);
+    expect(arrivedGate.npcs).toEqual([{ npcId: save.library.npcs[0]!.id, count: 1, side: 'party', wave: 1 }]);
     expect(Object.keys(save.library.items)).toEqual([customItemDefId(OTHER_CATALOG_ID, stampSeq('n')())]);
   });
 
@@ -169,7 +200,7 @@ describe('a pack from outside data', () => {
 
   test('parts of the wrong type hold nothing', () => {
     const r = read({ schema: SCHEMA, kind: 'library', library: { statuses: [], items: 'x', skills: {}, rewards: 5, npcs: 'none' }, monsters: { a: 1 } });
-    expect(packCounts(r.pack)).toEqual({ statuses: 0, items: 0, skills: 0, rewards: 0, monsters: 0, npcs: 0, maps: 0, feats: 0, stories: 0 });
+    expect(packCounts(r.pack)).toEqual({ statuses: 0, items: 0, skills: 0, rewards: 0, monsters: 0, npcs: 0, maps: 0, feats: 0, stories: 0, gates: 0 });
   });
 
   test('entries the parsers refuse are counted unreadable, and a wrong field takes its default', () => {
@@ -188,14 +219,16 @@ describe('a pack from outside data', () => {
         feats: { 'Bad Key!': FROST_WARD, nameless: { ...FROST_WARD, name: '' }, ok: FROST_WARD },
         stories: [{ name: 'No chapters', chapters: [] }, { name: '', chapters: WAGER.chapters }, { name: 'Odd', for: 'everyone', chapters: [{ words: { title: 'Hi' } }] }],
         npcs: [{ name: '' }, { name: 'Scout', tier: 'mythic', skill: 99 }],
+        gates: [{ name: '' }, { name: 'Broken Gate', rank: 'Z', type: 'break', map: { kind: 'pack', index: 99 }, monsters: [{ monster: { kind: 'pack', index: 5 }, count: 2 }] }],
       },
       monsters: [7, { name: 'Rat', tweak: { hp: 'lots' } }],
     });
     expect(r.counts).toEqual({
       statuses: { kept: 1, unreadable: 5, over: 0 }, items: { kept: 1, unreadable: 2, over: 0 }, skills: { kept: 1, unreadable: 1, over: 0 },
       rewards: { kept: 1, unreadable: 1, over: 0 }, monsters: { kept: 1, unreadable: 1, over: 0 }, npcs: { kept: 1, unreadable: 1, over: 0 }, maps: { kept: 1, unreadable: 1, over: 0 },
-      feats: { kept: 1, unreadable: 2, over: 0 }, stories: { kept: 1, unreadable: 2, over: 0 },
+      feats: { kept: 1, unreadable: 2, over: 0 }, stories: { kept: 1, unreadable: 2, over: 0 }, gates: { kept: 1, unreadable: 1, over: 0 },
     });
+    expect(r.pack.gates[0]).toMatchObject({ name: 'Broken Gate', rank: 'E', type: 'normal', map: null, monsters: [], boss: null, npcs: [] });
     expect(r.pack.stories[0]).toMatchObject({ name: 'Odd', for: 'table', chapters: [{ words: { title: 'HI', line: '' }, quest: null }] });
     expect(r.pack.maps[0]).toMatchObject({ name: 'Pit', w: RULES.fight.grid.w, sight: RULES.fight.sight, fog: false });
     expect(r.pack.statuses.ok!.ops).toEqual([{ op: 'heal', amount: { kind: 'number', value: 2 } }]);
@@ -579,5 +612,120 @@ describe('stories in a pack', () => {
     full.library.stories = r.pack.stories.map((x, i) => ({ ...x, name: `Mine ${i}`, id: `st${i + 1}` as StoryId }));
     const merged = merge(target(full), { ...r.pack, stories: r.pack.stories.slice(0, 2) }, 'add');
     expect([merged.save.library.stories.length, merged.report.stories.full]).toEqual([PACK_CAP.stories, 2]);
+  });
+});
+
+describe('ready gates in a pack (R4)', () => {
+  test('one ready gate travels with its custom monsters, NPCs, map, preset items, and statuses, with zero raw save ids', () => {
+    const from = gmSave();
+    const doc = packOf(from, AT, 'gates', FROST_CAVERN.id);
+    expect(Object.keys(doc.library).sort()).toEqual(['gates', 'items', 'maps', 'npcs', 'statuses']);
+    expect(doc.monsters).toHaveLength(1);
+    const wire = JSON.stringify(doc);
+    expect(wire).not.toContain(FROST_CAVERN.id);
+    expect(wire).not.toContain(WARDEN.id);
+    expect(wire).not.toContain(HALL.id);
+    expect(wire).not.toContain(SCOUT_NPC.id);
+    expect(doc.library.gates![0]!.map).toEqual({ kind: 'pack', index: 0 });
+    expect(doc.library.gates![0]!.monsters).toEqual([
+      { monster: { kind: 'pack', index: 0 }, count: 2, wave: 1 },
+      { monster: { kind: 'seed', slug: 'goblin' }, count: 3, wave: 2 },
+    ]);
+    expect(doc.library.gates![0]!.boss).toEqual({ kind: 'pack', index: 0 });
+    expect(doc.library.gates![0]!.npcs).toEqual([{ npc: { kind: 'pack', index: 0 }, count: 1, side: 'party', wave: 1 }]);
+  });
+
+  test('a ready gate referencing only shipped seeds bundles no extra monsters or maps, and passes seed slugs through', () => {
+    const s = newSave(dev('d-seed'));
+    const seedGate: GateBlueprint = {
+      ...parseGateBlueprint({
+        name: 'Crypt Run',
+        rank: 'E',
+        type: 'normal',
+        mapId: seedId<'mp'>('sunken-crypt'),
+        monsters: [{ monsterId: seedId<'m'>('tunnel-rat'), count: 3 }],
+        bossId: seedId<'m'>('sump-troll'),
+        npcs: [],
+        difficulty: DEFAULT_DIFFICULTY,
+        solo: false,
+        notes: 'Seed only.',
+      })!,
+      id: saveId('gt', 1),
+    };
+    s.library.gates = [seedGate];
+    const doc = packOf(s, AT, 'gates', seedGate.id);
+    expect(Object.keys(doc.library)).toEqual(['gates']);
+    expect(doc.monsters).toBeUndefined();
+    const dst = merge(target(phone()), read(doc).pack, 'add').save;
+    expect(dst.library.gates[0]!.mapId).toBe(seedId<'mp'>('sunken-crypt'));
+    expect(dst.library.gates[0]!.monsters).toEqual([{ monsterId: seedId<'m'>('tunnel-rat'), count: 3 }]);
+    expect(dst.library.gates[0]!.bossId).toBe(seedId<'m'>('sump-troll'));
+  });
+
+  test('Add twice creates "Frost Cavern 2" linked to the newly renamed monster, map, NPC, and preset item; Replace is idempotent', () => {
+    const s = gmSave();
+    const pack = read(packOf(s, AT, 'gates', FROST_CAVERN.id)).pack;
+    const added = merge(target(s), pack, 'add');
+    expect(added.save.library.gates.map(g => g.name)).toEqual(['Frost Cavern', 'Frost Cavern 2']);
+    expect(added.report.gates).toEqual({ added: 1, renamed: 1, replaced: 0, full: 0 });
+    const g2 = added.save.library.gates[1]!;
+    expect(g2.mapId).toBe(added.save.library.maps[1]!.id);
+    expect(g2.monsters[0]!.monsterId).toBe(added.save.monsters[1]!.id);
+    expect(g2.monsters[1]!.monsterId).toBe(seedId<'m'>('goblin'));
+    expect(g2.bossId).toBe(added.save.monsters[1]!.id);
+    expect(g2.npcs[0]!.npcId).toBe(added.save.library.npcs[1]!.id);
+    expect(g2.preset.at).toBe('edited');
+    if (g2.preset.at !== 'none') {
+      const ref = g2.preset.items[0]!.item;
+      expect(ref.kind).toBe('ref');
+      if (ref.kind === 'ref') expect(ref.defId).not.toBe(SHARD_ID);
+    }
+
+    const rep1 = merge(target(s), pack, 'replace');
+    expect(rep1.report.gates).toEqual({ added: 0, renamed: 0, replaced: 1, full: 0 });
+    expect(rep1.save.library.gates[0]!.id).toBe(FROST_CAVERN.id);
+    const rep2 = merge(rep1.save, pack, 'replace');
+    expect(rep2.save).toEqual(rep1.save);
+  });
+
+  test('importing a ready gate into a full second phone drops unmerged custom refs cleanly and clones into a live fightable gate on a clean phone', () => {
+    const from = gmSave();
+    const pack = read(packOf(from, AT, 'gates', FROST_CAVERN.id)).pack;
+    const dst = phone('d-live');
+    const merged = mergePack(dst, pack, 'add', stampSeq('cl'));
+    const bp = merged.save.library.gates[0]!;
+    const cloned = cloneGateTemplate(merged.save, bp.id, { at: AT, cap: RULES.logCap }, RULES);
+    expect('ok' in cloned).toBe(false);
+    if ('ok' in cloned) return;
+    expect(cloned.dropped).toEqual({ monsters: 0, boss: false, npcs: 0, map: false });
+    expect(cloned.gate.mapId).toBe(merged.save.library.maps[0]!.id);
+    expect(cloned.gate.bossId).toBe(merged.save.monsters[0]!.id);
+    expect(cloned.gate.npcs[0]!.npcId).toBe(merged.save.library.npcs[0]!.id);
+
+    // When target save's maps/monsters/npcs are already full, the gate still merges with unmerged custom refs dropped.
+    const full = phone('d-full');
+    full.library.maps = Array.from({ length: PACK_CAP.maps }, (_, i) => ({ ...HALL, id: `mp${i + 1}` as BattleMap['id'], name: `Map ${i}` }));
+    full.monsters = Array.from({ length: PACK_CAP.monsters }, (_, i) => ({ ...WARDEN, id: `m${i + 1}` as Monster['id'], name: `Mon ${i}` }));
+    full.library.npcs = Array.from({ length: PACK_CAP.npcs }, (_, i) => ({ ...SCOUT_NPC, id: `npc_${i + 1}` as Npc['id'], name: `Npc ${i}` }));
+    const mergedFull = merge(target(full), pack, 'add');
+    expect(mergedFull.save.library.gates).toHaveLength(1);
+    const landed = mergedFull.save.library.gates[0]!;
+    expect(landed.mapId).toBeNull();
+    expect(landed.monsters).toEqual([{ monsterId: seedId<'m'>('goblin'), count: 3, wave: 2 }]);
+    expect(landed.bossId).toBeNull();
+    expect(landed.difficulty.boss).toEqual({ at: 'follows' });
+    expect(landed.npcs).toEqual([]);
+  });
+
+  test(`a pack holds at most ${PACK_CAP.gates} ready gates, and a full library takes no more`, () => {
+    const r = read({ schema: SCHEMA, kind: 'library', library: { gates: Array.from({ length: 60 }, (_, i) => ({ name: `Gate ${i}` })) } });
+    expect(r.counts.gates).toEqual({ kept: PACK_CAP.gates, unreadable: 0, over: 60 - PACK_CAP.gates });
+    const full = newSave(dev('d-gfull'));
+    full.library.gates = Array.from({ length: PACK_CAP.gates }, (_, i) => ({
+      ...parseGateBlueprint({ name: `Mine ${i}` })!,
+      id: `gt${i + 1}` as GateBlueprintId,
+    }));
+    const merged = merge(target(full), { ...r.pack, gates: r.pack.gates.slice(0, 2) }, 'add');
+    expect([merged.save.library.gates.length, merged.report.gates.full]).toEqual([PACK_CAP.gates, 2]);
   });
 });

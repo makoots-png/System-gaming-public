@@ -517,7 +517,7 @@ export function register(app) {
           <div class="gm-g-head">
             <span class="lbl">${esc(GATE_TEMPLATE_WORDS.readyGatesLabel)}</span>
             <div class="seg gm-g-filter" role="group" aria-label="${esc(GATE_TEMPLATE_WORDS.filterLabel)}">
-              <button type="button" data-gm-tpl-rank="all" aria-pressed="true">${esc(GATE_TEMPLATE_WORDS.filterAll)}</button>${TEMPLATE_RANKS.map(r => `<button type="button" data-gm-tpl-rank="${esc(r)}" aria-pressed="false">${esc(r)}</button>`).join('')}
+              <button type="button" data-gm-tpl-rank="all" aria-pressed="true">${esc(GATE_TEMPLATE_WORDS.filterAll)}</button>${TEMPLATE_RANKS.map(r => `<button type="button" data-gm-tpl-rank="${esc(r)}" aria-pressed="false">${esc(r)}</button>`).join('')}<button type="button" data-gm-tpl-rank="S" aria-pressed="false" hidden>S</button>
             </div>
           </div>
           <div class="gm-g-list" id="gm-g-tpls" data-gm-gate-tpls></div>
@@ -1545,9 +1545,18 @@ export function register(app) {
       if (actBox.dataset.sig !== html) { actBox.dataset.sig = html; actBox.innerHTML = html; }
     }
     if (tplBox) {
+      const sBtn = sheet.querySelector('[data-gm-tpl-rank="S"]');
+      const hasS = S().library.gates.some(g => g.rank === 'S');
+      if (sBtn instanceof HTMLElement) {
+        sBtn.hidden = !hasS;
+        if (!hasS && sBtn.getAttribute('aria-pressed') === 'true') {
+          sBtn.setAttribute('aria-pressed', 'false');
+          sheet.querySelector('[data-gm-tpl-rank="all"]')?.setAttribute('aria-pressed', 'true');
+        }
+      }
       const activeBtn = sheet.querySelector('[data-gm-tpl-rank][aria-pressed="true"]');
       const filterRank = activeBtn instanceof HTMLElement ? (activeBtn.dataset.gmTplRank || 'all') : 'all';
-      const rows = templateRows(R, oneOf(filterRank, RANKS, 'all'));
+      const rows = templateRows(R, oneOf(filterRank, RANKS, 'all'), S());
       const html = rows.map(row => `<div class="gm-g-row" data-gm-tpl-row="${esc(row.slug)}"><div class="gm-g-info"><div class="gm-g-top">${ui.rankBadge(row.rank)}<span class="gm-g-name">${esc(row.name)}</span></div><div class="gm-g-meta">${esc(row.meta)}</div></div><div class="gm-g-acts"><button type="button" data-gm-tpl-start="${esc(row.slug)}">${esc(GATE_TEMPLATE_WORDS.startButton)}</button></div></div>`).join('');
       if (tplBox.dataset.sig !== html) { tplBox.dataset.sig = html; tplBox.innerHTML = html; }
     }

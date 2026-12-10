@@ -18,6 +18,7 @@ import type { RewardBundle, Rewards } from './rewards.ts';
 import type { FeatDef } from './hunter/feats.ts';
 import type { Quest } from './hunter/hunter.ts';
 import { presetGrantsMapped } from './gates/preset.ts';
+import type { ClearPreset } from './gates/preset.ts';
 import type { Gate } from './gates/gate.ts';
 import type { Chapter, ChapterQuest, Story, StoryTemplate } from './story/story.ts';
 import type { Dropped, FightLoot, Save } from './save.ts';
@@ -53,6 +54,8 @@ const chapter: DefWalk<Chapter> = (c, f) => ({ ...c, rewards: rewards(c.rewards,
 export const story = <S extends StoryTemplate>(s: S, f: DefFn): S => ({ ...s, chapters: s.chapters.map(c => chapter(c, f)) });
 const quest: DefWalk<Quest> = (q, f) => ({ ...q, rewards: rewards(q.rewards, f), onFail: rewards(q.onFail, f) });
 const gate: DefWalk<Gate> = (g, f) => presetGrantsMapped(g, x => grant(x, f));
+/** A saved ready gate blueprint or packed gate design: its clear preset's items. */
+export const gateBlueprint = <G extends { readonly preset: ClearPreset }>(g: G, f: DefFn): G => presetGrantsMapped(g, x => grant(x, f));
 const drop: DefWalk<Dropped> = (d, f) => ({ ...d, items: [...grants(d.items, f)] });
 const fightLoot: DefWalk<FightLoot> = (l, f) => (l.at === 'none' ? l : { at: 'waiting', drops: [drop(l.drops[0], f), ...l.drops.slice(1).map(d => drop(d, f))] });
 const stash: DefWalk<Stash> = (s, f) => ({ ...s, items: s.items.map(i => held(i, f)) });
@@ -82,6 +85,7 @@ export function walkSave(save: Save, f: DefFn): Save {
       rewards: save.library.rewards.map(b => bundle(b, f)),
       feats: Object.fromEntries(Object.entries(save.library.feats).map(([k, d]) => [k, feat(d, f)])),
       stories: save.library.stories.map((s): Story => story(s, f)),
+      gates: save.library.gates.map(g => gateBlueprint(g, f)),
     },
     heardItems: keys(save.heardItems),
     ...(daily ? { rulesOverrides: { ...save.rulesOverrides, dailyTemplate: { ...daily.whole, rewards: rewards(daily.rewards, f) } } } : {}),

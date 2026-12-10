@@ -241,11 +241,79 @@ test('a GM with a feat of their own and a story shares everything: the list name
   });
 });
 
-test('Data screen custom content help and empty share toast both name NPCs', async ({ device }) => {
+test('Data screen custom content help and empty share toast both name NPCs and ready gates', async ({ device }) => {
   const gm = await freshGM(device, 'gm-empty-share');
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.monsters = []; d.gates = []; }, 'test-setup'));
   await go(gm, 'data');
-  await expect(gm.locator('#view-settings [data-io-share]')).toContainText('Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, and stories');
+  await expect(gm.locator('#view-settings [data-io-share]')).toContainText('Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, and ready gates');
   await gm.locator('#view-settings [data-share]').tap();
-  await expect(gm.locator('#toasts')).toContainText('Nothing to share yet. Create custom content (a status, item, skill, monster, NPC, bundle, map, feat, or story) in the Workshop first.');
+  await expect(gm.locator('#toasts')).toContainText('Nothing to share yet. Create custom content (a status, item, skill, monster, NPC, bundle, map, feat, story, or ready gate) in the Workshop first.');
+});
+
+test('a GM saves a custom gate as a ready gate, shares its HS1 code with its monster, NPC, and map, and a second phone starts its fight', async ({ device }) => {
+  const gm = await freshGM(device, 'gm-gate-pack');
+  await gm.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.gates = [];
+      d.monsters = [{
+        id: 'm910', name: 'Rift Stalker', rank: 'C', type: 'Beast', archetype: 'skirmisher', kind: 'normal',
+        tweak: {}, abilities: [], notes: [], xp: 220, extractable: true, desc: '', statuses: [], loot: { gold: 0, items: [] },
+      }];
+      d.library.maps = [{
+        id: 'mp910', name: 'Ash Crossing', w: 10, h: 8, tiles: '.'.repeat(80), zones: [],
+        starts: { party: [{ x: 1, y: 3 }, { x: 1, y: 4 }], foe: [{ x: 8, y: 3 }, { x: 8, y: 4 }] }, sight: 10, fog: false,
+      }];
+      d.library.npcs = [{
+        id: 'npc_910', name: 'Scout Rin', rank: 'C', archetype: 'skirmisher', tier: 'normal', tweak: {},
+        defaultSide: 'party', skill: 3, abilities: [], statuses: [], notes: '',
+      }];
+      d.gates = [{
+        id: 'g910', name: 'Ash Crossing Raid', rank: 'C', type: 'red', status: 'raiding',
+        createdDay: 1, breakDay: 4, xpPaid: 100, fought: ['h1'], bossFell: false, classOffer: false,
+        monsters: [{ monsterId: 'm910', count: 2 }], bossId: null,
+        npcs: [{ npcId: 'npc_910', count: 1, side: 'party' }],
+        mapId: 'mp910', notes: 'Hold the east bridge.', solo: false,
+        preset: { at: 'none' }, difficulty: { gate: { at: 'set', level: 6 }, boss: { at: 'follows' } },
+      }];
+    }, 'test-setup');
+  });
+
+  await go(gm, 'gates');
+  const card = gm.locator('#view-gates .gate[data-id="g910"]');
+  await card.locator('[data-act="save-ready"]').tap();
+  await answerWindow(gm, 'Save as ready gate', 'Save ready gate');
+
+  const fold = gm.locator('#view-gates #gt-tpls');
+  await expect(fold.locator('summary')).toContainText('Ready gates (11)');
+  await fold.locator('summary').tap();
+  const savedCard = fold.locator('[data-tpl-custom="true"]', { hasText: 'Ash Crossing Raid' });
+  await expect(savedCard).toBeVisible();
+  await savedCard.locator('[data-act="tpl-share"]').tap();
+  await expect(win(gm, 'Share code')).toContainText('1 monster, 1 NPC, 1 map and 1 ready gate');
+  const code = await readCodeWindow(gm);
+
+  const other = await freshGM(device, 'other-gate-pack');
+  await paste(other, code);
+  expect(await previewLines(other)).toEqual(['Monsters: 1', 'NPCs: 1', 'Maps: 1', 'Ready gates: 1']);
+  await answerWindow(other, 'Import custom content', 'Add');
+
+  await go(other, 'workshop');
+  await expect(workshop(other, 'gate').locator('li', { hasText: 'Ash Crossing Raid' })).toContainText('Ash Crossing');
+
+  await go(other, 'gates');
+  const otherFold = other.locator('#view-gates #gt-tpls');
+  await expect(otherFold.locator('summary')).toContainText('Ready gates (11)');
+  await otherFold.locator('summary').tap();
+  const importedCard = otherFold.locator('[data-tpl-custom="true"]', { hasText: 'Ash Crossing Raid' });
+  await expect(importedCard).toContainText('Rift Stalker');
+  await expect(importedCard).toContainText('Scout Rin');
+  await importedCard.locator('[data-act="tpl-start"]').tap();
+  await expect(other.locator('#view-combat')).toBeVisible();
+  const fightInfo = await other.evaluate(() => {
+    const f = hunterApp.store.get().fight;
+    return { phase: f?.phase, names: (f?.rows || []).map((r: any) => r.name) };
+  });
+  expect(fightInfo.phase).toBe('running');
+  expect(fightInfo.names.some((n: string) => n.startsWith('Rift Stalker'))).toBe(true);
+  expect(fightInfo.names).toContain('Scout Rin');
 });

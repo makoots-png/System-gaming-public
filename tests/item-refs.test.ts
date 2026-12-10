@@ -16,6 +16,8 @@ import { reduce } from '../src/core/combat/fight.ts';
 import { hunterRow } from '../src/core/combat/rows.ts';
 import { atHunter, isRefused } from '../src/core/save-step.ts';
 import { catalogIdOf } from '../src/core/catalog-id.ts';
+import { parseGateBlueprint } from '../src/core/gates/templates.ts';
+import { presetLineId, saveId } from '../src/core/ids.ts';
 import { catalogOfItemDefId, customItemDefId, fightId, parseCatalogKey, stampOfItemDefId } from '../src/core/ids.ts';
 import type { ItemDefId } from '../src/core/ids.ts';
 import { HEARD_MAX, bagDefs, builtInDefData, resolveItem } from '../src/core/registry/item-book.ts';
@@ -221,6 +223,26 @@ describe('catalog rekeys (Fable C2)', () => {
     const to = catalogIdOf(parseCatalogKey('ck_daily_rekey_key_000000000000')!);
     const s = rekeyCatalog(s0, GM_CATALOG_ID, to);
     expect((s.rulesOverrides as any).dailyTemplate.rewards.items[0].defId).toBe(customItemDefId(to, stampOfItemDefId(SECRET_ID)!));
+  });
+
+  test('saved ready gates\' clear preset items are walked: named, kept by heardStep, and rekeyed', () => {
+    const bp = {
+      ...parseGateBlueprint({
+        name: 'Vault Run',
+        rank: 'B',
+        preset: { at: 'edited', xp: 100, gold: 50, crystal: 0, items: [{ id: presetLineId(1), item: grantRef(SECRET_ID), checked: true, to: null }] },
+      })!,
+      id: saveId('gt', 1),
+    };
+    const s0 = { ...gmSave(), library: { ...gmSave().library, gates: [bp] } };
+    expect(namedIds(s0).has(SECRET_ID)).toBe(true);
+    const to = catalogIdOf(parseCatalogKey('ck_gate_rekey_key_000000000000')!);
+    const s = rekeyCatalog(s0, GM_CATALOG_ID, to);
+    const preset = s.library.gates[0]!.preset;
+    expect(preset.at).toBe('edited');
+    if (preset.at !== 'none') {
+      expect(preset.items[0]!.item).toMatchObject({ kind: 'ref', defId: customItemDefId(to, stampOfItemDefId(SECRET_ID)!) });
+    }
   });
 
   test('importRekey rekeys a campaign whose catalog has no key in the ring, once; a held key or no catalog changes nothing', () => {

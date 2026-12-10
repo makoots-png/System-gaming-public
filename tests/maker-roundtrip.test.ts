@@ -13,8 +13,9 @@ import { parseStory } from '../src/core/story/story.ts';
 import { storyProblem } from '../src/core/draft.ts';
 import { editQuest } from '../src/core/hunter/quests.ts';
 import { parseGate } from '../src/core/gates/gate.ts';
+import { blueprintFromGate, cloneGateTemplate, parseGateBlueprint } from '../src/core/gates/templates.ts';
 import { editGate } from '../src/core/gates/world.ts';
-import { gatePreset } from '../src/core/gates/preset.ts';
+import { gatePreset, payGatePreset, stripPresetState } from '../src/core/gates/preset.ts';
 import { giveTitle, writeTitle } from '../src/core/hunter/record.ts';
 import { withBadge } from '../src/core/hunter/identity.ts';
 import { newHunter } from '../src/core/hunter/hunter.ts';
@@ -26,8 +27,9 @@ import { UNIT_MAKER_IDS } from './fixtures/maker-registry.ts';
 import type { UnitMakerId } from './fixtures/maker-registry.ts';
 import { BUILT_IN_ITEM_IDS, parseItem } from '../src/core/registry/items.ts';
 import { builtInDefData, itemDefDataOf } from '../src/core/registry/item-book.ts';
-import { saveItemDef } from '../src/core/library.ts';
-import { customId, stampSeq } from './fixtures/items.ts';
+import { saveEntry, saveItemDef } from '../src/core/library.ts';
+import { saveId } from '../src/core/ids.ts';
+import { GM_CATALOG_ID, OTHER_CATALOG_ID, customId, stampSeq } from './fixtures/items.ts';
 import { parseSkill } from '../src/core/registry/skills.ts';
 import { parseFormula } from '../src/core/formula.ts';
 import { statusKey } from '../src/core/combat/effect-ops.ts';
@@ -441,6 +443,70 @@ const UNIT_CASES: Record<UnitMakerId, () => void> = {
     expect(got.icon).toBe('bow');
     expect(got.notes).toBe('Stays behind the front line and prioritizes healing injured rookies.');
     expect(got).toEqual({ ...WORST_NPC, id: got.id });
+  },
+
+  'gate-blueprint'() {
+    const h = newHunter(RULES);
+    const live = worstGate(h.id);
+    // Mark the live gate cleared with paid preset, fought history, xpPaid, bossFell, and hunter assignment to prove state stripping.
+    const withPaid = payGatePreset({ ...newSave(dev('d-gb')), hunters: [h], gates: [live] }, live.id, STAMP.at);
+    expect(isRefused(withPaid)).toBe(false);
+    if (isRefused(withPaid)) return;
+    const paidGate = { ...withPaid.gates[0]!, status: 'cleared' as const, clearedDay: 5, xpPaid: 900, bossFell: true, classOffer: true };
+    const bpData = blueprintFromGate(paidGate);
+    expect(bpData).not.toBeNull();
+    if (!bpData) return;
+    expect(parseGateBlueprint(bpData)).toEqual(bpData);
+    // Live state stripped: paid preset becomes edited with to: null, no status/fought/xpPaid/bossFell.
+    expect(bpData.preset).toEqual(stripPresetState(paidGate.preset));
+    expect(bpData.preset.at).toBe('edited');
+    if (bpData.preset.at !== 'none') expect(bpData.preset.items.every(l => l.to === null)).toBe(true);
+    expect('status' in bpData).toBe(false);
+    expect('fought' in bpData).toBe(false);
+    expect('xpPaid' in bpData).toBe(false);
+    expect('bossFell' in bpData).toBe(false);
+
+    const bp = { ...bpData, id: saveId('gt', 1) };
+    const src = newSave(dev('d-gb-src'));
+    src.library.catalogId = GM_CATALOG_ID;
+    src.library.maps = [WORST_MAP];
+    src.library.npcs = [WORST_NPC];
+    src.monsters = [WORST_MONSTER_BOSS, WORST_MONSTER_MYTHIC];
+    const savedLib = saveEntry(src.library, 'gates', bp);
+    expect(isRefused(savedLib)).toBe(false);
+    if (isRefused(savedLib)) return;
+    src.library = savedLib;
+
+    const doc = packOf(src, STAMP.at, 'gates', bp.id);
+    const parsed = parsePack(JSON.parse(JSON.stringify(doc)));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const dst = newSave(dev('d-gb-dst'));
+    dst.library.catalogId = OTHER_CATALOG_ID;
+    const merged = mergePack(dst, parsed.pack, 'add', stampSeq('gb'));
+    expect(merged.save.library.gates).toHaveLength(1);
+    const arrived = merged.save.library.gates[0]!;
+    expect(arrived.name).toBe(bp.name);
+    expect(arrived.rank).toBe(bp.rank);
+    expect(arrived.type).toBe(bp.type);
+    expect(arrived.difficulty).toEqual(bp.difficulty);
+    expect(arrived.solo).toBe(bp.solo);
+    expect(arrived.notes).toBe(bp.notes);
+    expect(arrived.preset).toEqual(bp.preset);
+
+    const cloned = cloneGateTemplate(merged.save, arrived.id, STAMP, RULES);
+    expect(isRefused(cloned)).toBe(false);
+    if (isRefused(cloned)) return;
+    expect(cloned.dropped).toEqual({ monsters: 0, boss: false, npcs: 0, map: false });
+    expect(cloned.gate.status).toBe('detected');
+    expect(cloned.gate.xpPaid).toBe(0);
+    expect(cloned.gate.fought).toEqual([]);
+    expect(cloned.gate.bossFell).toBe(false);
+    expect(cloned.gate.mapId).toBe(merged.save.library.maps[0]!.id);
+    expect(cloned.gate.monsters).toHaveLength(2);
+    expect(cloned.gate.bossId).toBe(merged.save.monsters[1]!.id);
+    expect(cloned.gate.npcs).toHaveLength(live.npcs.length);
+    expect(cloned.gate.preset).toEqual(bp.preset);
   },
 };
 

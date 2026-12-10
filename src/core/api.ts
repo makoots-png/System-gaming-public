@@ -258,9 +258,9 @@ export type GatesApi = {
    * Never mutates the gate on tap: Cancel leaves the gate untouched. Answers whether the fight started.
    */
   startFight(id: string, opts?: { readonly wave?: string; readonly partyKeys?: readonly string[]; readonly directStart?: boolean }): Promise<boolean>;
-  /** Clones ready gate template `slug` into `save.gates` pointing at its shipped seed map (`seed:<slug>`). Null when refused or missing. */
+  /** Clones a ready gate (`slug`: shipped template slug or saved ready gate id `gt<n>`) into `save.gates`. Null when refused or missing. */
   addTemplate(slug: string): Gate | null;
-  /** Clones ready gate template `slug` and starts its fight directly on its paired seed map. Answers whether the fight started. */
+  /** Clones a ready gate (`slug`: shipped template slug or saved ready gate id `gt<n>`) and starts its fight directly. Answers whether the fight started. */
   startTemplate(slug: string): Promise<boolean>;
   /**
    * Write-free helper: opens Gates to put monster `monsterId` in a gate (direct Edit form for a lone open gate,

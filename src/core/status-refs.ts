@@ -22,6 +22,8 @@ import type { NpcTemplate } from './registry/npcs.ts';
 import type { SkillTemplate } from './registry/skills.ts';
 import type { RewardBundle, RewardStatus, RewardTitle, Rewards } from './rewards.ts';
 import type { Chapter, ChapterQuest, StoryTemplate } from './story/story.ts';
+import type { BlueprintPreset, PresetItem } from './gates/preset.ts';
+import type { PackGate } from './gates/templates.ts';
 
 /** What a walk does at each status key: the key to write there. */
 export type KeyFn = (key: StatusKey) => StatusKey;
@@ -222,4 +224,14 @@ export const story: Walk<StoryTemplate> = fields<StoryTemplate>({ name: none, wh
 export const npc: Walk<NpcTemplate> = fields<NpcTemplate>({
   name: none, rank: none, archetype: none, tier: none, tweak: none, defaultSide: none, skill: none,
   abilities: list(ability), statuses: list(startStatus), icon: none, figure: none, notes: none,
+});
+const presetItem = fields<PresetItem>({ id: none, item: grant, checked: none, to: none });
+function preset(p: BlueprintPreset, f: KeyFn): BlueprintPreset {
+  return p.at === 'none' ? p : { ...p, items: p.items.map(l => presetItem(l, f)) };
+}
+/** A packed gate design: its clear preset's item grants. */
+export const packGate: Walk<PackGate> = fields<PackGate>({
+  name: none, rank: none, type: none, map: none, monsters: none, boss: none, npcs: none,
+  difficulty: none, solo: none, notes: none,
+  preset,
 });

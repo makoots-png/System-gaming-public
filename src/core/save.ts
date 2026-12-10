@@ -12,6 +12,8 @@ import { parseFight, parseStatusDef } from './combat/fight-parse.ts';
 import type { Fight } from './combat/fight-types.ts';
 import { monsterId, newGate, parseGate } from './gates/gate.ts';
 import type { Gate, GateMonster, GateNpc, GateStatus, GateType } from './gates/gate.ts';
+import { parseGateBlueprint } from './gates/templates.ts';
+import type { GateBlueprint } from './gates/templates.ts';
 import { parseApplied, parseHeld } from './applied.ts';
 import { parseOutbox } from './sync/outbox.ts';
 import { parseSeen } from './sync/seen.ts';
@@ -80,7 +82,7 @@ import type { OfferRecord } from './trade/offer.ts';
 import type { Penalty } from './hunter/penalty.ts';
 import type { JobChain } from './hunter/job-chain.ts';
 import type { Life, Vitals } from './hunter/vitals.ts';
-import { fightId, parseCatalogId, parseCatalogKey, parseCombatantId, parseDeviceId, parseGateId, parseGmKey, parseItemDefId, parseNpcId, parseRoomCode, parseSaveId, saveId } from './ids.ts';
+import { fightId, parseCatalogId, parseCatalogKey, parseCombatantId, parseDeviceId, parseGateBlueprintId, parseGateId, parseGmKey, parseItemDefId, parseNpcId, parseRoomCode, parseSaveId, saveId } from './ids.ts';
 import type { CatalogId, CatalogKey, ItemDefId, CombatantId, DeviceId, EventId, FightId, GateId, GmKey, HunterId, IdOf, LogId, MonsterId, QuestId, RollEntryId } from './ids.ts';
 import type { RoomCode } from './ids.ts';
 import { RULES as BASE_RULES, rulesOf } from './rules.ts';
@@ -101,7 +103,7 @@ import type {
 export { rulesOf };
 export type { Rules };
 /** A gate, its statuses and its default: src/core/gates/gate.ts. Only its transition table changes a gate's status or XP paid. */
-export type { Gate, GateMonster, GateNpc, GateStatus, GateType };
+export type { Gate, GateBlueprint, GateMonster, GateNpc, GateStatus, GateType };
 
 // ── enums ──
 export const MODES = ['player', 'gm'] as const;
@@ -240,7 +242,7 @@ export type Library = {
   items: Record<ItemDefId, ItemDefData>;
   /** The catalog this campaign's custom items belong to (`catalogIdOf` its key in `settings.sync.catalogKeys`); null until the first custom item. */
   catalogId: CatalogId | null;
-  statuses: Record<string, StatusDef>; skills: Skill[]; rewards: RewardBundle[]; maps: BattleMap[]; feats: Record<string, FeatDef>; stories: Story[]; npcs: Npc[] };
+  statuses: Record<string, StatusDef>; skills: Skill[]; rewards: RewardBundle[]; maps: BattleMap[]; feats: Record<string, FeatDef>; stories: Story[]; npcs: Npc[]; gates: GateBlueprint[] };
 export type Save = {
   schema: number; savedAt: string; seq: number; settings: Settings; rulesOverrides: Record<string, unknown>; world: World;
   hunters: Hunter[]; gates: Gate[]; monsters: Monster[]; library: Library;
@@ -314,7 +316,7 @@ export const newRollEntry = (): RollEntry => ({
 /** An empty save, the example a stored one is filled from: no hunters. Read through the repair, every save holds one. */
 export const newSave = (deviceId: DeviceId): Save => ({
   schema: SCHEMA, savedAt: '', seq: 100, settings: newSettings(deviceId), rulesOverrides: {}, world: newWorld(), hunters: [], gates: [],
-  monsters: [], library: { items: {}, catalogId: null, statuses: {}, skills: [], rewards: [], maps: [], feats: {}, stories: [], npcs: [] }, shop: null, heardItems: {}, fight: null, loot: { at: 'none' }, log: [], rolls: [], codex: {}, codexSeen: [], coins: [], calls: [], storyRuns: [],
+  monsters: [], library: { items: {}, catalogId: null, statuses: {}, skills: [], rewards: [], maps: [], feats: {}, stories: [], npcs: [], gates: [] }, shop: null, heardItems: {}, fight: null, loot: { at: 'none' }, log: [], rolls: [], codex: {}, codexSeen: [], coins: [], calls: [], storyRuns: [],
   tableWeight: NO_TABLE_WEIGHT, stash: NO_STASH, classHolders: newClassHolders(deviceId), classOffer: null, ledger: null, sentCards: [],
 });
 
@@ -386,6 +388,15 @@ const npcs = (run: RepairRun, value: unknown): Npc[] =>
     if (!t) return [];
     if (parseNpcId(raw.id) === null) raw.id = '';
     return [refill<Npc>(run, raw, t, 'npc_0', 'npc_')];
+  });
+/** The GM's saved ready gates, each read by `parseGateBlueprint`; one without a name or under a `seed:` id is dropped, and any non-`gt<n>` id is blanked so `claimId` renumbers it. */
+const gateBlueprints = (run: RepairRun, value: unknown): GateBlueprint[] =>
+  (Array.isArray(value) ? value : []).filter(isObj).flatMap(raw => {
+    if (typeof raw.id === 'string' && raw.id.startsWith('seed:')) return [];
+    const t = parseGateBlueprint(raw);
+    if (!t) return [];
+    if (parseGateBlueprintId(raw.id) === null) raw.id = '';
+    return [refill<GateBlueprint>(run, raw, t, 'gt0', 'gt')];
   });
 /** The stories on the table, each read by `parseStoryRun` (one naming no story or no state is dropped), then `keptRuns`. */
 const storyRuns = (run: RepairRun, value: unknown): StoryRun[] =>
@@ -518,6 +529,7 @@ function repair(s: Rec, env: ParseEnv, fight: FightRepair = 'read'): Save {
   save.library.feats = parseFeats(save.library.feats, LIMITS.libraryFeats);
   save.library.stories = stories(run, save.library.stories.slice(0, LIMITS.libraryStories));
   save.library.npcs = npcs(run, save.library.npcs.slice(0, LIMITS.libraryNpcs));
+  save.library.gates = gateBlueprints(run, save.library.gates.slice(0, LIMITS.libraryGates));
   save.storyRuns = storyRuns(run, save.storyRuns);
   save.gates = gates(run, save.gates);
   save.shop = Array.isArray(save.shop) ? shopIds(save.shop) : null;

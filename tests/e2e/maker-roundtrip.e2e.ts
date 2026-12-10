@@ -50,7 +50,7 @@ import {
 /** Explicit list of registry ids exercised in this browser suite; checked against E2E_MAKER_IDS below. */
 const COVERED_E2E_IDS: readonly MakerId[] = [
   'status', 'item', 'skill', 'skill-swap', 'monster', 'npc', 'rewards', 'bundle', 'map', 'feat', 'story',
-  'quest', 'gate', 'preset', 'title', 'guild', 'identity', 'rules-overrides', 'roll-tables',
+  'quest', 'gate', 'gate-blueprint', 'preset', 'title', 'guild', 'identity', 'rules-overrides', 'roll-tables',
   'typed-weapon', 'true-ability', 'grievous-cut', 'dispel-helpful', 'zone-erase', 'stacks-by', 'overhealed',
 ];
 
@@ -387,6 +387,30 @@ test('Non-Workshop GM editors: quest, gate, clear preset, title, guild, rules ov
     await expect(form).toHaveCount(0);
     const after = await page.evaluate(id => hunterApp.store.get().gates.find((g: any) => g.id === id)?.preset, gate.id);
     expect(after).toEqual(gate.preset);
+  });
+
+  await test.step('save as ready gate blueprint (preserves map, monsters, boss, difficulty, solo, notes, preset items; strips live state and hunter assignments)', async () => {
+    const card = page.locator(`#view-gates .gate[data-id="${gate.id}"]`);
+    await card.locator('[data-act="save-ready"]').tap();
+    const dlg = page.locator('.sys-overlay.show .sys-window');
+    await expect(dlg).toBeVisible();
+    await dlg.locator('.sys-actions button.primary').tap();
+    await expect(dlg).toHaveCount(0);
+    const saved = await page.evaluate(name => hunterApp.store.get().library.gates.find((x: any) => x.name === name), gate.name);
+    expect(saved).toBeTruthy();
+    expect(saved.rank).toBe(gate.rank);
+    expect(saved.type).toBe(gate.type);
+    expect(saved.mapId).toBe(gate.mapId);
+    expect(saved.monsters).toEqual(gate.monsters);
+    expect(saved.bossId).toBe(gate.bossId);
+    expect(saved.difficulty).toEqual(gate.difficulty);
+    expect(saved.solo).toBe(gate.solo);
+    expect(saved.notes).toBe(gate.notes);
+    expect(saved.preset.at).toBe(gate.preset.at);
+    expect(saved.preset.items.every((l: any) => l.to === null)).toBe(true);
+    expect('status' in saved).toBe(false);
+    expect('fought' in saved).toBe(false);
+    expect('xpPaid' in saved).toBe(false);
   });
 
   await test.step('hunter title editor (preserves full desc bound, bonus, seedKey, band, worn, active)', async () => {

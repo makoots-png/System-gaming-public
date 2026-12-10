@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { copyName, duplicateEntry, duplicateFeat, featOff, featOn, removeEntry, removeFeat, removeItemDef, removeStatus, saveById, saveEntry, saveFeat, saveItemDef, saveStatus } from '../src/core/library.ts';
+import { copyName, duplicateEntry, duplicateFeat, featOff, featOn, removeEntry, removeFeat, removeItemDef, removeStatus, saveById, saveEntry, saveFeat, saveItemDef, saveStatus, savedWords } from '../src/core/library.ts';
 import { BUILT_IN_FEATS } from '../src/core/registry/feats.ts';
 import { FEAT_BOUNDS, parseFeat } from '../src/core/hunter/feats.ts';
-import { parseFeatKey } from '../src/core/ids.ts';
+import { parseFeatKey, saveId } from '../src/core/ids.ts';
+import { parseGateBlueprint } from '../src/core/gates/templates.ts';
+import type { GateBlueprint } from '../src/core/gates/templates.ts';
 import type { FeatDef } from '../src/core/hunter/feats.ts';
 import { LIMITS, newHunter, newSave } from '../src/core/save.ts';
 import type { Library, Save, StatusDef } from '../src/core/save.ts';
@@ -238,5 +240,20 @@ describe('a feat turned off and on (the Workshop\'s Turn off and Turn on)', () =
     const long = withFeats({ 'long-one': { ...own, name: 'L'.repeat(FEAT_BOUNDS.name) } });
     const named = Object.values(ok(duplicateFeat(long, 'long-one')).feats).map(d => d.name);
     expect(named).toContain(`${'L'.repeat(FEAT_BOUNDS.name - ' (copy)'.length)} (copy)`);
+  });
+});
+
+describe('saved ready gates in the library (library.gates)', () => {
+  const bp = (n: number, name = `Ready ${n}`): GateBlueprint => ({ ...parseGateBlueprint({ name, rank: 'C' })!, id: saveId('gt', n) });
+  test('saved by id, refused on duplicate name in any case, duplicated and deleted cleanly, capped at 50', () => {
+    const one = ok(saveEntry(lib(), 'gates', bp(1, 'Iron Vault')));
+    expect(one.gates).toHaveLength(1);
+    expect(saveEntry(one, 'gates', bp(2, 'iron vault'))).toEqual({ ok: false, why: 'taken' });
+    const dup = ok(duplicateEntry(one, 'gates', 'gt1', { newId: 'gt2', name: copyName('Iron Vault', ['Iron Vault'], 60) }));
+    expect(dup.gates.map(g => [g.id, g.name])).toEqual([['gt1', 'Iron Vault'], ['gt2', 'Iron Vault (copy)']]);
+    expect(ok(removeEntry(dup, 'gates', 'gt2'))).toEqual(one);
+    const full = { ...lib(), gates: Array.from({ length: LIMITS.libraryGates }, (_, i) => bp(i + 1)) };
+    expect(saveEntry(full, 'gates', bp(99, 'One Too Many'))).toEqual({ ok: false, why: 'full' });
+    expect(savedWords('gate', 'Iron Vault').full).toContain('50 ready gates');
   });
 });

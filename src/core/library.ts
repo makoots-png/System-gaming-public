@@ -27,7 +27,7 @@ import { refuse } from './save-step.ts';
 import type { Refused } from './save-step.ts';
 
 /** The library's lists of named entries, and the cap of each. Its items are a book by id (`saveItemDef`). */
-export const LIBRARY_LISTS = { skills: LIMITS.librarySkills, maps: LIMITS.libraryMaps, stories: LIMITS.libraryStories, npcs: LIMITS.libraryNpcs } as const;
+export const LIBRARY_LISTS = { skills: LIMITS.librarySkills, maps: LIMITS.libraryMaps, stories: LIMITS.libraryStories, npcs: LIMITS.libraryNpcs, gates: LIMITS.libraryGates } as const;
 export type LibraryList = keyof typeof LIBRARY_LISTS;
 type Entry<L extends LibraryList> = Library[L][number];
 
@@ -42,6 +42,7 @@ const KEPT = {
   map: { one: 'map', many: 'maps', cap: LIMITS.libraryMaps },
   story: { one: 'story', many: 'stories', cap: LIMITS.libraryStories },
   npc: { one: 'NPC', many: 'NPCs', cap: LIMITS.libraryNpcs },
+  gate: { one: 'ready gate', many: 'ready gates', cap: LIMITS.libraryGates },
   status: { one: 'status', many: 'statuses', cap: LIMITS.libraryStatuses },
   feat: { one: 'feat', many: 'feats', cap: LIMITS.libraryFeats },
   bundle: { one: 'bundle', many: 'bundles', cap: LIMITS.libraryRewards },
