@@ -13,7 +13,8 @@ import { askedOf, shownOf } from '../core/sync/asked.ts';
 import { TRADE_WORDS } from '../core/trade/words.ts';
 import { GIVER, STATE_WORDS, TAKER, WATCH, asideOf, offerAnswered, offerPosted, offerStopped, offerTakenBack, offersOf, recordOf } from '../core/trade/offer.ts';
 import { GIVE_HOLD_MS } from '../core/registry/bundles.ts';
-import { tradeRuleSet } from '../core/rules.ts';
+import { RULE_SAVE_WORDS, tradeRuleSet } from '../core/hunter/build.ts';
+import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { deviceOf, parseEventId, parseOfferId, parseSaveId } from '../core/ids.ts';
 import { oneOf } from '../core/one-of.ts';
 import { bagOf, heldItem } from '../core/hunter/inventory.ts';
@@ -338,7 +339,9 @@ export function register(app) {
       const turn = oneOf(b.dataset.trOn, ['on', 'off'], null);
       if (turn) {
         const on = turn === 'on';
-        if (app.rules().trade.on !== on) ui.wrote(W.tag, store.apply('gm-rules', s => tradeRuleSet(s, on)));
+        if (app.rules().trade.on !== on) {
+          ui.wrote(W.tag, store.apply('gm-rules', s => withRuleLog(s, tradeRuleSet(s, on), ruleSwitchSaid('trade.on', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
+        }
         return;
       }
       if (b.dataset.trRemove !== undefined) { const it = parseSaveId(b.dataset.trRemove); if (it) removeLine(it); return; }

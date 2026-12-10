@@ -455,15 +455,20 @@ describe('how a mythic fights (unit MY7)', () => {
     expect(lines).toHaveLength(1 + script.phases.length);
     expect(lines[1]).toBe(`Phase 1: ${script.phases[0]!.name}. ${script.phases[0]!.line}`);
   });
-  test('the GM\'s switch writes fight.mythic.scripts and keeps the other overrides', async () => {
+  test('the GM\'s switch writes fight.mythic.scripts via ruleSet and keeps the other overrides sparse', async () => {
     const { mythicSwitched } = await import('../src/core/mythic-switch.ts');
     const { parseOverrides } = await import('../src/core/overrides.ts');
-    const off = mythicSwitched({ rulesOverrides: { trade: { on: false }, fight: { mythic: { answerTime: { cancel: 2 } } } } }, false).rulesOverrides;
+    const { isRefused } = await import('../src/core/save-step.ts');
+    const offRes = mythicSwitched({ rulesOverrides: { trade: { on: false }, fight: { mythic: { answerTime: { cancel: 2 } } } }, hunters: [] }, false);
+    if (isRefused(offRes)) throw new Error('unexpected refusal');
+    const off = offRes.rulesOverrides;
     expect(parseOverrides(off).refused).toEqual([]);
     expect(off).toEqual({ trade: { on: false }, fight: { mythic: { answerTime: { cancel: 2 }, scripts: false } } });
-    const on = mythicSwitched({ rulesOverrides: off }, true).rulesOverrides;
+    const onRes = mythicSwitched({ rulesOverrides: off, hunters: [] }, true);
+    if (isRefused(onRes)) throw new Error('unexpected refusal');
+    const on = onRes.rulesOverrides;
     expect(parseOverrides(on).refused).toEqual([]);
-    expect(on).toEqual({ trade: { on: false }, fight: { mythic: { answerTime: { cancel: 2 }, scripts: true } } });
+    expect(on).toEqual({ trade: { on: false }, fight: { mythic: { answerTime: { cancel: 2 } } } });
   });
 });
 
@@ -552,13 +557,18 @@ describe('keystones words and rules (unit K6)', () => {
     }
   });
 
-  test('keystoneSwitched writes fight.keystone.on and keeps the other overrides', async () => {
+  test('keystoneSwitched writes fight.keystone.on via ruleSet and keeps the other overrides sparse', async () => {
     const { parseOverrides } = await import('../src/core/overrides.ts');
-    const on = keystoneSwitched({ rulesOverrides: { trade: { on: false }, fight: { keystone: { markShare: 0.35 } } } }, true).rulesOverrides;
+    const { isRefused } = await import('../src/core/save-step.ts');
+    const onRes = keystoneSwitched({ rulesOverrides: { trade: { on: false }, fight: { keystone: { markShare: 0.35 } } }, hunters: [] }, true);
+    if (isRefused(onRes)) throw new Error('unexpected refusal');
+    const on = onRes.rulesOverrides;
     expect(parseOverrides(on).refused).toEqual([]);
     expect(on).toEqual({ trade: { on: false }, fight: { keystone: { markShare: 0.35, on: true } } });
-    const off = keystoneSwitched({ rulesOverrides: on }, false).rulesOverrides;
+    const offRes = keystoneSwitched({ rulesOverrides: on, hunters: [] }, false);
+    if (isRefused(offRes)) throw new Error('unexpected refusal');
+    const off = offRes.rulesOverrides;
     expect(parseOverrides(off).refused).toEqual([]);
-    expect(off).toEqual({ trade: { on: false }, fight: { keystone: { markShare: 0.35, on: false } } });
+    expect(off).toEqual({ trade: { on: false }, fight: { keystone: { markShare: 0.35 } } });
   });
 });

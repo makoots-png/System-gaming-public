@@ -14,7 +14,7 @@ import type { StatusDef } from './combat/effect-ops.ts';
 import type { SheetNumber } from './hunter/derive.ts';
 import type { Rewards } from './rewards.ts';
 import type { Pace } from './combat/timeline.ts';
-import type { DamageType, DamageTypeMap } from './combat/damage-type.ts';
+import type { DamageTypeMap } from './combat/damage-type.ts';
 import type { ItemDefData } from './registry/item-book.ts';
 import type { ItemDefId } from './ids.ts';
 
@@ -155,7 +155,6 @@ const SPEC = {
   levelUpRestore: true,
   rankLevels: { E: of(1, LEVEL), D: of(10, LEVEL), C: of(20, LEVEL), B: of(35, LEVEL), A: of(50, LEVEL), S: of(70, LEVEL) },
   rankBonus: { E: of(2, CHECK_BONUS), D: of(3, CHECK_BONUS), C: of(4, CHECK_BONUS), B: of(5, CHECK_BONUS), A: of(6, CHECK_BONUS), S: of(8, CHECK_BONUS) },
-  rankColors: { E: '#9fb6c9', D: '#59e6a8', C: '#4dd8ff', B: '#4d8cff', A: '#c79bff', S: '#ffc94d' },
   // A check's DC (easy, medium, hard), a normal monster's XP and the days a gate of the rank stays open. A monster's HP,
   // armor and attacks come from `fight.kinds` and its archetype (src/core/hunter/derive.ts `monsterSheet`).
   // Monster XP is tuned against the quadratic level curve (`xpPerLevel * level`) for weekly tabletop play: a party of 4
@@ -1022,7 +1021,7 @@ export type FightRules = Rules['fight'];
  * - `gm`: used only on the GM's phone (`gateNames`, `titles`, `itemBudget`, `titleBudget`, plus `conditions` and `items`
  *   which travel in the synced catalog instead of `rulesOverrides`). `gmTables` (beside `RULES`) is also GM-only. Never sent
  *   in the room `rules` doc.
- * - `phone`: this phone's own look and local save history caps (`rankColors`, `logCap`, `rollCap`, `backupCap`), kept from
+ * - `phone`: this phone's own local save history caps (`logCap`, `rollCap`, `backupCap`), kept from
  *   the player's own overrides even while in a room and never sent in the room `rules` doc.
  * A new key of `RULES` does not typecheck until it has an owner here.
  */
@@ -1078,7 +1077,6 @@ export const RULE_OWNER: { readonly [K in keyof Rules]: RuleOwner } = {
   itemBudget: 'gm',
   titleBudget: 'gm',
   gateNames: 'gm',
-  rankColors: 'phone',
   logCap: 'phone',
   rollCap: 'phone',
   backupCap: 'phone',
@@ -1213,37 +1211,6 @@ const recOf = (v: unknown): Overrides => (v !== null && typeof v === 'object' &&
 export function saveRuleNumbers(ov: Overrides, parsed: Overrides): Overrides {
   return 'gmTables' in ov ? { ...parsed, gmTables: ov.gmTables } : { ...parsed };
 }
-/** The GM's switch for every feat (`feats.on`) set to `on`, the other overrides kept: the GM view's control beside the rules editor. */
-export const featsSwitched = (ov: Overrides, on: boolean): Overrides => ({ ...ov, feats: { ...recOf(ov.feats), on } });
-/**
- * Sets or clears one entry of `rulesOverrides.fight.damageTypes`, keeping all other overrides intact.
- * Passing `null` removes the override so the ability or reserved key returns to its shipped default.
- */
-export function damageTypeSet(ov: Overrides, key: string, type: DamageType | null): Overrides {
-  const fight = recOf(ov.fight), cur = recOf(fight.damageTypes);
-  const next: Overrides = { ...cur };
-  if (type === null) delete next[key]; else next[key] = type;
-  if (Object.keys(next).length > 0) return { ...ov, fight: { ...fight, damageTypes: next } };
-  const { damageTypes: _gone, ...restFight } = fight;
-  if (Object.keys(restFight).length > 0) return { ...ov, fight: restFight };
-  const { fight: _goneFight, ...restOv } = ov;
-  return restOv;
-}
-/** The save with the GM's trading switch (`trade.on`) set to `on`, the other overrides kept: the switch in the GM view's Trades section (trade.js). */
-export const tradeRuleSet = <S extends { readonly rulesOverrides: unknown }>(save: S, on: boolean): S => {
-  const ov = recOf(save.rulesOverrides);
-  return { ...save, rulesOverrides: { ...ov, trade: { ...recOf(ov.trade), on } } };
-};
-/** The save with the GM's primer switch (`primer.on`) set to `on`, the other overrides kept: shows or hides the world primer for players in a room. */
-export const primerRuleSet = <S extends { readonly rulesOverrides: unknown }>(save: S, on: boolean): S => {
-  const ov = recOf(save.rulesOverrides);
-  return { ...save, rulesOverrides: { ...ov, primer: { ...recOf(ov.primer), on } } };
-};
-/** The save with the GM's Practice Gate switch (`tutorial.on`) set to `on`, the other overrides kept: turns the optional Practice Gate on or off for players in a room. */
-export const tutorialRuleSet = <S extends { readonly rulesOverrides: unknown }>(save: S, on: boolean): S => {
-  const ov = recOf(save.rulesOverrides);
-  return { ...save, rulesOverrides: { ...ov, tutorial: { ...recOf(ov.tutorial), on } } };
-};
 /** GM-facing copy for the Practice Gate room rule switch on the Room view. */
 export const TUTORIAL_RULE_WORDS = {
   title: 'Practice Gate',

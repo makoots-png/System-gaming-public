@@ -510,7 +510,7 @@ describe('timed personal gates default off (the owner, Nov 20)', () => {
   });
 
   test('a GM turning timed personal gates on with soloRuleSet enables timed spawns and opens the even first gate', () => {
-    const s = soloRuleSet(blank(), { personal: true });
+    const s = ok(soloRuleSet(blank(), { personal: true }));
     const R = rulesOf(s.rulesOverrides);
     expect(R.solo.personal).toBe(true);
     const ticked = ok(soloTick(s, { now: new Date(NOW), R, gm: false, seed: 7 }));

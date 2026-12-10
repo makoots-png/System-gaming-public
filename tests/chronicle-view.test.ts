@@ -94,7 +94,7 @@ describe('one sentence a kind of fact', () => {
   });
 
   test('no line is written for effect: no dash, no semicolon, no exclamation mark, and each ends as a sentence', () => {
-    const lines = [...FACT_KINDS.map(k => factLine((SAMPLES[k] as readonly [Fact, string])[0])), ...Object.values(CHRONICLE_WORDS).filter(w => typeof w === 'string'), FEATS_SWITCH_WORDS.hint, FEATS_SWITCH_WORDS.workshopOff, FEATS_SWITCH_WORDS.logLine(true), FEATS_SWITCH_WORDS.logLine(false)];
+    const lines = [...FACT_KINDS.map(k => factLine((SAMPLES[k] as readonly [Fact, string])[0])), ...Object.values(CHRONICLE_WORDS).filter(w => typeof w === 'string'), FEATS_SWITCH_WORDS.workshopOff, FEATS_SWITCH_WORDS.logLine(true), FEATS_SWITCH_WORDS.logLine(false)];
     for (const l of lines) expect(l, l).not.toMatch(/[—–;!]| - /);
     for (const k of FACT_KINDS) expect(factLine((SAMPLES[k] as readonly [Fact, string])[0]), k).toMatch(/^[A-Z].*\.$/);
   });

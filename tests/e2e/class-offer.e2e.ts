@@ -5,7 +5,7 @@ import { DEFAULT_OFFER_POOL, EPIC_OFFER_POOL, MYTHIC_OFFER_POOL, OFFER_WORDS, cl
 import { CLASS_UI_WORDS } from '../../src/core/hunter/class-view.ts';
 import { uniqueJobRefusalText } from '../../src/core/hunter/grant.ts';
 import { STARTER_GATE } from '../../src/core/starter.ts';
-import { test, expect, openApp, tapIfShown, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, inspectHunter, chooseList, SMALL_PHONE } from './helpers.ts';
+import { test, expect, openApp, tapIfShown, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, gmRulesAdvanced, inspectHunter, chooseList, SMALL_PHONE } from './helpers.ts';
 
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
 
@@ -532,7 +532,7 @@ test('capDisplay chip stays hidden on blank saves, updates via GM picker and ran
 
     // Edit rankLevels in GM Rules editor so D starts at level 12 -> E displays Cap: 11.
     await go(gm, 'gm');
-    await openGmSection(gm, 'rules');
+    await gmRulesAdvanced(gm);
     await gm.locator('#gm-r-text').fill('{"rankLevels":{"D":12}}');
     await gm.locator('#gm-r-save').tap();
 

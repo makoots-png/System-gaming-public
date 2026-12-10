@@ -24,6 +24,7 @@ import type { GateId, HunterId, MonsterId, NpcId, PersonalGateId, ShadowId } fro
 import type { Hunter, Save } from '../save.ts';
 import { isRefused, refuse } from '../save-step.ts';
 import type { Refused } from '../save-step.ts';
+import { ruleSet } from '../hunter/build.ts';
 import { told } from '../session-log.ts';
 import type { Said, Stamp } from '../session-log.ts';
 import { noteFacts, sheetEdit } from '../hunter/grant.ts';
@@ -1000,8 +1001,14 @@ export function runCostLines(before: Vitals, after: Vitals, m: Maxima): string[]
   if (after.collapsed && !before.collapsed) out.push('You collapsed from fatigue and are now Exhausted.');
   return out;
 }
-/** The room's personal gates' switch and hours set by the GM (`rulesOverrides.solo`), as one step for `store.apply`. */
-export const soloRuleSet = <S extends Pick<Save, 'rulesOverrides'>>(save: S, patch: { personal?: boolean; hours?: number }): S => {
-  const was = save.rulesOverrides.solo, solo = was !== null && typeof was === 'object' && !Array.isArray(was) ? was as Record<string, unknown> : {};
-  return { ...save, rulesOverrides: { ...save.rulesOverrides, solo: { ...solo, ...patch } } };
-};
+/** The room's personal gates' switch and hours set by the GM (`rulesOverrides.solo`), as one step for `store.apply` via `ruleSet`. */
+export function soloRuleSet<S extends Pick<Save, 'rulesOverrides' | 'hunters'>>(
+  save: S,
+  patch: { personal?: boolean; hours?: number },
+): S | Refused<'invalid' | 'too-big'> {
+  let next: S | Refused<'invalid' | 'too-big'> = save;
+  if (patch.personal !== undefined) next = ruleSet(next, 'solo.personal', patch.personal);
+  if (isRefused(next)) return next;
+  if (patch.hours !== undefined) next = ruleSet(next, 'solo.hours', patch.hours);
+  return next;
+}

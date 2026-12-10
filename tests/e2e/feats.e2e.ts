@@ -82,7 +82,7 @@ test('the GM turns feats off in the GM view: a hunter who then finishes a sevent
   await test.step('two taps in the GM view turn every feat off, and the session log says so', async () => {
     await gmSection(gm, 'rules');
     const off = gm.locator('[data-feats="off"]');
-    await expect(gm.locator('.gm-switch', { has: gm.locator('[data-feats]') })).toContainText(FEATS_SWITCH_WORDS.label);
+    await expect(gm.locator('.gm-switch', { has: gm.locator('[data-feats]') })).toContainText('Feats');
     await expect(gm.locator('[data-feats="on"]')).toHaveAttribute('aria-pressed', 'true');
     await off.tap();
     await expect(off).toHaveAttribute('aria-pressed', 'true');
@@ -92,7 +92,7 @@ test('the GM turns feats off in the GM view: a hunter who then finishes a sevent
 
   await test.step('the Workshop\'s Feats says they are off and where to turn them on', async () => {
     await go(gm, 'workshop');
-    await expect(gm.locator('#view-workshop [data-ws="feat"] [data-ws-featsoff]')).toHaveText('Feats are turned off for the table. Turn them on in the GM view, under Rules editor.');
+    await expect(gm.locator('#view-workshop [data-ws="feat"] [data-ws-featsoff]')).toHaveText(FEATS_SWITCH_WORDS.workshopOff);
   });
 
   await test.step('the seventh daily in a row opens its own window and no feat\'s', async () => {

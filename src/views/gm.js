@@ -1,6 +1,6 @@
 // gm.js (U11): the GM screen. Party board, awards, System broadcast, quest/gate shortcuts, roll tables,
 // rules editor, session log and world day. Everything is called through app.api.X at call time (stub or real).
-import { RANKS, dueAt as dueIn, parseOverrides, refusalWords } from '../edge/rules.ts';
+import { RANKS, dueAt as dueIn } from '../edge/rules.ts';
 import { STAT_KEYS, STAT_SHORT } from '../core/stats.ts';
 import { SLOTS, SLOT_LABELS } from '../core/registry/items.ts';
 import { can, vitalChipsOf } from '../core/hunter/vitals.ts';
@@ -27,17 +27,11 @@ import { SECRET_WORDS, questReaches } from '../core/hunter/quest-secret.ts';
 import { pickables, sheetName, visibleLocalHunters } from '../core/party.ts';
 import { tapWords } from '../core/sync/taps.ts';
 import { BACKUP_WORDS, backupSaveErrorWords } from '../core/room-backup.ts';
-import { damageTypeSet, featsSwitched, primerRuleSet, resetRuleNumbers, resetTable, writeTable } from '../core/rules.ts';
-import { RULE_SAVE_WORDS, roomRulesFits, rulesSaved, rulesWritten } from '../core/hunter/build.ts';
-import { RULE_CHANGE_WORDS, changedOverrideCount, ruleChangesOf } from '../core/rule-sheet.ts';
+import { RULE_SAVE_WORDS, primerRuleSet, rollTableReset, rollTableSaved } from '../core/hunter/build.ts';
+import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
-import { DAMAGE_HELP_LINE, DAMAGE_SHORT, DAMAGE_TYPES, DAMAGE_WORD, damageTypeOf, isDamage } from '../core/combat/damage-type.ts';
-import { DEFAULT_GRIEVOUS_PCT, GRIEVOUS_MIN, grievousCapPct, grievousCutOf, hasTieredGrievousCut, parseGrievousCut, withGrievousCut } from '../core/combat/grievous.ts';
-import { BUILT_IN_ABILITY_DAMAGE_ROWS, DAMAGING_STATUS_KEYS, DEFAULT_ATTACK_ROWS, KEYSTONE_DAMAGE_ROWS, isShippedStatusDef, statusDamageTypeOf, statusWithDamageType } from '../core/registry/damage-catalog.ts';
-import { BUILT_IN_STATUSES } from '../core/registry/statuses.ts';
-import { removeStatus, saveStatus } from '../core/library.ts';
-import { atHunter, atLibrary } from '../core/save-step.ts';
-import { CHRONICLE_WORDS, FEATS_SWITCH_WORDS, boardLine } from '../core/hunter/chronicle-view.ts';
+import { atHunter } from '../core/save-step.ts';
+import { CHRONICLE_WORDS, boardLine } from '../core/hunter/chronicle-view.ts';
 import { BLANK_DRAFT, awardKeepsPending, awardSaid, draftStep, gmAward, sendApproves, sendDeals, sendGives, sent, tieStands } from '../core/award.ts';
 import { PENDING_WORDS, localHunter, pendingApproveAll, pendingApproved, pendingAwardEvent, pendingEdited, pendingHeard, pendingOf, pendingRefused, rewardWaits, waitingIn } from '../core/hunter/pending.ts';
 import { LOOT_WORDS, dropDealt, dropLine, dropWaiting, lootOffered } from '../core/gates/pay.ts';
@@ -135,9 +129,6 @@ export function register(app) {
   const open = matchMedia('(max-width:720px)').matches ? { party: true } : matchMedia('(min-width:1100px)').matches ? { party: true } : { cheat: true, party: true };
 
   const ov = () => (isObj(S().rulesOverrides) ? S().rulesOverrides : {});
-  const ovPublic = () => { const o = { ...ov() }; delete o.gmTables; return o; };
-  /** The rule overrides after `fn` (a function of src/core/rules.ts from the overrides to the next), and `said` (a log line), in one write. */
-  const setOv = (fn, said = []) => gmWrite('gm-rules', d => ({ ...d, rulesOverrides: fn(isObj(d.rulesOverrides) ? d.rulesOverrides : {}) }), [], said);
   /** A line of the session log the GM view says (src/core/session-log.ts `Said`). */
   const line = (kind, title, text, hunterId = null) => ({ kind, hunterId, title: String(title), text: String(text) });
   /**
@@ -279,24 +270,6 @@ export function register(app) {
 .gm-ins-list li:last-child{border-bottom:0}
 .gm-ins-note{margin:0;padding:8px 10px;border-radius:var(--radius-2);background:var(--surf-1);font-size:13px;color:var(--ice);white-space:pre-wrap;overflow-wrap:anywhere}
 .gm-chron{width:100%;min-height:var(--ctl-h);margin:6px 0 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
-.gm-switch{margin:0 0 14px}.gm-switch .seg{margin:6px 0}.gm-switch .seg button{min-height:var(--ctl-h);min-width:72px}
-.gm-dt{margin:0 0 14px;display:flex;flex-direction:column;gap:8px}
-.gm-dt-list{display:flex;flex-direction:column;gap:8px}
-.gm-dt-row{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);min-width:0}
-.gm-dt-lbl{font-size:13px;color:var(--ice);overflow-wrap:anywhere}
-.gm-dt-sub{font-size:11px;color:var(--cyan-dim);margin-left:6px;letter-spacing:.06em;text-transform:uppercase}
-.gm-dt-seg{display:flex;gap:4px;width:100%}.gm-dt-seg button{flex:1 1 0;min-width:0;min-height:var(--ctl-h);padding:6px 4px;font-size:13px}
-.gm-dt-fold{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:6px 10px}
-.gm-dt-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
-.gm-dt-fold[open]>summary{margin-bottom:8px}
-.gm-dt-q{margin-bottom:8px}
-.gm-gw-ctrl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.gm-gw-ctrl input{width:92px;min-height:var(--ctl-h)}.gm-gw-ctrl button{min-height:var(--ctl-h)}
-.gm-gw-note{font-size:12px;color:var(--cyan-dim)}
-.gm-r-chg{margin:0 0 14px;display:flex;flex-direction:column;gap:8px}
-.gm-r-chg-n{font-size:13px;font-weight:600;color:var(--ice)}
-.gm-r-chg-list{margin:4px 0 0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:3px}
-.gm-r-chg-list li{overflow-wrap:anywhere}
-.gm-r-chg-def{color:var(--muted);font-size:12px}
 .gm-chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
 .gm-chip{font-size:12px;padding:1px 7px;border:1px solid var(--line);color:var(--ice)}
 .gm-chip.pen{border-color:var(--red);color:#ff8a96}
@@ -1580,9 +1553,9 @@ export function register(app) {
     return (Array.isArray(tabs[t.id]) ? tabs[t.id] : SEED[t.id] || []).slice();
   }
   /** The GM's roll table `t` written with `lines`: whether it was written. */
-  const saveList = (t, lines) => setOv(o => writeTable(o, t.id, rank_(), lines));
+  const saveList = (t, lines) => gmWrite('gm-rules', d => rollTableSaved(d, t.id, rank_(), lines), [], []);
   /** The GM's roll table `t` back to its seed: whether it was written. */
-  const resetList = t => setOv(o => resetTable(o, t.id, rank_()));
+  const resetList = t => gmWrite('gm-rules', d => rollTableReset(d, t.id, rank_()), [], []);
   const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 200).map(x => x.slice(0, 300));
   function syncTableUi(force = false) {
     const t = tbl(), ta = $('#gm-t-list');
@@ -1614,167 +1587,6 @@ export function register(app) {
       app.setTab('gm', 'live'); syncTabs(); openAction('quest'); say('#gm-q-msg', 'Filled from the roll table. Select hunters above, then tap Issue quest.'); $('#gm-qf [name=title]')?.focus();
     };
     addLog('system', `Roll: ${t.label}`, text);
-  }
-
-  // ── rules editor ──
-  function checkRules() {
-    const ta = $('#gm-r-text'), raw = ta.value.trim() || '{}';
-    let parsed; try { parsed = JSON.parse(raw); } catch (e) { return { err: `Invalid JSON: ${e.message}` }; }
-    const { overrides, refused } = parseOverrides(parsed);
-    if (refused.length) return { err: refusalWords(refused[0]) };
-    if (!roomRulesFits(overrides)) return { err: RULE_SAVE_WORDS['too-big'] };
-    return { parsed: overrides, diff: changedOverrideCount(overrides) };
-  }
-  /** Draws the live changed-from-default count and list in the Rules editor header and body. */
-  function renderRuleChanges() {
-    const ch = ruleChangesOf(app.rules(), { includeGm: true, includePhone: true });
-    const hsum = $('#gm-hsum-rules');
-    if (hsum) hsum.textContent = RULE_CHANGE_WORDS.summaryChip(ch.count);
-    const box = $('#gm-r-changed');
-    if (!box) return;
-    const sig = JSON.stringify(ch.changes);
-    if (box.dataset.sig === sig) return;
-    box.dataset.sig = sig;
-    if (ch.count === 0) {
-      box.innerHTML = `<p class="empty" data-gm-rules-count>${esc(RULE_CHANGE_WORDS.editorDefault)}</p>`;
-      return;
-    }
-    const wasOpen = Boolean(box.querySelector('[data-gm-rules-fold]')?.hasAttribute('open'));
-    const items = ch.changes
-      .map(c => `<li><b>${esc(c.label)}</b>: ${esc(c.current)} <span class="gm-r-chg-def">(${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})</span></li>`)
-      .join('');
-    box.innerHTML = `<span class="gm-r-chg-n" data-gm-rules-count>${esc(RULE_CHANGE_WORDS.editorCount(ch.count))}</span>
-      <details class="gm-dt-fold" data-gm-rules-fold${wasOpen ? ' open' : ''}><summary>${esc(RULE_CHANGE_WORDS.viewChanges(ch.count))}</summary>
-        <ul class="gm-r-chg-list">${items}</ul>
-      </details>`;
-  }
-  function liveRules() {
-    const r = checkRules(), m = $('#gm-r-msg');
-    $('#gm-r-save').disabled = !!r.err;
-    m.textContent = r.err || `Valid JSON. ${r.diff} ${r.diff === 1 ? 'setting' : 'settings'} in this box differ${r.diff === 1 ? 's' : ''} from default.`; m.classList.toggle('bad', !!r.err);
-    $('#gm-r-text').setAttribute('aria-invalid', r.err ? 'true' : 'false');
-  }
-  const rulesJson = () => JSON.stringify(ovPublic(), null, 2);
-  function saveRules() {
-    const r = checkRules(); if (r.err) return liveRules();
-    if (!gmWrite('gm-rules', d => rulesWritten(d, s => rulesSaved(s, r.parsed)), [], [line('system', 'Rules overrides saved', `${r.diff} setting${r.diff === 1 ? '' : 's'} differ${r.diff === 1 ? 's' : ''} from the defaults.`)], RULE_SAVE_WORDS)) return;
-    const ta = $('#gm-r-text'); ta.dataset.dirty = ''; ta.value = rulesJson();
-    say('#gm-r-msg', `Saved. ${r.diff} setting${r.diff === 1 ? '' : 's'} overridden.`);
-  }
-  /** The GM's switch for every feat: one write of the override and its line in the session log; the rules doc carries it to the players. */
-  function switchFeats(on) {
-    if (app.rules().feats.on === on) return;
-    setOv(o => featsSwitched(o, on), [line('system', FEATS_SWITCH_WORDS.logTitle, FEATS_SWITCH_WORDS.logLine(on))]);
-  }
-  /** One damage-type control row: "<Label> deals" followed by Physical, Arcane, and True buttons. */
-  function dtRowHtml({ kind, key, label, sub = '', current, shipped }) {
-    const lid = `gm-dt-l-${kind}-${key}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-    return `<div class="gm-dt-row" data-dt-row="${esc(label.toLowerCase())}">
-      <span class="gm-dt-lbl" id="${lid}">${esc(label)} deals${sub ? `<span class="gm-dt-sub">${esc(sub)}</span>` : ''}</span>
-      <div class="seg gm-dt-seg" role="group" aria-labelledby="${lid}">${DAMAGE_TYPES.map(t => `<button type="button" data-dt-kind="${kind}" data-dt-key="${esc(key)}" data-dt-label="${esc(label)}" data-dt-shipped="${shipped}" data-dt-val="${t}" aria-pressed="${t === current}">${esc(DAMAGE_SHORT[t])}</button>`).join('')}</div>
-    </div>`;
-  }
-  /** Draws the GM's Damage types rows in the Rules editor: statuses, default attacks, and built-in plus custom damaging abilities. */
-  function renderDamageTypes() {
-    const statusBox = $('#gm-dt-statuses'), atkBox = $('#gm-dt-attacks'), abBox = $('#gm-dt-abilities');
-    if (!statusBox || !atkBox || !abBox) return;
-    const R = app.rules();
-    const statusHtml = [
-      ...DAMAGING_STATUS_KEYS.map(key => {
-        const curDef = R.conditions[key] || BUILT_IN_STATUSES[key];
-        const shipped = statusDamageTypeOf(BUILT_IN_STATUSES[key]) || DAMAGE_TYPES[0];
-        const current = statusDamageTypeOf(curDef) || shipped;
-        return dtRowHtml({ kind: 'status', key, label: curDef.label || key, current, shipped });
-      }),
-      ...KEYSTONE_DAMAGE_ROWS.map(r => dtRowHtml({ kind: 'rule', key: r.key, label: r.label, sub: 'Keystone', current: damageTypeOf(r.key, r.shipped, R), shipped: r.shipped })),
-    ].join('');
-    if (statusBox.dataset.sig !== statusHtml) { statusBox.dataset.sig = statusHtml; statusBox.innerHTML = statusHtml; }
-
-    const atkHtml = DEFAULT_ATTACK_ROWS.map(r => dtRowHtml({ kind: 'rule', key: r.key, label: r.label, current: damageTypeOf(r.key, r.shipped, R), shipped: r.shipped })).join('');
-    if (atkBox.dataset.sig !== atkHtml) { atkBox.dataset.sig = atkHtml; atkBox.innerHTML = atkHtml; }
-
-    const q = ($('#gm-dt-q')?.value || '').trim().toLowerCase();
-    const customSkills = S().library.skills.flatMap(k =>
-      k.type === 'active' && k.ability?.effect && isDamage(k.ability.effect.type)
-        ? [{ id: k.ability.id, label: k.name, group: 'Custom', shipped: k.ability.effect.type }]
-        : []);
-    const allAbilities = [...BUILT_IN_ABILITY_DAMAGE_ROWS, ...customSkills]
-      .filter(r => !q || r.label.toLowerCase().includes(q) || r.group.toLowerCase().includes(q));
-    const abHtml = allAbilities.length
-      ? allAbilities.map(r => dtRowHtml({ kind: 'rule', key: r.id, label: r.label, sub: r.group, current: damageTypeOf(r.id, r.shipped, R), shipped: r.shipped })).join('')
-      : '<p class="empty">No matching abilities.</p>';
-    if (abBox.dataset.sig !== abHtml) { abBox.dataset.sig = abHtml; abBox.innerHTML = abHtml; }
-  }
-  /** Applies a GM damage-type tap: built-in statuses write through `saveStatus` / `removeStatus`; abilities and reserved keys write `rulesOverrides.fight.damageTypes`. */
-  function setDamageType(kind, key, val, label, shipped) {
-    if (!isDamage(val)) return;
-    if (kind === 'status') {
-      const builtInKey = DAMAGING_STATUS_KEYS.find(k => k === key);
-      if (!builtInKey) return;
-      const cur = app.rules().conditions[builtInKey] || BUILT_IN_STATUSES[builtInKey];
-      if (statusDamageTypeOf(cur) === val) return;
-      const next = statusWithDamageType(cur, val);
-      const step = isShippedStatusDef(builtInKey, next)
-        ? atLibrary(l => (Object.hasOwn(l.statuses, builtInKey) ? removeStatus(l, builtInKey) : l))
-        : atLibrary(l => saveStatus(l, builtInKey, next));
-      if (gmWrite('gm-damage-type', step, [], [line('system', 'Damage type updated', `${label} deals ${DAMAGE_WORD[val].toLowerCase()}.`)])) {
-        say('#gm-r-msg', `${label} now deals ${DAMAGE_WORD[val].toLowerCase()}.`);
-      }
-      return;
-    }
-    const cur = damageTypeOf(key, isDamage(shipped) ? shipped : DAMAGE_TYPES[0], app.rules());
-    if (cur === val) return;
-    if (setOv(o => damageTypeSet(o, key, val === shipped ? null : val), [line('system', 'Damage type updated', `${label} deals ${DAMAGE_WORD[val].toLowerCase()}.`)])) {
-      say('#gm-r-msg', `${label} now deals ${DAMAGE_WORD[val].toLowerCase()}.`);
-    }
-  }
-  /** Draws the GM's Grievous Wounds healing-cut control in the Rules editor. */
-  function renderGrievousCuts(force = false) {
-    const box = $('#gm-gw-list');
-    if (!box) return;
-    const R = app.rules(), cap = grievousCapPct();
-    const gwDef = R.conditions.grievous || BUILT_IN_STATUSES.grievous;
-    const tiered = hasTieredGrievousCut(gwDef);
-    const flatCut = tiered ? null : grievousCutOf(gwDef);
-    const editable = flatCut !== null;
-    const shown = editable ? Math.min(flatCut, cap) : null;
-    const resetTarget = DEFAULT_GRIEVOUS_PCT;
-    const label = gwDef.label || 'Grievous Wounds';
-    const note = editable ? `Healing received −${shown}%` : tiered ? 'Varies by rank (edit in Status Maker)' : 'No flat healing cut (edit in Status Maker)';
-    const html = `<div class="gm-dt-row" data-gw-row="grievous">
-      <span class="gm-dt-lbl" id="gm-gw-l-grievous">${esc(label)}<span class="gm-dt-sub">Default for new sources</span></span>
-      <span class="gm-gw-note">${esc(note)}</span>
-      <div class="gm-gw-ctrl">
-        <input type="number" min="${GRIEVOUS_MIN}" max="${cap}" step="1" inputmode="numeric" data-gw-input="grievous" data-gw-label="${esc(label)}" aria-labelledby="gm-gw-l-grievous" aria-label="${esc(label)} healing cut (%)" value="${shown === null ? '' : shown}"${editable ? '' : ' disabled'}>
-        <button type="button" data-gw-apply data-gw-key="grievous" data-gw-label="${esc(label)}"${editable ? '' : ' disabled'}>Apply</button>
-        <button type="button" data-gw-reset data-gw-key="grievous" data-gw-label="${esc(label)}"${!editable || flatCut === resetTarget ? ' disabled' : ''}>Reset</button>
-      </div>
-    </div>`;
-    const typing = document.activeElement instanceof HTMLInputElement && box.contains(document.activeElement);
-    if (force || (box.dataset.sig !== html && !typing)) { box.dataset.sig = html; box.innerHTML = html; }
-  }
-  /** Applies a GM Grievous Wounds healing-cut edit to built-in `library.statuses.grievous` (1 to `GRIEVOUS_MAX`). */
-  function setGrievousCut(rawVal, label) {
-    const cap = grievousCapPct(), pct = parseGrievousCut(Number(String(rawVal).trim()));
-    if (pct === null || pct > cap) { say('#gm-r-msg', `Healing cut must be a whole number from ${GRIEVOUS_MIN} to ${cap}.`, true); return; }
-    const cur = app.rules().conditions.grievous || BUILT_IN_STATUSES.grievous;
-    if (hasTieredGrievousCut(cur) || grievousCutOf(cur) === null) return;
-    const next = withGrievousCut(cur, pct);
-    if (grievousCutOf(next) === grievousCutOf(cur)) return;
-    const step = isShippedStatusDef('grievous', next)
-      ? atLibrary(l => (Object.hasOwn(l.statuses, 'grievous') ? removeStatus(l, 'grievous') : l))
-      : atLibrary(l => saveStatus(l, 'grievous', next));
-    if (gmWrite('gm-grievous-cut', step, [], [line('system', 'Grievous Wounds updated', `${label}: Healing received −${pct}%.`)])) {
-      renderGrievousCuts(true);
-      say('#gm-r-msg', `${label}: Healing received −${pct}%.`);
-    }
-  }
-  async function resetRules() {
-    if (!await ui.confirm({ title: 'Reset rules?', body: 'Every rule number goes back to its default. Your roll tables and everything in the Workshop stay.', danger: true, confirmLabel: 'Reset rules' })) return;
-    // the GM's statuses live in the library, which a reset of the rule numbers keeps
-    if (!gmWrite('gm-rules', d => rulesWritten(d, s => ({ ...s, rulesOverrides: resetRuleNumbers(isObj(s.rulesOverrides) ? s.rulesOverrides : {}) })), [], [line('system', 'Rules reset', 'Every rule number is back to its default.')])) return;
-    const ta = $('#gm-r-text'); ta.dataset.dirty = ''; ta.value = rulesJson(); liveRules();
-    say('#gm-r-msg', 'Every rule number is back to its default.');
   }
 
   // ── notifications (src/edge/notify.ts): a told use while this page is hidden ──
@@ -2030,31 +1842,7 @@ export function register(app) {
           <div id="gm-t-edit">${ui.field('Table entries (one per line)', '<textarea id="gm-t-list" rows="6" spellcheck="false"></textarea>')}
             <div class="gm-row"><button type="button" id="gm-t-save">Save list</button><button type="button" id="gm-t-reset">Reset to defaults</button></div>
             <div class="gm-msg" id="gm-t-msg" role="status"></div></div>`),
-          section('rules', 'Rules editor', `
-          <div class="gm-r-chg" id="gm-r-changed" data-gm-rules-changed></div>
-          <div class="gm-switch"><span class="lbl" id="gm-feats-l">${esc(FEATS_SWITCH_WORDS.label)}</span>
-            <div class="seg" role="group" aria-labelledby="gm-feats-l"><button type="button" data-feats="on">${esc(FEATS_SWITCH_WORDS.on)}</button><button type="button" data-feats="off">${esc(FEATS_SWITCH_WORDS.off)}</button></div>
-            <p class="empty">${esc(FEATS_SWITCH_WORDS.hint)}</p></div>
-          <div class="gm-dt" id="gm-dt">
-            <span class="lbl">Damage types</span>
-            <p class="empty">${esc(DAMAGE_HELP_LINE)}</p>
-            <p class="empty">Fights already running and saved copies of skills or monsters keep their current damage type.</p>
-            <div class="gm-dt-list" id="gm-dt-statuses"></div>
-            <details class="gm-dt-fold" id="gm-dt-attacks-fold"><summary>Default attacks</summary><div class="gm-dt-list" id="gm-dt-attacks"></div></details>
-            <details class="gm-dt-fold" id="gm-dt-abilities-fold"><summary>Abilities</summary>
-              <div class="gm-dt-q">${txt_('gm-dt-q', 'Filter abilities', 'maxlength="60" placeholder="Search skills, monsters, or mythic moves"')}</div>
-              <div class="gm-dt-list" id="gm-dt-abilities"></div></details>
-            <p class="empty">To change a weapon's damage type, edit the weapon in the Workshop or in a hunter's bag.</p>
-          </div>
-          <div class="gm-dt" id="gm-gw">
-            <span class="lbl">Grievous Wounds</span>
-            <p class="empty">Default healing cut (%) for built-in Grievous Wounds. Items, skills, and monster statuses set to the default use this cut. Sources with a custom cut stay at their set value. When several sources hit one target, the strongest cut applies.</p>
-            <div class="gm-dt-list" id="gm-gw-list"></div>
-          </div>
-          <p class="empty">Enter JSON overrides for the default rules, such as {"pointsPerLevel":5}. Unknown rules and invalid values are rejected.</p>
-          ${ui.field('Rules overrides (JSON)', '<textarea id="gm-r-text" rows="9" spellcheck="false" autocomplete="off"></textarea>')}
-          <div class="gm-msg" id="gm-r-msg" role="status"></div>
-          <div class="gm-row"><button type="button" id="gm-r-val">Validate</button><button type="button" class="primary" id="gm-r-save">Save</button><button type="button" class="danger" id="gm-r-reset">Reset</button></div>`, false, true),
+          section('rules', 'House rules', '<div id="gm-rules"></div>', false, true),
         ].join('') + `</div>`;
       el.innerHTML = tabsHtml + liveHtml + prepHtml;
       ensureSheet();
@@ -2067,7 +1855,6 @@ export function register(app) {
       // static fills
       editor = A().maker.rewards($('#gm-rw'), { id: 'gm' });
       questForm = A().quests.fields($('#gm-qf'), { id: 'gmq', use: 'new', role: 'gm' });
-      $('#gm-r-text').value = rulesJson();
       renderPreview();
 
       el.addEventListener('keydown', e => {
@@ -2084,7 +1871,6 @@ export function register(app) {
           }
         }
         if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-gmamt]')) { e.preventDefault(); if (A().hunter.amountFromKey(e, e.target.value)) void typedHp(e.target.closest('[data-hid]'), e.shiftKey, true); }
-        if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-gw-input]')) { e.preventDefault(); const inp = e.target; setGrievousCut(inp.value, inp.dataset.gwLabel || 'Grievous Wounds'); }
       });
       el.addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
@@ -2101,7 +1887,7 @@ export function register(app) {
         if (t.hasAttribute('data-gmstarter')) { void loadStarterCampaign(app); return; }
         if (t.hasAttribute('data-gmprimer')) {
           const next = !app.rules().primer.on;
-          if (ui.wrote('GM', store.apply('gm-rules', s => primerRuleSet(s, next)))) say('#gm-board-msg', next ? PRIMER_WORDS.shown : PRIMER_WORDS.hidden);
+          if (ui.wrote('GM', store.apply('gm-rules', s => withRuleLog(s, primerRuleSet(s, next), ruleSwitchSaid('primer.on', next), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS)) say('#gm-board-msg', next ? PRIMER_WORDS.shown : PRIMER_WORDS.hidden);
           return;
         }
         if (t.dataset.gmrejoin || t.hasAttribute('data-gmcreate')) { // busy until settled: a second tap must not start a second request
@@ -2123,13 +1909,8 @@ export function register(app) {
         }
         const pw = t.closest('[data-pw]');
         if (pw) { answerWaiting(pw.dataset.pw, t.hasAttribute('data-pw-approve') ? 'approve' : t.hasAttribute('data-pw-edit') ? 'edit' : 'refuse'); return; }
-        if (t.dataset.feats) { switchFeats(t.dataset.feats === 'on'); return; }
-        if (t.dataset.dtKind) { setDamageType(t.dataset.dtKind, t.dataset.dtKey, t.dataset.dtVal, t.dataset.dtLabel || t.dataset.dtKey, t.dataset.dtShipped); return; }
-        if (t.hasAttribute('data-gw-apply')) { const inp = t.closest('[data-gw-row]')?.querySelector('[data-gw-input]'); setGrievousCut(inp ? inp.value : '', t.dataset.gwLabel || 'Grievous Wounds'); return; }
-        if (t.hasAttribute('data-gw-reset')) { setGrievousCut(DEFAULT_GRIEVOUS_PCT, t.dataset.gwLabel || 'Grievous Wounds'); return; }
         if (handleCardClick(t)) return;
         const act = { 'gm-notify': askNotify, 'gm-uses-go': openUses, 'gm-pw-all': approveAllWaiting, 'gm-s-go': startSession, 'gm-t-go': doRoll,
-          'gm-r-val': liveRules, 'gm-r-save': saveRules, 'gm-r-reset': resetRules,
           'gm-t-save': () => { const l = lines($('#gm-t-list').value); if (!l.length) return say('#gm-t-msg', 'A table needs at least one line. Tap Reset to defaults to restore the original list.', true); if (!saveList(tbl(), l)) return; $('#gm-t-list').dataset.dirty = ''; say('#gm-t-msg', `Saved ${l.length} entries.`); },
           'gm-t-reset': () => { if (!resetList(tbl())) return; syncTableUi(true); say('#gm-t-msg', 'Reset to the default list.'); } }[t.id];
         if (act) act();
@@ -2143,8 +1924,6 @@ export function register(app) {
       el.addEventListener('input', e => {
         const id = e.target.id;
         if (id === 'gm-l-q') renderLog();
-        if (id === 'gm-r-text') { e.target.dataset.dirty = '1'; liveRules(); }
-        if (id === 'gm-dt-q') renderDamageTypes();
         if (id === 'gm-t-list') e.target.dataset.dirty = '1';
       });
       this.update(el);
@@ -2179,11 +1958,8 @@ export function register(app) {
       const endLiveEl = $('#gm-end-night'); if (endLiveEl) endLiveEl.hidden = noSession;
       const endPrepEl = $('#gm-s-end'); if (endPrepEl) endPrepEl.hidden = noSession;
       if (activeSheet && activeSheet.kind === 'gate') renderGateSheet();
-      syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue(); renderDamageTypes(); renderGrievousCuts(); renderRuleChanges();
-      root.querySelectorAll('[data-feats]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.feats === 'on') === app.rules().feats.on)));
-      const ta = $('#gm-r-text');
-      if (document.activeElement !== ta && !ta.dataset.dirty && ta.value !== rulesJson()) { ta.value = rulesJson(); liveRules(); }
-      else if (!ta.dataset.init) { ta.dataset.init = '1'; liveRules(); }
+      syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue();
+      $('#gm-hsum-rules').textContent = A().houseRules.paint($('#gm-rules'));
     },
   });
 

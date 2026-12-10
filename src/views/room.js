@@ -8,7 +8,9 @@ import { BACKUP_WORDS, backupFetchErrorWords, backupSaveErrorWords, preparedRest
 import * as motion from './motion.ts';
 import { qrSvg } from '../core/qr.js';
 import { PRIMER_WORDS, ROOM_IS, ROOM_PATH } from '../core/first-run.ts';
-import { TUTORIAL_RULE_WORDS, primerRuleSet, tutorialRuleSet } from '../core/rules.ts';
+import { TUTORIAL_RULE_WORDS } from '../core/rules.ts';
+import { RULE_SAVE_WORDS, primerRuleSet, tutorialRuleSet } from '../core/hunter/build.ts';
+import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { hunterFigure } from '../core/combat/row-figure.ts';
 import { FIGURE_SHEETS, FIGURE_THUMB_SIZE, figureThumbOffset } from '../core/registry/sprites/figure-sheet.ts';
 import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
@@ -449,11 +451,13 @@ export function register(app) {
     });
     q.primertoggle.addEventListener('click', () => {
       if (app.seat() !== 'gm') return;
-      ui.wrote('Room', store.apply('gm-rules', s => primerRuleSet(s, !app.rules().primer.on)));
+      const on = !app.rules().primer.on;
+      ui.wrote('Room', store.apply('gm-rules', s => withRuleLog(s, primerRuleSet(s, on), ruleSwitchSaid('primer.on', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
     });
     q.tutorialtoggle.addEventListener('click', () => {
       if (app.seat() !== 'gm') return;
-      ui.wrote('Room', store.apply('gm-rules', s => tutorialRuleSet(s, !app.rules().tutorial.on)));
+      const on = !app.rules().tutorial.on;
+      ui.wrote('Room', store.apply('gm-rules', s => withRuleLog(s, tutorialRuleSet(s, on), ruleSwitchSaid('tutorial.on', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
     });
     q.backupnow.addEventListener('click', async () => {
       if (app.seat() !== 'gm' || q.backupnow.disabled) return;

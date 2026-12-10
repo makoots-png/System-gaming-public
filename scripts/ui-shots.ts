@@ -655,6 +655,7 @@ async function gmRest(g: Phone, p: Phone | null) {
     await shot(g, 'gm-view-bottom');
     const tog = page.locator('[data-tog="rules"]');
     if ((await tog.getAttribute('aria-expanded')) !== 'true') await press(g, tog);
+    await press(g, page.locator('#gm-r-adv > summary'));
     await show(page.locator('#gm-r-text'));
     await shot(g, 'rules-json-editor');
   });

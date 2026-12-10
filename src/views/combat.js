@@ -28,6 +28,8 @@ import { omenMove, omenNeeds } from '../core/combat/fight-turn.ts';
 import { runningState } from '../core/combat/fight.ts';
 import { mythicScriptOf } from '../core/registry/mythics.ts';
 import { mythicSwitched } from '../core/mythic-switch.ts';
+import { RULE_SAVE_WORDS } from '../core/hunter/build.ts';
+import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { statusTipAttrs } from './tooltip.ts';
 import { MYTHIC_SWITCH_WORDS } from '../core/rules-text.ts';
 import { MYTHIC_CSS, mythicBox } from './mythic-html.js';
@@ -1992,7 +1994,11 @@ export function register(app) {
         if (target) send({ type: 'adjustRoll', id: target.id, force: mode === '20' ? 20 : mode === '1' ? 1 : null });
         return;
       }
-      if (b.hasAttribute('data-mythsw-btn')) { ui.wrote('GM', store.apply('gm-rules', st => mythicSwitched(st, !rules().fight.mythic.scripts))); return; }
+      if (b.hasAttribute('data-mythsw-btn')) {
+        const on = !rules().fight.mythic.scripts;
+        ui.wrote('GM', store.apply('gm-rules', st => withRuleLog(st, mythicSwitched(st, on), ruleSwitchSaid('fight.mythic.scripts', on), new Date().toISOString(), rules().logCap)), RULE_SAVE_WORDS);
+        return;
+      }
       if (b.dataset.npcAuto) { setAutoPlay('npc', b.dataset.npcAuto === 'on'); return; }
       if (b.dataset.monsterAuto) { setAutoPlay('monster', b.dataset.monsterAuto === 'on'); return; }
       if (b.dataset.cardAuto || b.dataset.barAuto) {

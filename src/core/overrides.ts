@@ -228,10 +228,10 @@ function against(v: unknown, base: unknown, path: string, refused: OverrideRefus
 export function parseOverrides(v: unknown): { overrides: Rec; refused: OverrideRefusal[] } {
   const refused: OverrideRefusal[] = [];
   if (!isObj(v)) return { overrides: {}, refused: [{ path: '', reason: 'object' }] };
-  const { conditions, items, gmTables: tables, ...rawRest } = v;
+  const { conditions, items, gmTables: tables, rankColors: _legacyRankColors, ...rawRest } = v;
   if (conditions !== undefined) refused.push({ path: 'conditions', reason: 'statuses' });
   if (items !== undefined) refused.push({ path: 'items', reason: 'items' });
-  // Legacy shadow.adjustMax was retired when GM roll adjustments became uncapped; strip it silently on load/parse.
+  // Legacy rankColors and shadow.adjustMax were retired; strip both silently on load/parse so old saves load clean.
   let rest: Rec = rawRest;
   if (isObj(rawRest.shadow) && Object.hasOwn(rawRest.shadow, 'adjustMax')) {
     const { adjustMax: _legacy, ...shadowLeft } = rawRest.shadow;

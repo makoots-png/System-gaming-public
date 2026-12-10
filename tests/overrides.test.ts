@@ -61,10 +61,15 @@ describe('an override of a list rule', () => {
     expect(refused).toEqual([{ path: 'dailyTemplate.objectives.1', reason: 'entry' }, { path: 'dailyTemplate.objectives.2', reason: 'entry' }]);
   });
 
-  test('legacy shadow.adjustMax is silently repaired on parse without refusal while sibling shadow rules are kept', () => {
+  test('legacy shadow.adjustMax and retired rankColors are silently dropped on parse without refusal while sibling rules are kept', () => {
     expect(parseOverrides({ shadow: { adjustMax: 10 } })).toEqual({ overrides: {}, refused: [] });
     expect(parseOverrides({ shadow: { adjustMax: 20, maxAttempts: 5 } })).toEqual({
       overrides: { shadow: { maxAttempts: 5 } },
+      refused: [],
+    });
+    expect(parseOverrides({ rankColors: { E: '#112233', S: '#ff0000' } })).toEqual({ overrides: {}, refused: [] });
+    expect(parseOverrides({ rankColors: { E: '#112233' }, pointsPerLevel: 5 })).toEqual({
+      overrides: { pointsPerLevel: 5 },
       refused: [],
     });
   });
@@ -265,7 +270,6 @@ describe('an override of a list rule', () => {
     expect(RULE_OWNER.pointsPerLevel).toBe('table');
     expect(RULE_OWNER.gateNames).toBe('gm');
     expect(RULE_OWNER.titles).toBe('gm');
-    expect(RULE_OWNER.rankColors).toBe('phone');
     expect(RULE_OWNER.backupCap).toBe('phone');
 
     // Sparse projection strips gm/phone keys, gmTables, rarity colors, custom rarities, and default-equal values

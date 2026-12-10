@@ -48,7 +48,7 @@ export interface RuleChangesSummary {
 export interface RuleChangesOptions {
   /** Include GM-only rule overrides (`titles`, `itemBudget`, `titleBudget`, `gateNames`). Default false. */
   readonly includeGm?: boolean;
-  /** Include phone-only look and cap overrides (`rankColors`, `logCap`, `rollCap`, `backupCap`, rarity colors). Default false. */
+  /** Include phone-only look and cap overrides (`logCap`, `rollCap`, `backupCap`, rarity colors). Default false. */
   readonly includePhone?: boolean;
 }
 

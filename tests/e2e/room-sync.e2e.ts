@@ -1,4 +1,4 @@
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, openHpAdjust, gmAction, gmSection, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, editIdentity, go, openHpAdjust, gmAction, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, answerWindow, chooseList, roomHeaders, startGoblinDenFight, type Page } from './helpers.ts';
 import { RULE_SAVE_WORDS } from '../../src/core/hunter/build.ts';
 import { available } from '../../src/core/hunter/progress.ts';
 
@@ -366,7 +366,7 @@ test('table rules reach every phone: GM sets pointsPerLevel 5, player levels up 
 
   await test.step('GM sets pointsPerLevel to 5 and solo.autoHarder to 1.5; player receives them, sees Rules page marks, and levels up by 5 points', async () => {
     await go(gm, 'gm');
-    await gmSection(gm, 'rules');
+    await gmRulesAdvanced(gm);
     await expect(gm.locator('#gm-r-changed [data-gm-rules-count]')).toHaveText('No rules changed from default.');
     await gm.locator('#gm-r-text').fill('{"pointsPerLevel":5,"solo":{"autoHarder":1.5}}');
     await gm.locator('#gm-r-save').tap();
@@ -404,7 +404,7 @@ test('table rules reach every phone: GM sets pointsPerLevel 5, player levels up 
 
   await test.step('GM rules editor refuses an override set whose room doc would pass DOC_MAX', async () => {
     await go(gm, 'gm');
-    await gmSection(gm, 'rules');
+    await gmRulesAdvanced(gm);
     const huge = JSON.stringify({ jobs: Array.from({ length: 2000 }, (_, i) => `Custom-Class-${String(i).padStart(4, '0')}-${'x'.repeat(30)}`) });
     await gm.locator('#gm-r-text').fill(huge);
     await expect(gm.locator('#gm-r-save')).toBeDisabled();

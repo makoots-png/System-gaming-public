@@ -1,6 +1,6 @@
 // Unit tests for GM-editable damage types (the owner's steers t123u-t125u and Fable's review).
 import { describe, expect, test } from 'bun:test';
-import { RULES, damageTypeSet, rulesOf } from '../src/core/rules.ts';
+import { RULES, rulesOf } from '../src/core/rules.ts';
 import { parseOverrides } from '../src/core/overrides.ts';
 import { DAMAGE_TYPES, DAMAGE_TYPES_MAX, DAMAGE_WORD, defenceOf, effectWord, isDamage, parseDamageTypes, typed } from '../src/core/combat/damage-type.ts';
 import { afterDefence, defenceLeft } from '../src/core/combat/land.ts';
@@ -33,7 +33,8 @@ import { describeItem } from '../src/core/effects.ts';
 import { newHunter } from '../src/core/save.ts';
 import { fightId, parseCatalogKey, saveId } from '../src/core/ids.ts';
 import { catalogIdOf } from '../src/core/catalog-id.ts';
-import { roomRulesOf, withRoomRules } from '../src/core/hunter/build.ts';
+import { roomRulesOf, ruleSet, withRoomRules } from '../src/core/hunter/build.ts';
+import { isRefused } from '../src/core/save-step.ts';
 import { catalogDoc, catalogReadOf } from '../src/core/protocol.ts';
 import { DOCS } from '../src/core/protocol.ts';
 import { putItem } from '../src/core/hunter/inventory.ts';
@@ -397,7 +398,9 @@ describe('GM overrides, weapons, keystones, running fight snapshots, and RoomRul
 
   test('RoomRules carries damageTypes (without statuses) and CatalogDoc carries GM-overridden statuses across the wire', () => {
     const arcanePoison = statusWithDamageType(BUILT_IN_STATUSES.poisoned, 'arcane');
-    const wire = JSON.parse(JSON.stringify(roomRulesOf(damageTypeSet({}, 'arc-bolt', 'true'))));
+    const step = ruleSet({ rulesOverrides: {}, hunters: [] }, 'fight.damageTypes.arc-bolt', 'true');
+    if (isRefused(step)) throw new Error(`unexpected refusal: ${step.why}`);
+    const wire = JSON.parse(JSON.stringify(roomRulesOf(step.rulesOverrides)));
     expect(wire).toEqual({ ov: { fight: { damageTypes: { 'arc-bolt': 'true' } } } });
     expect('statuses' in wire.ov).toBe(false);
 

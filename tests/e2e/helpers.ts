@@ -445,6 +445,17 @@ export async function gmSection(page: Page, sec: string): Promise<Locator> {
   return page.locator(`#view-gm .gm-sec[data-sec="${sec}"]`);
 }
 
+/** Open GM House rules and expand the folded Advanced (raw JSON) block. */
+export async function gmRulesAdvanced(page: Page): Promise<Locator> {
+  await gmSection(page, 'rules');
+  const adv = page.locator('#gm-r-adv');
+  if (!(await adv.evaluate((el: HTMLDetailsElement) => el.open))) {
+    await adv.locator(':scope > summary').click();
+  }
+  await expect(page.locator('#gm-r-text')).toBeVisible();
+  return adv;
+}
+
 /** Open GM Table Live tab, tap the matching Party card (`name` or first card), and wait for Hunter Inspector. */
 export async function inspectHunter(page: Page, match?: string | { remote?: boolean; hid?: string }): Promise<Locator> {
   await gmTab(page, 'live');

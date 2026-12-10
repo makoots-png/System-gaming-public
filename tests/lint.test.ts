@@ -941,7 +941,6 @@ test('every top-level key of RULES has an owner in RULE_OWNER, and the room rule
     titles: [{ key: 'secret', name: 'Secret', gmOnly: true }],
     itemBudget: { share: 1 },
     titleBudget: { E: 2 },
-    rankColors: { E: '#000000' },
     logCap: 50,
     rollCap: 10,
     backupCap: 2,
@@ -1355,7 +1354,6 @@ test('a view reads the answer of every write to the save: a refused write never 
   const ignored: Record<string, string> = {
     "src/views/gates.js: store.apply('solo-tick', s => { const r = soloTi": 'the System\'s clock on its timer: its one refusal is `unchanged` (soloTick: nothing fell due), a read-only tab never ticks (store.readOnly above it), and the news told after it reads the save as it is',
     'src/views/gm.js: addLog(\'system\', `Roll: ${t.label}`, text)': 'the roll table\'s line in the session log: gmWrite tells a refused write, the roll is shown either way, and nothing follows it',
-    "src/views/gm.js: setOv(o => featsSwitched(o, on), [line('system',": 'the GM\'s switch for every feat: gmWrite tells a refused write, nothing follows it, and the switch is drawn from the rules',
     "src/views/gates.js: store.apply('gate-import', s => mergeDoc(s, { da": ROOM,
     "src/views/quests.js: store.apply('daily-rules', s => dailiesFollow(s,": ROOM,
     "src/views/quests.js: store.apply('quest-update', s => told(s, stamp()": ROOM,
@@ -1548,7 +1546,8 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/map.js': { count: 18, why: 'the count of maps mounted, for each one\'s detail list (mounts); the three machines\' values (choice, g, life: map-mount.ts holds what was framed and the words over the frame), the scene and what the last frame drew (areaSig, along, draws, zonesWas, far, seen, and the fight\'s log as last read, saidWas, so a use is said once), the resize waiting for a frame (sized), the frame\'s place and size under a finger (box), the pan inertial glide / edge spring-back rAF (glide), the hold timer, the paint brush, the news lines\' timer; the open detail is detail.js\'s' },
     'src/views/maker.js': { count: 16, why: 'the makers\' window stack and form (body, me, draft, previewEl), the formula field (ticks, type, gapOn, text, kind), an effect row\'s amount and value, the field\'s end editor (zendFx), the ability form\'s kind, the Icon row\'s machine (picker, src/core/icon-pick.ts, moved only by iconPickStep) and its window while up (sheetWin)' },
     'src/views/combat.js': { count: 10, why: 'the GM\'s fight screen: the side marked surprised, the one automatic NPC turn timer (`npcAutoTimer`), the doc\'s last refusal and burst, what is open over the map (over), the root and the map\'s handle, and locals of three functions (aim twice, actions); the odds\' run is odds-box.js\'s' },
-    'src/views/gm.js': { count: 8, why: 'the root, the open GM sheet union (activeSheet), the Award editor\'s and Issue quest\'s handles, the reward the Award form opens with, and locals of a tool\'s form (msg, text, parsed)' },
+    'src/views/gm.js': { count: 7, why: 'the root, the open GM sheet union (activeSheet), the Award editor\'s and Issue quest\'s handles, the reward the Award form opens with, and locals of a tool\'s form (msg, text)' },
+    'src/views/house-rules.js': { count: 5, why: 'the mounted container handle (root), pending Edit-jump target (pendingTarget), and three draw/check locals (parsed, ctrl, addedMute)' },
     'src/views/quests.js': { count: 7, why: 'the rollover\'s timer (wake), the tab on screen, the quest form\'s state (form, quest-form.ts), whether the title is the one the form made (autoTitle), the last drawn return banner signature (lastReturnBanner), the view\'s handle, and a function\'s local (out)' },
     'src/views/uses.js': { count: 1, why: 'the turn held from a command\'s tap on any screen (src/core/combat/hold.ts, moved only by turnHoldStep through holdTo)' },
     'src/views/table.js': { count: 6, why: 'a player\'s fight HUD: the tab\'s title, the open card, the doc drawn last, the bursts to draw, the GM\'s Table feed and its handle' },
@@ -1767,6 +1766,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'gates.js runPhase': 'this phone\'s solo run from the tap on Enter alone until its window closes (src/core/gates/solo-run.ts, one machine, moved only by `runMoved`); page memory, as nothing of a run is stored before its one write',
     'gm.js root': what.handle, 'gm.js activeSheet': 'the open GM sheet (Hunter Inspector or quick action sheet), one union so two cannot open at once: ' + what.shown, 'gm.js editor': what.handle,
     'gm.js awardDraft': 'the Award form\'s draft (award.ts AwardDraft), stepped only by draftStep', 'gm.js questForm': what.handle,
+    'house-rules.js root': what.handle, 'house-rules.js pendingTarget': 'pending House rules jump target from a Rules page Edit tap until GM view shows and scrolls to it: ' + what.shown,
     'hunter.js shownHunter': what.drawn, 'hunter.js shownLevel': 'the level drawn last, so a rise is drawn as a level-up',
     'hunter.js editingTitle': what.shown, 'hunter.js lastHid': what.drawn,
     'hunter.js raiseOffered': 'the hunter the System raise window last opened for by itself, so one death opens it once; lost on a reload by design, which offers it again',
@@ -3545,7 +3545,7 @@ test('fightRest is applied only in core fight-turn.ts: playDungeon carries post-
   expect(manualRest.test('Math.max(0, v.fatigue - rest)'), 'catches manual rest subtraction in playDungeon').toBe(true);
   expect(manualRest.test(body), 'playDungeon must carry r.end fatigue directly from core ended(), never subtract fightRest a second time').toBe(false);
   const srcHits = (await sourceLines('src')).filter(l => !isComment(l.text) && /\bfightRest\b/.test(l.text)).map(l => l.file);
-  const allowed = new Set(['src/core/rules.ts', 'src/core/rules-text.ts', 'src/core/rule-sheet.ts', 'src/core/combat/fight-turn.ts']);
+  const allowed = new Set(['src/core/rules.ts', 'src/core/rules-text.ts', 'src/core/rule-sheet.ts', 'src/core/rule-fields.ts', 'src/core/combat/fight-turn.ts']);
   expect([...new Set(srcHits)].filter(f => !allowed.has(f)), 'only fight-turn.ts applies fightRest (rules.ts defines it, rules-text.ts describes it, and rule-sheet.ts maps its label)').toEqual([]);
 });
 
@@ -4906,4 +4906,20 @@ test('only src/core/gates/solo.ts passes SelfPayCtx.approved', async () => {
     report(hits),
     'only src/core/gates/solo.ts may pass SelfPayCtx.approved (all other self-paid rewards must route through pending.ts ROUTE)',
   ).toEqual([]);
+});
+
+test('a view writes rulesOverrides only through src/core/hunter/build.ts (never constructs rulesOverrides directly)', async () => {
+  // Fable c1 ruling: one writer `ruleSet` (plus `rulesSaved`, `rulesReset`, `rollTableSaved`, `rollTableReset`, and the
+  // switch steps that call `ruleSet`) in src/core/hunter/build.ts owns every view write to `save.rulesOverrides`.
+  const directWrite = /(?<!\.)\brulesOverrides\s*:(?!\s*Record\b)|\brulesOverrides\s*=(?!=)/;
+  const old = [
+    "  const setOv = (fn, said = []) => gmWrite('gm-rules', d => ({ ...d, rulesOverrides: fn(isObj(d.rulesOverrides) ? d.rulesOverrides : {}) }), [], said);",
+    "  save.rulesOverrides = { pointsPerLevel: 5 };",
+  ];
+  expect(old.every(t => directWrite.test(t)), 'the rule catches direct rulesOverrides object spreads and assignments').toBe(true);
+  expect(directWrite.test("  const ov = () => (isObj(S().rulesOverrides) ? S().rulesOverrides : {});"), 'and allows reads').toBe(false);
+  expect(directWrite.test("  store.apply('gm-rules', s => ruleSet(s, 'pointsPerLevel', 5));"), 'and allows ruleSet').toBe(false);
+
+  const hits = (await sourceLines('src/views')).filter(l => !isComment(l.text) && directWrite.test(l.text.replace(/\/\/.*$/, '')));
+  expect(report(hits), 'write rulesOverrides only through ruleSet, rulesSaved, rulesReset, rollTableSaved, rollTableReset, or a switch step in src/core/hunter/build.ts').toEqual([]);
 });

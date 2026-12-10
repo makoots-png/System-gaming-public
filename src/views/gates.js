@@ -40,6 +40,8 @@ import { oddsSeed } from '../edge/roll.ts';
 import * as motion from './motion.ts';
 import { questGateNavCss, questGateNavHtml } from './quest-gate-nav.ts';
 import { DOC_MAX } from '../core/protocol.ts';
+import { RULE_SAVE_WORDS } from '../core/hunter/build.ts';
+import { ruleFieldByPath, ruleFieldSaid, ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 const STATUS_LABEL = { detected: 'Detected', raiding: 'Raiding', cleared: 'Cleared', broken: 'Dungeon break', closed: 'Closed' };
 const TYPE_LABEL = { normal: 'Normal', red: 'Red', double: 'Double', break: 'Break' };
 const typeChip = t => (t === 'break' ? 'Dungeon break' : `${TYPE_LABEL[t] || t} gate`);
@@ -1227,7 +1229,11 @@ export function register(app) {
           }
           return;
         }
-        if (act === 'solo-on' || act === 'solo-off') { ui.wrote('Gates', store.apply('gm-rules', s => soloRuleSet(s, { personal: act === 'solo-on' }))); return; }
+        if (act === 'solo-on' || act === 'solo-off') {
+          const on = act === 'solo-on';
+          ui.wrote('Gates', store.apply('gm-rules', s => withRuleLog(s, soloRuleSet(s, { personal: on }), ruleSwitchSaid('solo.personal', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
+          return;
+        }
         if (act === 'day') ui.wrote('Gates', advanceDay(Number(b.dataset.n)));
         else if (act === 'day-n') { const n = await ui.promptNum({ title: 'Advance world day', label: 'Days to advance (use a negative number to go back)', value: 5, min: -30, max: 365 }); if (n) ui.wrote('Gates', advanceDay(n)); }
         else if (act === 'enter') enter(id);
@@ -1340,7 +1346,12 @@ export function register(app) {
       });
       el.addEventListener('change', e => {
         // a refused change draws the select back from the rules (render)
-        if (e.target.matches('[data-solohours]') && app.isGM()) { if (!ui.wrote('Gates', store.apply('gm-rules', s => soloRuleSet(s, { hours: Number(e.target.value) })))) render(); return; }
+        if (e.target.matches('[data-solohours]') && app.isGM()) {
+          const hrs = Number(e.target.value), f = ruleFieldByPath('solo.hours');
+          const said = f ? ruleFieldSaid(f, hrs) : ruleSwitchSaid('solo.hours', true);
+          if (!ui.wrote('Gates', store.apply('gm-rules', s => withRuleLog(s, soloRuleSet(s, { hours: hrs }), said, new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS)) render();
+          return;
+        }
         if (e.target.matches('form[data-form=edit] [data-nrow] select[name=nid]') && app.isGM()) {
           const npc = npcOf(e.target.value), sideSel = e.target.closest('[data-nrow]')?.querySelector('select[name=nside]');
           if (npc && sideSel) sideSel.value = npc.defaultSide;

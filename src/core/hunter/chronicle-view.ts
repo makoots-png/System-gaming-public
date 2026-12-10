@@ -151,12 +151,10 @@ export function boardLine(c: Pick<Chronicle, 'feats'>): string {
   if (!newest) return `${CHRONICLE_WORDS.title}: no feats yet`;
   return earned.length === 1 ? `${CHRONICLE_WORDS.title}: 1 feat, ${newest.name}` : `${CHRONICLE_WORDS.title}: ${n(earned.length)} feats, newest ${newest.name}`;
 }
-/** The GM's switch for every feat, its words, and the session log's line when it moves. */
+/** The GM's feats switch log line and Workshop off-state copy. */
 export const FEATS_SWITCH_WORDS = {
-  label: 'Track feats', on: 'On', off: 'Off',
-  hint: 'While this is off, no hunter at this table earns a feat and nothing counts toward one. Earned feats stay.',
   logTitle: 'Feats', logLine: (on: boolean): string => `Feats turned ${on ? 'on' : 'off'} for the table.`,
-  workshopOff: 'Feats are turned off for the table. Turn them on in the GM view, under Rules editor.',
+  workshopOff: 'Feats are turned off for the table. Turn them on in the GM view, under House rules.',
 } as const;
 
 // ── the GM's news of a feat a player earned (feature 1's notes 10.2, 17.15) ──

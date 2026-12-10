@@ -55,6 +55,7 @@ import type { ZoneId } from './combat/zones.ts';
 import type { DiceRoll, LevelUp } from './events.ts';
 import type { Thing } from './detail.ts';
 import type { DetailEvent } from './detail-open.ts';
+import type { RuleSectionId } from './rule-sheet.ts';
 import type { Coin, RollId } from './coin.ts';
 import type { Check, RollKind } from './roll.ts';
 import type { DeviceId, FightId, HunterId, HunterRef, ItemDefId, ItemId, MonsterId, RollEntryId, SheetKey, StoryId } from './ids.ts';
@@ -1072,6 +1073,14 @@ export type GmApi = {
   openSection(id: GmSectionId): void;
 };
 
+/** The GM House rules editor (src/views/house-rules.js). */
+export type HouseRulesApi = {
+  /** Draws the GM House rules section (switches, curated rule fields, damage types, Grievous Wounds, and Advanced JSON) in `box`; answers its head summary chip. */
+  paint(box: HTMLElement): string;
+  /** Opens the GM House rules section and opens/scrolls to the group covering Rules page section `sectionId` (if any). */
+  open(sectionId?: RuleSectionId): void;
+};
+
 /** The Ledger first-mission GM controls and player view (src/views/ledger.js). */
 export type LedgerApi = {
   /** Draws the GM view's "The Ledger (Mission 1)" section in `box`; answers its head summary. */
@@ -1119,6 +1128,7 @@ export type AppApi = {
   gates: GatesApi;
   gm: GmApi;
   guild: GuildApi;
+  houseRules: HouseRulesApi;
   hunter: HunterApi;
   identity: IdentityApi;
   intro: IntroApi;

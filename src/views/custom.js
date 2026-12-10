@@ -30,7 +30,8 @@ import { DEFAULT_SPRITE_LOOK, MONSTER_FIGURE_COLORS, isMonsterFigureColor } from
 import { PNG_HUNTER_WARDROBE } from '../core/registry/sprites/figures.ts';
 import { HUNTER_LOOK_PRESETS, randomHunterLook, randomMonsterLook } from '../core/registry/sprites/presets.ts';
 import { LOADOUT_WORDS, fits, loadoutCap, overwriteLoadout, removeLoadout, renameLoadout, saveLoadout, swapLoadout } from '../core/hunter/loadouts.ts';
-import { keystoneSwitched, roomRulesOf } from '../core/hunter/build.ts';
+import { RULE_SAVE_WORDS, keystoneSwitched, roomRulesOf } from '../core/hunter/build.ts';
+import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { KEYSTONE_SWITCH_WORDS, SPRITE_CREDIT, spriteCreditLine } from '../core/rules-text.ts';
 
 const { esc } = ui;
@@ -690,7 +691,10 @@ export function register(app) {
       el.innerHTML = '<div class="lo-acts" data-bdgm></div><p class="cz-note" data-ksgm-hint hidden></p>';
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b || !app.isGM()) return;
-        if ('kstoggle' in b.dataset) ui.wrote('GM', store.apply('gm-rules', s => keystoneSwitched(s, !rules().fight.keystone.on)));
+        if ('kstoggle' in b.dataset) {
+          const on = !rules().fight.keystone.on;
+          ui.wrote('GM', store.apply('gm-rules', s => withRuleLog(s, keystoneSwitched(s, on), ruleSwitchSaid('fight.keystone.on', on), new Date().toISOString(), rules().logCap)), RULE_SAVE_WORDS);
+        }
       });
     },
     update(el) {

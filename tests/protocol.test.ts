@@ -1612,7 +1612,7 @@ describe('the other room docs', () => {
       ['gmTables (GM-only)', { ov: { gmTables: { loot: ['x'] } } }],
       ['gateNames (GM-only)', { ov: { gateNames: ['Hollow'] } }],
       ['titles (GM-only)', { ov: { titles: [{ name: 'Secret', gmOnly: true }] } }],
-      ['rankColors (phone-owned)', { ov: { rankColors: { E: '#000000' } } }],
+      ['rollCap (phone-owned)', { ov: { rollCap: 50 } }],
       ['logCap (phone-owned)', { ov: { logCap: 50 } }],
       ['backupCap (phone-owned)', { ov: { backupCap: 4 } }],
       ['rarity color (phone-owned)', { ov: { rarities: { rare: { rank: 'B', color: '#000000' } } } }],

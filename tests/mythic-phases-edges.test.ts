@@ -16,6 +16,7 @@ import { MYTHICS } from '../src/core/registry/mythics.ts';
 import { mythicSeenOf, omenBanner, omenOnYou } from '../src/core/combat/fight-view.ts';
 import { mythicStep } from '../src/core/combat/mythic.ts';
 import { mythicSwitched } from '../src/core/mythic-switch.ts';
+import { isRefused } from '../src/core/save-step.ts';
 import { tick } from '../src/core/combat/timeline.ts';
 import type { OmenKey } from '../src/core/combat/mythic-types.ts';
 import { newEquipped } from '../src/core/hunter/hunter.ts';
@@ -73,7 +74,8 @@ describe('mythic-phases-on adversarial probes', () => {
     ];
     const setup = reduce(null, { type: 'add', fightId: fightId('f1'), rows, openings: [] }, { rules: RULES }).fight!;
     // GM flips switch off while fight is still in setup (not running)
-    const offSave = mythicSwitched({ rulesOverrides: {} }, false);
+    const offSave = mythicSwitched({ rulesOverrides: {}, hunters: [] }, false);
+    if (isRefused(offSave)) throw new Error(`unexpected refusal: ${offSave.why}`);
     const offRules = rulesOf(offSave.rulesOverrides, {});
     expect(offRules.fight.mythic.scripts).toBe(false);
     // Start the fight under offRules

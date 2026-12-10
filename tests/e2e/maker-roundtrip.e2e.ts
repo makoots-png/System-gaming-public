@@ -1,7 +1,7 @@
 // Parametrized browser round-trip suite: open a worst-case saved value in every maker and editor, save it unchanged,
 // and assert nothing was lost or altered. Grouped into three sessions (Workshop makers, Non-Workshop GM editors,
 // Player-role editors) to keep browser boot cost low while verifying every E2E entry in ROUNDTRIP_REGISTRY.
-import { test, expect, onboardGM, onboardPlayer, go, statusTab, gmSection, inspectHunter } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, go, statusTab, gmSection, gmRulesAdvanced, inspectHunter } from './helpers.ts';
 import { giveTitle } from '../../src/core/hunter/record.ts';
 import { newHunter } from '../../src/core/hunter/hunter.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -441,7 +441,7 @@ test('Non-Workshop GM editors: quest, gate, clear preset, title, guild, rules ov
 
   await test.step('GM rules overrides JSON editor (preserves rule overrides and gmTables)', async () => {
     const before = await page.evaluate(() => hunterApp.store.get().rulesOverrides);
-    await gmSection(page, 'rules');
+    await gmRulesAdvanced(page);
     await page.locator('#gm-r-save').tap();
     const after = await page.evaluate(() => hunterApp.store.get().rulesOverrides);
     expect(after).toEqual(before);

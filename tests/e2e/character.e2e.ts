@@ -5,7 +5,7 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { dailyPointsLine, dailyRewardsLine, deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, gmSection, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
@@ -273,7 +273,7 @@ test('GM Reset rules restores the rule numbers but keeps roll tables and the sta
 
   await test.step('the GM sets fatigue to cost from 0, edits a roll table, forges a status and renames Poisoned, then a hunter wears both', async () => {
     await go(p, 'gm');
-    await openSection(p, 'rules');
+    await gmRulesAdvanced(p);
     await p.locator('#gm-r-text').fill('{"fatigue":{"penaltyAt":0}}');
     await p.locator('#gm-r-save').tap();
     await openSection(p, 'tables');
@@ -309,6 +309,7 @@ test('GM Reset rules restores the rule numbers but keeps roll tables and the sta
     await go(p, 'workshop');
     await expect(p.locator('#view-workshop [data-ws="status"] li', { hasText: 'Ember Mark' })).toHaveCount(1);
     await go(p, 'gm');
+    await gmRulesAdvanced(p);
     await expect(p.locator('#gm-r-text')).not.toHaveValue(/penaltyAt/);
     await openSection(p, 'tables');
     await p.locator('#gm-t-sel').selectOption('urgent');
@@ -321,7 +322,7 @@ test('a GM\'s round of 0 ticks is refused in the Rules editor: Save stays off an
   const p = (await device('gm-domain')).page;
   await setupGoblinDenGM(p);
   await go(p, 'gm');
-  await openSection(p, 'rules');
+  await gmRulesAdvanced(p);
   await p.locator('#gm-r-text').fill('{"fight":{"round":0}}');
   await expect(p.locator('#gm-r-text')).toHaveAttribute('aria-invalid', 'true');
   await expect(p.locator('#gm-r-save')).toBeDisabled();
@@ -336,7 +337,7 @@ test('the Rules editor names the bounds of a number out of its domain and why th
   const p = (await device('gm-domain-words')).page;
   await setupGoblinDenGM(p);
   await go(p, 'gm');
-  await openSection(p, 'rules');
+  await gmRulesAdvanced(p);
   await p.locator('#gm-r-text').fill('{"fight":{"round":0}}');
   await expect(p.locator('#gm-r-msg')).toHaveText(refusalWords(parseOverrides({ fight: { round: 0 } }).refused[0]!));
   await p.locator('#gm-r-text').fill('{"fight":{"bulkExp":0}}');

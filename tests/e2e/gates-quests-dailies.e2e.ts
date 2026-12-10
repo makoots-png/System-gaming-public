@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, gmSection, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, gmSection, gmRulesAdvanced, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -1695,7 +1695,7 @@ test('a seated player phone that rolls over before its first poll keeps yesterda
 
     // GM updates the table's daily rewards mid-day via Rules save: GM's local hunter updates immediately too.
     await go(gm, 'gm');
-    await gmSection(gm, 'rules');
+    await gmRulesAdvanced(gm);
     await gm.locator('#gm-r-text').fill(JSON.stringify({ dailyTemplate: { rewards: { xp: 55, gold: 20, points: 0 } } }));
     await gm.locator('#gm-r-save').tap();
     await expect.poll(async () => (await activeHunter(gm)).quests.find((q: any) => q.kind === 'daily').rewards)

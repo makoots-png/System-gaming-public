@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { keystoneSwitched, withRoomRules, roomRulesOf, rulesSaved } from '../src/core/hunter/build.ts';
+import { keystoneSwitched, primerRuleSet, ruleSet, rulesReset, withRoomRules, roomRulesOf, rulesSaved, tutorialRuleSet } from '../src/core/hunter/build.ts';
 import { fits, loadoutCap, overwriteLoadout, removeLoadout, renameLoadout, saveLoadout, swapLoadout } from '../src/core/hunter/loadouts.ts';
 import { LIMITS, newHunter, newSave } from '../src/core/save.ts';
 import type { Hunter, Save } from '../src/core/save.ts';
 import { parseItemDef } from '../src/core/registry/item-book.ts';
 import type { HeldItem } from '../src/core/registry/item-book.ts';
-import { RULES, primerRuleSet, rulesOf, tutorialRuleSet } from '../src/core/rules.ts';
+import { RULES, rulesOf } from '../src/core/rules.ts';
 import type { Rules } from '../src/core/rules.ts';
 import { priceOf, valueOf, RARITIES } from '../src/core/registry/items.ts';
 import { FULL_HEAL } from '../src/core/combat/effect-ops.ts';
@@ -22,11 +22,11 @@ const R = RULES as Rules;
 const hunter = (o: Partial<Hunter> = {}): Hunter => ({ ...newHunter(R), rank: 'C', level: 3, gold: 100, ...o });
 
 describe('the GM\'s room switches', () => {
-  test('keystoneSwitched flips only fight.keystone.on and keeps other overrides', () => {
-    const save = { rulesOverrides: { logCap: 50, fight: { armorK: 55 } }, other: 1 };
-    const on = keystoneSwitched(save, true);
-    expect(on).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55, keystone: { on: true } } }, other: 1 });
-    expect(keystoneSwitched(on, false)).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55, keystone: { on: false } } }, other: 1 });
+  test('keystoneSwitched flips only fight.keystone.on via ruleSet and keeps other overrides sparse', () => {
+    const save = { rulesOverrides: { logCap: 50, fight: { armorK: 55 } }, hunters: [], other: 1 };
+    const on = ok(keystoneSwitched(save, true));
+    expect(on).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55, keystone: { on: true } } }, hunters: [], other: 1 });
+    expect(ok(keystoneSwitched(on, false))).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55 } }, hunters: [], other: 1 });
   });
   test('in a room a player\'s personal gates follow the room\'s overrides, and their own overrides are ignored until they leave', () => {
     const own = rulesOf({ solo: { hours: 12, held: 5 }, pointsPerLevel: 7 });
@@ -50,11 +50,11 @@ describe('the GM\'s room switches', () => {
     expect(withRoomRules(own, roomRulesOf({})).trade.on, 'the GM\'s on over a player\'s own off').toBe(true);
     expect(withRoomRules(own, null).trade.on, 'out of the room: the player\'s own').toBe(false);
   });
-  test('primerRuleSet flips only primer.on, keeps other overrides, and players follow the GM\'s room switch', () => {
-    const save = { rulesOverrides: { logCap: 50, trade: { on: false } }, other: 1 };
-    const on = primerRuleSet(save, true);
-    expect(on).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, primer: { on: true } }, other: 1 });
-    expect(primerRuleSet(on, false)).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, primer: { on: false } }, other: 1 });
+  test('primerRuleSet flips only primer.on via ruleSet, keeps other overrides, and players follow the GM\'s room switch', () => {
+    const save = { rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 };
+    const on = ok(primerRuleSet(save, true));
+    expect(on).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, primer: { on: true } }, hunters: [], other: 1 });
+    expect(ok(primerRuleSet(on, false))).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 });
     expect(RULES.primer.on, 'default is locked').toBe(false);
     expect(roomRulesOf({ primer: { on: true } })).toEqual({ ov: { primer: { on: true } } });
     expect(withRoomRules(rulesOf({}), roomRulesOf({ primer: { on: true } })).primer.on).toBe(true);
@@ -62,11 +62,11 @@ describe('the GM\'s room switches', () => {
     expect(withRoomRules(ownOn, roomRulesOf({})).primer.on, 'locked room overrides own true').toBe(false);
     expect(withRoomRules(ownOn, null).primer.on, 'out of the room: own rules').toBe(true);
   });
-  test('tutorialRuleSet flips only tutorial.on, keeps other overrides, and players follow the GM\'s room switch', () => {
-    const save = { rulesOverrides: { logCap: 50, trade: { on: false } }, other: 1 };
-    const off = tutorialRuleSet(save, false);
-    expect(off).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, tutorial: { on: false } }, other: 1 });
-    expect(tutorialRuleSet(off, true)).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, tutorial: { on: true } }, other: 1 });
+  test('tutorialRuleSet flips only tutorial.on via ruleSet, keeps other overrides, and players follow the GM\'s room switch', () => {
+    const save = { rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 };
+    const off = ok(tutorialRuleSet(save, false));
+    expect(off).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, tutorial: { on: false } }, hunters: [], other: 1 });
+    expect(ok(tutorialRuleSet(off, true))).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 });
     expect(RULES.tutorial.on, 'default is on').toBe(true);
     expect(roomRulesOf({ tutorial: { on: false } })).toEqual({ ov: { tutorial: { on: false } } });
     expect(withRoomRules(rulesOf({}), roomRulesOf({ tutorial: { on: false } })).tutorial.on).toBe(false);
@@ -79,7 +79,6 @@ describe('the GM\'s room switches', () => {
       pointsPerLevel: 9,
       xpPerLevel: 50,
       fight: { armorK: 90, hpBase: 80 },
-      rankColors: { E: '#112233' },
       logCap: 42,
       rollCap: 15,
       backupCap: 3,
@@ -88,7 +87,6 @@ describe('the GM\'s room switches', () => {
     const gmRoom = roomRulesOf({
       pointsPerLevel: 5,
       fight: { armorK: 55 },
-      rankColors: { E: '#999999' },
       logCap: 500,
       rarities: { rare: { rank: 'B', color: '#000000' } },
     });
@@ -100,13 +98,44 @@ describe('the GM\'s room switches', () => {
     expect(active.fight.hpBase).toBe(RULES.fight.hpBase);
     expect(active.rarities.rare).toEqual({ color: '#123456', rank: 'B' });
     // Phone-owned rules stay the player's own
-    expect(active.rankColors.E).toBe('#112233');
     expect(active.logCap).toBe(42);
     expect(active.rollCap).toBe(15);
     expect(active.backupCap).toBe(3);
     // Leaving the room restores player's own rules untouched
     expect(withRoomRules(mine, null)).toBe(mine);
     expect(rulesSaved({ rulesOverrides: {} }, { pointsPerLevel: 5 })).toEqual({ rulesOverrides: { pointsPerLevel: 5 } });
+  });
+  test('ruleSet writes sparse overrides, validates domains, removes keys on null, and enforces DOC_MAX', () => {
+    const base = { ...newSave(dev('d')), rulesOverrides: { gmTables: { whisper: ['Hi'] } } };
+    const s1 = ok(ruleSet(base, 'pointsPerLevel', 5));
+    expect(s1.rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] }, pointsPerLevel: 5 });
+    const s2 = ok(ruleSet(s1, 'solo.pack', [2, 4]));
+    expect(s2.rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] }, pointsPerLevel: 5, solo: { pack: [2, 4] } });
+    // Setting back to shipped default prunes the key
+    const s3 = ok(ruleSet(s2, 'pointsPerLevel', RULES.pointsPerLevel));
+    expect(s3.rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] }, solo: { pack: [2, 4] } });
+    // Passing null removes the key and prunes empty parent objects
+    const s4 = ok(ruleSet(s3, 'solo.pack', null));
+    expect(s4.rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] } });
+    // Out-of-domain, bad order, or unknown path is refused as invalid
+    expect(ruleSet(base, 'pointsPerLevel', 99)).toEqual({ ok: false, why: 'invalid' });
+    expect(ruleSet(base, 'solo.pack', [4, 2])).toEqual({ ok: false, why: 'invalid' });
+    expect(ruleSet(base, 'noSuchRule', 1)).toEqual({ ok: false, why: 'invalid' });
+    expect(ruleSet(base, 'fight.damageTypes.attack', 'true')).toEqual({ ok: false, why: 'invalid' });
+    // Open map fight.damageTypes supports set and null removal
+    const dt = ok(ruleSet(base, 'fight.damageTypes.arc-bolt', 'true'));
+    expect(dt.rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] }, fight: { damageTypes: { 'arc-bolt': 'true' } } });
+    expect(ok(ruleSet(dt, 'fight.damageTypes.arc-bolt', null)).rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] } });
+    // No-op writes return the exact same save reference
+    expect(ruleSet(s1, 'pointsPerLevel', 5), 'same value is a no-op').toBe(s1);
+    expect(ruleSet(base, 'pointsPerLevel', RULES.pointsPerLevel), 'default on empty override is a no-op').toBe(base);
+    expect(ruleSet(base, 'pointsPerLevel', null), 'delete on absent key is a no-op').toBe(base);
+    // DOC_MAX guard refuses too-big on set, but never refuses a delete/reset that shrinks the doc
+    expect(ruleSet(base, 'pointsPerLevel', 5, 10)).toEqual({ ok: false, why: 'too-big' });
+    expect(ok(ruleSet(s2, 'solo.pack', null, 1)).rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] }, pointsPerLevel: 5 });
+    expect(ok(ruleSet(s2, 'pointsPerLevel', RULES.pointsPerLevel, 1)).rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] }, solo: { pack: [2, 4] } });
+    // rulesReset clears rule numbers while preserving gmTables
+    expect(rulesReset(s2).rulesOverrides).toEqual({ gmTables: { whisper: ['Hi'] } });
   });
 });
 

@@ -8,6 +8,7 @@ import { ICON_CREDIT, KEYSTONE_WORDS, SPRITE_CREDIT, borrowLine, checkExample, c
 import { GUILD_TABLE_PERKS, guildDisplayName, guildSheetLine } from '../core/hunter/guild.ts';
 import { describeStatus } from '../core/combat/effect-ops.ts';
 import { RULE_CHANGE_WORDS, ruleChangesOf } from '../core/rule-sheet.ts';
+import { HOUSE_RULES_WORDS, houseRulesTargetForSection } from '../core/rule-fields.ts';
 
 const STAT_USE = {
   str: 'Physical power, carry, tenacity (with Discipline)',
@@ -45,6 +46,7 @@ const CSS = `
 .rr-chg-def{color:var(--muted);font-size:12px}
 .rr-sec[data-rr-mod="1"]{border-left:3px solid var(--cyan)}
 .rr-sec h2{scroll-margin-top:12px;flex-wrap:wrap;gap:8px}
+.rr-edit{margin-left:auto;min-height:var(--ctl-h);padding:4px 10px;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
 .rr-mark{font-family:var(--font-body,inherit);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:none;padding:2px 8px;border:1px solid var(--cyan);border-radius:var(--radius-2);color:var(--cyan);white-space:nowrap}
 .rr-chg-note{border-left:2px solid var(--cyan);border-radius:0 var(--radius-2) var(--radius-2) 0;background:var(--surf-2);padding:6px 10px;margin:0 0 10px;font-size:13px;color:var(--ice);overflow-wrap:anywhere}
 .rr-sec h3{margin:14px 0 6px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan-dim)}
@@ -274,7 +276,7 @@ export function register(app) {
           `<b>Random gate:</b> rank odds ${RANKS.map(r => `${esc(r)} ${pct(R.gateSpawn.rank, r)}%`).join(', ')}. Type odds: ${Object.keys(R.gateSpawn.type).map(k => `${esc(k)} ${pct(R.gateSpawn.type, k)}%`).join(', ')}.`,
           'Roll from the Dice tab or the Dice button. Every roll is logged with who rolled it.',
           'Tap the PLAYER button at the top to switch to GM mode for XP grants, free stat edits, and gate and fight tools. In a room, the GM is the person who created it.',
-          'The GM can change any number on this page in the GM screen\'s Rules editor, and updates appear here right away.']),
+          'The GM can change any number on this page in the GM view, under House rules, and updates appear here right away.']),
       ] },
     ];
   }
@@ -282,14 +284,20 @@ export function register(app) {
   const link = l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.text)}</a>`;
   const creditHtml = () =>
     `${iconCreditLine().replace(ICON_CREDIT.site.text, link(ICON_CREDIT.site)).replace(ICON_CREDIT.licence.text, link(ICON_CREDIT.licence))} ${spriteCreditLine().replace(SPRITE_CREDIT.gpl.text, link(SPRITE_CREDIT.gpl)).replace(SPRITE_CREDIT.cc.text, link(SPRITE_CREDIT.cc)).replace(SPRITE_CREDIT.credits.text, link(SPRITE_CREDIT.credits))}`;
-  const render = (prefix = 'rr-', ch = ruleChangesOf(current())) => sections().map(s => {
-    const secChanges = ch.bySection[s.id] || [];
-    const mod = secChanges.length > 0;
-    const note = mod
-      ? `<p class="rr-chg-note rr" data-rr-sec-changes><b>${esc(RULE_CHANGE_WORDS.sectionLead(secChanges.length))}</b> ${secChanges.map(c => `${esc(c.label)}: ${esc(c.current)} (${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})`).join(' · ')}</p>`
-      : '';
-    return `<section class="win rr-sec" id="${prefix}${s.id}" data-sec="${esc(s.title)}"${mod ? ' data-rr-mod="1"' : ''}><span class="cb"></span><h2><span class="rr-sec-t">${esc(s.title)}</span>${mod ? `<span class="rr-mark" data-rr-mark>${esc(RULE_CHANGE_WORDS.badge)}</span>` : ''}</h2>${note}${s.body.join('')}</section>`;
-  }).join('');
+  const render = (prefix = 'rr-', ch = ruleChangesOf(current())) => {
+    const gm = app.isGM();
+    return sections().map(s => {
+      const secChanges = ch.bySection[s.id] || [];
+      const mod = secChanges.length > 0;
+      const editBtn = gm && houseRulesTargetForSection(s.id)
+        ? `<button type="button" class="quiet rr-edit" data-rr-edit="${esc(s.id)}" aria-label="Edit ${esc(s.title)} house rules">${esc(HOUSE_RULES_WORDS.editLink)}</button>`
+        : '';
+      const note = mod
+        ? `<p class="rr-chg-note rr" data-rr-sec-changes><b>${esc(RULE_CHANGE_WORDS.sectionLead(secChanges.length))}</b> ${secChanges.map(c => `${esc(c.label)}: ${esc(c.current)} (${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})`).join(' · ')}</p>`
+        : '';
+      return `<section class="win rr-sec" id="${prefix}${s.id}" data-sec="${esc(s.title)}"${mod ? ' data-rr-mod="1"' : ''}><span class="cb"></span><h2><span class="rr-sec-t">${esc(s.title)}</span>${mod ? `<span class="rr-mark" data-rr-mark>${esc(RULE_CHANGE_WORDS.badge)}</span>` : ''}${editBtn}</h2>${note}${s.body.join('')}</section>`;
+    }).join('');
+  };
 
   function applyFilter(root) {
     const q = root.querySelector('[data-rr-q]').value.trim().toLowerCase();
@@ -330,7 +338,12 @@ export function register(app) {
       const t = el.querySelector(a.getAttribute('data-to')); if (t) t.scrollIntoView({ block: 'start' });
     });
     el.querySelector('[data-rr-body]').addEventListener('click', e => {
-      if (e.target.closest('[data-rr-ks]')) app.go('keystones');
+      if (e.target.closest('[data-rr-ks]')) { app.go('keystones'); return; }
+      const ed = e.target.closest('[data-rr-edit]');
+      if (ed && app.isGM()) {
+        if (app.drawer.active() === 'rules') app.drawer.close(false);
+        app.api.houseRules.open(/** @type {import('../core/rule-sheet.ts').RuleSectionId} */ (ed.dataset.rrEdit));
+      }
     });
   }
 

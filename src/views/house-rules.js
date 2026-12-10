@@ -1,0 +1,740 @@
+// house-rules.js: the GM's House rules section (mounted inside GM > Prep). Renders the nine table switches in Neon's
+// order, the 38 curated plain-form rule fields in five groups (with bounds, defaults, per-field Reset, percent display
+// for shares, Rank E gold hints for priceBase multiples, and switch-driven muting for keystones and timed personal
+// gates), Damage types, Grievous Wounds, and folded Advanced raw JSON. Every rule write goes through
+// src/core/hunter/build.ts (`ruleSet`, `rulesSaved`, `rulesReset`).
+import { RANKS, parseOverrides, refusalWords } from '../edge/rules.ts';
+import { sent } from '../core/award.ts';
+import {
+  RULE_SAVE_WORDS,
+  roomRulesFits,
+  ruleSet,
+  rulesReset,
+  rulesSaved,
+  rulesWritten,
+} from '../core/hunter/build.ts';
+import {
+  HOUSE_RULES_WORDS as W,
+  RULE_FIELDS,
+  RULE_FIELD_GROUPS,
+  RULE_SWITCHES,
+  fieldHelpText,
+  fieldInputBounds,
+  fieldInputValue,
+  fieldLabel,
+  fieldPriceHint,
+  houseRulesTargetForSection,
+  isFieldChanged,
+  isFieldMuted,
+  isSwitchChanged,
+  isSwitchOn,
+  parseFieldNumber,
+  parseFieldRange,
+  parseFieldRank,
+  rangeInputValues,
+  ruleFieldByPath,
+  ruleFieldSaid,
+  ruleSwitchByPath,
+  ruleSwitchSaid,
+  ruleValueAt,
+} from '../core/rule-fields.ts';
+import { RULE_CHANGE_WORDS, changedOverrideCount, ruleChangesOf } from '../core/rule-sheet.ts';
+import { DAMAGE_HELP_LINE, DAMAGE_SHORT, DAMAGE_TYPES, DAMAGE_WORD, damageTypeOf, isDamage } from '../core/combat/damage-type.ts';
+import { DEFAULT_GRIEVOUS_PCT, GRIEVOUS_MIN, grievousCapPct, grievousCutOf, hasTieredGrievousCut, parseGrievousCut, withGrievousCut } from '../core/combat/grievous.ts';
+import { BUILT_IN_ABILITY_DAMAGE_ROWS, DAMAGING_STATUS_KEYS, DEFAULT_ATTACK_ROWS, KEYSTONE_DAMAGE_ROWS, isShippedStatusDef, statusDamageTypeOf, statusWithDamageType } from '../core/registry/damage-catalog.ts';
+import { BUILT_IN_STATUSES } from '../core/registry/statuses.ts';
+import { removeStatus, saveStatus } from '../core/library.ts';
+import { atLibrary, isRefused } from '../core/save-step.ts';
+
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const domId = (prefix, path) => `${prefix}-${path.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
+const STYLE = `
+.hr-wrap{display:flex;flex-direction:column;gap:14px;min-width:0}
+.gm-r-chg{display:flex;flex-direction:column;gap:6px}
+.gm-r-chg-n{font-size:13px;font-weight:600;color:var(--ice)}
+.gm-r-chg-list{margin:4px 0 0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.gm-r-chg-list li{overflow-wrap:anywhere}
+.gm-r-chg-def{color:var(--muted);font-size:12px}
+.hr-sec-h{margin:2px 0 0;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan-dim)}
+.hr-switches{display:flex;flex-direction:column}
+.hr-sw{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-bottom:1px solid var(--line-hair);min-width:0}
+.hr-sw:first-child{padding-top:2px}
+.hr-sw:last-child{border-bottom:0;padding-bottom:2px}
+.hr-sw-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hr-sw-name{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.hr-sw-lbl{font-size:14px;font-weight:600;color:var(--ice);overflow-wrap:anywhere}
+.hr-sw .seg{flex:0 0 auto;display:inline-flex;gap:4px}
+.hr-sw .seg button{min-height:var(--ctl-h);min-width:56px;padding:4px 10px;font-size:13px}
+.hr-sw-line{margin:0;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
+.hr-mod{font-size:12px;font-weight:600;padding:1px 7px;border:1px solid var(--cyan);border-radius:var(--radius-2);color:var(--cyan);white-space:nowrap}
+.hr-groups{display:flex;flex-direction:column;gap:8px}
+.hr-group,.hr-adv{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:0 10px;min-width:0}
+.hr-group>summary,.hr-adv>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;color:var(--ice);list-style:none}
+.hr-group>summary::-webkit-details-marker,.hr-adv>summary::-webkit-details-marker{display:none}
+.hr-group-meta{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.hr-group-n{font-size:12px;font-weight:400;color:var(--muted);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.hr-group-body{display:flex;flex-direction:column;border-top:1px solid var(--line-hair);padding:4px 0 8px}
+.hr-mute-note{margin:8px 0 4px;padding:6px 10px;border-left:2px solid var(--border-2);background:var(--surf-1);font-size:12px;color:var(--cyan-dim);overflow-wrap:anywhere}
+.hr-mute-note[hidden]{display:none}
+.hr-field{display:flex;flex-direction:column;gap:5px;padding:10px 0;border-bottom:1px solid var(--line-hair);min-width:0}
+.hr-field:last-child{border-bottom:0;padding-bottom:4px}
+.hr-field.hr-muted{opacity:.62}
+.hr-f-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.hr-f-lbl{font-size:13px;font-weight:600;color:var(--ice);overflow-wrap:anywhere}
+.hr-f-ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+#gm-rules .hr-f-ctrl input[type="number"]{width:108px;flex:0 0 auto;max-width:100%;min-height:var(--ctl-h);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+#gm-rules .hr-f-ctrl select{width:auto;min-width:116px;flex:0 0 auto;min-height:var(--ctl-h)}
+.hr-f-range{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+#gm-rules .hr-f-range input[type="number"]{width:74px;flex:0 0 auto}
+.hr-f-unit{font-size:13px;color:var(--cyan-dim);white-space:nowrap}
+.hr-f-hint{font-size:12px;color:var(--cyan);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.hr-reset{min-height:var(--ctl-h);padding:4px 10px;font-size:13px;margin-left:auto}
+.hr-f-help{margin:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.hr-f-err{margin:0;font-size:12px;color:#ff8a96;overflow-wrap:anywhere}
+.hr-f-err[hidden]{display:none}
+.gm-dt{display:flex;flex-direction:column;gap:8px}
+.gm-dt-list{display:flex;flex-direction:column;gap:8px}
+.gm-dt-row{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-bottom:1px solid var(--line-hair);min-width:0}
+.gm-dt-row:last-child{border-bottom:0}
+.gm-dt-lbl{font-size:13px;color:var(--ice);overflow-wrap:anywhere}
+.gm-dt-sub{font-size:12px;color:var(--cyan-dim);margin-left:6px;letter-spacing:.04em}
+.gm-dt-seg{display:flex;gap:4px;width:100%}.gm-dt-seg button{flex:1 1 0;min-width:0;min-height:var(--ctl-h);padding:6px 4px;font-size:13px}
+.gm-dt-fold{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:6px 10px}
+.gm-dt-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
+.gm-dt-fold[open]>summary{margin-bottom:8px}
+.gm-dt-q{margin-bottom:8px}
+.gm-gw-ctrl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#gm-rules .gm-gw-ctrl input[type="number"]{width:92px;flex:0 0 auto;min-height:var(--ctl-h)}.gm-gw-ctrl button{min-height:var(--ctl-h)}
+.gm-gw-note{font-size:12px;color:var(--cyan-dim)}
+.hr-adv-body{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line-hair);padding:10px 0 12px}
+.hr-adv-body textarea{width:100%;font-family:var(--font-mono);font-size:13px}
+.hr-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hr-row button,.hr-foot button{min-height:var(--ctl-h)}
+.hr-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px;border-top:1px solid var(--line-hair)}
+.hr-msg{min-height:20px;font-size:13px;color:var(--green);overflow-wrap:anywhere}
+.hr-msg.bad{color:#ff8a96}
+`;
+
+/** @param {import('./app.ts').App} app */
+export function register(app) {
+  const { store, ui } = app;
+  const { esc } = ui;
+  const A = () => app.api;
+  const S = () => store.get();
+  let root = null;
+  let pendingTarget = null;
+
+  ui.css('house-rules', STYLE);
+
+  const $ = sl => (root ? root.querySelector(sl) : null);
+  const ov = () => (isObj(S().rulesOverrides) ? S().rulesOverrides : {});
+  const ovPublic = () => { const o = { ...ov() }; delete o.gmTables; return o; };
+  const rulesJson = () => JSON.stringify(ovPublic(), null, 2);
+  const line = (title, text) => ({ kind: 'system', hunterId: null, title: String(title), text: String(text) });
+
+  function say(text, bad = false) {
+    const e = $('#gm-r-msg');
+    if (e) { e.textContent = text; e.classList.toggle('bad', !!bad); }
+  }
+
+  function hrWrite(why, change, said = []) {
+    const w = store.apply(why, s => {
+      const next = change(s);
+      if (isRefused(next) || next === s) return next;
+      if (!said.length) return next;
+      return sent(next, { room: null, events: [], said }, { at: new Date().toISOString(), cap: app.rules().logCap });
+    });
+    return ui.wrote('GM', w, RULE_SAVE_WORDS);
+  }
+
+  function checkRules() {
+    const ta = $('#gm-r-text');
+    const raw = (ta ? ta.value : '').trim() || '{}';
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (e) { return { err: `Invalid JSON: ${e.message}` }; }
+    const { overrides, refused } = parseOverrides(parsed);
+    if (refused.length) return { err: refusalWords(refused[0]) };
+    if (!roomRulesFits(overrides)) return { err: RULE_SAVE_WORDS['too-big'] };
+    return { parsed: overrides, diff: changedOverrideCount(overrides) };
+  }
+
+  function liveRules() {
+    const ta = $('#gm-r-text'), saveBtn = $('#gm-r-save');
+    if (!ta || !saveBtn) return;
+    const r = checkRules();
+    saveBtn.disabled = !!r.err;
+    say(r.err || `Valid JSON. ${r.diff} ${r.diff === 1 ? 'setting' : 'settings'} in this box differ${r.diff === 1 ? 's' : ''} from default.`, !!r.err);
+    ta.setAttribute('aria-invalid', r.err ? 'true' : 'false');
+  }
+
+  function saveRules() {
+    const r = checkRules();
+    if (r.err) return liveRules();
+    if (!hrWrite('gm-rules', d => rulesWritten(d, s => rulesSaved(s, r.parsed)), [
+      line('Rules overrides saved', `${r.diff} setting${r.diff === 1 ? '' : 's'} differ${r.diff === 1 ? 's' : ''} from the defaults.`),
+    ])) return;
+    const ta = $('#gm-r-text');
+    if (ta) { ta.dataset.dirty = ''; ta.value = rulesJson(); }
+    say(`Saved. ${r.diff} setting${r.diff === 1 ? '' : 's'} overridden.`);
+  }
+
+  async function resetAllRules() {
+    if (!await ui.confirm({
+      title: 'Reset rules?',
+      body: 'Every rule number goes back to its default. Your roll tables and everything in the Workshop stay.',
+      danger: true,
+      confirmLabel: 'Reset rules',
+    })) return;
+    if (!hrWrite('gm-rules', d => rulesReset(d), [
+      line('Rules reset', 'Every rule number is back to its default.'),
+    ])) return;
+    const ta = $('#gm-r-text');
+    if (ta) { ta.dataset.dirty = ''; ta.value = rulesJson(); }
+    clearAllFieldErrors();
+    say('Every rule number is back to its default.');
+  }
+
+  function toggleSwitch(path, on) {
+    const sw = ruleSwitchByPath(path);
+    if (!sw) return;
+    const R = app.rules();
+    if (isSwitchOn(sw, R) === on) return;
+    const nextVal = on ? sw.onValue : sw.offValue;
+    if (hrWrite('gm-rules', s => ruleSet(s, sw.path, nextVal), [ruleSwitchSaid(sw.path, on)])) {
+      say(`${sw.label}: ${on ? 'On' : 'Off'}.`);
+    }
+  }
+
+  function setFieldError(path, msg) {
+    const row = root?.querySelector(`[data-hr-field="${path}"]`);
+    if (!row) return;
+    const errEl = row.querySelector('[data-hr-err]');
+    if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; }
+    row.querySelectorAll('input, select').forEach(inp => inp.setAttribute('aria-invalid', msg ? 'true' : 'false'));
+  }
+
+  function clearAllFieldErrors() {
+    if (!root) return;
+    root.querySelectorAll('[data-hr-err]').forEach(el => { el.textContent = ''; el.hidden = true; });
+    root.querySelectorAll('[data-hr-field] input, [data-hr-field] select').forEach(inp => inp.setAttribute('aria-invalid', 'false'));
+  }
+
+  function commitNumberField(path, raw) {
+    const f = ruleFieldByPath(path);
+    if (!f || f.kind !== 'number') return;
+    if (raw.trim() === fieldInputValue(f, app.rules())) {
+      setFieldError(path, '');
+      return;
+    }
+    const parsed = parseFieldNumber(f, raw);
+    if ('error' in parsed) {
+      setFieldError(path, parsed.error);
+      return;
+    }
+    setFieldError(path, '');
+    if (hrWrite('gm-rules', s => ruleSet(s, f.path, parsed.value), [ruleFieldSaid(f, parsed.value)])) {
+      say(`${fieldLabel(f)} updated.`);
+    }
+  }
+
+  function commitRankField(path, raw) {
+    const f = ruleFieldByPath(path);
+    if (!f || f.kind !== 'rank') return;
+    if (raw === fieldInputValue(f, app.rules())) {
+      setFieldError(path, '');
+      return;
+    }
+    const parsed = parseFieldRank(f, raw);
+    if ('error' in parsed) {
+      setFieldError(path, parsed.error);
+      return;
+    }
+    setFieldError(path, '');
+    if (hrWrite('gm-rules', s => ruleSet(s, f.path, parsed.value), [ruleFieldSaid(f, parsed.value)])) {
+      say(`${fieldLabel(f)} set to Rank ${parsed.value}.`);
+    }
+  }
+
+  function commitRangeField(path) {
+    const f = ruleFieldByPath(path);
+    if (!f || f.kind !== 'range') return;
+    const row = root?.querySelector(`[data-hr-field="${path}"]`);
+    if (!row) return;
+    const loEl = row.querySelector('[data-hr-lo]'), hiEl = row.querySelector('[data-hr-hi]');
+    const loRaw = loEl ? loEl.value : '', hiRaw = hiEl ? hiEl.value : '';
+    const [curLo, curHi] = rangeInputValues(f, app.rules());
+    if (loRaw.trim() === curLo && hiRaw.trim() === curHi) {
+      setFieldError(path, '');
+      return;
+    }
+    const parsed = parseFieldRange(f, loRaw, hiRaw);
+    if ('error' in parsed) {
+      setFieldError(path, parsed.error);
+      return;
+    }
+    setFieldError(path, '');
+    if (hrWrite('gm-rules', s => ruleSet(s, f.path, [...parsed.value]), [ruleFieldSaid(f, parsed.value)])) {
+      say(`${fieldLabel(f)} set to ${parsed.value[0]} to ${parsed.value[1]}.`);
+    }
+  }
+
+  function resetField(path) {
+    const f = ruleFieldByPath(path);
+    if (!f) return;
+    setFieldError(path, '');
+    if (hrWrite('gm-rules', s => ruleSet(s, f.path, null), [ruleFieldSaid(f, null)])) {
+      say(`${fieldLabel(f)} reset to default.`);
+    }
+  }
+
+  // ── Damage types & Grievous Wounds (moved from gm.js) ──
+  function dtRowHtml({ kind, key, label, sub = '', current, shipped }) {
+    const lid = domId('gm-dt-l', `${kind}-${key}`);
+    return `<div class="gm-dt-row" data-dt-row="${esc(label.toLowerCase())}">
+      <span class="gm-dt-lbl" id="${lid}">${esc(label)} deals${sub ? `<span class="gm-dt-sub">${esc(sub)}</span>` : ''}</span>
+      <div class="seg gm-dt-seg" role="group" aria-labelledby="${lid}">${DAMAGE_TYPES.map(t => `<button type="button" data-dt-kind="${kind}" data-dt-key="${esc(key)}" data-dt-label="${esc(label)}" data-dt-shipped="${shipped}" data-dt-val="${t}" aria-pressed="${t === current}">${esc(DAMAGE_SHORT[t])}</button>`).join('')}</div>
+    </div>`;
+  }
+
+  function renderDamageTypes() {
+    const statusBox = $('#gm-dt-statuses'), atkBox = $('#gm-dt-attacks'), abBox = $('#gm-dt-abilities');
+    if (!statusBox || !atkBox || !abBox) return;
+    const R = app.rules();
+    const statusHtml = [
+      ...DAMAGING_STATUS_KEYS.map(key => {
+        const curDef = R.conditions[key] || BUILT_IN_STATUSES[key];
+        const shipped = statusDamageTypeOf(BUILT_IN_STATUSES[key]) || DAMAGE_TYPES[0];
+        const current = statusDamageTypeOf(curDef) || shipped;
+        return dtRowHtml({ kind: 'status', key, label: curDef.label || key, current, shipped });
+      }),
+      ...KEYSTONE_DAMAGE_ROWS.map(r => dtRowHtml({ kind: 'rule', key: r.key, label: r.label, sub: 'Keystone', current: damageTypeOf(r.key, r.shipped, R), shipped: r.shipped })),
+    ].join('');
+    if (statusBox.dataset.sig !== statusHtml) { statusBox.dataset.sig = statusHtml; statusBox.innerHTML = statusHtml; }
+
+    const atkHtml = DEFAULT_ATTACK_ROWS.map(r => dtRowHtml({ kind: 'rule', key: r.key, label: r.label, current: damageTypeOf(r.key, r.shipped, R), shipped: r.shipped })).join('');
+    if (atkBox.dataset.sig !== atkHtml) { atkBox.dataset.sig = atkHtml; atkBox.innerHTML = atkHtml; }
+
+    const q = ($('#gm-dt-q')?.value || '').trim().toLowerCase();
+    const customSkills = S().library.skills.flatMap(k =>
+      k.type === 'active' && k.ability?.effect && isDamage(k.ability.effect.type)
+        ? [{ id: k.ability.id, label: k.name, group: 'Custom', shipped: k.ability.effect.type }]
+        : []);
+    const allAbilities = [...BUILT_IN_ABILITY_DAMAGE_ROWS, ...customSkills]
+      .filter(r => !q || r.label.toLowerCase().includes(q) || r.group.toLowerCase().includes(q));
+    const abHtml = allAbilities.length
+      ? allAbilities.map(r => dtRowHtml({ kind: 'rule', key: r.id, label: r.label, sub: r.group, current: damageTypeOf(r.id, r.shipped, R), shipped: r.shipped })).join('')
+      : '<p class="empty">No matching abilities.</p>';
+    if (abBox.dataset.sig !== abHtml) { abBox.dataset.sig = abHtml; abBox.innerHTML = abHtml; }
+  }
+
+  function setDamageType(kind, key, val, label, shipped) {
+    if (!isDamage(val)) return;
+    if (kind === 'status') {
+      const builtInKey = DAMAGING_STATUS_KEYS.find(k => k === key);
+      if (!builtInKey) return;
+      const cur = app.rules().conditions[builtInKey] || BUILT_IN_STATUSES[builtInKey];
+      if (statusDamageTypeOf(cur) === val) return;
+      const next = statusWithDamageType(cur, val);
+      const step = isShippedStatusDef(builtInKey, next)
+        ? atLibrary(l => (Object.hasOwn(l.statuses, builtInKey) ? removeStatus(l, builtInKey) : l))
+        : atLibrary(l => saveStatus(l, builtInKey, next));
+      if (hrWrite('gm-damage-type', step, [line('Damage type updated', `${label} deals ${DAMAGE_WORD[val].toLowerCase()}.`)])) {
+        say(`${label} now deals ${DAMAGE_WORD[val].toLowerCase()}.`);
+      }
+      return;
+    }
+    const cur = damageTypeOf(key, isDamage(shipped) ? shipped : DAMAGE_TYPES[0], app.rules());
+    if (cur === val) return;
+    if (hrWrite('gm-rules', s => ruleSet(s, `fight.damageTypes.${key}`, val === shipped ? null : val), [
+      line('Damage type updated', `${label} deals ${DAMAGE_WORD[val].toLowerCase()}.`),
+    ])) {
+      say(`${label} now deals ${DAMAGE_WORD[val].toLowerCase()}.`);
+    }
+  }
+
+  function renderGrievousCuts(force = false) {
+    const box = $('#gm-gw-list');
+    if (!box) return;
+    const R = app.rules(), cap = grievousCapPct();
+    const gwDef = R.conditions.grievous || BUILT_IN_STATUSES.grievous;
+    const tiered = hasTieredGrievousCut(gwDef);
+    const flatCut = tiered ? null : grievousCutOf(gwDef);
+    const editable = flatCut !== null;
+    const shown = editable ? Math.min(flatCut, cap) : null;
+    const resetTarget = DEFAULT_GRIEVOUS_PCT;
+    const label = gwDef.label || 'Grievous Wounds';
+    const note = editable ? `Healing received −${shown}%` : tiered ? 'Varies by rank (edit in Status Maker)' : 'No flat healing cut (edit in Status Maker)';
+    const html = `<div class="gm-dt-row" data-gw-row="grievous">
+      <span class="gm-dt-lbl" id="gm-gw-l-grievous">${esc(label)}<span class="gm-dt-sub">Default for new sources</span></span>
+      <span class="gm-gw-note">${esc(note)}</span>
+      <div class="gm-gw-ctrl">
+        <input type="number" min="${GRIEVOUS_MIN}" max="${cap}" step="1" inputmode="numeric" data-gw-input="grievous" data-gw-label="${esc(label)}" aria-labelledby="gm-gw-l-grievous" aria-label="${esc(label)} healing cut (%)" value="${shown === null ? '' : shown}"${editable ? '' : ' disabled'}>
+        <button type="button" data-gw-apply data-gw-key="grievous" data-gw-label="${esc(label)}"${editable ? '' : ' disabled'}>Apply</button>
+        <button type="button" data-gw-reset data-gw-key="grievous" data-gw-label="${esc(label)}"${!editable || flatCut === resetTarget ? ' disabled' : ''}>Reset</button>
+      </div>
+    </div>`;
+    const typing = document.activeElement instanceof HTMLInputElement && box.contains(document.activeElement);
+    if (force || (box.dataset.sig !== html && !typing)) { box.dataset.sig = html; box.innerHTML = html; }
+  }
+
+  function setGrievousCut(rawVal, label) {
+    const cap = grievousCapPct(), pct = parseGrievousCut(Number(String(rawVal).trim()));
+    if (pct === null || pct > cap) { say(`Healing cut must be a whole number from ${GRIEVOUS_MIN} to ${cap}.`, true); return; }
+    const cur = app.rules().conditions.grievous || BUILT_IN_STATUSES.grievous;
+    if (hasTieredGrievousCut(cur) || grievousCutOf(cur) === null) return;
+    const next = withGrievousCut(cur, pct);
+    if (grievousCutOf(next) === grievousCutOf(cur)) return;
+    const step = isShippedStatusDef('grievous', next)
+      ? atLibrary(l => (Object.hasOwn(l.statuses, 'grievous') ? removeStatus(l, 'grievous') : l))
+      : atLibrary(l => saveStatus(l, 'grievous', next));
+    if (hrWrite('gm-grievous-cut', step, [line('Grievous Wounds updated', `${label}: Healing received −${pct}%.`)])) {
+      renderGrievousCuts(true);
+      say(`${label}: Healing received −${pct}%.`);
+    }
+  }
+
+  // ── DOM structure (built once, updated in place) ──
+  function switchHtml(sw) {
+    const lid = domId('hr-sw', sw.path);
+    const isFeats = sw.path === 'feats.on';
+    const onAttr = isFeats ? ' data-feats="on"' : '';
+    const offAttr = isFeats ? ' data-feats="off"' : '';
+    return `<div class="hr-sw${isFeats ? ' gm-switch' : ''}" data-hr-sw="${esc(sw.path)}">
+      <div class="hr-sw-top">
+        <span class="hr-sw-name"><span class="hr-sw-lbl" id="${lid}">${esc(sw.label)}</span><span class="hr-mod" data-hr-sw-mod hidden>${esc(W.changedBadge)}</span></span>
+        <div class="seg" role="group" aria-labelledby="${lid}">
+          <button type="button" data-hr-sw-set="${esc(sw.path)}" data-hr-sw-val="on"${onAttr} aria-pressed="false">On</button>
+          <button type="button" data-hr-sw-set="${esc(sw.path)}" data-hr-sw-val="off"${offAttr} aria-pressed="false">Off</button>
+        </div>
+      </div>
+      <p class="hr-sw-line">${esc(sw.line)}</p>
+    </div>`;
+  }
+
+  function fieldHtml(f) {
+    const lid = domId('hr-f', f.path);
+    const lbl = fieldLabel(f);
+    let ctrl = '';
+    if (f.kind === 'rank') {
+      const opts = RANKS.map(r => `<option value="${r}">Rank ${r}</option>`).join('');
+      ctrl = `<select id="${lid}" data-hr-rank="${esc(f.path)}" aria-labelledby="${lid}-l">${opts}</select>`;
+    } else if (f.kind === 'range') {
+      const b = fieldInputBounds(f);
+      ctrl = `<span class="hr-f-range">
+        <input type="number" id="${lid}-lo" min="${b.min}" max="${b.max}" step="${b.step}" inputmode="numeric" data-hr-lo="${esc(f.path)}" aria-label="${esc(lbl)} minimum">
+        <span class="hr-f-unit">to</span>
+        <input type="number" id="${lid}-hi" min="${b.min}" max="${b.max}" step="${b.step}" inputmode="numeric" data-hr-hi="${esc(f.path)}" aria-label="${esc(lbl)} maximum">
+      </span>`;
+    } else {
+      const b = fieldInputBounds(f);
+      const im = f.display === 'share' || b.step !== '1' ? 'decimal' : 'numeric';
+      const unit = f.display === 'share' || f.display === 'pct'
+        ? '<span class="hr-f-unit">%</span>'
+        : f.display === 'priceBase'
+          ? `<span class="hr-f-unit">${esc(W.basePriceUnit)}</span>`
+          : '';
+      const hint = f.display === 'priceBase' ? '<span class="hr-f-hint" data-hr-hint></span>' : '';
+      ctrl = `<input type="number" id="${lid}" min="${b.min}" max="${b.max}" step="${b.step}" inputmode="${im}" data-hr-num="${esc(f.path)}" aria-labelledby="${lid}-l">${unit}${hint}`;
+    }
+    return `<div class="hr-field" data-hr-field="${esc(f.path)}">
+      <div class="hr-f-head">
+        <label class="hr-f-lbl" id="${lid}-l" for="${f.kind === 'range' ? `${lid}-lo` : lid}">${esc(lbl)}</label>
+        <span class="hr-mod" data-hr-f-mod hidden>${esc(W.changedBadge)}</span>
+      </div>
+      <div class="hr-f-ctrl">${ctrl}<button type="button" class="quiet hr-reset" data-hr-reset="${esc(f.path)}" aria-label="Reset ${esc(lbl)} to default" disabled>${esc(W.resetField)}</button></div>
+      <p class="hr-f-help">${esc(fieldHelpText(f))}</p>
+      <p class="hr-f-err" data-hr-err hidden></p>
+    </div>`;
+  }
+
+  function groupHtml(g) {
+    const fields = RULE_FIELDS.filter(f => f.group === g.id);
+    const bodyParts = [];
+    let addedMute = null;
+    for (const f of fields) {
+      if (f.mutedWhen && f.mutedWhen !== addedMute) {
+        addedMute = f.mutedWhen;
+        bodyParts.push(`<p class="hr-mute-note" data-hr-mute-note="${f.mutedWhen}" hidden>${esc(W.muteNote[f.mutedWhen])}</p>`);
+      }
+      bodyParts.push(fieldHtml(f));
+    }
+    return `<details class="hr-group" data-hr-group="${g.id}">
+      <summary>
+        <span>${esc(g.title)}</span>
+        <span class="hr-group-meta">
+          <span class="hr-mod" data-hr-g-mod hidden></span>
+          <span class="hr-group-n">${fields.length}</span>
+        </span>
+      </summary>
+      <div class="hr-group-body">${bodyParts.join('')}</div>
+    </details>`;
+  }
+
+  function mountInto(box) {
+    root = box;
+    box.innerHTML = `<div class="hr-wrap">
+      <div class="gm-r-chg" id="gm-r-changed" data-gm-rules-changed></div>
+      <h3 class="hr-sec-h">${esc(W.switchesHeading)}</h3>
+      <div class="hr-switches" id="hr-switches" data-hr-switches>${RULE_SWITCHES.map(switchHtml).join('')}</div>
+      <h3 class="hr-sec-h">${esc(W.fieldsHeading)}</h3>
+      <div class="hr-groups" id="hr-groups" data-hr-groups>${RULE_FIELD_GROUPS.map(groupHtml).join('')}</div>
+      <div class="gm-dt" id="gm-dt">
+        <span class="lbl">Damage types</span>
+        <p class="empty">${esc(DAMAGE_HELP_LINE)}</p>
+        <p class="empty">Fights already running and saved copies of skills or monsters keep their current damage type.</p>
+        <div class="gm-dt-list" id="gm-dt-statuses"></div>
+        <details class="gm-dt-fold" id="gm-dt-attacks-fold"><summary>Default attacks</summary><div class="gm-dt-list" id="gm-dt-attacks"></div></details>
+        <details class="gm-dt-fold" id="gm-dt-abilities-fold"><summary>Abilities</summary>
+          <div class="gm-dt-q">${ui.field('Filter abilities', '<input type="text" id="gm-dt-q" maxlength="60" placeholder="Search skills, monsters, or mythic moves" autocomplete="off">')}</div>
+          <div class="gm-dt-list" id="gm-dt-abilities"></div></details>
+        <p class="empty">To change a weapon's damage type, edit the weapon in the Workshop or in a hunter's bag.</p>
+      </div>
+      <div class="gm-dt" id="gm-gw">
+        <span class="lbl">Grievous Wounds</span>
+        <p class="empty">Default healing cut (%) for built-in Grievous Wounds. Items, skills, and monster statuses set to the default use this cut. Sources with a custom cut stay at their set value. When several sources hit one target, the strongest cut applies.</p>
+        <div class="gm-dt-list" id="gm-gw-list"></div>
+      </div>
+      <details class="hr-adv" id="gm-r-adv" data-hr-adv>
+        <summary>${esc(W.advancedSummary)}</summary>
+        <div class="hr-adv-body">
+          <p class="empty">Enter JSON overrides for rare or advanced rules, such as {"pointsPerLevel":5}. Unknown rules and invalid values are rejected.</p>
+          ${ui.field('Rules overrides (JSON)', '<textarea id="gm-r-text" rows="9" spellcheck="false" autocomplete="off"></textarea>')}
+          <div class="hr-row"><button type="button" id="gm-r-val">Validate</button><button type="button" class="primary" id="gm-r-save">Save</button></div>
+        </div>
+      </details>
+      <div class="hr-msg" id="gm-r-msg" role="status"></div>
+      <div class="hr-foot"><button type="button" class="danger" id="gm-r-reset">${esc(W.resetAll)}</button></div>
+    </div>`;
+
+    const ta = $('#gm-r-text');
+    if (ta) ta.value = rulesJson();
+
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.hrSwSet) { toggleSwitch(b.dataset.hrSwSet, b.dataset.hrSwVal === 'on'); return; }
+      if (b.dataset.hrReset) { resetField(b.dataset.hrReset); return; }
+      if (b.dataset.dtKind) { setDamageType(b.dataset.dtKind, b.dataset.dtKey, b.dataset.dtVal, b.dataset.dtLabel || b.dataset.dtKey, b.dataset.dtShipped); return; }
+      if (b.hasAttribute('data-gw-apply')) { const inp = b.closest('[data-gw-row]')?.querySelector('[data-gw-input]'); setGrievousCut(inp ? inp.value : '', b.dataset.gwLabel || 'Grievous Wounds'); return; }
+      if (b.hasAttribute('data-gw-reset')) { setGrievousCut(DEFAULT_GRIEVOUS_PCT, b.dataset.gwLabel || 'Grievous Wounds'); return; }
+      if (b.id === 'gm-r-val') { liveRules(); return; }
+      if (b.id === 'gm-r-save') { saveRules(); return; }
+      if (b.id === 'gm-r-reset') { void resetAllRules(); }
+    });
+
+    box.addEventListener('change', e => {
+      const t = e.target;
+      if (!t || !(t instanceof HTMLElement)) return;
+      if (t instanceof HTMLInputElement && t.dataset.hrNum) { commitNumberField(t.dataset.hrNum, t.value); return; }
+      if (t instanceof HTMLSelectElement && t.dataset.hrRank) { commitRankField(t.dataset.hrRank, t.value); return; }
+      if (t instanceof HTMLInputElement && (t.dataset.hrLo || t.dataset.hrHi)) {
+        commitRangeField(t.dataset.hrLo || t.dataset.hrHi);
+      }
+    });
+
+    box.addEventListener('input', e => {
+      const t = e.target;
+      if (!t || !(t instanceof HTMLElement)) return;
+      if (t.id === 'gm-r-text') { t.dataset.dirty = '1'; liveRules(); return; }
+      if (t.id === 'gm-dt-q') { renderDamageTypes(); return; }
+      if (t instanceof HTMLInputElement && t.dataset.hrNum) {
+        const f = ruleFieldByPath(t.dataset.hrNum);
+        if (f && f.display === 'priceBase') {
+          const hintEl = t.closest('[data-hr-field]')?.querySelector('[data-hr-hint]');
+          const n = Number(t.value.trim());
+          if (hintEl) hintEl.textContent = Number.isFinite(n) && t.value.trim() ? fieldPriceHint(f, n, app.rules()) : '';
+        }
+      }
+    });
+
+    box.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const t = e.target;
+      if (t instanceof HTMLInputElement && t.matches('[data-gw-input]')) {
+        e.preventDefault();
+        setGrievousCut(t.value, t.dataset.gwLabel || 'Grievous Wounds');
+        return;
+      }
+      if (t instanceof HTMLInputElement && t.dataset.hrNum) {
+        e.preventDefault();
+        commitNumberField(t.dataset.hrNum, t.value);
+        return;
+      }
+      if (t instanceof HTMLInputElement && (t.dataset.hrLo || t.dataset.hrHi)) {
+        e.preventDefault();
+        commitRangeField(t.dataset.hrLo || t.dataset.hrHi);
+      }
+    });
+  }
+
+  function syncRuleChanges() {
+    const ch = ruleChangesOf(app.rules(), { includeGm: true, includePhone: true });
+    const box = $('#gm-r-changed');
+    if (box) {
+      const sig = JSON.stringify(ch.changes);
+      if (box.dataset.sig !== sig) {
+        box.dataset.sig = sig;
+        if (ch.count === 0) {
+          box.innerHTML = `<p class="empty" data-gm-rules-count>${esc(RULE_CHANGE_WORDS.editorDefault)}</p>`;
+        } else {
+          const wasOpen = Boolean(box.querySelector('[data-gm-rules-fold]')?.hasAttribute('open'));
+          const items = ch.changes
+            .map(c => `<li><b>${esc(c.label)}</b>: ${esc(c.current)} <span class="gm-r-chg-def">(${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})</span></li>`)
+            .join('');
+          box.innerHTML = `<span class="gm-r-chg-n" data-gm-rules-count>${esc(RULE_CHANGE_WORDS.editorCount(ch.count))}</span>
+            <details class="gm-dt-fold" data-gm-rules-fold${wasOpen ? ' open' : ''}><summary>${esc(RULE_CHANGE_WORDS.viewChanges(ch.count))}</summary>
+              <ul class="gm-r-chg-list">${items}</ul>
+            </details>`;
+        }
+      }
+    }
+    return RULE_CHANGE_WORDS.summaryChip(ch.count);
+  }
+
+  function syncSwitches(R) {
+    for (const sw of RULE_SWITCHES) {
+      const row = root?.querySelector(`[data-hr-sw="${sw.path}"]`);
+      if (!row) continue;
+      const on = isSwitchOn(sw, R);
+      const onBtn = row.querySelector('[data-hr-sw-val="on"]');
+      const offBtn = row.querySelector('[data-hr-sw-val="off"]');
+      if (onBtn) onBtn.setAttribute('aria-pressed', String(on));
+      if (offBtn) offBtn.setAttribute('aria-pressed', String(!on));
+      const mod = row.querySelector('[data-hr-sw-mod]');
+      if (mod) mod.hidden = !isSwitchChanged(sw, R);
+    }
+  }
+
+  function syncFields(R) {
+    for (const g of RULE_FIELD_GROUPS) {
+      const grpEl = root?.querySelector(`[data-hr-group="${g.id}"]`);
+      if (!grpEl) continue;
+      const fields = RULE_FIELDS.filter(f => f.group === g.id);
+      let changedCount = 0;
+      for (const f of fields) {
+        const changed = isFieldChanged(f, R);
+        if (changed) changedCount++;
+        const muted = isFieldMuted(f, R);
+        const row = grpEl.querySelector(`[data-hr-field="${f.path}"]`);
+        if (!row) continue;
+        row.classList.toggle('hr-muted', muted);
+        row.dataset.hrMuted = muted ? '1' : '0';
+        const mod = row.querySelector('[data-hr-f-mod]');
+        if (mod) mod.hidden = !changed;
+        const resetBtn = row.querySelector('[data-hr-reset]');
+        if (resetBtn) resetBtn.disabled = !changed;
+
+        if (f.kind === 'rank') {
+          const sel = row.querySelector('[data-hr-rank]');
+          if (sel instanceof HTMLSelectElement) {
+            sel.disabled = muted;
+            const want = fieldInputValue(f, R);
+            if (!sel.matches(':focus') && sel.value !== want) sel.value = want;
+          }
+        } else if (f.kind === 'range') {
+          const loEl = row.querySelector('[data-hr-lo]');
+          const hiEl = row.querySelector('[data-hr-hi]');
+          const [loVal, hiVal] = rangeInputValues(f, R);
+          if (loEl instanceof HTMLInputElement) {
+            loEl.disabled = muted;
+            if (!loEl.matches(':focus') && loEl.value !== loVal) loEl.value = loVal;
+          }
+          if (hiEl instanceof HTMLInputElement) {
+            hiEl.disabled = muted;
+            if (!hiEl.matches(':focus') && hiEl.value !== hiVal) hiEl.value = hiVal;
+          }
+        } else {
+          const inp = row.querySelector('[data-hr-num]');
+          if (inp instanceof HTMLInputElement) {
+            inp.disabled = muted;
+            const want = fieldInputValue(f, R);
+            if (!inp.matches(':focus') && inp.value !== want) inp.value = want;
+          }
+          if (f.display === 'priceBase') {
+            const hintEl = row.querySelector('[data-hr-hint]');
+            const rawVal = ruleValueAt(R, f.path);
+            if (hintEl && typeof rawVal === 'number' && !(inp instanceof HTMLInputElement && inp.matches(':focus'))) {
+              hintEl.textContent = fieldPriceHint(f, rawVal, R);
+            }
+          }
+        }
+      }
+      const gMod = grpEl.querySelector('[data-hr-g-mod]');
+      if (gMod) {
+        gMod.hidden = changedCount === 0;
+        if (changedCount > 0) gMod.textContent = RULE_CHANGE_WORDS.summaryChip(changedCount);
+      }
+    }
+    const ksNote = root?.querySelector('[data-hr-mute-note="keystoneOff"]');
+    if (ksNote) ksNote.hidden = Boolean(R.fight.keystone.on);
+    const soloNote = root?.querySelector('[data-hr-mute-note="soloPersonalOff"]');
+    if (soloNote) soloNote.hidden = Boolean(R.solo.personal);
+  }
+
+  function syncJson() {
+    const ta = $('#gm-r-text');
+    if (!ta) return;
+    const json = rulesJson();
+    if (document.activeElement !== ta && !ta.dataset.dirty && ta.value !== json) {
+      ta.value = json;
+      const r = checkRules();
+      const saveBtn = $('#gm-r-save');
+      if (saveBtn) saveBtn.disabled = !!r.err;
+      ta.setAttribute('aria-invalid', r.err ? 'true' : 'false');
+    } else if (!ta.dataset.init) {
+      ta.dataset.init = '1';
+      const r = checkRules();
+      const saveBtn = $('#gm-r-save');
+      if (saveBtn) saveBtn.disabled = !!r.err;
+      ta.setAttribute('aria-invalid', r.err ? 'true' : 'false');
+    }
+  }
+
+  function applyPendingTarget() {
+    if (!pendingTarget || !root) return;
+    const target = pendingTarget;
+    pendingTarget = null;
+    if (target === 'switches') {
+      $('#hr-switches')?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    if (target === 'damage') {
+      $('#gm-dt')?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    if (target === 'grievous') {
+      $('#gm-gw')?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    const grp = root.querySelector(`[data-hr-group="${target}"]`);
+    if (grp instanceof HTMLDetailsElement) {
+      grp.open = true;
+      grp.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  app.on('view', ({ id }) => {
+    if (id === 'gm') applyPendingTarget();
+    else pendingTarget = null;
+  });
+
+  app.api.houseRules = {
+    paint(box) {
+      if (!box) return '';
+      if (box !== root || !box.querySelector('.hr-wrap')) mountInto(box);
+      const R = app.rules();
+      const summary = syncRuleChanges();
+      syncSwitches(R);
+      syncFields(R);
+      renderDamageTypes();
+      renderGrievousCuts();
+      syncJson();
+      return summary;
+    },
+    open(sectionId) {
+      pendingTarget = sectionId ? houseRulesTargetForSection(sectionId) : null;
+      A().gm.openSection('rules');
+      if (pendingTarget && root && root.offsetParent !== null) applyPendingTarget();
+    },
+  };
+}
