@@ -42,6 +42,7 @@ test('a GM builds a reward with an item to be told of, a new title, a status and
     await ed.locator('[data-kind="item"] [data-f="pick"]').selectOption({ label: 'Wolf Tonic (common)' });
     await ed.locator('[data-add="title"]').tap();
     await ed.locator('[data-kind="title"] [data-f="name"]').fill('Wolf Slayer');
+    await ed.locator('[data-kind="title"] [data-bonus-add]').selectOption('str');
     await ed.locator('[data-kind="title"] [data-bonus="str"]').fill('2');
     await ed.locator('[data-add="status"]').tap();
     await ed.locator('[data-kind="status"] [data-f="key"]').selectOption({ label: 'Hasted' });

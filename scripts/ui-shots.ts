@@ -383,6 +383,7 @@ async function gmAward(g: Phone, p: Phone | null) {
     await ed.locator('[data-kind="item"] [data-f="tell"]').check();
     await press(g, ed.locator('[data-add="title"]'));
     await ed.locator('[data-kind="title"] [data-f="name"]').fill('Wolf Slayer');
+    await ed.locator('[data-kind="title"] [data-bonus-add]').selectOption('str');
     await ed.locator('[data-kind="title"] [data-bonus="str"]').fill('2');
     await press(g, ed.locator('[data-add="boon"]'));
     await ed.locator('[data-kind="boon"] [data-f="name"]').fill('One free reroll');

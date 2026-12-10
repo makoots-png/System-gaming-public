@@ -2,7 +2,7 @@
 // on the window stack (ui.js, which traps Tab and hands it the keys), asks before Escape or a press beside it drops an
 // edited form (its draft, src/core/draft.ts: a body's surface with no field, as the map maker's grid, is marked
 // `data-mk-paint` and a press on it is an edit), Enter in a field moves to the next one (ui.js `formEnter`; Ctrl or Cmd and Enter saves), the fit to the visual viewport when the keyboard opens, the sticky Cancel and Save bar and the
-// live preview. `chips` and `picked` are toggle chips; `bonus` and `readBonus` are the ten bonus fields; `effects` is the
+// live preview. `chips` and `picked` are toggle chips; `bonus` and `readBonus` are the compact active-bonus rows with a "+ Add bonus" picker; `effects` is the
 // effects editor, one row per op of the fight (src/core/combat/effect-ops.ts), an amount a formula read by `parseFormula`;
 // `rewards` is the reward editor (reward-editor.js). No game rule lives here: a maker builds its form from these parts and
 // saves what the kind's parser gives back.
@@ -37,7 +37,25 @@ import { draftStep } from '../core/draft.ts';
 import { rewardEditor, rewardEditorCss } from './reward-editor.js';
 import { abilityBlocks, kitPartsCss, statusBlocks, triggerList } from './kit-parts.js';
 
-const BONUS_LABEL = { ...BONUS_LABELS, hpMax: 'Max HP', manaMax: 'Max mana' };
+const BONUS_LABEL = {
+  ...BONUS_LABELS,
+  ...Object.fromEntries(STAT_KEYS.map(k => [k, `${STAT_LABELS[k]} (${BONUS_LABELS[k]})`])),
+  hpMax: 'Max HP',
+  manaMax: 'Max mana',
+};
+/**
+ * The bonus keys grouped for the "+ Add bonus" picker; any unlisted key of `BONUS_KEYS` falls under Other.
+ * @type {ReadonlyArray<readonly [string, readonly import('../core/rules.ts').BonusKey[]]>}
+ */
+const BONUS_GROUPS = [
+  ['Stats', ['str', 'agi', 'vit', 'ins', 'dis', 'pre', 'pow', 'ctl']],
+  ['Vitals and movement', ['hpMax', 'manaMax', 'fatigueMax', 'carry', 'speed', 'move']],
+  ['Offense', ['aim', 'critFaces', 'critSize', 'opening', 'potency', 'armorPen', 'resistPen', 'armorPenFlat', 'resistPenFlat']],
+  ['Defense and control', ['react', 'will', 'tenacity', 'threat', 'hold']],
+  ['Sustain and casting', ['costCut', 'drain', 'haste', 'healPower', 'shieldDrain']],
+];
+/** Keys added through the "+ Add bonus" picker in each open `[data-bonus-fields]` block (page state of the open form, never saved). */
+const bonusAdded = new WeakMap();
 
 // ── chips ──
 /**
@@ -66,11 +84,55 @@ function press(btn) {
 }
 
 // ── the bonus fields ──
-/** An input for each bonus key (`BONUS_KEYS`: the eight stats, then the sheet's numbers), each empty when 0. */
+/** The `min` and `max` attributes kept on a bonus block for rows added after initial render. */
+const bonusLimitsOf = box => {
+  const min = box.getAttribute('data-bonus-min'), max = box.getAttribute('data-bonus-max');
+  return `${min !== null ? ` min="${esc(min)}"` : ''}${max !== null ? ` max="${esc(max)}"` : ''}`;
+};
+/** One active bonus row: label, number input, and remove button. */
+const bonusRowHtml = (k, value, lim) => `<div class="mk-bonus-row" data-bonus-row="${k}"><label class="mk-bonus-field"><span class="mk-bonus-name">${esc(BONUS_LABEL[k])}</span><input type="number" step="1" inputmode="numeric"${lim} data-bonus="${k}" placeholder="0" value="${value}"></label><button type="button" class="icon-btn" data-bonus-rm="${k}" aria-label="Remove ${esc(BONUS_LABEL[k])}">&times;</button></div>`;
+/** Options of the "+ Add bonus" select for every bonus key not already shown in `shown`. */
+function bonusOptionsHtml(shown) {
+  const listed = new Set();
+  const groups = BONUS_GROUPS.map(([label, keys]) => {
+    const avail = keys.filter(k => { listed.add(k); return BONUS_KEYS.includes(k) && !shown.has(k); });
+    return avail.length ? `<optgroup label="${esc(label)}">${avail.map(k => `<option value="${k}">${esc(BONUS_LABEL[k])}</option>`).join('')}</optgroup>` : '';
+  }).filter(Boolean);
+  const extra = BONUS_KEYS.filter(k => !listed.has(k) && !shown.has(k));
+  if (extra.length) groups.push(`<optgroup label="Other">${extra.map(k => `<option value="${k}">${esc(BONUS_LABEL[k])}</option>`).join('')}</optgroup>`);
+  return groups.length
+    ? `<option value="">+ Add bonus</option>${groups.join('')}`
+    : '<option value="">All bonuses added</option>';
+}
+/** Keys currently shown inside `box` (initial values still present plus keys added in this open form). */
+function bonusShownKeys(box) {
+  const shown = new Set(bonusAdded.get(box) || []);
+  box.querySelectorAll('[data-bonus]').forEach(inp => {
+    const k = oneOf(inp.getAttribute('data-bonus'), BONUS_KEYS, null);
+    if (k) shown.add(k);
+  });
+  return shown;
+}
+/** Rebuilds the "+ Add bonus" select options of `box` to exclude every bonus already shown. */
+function refreshBonusPicker(box) {
+  const sel = box.querySelector('[data-bonus-add]');
+  if (!sel) return;
+  const shown = bonusShownKeys(box);
+  sel.innerHTML = bonusOptionsHtml(shown);
+  sel.value = '';
+  sel.disabled = shown.size >= BONUS_KEYS.length;
+}
+/**
+ * Bonus inputs for the keys that already hold a non-zero value, plus a "+ Add bonus" picker to add more while the form
+ * is open. `readBonus` reads every shown input whose whole number is not 0.
+ */
 function bonus(values = {}, o = {}) {
   const lim = `${o.min !== undefined ? ` min="${esc(o.min)}"` : ''}${o.max !== undefined ? ` max="${esc(o.max)}"` : ''}`;
-  return `<div class="mk-bonus" data-bonus-fields>${BONUS_KEYS.map(k => field(BONUS_LABEL[k],
-    `<input type="number" step="1" inputmode="numeric"${lim} data-bonus="${k}" placeholder="0" value="${values && Number(values[k]) ? esc(Math.trunc(Number(values[k]))) : ''}">`)).join('')}</div>`;
+  const attrs = `${o.min !== undefined ? ` data-bonus-min="${esc(o.min)}"` : ''}${o.max !== undefined ? ` data-bonus-max="${esc(o.max)}"` : ''}`;
+  const active = BONUS_KEYS.filter(k => values && Number(values[k]) && Math.trunc(Number(values[k])));
+  const shown = new Set(active);
+  const rows = active.map(k => bonusRowHtml(k, esc(Math.trunc(Number(values[k]))), lim)).join('');
+  return `<div class="mk-bonus-box" data-bonus-fields${attrs}><div class="mk-bonus-list" data-bonus-list>${rows}</div><div class="mk-bonus-add"><select class="mk-bonus-sel" data-bonus-add aria-label="Add bonus"${shown.size >= BONUS_KEYS.length ? ' disabled' : ''}>${bonusOptionsHtml(shown)}</select></div></div>`;
 }
 /** What the bonus inputs under `root` hold: each whole number that is not 0. */
 function readBonus(root) {
@@ -80,6 +142,41 @@ function readBonus(root) {
     if (Number.isFinite(n) && n) out[k] = n;
   }
   return out;
+}
+/** Delegated handlers for every `bonus()` picker on the page (makers, Title form, Reward editor). */
+function watchBonus() {
+  document.addEventListener('change', e => {
+    const sel = e.target;
+    if (!(sel instanceof HTMLSelectElement) || !sel.hasAttribute('data-bonus-add')) return;
+    const box = sel.closest('[data-bonus-fields]');
+    const key = oneOf(sel.value, BONUS_KEYS, null);
+    if (!box || !key) return;
+    const list = box.querySelector('[data-bonus-list]');
+    if (!list || box.querySelector(`[data-bonus="${key}"]`)) { sel.value = ''; return; }
+    const added = bonusAdded.get(box) || new Set();
+    bonusAdded.set(box, added);
+    added.add(key);
+    list.appendChild(h(bonusRowHtml(key, '', bonusLimitsOf(box))));
+    refreshBonusPicker(box);
+    const inp = box.querySelector(`[data-bonus="${key}"]`);
+    if (inp) { inp.focus(); inp.select(); }
+  });
+  document.addEventListener('click', e => {
+    const b = e.target instanceof Element ? e.target.closest('[data-bonus-rm]') : null;
+    if (!b) return;
+    const box = b.closest('[data-bonus-fields]');
+    const key = oneOf(b.getAttribute('data-bonus-rm'), BONUS_KEYS, null);
+    if (!box || !key) return;
+    const added = bonusAdded.get(box);
+    if (added) added.delete(key);
+    const row = b.closest('[data-bonus-row]');
+    const inp = row ? row.querySelector('[data-bonus]') : null;
+    if (inp) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (row) row.remove();
+    refreshBonusPicker(box);
+    const sel = box.querySelector('[data-bonus-add]');
+    if (sel && !sel.disabled) sel.focus();
+  });
 }
 
 // ── the effects editor ──
@@ -1283,6 +1380,7 @@ function watchPicks() {
 /** @param {import('./app.ts').App} app */
 export function register(app) {
   watchPicks();
+  watchBonus();
   css('maker', `
 .mk-overlay{align-items:center}
 .mk-win{padding:20px 22px 0;text-align:left;display:flex;flex-direction:column;max-height:calc(100% - 8px);overflow:hidden;box-sizing:border-box}
@@ -1296,8 +1394,13 @@ export function register(app) {
 .mk-win textarea{min-height:56px;resize:vertical}
 .mk-chips{display:flex;flex-wrap:wrap;gap:6px}
 .mk-chip{min-height:var(--ctl-h);padding:6px 12px;font-size:14px}
-.mk-bonus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.mk-bonus input{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
+.mk-bonus-box{display:flex;flex-direction:column;gap:6px;min-width:0}
+.mk-bonus-list{display:flex;flex-direction:column;gap:6px;min-width:0}.mk-bonus-list:empty{display:none}
+.mk-bonus-row{display:grid;grid-template-columns:minmax(0,1fr) var(--ctl-h);gap:6px;align-items:center;min-width:0}
+.mk-bonus-field{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:8px;align-items:center;min-width:0;cursor:pointer}
+.mk-bonus-name{font-size:13px;line-height:1.25;color:var(--ice);overflow-wrap:anywhere;min-width:0}
+.mk-bonus-row input[type=number],.mk-bonus-sel{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
+.mk-bonus-add{min-width:0}
 .mk-preview{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:6px 10px}
 .mk-lines{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
 .mk-none{margin:4px 0 0;font-size:13px;color:var(--cyan-dim)}
@@ -1314,7 +1417,8 @@ export function register(app) {
 .mk-keep{flex:1 1 0;min-width:0;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
 .mk-fx-two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:6px}
 .mk-tiers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
-.mk-tier{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--cyan-dim);text-align:center;min-width:0}
+.mk-tier{display:flex;flex-direction:column;gap:2px;font-size:12px;line-height:1.2;color:var(--cyan-dim);text-align:center;min-width:0}
+.mk-tier span{overflow-wrap:anywhere}
 .mk-win .mk-tier input{padding:4px 2px;text-align:center;font-size:14px;min-width:0}
 .mk-fx-err{margin:0;font-size:13px;color:#ff8a96}.mk-fx-err:empty{display:none}
 .mk-win [aria-invalid=true]{border-color:var(--red)}
@@ -1337,6 +1441,7 @@ export function register(app) {
   /* sticky only when the body placed the preview inside a column, not directly in .mk-body or a display:contents .slot */
   .mk-body>:where(:not(.mk-preview):not(.slot)) .mk-preview{position:sticky;bottom:0;background:var(--panel-solid)}
 }
+@media (max-width:720px){.mk-tiers{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
 @media (pointer:coarse),(max-width:720px){.mk-scroll{scroll-padding-bottom:12px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.mk-actions{padding:6px 0 8px}}
 @media (max-width:600px){.mk-win{padding:14px 14px 0}.mk-chip{padding:6px 10px}.mk-overlay{--ovp:8px}}

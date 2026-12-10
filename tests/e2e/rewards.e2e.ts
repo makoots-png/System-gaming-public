@@ -188,6 +188,7 @@ test('the GM awards the title Square in place of Owed to the Deep: the hunter ke
     await expect(row.locator('label.field', { hasText: REPLACES_WORDS.label })).toBeVisible();
     await expect(row).toContainText(REPLACES_WORDS.hint);
     await row.locator('[data-f="replaces"]').fill('Owed to the Deep');
+    await row.locator('[data-bonus-add]').selectOption('hpMax');
     await row.locator('[data-bonus="hpMax"]').fill('10');
     await expect(ed.locator('.rw-preview')).toContainText('Title acquired: Square (in place of Owed to the Deep)');
   });

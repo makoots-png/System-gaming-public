@@ -5,7 +5,7 @@ import { fightId } from '../../src/core/ids.ts';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmAction, answerWindow, startGoblinDenFight, openApp, chooseList, libraryItem, addLibraryItem } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
-import { itemSpend, spendLine } from '../../src/core/registry/item-budget.ts';
+import { itemSpend, spendLine, titleLine } from '../../src/core/registry/item-budget.ts';
 import type { ItemTemplate } from '../../src/core/registry/items.ts';
 import { baseStats } from '../../src/core/stats.ts';
 import type { StatKey } from '../../src/core/stats.ts';
@@ -288,6 +288,7 @@ test('a GM makes epic gauntlets from the heavy kit with +2 STR; a hunter who wea
   await expect(d.locator('[data-gear="weight"]')).toHaveValue('5');
   await expect(d.locator('[data-gear="armor"]')).toHaveValue('9');
   await expect(d.locator('[data-gear="resist"]')).toHaveValue('9');
+  await d.locator('[data-bonus-add]').selectOption('str');
   await d.locator('[data-bonus="str"]').fill('2');
   await expect(d.locator('.mk-preview')).toContainText('Weight 5 · Armor 9 · Resist 9');
   await expect(d.locator('.mk-preview')).toContainText('Equipped: +2 STR');
@@ -313,7 +314,7 @@ test('in the item maker a consumable shows no slot, no gear numbers and no bonus
   const d = itemMaker(page);
   await gmTab(page, 'prep');
   await page.locator('#gm-make [data-make="item"]').tap();
-  const worn = [d.getByLabel('Slot'), d.locator('[data-gear="weight"]'), d.locator('[data-bonus="str"]')];
+  const worn = [d.getByLabel('Slot'), d.locator('[data-gear="weight"]'), d.locator('[data-bonus-add]')];
   await d.locator('[data-chips="type"] [data-chip="consumable"]').tap();
   for (const l of worn) await expect(l).toBeHidden();
   await expect(d.locator('[data-chips="attack"]')).toBeHidden();
@@ -401,6 +402,7 @@ test('the item maker says what a rare weapon spends against its grade, names the
   await d.locator('#lf-rar').selectOption('rare');
   // a rare weapon with 1d12 (extra weapon damage above 1d8) and +2 Strength sits inside Rare− (up to 3.1)
   await d.locator('#lf-dice').fill('1d12');
+  await d.locator('[data-bonus-add]').selectOption('str');
   await d.locator('[data-bonus="str"]').fill('2');
 
   await test.step('a weighed item: its points, what its grade holds, and the grade that holds it', async () => {
@@ -439,6 +441,7 @@ test('the item maker says what a rare weapon spends against its grade, names the
     const piece: ItemTemplate = { name: 'Fang', rar: 'rare', type: 'weapon', slot: 'weapon', qty: 1, dice: '1d12', attack: 'strike', bonus: { str: 2, armorPenFlat: 1 }, desc: '', armor: 0, resist: 0 };
     const s = itemSpend(piece, RULES)!;
     expect(s.points).toBeGreaterThan(2);
+    await d.locator('[data-bonus-add]').selectOption('armorPenFlat');
     await d.locator('[data-bonus="armorPenFlat"]').fill('1');
     await expect(spend).toHaveText(spendLine(s, RULES, 'rare', -1).words);
   });
@@ -458,8 +461,11 @@ test('on a 390 px phone the item maker\'s spend line, past the tier\'s top with 
   await d.locator('[data-chips="type"] [data-chip="weapon"]').tap();
   await d.locator('#lf-rar').selectOption('legendary');
   await d.locator('#lf-dice').fill('3d8');
+  await d.locator('[data-bonus-add]').selectOption('str');
   await d.locator('[data-bonus="str"]').fill('4');
+  await d.locator('[data-bonus-add]').selectOption('armorPenFlat');
   await d.locator('[data-bonus="armorPenFlat"]').fill('5');
+  await d.locator('[data-bonus-add]').selectOption('resistPenFlat');
   await d.locator('[data-bonus="resistPenFlat"]').fill('5');
   await expect(spend).toContainText('Stronger than any Legendary grade');
   await spend.scrollIntoViewIfNeeded();
@@ -2189,4 +2195,144 @@ test('on a 390 px phone the item maker\'s "Its wearer can use" group, the Grows 
   expect(fit.oneLine, 'the row on one line').toBeLessThan(10);
   expect(fit.page, 'the page does not scroll sideways').toBeLessThanOrEqual(0);
   expect(fit.select, 'the select has room to read').toBeGreaterThanOrEqual(90);
+});
+
+test('the compact "+ Add bonus" picker shows only active bonuses in item, passive skill, title and reward makers, and removes cleanly', async ({ device }) => {
+  const page = (await device('gm', { viewport: { width: 360, height: 800 } })).page;
+  await setupGoblinDenGM(page);
+
+  await test.step('item maker starts with zero bonus inputs, adds and removes bonuses live, and Edit reopens with only saved bonuses', async () => {
+    const d = itemMaker(page);
+    await gmTab(page, 'prep');
+    await page.locator('#gm-make [data-make="item"]').tap();
+    await d.locator('#lf-name').fill('Focus Ring');
+    await d.locator('[data-chips="type"] [data-chip="accessory"]').tap();
+    await expect(d.locator('[data-bonus]')).toHaveCount(0);
+    await expect(d.locator('[data-bonus-add]')).toBeVisible();
+
+    await d.locator('[data-bonus-add]').selectOption('str');
+    await expect(d.locator('[data-bonus="str"]')).toBeFocused();
+    await expect(d.locator('[data-bonus-add] option[value="str"]')).toHaveCount(0);
+    await d.locator('[data-bonus="str"]').fill('3');
+    await d.locator('[data-bonus-add]').selectOption('haste');
+    await d.locator('[data-bonus="haste"]').fill('5');
+    // An added bonus left empty is kept while open, never saved
+    await d.locator('[data-bonus-add]').selectOption('vit');
+    await expect(d.locator('[data-bonus]')).toHaveCount(3);
+    await expect(d.locator('.mk-preview')).toContainText('Equipped: +3 STR, +5 Ability haste');
+
+    // Removing a bonus clears it from preview and restores it to the picker
+    await d.locator('[data-bonus-rm="haste"]').tap();
+    await expect(d.locator('[data-bonus="haste"]')).toHaveCount(0);
+    await expect(d.locator('[data-bonus-add] option[value="haste"]')).toHaveCount(1);
+    await expect(d.locator('.mk-preview')).toContainText('Equipped: +3 STR');
+    await expect(d.locator('.mk-preview')).not.toContainText('Ability haste');
+
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+
+    const saved = await libraryItem(page, 'Focus Ring');
+    expect(saved.bonus).toEqual({ str: 3 });
+
+    await go(page, 'workshop');
+    await workshop(page, 'item').locator(`li[data-id="${saved.defId}"] [data-act="edit"]`).tap();
+    await expect(d.locator('[data-bonus]')).toHaveCount(1);
+    await expect(d.locator('[data-bonus="str"]')).toHaveValue('3');
+    await expect(d.locator('[data-bonus="vit"]')).toHaveCount(0);
+    await d.locator('[data-cancel]').tap();
+    await expect(d).toHaveCount(0);
+  });
+
+  await test.step('passive skill maker uses the same compact bonus picker', async () => {
+    const d = skillMaker(page);
+    await workshop(page, 'skill').locator('[data-new]').tap();
+    await d.locator('#skm-name').fill('Iron Nerve');
+    await d.locator('[data-chips="type"] [data-chip="passive"]').tap();
+    await expect(d.locator('[data-bonus]')).toHaveCount(0);
+    await d.locator('[data-bonus-add]').selectOption('dis');
+    await d.locator('[data-bonus="dis"]').fill('2');
+    await expect(d.locator('.mk-preview')).toContainText('+2 DIS');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const saved = await page.evaluate(() => hunterApp.store.get().library.skills.find((s: any) => s.name === 'Iron Nerve'));
+    expect(saved.bonus).toEqual({ dis: 2 });
+  });
+
+  await test.step('reward editor title row updates its bonus and spend when bonuses are added and removed', async () => {
+    await go(page, 'gm');
+    await gmAction(page, 'award');
+    const row = page.locator('#gm-rw [data-kind="title"]');
+    await page.locator('#gm-rw [data-add="title"]').tap();
+    await row.locator('[data-f="name"]').fill('Vanguard');
+    await expect(row.locator('[data-bonus]')).toHaveCount(0);
+    await row.locator('[data-bonus-add]').selectOption('vit');
+    await row.locator('[data-bonus="vit"]').fill('2');
+    await expect(row.locator('[data-tspend]')).toHaveText(titleLine({ bonus: { vit: 2 } }, RULES).words);
+    await row.locator('[data-bonus-rm="vit"]').tap();
+    await expect(row.locator('[data-bonus]')).toHaveCount(0);
+    await expect(row.locator('[data-tspend]')).toHaveText(titleLine({ bonus: {} }, RULES).words);
+    await page.locator('#gm-rw [data-kind="title"] [data-rm]').tap();
+  });
+
+  await test.step('hunter title editor on Status > Build adds, saves, and reopens with only active bonuses', async () => {
+    await statusTab(page, 'build');
+    await page.locator('#view-status [data-tadd]').tap();
+    const form = page.locator('#view-status form[data-tform]');
+    await expect(form.locator('[data-bonus]')).toHaveCount(0);
+    await form.locator('input[name="tname"]').fill('Breaker');
+    await form.locator('[data-bonus-add]').selectOption('pow');
+    await form.locator('[data-bonus="pow"]').fill('2');
+    await form.locator('button[type="submit"]').tap();
+    await expect(form).toBeHidden();
+    const tid = await page.evaluate(() => hunterApp.store.active().titles.find((t: any) => t.name === 'Breaker')?.id as string);
+    expect(tid).toBeTruthy();
+    await page.locator(`#view-status [data-tedit="${tid}"]`).tap();
+    await expect(form.locator('[data-bonus]')).toHaveCount(1);
+    await expect(form.locator('[data-bonus="pow"]')).toHaveValue('2');
+    await form.locator('[data-tcancel]').tap();
+  });
+});
+
+test('the tier strip is a 3x2 grid at 360 px and a 6-column row at 1280 px', async ({ device }) => {
+  const phone = (await device('gm-phone', { viewport: { width: 360, height: 800 } })).page;
+  await setupGoblinDenGM(phone);
+  await go(phone, 'workshop');
+  await workshop(phone, 'status').locator('[data-new]').tap();
+  const pd = statusMaker(phone);
+  await pd.locator('[data-add]').tap();
+  await pd.locator('[data-row="0"] [data-mode="rank"]').tap();
+  const phoneLayout = await pd.locator('[data-row="0"] .mk-tiers').evaluate(el => {
+    const cells = [...el.querySelectorAll('.mk-tier')].map(c => c.getBoundingClientRect());
+    const rows = new Set(cells.map(r => Math.round(r.top / 10)));
+    const cols = new Set(cells.map(r => Math.round(r.left / 10)));
+    return {
+      count: cells.length,
+      rows: rows.size,
+      cols: cols.size,
+      minWidth: Math.min(...cells.map(r => r.width)),
+      pageOverflow: document.documentElement.scrollWidth - innerWidth,
+      inside: cells.every(r => r.left >= 0 && r.right <= innerWidth),
+    };
+  });
+  expect(phoneLayout.count).toBe(6);
+  expect(phoneLayout.cols, '3 columns on 360 px phone').toBe(3);
+  expect(phoneLayout.rows, '2 rows on 360 px phone').toBe(2);
+  expect(phoneLayout.minWidth, 'each tier cell has readable width').toBeGreaterThanOrEqual(80);
+  expect(phoneLayout.inside).toBe(true);
+  expect(phoneLayout.pageOverflow).toBeLessThanOrEqual(0);
+
+  const desk = (await device('gm-desk', { viewport: { width: 1280, height: 800 } })).page;
+  await setupGoblinDenGM(desk);
+  await go(desk, 'workshop');
+  await workshop(desk, 'status').locator('[data-new]').tap();
+  const dd = statusMaker(desk);
+  await dd.locator('[data-add]').tap();
+  await dd.locator('[data-row="0"] [data-mode="rank"]').tap();
+  const deskLayout = await dd.locator('[data-row="0"] .mk-tiers').evaluate(el => {
+    const cells = [...el.querySelectorAll('.mk-tier')].map(c => c.getBoundingClientRect());
+    const rows = new Set(cells.map(r => Math.round(r.top / 10)));
+    const cols = new Set(cells.map(r => Math.round(r.left / 10)));
+    return { count: cells.length, rows: rows.size, cols: cols.size };
+  });
+  expect(deskLayout).toEqual({ count: 6, rows: 1, cols: 6 });
 });

@@ -1860,6 +1860,7 @@ test('every Map, Set, list or object a view keeps for the page is named here wit
     'quests.js returned': 'the calm return notices shown on Status after a missed-daily rollover, by hunter id (cleared on Dismiss or when the penalty ends): ' + what.shown,
     'gm.js pickers': 'the hunters ticked in the Award, Broadcast, and Quest sheets (independent Sets): ' + what.shown,
     'gm.js gmBarFills': 'the last drawn HP/Mana/Fatigue bar fractions on GM Live slim cards and the Hunter Inspector, so drops animate the ghost trail: ' + what.drawn,
+    'maker.js bonusAdded': 'the bonus keys added through the "+ Add bonus" picker in each open `[data-bonus-fields]` block, lost when the form closes or redraws: ' + what.shown,
     'motion.ts running': 'the animation running on each element: ' + what.handle,
     'motion.ts dragOffsets': 'release translateY offset handed from bindSheetDrag to sheetLeave so dismissal continues without a jump: ' + what.handle,
     'motion.ts sheetDrags': 'sheets already wired with bindSheetDrag so listeners are attached once per element: ' + what.handle,
