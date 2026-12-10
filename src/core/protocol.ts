@@ -683,9 +683,10 @@ type EventDef<K extends EventType> = {
   readonly audience: EventAudience<Payloads[K]>;
   readonly read: (payload: Rec) => Payloads[K];
   /**
-   * What a message of the type stands for, when a newer one takes an older one's place: a fight's totals for one hunter.
-   * Absent, each message stands for itself. The GM's outbox keeps one waiting per key (combat.js), and a player's phone
-   * lets a held one go once a newer one of its key has come (applied.ts `replaced`).
+   * What a message of the type stands for, when a newer one takes an older one's place: a fight's totals for one hunter
+   * in the same life state (`vitals <to> <at>`), a shadow's HP, table weight, or guild. Absent, each message stands for
+   * itself. The GM's outbox keeps one waiting per key (combat.js), and a player's phone lets a held one go once a newer
+   * one of its key has come (applied.ts `replaced`).
    */
   readonly standsFor?: (payload: Payloads[K]) => string;
 };
@@ -738,7 +739,7 @@ const DEFS: { readonly [K in EventType]: EventDef<K> } = {
   }) },
   quest: { gmOnly: true, ownSheet: false, audience: 'named', read: o => ({ ...base(o), ...questTo(o) }) },
   hp: { gmOnly: true, ownSheet: false, audience: 'named', read: o => ({ ...base(o), to: toList(own(o, 'to')), hp: hpDelta(o, 'hp'), mana: hpDelta(o, 'mana'), fatigue: hpDelta(o, 'fatigue'), reason: reason(o) }) },
-  vitals: { gmOnly: true, ownSheet: false, audience: 'named', standsFor: p => `vitals ${p.to[0]}`, read: o => {
+  vitals: { gmOnly: true, ownSheet: false, audience: 'named', standsFor: p => `vitals ${p.to[0]} ${p.life.at}`, read: o => {
     const to = toList(own(o, 'to')), total = (k: string): number => int(0, MAX_TOTAL)(own(o, k));
     return {
       ...base(o), to: to.length === 1 ? [to[0]!] : refuse(), fight: fightId(id(own(o, 'fight'))), life: need(parseLife(own(o, 'life'), MAX_TOTAL)), mana: total('mana'), fatigue: total('fatigue'),
@@ -1024,6 +1025,14 @@ export function standsFor(ev: RoomEvent): string | null {
   // EVENTS pairs each type with the key of its own payload.
   const key = EVENTS[ev.type].standsFor as ((p: RoomEvent['payload']) => string) | null;
   return key ? key(ev.payload) : null;
+}
+/**
+ * The hunter stream of a `vitals` total (`vitals <to>`), shared across life states (`up` and `dead`), or null for any
+ * other message. Keeps life-state transitions (`dead` then `up`, or `dead` then `up` then `dead`) in order during
+ * outbox and held coalescing while still letting a newly landed total clear any older held total for the same hunter.
+ */
+export function vitalsStream(ev: RoomEvent): string | null {
+  return ev.type === 'vitals' ? `vitals ${ev.payload.to[0]}` : null;
 }
 /** The hunter an event speaks for, when its type is `ownSheet`: the server takes it only from that hunter's phone. Else null. */
 export const speaksFor = (ev: RoomEvent): SheetKey | null => (EVENTS[ev.type].ownSheet && 'by' in ev.payload ? ev.payload.by : null);

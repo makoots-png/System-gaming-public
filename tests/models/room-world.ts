@@ -743,7 +743,8 @@ const seqOf = (r: Reply): number | null => (ok(r) && 'data' in r && isObj(r.data
  */
 function sendTo(w: World, p: Phone, type: 'award' | 'status' | 'chain' | 'vitals', k: SheetKey, body: unknown): void {
   if (p.link.at !== 'live') return;
-  post(w, p, type, body, type === 'vitals' ? `vitals ${k}` : null);
+  const lifeAt = type === 'vitals' && isObj(body) && isObj(body.life) && typeof body.life.at === 'string' ? body.life.at : null;
+  post(w, p, type, body, type === 'vitals' && lifeAt ? `vitals ${k} ${lifeAt}` : null);
 }
 /** `kickSheet`: one request; the server records the removal in `_kicked` itself. */
 function kick(w: World, p: Phone, key: SheetKey): void {

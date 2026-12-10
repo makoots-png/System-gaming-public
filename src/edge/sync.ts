@@ -104,7 +104,7 @@ import { PUBLISH_IDLE, mayPut, publishStep, publishWait } from '../core/sync/pub
 import type { Publish, PublishEvent, PutAnswer } from '../core/sync/publish.ts';
 import { INTRO_WRITE_IDLE, introPollStamp, introWriteStep, keepLocalIntro } from '../core/sync/intro-write.ts';
 import type { IntroPollStamp, IntroWrite, IntroWriteEvent } from '../core/sync/intro-write.ts';
-import { connection, presenceSignature } from '../core/sync/connection.ts';
+import { connection, presenceSignature, sheetsAreFresh } from '../core/sync/connection.ts';
 import type { Connection } from '../core/sync/connection.ts';
 import { parseInvite } from '../core/sync/invite.ts';
 import type { TapKind } from '../core/sync/taps.ts';
@@ -1181,11 +1181,12 @@ export function register(app: SyncHost): void {
   const remoteSheets = (): RemoteSheet[] => {
     if (!gmRoom()) return [];
     const holders = store.get().classHolders;
+    const fresh = sheetsAreFresh(link, shown.gen);
     return Object.entries(view().sheets).flatMap(([text, s]) => {
       const key = parseSheetKey(text);
       if (!key || !('hunter' in s.data)) return [];
       const deviceId = deviceOf(key);
-      return [{ key, polledAt: view().presence[deviceId] || null, deviceId, hunterId: hunterIdOf(key), at: s.at, from: s.from, data: backedRemoteHunter(s.data.hunter, key, holders), ...(s.data.feed ? { feed: s.data.feed } : {}) }];
+      return [{ key, polledAt: view().presence[deviceId] || null, deviceId, hunterId: hunterIdOf(key), at: s.at, from: s.from, data: backedRemoteHunter(s.data.hunter, key, holders), fresh, ...(s.data.feed ? { feed: s.data.feed } : {}) }];
     });
   };
   /** The other players' hunters as this player's phone gets them (protocol.ts `HunterFace`), for the Give window; none on the GM's phone or alone. */

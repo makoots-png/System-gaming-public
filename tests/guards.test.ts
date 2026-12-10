@@ -262,9 +262,6 @@ describe('golden path registry (scripts/golden-paths.ts)', () => {
   });
 
   test('every KNOWN_GOLDEN_BUGS entry points to a real golden path and an existing test title', () => {
-    expect(KNOWN_GOLDEN_BUGS.length).toBeGreaterThanOrEqual(2);
-    expect(KNOWN_GOLDEN_BUGS.map(b => b.id)).toContain('dead-player-join-standup');
-    expect(KNOWN_GOLDEN_BUGS.map(b => b.id)).toContain('death-revive-total-collapse');
     const idSet = new Set<string>(GOLDEN_PATH_IDS);
     const issues: string[] = [];
 

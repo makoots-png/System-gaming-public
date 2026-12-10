@@ -121,7 +121,7 @@ function bleedingKai(): Phone {
 }
 const kai = (s: Save) => (s.fight as Running).rows.find(r => r.id === id('c2'))!;
 const settled = (s: Save) => (s.fight as Fight).log.filter(l => l.text.includes('Kai: Bleeding takes effect')).length;
-const vitalsFor = (s: Save) => (s.settings.sync.outbox ?? []).filter(e => e.key === `vitals ${KAI}`);
+const vitalsFor = (s: Save) => (s.settings.sync.outbox ?? []).filter(e => e.key === `vitals ${KAI} up` || e.key === `vitals ${KAI} dead`);
 
 describe('one fight command is one write', () => {
   test('a gate\'s fight starting writes the fight, its links and the gate\'s mark with its log line together, before `also`', () => {
@@ -152,6 +152,14 @@ describe('one fight command is one write', () => {
     expect(sent, 'one message under Kai\'s key: the latest totals').toHaveLength(1);
     const ev = sent.at(-1)!.letter;
     expect(ev.kind === 'event' && ev.event.type === 'vitals' && ev.event.payload.life).toEqual({ at: 'up', hp: rowHp(kai(p.save)) });
+  });
+
+  test('a lethal hit followed by the GM\'s Revive queues both Kai\'s death and revive totals in the outbox', () => {
+    const p = bleedingKai();
+    write(p, { type: 'adjust', id: id('c2'), hp: -999 });
+    write(p, { type: 'revive', id: id('c2') });
+    const lives = vitalsFor(p.save).map(e => (e.letter.kind === 'event' && e.letter.event.type === 'vitals' ? e.letter.event.payload.life.at : null));
+    expect(lives.slice(-2)).toEqual(['dead', 'up']);
   });
 
   test('a refused command writes nothing', () => {

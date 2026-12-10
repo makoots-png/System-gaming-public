@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { APPLIED_MAX, HELD_MAX, appliedOnce, hold, parseApplied, parseHeld, recordApplied } from '../src/core/applied.ts';
+import { APPLIED_MAX, HELD_MAX, appliedOnce, hold, landedHeld, parseApplied, parseHeld, recordApplied, retainedHeld } from '../src/core/applied.ts';
 import { parseEvent, standsFor } from '../src/core/protocol.ts';
 import type { EventId, RoomCode, RoomEvent } from '../src/core/protocol.ts';
 import { post } from '../src/core/sync/outbox.ts';
@@ -318,6 +318,73 @@ describe('what the GM\'s fight sends a player\'s phone', () => {
       const other = parseEvent('vitals', { eid: e(1), ...VITALS, to: ['d-player1:h2'], life: { at: 'up', hp: 9 }, statuses: [] })!;
       expect(hold(hold([], other), totals(2, 30)).map(x => x.payload.eid)).toEqual([e(1), e(2)]);
     });
+
+    test('a held death total that succeeds when a newer revive arrives lands first, recording both death and revive', () => {
+      const dead = parseEvent('vitals', { eid: e(1), ...VITALS, life: { at: 'dead' }, statuses: [] })!;
+      const up = parseEvent('vitals', { eid: e(2), ...VITALS, life: { at: 'up', hp: REVIVE_HP }, statuses: [] })!;
+      const p = phone({ fight: true, life: { at: 'up', hp: 20 } }), bad = broken(p);
+      const first = quietly(() => p.page([], [dead], () => bad));
+      expect(first.held.map(x => x.payload.eid)).toEqual([e(1)]);
+      const second = p.page(first.held, [up]);
+      expect(second.held).toEqual([]);
+      expect(p.hunter.life).toEqual({ at: 'up', hp: REVIVE_HP });
+      const facts = p.hunter.chronicle.inbox.flatMap(f => (f.kind === 'life' ? [{ news: f.news, how: f.how }] : []));
+      expect(facts.slice(-2)).toEqual([{ news: 'died', how: 'fight' }, { news: 'raised', how: 'gm' }]);
+    });
+
+    test('a held death total that still throws when a newer revive lands is dropped so it never kills the revived hunter later', () => {
+      const dead = parseEvent('vitals', { eid: e(1), ...VITALS, life: { at: 'dead' }, statuses: [] })!;
+      const up = parseEvent('vitals', { eid: e(2), ...VITALS, life: { at: 'up', hp: REVIVE_HP }, statuses: [] })!;
+      const p = phone({ fight: true, life: { at: 'up', hp: 20 } }), bad = broken(p);
+      const first = quietly(() => p.page([], [dead], () => bad));
+      expect(first.held.map(x => x.payload.eid)).toEqual([e(1)]);
+      const second = quietly(() => p.page(first.held, [up], () => p.deps, bad));
+      expect([p.hunter.life, second.held]).toEqual([{ at: 'up', hp: REVIVE_HP }, []]);
+      p.page(second.held, []);
+      expect(p.hunter.life).toEqual({ at: 'up', hp: REVIVE_HP });
+    });
+
+    test('a held death total and a thrown revive stay held in order and both land on the next working page', () => {
+      const dead = parseEvent('vitals', { eid: e(1), ...VITALS, life: { at: 'dead' }, statuses: [] })!;
+      const up = parseEvent('vitals', { eid: e(2), ...VITALS, life: { at: 'up', hp: REVIVE_HP }, statuses: [] })!;
+      const p = phone({ fight: true, life: { at: 'up', hp: 20 } }), bad = broken(p);
+      const first = quietly(() => p.page([], [dead], () => bad));
+      const second = quietly(() => p.page(first.held, [up], () => bad, bad));
+      expect(second.held.map(x => x.payload.eid)).toEqual([e(1), e(2)]);
+      const third = p.page(second.held, []);
+      expect(third.held).toEqual([]);
+      expect(p.hunter.life).toEqual({ at: 'up', hp: REVIVE_HP });
+      const facts = p.hunter.chronicle.inbox.flatMap(f => (f.kind === 'life' ? [{ news: f.news, how: f.how }] : []));
+      expect(facts.slice(-2)).toEqual([{ news: 'died', how: 'fight' }, { news: 'raised', how: 'gm' }]);
+    });
+
+    test('when held [dead, up] retries and only dead throws while up lands, dead is cleared so the next working page keeps the hunter up', () => {
+      const dead = parseEvent('vitals', { eid: e(1), ...VITALS, life: { at: 'dead' }, statuses: [] })!;
+      const up = parseEvent('vitals', { eid: e(2), ...VITALS, life: { at: 'up', hp: REVIVE_HP }, statuses: [] })!;
+      const p = phone({ fight: true, life: { at: 'up', hp: 20 } });
+      let throwsLeft = 1;
+      const deadOnlyFails: ApplyDeps = { ...p.deps, rules: () => { if (throwsLeft-- > 0) throw new Error('dead still fails'); return p.deps.rules(); } };
+      const retried = quietly(() => p.page([dead, up], [], () => p.deps, deadOnlyFails));
+      expect([p.hunter.life, retried.held]).toEqual([{ at: 'up', hp: REVIVE_HP }, []]);
+      const next = p.page(retried.held, []);
+      expect([p.hunter.life, next.held]).toEqual([{ at: 'up', hp: REVIVE_HP }, []]);
+      // landedHeld preserves any held entry after the landed one while clearing earlier ones of the same hunter
+      const deadLater = parseEvent('vitals', { eid: e(3), ...VITALS, life: { at: 'dead' }, statuses: [] })!;
+      expect(landedHeld([dead, up, deadLater], up).map(x => x.payload.eid)).toEqual([e(3)]);
+    });
+
+    test('retainedHeld keeps held [dead1] when an incoming page brings [up2, dead3], so dead1 still retries before up2', () => {
+      const dead1 = parseEvent('vitals', { eid: e(1), ...VITALS, life: { at: 'dead' }, statuses: [] })!;
+      const up2 = parseEvent('vitals', { eid: e(2), ...VITALS, life: { at: 'up', hp: REVIVE_HP }, statuses: [] })!;
+      const dead3 = parseEvent('vitals', { eid: e(3), ...VITALS, life: { at: 'dead' }, statuses: [] })!;
+      expect(retainedHeld([dead1], [up2, dead3]).map(x => x.payload.eid)).toEqual([e(1)]);
+      const p = phone({ fight: true, life: { at: 'up', hp: 20 } });
+      const res = p.page([dead1], [up2, dead3]);
+      expect(res.held).toEqual([]);
+      expect(p.hunter.life).toEqual({ at: 'dead' });
+      const facts = p.hunter.chronicle.inbox.flatMap(f => (f.kind === 'life' ? [{ news: f.news, how: f.how }] : []));
+      expect(facts.slice(-3)).toEqual([{ news: 'died', how: 'fight' }, { news: 'raised', how: 'gm' }, { news: 'died', how: 'fight' }]);
+    });
   });
 
   test('another player\'s step or cast changes nothing on this phone', () => {
@@ -342,16 +409,30 @@ describe('a hunter\'s life in the GM\'s fight reaches its sheet in the fight\'s 
     expect(lifeFacts(p.hunter).at(-1)).toEqual({ news: 'died', how: 'fight' });
   });
 
-  // Fails today, so it waits as a todo: the GM's outbox keeps one total a hunter (protocol.ts `standsFor`), so the death
-  // is let go and the sheet reads up to up: no death, no revive and no levels lost. Keeping a total of
-  // each life state apart is a design call (it undoes unit 2's "a later total stands for an earlier one" and lets an older
-  // held total land after a newer one); notes-dead-row.md section 10 has both ways. `bun test --todo` runs it.
-  test.todo('a death then the GM\'s Revive posted while the room is away reach the sheet as a death and the GM\'s revive (notes-dead-row.md section 10, leftover 2)', () => {
+  test('a death then the GM\'s Revive posted while the room is away reach the sheet as a death and the GM\'s revive (notes-dead-row.md section 10, leftover 2)', () => {
     const dead = parseEvent('vitals', { eid: e(1), ...totals({ at: 'dead' }) })!, up = parseEvent('vitals', { eid: e(2), ...totals({ at: 'up', hp: REVIVE_HP }) })!;
     const box = [dead, up].reduce((b: Outbox, ev) => post(b, 'ABCD23' as RoomCode, { kind: 'event', event: ev }, standsFor(ev)).box, []);
-    const p = phone({ fight: true, life: { at: 'up', hp: 5 } });
+    const p = phone({ fight: true, level: 30, life: { at: 'up', hp: 5 } });
     for (const x of box) if (x.letter.kind === 'event') applyRoomEvent(x.letter.event, p.deps);
     expect(lifeFacts(p.hunter).slice(-2)).toEqual([{ news: 'died', how: 'fight' }, { news: 'raised', how: 'gm' }]);
+    expect(p.hunter.level, 'the GM revive after the death still costs levels').toBeLessThan(30);
+    expect(p.hunter.life).toEqual({ at: 'up', hp: REVIVE_HP });
+  });
+
+  test('two death-and-revive cycles posted while the room is away all reach the sheet in order', () => {
+    const evs = [
+      parseEvent('vitals', { eid: e(1), ...totals({ at: 'dead' }) })!,
+      parseEvent('vitals', { eid: e(2), ...totals({ at: 'up', hp: REVIVE_HP }) })!,
+      parseEvent('vitals', { eid: e(3), ...totals({ at: 'dead' }) })!,
+      parseEvent('vitals', { eid: e(4), ...totals({ at: 'up', hp: REVIVE_HP }) })!,
+    ];
+    const box = evs.reduce((b: Outbox, ev) => post(b, 'ABCD23' as RoomCode, { kind: 'event', event: ev }, standsFor(ev)).box, []);
+    const p = phone({ fight: true, life: { at: 'up', hp: 5 } });
+    for (const x of box) if (x.letter.kind === 'event') applyRoomEvent(x.letter.event, p.deps);
+    expect(lifeFacts(p.hunter).slice(-4)).toEqual([
+      { news: 'died', how: 'fight' }, { news: 'raised', how: 'gm' },
+      { news: 'died', how: 'fight' }, { news: 'raised', how: 'gm' },
+    ]);
   });
 
   test('the GM\'s Revive in the fight stands a dead sheet up at the row\'s HP, recorded as the GM\'s revive', () => {

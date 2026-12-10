@@ -1,6 +1,4 @@
 # file	title	reason	date
-tests/applied.test.ts	a death then the GM's Revive posted while the room is away reach the sheet as a death and the GM's revive (notes-dead-row.md section 10, leftover 2)	Known GP-05 bug: outbox standsFor collapses death + Revive totals (scheduled in F23)	2026-12-09
-tests/e2e/table-turn.e2e.ts	a player who died while the GM's phone was away stays dead when the GM adds them to the fight: the row joins with the death (notes-dead-row.md section 10, leftover 1)	Known GP-05 bug: stale sheet stands up a dead player on fight join (scheduled in F23)	2026-12-09
 tests/fight-sim-mythics.test.ts	${row.name} (${open})	B9 keystone balance rows wait on K4/K5 Focused build setup	2026-12-09
 tests/mythic-phases-edges.test.ts	probe: omenBanner for Stars Fall uses British spelling "centre" instead of "center" (plain-copy lane owns the words)	British spelling probe owned by plain-copy lane	2026-12-09
 tests/server-rooms.test.ts	const pgOnly = PG ? describe : describe.skip;	Postgres-only suite runs when DATABASE_URL is set (public CI unit-postgres job)	2026-12-09

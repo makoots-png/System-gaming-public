@@ -644,28 +644,7 @@ export const GOLDEN_PATHS: readonly GoldenPath[] = [
 ];
 
 /** Open golden-path bugs tracked directly beside the registry until fixed. */
-export const KNOWN_GOLDEN_BUGS: readonly KnownGoldenBug[] = [
-  {
-    id: 'dead-player-join-standup',
-    path: 'GP-05',
-    summary: 'A player who died while the GM\'s phone was away is stood up when the GM adds them to a fight, read as a GM raise with levels lost.',
-    test: {
-      file: 'tests/e2e/table-turn.e2e.ts',
-      title: 'a player who died while the GM\'s phone was away stays dead when the GM adds them to the fight: the row joins with the death (notes-dead-row.md section 10, leftover 1)',
-    },
-    notes: 'notes-dead-row.md section 10, leftover 1 (tracked in tests/skips.tsv; fix scheduled in unit F23)',
-  },
-  {
-    id: 'death-revive-total-collapse',
-    path: 'GP-05',
-    summary: 'A death and a GM Revive posted while the room is away collapse into one outbox total, so the sheet records no death, no revive, and no levels lost.',
-    test: {
-      file: 'tests/applied.test.ts',
-      title: 'a death then the GM\'s Revive posted while the room is away reach the sheet as a death and the GM\'s revive (notes-dead-row.md section 10, leftover 2)',
-    },
-    notes: 'notes-dead-row.md section 10, leftover 2 (tracked in tests/skips.tsv; fix scheduled in unit F23)',
-  },
-];
+export const KNOWN_GOLDEN_BUGS: readonly KnownGoldenBug[] = [];
 
 const BY_ID: ReadonlyMap<GoldenPathId, GoldenPath> = new Map(GOLDEN_PATHS.map(p => [p.id, p]));
 

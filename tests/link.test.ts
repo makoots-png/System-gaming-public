@@ -2,6 +2,8 @@
 // leaves and loses a room. Each test plays taps, timers and server replies and reads the state and the effects.
 import { describe, expect, test } from 'bun:test';
 import { WAKE_DEBOUNCE_MS, boot, hiddenWait, paceOf, reduce, streamWait } from '../src/core/sync/link.ts';
+import { sheetsAreFresh } from '../src/core/sync/connection.ts';
+import { staleRemoteWords } from '../src/core/combat/refusal-words.ts';
 import type { Gen, GmKey, Link, LinkCall, LinkEffect, LinkEvent, LinkResult, LinkNotice } from '../src/core/sync/link.ts';
 import type { FightDoc, RoomCode } from '../src/core/protocol.ts';
 
@@ -703,5 +705,27 @@ describe('live SSE wake', () => {
   test('stream reconnect backoff rises from 1 s to 30 s cap and debounce is 40 ms', () => {
     expect(WAKE_DEBOUNCE_MS).toBe(40);
     expect([1, 2, 3, 4, 5, 6, 7, 10].map(streamWait)).toEqual([1000, 2000, 5000, 10000, 20000, 30000, 30000, 30000]);
+  });
+});
+
+describe('fresh-sheet gate for remote fight joins (F23)', () => {
+  test('sheetsAreFresh is true only when live, healthy, and shown in the current link gen', () => {
+    const gm = gmInA();
+    expect(sheetsAreFresh(gm.state, gm.state.gen)).toBe(true);
+    expect(sheetsAreFresh(gm.state, null), 'before first poll in stretch').toBe(false);
+    expect(sheetsAreFresh(gm.state, (gm.state.gen - 1) as Gen), 'stale gen from earlier stretch').toBe(false);
+    gm.tap({ type: 'offline' });
+    expect(sheetsAreFresh(gm.state, gm.state.gen), 'offline link is not fresh').toBe(false);
+    gm.tap({ type: 'online' });
+    expect(sheetsAreFresh(gm.state, gm.state.gen), 'poll still in flight after online is not fresh yet').toBe(false);
+    gm.reply({ type: 'polled', cursor: 10, more: false, pace: 'table', fightAt: null });
+    expect(sheetsAreFresh(gm.state, gm.state.gen), 'fresh again once the reconnect poll lands').toBe(true);
+    expect(sheetsAreFresh(fresh().state, fresh().state.gen), 'idle is never fresh').toBe(false);
+  });
+
+  test('staleRemoteWords names one hunter or counts and lists multiple hunters', () => {
+    expect(staleRemoteWords(['Kai'])).toBe("Your phone is not connected to the room, so Kai's sheet may be out of date. Reconnect, then add Kai.");
+    expect(staleRemoteWords(['Kai', 'Mira'])).toBe('Your phone is not connected to the room, so 2 player sheets may be out of date (Kai, Mira). Reconnect, then add them.');
+    expect(staleRemoteWords([])).toBe('Your phone is not connected to the room, so player sheets may be out of date. Reconnect, then add them.');
   });
 });

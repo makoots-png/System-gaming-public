@@ -238,10 +238,7 @@ test('the GM\'s card offers Revive on a dead player\'s hunter, and not while it 
   });
 });
 
-// Fails today, so it is fixme: the GM's phone builds the row from the sheet it last read (up at 45), and the join's
-// write-back then stands the player's dead sheet up (read as the GM's raise, levels lost). Which way to fix it (the join waits for a fresh read of the sheet,
-// or the row takes a sheet pushed before the join) is a design call: notes-dead-row.md section 10, leftover 1.
-test.fixme('a player who died while the GM\'s phone was away stays dead when the GM adds them to the fight: the row joins with the death (notes-dead-row.md section 10, leftover 1)', async ({ device }) => {
+test('a player who died while the GM\'s phone was away stays dead when the GM adds them to the fight: the row joins with the death (notes-dead-row.md section 10, leftover 1)', async ({ device }) => {
   const { gm, player } = await room(device, [], { blockServiceWorker: true, allowConsole: [/ERR_INTERNET_DISCONNECTED|net::ERR|Failed to fetch/] });
   const dead = { at: 'dead' };
   await gm.context().setOffline(true);
@@ -251,16 +248,58 @@ test.fixme('a player who died while the GM\'s phone was away stays dead when the
   await player.locator('#view-status [data-hpamt]').fill('999');
   await player.locator('#view-status [data-hpdmg]').tap();
   await expect.poll(() => player.evaluate(() => hunterApp.store.active().life)).toEqual(dead);
+  await expect.poll(() => player.evaluate(() => hunterApp.api.sync.detail().unsent), { timeout: 15_000 }).toBe(false);
   await go(gm, 'combat');
-  for (const label of [`${HUNTER} (player phone)`, await gm.evaluate(() => hunterApp.store.active().name as string)]) {
-    await combat(gm).locator('[data-hsel]').selectOption({ label });
+
+  await test.step('while offline, adding the remote player is refused with a warning and local hunters can still join', async () => {
+    await combat(gm).locator('[data-hsel]').selectOption({ label: `${HUNTER} (player phone)` });
     await combat(gm).locator('[data-addh]').tap();
-  }
+    await expect(gm.locator('.toast', { hasText: `Your phone is not connected to the room, so ${HUNTER}'s sheet may be out of date. Reconnect, then add ${HUNTER}.` })).toBeVisible();
+    expect(await gm.evaluate(n => (hunterApp.store.get().fight?.rows ?? []).some((r: any) => r.name === n), HUNTER)).toBe(false);
+    const gmHunter = await gm.evaluate(() => hunterApp.store.active().name as string);
+    await combat(gm).locator('[data-hsel]').selectOption({ label: gmHunter });
+    await combat(gm).locator('[data-addh]').tap();
+    expect(await gm.evaluate(n => (hunterApp.store.get().fight?.rows ?? []).some((r: any) => r.name === n), gmHunter)).toBe(true);
+  });
+
+  await test.step('after reconnecting, the GM reads the dead sheet, adds the player dead, and the player stays dead with no false raise', async () => {
+    await gm.context().setOffline(false);
+    await expect.poll(() => gm.evaluate(n => (hunterApp.api.sync.remoteSheets() as any[]).find(r => r.data.name === n)?.fresh ?? false, HUNTER), { timeout: 20_000 }).toBe(true);
+    await combat(gm).locator('[data-hsel]').selectOption({ label: `${HUNTER} (player phone)` });
+    await combat(gm).locator('[data-addh]').tap();
+    await expect.poll(() => gm.evaluate(() => (hunterApp.store.get().settings.sync.outbox ?? []).length), { timeout: 20_000 }).toBe(0);
+    await expect.poll(() => player.evaluate(n => (hunterApp.api.sync.doc('fight') as any)?.rows?.some((r: any) => r.name === n) ?? false, HUNTER), { timeout: 20_000 }).toBe(true);
+    await expect.poll(async () => (await fightRow(gm, HUNTER)).life, { timeout: 20_000 }).toEqual(dead);
+    await expect.poll(() => player.evaluate(() => hunterApp.store.active().life), { timeout: 20_000 }).toEqual(dead);
+    expect(await player.evaluate(() => hunterApp.store.active().chronicle.inbox.filter((f: any) => f.kind === 'life' && f.news === 'raised'))).toEqual([]);
+  });
+});
+
+test('a death and GM Revive posted while the GM\'s phone is offline both reach the player\'s sheet as a death and a GM revive', async ({ device }) => {
+  const { gm, player } = await room(device, [], { blockServiceWorker: true, allowConsole: [/ERR_INTERNET_DISCONNECTED|net::ERR|Failed to fetch/] });
+  await fight(gm, player, { x: 2, y: 10 }, { ally: true });
+  await combat(gm).locator('.cmb-row', { hasText: HUNTER }).locator('.cmb-pick').tap();
+  const card = combat(gm).locator('.cmb-card');
+
+  await gm.context().setOffline(true);
+  await expect.poll(() => gm.evaluate(() => hunterApp.api.sync.status())).toBe('offline');
+  await card.locator('[data-defeat]').tap();
+  await expect(card.locator('[data-revive]')).toBeVisible();
+  await card.locator('[data-revive]').tap();
+  await expect(card.locator('[data-defeat]')).toBeVisible();
+  // Both totals wait in the GM's outbox in order: dead first, then up
+  const queued = await gm.evaluate(() => (hunterApp.store.get().settings.sync.outbox ?? [])
+    .filter((e: any) => e.letter?.kind === 'event' && e.letter.event.type === 'vitals')
+    .map((e: any) => e.letter.event.payload.life.at));
+  expect(queued).toEqual(['dead', 'up']);
+
   await gm.context().setOffline(false);
   await expect.poll(() => gm.evaluate(() => (hunterApp.store.get().settings.sync.outbox ?? []).length), { timeout: 20_000 }).toBe(0);
-  await expect.poll(() => player.evaluate(n => (hunterApp.api.sync.doc('fight') as any)?.rows?.some((r: any) => r.name === n) ?? false, HUNTER), { timeout: 20_000 }).toBe(true);
-  await expect.poll(async () => (await fightRow(gm, HUNTER)).life, { timeout: 20_000 }).toEqual(dead);
-  await expect.poll(() => player.evaluate(() => hunterApp.store.active().life), { timeout: 20_000 }).toEqual(dead);
+  await expect.poll(
+    () => player.evaluate(() => hunterApp.store.active().chronicle.inbox.filter((f: any) => f.kind === 'life').map((f: any) => [f.news, f.how])),
+    { timeout: 20_000 },
+  ).toEqual([['died', 'fight'], ['raised', 'gm']]);
+  expect(await player.evaluate(() => hunterApp.store.active().life)).toEqual({ at: 'up', hp: 1 });
 });
 
 test('a player\'s −5 on their own sheet during the GM\'s fight is turned down with a word, and their HP stays the fight\'s', async ({ device }) => {

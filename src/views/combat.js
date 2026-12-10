@@ -35,7 +35,7 @@ import { EVERYTHING, eyesChoices, fightBodies, fightDodge, fightGround, pinKeyOf
 import { SCREEN, buildDrawer, mapSlot } from '../core/combat/map-mount.ts';
 import { hunterRow, monsterRows, npcRows, remoteRow, remoteShadowRow, shadowRow } from '../core/combat/rows.ts';
 import { TABLE_REFUSALS, fightDoc, fightWire } from '../core/combat/fight-doc.ts';
-import { REFUSAL_WORDS, TABLE_REFUSAL_WORDS } from '../core/combat/refusal-words.ts';
+import { REFUSAL_WORDS, TABLE_REFUSAL_WORDS, staleRemoteWords } from '../core/combat/refusal-words.ts';
 import { combatantId } from '../core/combat/ability-types.ts';
 import { tick } from '../core/combat/timeline.ts';
 import { MAX_ZONES, zoneId } from '../core/combat/zones.ts';
@@ -376,6 +376,26 @@ export function register(app) {
   const shadowJoin = (s, hunter, ownerRowId) => ({ row: shadowRow(s, hunter, ownerRowId, newId(), rules()), monsterId: null });
   /** @returns {JoinRow} */
   const remoteShadowJoin = (s, key, ownerRowId) => ({ row: remoteShadowRow(s, key, ownerRowId, newId(), rules()), monsterId: null });
+  /**
+   * The one fresh-sheet gate for remote fight joins: builds `JoinRow`s only from fresh sheets and names every skipped
+   * stale sheet so no join path can stand up a dead remote player from a cached sheet.
+   * @template {import('../core/api.ts').RemoteSheet} T
+   * @param {readonly T[]} list
+   * @param {(r: T) => JoinRow | null} [build]
+   */
+  function freshRemoteJoins(list, build = remoteJoin) {
+    /** @type {JoinRow[]} */
+    const joins = [];
+    /** @type {string[]} */
+    const stale = [];
+    for (const r of list) {
+      if (r.fresh) {
+        const j = build(r);
+        if (j) joins.push(j);
+      } else stale.push(r.data.name);
+    }
+    return { joins, stale };
+  }
 
   // S06/F07: another GM device is already running the room's fight; replacing it needs a confirm.
   const otherGMRunning = () => { const d = inRoomAsGM() && A().sync.doc('fight'); const me = store.get().settings.deviceId; return !!(d && d.active && !d.ended && d.by && d.by !== me); };
@@ -870,8 +890,9 @@ export function register(app) {
     const shownHs = visibleLocalHunters(hs, { hasRemotes: rs.length > 0, R });
     const partyItems = [
       ...shownHs.map(h => `<label class="cmb-chk"><input type="checkbox" name="hid" value="${esc(h.id)}"${defHids.has(h.id) ? ' checked' : ''}> <span>${esc(h.name)}</span></label>`),
-      ...rs.map(r => `<label class="cmb-chk"><input type="checkbox" name="rkey" value="${esc(r.key)}"${defRkeys.has(r.key) ? ' checked' : ''}> <span>${esc(r.data.name)}</span></label>`),
+      ...rs.map(r => `<label class="cmb-chk"><input type="checkbox" name="rkey" value="${esc(r.key)}"${r.fresh && defRkeys.has(r.key) ? ' checked' : ''}${r.fresh ? '' : ' disabled'}> <span>${esc(r.data.name)}${r.fresh ? '' : ' (reconnect to add)'}</span></label>`),
     ].join('');
+    const stalePartyHint = rs.some(r => !r.fresh) ? '<p class="cmb-hint">Your phone is not connected to the room. Reconnect before adding players from other phones.</p>' : '';
     const alliesHtml = allies.length
       ? `<fieldset class="cmb-party" data-npc-pick><legend>${esc(PARTY_SCALE_WORDS.alliesLegend)}</legend>${allies.map(n => `<label class="cmb-chk"><input type="checkbox" name="nid" value="${esc(n.id)}"${defNids.has(n.id) ? ' checked' : ''}> <span>${esc(n.name)} (${esc(n.rank)})</span></label>`).join('')}</fieldset>`
       : '';
@@ -886,6 +907,7 @@ export function register(app) {
         el.innerHTML = `${o.body ? `<p class="n-body">${esc(o.body)}</p>` : ''}
           ${wavesHtml}
           <fieldset class="cmb-party"><legend>Party</legend>${partyItems || '<p class="empty">No hunters yet.</p>'}</fieldset>
+          ${stalePartyHint}
           ${alliesHtml}
           ${o.scalesWithParty ? '<p class="n-body" data-party-scale></p>' : ''}
           ${autoHtml}
@@ -990,12 +1012,15 @@ export function register(app) {
     const f = fight(), have = haveKeys(f);
     const joining = Boolean(f && f.phase !== 'ended' && o.gateId && refs().gate === o.gateId);
     const hs = store.get().hunters.filter(h => pick.hids.includes(h.id) && !have.ids.has(h.id)).map(hunterJoin);
-    const rs = remoteList().filter(r => pick.rkeys.includes(r.key) && !have.rem.has(r.key)).map(remoteJoin);
+    const { joins: rs, stale: staleRemotes } = freshRemoteJoins(remoteList().filter(r => pick.rkeys.includes(r.key) && !have.rem.has(r.key)));
+    if (staleRemotes.length) toast(staleRemoteWords(staleRemotes), 'warning');
     const ns = pick.nids.flatMap(nid => {
       const npc = A().npcs.get(nid);
       return npc ? npcRows(npc, [newId()], rules(), { side: 'party' }).map(row => ({ row, monsterId: null })) : [];
     });
     const partyJoins = [...hs, ...rs, ...ns];
+    const hasPartyAlready = Boolean(f && f.rows.some(r => r.side === 'party'));
+    if (staleRemotes.length && !partyJoins.length && !hasPartyAlready) { scheduleNpcAuto(); return false; }
     const pickedWave = o.waves && pick.wave ? o.waves.find(w => w.id === pick.wave) : null;
     const waveRows = pickedWave ? pickedWave.rows(joining) : o.buildFoes ? o.buildFoes(joining) : (cs || []);
     const foeRows = waveRows.filter(j => j.row.side === 'foe');
@@ -1180,7 +1205,7 @@ export function register(app) {
 .cmb-autorow{display:flex;flex-direction:column;gap:4px;min-width:0}
 .cmb-autorow .seg>button{min-height:var(--control-h);min-width:0}
 .cmb-party.cmb-autopick{display:flex;flex-direction:column;gap:8px;min-width:0}
-.cmb-autopick .cmb-hint,.cmb-npcauto .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
+.cmbd-win .cmb-hint,.cmb-autopick .cmb-hint,.cmb-npcauto .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-adj{display:flex;flex-direction:column;gap:4px}.cmb-adj-box{display:flex;flex-direction:column;gap:6px}.cmb-adj .cmb-step{flex-wrap:wrap;justify-content:space-between;width:100%}.cmb-adj .cmb-step .lbl{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}.cmb-adj .cmb-step-btns{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}.cmb-adj-in{width:4.5em;min-height:var(--control-h);padding:4px 6px;text-align:center;font-family:var(--font-mono);color:var(--ice)}.cmb-adj .seg>button{min-width:0}.cmb-adj .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-eyes{display:flex;flex-direction:column;gap:4px}.cmb-eyes .seg>button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .win.cmb-mapmode .cmb-log{max-height:none}
@@ -1974,14 +1999,22 @@ export function register(app) {
       if (b.hasAttribute('data-addh')) {
         const ref = pickedRef(pickables(store.get().hunters, remoteList()), val('[data-hsel]')), have = haveKeys(f);
         const rm = ref && ref.kind === 'remote' ? remoteList().find(x => x.key === ref.remote) : null;
-        if (rm) { if (!have.rem.has(rm.key)) add([remoteJoin(rm)]); return; }
+        if (rm) {
+          if (have.rem.has(rm.key)) return;
+          const { joins, stale } = freshRemoteJoins([rm]);
+          if (stale.length) { toast(staleRemoteWords(stale), 'warning'); return; }
+          add(joins);
+          return;
+        }
         const h = ref && ref.kind === 'local' ? store.hunter(ref.hunterId) : null; if (h && !have.ids.has(h.id)) add([hunterJoin(h)]); return;
       }
       if (b.hasAttribute('data-addparty')) {
         const have = haveKeys(f), R = rules();
         const def = defaultParty(store.get().hunters, remoteList(), { inRoom: inRoomAsGM(), nowMs: A().sync.serverNow(), R });
-        const hs = def.hunters.filter(h => !have.ids.has(h.id)).map(hunterJoin), rs = def.remotes.filter(x => !have.rem.has(x.key)).map(remoteJoin);
+        const hs = def.hunters.filter(h => !have.ids.has(h.id)).map(hunterJoin);
+        const { joins: rs, stale: staleRemotes } = freshRemoteJoins(def.remotes.filter(x => !have.rem.has(x.key)));
         if (hs.length + rs.length && add([...hs, ...rs])) { toast(`${hs.length + rs.length} hunter${hs.length + rs.length === 1 ? '' : 's'} added.`, 'info', { key: 'combat-add' }); }
+        if (staleRemotes.length) toast(staleRemoteWords(staleRemotes), 'warning');
         return;
       }
       if (b.hasAttribute('data-addm')) {
@@ -2016,11 +2049,13 @@ export function register(app) {
           const rm = remoteList().find(x => x.key === ownerKey), s = rm && (rm.data.shadows || []).find(x => x.id === sid);
           if (!rm || !s) return;
           const ownerRow = f ? f.rows.find(x => remoteKeyOf(x) === rm.key) : null;
+          const { joins, stale } = freshRemoteJoins([rm], x => (ownerRow ? remoteShadowJoin(s, x.key, ownerRow.id) : null));
+          if (stale.length) { toast(staleRemoteWords(stale), 'warning'); return; }
           if (!ownerRow) { toast(`Add ${rm.data.name} first, then ${rm.data.name}'s shadows.`, 'warning'); return; }
           if (f && f.rows.some(x => x.holder && x.holder.kind === 'remoteShadow' && x.holder.remote === rm.key && x.holder.shadowId === s.id)) {
             toast(REFUSAL_WORDS.duplicate, 'warning'); return;
           }
-          add([remoteShadowJoin(s, rm.key, ownerRow.id)]); return;
+          add(joins); return;
         }
         return;
       }

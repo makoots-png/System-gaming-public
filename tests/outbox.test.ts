@@ -3,7 +3,7 @@ import {
   ENTRY_EVENTS, IdTaken, OUTBOX_MAX, REFUSED_KEEP, callOf, entryTransition, next, parseOutbox, post, rebound, reloaded, roomGone, sentEvent, step, waiting,
 } from '../src/core/sync/outbox.ts';
 import type { Entry, EntryEventType, KeptState, Letter, Outbox } from '../src/core/sync/outbox.ts';
-import { newEvent, parseEvent } from '../src/core/protocol.ts';
+import { newEvent, parseEvent, standsFor } from '../src/core/protocol.ts';
 import type { RoomCode, RoomEvent } from '../src/core/protocol.ts';
 import { hid } from './fixtures/ids.ts';
 
@@ -105,6 +105,32 @@ describe('the outbox', () => {
     box = posted(box, A, used('progress 3'), 'quest q1');
     expect(box.map(e => [(eventOf(e).payload as { name: string }).name, e.at])).toEqual([['progress 2', 'sending'], ['progress 3', 'queued']]);
     expect(posted(box, B, used('other room'), 'quest q1')).toHaveLength(3);
+  });
+
+  test('vitals totals coalesce within one life state, while death and revive transitions stay in order', () => {
+    const vit = (to: string, life: { at: 'up'; hp: number } | { at: 'dead' }): Letter => {
+      const event = newEvent('vitals', { to: [to as never], fight: 'f1' as never, life, mana: 3, fatigue: 0, statuses: [], reason: '' }, { device: 'd-gm', now: 2_000_000 + n++, rand: 0.5 });
+      if (!event) throw new Error('not an event');
+      return { kind: 'event', event };
+    };
+    const push = (box: Outbox, l: Letter): Outbox => posted(box, A, l, l.kind === 'event' ? standsFor(l.event) : null);
+    const lives = (box: Outbox) => box.map(e => (eventOf(e).type === 'vitals' ? (eventOf(e).payload as { life: { at: string; hp?: number } }).life : null));
+
+    let b1 = push(push([], vit('d-p1:h1', { at: 'up', hp: 30 })), vit('d-p1:h1', { at: 'up', hp: 12 }));
+    expect(lives(b1), 'consecutive up totals coalesce').toEqual([{ at: 'up', hp: 12 }]);
+
+    let b2 = push(push([], vit('d-p1:h1', { at: 'dead' })), vit('d-p1:h1', { at: 'up', hp: 1 }));
+    expect(lives(b2), 'dead then revive stays two entries').toEqual([{ at: 'dead' }, { at: 'up', hp: 1 }]);
+
+    // dead -> revive -> heal -> dead -> revive preserves every transition while coalescing the consecutive up updates
+    let b3 = push(b2, vit('d-p1:h1', { at: 'up', hp: 20 }));
+    b3 = push(b3, vit('d-p1:h1', { at: 'dead' }));
+    b3 = push(b3, vit('d-p1:h1', { at: 'up', hp: 1 }));
+    expect(lives(b3)).toEqual([{ at: 'dead' }, { at: 'up', hp: 20 }, { at: 'dead' }, { at: 'up', hp: 1 }]);
+
+    // another hunter's dead total does not block coalescing for this hunter
+    let b4 = push(push(push([], vit('d-p1:h1', { at: 'up', hp: 30 })), vit('d-p2:h2', { at: 'dead' })), vit('d-p1:h1', { at: 'up', hp: 10 }));
+    expect(lives(b4)).toEqual([{ at: 'dead' }, { at: 'up', hp: 10 }]);
   });
 
   test(`a full box (${OUTBOX_MAX}) lets the oldest refusal go first, then the oldest queued message, and says which`, () => {

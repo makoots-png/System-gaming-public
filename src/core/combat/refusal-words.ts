@@ -66,3 +66,13 @@ export function chargeRefusalWords(f: ChargeFailure, voice: 'player' | 'gm' = 'p
     default: return f satisfies never;
   }
 }
+
+/** What the GM reads when one or more remote players cannot join a fight because this phone is not connected to the room. */
+export function staleRemoteWords(names: readonly string[]): string {
+  if (names.length === 0) return 'Your phone is not connected to the room, so player sheets may be out of date. Reconnect, then add them.';
+  if (names.length === 1) {
+    const name = names[0]!;
+    return `Your phone is not connected to the room, so ${name}'s sheet may be out of date. Reconnect, then add ${name}.`;
+  }
+  return `Your phone is not connected to the room, so ${names.length} player sheets may be out of date (${names.join(', ')}). Reconnect, then add them.`;
+}

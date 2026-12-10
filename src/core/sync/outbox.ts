@@ -11,7 +11,7 @@
 //
 // One entry's life is a machine (docs/state-machines.md, "A message to the room"): `queued`, `sending`, then `sent`,
 // `refused` (the room answered 4xx: kept, with the reason, until the box is full of them) or `dropped`.
-import { API_ERRORS, parseEvent, parseRoomCode, sentAgain } from '../protocol.ts';
+import { API_ERRORS, parseEvent, parseRoomCode, sentAgain, vitalsStream } from '../protocol.ts';
 import type { RoomCode, RoomEvent } from '../protocol.ts';
 import { atSync } from '../save-step.ts';
 import { parseSaveId } from '../ids.ts';
@@ -101,6 +101,28 @@ const what = (l: Letter): string => (l.kind === 'event' ? `${l.event.type} messa
 /** Whether `b`, under the id of `a`, is the same letter again (`sentAgain` in src/core/protocol.ts for an event). */
 const sameLetter = (a: Letter, b: Letter): boolean =>
   a.kind === 'event' && b.kind === 'event' ? sentAgain(a.event, b.event) : a.kind === b.kind;
+const streamOf = (l: Letter): string | null => (l.kind === 'event' ? vitalsStream(l.event) : null);
+/**
+ * `box` without queued entries of `room` that a newer post of `letter` under `key` replaces.
+ * For `vitals` totals (whose `key` splits by life state: `vitals <to> up` vs `vitals <to> dead`), stops before the
+ * latest queued entry of the same hunter in another life state so offline `dead -> revive -> dead` keeps every
+ * transition in order while consecutive same-state updates still coalesce.
+ */
+function withoutSuperseded(box: Outbox, room: RoomCode, letter: Letter, key: string | null): Entry[] {
+  if (key === null) return [...box];
+  const stream = streamOf(letter);
+  let barrier = -1;
+  if (stream !== null) {
+    for (let i = box.length - 1; i >= 0; i--) {
+      const e = box[i]!;
+      if (e.room === room && e.at === 'queued' && e.key !== key && streamOf(e.letter) === stream) {
+        barrier = i;
+        break;
+      }
+    }
+  }
+  return box.filter((e, i) => !(i > barrier && e.key === key && e.room === room && e.at === 'queued'));
+}
 /**
  * `letter` for `room`, queued as the newest. The same letter again changes nothing (a post repeated); a different one
  * under an id the box holds throws `IdTaken`, as the room refuses it (server.ts `addEvent`). With `key`, a queued entry
@@ -110,7 +132,7 @@ const sameLetter = (a: Letter, b: Letter): boolean =>
 export function post(box: Outbox, room: RoomCode, letter: Letter, key: string | null = null, max = OUTBOX_MAX): Posted {
   const id = idOf(letter), held = box.find(e => e.id === id);
   if (held) { if (sameLetter(held.letter, letter)) return { box, dropped: [] }; throw new IdTaken(id, held.letter, letter); }
-  let next: Entry[] = [...box.filter(e => !(key !== null && e.key === key && e.room === room && e.at === 'queued')), { id, room, letter, key, at: 'queued' }];
+  let next: Entry[] = [...withoutSuperseded(box, room, letter, key), { id, room, letter, key, at: 'queued' }];
   const dropped: Entry[] = [];
   while (next.length > max) {
     const at = next.findIndex(e => e.at === 'refused'), q = at >= 0 ? at : next.findIndex(e => e.at === 'queued' && e.id !== id);

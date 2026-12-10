@@ -14,7 +14,7 @@ import { heldItem } from '../core/hunter/inventory.ts';
 import { chained, issueQuest, withTold } from '../core/hunter/quests.ts';
 import { SECRET_WORDS } from '../core/hunter/quest-secret.ts';
 import { told } from '../core/session-log.ts';
-import { appliedOnce, hold, replaced, unhold } from '../core/applied.ts';
+import { appliedOnce, hold, landedHeld, replaced, retainedHeld, superseded } from '../core/applied.ts';
 import { askAnswered } from '../core/sync/asked.ts';
 import { stashLanded } from '../core/trade/stash.ts';
 import { wordLanded } from '../core/sync/word.ts';
@@ -627,13 +627,15 @@ export type PageLanded = { save: Save; held: RoomEvent[]; fresh: RoomEvent[]; te
  * (src/core/applied.ts `hold`) and then the page's, each landed with its id (`appliedOnce`) on the save the one before
  * left, so sync.ts writes the whole page and its cursor in one write: a reload finds all of a page's lands with its
  * cursor, or none and the page is read again. An event whose applier throws is held, so the cursor may move past it, and
- * it is tried again with the next page; a throw is warned each time. A held event that a newer one stands in for
- * (`replaced`: a later total for the same hunter) leaves untried, so it never lands after the newer one. Nothing is
- * told here: `tells` run after the write. `appOf` gives each event of the page the app it tells through (`awayDeps` for
- * one sent while this phone was out of the room); a held event tells through `app`.
+ * it is tried again with the next page; a throw is warned each time. `retainedHeld` drops any held event replaced by a
+ * newer one of the same `standsFor` key while keeping a `vitals` total in another life state (such as `dead` before
+ * `up`) so it can retry in order; once a retried (`landedHeld`) or new (`superseded`) `vitals` total lands, any earlier
+ * held total for that hunter is cleared so it can never land out of order later. Nothing is told here: `tells` run after
+ * the write. `appOf` gives each event of the page the app it tells through (`awayDeps` for one sent while this phone was
+ * out of the room); a held event tells through `app`.
  */
 export function landAll(save: Save, held: readonly RoomEvent[], events: readonly RoomEvent[], app: ApplyDeps, appOf: (ev: RoomEvent) => ApplyDeps = () => app): PageLanded {
-  const tried = events.reduce(replaced, [...held]);
+  const tried = retainedHeld(held, events);
   const out: PageLanded = { save, held: [...tried], fresh: [], tells: [] };
   for (const ev of [...tried, ...events]) {
     const again = tried.includes(ev);
@@ -646,7 +648,8 @@ export function landAll(save: Save, held: readonly RoomEvent[], events: readonly
         const land = doing.land, next = appliedOnce(ev.payload.eid, s => { const r = land(s); if (isRefused(r)) return r; tell = r.tell; return r.save; })(out.save);
         if (!isRefused(next)) { out.save = next; if (tell) out.tells.push(tell); }
       }
-      if (again) out.held = unhold(out.held, ev.payload.eid);
+      if (again) out.held = landedHeld(out.held, ev);
+      else out.held = superseded(out.held, ev);
     } catch (e) {
       console.warn(`[sync] the ${ev.type} event ${ev.payload.eid} could not be applied${again ? ' again' : ''}; it is kept and tried with the next page:`, e instanceof Error ? e.message : e);
       if (!again) { out.held = hold(out.held, ev); out.fresh.push(ev); }

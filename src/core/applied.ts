@@ -4,7 +4,7 @@
 // docs/agent-handoff/p3/notes-protocol.md for why.
 import { parseEventId } from './ids.ts';
 import type { EventId } from './ids.ts';
-import { parseEvent, standsFor } from './protocol.ts';
+import { parseEvent, standsFor, vitalsStream } from './protocol.ts';
 import type { RoomEvent } from './protocol.ts';
 import type { Save } from './save.ts';
 import { atSync, isRefused, refuse } from './save-step.ts';
@@ -49,18 +49,69 @@ export function parseApplied(v: unknown): EventId[] {
 export const HELD_MAX = 20;
 /**
  * `held` without what `ev` takes the place of: the held messages that stand for what it stands for (protocol.ts
- * `standsFor`, a fight's totals for one hunter). The room gives events in its order, so every held one is older than `ev`,
- * and an older total that landed after a newer one would put old numbers back.
+ * `standsFor`, a fight's totals for one hunter in the same life state). For `vitals`, stops before the latest held
+ * total of the same hunter in another life state so a held `dead -> up` pair stays intact.
  */
 export function replaced(held: readonly RoomEvent[], ev: RoomEvent): RoomEvent[] {
   const key = standsFor(ev);
-  return key === null ? [...held] : held.filter(e => standsFor(e) !== key);
+  if (key === null) return [...held];
+  const stream = vitalsStream(ev);
+  let barrier = -1;
+  if (stream !== null) {
+    for (let i = held.length - 1; i >= 0; i--) {
+      const e = held[i]!;
+      if (standsFor(e) !== key && vitalsStream(e) === stream) {
+        barrier = i;
+        break;
+      }
+    }
+  }
+  return held.filter((e, i) => !(i > barrier && standsFor(e) === key));
+}
+/**
+ * The events of `held` still worth retrying before `events` of a new page run: drops any held event replaced by a
+ * same-key event in `events`, stopping for a hunter's `vitalsStream` once an intervening event of another life state
+ * appears in `events` (so held `[dead1]` before page `[up2, dead3]` stays queued to retry before `up2`).
+ */
+export function retainedHeld(held: readonly RoomEvent[], events: readonly RoomEvent[]): RoomEvent[] {
+  let tried = [...held];
+  const blocked = new Set<string>();
+  for (const ev of events) {
+    const stream = vitalsStream(ev);
+    if (stream !== null && blocked.has(stream)) continue;
+    const beforeLen = tried.length;
+    tried = replaced(tried, ev);
+    if (stream !== null && tried.length === beforeLen && tried.some(e => vitalsStream(e) === stream)) blocked.add(stream);
+  }
+  return tried;
+}
+/**
+ * `held` after a retried held event `ev` has landed: removes `ev` and every earlier entry of the same `vitalsStream`
+ * (so an earlier still-failing `dead` total before a newly landed `up` total can never land later and kill a revived
+ * hunter, while any later held entry after `ev` stays in order for its own retry).
+ */
+export function landedHeld(held: readonly RoomEvent[], ev: RoomEvent): RoomEvent[] {
+  const idx = held.findIndex(e => e.payload.eid === ev.payload.eid);
+  const stream = vitalsStream(ev);
+  return held.filter((e, i) => {
+    if (e.payload.eid === ev.payload.eid) return false;
+    if (stream !== null && idx >= 0 && i < idx && vitalsStream(e) === stream) return false;
+    return true;
+  });
+}
+/**
+ * `held` without any older event superseded once a new page event `ev` has actually landed. For `vitals`, clears every
+ * older held total of the same hunter across life states so an earlier failing death total can never land after a newer
+ * revive total.
+ */
+export function superseded(held: readonly RoomEvent[], ev: RoomEvent): RoomEvent[] {
+  const base = replaced(held, ev);
+  const stream = vitalsStream(ev);
+  return stream === null ? base : base.filter(e => vitalsStream(e) !== stream);
 }
 /** `held` with `ev` kept, once, as the newest, in the place of any it replaces. */
 export const hold = (held: readonly RoomEvent[] | undefined, ev: RoomEvent): RoomEvent[] =>
   [...replaced(held ?? [], ev).filter(e => e.payload.eid !== ev.payload.eid), ev].slice(-HELD_MAX);
-/** `held` without the event `eid`: it applied, or refused, on a later try. */
-export const unhold = (held: readonly RoomEvent[] | undefined, eid: EventId): RoomEvent[] => (held ?? []).filter(e => e.payload.eid !== eid);
 /** The held events a save holds, each read again by the room's own parser. */
 export function parseHeld(v: unknown): RoomEvent[] {
   if (!Array.isArray(v)) return [];

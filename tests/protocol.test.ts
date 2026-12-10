@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { ICON_KEYS, ICON_KEY_MAX } from '../src/core/registry/icons.ts';
-import { API_ERRORS, CATALOG_MAX, CATALOG_READ_MAX, CATALOG_SHOP_MAX, DOCS, DOC_MAX, NOTED_MAX, STASH_LINES, EVENTS, EVENT_TYPES, apiError, boardTag, catalogDoc, catalogReadOf, grantRefusalEvent, newEvent, newEventId, onDodge, onTurn, sameStep, parseApiError, parseCatalogDoc, parseCatalogPointer, parseCatalogRead, parseCatalogReadIds, parseClaimAnswer, parseClaimCode, parseDocName, parseEvent, parseReleaseClaim, parseRoomState, parseSheet, SHEET_MAX, sentAgain, speaksFor, stampTime, standsFor, useRoute } from '../src/core/protocol.ts';
+import { API_ERRORS, CATALOG_MAX, CATALOG_READ_MAX, CATALOG_SHOP_MAX, DOCS, DOC_MAX, NOTED_MAX, STASH_LINES, EVENTS, EVENT_TYPES, apiError, boardTag, catalogDoc, catalogReadOf, grantRefusalEvent, newEvent, newEventId, onDodge, onTurn, sameStep, parseApiError, parseCatalogDoc, parseCatalogPointer, parseCatalogRead, parseCatalogReadIds, parseClaimAnswer, parseClaimCode, parseDocName, parseEvent, parseReleaseClaim, parseRoomState, parseSheet, SHEET_MAX, sentAgain, speaksFor, stampTime, standsFor, useRoute, vitalsStream } from '../src/core/protocol.ts';
 import { endEvent, isSealed } from '../src/core/protocol.ts';
 import { FACE_LINES, WORD_MAX, holdersFor, hunterFace, parseDeviceId, parseServedSheet, servedPage, servedTo, sheetFor, wireDocs } from '../src/core/protocol.ts';
 import type { EventAudience, PayloadOf, RoomEvent, RoomViewer } from '../src/core/protocol.ts';
@@ -660,10 +660,14 @@ describe('the fight\'s totals for a hunter', () => {
     expect(payload('vitals', { ...without, hp: 20 })).toBeNull();
   });
 
-  test('a later total for the same hunter stands for an earlier one, its life with it; another hunter\'s does not', () => {
+  test('a later total for the same hunter stands for an earlier one in the same life state, never across death and revive; another hunter\'s does not', () => {
     const at = (to: string, life: Raw) => parseEvent('vitals', { ...valid('vitals'), to: [to], life })!;
-    expect(standsFor(at(KEY, { at: 'dead' }))).toBe(standsFor(at(KEY, { at: 'up', hp: 1 })));
+    expect(standsFor(at(KEY, { at: 'up', hp: 10 }))).toBe(standsFor(at(KEY, { at: 'up', hp: 1 })));
+    expect(standsFor(at(KEY, { at: 'dead' }))).toBe(standsFor(at(KEY, { at: 'dead' })));
+    expect(standsFor(at(KEY, { at: 'dead' }))).not.toBe(standsFor(at(KEY, { at: 'up', hp: 1 })));
     expect(standsFor(at(KEY, { at: 'dead' }))).not.toBe(standsFor(at(OTHER, { at: 'dead' })));
+    expect(vitalsStream(at(KEY, { at: 'dead' }))).toBe(vitalsStream(at(KEY, { at: 'up', hp: 1 })));
+    expect(vitalsStream(at(KEY, { at: 'dead' }))).not.toBe(vitalsStream(at(OTHER, { at: 'dead' })));
   });
 
   test('is for exactly one hunter', () => {
