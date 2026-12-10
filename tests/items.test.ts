@@ -530,8 +530,8 @@ group('the built-in items, priced at each read (I1)', () => {
 group('the default E to A shop stock (B2b)', () => {
   const EXPECTED_GEAR_COUNTS: Readonly<Record<Rank, number>> = { E: 7, D: 5, C: 9, B: 4, A: 2, S: 0 };
 
-  test('DEFAULT_SHOP_IDS stocks 63 unique existing items: 27 E to A gear pieces, 30 E to S consumables, and 6 E to S Gate Keys', () => {
-    expect(DEFAULT_SHOP_IDS).toHaveLength(63);
+  test('DEFAULT_SHOP_IDS stocks 57 unique existing items: 27 E to A gear pieces and 30 E to S consumables (Gate Keys are award and loot only)', () => {
+    expect(DEFAULT_SHOP_IDS).toHaveLength(57);
     expect(new Set(DEFAULT_SHOP_IDS).size, 'every default shop id is unique').toBe(DEFAULT_SHOP_IDS.length);
     const seeds = DEFAULT_SHOP_IDS.map(id => {
       const s = BUILT_IN_ITEMS.get(id);
@@ -543,19 +543,18 @@ group('the default E to A shop stock (B2b)', () => {
     const keys = seeds.filter(s => s.type === 'key');
     expect(gear).toHaveLength(27);
     expect(consumables).toHaveLength(30);
-    expect(keys).toHaveLength(6);
-    expect(gear.length + consumables.length + keys.length).toBe(63);
+    expect(keys).toHaveLength(0);
+    expect(gear.length + consumables.length).toBe(57);
 
-    // Exact per-rank gear coverage, consumables (5 per rank), and Gate Keys (1 per rank E to S)
+    // Exact per-rank gear coverage and consumables (5 per rank); Gate Keys stay in BUILT_IN_ITEMS and lootPool only
     for (const rank of RANKS) {
       const rankGear = gear.filter(s => RANK_OF[s.rar] === rank);
       const rankCons = consumables.filter(s => RANK_OF[s.rar] === rank);
-      const rankKeys = keys.filter(s => RANK_OF[s.rar] === rank);
       expect(rankGear, `Rank ${rank} shop gear count`).toHaveLength(EXPECTED_GEAR_COUNTS[rank]);
       expect(rankCons, `Rank ${rank} shop consumable count`).toHaveLength(5);
-      expect(rankKeys, `Rank ${rank} shop Gate Key count`).toHaveLength(1);
     }
     expect(consumables.filter(s => s.revive), 'all 6 Resurrection Crystals remain stocked').toHaveLength(6);
+    expect(lootPool(RULES).filter(i => i.type === 'key'), 'all 6 Gate Keys remain in lootPool').toHaveLength(6);
   });
 
   test('default shop gear stays E to A only, excludes Epic+, Legendary+, and Mythic gear, and uses live valueOf within borrow caps', () => {
@@ -620,7 +619,7 @@ group('the Resurrection Crystal (notes-2b-crystal.md)', () => {
 group('ranked Gate Keys (F6, F31)', () => {
   const keys = (R = RULES) => builtInItems(R).filter(i => i.type === 'key' && i.key);
 
-  test('one built-in Gate Key exists for every rank E to S in builtInItems, defaultShop, and lootPool, priced at 1.0x priceBase', () => {
+  test('one built-in Gate Key exists for every rank E to S in builtInItems and lootPool (out of defaultShop), priced at 1.0x priceBase', () => {
     const allKeys = keys();
     expect(allKeys.map(k => [k.name, k.rar, k.key?.rank])).toEqual(RARITIES.map(rar => [`Gate Key (${RANK_OF[rar]})`, rar, RANK_OF[rar]]));
     for (const k of allKeys) {
@@ -629,7 +628,7 @@ group('ranked Gate Keys (F6, F31)', () => {
       expect(sellPrice(k, RULES)).toBeLessThan(valueOf(k, RULES));
       expect(describeItem(RULES, k)).toEqual([gateKeyText(k.key!.rank)]);
     }
-    expect(defaultShop(RULES).filter(i => i.type === 'key' && i.key)).toHaveLength(6);
+    expect(defaultShop(RULES).filter(i => i.type === 'key' && i.key)).toHaveLength(0);
     expect(lootPool(RULES).filter(i => i.type === 'key' && i.key)).toHaveLength(6);
   });
 

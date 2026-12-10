@@ -59,6 +59,26 @@ export function postNews(posted: PostAnswer, conn: Connection): PostNews {
  */
 export const SHEET_FRESH_MS = POLL_MS * 3;
 /**
+ * Why the GM's cached remote sheets are fresh or stale: `'disconnected'` when the link is not live, not healthy, or
+ * has not finished a poll in this stretch (`shownGen !== link.gen`); `'updating'` when connected and healthy but the
+ * last applied poll started more than `maxAgeMs` ago (e.g. after unlocking a phone); `'fresh'` otherwise.
+ */
+export type SheetFreshness = 'fresh' | 'updating' | 'disconnected';
+/** Classifies the GM's cached remote sheets as `'fresh'`, `'updating'` (connected but age-stale), or `'disconnected'`. */
+export const sheetFreshness = (
+  link: Link,
+  shownGen: Gen | null,
+  lastPollAt: number,
+  nowMs: number,
+  maxAgeMs = SHEET_FRESH_MS,
+): SheetFreshness => {
+  if (link.at !== 'live' || link.health !== 'ok' || shownGen !== link.gen) return 'disconnected';
+  if (!Number.isFinite(lastPollAt) || lastPollAt <= 0 || !Number.isFinite(nowMs) || nowMs - lastPollAt > maxAgeMs) {
+    return 'updating';
+  }
+  return 'fresh';
+};
+/**
  * Whether the GM's cached remote sheets were read in this live stretch while the link is healthy and within
  * `maxAgeMs` (default `SHEET_FRESH_MS`) of the last applied poll start (`lastPollAt`, local epoch ms).
  */
@@ -68,14 +88,7 @@ export const sheetsAreFresh = (
   lastPollAt: number,
   nowMs: number,
   maxAgeMs = SHEET_FRESH_MS,
-): boolean =>
-  link.at === 'live'
-  && link.health === 'ok'
-  && shownGen === link.gen
-  && Number.isFinite(lastPollAt)
-  && lastPollAt > 0
-  && Number.isFinite(nowMs)
-  && nowMs - lastPollAt <= maxAgeMs;
+): boolean => sheetFreshness(link, shownGen, lastPollAt, nowMs, maxAgeMs) === 'fresh';
 
 /** The words after a use reported to the GM was posted (`uses.told`'s `sent`): going now, or waiting for the room. */
 export const reportWords = (conn: Connection): string => (postNews({ ok: true }, conn) === 'sent' ? 'Sent to the GM.' : conn === 'waiting' ? 'Saved. The GM gets it once the room confirms it.' : 'Saved. The GM gets it when your phone reconnects to the room.');

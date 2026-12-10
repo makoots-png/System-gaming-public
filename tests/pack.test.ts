@@ -762,6 +762,8 @@ describe('ready gates in a pack (R4)', () => {
     expect(landed.bossId).toBeNull();
     expect(landed.difficulty.boss).toEqual({ at: 'follows' });
     expect(landed.npcs).toEqual([]);
+    expect(mergedFull.trimmedGates, 'reports ready gates that lost linked entries due to full lists').toEqual([FROST_CAVERN.name]);
+    expect(merged.trimmedGates, 'clean import reports no trimmed ready gates').toEqual([]);
   });
 
   test(`a pack holds at most ${PACK_CAP.gates} ready gates, and a full library takes no more`, () => {

@@ -60,11 +60,11 @@ const HURT = 0.5;
  */
 export const SHIELD_COVER = 0.05;
 /**
- * A heal (a potion too) skips a hurt ally holding a live shield of at least this share of its max HP, such as a Shield
- * Wall's quarter. The smallest share above Unbreakable Bulwark's 8% that keeps chitin-warren's second wave at its 0.85
- * floor (tests/gate-templates.test.ts): with no skip at all, healers spent turns under Shield Walls and won 0.80.
+ * A heal (a potion too) skips a hurt ally holding a live shield of at least this share of its max HP, such as Shield
+ * Wall (25%) or big active/keystone barriers (16% to 35%), while still mending through per-round passive shields and
+ * 8% to 10% emergency low-HP shields (Unbreakable Bulwark 8%, Battle Grit 9%, Unbroken Phalanx / Colossus Hull 10%).
  */
-export const HEAL_COVER = 0.09;
+export const HEAL_COVER = 0.15;
 
 const byId = (a: Body, b: Body): number => (a.id < b.id ? -1 : 1);
 const nearest = (me: Body, list: readonly Body[]): Body | undefined =>

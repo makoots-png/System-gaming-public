@@ -110,14 +110,18 @@ export function register(app) {
     if (mode !== 'add' && mode !== 'replace') return false;
     const backedUp = store.backupNow('pre-import');
     if (!backedUp && !(await goOnUnbacked('Import'))) return false;
-    let report = null;
+    let merged = null;
     // a custom item in the pack becomes one of this campaign's catalog (pack.ts `mergeItems`), minted here if it has none
     if (Object.keys(r.pack.items).some(k => k.startsWith('c:')) && !store.catalog()) return false;
-    if (!ui.wrote('System', store.apply('import-library', s => { const m = mergePack(s, r.pack, mode, store.stamp); report = m.report; return m.save; }))) return false;
+    if (!ui.wrote('System', store.apply('import-library', s => { const m = mergePack(s, r.pack, mode, store.stamp); merged = { report: m.report, trimmedGates: m.trimmedGates }; return m.save; }))) return false;
+    const { report, trimmedGates } = merged;
     const sum = f => PACK_KINDS.reduce((x, k) => x + report[k][f], 0);
     const added = sum('added'), replaced = sum('replaced');
     ui.toast('System', `Custom content imported: ${added} added${replaced ? `, ${replaced} replaced` : ''}.${backedUp ? ' Previous save kept in backups.' : ''}`);
-    const full = PACK_KINDS.filter(k => report[k].full).map(k => `${PACK_WORDS[k][2]}: ${report[k].full} skipped (library limit is ${PACK_CAP[k]})`);
+    const full = [
+      ...PACK_KINDS.filter(k => report[k].full).map(k => `${PACK_WORDS[k][2]}: ${report[k].full} skipped (library limit is ${PACK_CAP[k]})`),
+      ...trimmedGates.map(name => `Ready gate "${name}": dropped linked monsters, NPCs, or map because their lists were full`),
+    ];
     if (full.length) await ui.warn({ tag: 'Library full', title: 'Some did not fit', body: 'Your library was full, so these were not imported. Delete some in the Workshop and import again.', lines: full });
     return true;
   }

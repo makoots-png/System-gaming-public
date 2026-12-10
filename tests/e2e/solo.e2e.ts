@@ -515,13 +515,19 @@ test('in a room with timed personal gates off, buying and using a Gate Key opens
     h.gold = 300;
   }, 'test-setup'));
 
-  // Buy Gate Key (E) from the Shop using the Keys filter
+  // Default shop excludes Gate Keys (award/loot or GM-added shop stock only)
   await go(kai!.page, 'status');
   await kai!.page.locator('#view-status [data-status-tab="gear"]').tap();
   await kai!.page.locator('#view-status [data-tab="shop"]').tap();
   await kai!.page.locator('#view-status select[name="shop-kind"]').selectOption('key');
-  await expect(kai!.page.locator('#view-status [data-shopitem]')).toHaveCount(6);
+  await expect(kai!.page.locator('#view-status [data-shopitem]')).toHaveCount(0);
+
+  // GM stocks Gate Key (E) in the room shop; player buys it from the Keys filter
+  await gm.page.evaluate(() => hunterApp.store.update((d: any) => {
+    d.shop = ['b:gate-key-e'];
+  }, 'test-shop-key'));
   const keyCard = kai!.page.locator('#view-status [data-shopitem="Gate Key (E)"]');
+  await expect(keyCard).toBeVisible({ timeout: 15_000 });
   await expect(keyCard.locator('.inv-qty')).toHaveText('100 g');
   await keyCard.locator('[data-buy]').tap();
   await expect(kai!.page.locator('#toasts .toast').last()).toContainText('Purchased Gate Key (E).');
@@ -553,7 +559,8 @@ test('in a room with timed personal gates off, buying and using a Gate Key opens
   const personalCard = kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"][data-key-rank="E"]');
   await expect(personalCard).toHaveCount(1);
   await expect(personalCard).toContainText('Keyed gate');
-  await expect(personalCard).toContainText('Pays right away (E-rank cap)');
+  await expect(personalCard).toContainText('Pays right away');
+  await expect(personalCard).not.toContainText('E-rank cap');
 
   // Set its roster to 1 goblin for a fast, deterministic clear and enter alone
   const before = hunterOf(await save(kai!.page)), xp0 = lifetime(before), crystal0 = before.crystal;

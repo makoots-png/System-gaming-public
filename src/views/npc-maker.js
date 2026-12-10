@@ -348,6 +348,7 @@ export function register(app) {
             const startPick = cur.figure ?? 'icon';
             void app.api.identity.pickMonsterSprite({
               subject: 'npc',
+              side: cur.defaultSide,
               name: $('#npcm-name').value.trim() || start.name || 'NPC',
               figure: startPick,
               color: '',

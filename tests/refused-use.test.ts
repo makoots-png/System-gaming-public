@@ -20,7 +20,7 @@ import { tick } from '../src/core/combat/timeline.ts';
 import { zoneId } from '../src/core/combat/zones.ts';
 import type { Zone } from '../src/core/combat/zones.ts';
 import { affordCheck, costOf, hpPriceTotal } from '../src/core/combat/charge.ts';
-import { chargeRefusalWords, staleRemoteWords, TABLE_REFUSAL_WORDS } from '../src/core/combat/refusal-words.ts';
+import { chargeRefusalWords, STALE_PARTY_WORDS, staleRemoteWords, TABLE_REFUSAL_WORDS } from '../src/core/combat/refusal-words.ts';
 import { bodyCantAfford, docCantAfford } from '../src/core/combat/fight-view.ts';
 import { fightDoc, fightWire } from '../src/core/combat/fight-doc.ts';
 import { DOCS } from '../src/core/protocol.ts';
@@ -614,9 +614,17 @@ describe('Bug 1: refused uses never end or spend the turn', () => {
     expect(docCantAfford(parsed, me, 'E', { mana: 0, sheet: { costCut: 0 } }, cheapMana, RULES)).toBeNull();
   });
 
-  test('staleRemoteWords names one hunter or counts and lists multiple hunters (F23)', () => {
+  test('staleRemoteWords distinguishes disconnected from updating (wake-poll age-stale) for 0, 1, and multiple hunters (F23)', () => {
     expect(staleRemoteWords(['Kai'])).toBe("Your phone is not connected to the room, so Kai's sheet may be out of date. Reconnect, then add Kai.");
     expect(staleRemoteWords(['Kai', 'Mira'])).toBe('Your phone is not connected to the room, so 2 player sheets may be out of date (Kai, Mira). Reconnect, then add them.');
     expect(staleRemoteWords([])).toBe('Your phone is not connected to the room, so player sheets may be out of date. Reconnect, then add them.');
+
+    expect(staleRemoteWords(['Kai'], 'updating')).toBe("Your phone is updating Kai's sheet from the room. Try again in a moment.");
+    expect(staleRemoteWords(['Kai', 'Mira'], 'updating')).toBe('Your phone is updating 2 player sheets from the room (Kai, Mira). Try again in a moment.');
+    expect(staleRemoteWords([], 'updating')).toBe('Your phone is updating player sheets from the room. Try again in a moment.');
+
+    expect(STALE_PARTY_WORDS.disconnected.suffix).toBe(' (reconnect to add)');
+    expect(STALE_PARTY_WORDS.updating.suffix).toBe(' (updating)');
+    expect(STALE_PARTY_WORDS.updating.hint).toBe('Your phone is updating player sheets from the room. Wait a moment before adding players from other phones.');
   });
 });

@@ -152,6 +152,10 @@ function keepDevice(key: string, value: unknown, where: Area): void {
 }
 /** A view's memory on this phone or in this tab: never in the save, a backup or a room. */
 export type Memory = { read(): unknown; write(value: unknown): void };
+const deviceMemory = (name: string, where: Area = 'phone'): Memory => {
+  const key = `hunter-system-${name}`;
+  return { read: () => readJson(key, where), write: value => keepDevice(key, value, where) };
+};
 
 // ── the campaign's told memory (src/core/told.ts): what this phone told its player, one record, a new one each campaign ──
 const TOLD_KEY = 'hunter-system-told';
@@ -315,9 +319,23 @@ export async function requestPersistentStorage(
   }
 }
 
+/**
+ * One-time boot persistent-storage ask for an existing onboarded save: records that boot asked in `memory`
+ * (`store.device('persist-asked')`) so a dismissed browser prompt never repeats on every load.
+ */
+export function askPersistentStorageAtBoot(
+  memory: Memory,
+  storage?: (Pick<StorageManager, 'persist'> & Partial<Pick<StorageManager, 'persisted'>>) | null,
+): boolean {
+  if (memory.read() === true) return false;
+  memory.write(true);
+  void requestPersistentStorage(storage);
+  return true;
+}
+
 const run = (e: StoreEvent, theirs: Save | null = null): void => carry(storeStep(life, e), theirs);
 carry(opened(loaded.opened), null, true);
-if (mayChange(life) && state.settings.onboarded) void requestPersistentStorage();
+if (mayChange(life) && state.settings.onboarded) askPersistentStorageAtBoot(deviceMemory('persist-asked'));
 if (loaded.fresh || !parseTold(readJson(TOLD_KEY))) newCampaignTold(state);
 const newest = readBackups()[0];
 if (dailyBackupDue(typeof newest?.at === 'string' ? newest.at : null, new Date())) pushBackup('daily', currentText(), backupCap(state));
@@ -459,8 +477,7 @@ export const store = {
    * the save, a backup, an export or a room. A write that fails is told as the prefs' is.
    */
   device(name: string, where: Area = 'phone'): Memory {
-    const key = `hunter-system-${name}`;
-    return { read: () => readJson(key, where), write: value => keepDevice(key, value, where) };
+    return deviceMemory(name, where);
   },
   /** The campaign's told memory (src/core/told.ts): what this phone told its player of this campaign, a new one after a reset, an import or a restore. */
   told: (): ToldMemory => readTold(),

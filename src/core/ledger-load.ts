@@ -55,15 +55,16 @@ export type LedgerLoadResult = {
   readonly addedGate: boolean;
   readonly upgradedGate: boolean;
   readonly repairedRoster: boolean;
+  readonly repairedNpcFigures: boolean;
   readonly addedNpcs: readonly string[];
   readonly staged: readonly LedgerStagedFight[];
 };
 
-/** The four outcome fields of a `ledgerLoad` run, used for toasts and `startLedger` results. */
+/** The outcome fields of a `ledgerLoad` run, used for toasts and `startLedger` results. */
 export type LedgerLoadOutcome = Pick<
   LedgerLoadResult,
   'addedGate' | 'upgradedGate' | 'repairedRoster' | 'addedNpcs'
->;
+> & { readonly repairedNpcFigures?: boolean };
 
 /** Plain GM-facing copy constants for one-action Ledger load and staged fights. */
 export const LEDGER_LOAD_WORDS = {
@@ -104,6 +105,8 @@ export const LEDGER_LOAD_WORDS = {
         : `Restored the ally roster on ${STARTER_GATE.name}.`;
     } else if (npcPart) {
       detail = `Added ${npcPart}.`;
+    } else if (result.repairedNpcFigures) {
+      detail = 'Updated ally map sprites.';
     } else if (!started) {
       return 'Nothing added.';
     }
@@ -310,6 +313,7 @@ export function ledgerLoad(
       addedGate: false,
       upgradedGate: false,
       repairedRoster: false,
+      repairedNpcFigures: false,
       addedNpcs: [],
       staged: [],
     };
@@ -349,6 +353,7 @@ export function ledgerLoad(
       addedGate: false,
       upgradedGate: false,
       repairedRoster: false,
+      repairedNpcFigures: false,
       addedNpcs: [],
       staged: ledgerStagedFights(save),
     };
@@ -377,6 +382,7 @@ export function ledgerLoad(
     addedGate: newGateObj !== null,
     upgradedGate: upgradedGateObj !== null,
     repairedRoster,
+    repairedNpcFigures,
     addedNpcs: addedNpcObjs.map(n => n.name),
     staged: ledgerStagedFights(nextSave),
   };

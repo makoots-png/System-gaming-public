@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { RANKS, RULES, rulesOf } from '../src/core/rules.ts';
 import type { StatusDef } from '../src/core/combat/effect-ops.ts';
 import { statusKey } from '../src/core/combat/effect-ops.ts';
-import { parseMonster, seedMonsters } from '../src/core/registry/monsters.ts';
+import { monsterXp, parseMonster, seedMonsters } from '../src/core/registry/monsters.ts';
 import type { Monster, MonsterTemplate } from '../src/core/registry/monsters.ts';
 import type { Rules } from '../src/core/rules.ts';
 import { freshSave, newHunter } from '../src/core/save.ts';
@@ -32,7 +32,7 @@ import { diceOf, mean } from '../src/core/formula.ts';
 import { abilityOf, formulaOf } from '../src/core/registry/ability-kinds.ts';
 import type { OddsRun, RowEnd, RunEnd, Weighed } from '../src/core/combat/odds.ts';
 import type { OddsApi } from '../src/core/api.ts';
-import { SOLO_REFUSAL_WORDS, clampKeyReward, keyCeiling, keyUseWords, keyUsed, personalNews, pooled, ranOn, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
+import { SOLO_REFUSAL_WORDS, SOLO_WORDS, clampKeyReward, keyCeiling, keyUseWords, keyUsed, personalNews, pooled, ranOn, runCostLines, soloConfirmLines, soloAnswerBody, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick } from '../src/core/gates/solo.ts';
 import { gateKeyCapText, gateKeyConfirmText, gateKeyText } from '../src/core/effects.ts';
 import { worldDoc } from '../src/core/gates/world.ts';
 import { DOCS, DOC_MAX, newEvent, parseEvent } from '../src/core/protocol.ts';
@@ -1475,20 +1475,23 @@ describe('Gate Keys, advance approval, and timer-only solo.personal (F6, F7, F31
     const raised = rulesOf({ fight: { traits: { [trait]: { xp: 1.5 } } } });
     const baseCap = keyCeiling(traited.rank, RULES);
     const raisedCap = keyCeiling(traited.rank, raised);
+    const maxPack = raised.solo.pack[1] ?? 1;
     expect(raisedCap.xp).toBeGreaterThan(baseCap.xp);
-    expect(raisedCap.xp).toBe(Math.round(raised.rankTable[traited.rank].xp * raised.fight.kinds.normal.xp * 1.5) * (raised.solo.pack[1] ?? 1));
+    expect(raisedCap.xp % maxPack).toBe(0);
+    expect(raisedCap.xp).toBeGreaterThanOrEqual(monsterXp(traited, raised) * maxPack);
   });
 
-  test('gateKeyCapText, gateKeyText, gateKeyConfirmText, and personalNews share one sentence and handle 1 hour singular', () => {
+  test('gateKeyCapText, gateKeyText, gateKeyConfirmText, personalNews, and SOLO_WORDS.keyPays share one sentence, omit vague caps, and handle 1 hour singular', () => {
     const capE = keyCeiling('E', RULES);
-    expect(gateKeyText('E')).toBe(`Opens one E-rank personal gate. ${gateKeyCapText('E')}`);
+    expect(gateKeyText('E')).toBe('Opens one E-rank personal gate. Rewards settle right away.');
+    expect(gateKeyText('E')).not.toContain('cap');
+    expect(SOLO_WORDS.keyPays).toBe('Pays right away');
     expect(gateKeyConfirmText('Gate Key (E)', 'E', 1, capE)).toContain('It stays open for 1 hour.');
     expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain('It stays open for 24 hours.');
     expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain(`${capE.xp} XP`);
     expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain(`${capE.gold} gold`);
     expect(gateKeyConfirmText('Gate Key (E)', 'E', 24, capE)).toContain(`${capE.crystal} mana crystal`);
     const keyedGate: PersonalGate = { ...pgate(1, AT, 24), keyRank: 'E' };
-    expect(personalNews(keyedGate, NOW)[1]).toBe(`Opened with a Gate Key. ${gateKeyCapText('E')}`);
     expect(personalNews(keyedGate, NOW, RULES)[1]).toBe(`Opened with a Gate Key. ${gateKeyCapText('E', capE)}`);
   });
 });

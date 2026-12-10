@@ -105,9 +105,9 @@ export const NIGHT_WORDS = {
   cutReport: (names: readonly string[]): string =>
     `Partial totals (last ${PUSHED_FACTS} entries synced): ${names.join(', ')}`,
   sentRoom: (session: number, backup: boolean): string =>
-    `${session >= 1 ? `Session ${session} recap` : 'Night recap'} sent to the room. ${backup ? 'A backup was saved.' : 'Could not save a backup in this browser.'}`,
+    `${session >= 1 ? `Session ${session} recap` : 'Night recap'} sent to the room. ${backup ? 'A backup was saved on this device.' : 'Could not save a backup in this browser.'}`,
   sentLocal: (session: number, backup: boolean): string =>
-    `${session >= 1 ? `Session ${session} recap` : 'Night recap'} saved to Journal. ${backup ? 'A backup was saved.' : 'Could not save a backup in this browser.'}`,
+    `${session >= 1 ? `Session ${session} recap` : 'Night recap'} saved to Journal. ${backup ? 'A backup was saved on this device.' : 'Could not save a backup in this browser.'}`,
   emptyRecapBody: 'Session complete. No fights or milestones were recorded.',
   close: 'Close',
 } as const;

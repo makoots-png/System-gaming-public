@@ -284,5 +284,8 @@ describe('recovering a released seat (src/core/sync/claim.ts)', () => {
     for (const k of CLAIM_KINDS) expect(claimWords(k, ROOM).length, k).toBeGreaterThan(10);
     expect(claimWords('noRoom', ROOM)).toContain(ROOM);
     expect(claimWords('notBlank')).toContain('Delete the hunter on this device first');
+    expect(claimWords('gmKeys')).toBe(
+      'You have saved GM keys on this device. Recover a player hunter on a blank device instead. Forgetting GM keys in Room removes your GM access to those rooms on this device.',
+    );
   });
 });

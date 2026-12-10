@@ -67,8 +67,31 @@ export function chargeRefusalWords(f: ChargeFailure, voice: 'player' | 'gm' = 'p
   }
 }
 
-/** What the GM reads when one or more remote players cannot join a fight because this phone is not connected to the room. */
-export function staleRemoteWords(names: readonly string[]): string {
+/** Why cached remote player sheets cannot join a fight yet: link disconnected, or connected but waiting on a wake poll. */
+export type StaleRemoteCause = 'disconnected' | 'updating';
+
+/** Checkbox suffix and hint shown in the Start fight dialog when cached remote player sheets are stale. */
+export const STALE_PARTY_WORDS: { readonly [C in StaleRemoteCause]: { readonly suffix: string; readonly hint: string } } = {
+  disconnected: {
+    suffix: ' (reconnect to add)',
+    hint: 'Your phone is not connected to the room. Reconnect before adding players from other phones.',
+  },
+  updating: {
+    suffix: ' (updating)',
+    hint: 'Your phone is updating player sheets from the room. Wait a moment before adding players from other phones.',
+  },
+};
+
+/** What the GM reads when one or more remote players cannot join a fight because their cached sheets are stale. */
+export function staleRemoteWords(names: readonly string[], cause: StaleRemoteCause = 'disconnected'): string {
+  if (cause === 'updating') {
+    if (names.length === 0) return 'Your phone is updating player sheets from the room. Try again in a moment.';
+    if (names.length === 1) {
+      const name = names[0]!;
+      return `Your phone is updating ${name}'s sheet from the room. Try again in a moment.`;
+    }
+    return `Your phone is updating ${names.length} player sheets from the room (${names.join(', ')}). Try again in a moment.`;
+  }
   if (names.length === 0) return 'Your phone is not connected to the room, so player sheets may be out of date. Reconnect, then add them.';
   if (names.length === 1) {
     const name = names[0]!;

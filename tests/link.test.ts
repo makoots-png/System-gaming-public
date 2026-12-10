@@ -2,7 +2,7 @@
 // leaves and loses a room. Each test plays taps, timers and server replies and reads the state and the effects.
 import { describe, expect, test } from 'bun:test';
 import { WAKE_DEBOUNCE_MS, boot, hiddenWait, paceOf, reduce, streamWait } from '../src/core/sync/link.ts';
-import { SHEET_FRESH_MS, sheetsAreFresh } from '../src/core/sync/connection.ts';
+import { SHEET_FRESH_MS, sheetFreshness, sheetsAreFresh } from '../src/core/sync/connection.ts';
 import type { Gen, GmKey, Link, LinkCall, LinkEffect, LinkEvent, LinkResult, LinkNotice } from '../src/core/sync/link.ts';
 import type { FightDoc, RoomCode } from '../src/core/protocol.ts';
 
@@ -712,18 +712,27 @@ describe('fresh-sheet gate for remote fight joins (F23)', () => {
     const gm = gmInA();
     const t0 = 1_700_000_000_000;
     expect(sheetsAreFresh(gm.state, gm.state.gen, t0, t0 + 1000)).toBe(true);
+    expect(sheetFreshness(gm.state, gm.state.gen, t0, t0 + 1000)).toBe('fresh');
     expect(sheetsAreFresh(gm.state, gm.state.gen, t0, t0 + SHEET_FRESH_MS), 'at the exact age bound is still fresh').toBe(true);
     expect(sheetsAreFresh(gm.state, gm.state.gen, t0, t0 + SHEET_FRESH_MS + 1), 'locked or hidden phone past SHEET_FRESH_MS is stale even while live and ok').toBe(false);
+    expect(sheetFreshness(gm.state, gm.state.gen, t0, t0 + SHEET_FRESH_MS + 1), 'connected but age-stale classifies as updating').toBe('updating');
     expect(sheetsAreFresh(gm.state, gm.state.gen, 0, t0 + 1000), 'zero lastPollAt (no poll applied in stretch) is stale').toBe(false);
+    expect(sheetFreshness(gm.state, gm.state.gen, 0, t0 + 1000)).toBe('updating');
     expect(sheetsAreFresh(gm.state, null, t0, t0 + 1000), 'before first poll in stretch').toBe(false);
+    expect(sheetFreshness(gm.state, null, t0, t0 + 1000)).toBe('disconnected');
     expect(sheetsAreFresh(gm.state, (gm.state.gen - 1) as Gen, t0, t0 + 1000), 'stale gen from earlier stretch').toBe(false);
+    expect(sheetFreshness(gm.state, (gm.state.gen - 1) as Gen, t0, t0 + 1000)).toBe('disconnected');
     gm.tap({ type: 'offline' });
     expect(sheetsAreFresh(gm.state, gm.state.gen, t0, t0 + 1000), 'offline link is not fresh').toBe(false);
+    expect(sheetFreshness(gm.state, gm.state.gen, t0, t0 + 1000)).toBe('disconnected');
     gm.tap({ type: 'online' });
     expect(sheetsAreFresh(gm.state, gm.state.gen, t0, t0 + 1000), 'poll still in flight after online is not fresh yet').toBe(false);
+    expect(sheetFreshness(gm.state, gm.state.gen, t0, t0 + 1000)).toBe('disconnected');
     gm.reply({ type: 'polled', cursor: 10, more: false, pace: 'table', fightAt: null });
     const tWake = t0 + SHEET_FRESH_MS + 60_000;
     expect(sheetsAreFresh(gm.state, gm.state.gen, tWake, tWake + 200), 'fresh again once the wake/reconnect poll lands').toBe(true);
+    expect(sheetFreshness(gm.state, gm.state.gen, tWake, tWake + 200)).toBe('fresh');
     expect(sheetsAreFresh(fresh().state, fresh().state.gen, t0, t0 + 1000), 'idle is never fresh').toBe(false);
+    expect(sheetFreshness(fresh().state, fresh().state.gen, t0, t0 + 1000)).toBe('disconnected');
   });
 });

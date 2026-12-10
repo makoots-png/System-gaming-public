@@ -568,7 +568,7 @@ export function soloRan(save: Save, hid: string, gate: SoloGate, run: SoloRun, l
       const payout = g.keyRank ? clampKeyReward(raw, keyCeiling(g.keyRank, R), R) : raw;
       xp = payout.xp;
       s = { ...s, hunters: s.hunters.map(x => (x.id === h.id ? { ...x, solo: { ...x.solo, gates: x.solo.gates.filter(y => y.id !== gate.id) } } : x)) };
-      const paid = selfPay(s, h.id, { from: 'solo', what: g.name, seed: `personal ${h.id} ${g.id}`, rewards: payout }, { ...c.day, seat: c.seat ?? rewardSeatOf(save), ...(g.keyRank ? { approved: true } : {}), ...(c.grant ? { grant: c.grant } : {}) });
+      const paid = selfPay(s, h.id, { from: 'solo', what: g.name, seed: `personal ${h.id} ${g.id}`, rewards: payout }, { ...c.day, seat: c.seat ?? rewardSeatOf(save), approved: g.keyRank !== undefined, ...(c.grant ? { grant: c.grant } : {}) });
       if (isRefused(paid)) return paid;
       s = paid.save; granted = paid.granted;
     }
@@ -963,12 +963,12 @@ export const SOLO_WORDS = {
   keyedChip: 'Keyed gate',
   personalChip: 'Personal gate',
   worldChip: 'Solo gate',
-  keyPays: (rank: Rank): string => `Pays right away (${rank}-rank cap)`,
+  keyPays: 'Pays right away',
 } as const;
 /** The lines of a personal gate's news window ("A GATE HAS APPEARED"): its rank, that it is entered alone (and keyed settlement if opened by a key), when it closes. */
-export const personalNews = (g: Pick<PersonalGate, 'rank' | 'closesAt' | 'keyRank'>, nowMs: number, R?: Rules): string[] => [
+export const personalNews = (g: Pick<PersonalGate, 'rank' | 'closesAt' | 'keyRank'>, nowMs: number, R: Rules): string[] => [
   `Rank: ${g.rank}`,
-  g.keyRank ? `Opened with a Gate Key. ${gateKeyCapText(g.keyRank, R ? keyCeiling(g.keyRank, R) : undefined)}` : 'This is a personal gate. Enter it alone.',
+  g.keyRank ? `Opened with a Gate Key. ${gateKeyCapText(g.keyRank, keyCeiling(g.keyRank, R))}` : 'This is a personal gate. Enter it alone.',
   `${closesIn(g, nowMs)}.`,
 ];
 /** When a personal gate closes, from `nowMs`: in hours, or in minutes in its last hour. */

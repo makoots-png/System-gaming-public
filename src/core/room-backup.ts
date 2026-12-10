@@ -37,6 +37,7 @@ export type RestoreComparison = {
   readonly localGates: number;
   readonly backupGates: number;
   readonly backupHunterNames: readonly string[];
+  readonly localFightRunning: boolean;
   readonly reason: BackupReason;
 };
 
@@ -68,8 +69,8 @@ export function preparedRestoreSave(backupSave: Save, code: RoomCode): Save {
 /**
  * Compares the current device's save against the room's stored backup so the restore confirmation dialog can show
  * both timestamps, both summaries, and a danger warning whenever this device's save is newer than the room backup.
- * Compares `localSave.savedAt` against `backupSave.savedAt` (same clock family on the same device, falling back to
- * `meta.at` only if `backupSave.savedAt` is absent), while keeping `meta.at` as `backupAt` for display.
+ * Compares and displays `localSave.savedAt` against `backupSave.savedAt` (falling back to `meta.at` only when
+ * `backupSave.savedAt` is missing or invalid) so both displayed timestamps match the warning check.
  */
 export function restoreComparison(localSave: Save, meta: BackupMeta, backupSave: Save): RestoreComparison {
   const localRaw = typeof localSave.savedAt === 'string' && localSave.savedAt ? localSave.savedAt : null;
@@ -77,11 +78,12 @@ export function restoreComparison(localSave: Save, meta: BackupMeta, backupSave:
   const backupSavedRaw = typeof backupSave.savedAt === 'string' && backupSave.savedAt ? backupSave.savedAt : null;
   const backupSavedMs = backupSavedRaw ? Date.parse(backupSavedRaw) : NaN;
   const backupMs = Number.isFinite(backupSavedMs) ? backupSavedMs : Date.parse(meta.at);
+  const backupAt = Number.isFinite(backupSavedMs) ? backupSavedRaw! : meta.at;
   const localAt = Number.isFinite(localMs) ? localRaw : null;
   const localNewer = localAt !== null && Number.isFinite(backupMs) && localMs > backupMs;
   return {
     localAt,
-    backupAt: meta.at,
+    backupAt,
     localNewer,
     localSession: localSave.world.session,
     backupSession: backupSave.world.session,
@@ -90,6 +92,7 @@ export function restoreComparison(localSave: Save, meta: BackupMeta, backupSave:
     localGates: localSave.gates.length,
     backupGates: backupSave.gates.length,
     backupHunterNames: backupSave.hunters.map(h => h.name),
+    localFightRunning: localSave.fight !== null && localSave.fight.phase !== 'ended',
     reason: meta.reason,
   };
 }
@@ -119,7 +122,7 @@ export const BACKUP_WORDS = {
   restoredToast: 'Campaign restored from the room backup. Your previous save is kept in local backups.',
   keyHint: 'Keep this room code and GM key somewhere safe. You can use them on any device to reopen this room as GM and restore the room backup.',
   rejoinHint: 'Rejoin with your room code and GM key to run the room or restore a saved campaign backup.',
-  sessionSaved: 'Room backup saved.',
+  sessionSaved: 'A copy was saved to the room.',
   unbackedTitle: 'No local backup saved',
   unbackedBody: 'Storage is full, so your current save could not be backed up on this device first. Restore anyway?',
   unbackedConfirm: 'Restore without local backup',
@@ -169,6 +172,7 @@ export function restoreConfirmCopy(
     `Room backup: Session ${check.backupSession} (${reason}), ${backupDate}`,
     `Backup contents: ${countWord(check.backupHunters, 'hunter', 'hunters')}${names}, ${countWord(check.backupGates, 'gate', 'gates')}`,
     `This device: Session ${check.localSession}, ${localDate} (${countWord(check.localHunters, 'hunter', 'hunters')}, ${countWord(check.localGates, 'gate', 'gates')})`,
+    ...(check.localFightRunning ? ['A fight is running now. Restoring ends or rewinds that fight for the room.'] : []),
   ];
   if (check.localNewer) {
     return {

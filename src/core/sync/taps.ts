@@ -43,7 +43,7 @@ const CLAIM_WORDS: { readonly [K in ClaimKind]: (code: string) => string } = {
   offline: () => 'Could not reach the room. Check your connection and try again.',
   inRoom: () => 'Leave your current room before recovering a hunter.',
   notBlank: () => 'This device already has a hunter with progress. Delete the hunter on this device first, or claim on a blank device.',
-  gmKeys: () => 'You have saved GM keys on this device. Recover a player hunter on a blank device, or forget those GM keys in Room first.',
+  gmKeys: () => 'You have saved GM keys on this device. Recover a player hunter on a blank device instead. Forgetting GM keys in Room removes your GM access to those rooms on this device.',
   inFight: () => 'A fight is open on this device. End the fight before recovering a hunter.',
   noRoom: code => (code ? `Room ${code} does not exist. Check the room code.` : 'That room does not exist. Check the room code.'),
   invalid: () => 'That claim code is expired, already used, or not valid for this room. Ask your GM to tap Release to a new device again.',

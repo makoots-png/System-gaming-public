@@ -681,6 +681,8 @@ describe('ledgerStagedFights & ledgerFightPartyKeys', () => {
       .toBe('Restored the ally roster on Tidewall Cannery Gate.');
     expect(LEDGER_LOAD_WORDS.outcomeLine({ ...none, addedNpcs: ['Sera Lin'] }, false))
       .toBe('Added 1 ally NPC.');
+    expect(LEDGER_LOAD_WORDS.outcomeLine({ ...none, repairedNpcFigures: true }, false))
+      .toBe('Updated ally map sprites.');
     expect(LEDGER_LOAD_WORDS.outcomeLine(none, false)).toBe('Nothing added.');
     expect(LEDGER_LOAD_WORDS.outcomeLine(none, true)).toBe('The Ledger started.');
 
@@ -713,7 +715,9 @@ describe('ledgerStagedFights & ledgerFightPartyKeys', () => {
     expect(repaired.addedGate).toBe(false);
     expect(repaired.upgradedGate).toBe(false);
     expect(repaired.repairedRoster).toBe(false);
+    expect(repaired.repairedNpcFigures).toBe(true);
     expect(repaired.addedNpcs).toEqual([]);
+    expect(LEDGER_LOAD_WORDS.outcomeLine(repaired, false)).toBe('Updated ally map sprites.');
     expect(repaired.save.library.npcs.map(n => [n.name, n.figure])).toEqual([
       ['Tomas Greer', 'hunter-huntsman'],
       ['Jin-ho Park', 'enemy-igris'],

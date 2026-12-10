@@ -22,7 +22,7 @@ import type { Archetype, MonsterKind, Sheet } from './hunter/derive.ts';
 import type { Checks } from './hunter/sheet.ts';
 import type { RewardBundle, SystemWords } from './rewards.ts';
 import type { PackKind } from './pack.ts';
-import type { Connection, RosterEntry } from './sync/connection.ts';
+import type { Connection, RosterEntry, SheetFreshness } from './sync/connection.ts';
 import type { Call } from './sync/outbox.ts';
 import type { ClaimKind } from './sync/taps.ts';
 import type { BackupFetchResult, BackupSaveResult } from './room-backup.ts';
@@ -407,10 +407,11 @@ export type IdentityApi = {
   pickMonsterSprite(opts: {
     /**
      * Who the sprite is for. `'monster'` (Bestiary, fight card) shows the footprint tag, offers a color and lists
-     * enemy figures first. `'npc'` (NPC maker) shows no footprint tag and no color, and lists hunter figures first,
-     * since `Npc` has no footprint or `figureColor`.
+     * enemy figures first. `'npc'` (NPC maker) shows no footprint tag and no color; lists hunter figures first when
+     * `side` is `'party'` (or omitted) and enemy figures first when `side` is `'foe'`.
      */
     readonly subject: 'monster' | 'npc';
+    readonly side?: 'party' | 'foe';
     readonly name: string;
     readonly foot?: Foot | null;
     readonly figure: SpritePngId | 'icon' | '';
@@ -744,7 +745,7 @@ export type SkillsApi = {
  * hunter id on that phone the key names (src/core/ids.ts), `polledAt`, when that phone last polled, and `fresh`,
  * whether it was read in the current live room stretch while the link is healthy.
  */
-export type RemoteSheet = { key: SheetKey; polledAt: string | null; deviceId: DeviceId; hunterId: HunterId; at: string; from: string; data: Hunter; fresh: boolean; feed?: FeedReceipt };
+export type RemoteSheet = { key: SheetKey; polledAt: string | null; deviceId: DeviceId; hunterId: HunterId; at: string; from: string; data: Hunter; fresh: boolean; freshness?: SheetFreshness; feed?: FeedReceipt };
 
 /** Another player's hunter in the room as this phone gets it: its sheet key and its face (protocol.ts `HunterFace`), for the Give window. */
 export type RoomFace = { key: SheetKey } & HunterFace['face'];

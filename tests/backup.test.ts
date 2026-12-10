@@ -26,6 +26,7 @@ import {
 import type { BackupMeta } from '../src/core/protocol.ts';
 import { SYNC_OWNER } from '../src/core/sync-owner.ts';
 import { createHunter, freshSave, keepPhone, parseSaveValue } from '../src/core/save.ts';
+import type { Save } from '../src/core/save.ts';
 import { RULES } from '../src/core/rules.ts';
 import { parseCatalogKey } from '../src/core/ids.ts';
 import type { CatalogId, CatalogKey, DeviceId, GmKey } from '../src/core/ids.ts';
@@ -218,7 +219,7 @@ describe('restore preparation, date comparison, and copy (F28)', () => {
     expect(restoreComparison(local, meta, backup).localNewer).toBe(false);
   });
 
-  test('restoreComparison compares localSave.savedAt against backupSave.savedAt while keeping meta.at for display', () => {
+  test('restoreComparison compares and displays backupSave.savedAt (falling back to meta.at) and notes a running local fight', () => {
     const local = freshSave(ENV, { onboarded: true });
     local.savedAt = '2026-12-09T22:02:00.000Z';
 
@@ -229,14 +230,29 @@ describe('restore preparation, date comparison, and copy (F28)', () => {
 
     const cmpAhead = restoreComparison(local, metaAhead, backup);
     expect(cmpAhead.localNewer, 'same-device rollback still warns even when server clock meta.at is ahead').toBe(true);
-    expect(cmpAhead.backupAt, 'keeps meta.at for display').toBe('2026-12-09T22:05:00.000Z');
+    expect(cmpAhead.backupAt, 'uses backupSave.savedAt so displayed dates match the warning').toBe('2026-12-09T22:00:00.000Z');
+    expect(cmpAhead.localFightRunning).toBe(false);
 
     // Reverse skew: server clock behind, but backupSave.savedAt is actually newer than localSave.savedAt.
     local.savedAt = '2026-12-09T21:58:00.000Z';
     const metaBehind: BackupMeta = { at: '2026-12-09T21:55:00.000Z', session: 2, reason: 'manual', bytes: 8000 };
     const cmpBehind = restoreComparison(local, metaBehind, backup);
     expect(cmpBehind.localNewer, 'newer backupSave.savedAt does not warn even when server clock meta.at is behind').toBe(false);
-    expect(cmpBehind.backupAt, 'keeps meta.at for display').toBe('2026-12-09T21:55:00.000Z');
+    expect(cmpBehind.backupAt, 'uses backupSave.savedAt so displayed dates match the warning').toBe('2026-12-09T22:00:00.000Z');
+
+    // Falls back to meta.at only when backupSave.savedAt is missing or invalid.
+    const backupNoDate = { ...backup, savedAt: '' };
+    expect(restoreComparison(local, metaAhead, backupNoDate).backupAt).toBe(metaAhead.at);
+
+    // Running or setup local fight appends the running-fight warning line; ended fight does not.
+    const fmt = (iso: string) => iso.slice(0, 16);
+    const localRunning = { ...local, fight: { phase: 'running' } as unknown as Save['fight'] };
+    const copyRunning = restoreConfirmCopy(restoreComparison(localRunning, metaBehind, backup), fmt);
+    expect(copyRunning.lines).toContain('A fight is running now. Restoring ends or rewinds that fight for the room.');
+    const localEnded = { ...local, fight: { phase: 'ended' } as unknown as Save['fight'] };
+    const copyEnded = restoreConfirmCopy(restoreComparison(localEnded, metaBehind, backup), fmt);
+    expect(copyEnded.lines.some(l => l.includes('fight is running'))).toBe(false);
+    expect(BACKUP_WORDS.sessionSaved).toBe('A copy was saved to the room.');
   });
 
   test('every backup error kind and reason produces non-empty plain words', () => {

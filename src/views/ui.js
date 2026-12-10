@@ -353,7 +353,7 @@ function confirmable() {
  * @typedef {import('../core/warning.ts').ToastKind} ToastKind
  * @typedef {{ tag?: string; title?: string; kind?: SystemKind; chrome?: 'system' | 'dialog'; body?: string | readonly string[]; html?: string; size?: string; layout?: string;
  *   lines?: readonly string[]; rewards?: readonly (string | { label?: string; text?: string })[]; actions?: readonly SystemAction[];
- *   form?: { label?: string; value?: string | number; type: 'text' | 'number'; min?: number; max?: number; maxlength?: number; match?: import('../core/warning.ts').WarningMatch };
+ *   form?: { label?: string; value?: string | number; type: 'text' | 'number'; min?: number; max?: number; maxlength?: number; match?: import('../core/warning.ts').WarningMatch; validate?: (value: string) => string | null };
  *   drawn?: (win: HTMLElement) => void; warn?: boolean }} SystemWindow
  * `drawn` runs once, as the window is put on the page (the machine's `draw`: at once, or when a waiting window's turn
  * comes), with the window: what in it takes its size from the window measures it then, never as `system` is asked.
@@ -440,6 +440,10 @@ function show(/** @type {SystemWin} */ w) {
           return done(v);
         }
         if (!v) { if (err) err.textContent = 'Enter a value.'; input.focus(); return; }
+        if (o.form.validate) {
+          const problem = o.form.validate(v);
+          if (problem) { if (err) err.textContent = problem; input.focus(); input.select(); return; }
+        }
         return done(v);
       }
       const n = Number(v);
@@ -514,8 +518,8 @@ export const promptNum = ({ title = 'Enter a number', label = 'Value', value = 0
     actions: [{ label: 'Cancel', value: null, cancel: true }, { label: confirmLabel, primary: true }] }).then(v => (typeof v === 'number' ? v : null));
 
 // addition: text prompt, same contract as promptNum but returns string|null
-/** @type {(o?: { title?: string; label?: string; value?: string; maxlength?: number; body?: string | readonly string[]; tag?: string; confirmLabel?: string; danger?: boolean; match?: import('../core/warning.ts').WarningMatch }) => Promise<string | null>} */
-export const promptText = ({ title = 'Enter text', label = 'Value', value = '', maxlength = 60, body, tag, confirmLabel = 'Confirm', danger = false, match } = {}) => (
+/** @type {(o?: { title?: string; label?: string; value?: string; maxlength?: number; body?: string | readonly string[]; tag?: string; confirmLabel?: string; danger?: boolean; match?: import('../core/warning.ts').WarningMatch; validate?: (value: string) => string | null }) => Promise<string | null>} */
+export const promptText = ({ title = 'Enter text', label = 'Value', value = '', maxlength = 60, body, tag, confirmLabel = 'Confirm', danger = false, match, validate } = {}) => (
   danger
     ? warn({
       tag: tag || 'Warning',
@@ -529,7 +533,7 @@ export const promptText = ({ title = 'Enter text', label = 'Value', value = '', 
       title,
       chrome: 'dialog',
       ...(body !== undefined ? { body } : {}),
-      form: { label, value, maxlength, type: 'text', ...(match ? { match } : {}) },
+      form: { label, value, maxlength, type: 'text', ...(match ? { match } : {}), ...(validate ? { validate } : {}) },
       actions: [{ label: 'Cancel', value: null, cancel: true }, { label: confirmLabel, primary: true }],
     })
 ).then(v => (typeof v === 'string' ? v : null));

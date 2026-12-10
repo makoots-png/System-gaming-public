@@ -245,7 +245,8 @@ describe('GATE_TEMPLATES deterministic balance bands', () => {
         expect(w1.avgMedHp, `${tpl.slug} W1 medHP`).toBeGreaterThanOrEqual(0.70);
         expect(w1.stalled, `${tpl.slug} W1 stalled`).toBe(0);
 
-        const w2 = simWave(tpl.slug, 2, eParty, 20);
+        // 40 seeds for Wave 2 avoids the 17/20 knife-edge on chitin-warren (whose true win rate sits around 0.90)
+        const w2 = simWave(tpl.slug, 2, eParty, 40);
         expect(w2.won, `${tpl.slug} W2 win`).toBeGreaterThanOrEqual(0.85);
         expect(w2.rounds, `${tpl.slug} W2 rounds`).toBeLessThanOrEqual(8.8);
         expect(w2.avgMedHp, `${tpl.slug} W2 medHP`).toBeGreaterThanOrEqual(0.55);

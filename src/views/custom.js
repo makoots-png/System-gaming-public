@@ -114,6 +114,7 @@ export function register(app) {
    *   mName: string; mFoot: import('../core/registry/sprites/types.ts').SpriteFootprint | null;
    *   mAuto: import('../core/registry/sprites/figure-sheet.ts').SpritePngId | null; mAllowAuto: boolean;
    *   mSubject: 'monster' | 'npc';
+   *   mNpcSide: 'party' | 'foe';
    *   undo: { f: string; c: string; e: string }[];
    * }}
    */
@@ -122,6 +123,7 @@ export function register(app) {
     hName: '', hJob: '', hRank: 'E',
     mName: '', mFoot: null, mAuto: null, mAllowAuto: false,
     mSubject: 'monster',
+    mNpcSide: 'party',
     undo: [],
   };
   /** Whether the open sprite picker offers a color: a monster's sprite does, an NPC's does not (`Npc` has no `figureColor`). */
@@ -288,7 +290,7 @@ export function register(app) {
     const actClip = resolvedFig ? resolveFigureClip(FIGURE_SHEETS[resolvedFig], 'slash') : null;
     const actDisabled = !actClip || actClip.clip.cells.length < 2;
     const baseFigs = isMonster ? figuresForFootprint(pick.mFoot) : PNG_HUNTER_WARDROBE;
-    const figs = isMonster && pick.mSubject === 'npc'
+    const figs = isMonster && pick.mSubject === 'npc' && pick.mNpcSide !== 'foe'
       ? [...baseFigs.filter(isHunterFigureId), ...baseFigs.filter(id => !isHunterFigureId(id))]
       : baseFigs;
     const canColor = !isMonster || (pickAllowsColor() && Boolean(resolvedFig && figureCanRecolor(resolvedFig)));
@@ -424,8 +426,9 @@ export function register(app) {
     Object.assign(pick, {
       mode: 'monster', e: '', c: startCol, f: startFig,
       hName: '', hJob: '', hRank: 'E',
-      mName: String(opts.name || 'Monster'), mFoot: foot, mAuto: startAuto, mAllowAuto: allowAuto,
+      mName: String(opts.name || (subject === 'npc' ? 'NPC' : 'Monster')), mFoot: foot, mAuto: startAuto, mAllowAuto: allowAuto,
       mSubject: subject,
+      mNpcSide: subject === 'npc' && opts.side === 'foe' ? 'foe' : 'party',
       undo: [],
     });
     const v = await ui.system({

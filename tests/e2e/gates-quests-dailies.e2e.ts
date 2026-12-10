@@ -925,7 +925,7 @@ test('Start session counts on from the campaign\'s last session after its log ha
   await page.evaluate(() => hunterApp.store.update((d: any) => { d.world.session = 41; d.world.day = 7; d.log = []; d.gates = []; }, 'test-setup'));
   await gmSection(page, 'cheat');
   await page.locator('#gm-s-go').tap();
-  await expect(page.locator('#gm-s-msg')).toHaveText('Session 42 began on day 8. A backup was saved.');
+  await expect(page.locator('#gm-s-msg')).toHaveText('Session 42 began on day 8. A backup was saved on this device.');
   const after = await page.evaluate(() => { const s = hunterApp.store.get(); return { world: s.world, log: s.log.map((l: any) => [l.title, l.text]) }; });
   expect(after.world).toMatchObject({ day: 8, session: 42 });
   expect(after.log).toEqual([['Session 42 began', 'A backup was saved. World day 8.'], ['World day', 'Day advanced by 1 to 8.']]);

@@ -9,8 +9,8 @@ import type { SyncSettings } from './save.ts';
  * `phone`: this phone's identity to the room and its dealings with rooms under it (the room knows a hunter as this device
  * and the hunter's id), never in a file or room backup and kept across every swap. `key`: a GM or catalog key, this
  * phone's credential, in a file only when asked (never in a room backup) and merged into the ring on a swap (`keepPhone`).
- * Removing or re-owning a `'campaign'` field makes the server refuse stored backups that carry it (`server.ts:645`,
- * `parseBackupData`), so any such change needs a migration of `room_backups`.
+ * Removing or re-owning a `'campaign'` field makes the server refuse stored backups that carry it (`parseBackupData`),
+ * so any such change needs a migration of `room_backups`.
  * A new field does not typecheck until it has an owner.
  */
 export const SYNC_OWNER: { readonly [K in keyof SyncSettings]-?: 'campaign' | 'phone' | 'key' } = {

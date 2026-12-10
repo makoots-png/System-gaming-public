@@ -309,7 +309,7 @@ export function register(app) {
     const noneBox = root.querySelector('[data-rr-none]');
     noneBox.hidden = shown > 0;
     const noneP = noneBox.querySelector('.rr-none');
-    if (noneP) noneP.textContent = only ? RULE_CHANGE_WORDS.noChangedMatch : 'No rules match that search.';
+    if (noneP) noneP.textContent = only ? (q ? RULE_CHANGE_WORDS.noChangedMatch : RULE_CHANGE_WORDS.noChangedSections) : 'No rules match that search.';
     root.querySelector('[data-rr-count]').textContent = q ? `${shown} section${shown === 1 ? '' : 's'} match` : only ? `${shown} changed section${shown === 1 ? '' : 's'}` : '';
   }
 
@@ -346,7 +346,8 @@ export function register(app) {
       chgBox.hidden = true;
       chgBox.innerHTML = '';
     } else {
-      const wasOnly = Boolean(chgBox.querySelector('[data-rr-only]')?.checked);
+      const hasSectionChanges = Object.keys(ch.bySection).length > 0;
+      const wasOnly = hasSectionChanges && Boolean(chgBox.querySelector('[data-rr-only]')?.checked);
       const wasOpen = Boolean(chgBox.querySelector('.rr-chg-fold')?.hasAttribute('open'));
       const items = ch.changes
         .map(c => `<li><b>${esc(c.label)}</b>: ${esc(c.current)} <span class="rr-chg-def">(${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})</span></li>`)
@@ -354,7 +355,7 @@ export function register(app) {
       chgBox.hidden = false;
       chgBox.innerHTML = `<div class="rr-chg-bar">
         <span class="rr-chg-count" data-rr-changed-count>${esc(RULE_CHANGE_WORDS.rulesPageCount(ch.count))}</span>
-        <label class="rr-chg-only"><input type="checkbox" data-rr-only${wasOnly ? ' checked' : ''}><span>${esc(RULE_CHANGE_WORDS.onlyChanged)}</span></label>
+        ${hasSectionChanges ? `<label class="rr-chg-only"><input type="checkbox" data-rr-only${wasOnly ? ' checked' : ''}><span>${esc(RULE_CHANGE_WORDS.onlyChanged)}</span></label>` : ''}
       </div>
       <details class="rr-chg-fold"${wasOpen ? ' open' : ''}><summary>${esc(RULE_CHANGE_WORDS.viewChanges(ch.count))}</summary>
         <ul class="rr-chg-list">${items}</ul>

@@ -425,11 +425,11 @@ const shopConsumables = (rankSlug: 'e' | 'd' | 'c' | 'b' | 'a' | 's'): readonly 
   shopDefId(`stamina-tonic-${rankSlug}`),
   shopDefId(`elixir-of-life-${rankSlug}`),
   shopDefId(`resurrection-crystal-${rankSlug}`),
-  shopDefId(`gate-key-${rankSlug}`),
 ];
 /**
  * The built-in shop by id: what `save.shop` null shows (inventory.ts `withShop`). Stocks existing E to A equipment
- * (keeping Epic+, Legendary+, and Mythic gear drop-only) alongside all E to S consumables and Gate Keys, ordered by rank.
+ * (keeping Epic+, Legendary+, and Mythic gear drop-only) alongside all E to S consumables, ordered by rank.
+ * Gate Keys stay out of the default shop (available through GM awards, loot drops, or a custom GM shop).
  */
 export const DEFAULT_SHOP_IDS: readonly ItemDefId[] = Object.freeze([
   // Rank E: 7 gear pieces + 5 consumables

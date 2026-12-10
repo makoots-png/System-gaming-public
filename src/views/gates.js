@@ -1020,7 +1020,7 @@ export function register(app) {
           h,
           g.name,
           g.rank,
-          g.keyRank ? `${closesIn(g, now)} · ${SOLO_WORDS.keyPays(g.keyRank)}` : closesIn(g, now),
+          g.keyRank ? `${closesIn(g, now)} · ${SOLO_WORDS.keyPays}` : closesIn(g, now),
           g.keyRank ?? null,
         )) : [];
         const world = app.seat() === 'player' ? roomTargets().map(t => soloCard(t.gate, h, t.name, t.rank, ''))
@@ -1211,6 +1211,12 @@ export function register(app) {
             value: suggested,
             maxlength: GATE_BOUNDS.name,
             confirmLabel: GATE_TEMPLATE_WORDS.savePromptConfirm,
+            validate: v => {
+              const trimmed = v.trim();
+              if (!trimmed) return savedWords('gate', trimmed).blank;
+              if (namedLike(store.get().library.gates, trimmed, null)) return savedWords('gate', trimmed).taken;
+              return null;
+            },
           });
           if (picked === null) return;
           const bp = blueprintFromGate(g, picked);

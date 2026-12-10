@@ -296,7 +296,7 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       clearTimeout: (id: number): void => { page.timers = page.timers.filter(d => d.id !== id); },
     });
     try {
-      const { store, requestPersistentStorage } = await import('../src/edge/store.ts');
+      const { store, requestPersistentStorage, askPersistentStorageAtBoot } = await import('../src/edge/store.ts');
       expect(persistCalls, 'a brand-new un-onboarded tab does not trigger a browser persist prompt before user action (F27)').toBe(0);
       expect(await requestPersistentStorage({ persisted: async () => true, persist: async () => { persistCalls++; return true; } })).toBe('already');
       expect(persistCalls, 'already persisted storage does not ask again').toBe(0);
@@ -372,6 +372,19 @@ describe('the save\'s write after a change, on the page (src/edge/store.ts)', ()
       expect(store.restore(0)).toBe('replaced');
       await restorePersist;
       expect(persistCalls, 'restore onto an un-onboarded phone asks for persistent storage').toBe(4);
+
+      // Boot persistent-storage ask remembers in store.device('persist-asked') so a dismissed prompt never repeats on every load.
+      let bootAsks = 0;
+      const bootStorage = { persisted: async () => false, persist: async () => { bootAsks++; return false; } };
+      const bootMem = store.device('persist-asked');
+      expect(askPersistentStorageAtBoot(bootMem, bootStorage), 'first boot asks once').toBe(true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(bootAsks).toBe(1);
+      expect(bootMem.read()).toBe(true);
+      expect(askPersistentStorageAtBoot(bootMem, bootStorage), 'second boot skips after device remembers').toBe(false);
+      await Promise.resolve();
+      expect(bootAsks).toBe(1);
 
       // Export from a ready tab (used by the stuck-update takeover) strips phone secrets while preserving unsaved edits.
       store.update(s => {

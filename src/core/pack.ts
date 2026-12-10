@@ -296,7 +296,7 @@ export type KindMerge = { added: number; renamed: number; replaced: number; full
 export type MergeTarget = Pick<Save, 'library' | 'monsters' | 'seq'>;
 /** What a merge mints: the stamp of a custom item's new id (16 random characters at the edge, ids.ts `ITEM_STAMP_LEN`). */
 export type MintStamp = () => string;
-export type Merged<S extends MergeTarget = Save> = { save: S; report: Record<PackKind, KindMerge> };
+export type Merged<S extends MergeTarget = Save> = { save: S; report: Record<PackKind, KindMerge>; trimmedGates: readonly string[] };
 
 /** `name` with the first number suffix from 2 that `taken` does not hold, cut to `max` characters: "Frostbite 2". */
 function suffixed(name: string, max: number, taken: (n: string) => boolean): string {
@@ -438,19 +438,27 @@ export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: Me
   const mergedMonsters = mergeNamed<Monster>(copy(target.monsters), p.monsters.map(m => rekeyed(R.monsters, m, map)), mode, PACK_CAP.monsters, 60, () => saveId('m', ++seq), report.monsters);
   const resolveMonster = (ref: PackSeedOrIdxRef): MonsterId | null => (ref.kind === 'seed' ? seedId<'m'>(ref.slug) : mergedMonsters.map.get(ref.index) ?? null);
   const resolveMap = (ref: PackSeedOrIdxRef | null): MapId | null => (!ref ? null : ref.kind === 'seed' ? seedId<'mp'>(ref.slug) : mergedMaps.map.get(ref.index) ?? null);
+  const trimmedIdx: boolean[] = [];
   const resolvedGates: GateBlueprintData[] = p.gates.map(raw => {
     const g = rekeyed(R.gates, raw, map);
+    let dropped = false;
     const gMonsters: GateMonster[] = [];
     for (const line of g.monsters) {
       const mid = resolveMonster(line.monster);
       if (mid) gMonsters.push(line.wave ? { monsterId: mid, count: line.count, wave: line.wave } : { monsterId: mid, count: line.count });
+      else dropped = true;
     }
     const bossId = g.boss ? resolveMonster(g.boss) : null;
+    if (g.boss && !bossId) dropped = true;
     const gNpcs: GateNpc[] = [];
     for (const line of g.npcs) {
       const nid = mergedNpcs.map.get(line.npc.index) ?? null;
       if (nid) gNpcs.push(line.wave ? { npcId: nid, count: line.count, side: line.side, wave: line.wave } : { npcId: nid, count: line.count, side: line.side });
+      else dropped = true;
     }
+    const mapIdResolved = resolveMap(g.map);
+    if (g.map && !mapIdResolved) dropped = true;
+    trimmedIdx.push(dropped);
     const difficulty = bossId === null && g.difficulty.boss.at === 'own'
       ? { gate: g.difficulty.gate, boss: { at: 'follows' as const } }
       : g.difficulty;
@@ -458,7 +466,7 @@ export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: Me
       name: g.name,
       rank: g.rank,
       type: g.type,
-      mapId: resolveMap(g.map),
+      mapId: mapIdResolved,
       monsters: gMonsters,
       bossId,
       npcs: gNpcs,
@@ -469,6 +477,14 @@ export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: Me
     };
   });
   const mergedGates = mergeNamed<GateBlueprint>(L.gates, resolvedGates, mode, PACK_CAP.gates, GATE_BOUNDS.name, () => saveId('gt', ++seq), report.gates);
+  const trimmedGates: string[] = [];
+  for (let i = 0; i < trimmedIdx.length; i++) {
+    if (!trimmedIdx[i]) continue;
+    const gid = mergedGates.map.get(i);
+    if (!gid) continue;
+    const kept = mergedGates.list.find(x => x.id === gid);
+    if (kept) trimmedGates.push(kept.name);
+  }
   const library: Library = {
     statuses,
     items: merged.items,
@@ -484,5 +500,5 @@ export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: Me
   const monsters = mergedMonsters.list;
   const out = { ...target, library, monsters, seq };
   const isFullSave = (s: MergeTarget): s is Save => 'heardItems' in s && 'hunters' in s && 'settings' in s;
-  return { save: (isFullSave(out) ? I.heardStep(out) : out) as S, report };
+  return { save: (isFullSave(out) ? I.heardStep(out) : out) as S, report, trimmedGates };
 }

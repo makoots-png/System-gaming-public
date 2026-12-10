@@ -162,6 +162,9 @@ describe('rule-sheet: changed-from-default diff and Rules page marks', () => {
     expect(ruleLabel('rankTable.E.breakDays')).toBe('Rank E break days');
     expect(formatRuleValue('solo.personal', false)).toBe('Off');
     expect(formatRuleValue('xpPerLevel', 1500)).toBe('1,500');
+    expect(RULE_CHANGE_WORDS.noChangedSections).toBe('No sections have changed rules.');
+    expect(ruleLabel('fight.effExp')).toBe('Stat curve scaling');
+    expect(ruleLabel('fight.armorK')).toBe('Defense reduction curve');
   });
 
   test('formatRuleValue reads a missing value (undefined) as None, like null', () => {

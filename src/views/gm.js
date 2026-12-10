@@ -1504,7 +1504,7 @@ export function register(app) {
   function startSession() {
     const backup = store.backupNow('session'), r = A().gates.startSession(backup);
     if (!r.ok) return say('#gm-s-msg', 'Could not start the session because the world day could not advance.', true);
-    const base = `Session ${r.session} began on day ${r.day}. ${backup ? 'A backup was saved.' : 'Could not save a backup in this browser.'}`;
+    const base = `Session ${r.session} began on day ${r.day}. ${backup ? 'A backup was saved on this device.' : 'Could not save a backup in this browser.'}`;
     say('#gm-s-msg', base, !backup);
     if (app.seat() === 'gm') {
       void A().sync.backupRoom('session-start').then(res => {
@@ -1651,7 +1651,7 @@ export function register(app) {
   function liveRules() {
     const r = checkRules(), m = $('#gm-r-msg');
     $('#gm-r-save').disabled = !!r.err;
-    m.textContent = r.err || `Valid. ${r.diff} setting${r.diff === 1 ? '' : 's'} differ${r.diff === 1 ? 's' : ''} from the defaults.`; m.classList.toggle('bad', !!r.err);
+    m.textContent = r.err || `Valid JSON. ${r.diff} ${r.diff === 1 ? 'setting' : 'settings'} in this box differ${r.diff === 1 ? 's' : ''} from default.`; m.classList.toggle('bad', !!r.err);
     $('#gm-r-text').setAttribute('aria-invalid', r.err ? 'true' : 'false');
   }
   const rulesJson = () => JSON.stringify(ovPublic(), null, 2);

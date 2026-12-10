@@ -1043,7 +1043,7 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     const c1 = sensible(withTinyShield, me1, ON);
     expect(c1.type === 'act' && (c1.ability.id === bigShield.id || c1.ability.id === potion.id)).toBe(true);
 
-    // Holding a substantial 16-HP Shield Wall (>= 5% max HP): does not recast the shield, and still drinks (a shield is not HP)
+    // Holding a 16-HP Shield Wall (>= SHIELD_COVER 5%, < HEAL_COVER 15%): does not recast the shield, and still drinks because the shield is below HEAL_COVER
     const withBigShield: Running = {
       ...f0,
       rows: f0.rows.map(r => (r.id === H ? { ...r, shield: { amount: 16, until: tick(f0.now + 1000), label: 'Shield Wall' } } : r)),
@@ -1083,10 +1083,11 @@ describe('partyChoice mending under small passive shields (Iron Guard)', () => {
     const healerTurn = bulwarked(begun('S', tanker, healer, goblin));
     const healed = sensible(healerTurn, healerTurn.rows.find(r => r.id === HEALER)!, ON);
     expect(healed.type === 'act' && [healed.ability.id, healed.aim], 'the healer mends the Tanker under its Unbreakable Bulwark shield').toEqual([mend.id, T]);
-    // A shield of HEAL_COVER or more (a Shield Wall's quarter) stops the heal and the potion; one just under it does not
+    // A shield of HEAL_COVER (15%) or more stops the heal and the potion; 9%-10% emergency/passive shields and anything below HEAL_COVER still get mended
+    expect(HEAL_COVER).toBe(0.15);
     expect(HEAL_COVER).toBeGreaterThan(bulwarkShare);
     const walled = (f: Running, share: number): Running => ({ ...f, rows: f.rows.map(r => (r.id === T ? { ...r, shield: { amount: Math.ceil(share * r.sheet.hpMax), until: tick(f.now + 1000), label: 'Shield Wall' } } : r)) });
-    for (const [share, mends] of [[HEAL_COVER, false], [0.25, false], [HEAL_COVER - 0.005, true]] as const) {
+    for (const [share, mends] of [[0.09, true], [0.10, true], [HEAL_COVER - 0.005, true], [HEAL_COVER, false], [0.16, false], [0.25, false]] as const) {
       const own2 = walled(tankTurn, share), mate = walled(healerTurn, share);
       const drank = sensible(own2, own2.rows.find(r => r.id === T)!, ON), mended = sensible(mate, mate.rows.find(r => r.id === HEALER)!, ON);
       expect(drank.type === 'act' && drank.ability.id === potion.id, `drinks under a ${share} shield`).toBe(mends);

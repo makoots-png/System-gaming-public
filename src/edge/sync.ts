@@ -106,7 +106,7 @@ import { PUBLISH_IDLE, mayPut, publishStep, publishWait } from '../core/sync/pub
 import type { Publish, PublishEvent, PutAnswer } from '../core/sync/publish.ts';
 import { INTRO_WRITE_IDLE, dropTagForKeptIntro, introPollStamp, introWriteStep, keepLocalIntro } from '../core/sync/intro-write.ts';
 import type { IntroPollStamp, IntroWrite, IntroWriteEvent } from '../core/sync/intro-write.ts';
-import { connection, presenceSignature, sheetsAreFresh } from '../core/sync/connection.ts';
+import { connection, presenceSignature, sheetFreshness, sheetsAreFresh } from '../core/sync/connection.ts';
 import type { Connection } from '../core/sync/connection.ts';
 import { parseInvite } from '../core/sync/invite.ts';
 import type { TapKind } from '../core/sync/taps.ts';
@@ -721,13 +721,13 @@ export function register(app: SyncHost): void {
     landPage(player ? fresh : null, page, away, joined, cursor, before, catActivated);
     if (player) release();
     if (catActivated) { bindHeard(); app.emit('sync:catalog'); }
+    const wasFresh = gmRoom() && sheetsAreFresh(link, shown.gen, lastPollAt, Date.now());
     lastPollAt = data.startedAt;
+    const becameFresh = gmRoom() && !wasFresh && sheetsAreFresh(link, shown.gen, lastPollAt, Date.now());
     heard();
     const preEmit = gmRoom() && boardChanged ? snapshotCleanDocs() : null;
-    if (boardChanged) {
-      app.emit('sync:sheets', { sheets: shown.sheets });
-      app.emit('sync:docs', { docs: shown.docs });
-    }
+    if (boardChanged || becameFresh) app.emit('sync:sheets', { sheets: shown.sheets });
+    if (boardChanged) app.emit('sync:docs', { docs: shown.docs });
     emitPresenceIfChanged(prevPresenceSig);
     if (gmRoom()) {
       if (preEmit) absorbMergeDocSeen(preEmit);
@@ -1189,12 +1189,13 @@ export function register(app: SyncHost): void {
   const remoteSheets = (): RemoteSheet[] => {
     if (!gmRoom()) return [];
     const holders = store.get().classHolders;
-    const fresh = sheetsAreFresh(link, shown.gen, lastPollAt, Date.now());
+    const freshness = sheetFreshness(link, shown.gen, lastPollAt, Date.now());
+    const fresh = freshness === 'fresh';
     return Object.entries(view().sheets).flatMap(([text, s]) => {
       const key = parseSheetKey(text);
       if (!key || !('hunter' in s.data)) return [];
       const deviceId = deviceOf(key);
-      return [{ key, polledAt: view().presence[deviceId] || null, deviceId, hunterId: hunterIdOf(key), at: s.at, from: s.from, data: backedRemoteHunter(s.data.hunter, key, holders), fresh, ...(s.data.feed ? { feed: s.data.feed } : {}) }];
+      return [{ key, polledAt: view().presence[deviceId] || null, deviceId, hunterId: hunterIdOf(key), at: s.at, from: s.from, data: backedRemoteHunter(s.data.hunter, key, holders), fresh, freshness, ...(s.data.feed ? { feed: s.data.feed } : {}) }];
     });
   };
   /** The other players' hunters as this player's phone gets them (protocol.ts `HunterFace`), for the Give window; none on the GM's phone or alone. */

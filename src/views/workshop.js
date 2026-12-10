@@ -383,10 +383,12 @@ export function register(app) {
     if (a === 'dup') return void B.save({ ...m, name: copyName(m.name, store.get().monsters.map(x => x.name), 60) }, true);
     if (a === 'del' && await ui.confirm({ title: 'Delete monster?', body: m.name, danger: true, confirmLabel: 'Delete monster' })) B.remove(m.id);
   }
+  /** Plain plural labels for each library list shown in Duplicate cap toasts. */
+  const LIST_MANY = { skills: 'skills', maps: 'maps', stories: 'stories', npcs: 'NPCs', gates: 'ready gates' };
   /** A copy of a library entry under a new id and "(copy)" after its name; nothing at the cap, with a toast that says so. */
   function dup(list, x, prefix, n, cap) {
     const newId = store.id(prefix);
-    ui.wrote('Workshop', store.apply(`library-${list}-dup`, atLibrary(l => duplicateEntry(l, list, x.id, { newId, name: copyName(x.name, l[list].map(e => e.name), n) }))), { full: `You can save up to ${cap} ${list}.` });
+    ui.wrote('Workshop', store.apply(`library-${list}-dup`, atLibrary(l => duplicateEntry(l, list, x.id, { newId, name: copyName(x.name, l[list].map(e => e.name), n) }))), { full: `You can save up to ${cap} ${LIST_MANY[list] || list}.` });
   }
 
   app.registerView({
