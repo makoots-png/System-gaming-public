@@ -109,6 +109,7 @@ test('GM Prep Shop opens the searchable shop editor to tick Workshop and built-i
     await statusTab(page, 'gear');
     await page.locator('#view-status [data-tab="shop"]').tap();
     await expect(page.locator('#view-status [data-shop-add]')).toHaveText('Stock shop');
+    await expect(page.locator('#view-status [data-additem]')).toBeHidden();
     await expect(page.locator('#view-status [data-shop-reset]')).toHaveCount(0);
     await expect(page.locator('#view-status [data-shop-edit-toggle]')).toHaveCount(0);
     await expect(page.locator('#view-status [data-shop-del]')).toHaveCount(0);
@@ -159,9 +160,10 @@ test('Workshop item rows toggle Add to shop / Remove from shop, sync to a joined
   await expect(row.locator('[data-act="shopDel"]')).toHaveText('Remove from shop');
   await expect(row).toContainText('in shop');
 
-  // Reaches player's Shop tab with no extra tap
+  // Reaches player's Shop tab (Frost Bomb is Rare / Rank C; switch to All ranks to view it)
   await statusTab(player, 'gear');
   await player.locator('#view-status [data-tab="shop"]').tap();
+  await player.locator('#view-status [data-shop-rank="all"]').tap();
   await expect(player.locator('#view-status [data-shopitem="Frost Bomb"]')).toBeVisible({ timeout: 15_000 });
   await expect(player.locator('#view-status [data-shopitem="Frost Bomb"] .inv-qty')).toHaveText('180 g');
 

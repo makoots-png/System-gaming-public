@@ -250,16 +250,17 @@ test('a new hunter with no job and no title shows no "None" under the name', asy
   await expect(player.locator('[data-idread]')).not.toContainText('None');
 });
 
-test('on the inventory, Store is the one filled button and is 44 px tall; Save current gear is plain', async ({ device }) => {
+test('on the inventory, New item is the one filled button and is 44 px tall; Save current gear is plain', async ({ device }) => {
   const player = (await device('player', { viewport: SMALL_PHONE })).page;
   await onboardPlayer(player, 'Mira Test');
   await statusTab(player, 'gear');
-  const store = player.getByRole('button', { name: 'Add to bag', exact: true });
-  await store.scrollIntoViewIfNeeded();
-  const box = await store.boundingBox();
+  const addItem = player.getByRole('button', { name: 'New item', exact: true });
+  await addItem.scrollIntoViewIfNeeded();
+  const box = await addItem.boundingBox();
   expect(box && box.height).toBeGreaterThanOrEqual(44);
   await expect(player.locator('[data-losave]')).not.toHaveClass(/primary/);
-  await expect(store).toHaveClass(/primary/);
+  await expect(addItem).toHaveClass(/primary/);
+  await expect(player.locator('#view-status [data-panel="inventory"] [data-form]')).toHaveCount(0);
 });
 
 test('at 1280 the status maker keeps its preview in the right column in view while the effects scroll', async ({ device }) => {

@@ -70,6 +70,7 @@ test('a hunter can borrow in the shop up to the rank cap with plain confirmation
 
   await test.step('Refused borrows state exact cap and available amount, borrowing off, and 0% payoff', async () => {
     // Health Potion (D) is 114 gold, above remaining 93 gold of the 150 gold E-rank limit.
+    await player.locator('#view-status [data-shop-rank="all"]').tap();
     const dhp = player.locator('#view-status [data-shopitem="Health Potion (D)"]');
     await expect(dhp.locator('[data-buy]')).toBeVisible();
     await expect(dhp.locator('[data-buy]')).toHaveAttribute('aria-disabled', 'true');

@@ -2,6 +2,7 @@
 // thresholds read live from rules(), filterable by tier, stat, and search text. Hidden while `fight.keystone.on` is off.
 import { rules } from '../edge/rules.ts';
 import { STAT_KEYS, STAT_LABELS, STAT_SHORT } from '../core/stats.ts';
+import { haystack, matches, tokens } from '../core/find.ts';
 import { keystoneBasis, keystoneKeyId, keystonesOf } from '../core/hunter/keystones.ts';
 import {
   KEYSTONE_WORDS, keystoneCodexEntries, keystoneCountLine, keystoneLines, keystoneTierCondition,
@@ -52,12 +53,12 @@ export function register(app) {
     const tierBtn = el.querySelector('[data-ks-tier] button[aria-pressed="true"]');
     const tier = tierBtn ? tierBtn.dataset.tier : '';
     const stat = el.querySelector('[data-ks-stat]').value;
-    const q = el.querySelector('[data-ks-q]').value.trim().toLowerCase();
+    const ts = tokens(el.querySelector('[data-ks-q]').value);
     const cards = [...el.querySelectorAll('[data-ks-card]')];
     const shown = cards.filter(c => {
       const okTier = !tier || c.dataset.tier === tier;
       const okStat = !stat || c.dataset.stats.split(',').includes(stat);
-      const okQ = !q || c.dataset.search.includes(q);
+      const okQ = matches(ts, c.dataset.search || '');
       const show = okTier && okStat && okQ;
       c.hidden = !show;
       return show;
@@ -83,7 +84,7 @@ export function register(app) {
       const list = entries.filter(e => e.key.tier === tier);
       const cards = list.map(e => {
         const isHeld = held.has(e.id);
-        const search = [e.name, e.line, e.tierLabel, e.requirement, ...e.stats.map(s => `${STAT_LABELS[s]} ${STAT_SHORT[s]}`), ...e.jobs, e.awakenedLine || ''].join(' ').toLowerCase();
+        const search = haystack(e.name, e.line, e.tierLabel, e.requirement, ...e.stats.map(s => `${STAT_LABELS[s]} ${STAT_SHORT[s]}`), ...e.jobs, e.awakenedLine);
         return `<article class="ks-card${isHeld ? ' held' : ''}" data-ks-card="${esc(e.id)}" data-tier="${esc(tier)}" data-stats="${esc(e.stats.join(','))}" data-search="${esc(search)}">
           <div class="ks-card-h"><span class="ks-card-name">${esc(e.name)}</span>${isHeld ? `<span class="tag-on">${esc(KEYSTONE_WORDS.earnedBadge)}</span>` : ''}</div>
           <div class="ks-req">${esc(e.requirement)}</div>

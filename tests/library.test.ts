@@ -255,5 +255,7 @@ describe('saved ready gates in the library (library.gates)', () => {
     const full = { ...lib(), gates: Array.from({ length: LIMITS.libraryGates }, (_, i) => bp(i + 1)) };
     expect(saveEntry(full, 'gates', bp(99, 'One Too Many'))).toEqual({ ok: false, why: 'full' });
     expect(savedWords('gate', 'Iron Vault').full).toContain('50 ready gates');
+    expect(savedWords('item', 'Sun Charm', { gm: false }).taken).toBe('You already have an item named "Sun Charm". Use a different name.');
+    expect(savedWords('item', 'Sun Charm', { gm: false }).taken).not.toContain('Workshop');
   });
 });

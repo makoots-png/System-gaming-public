@@ -128,6 +128,7 @@ test('the shop sells a C crystal for 12,500 gold, ten Clears of rank C, and a hu
   await holding(page, { at: 'up', hp: 3 }, 0, 12500);
   await statusTab(page, 'gear');
   await page.locator('#view-status [data-tab="shop"]').tap();
+  await page.locator('#view-status [data-shop-rank="all"]').tap();
   await expect(page.locator('#view-status [data-shopitem^="Resurrection Crystal ("]')).toHaveCount(6);
   const item = page.locator('#view-status [data-shopitem="Resurrection Crystal (C)"]');
   await expect(item.locator('.inv-qty')).toHaveText('12,500 g');
@@ -191,6 +192,7 @@ test('a GM who edits the shop\'s S Resurrection Crystal to another price keeps i
   await dismissAll(page);
   await statusTab(page, 'gear');
   await page.locator('#view-status [data-tab="shop"]').tap();
+  await page.locator('#view-status [data-shop-rank="all"]').tap();
   const item = page.locator('#view-status [data-shopitem="Resurrection Crystal (S)"]');
   await item.locator('[data-shop-edit]').tap();
   const d = page.locator('.lf-overlay [role=dialog]');

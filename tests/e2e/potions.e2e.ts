@@ -18,7 +18,7 @@ async function snap(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOT_DIR}/${name}`, fullPage: false });
 }
 
-test('on a 390 px phone the Shop lists all 57 items, filters cleanly by rank and type, and lets a hunter buy and drink a 50%-HP potion', async ({ device }) => {
+test('on a 390 px phone the Shop defaults to the hunter\'s rank, filters cleanly by rank chips, type and search, hides New item, and lets a hunter buy, search the bag, and drink a 50%-HP potion', async ({ device }) => {
   const { page } = await device('shop-390', { viewport: { width: 390, height: 844 } });
   await onboardPlayer(page, 'Mira Potion');
   await dismissAll(page);
@@ -31,48 +31,72 @@ test('on a 390 px phone the Shop lists all 57 items, filters cleanly by rank and
 
   await statusTab(page, 'gear');
   await page.locator('#view-status [data-tab="shop"]').tap();
-  const rankSel = page.locator('#view-status select[name="shop-rank"]');
+  const rankChip = (r: string) => page.locator(`#view-status [data-shop-rank="${r}"]`);
   const kindSel = page.locator('#view-status select[name="shop-kind"]');
-  await expect(rankSel).toHaveValue('all');
-  await expect(kindSel).toHaveValue('all');
-  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(DEFAULT_SHOP_IDS.length);
-  await expect(page.locator('#view-status [data-shopitem="Greater Health Potion"]')).toHaveCount(0);
+  const shopQ = page.locator('#view-status input[name="shop-q"]');
 
-  // Check 390 px fit and >= 44 px control height for both rank and type selects
+  // Shop defaults to active hunter's rank (E) and hides the bag's New item button
+  await expect(rankChip('E')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rankChip('all')).toHaveAttribute('aria-pressed', 'false');
+  await expect(kindSel).toHaveValue('all');
+  await expect(page.locator('#view-status [data-additem]')).toBeHidden();
+  await expect(page.locator('#view-status [data-shopitem="Health Potion (E)"]')).toBeVisible();
+  await expect(page.locator('#view-status [data-shopitem="Health Potion (C)"]')).toHaveCount(0);
+
+  // Check 390 px fit and >= 44 px control size for rank chips, search input, and type select
   const fit = await page.evaluate(() => {
-    const sel = document.querySelector('#view-status select[name="shop-rank"]')!;
-    const kind = document.querySelector('#view-status select[name="shop-kind"]')!;
+    const chips = [...document.querySelectorAll('#view-status [data-shop-rank]')].map(el => el.getBoundingClientRect());
+    const q = document.querySelector('#view-status input[name="shop-q"]')!.getBoundingClientRect();
+    const kind = document.querySelector('#view-status select[name="shop-kind"]')!.getBoundingClientRect();
     return {
       wide: window.innerWidth,
       scroll: document.documentElement.scrollWidth,
-      selH: sel.getBoundingClientRect().height,
-      kindH: kind.getBoundingClientRect().height,
+      minChipW: Math.min(...chips.map(r => r.width)),
+      minChipH: Math.min(...chips.map(r => r.height)),
+      qH: q.height,
+      kindH: kind.height,
     };
   });
   expect(fit.scroll).toBeLessThanOrEqual(fit.wide);
-  expect(fit.selH).toBeGreaterThanOrEqual(44);
+  expect(fit.minChipW).toBeGreaterThanOrEqual(44);
+  expect(fit.minChipH).toBeGreaterThanOrEqual(44);
+  expect(fit.qH).toBeGreaterThanOrEqual(44);
   expect(fit.kindH).toBeGreaterThanOrEqual(44);
+
+  // Searching a higher-rank item while on Rank E notes matches in other ranks and offers Show all ranks
+  await shopQ.fill('elixir (c)');
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(0);
+  await expect(page.locator('#view-status [data-shoplist] .empty')).toContainText('1 item matches in other ranks.');
+  await page.locator('#view-status [data-shop-show-all]').tap();
+  await expect(rankChip('all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#view-status [data-shopitem="Elixir of Life (C)"]')).toBeVisible();
+  await page.locator('#view-status [data-shop-clear]').tap();
+  await expect(shopQ).toHaveValue('');
+
+  // With All selected, Shop lists all 57 default items
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(DEFAULT_SHOP_IDS.length);
+  await expect(page.locator('#view-status [data-shopitem="Greater Health Potion"]')).toHaveCount(0);
   await page.locator('#view-status [data-panel="inventory"]').scrollIntoViewIfNeeded();
   await snap(page, 'shop-all-390.png');
 
-  // Filter by Type: Gear (27) and Consumables (30), plus combined Rank + Type
+  // Filter by Type: Gear (27) and Consumables (30), plus combined Rank chip + Type
   await kindSel.selectOption('gear');
   await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(27);
   await expect(page.locator('#view-status [data-shopitem="Health Potion (E)"]')).toHaveCount(0);
   await expect(page.locator('#view-status [data-shopitem="Spellblade"] .inv-qty')).toHaveText('1,875 g');
-  await rankSel.selectOption('C');
+  await rankChip('C').tap();
   await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(9);
-  await rankSel.selectOption('S');
+  await rankChip('S').tap();
   await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(0);
   await expect(page.locator('#view-status [data-shoplist] .empty')).toHaveText('No shop items match those filters.');
-  await rankSel.selectOption('all');
+  await rankChip('all').tap();
   await kindSel.selectOption('consumable');
   await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(30);
   await expect(page.locator('#view-status [data-shopitem="Iron Dagger"]')).toHaveCount(0);
   await kindSel.selectOption('all');
 
   // Filter to Rank C: shows the C-rank potions, Elixir, crystal, and rare shop gear
-  await rankSel.selectOption('C');
+  await rankChip('C').tap();
   await expect(page.locator('#view-status [data-shopitem="Health Potion (C)"] .inv-qty')).toHaveText('438 g');
   await expect(page.locator('#view-status [data-shopitem="Elixir of Life (C)"] .inv-qty')).toHaveText('1,250 g');
   await expect(page.locator('#view-status [data-shopitem="Health Potion (E)"]')).toHaveCount(0);
@@ -85,7 +109,7 @@ test('on a 390 px phone the Shop lists all 57 items, filters cleanly by rank and
   // Filter to Rank E, inspect Health Potion (E) detail card, buy it (35 g)
   const potQtyOf = (h: any): number => h.bag.find((i: any) => i.name === 'Health Potion (E)')?.qty ?? 0;
   const potBefore = potQtyOf(await activeHunter(page));
-  await rankSel.selectOption('E');
+  await rankChip('E').tap();
   const hpE = page.locator('#view-status [data-shopitem="Health Potion (E)"]');
   await expect(hpE.locator('.inv-qty')).toHaveText('35 g');
   await hpE.locator('.i-name').tap();
@@ -94,9 +118,15 @@ test('on a 390 px phone the Shop lists all 57 items, filters cleanly by rank and
   await expect(page.locator('#toasts .toast').last()).toContainText('Purchased Health Potion (E).');
   expect(potQtyOf(await activeHunter(page))).toBe(potBefore + 1);
 
-  // Switch to Items tab and drink Health Potion (E) -> heals 50% of max HP (23 HP on 45 max HP -> 33 HP)
+  // Switch to Items, search the bag for Health Potion (E), clear, and drink it -> heals 50% of max HP
   await page.locator('#view-status [data-tab="items"]').tap();
+  const bagQ = page.locator('#view-status input[name="bag-q"]');
+  await bagQ.fill('health (e)');
+  await expect(page.locator('#view-status [data-item]')).toHaveCount(1);
   const bagPotion = page.locator('#view-status [data-item]', { hasText: 'Health Potion (E)' });
+  await expect(bagPotion).toBeVisible();
+  await page.locator('#view-status [data-bag-clear]').tap();
+  await expect(bagQ).toHaveValue('');
   await bagPotion.locator('[data-use]').tap();
   const h = await activeHunter(page);
   const wantHp = 10 + Math.round(0.5 * RULES.fight.hpBase);
@@ -165,4 +195,63 @@ test('in the item maker a GM can toggle rank cap on a consumable and sees 1.0x d
   await expect(d).toHaveCount(0);
   const saved = await page.evaluate(() => (Object.values(hunterApp.store.get().library.items) as any[]).find(i => i.name === 'Royal Elixir'));
   expect(saved.rankCap).toBe(true);
+});
+
+/** The active hunter at `level` (the peak with it) and of `rank`, as the GM's edits would leave it (same helper as crystal.e2e.ts). */
+const standing = (page: Page, level: number, rank: string) => page.evaluate(([level, rank]) => hunterApp.store.update((d: any) => {
+  const h = d.hunters.find((x: any) => x.id === d.settings.activeHunterId) ?? d.hunters[0];
+  h.level = level; h.peakLevel = level; h.xp = 0; h.rank = rank; h.rankBy = 'gm';
+}, 'test-setup'), [level, rank] as const);
+
+test('a rank C hunter opens the Shop on C, resets to C on reopen, falls back to All on a C-less stock, and empty-state Clear search keeps the keyboard down', async ({ device }) => {
+  const { page } = await device('shop-rank-c', { viewport: { width: 390, height: 844 } });
+  await onboardPlayer(page, 'Sera Rank C');
+  await dismissAll(page);
+  await standing(page, 21, 'C');
+
+  await statusTab(page, 'gear');
+  await page.locator('#view-status [data-tab="shop"]').tap();
+  const rankChip = (r: string) => page.locator(`#view-status [data-shop-rank="${r}"]`);
+  await expect(rankChip('C')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rankChip('E')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#view-status [data-shopitem="Health Potion (E)"]')).toHaveCount(0);
+  await expect(page.locator('#view-status [data-shopitem="Health Potion (C)"]')).toBeVisible();
+
+  // Switching to All, leaving Shop, and reopening Shop recomputes default rank C
+  await rankChip('all').tap();
+  await expect(rankChip('all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#view-status [data-shopitem="Health Potion (E)"]')).toBeVisible();
+  await page.locator('#view-status [data-tab="items"]').tap();
+  await page.locator('#view-status [data-tab="shop"]').tap();
+  await expect(rankChip('C')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rankChip('E')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#view-status [data-shopitem="Health Potion (E)"]')).toHaveCount(0);
+
+  // Empty-state Clear search does not focus the input; header Clear focuses it
+  const shopQ = page.locator('#view-status input[name="shop-q"]');
+  await shopQ.fill('zzzz-no-match');
+  await expect(page.locator('#view-status [data-shoplist] .empty')).toContainText('No shop items match');
+  await page.locator('#view-status [data-shoplist] [data-shop-clear]').tap();
+  await expect(shopQ).toHaveValue('');
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('name') ?? '')).not.toBe('shop-q');
+
+  await shopQ.fill('potion');
+  await page.locator('#view-status .inv-search [data-shop-clear]').tap();
+  await expect(shopQ).toHaveValue('');
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('name') ?? '')).toBe('shop-q');
+
+  // Custom stock with no C-rank items falls back to All when Shop opens; tapping C explains other ranks
+  await page.evaluate(() => hunterApp.store.update((d: any) => {
+    d.shop = ['b:health-potion-e', 'b:iron-dagger'];
+  }, 'test-c-less-shop'));
+  await page.locator('#view-status [data-tab="items"]').tap();
+  await page.locator('#view-status [data-tab="shop"]').tap();
+  await expect(rankChip('all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(2);
+  await rankChip('C').tap();
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(0);
+  await expect(page.locator('#view-status [data-shoplist] .empty')).toContainText('No Rank C items in the shop. 2 items are in other ranks.');
+  await page.locator('#view-status [data-shop-show-all]').tap();
+  await expect(rankChip('all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#view-status [data-shopitem]')).toHaveCount(2);
 });

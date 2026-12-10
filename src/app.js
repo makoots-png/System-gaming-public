@@ -19,6 +19,7 @@ import { PANEL_DEFAULTS, VIEW_DEFAULTS } from './views/app.ts';
 import * as ui from './views/ui.js';
 import * as editGuard from './views/edit-guard.ts';
 import * as tooltip from './views/tooltip.ts';
+import * as pick from './views/pick.js';
 import * as takeover from './views/takeover.js';
 import * as motion from './views/motion.ts';
 import * as effects from './views/effects.js';
@@ -766,7 +767,7 @@ app.on('layout', () => {
 // ── boot ──
 // Registration order is load order: a module's register may read the api of a module listed before it (a read of one
 // listed after it throws, src/edge/api-table.ts). A register that throws is logged and the rest still register.
-const MODULES = { takeover, editGuard, tooltip, effects, detail, odds, maker, guild, hunter, quests, skills, inventory, trade, dice, rulesref, keystones, sync, roomPill, bestiary, gates, map, combat, shadows, stories, classes, cardsGm, journal, ledger, houseRules, gm, io, room, intro, tutorialGate, onboard, table, uses, coin, forge, loot, mapMaker, npcMaker, workshop, custom, chronicle, feats, words };
+const MODULES = { takeover, editGuard, tooltip, pick, effects, detail, odds, maker, guild, hunter, quests, skills, inventory, trade, dice, rulesref, keystones, sync, roomPill, bestiary, gates, map, combat, shadows, stories, classes, cardsGm, journal, ledger, houseRules, gm, io, room, intro, tutorialGate, onboard, table, uses, coin, forge, loot, mapMaker, npcMaker, workshop, custom, chronicle, feats, words };
 for (const [name, mod] of Object.entries(MODULES)) {
   ran('register:' + name, () => mod.register(app));
 }

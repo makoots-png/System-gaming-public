@@ -7,6 +7,7 @@
 // `rewards` is the reward editor (reward-editor.js). No game rule lives here: a maker builds its form from these parts and
 // saves what the kind's parser gives back.
 import { esc, css, field, h, closeWindow, confirm, formEnter, openWindow, sheet, trapTab } from './ui.js';
+import { PICK_LONG } from './pick.js';
 import { enter, pop } from './motion.ts';
 import { icon, iconHref, sprite } from './icons.ts';
 import { GROUP_WORDS, iconPickStart, iconPickStep, iconShown, iconWords, pickerGroups } from '../core/icon-pick.ts';
@@ -1430,42 +1431,8 @@ export function iconField(box, win, o) {
   return { pick: () => picker.pick };
 }
 
-/**
- * A pick from a long list (a status or a skill): a select marked `data-pick` with more options than a phone's list shows
- * (`PICK_LONG`, a 640 px screen at 44 px a row) gets a search field above it; what is typed hides the options it does not
- * match, never the chosen one. It is laid on each such select as it reaches the page (`watchPicks`), so every maker, the
- * effects editor and the kits' parts get it without a call of their own.
- */
-const PICK_LONG = 14;
-function searchable(sel) {
-  if (sel.closest('.mk-pick') || sel.options.length <= PICK_LONG) return;
-  const box = document.createElement('span'), q = document.createElement('input');
-  box.className = 'mk-pick';
-  q.type = 'search'; q.className = 'mk-pick-q'; q.placeholder = 'Search'; q.autocomplete = 'off'; q.spellcheck = false;
-  q.setAttribute('aria-label', `Search ${sel.getAttribute('aria-label') || 'the list'}`);
-  // its typing changes only the list it filters: the form around it reads nothing from it
-  for (const type of ['input', 'change']) q.addEventListener(type, e => e.stopPropagation());
-  q.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); sel.focus(); }
-  });
-  q.addEventListener('input', () => {
-    const t = q.value.trim().toLowerCase();
-    for (const o of sel.options) o.hidden = !!t && !!o.value && !o.selected && !o.text.toLowerCase().includes(t);
-    for (const g of sel.querySelectorAll('optgroup')) g.hidden = [...g.children].every(o => o.hidden);
-  });
-  sel.replaceWith(box);
-  box.append(q, sel);
-}
-/** Lays `searchable` on every `select[data-pick]` now on the page and every one drawn later. */
-function watchPicks() {
-  const lay = root => { if (root instanceof Element) { if (root.matches('select[data-pick]')) searchable(root); root.querySelectorAll('select[data-pick]').forEach(searchable); } };
-  lay(document.body);
-  new MutationObserver(list => { for (const m of list) m.addedNodes.forEach(lay); }).observe(document.body, { childList: true, subtree: true });
-}
-
 /** @param {import('./app.ts').App} app */
 export function register(app) {
-  watchPicks();
   watchBonus();
   css('maker', `
 .mk-overlay{align-items:center}
@@ -1507,8 +1474,6 @@ export function register(app) {
 .mk-fx.bad{border-color:var(--red)}
 .mk-fx-top{display:flex;gap:6px;align-items:center}
 .mk-fx-top select{flex:1 1 0;min-width:0}
-.mk-pick{display:flex;flex-direction:column;gap:4px;flex:1 1 0;min-width:0}
-.mk-pick .mk-pick-q,.mk-pick select{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
 .mk-keep{flex:1 1 0;min-width:0;font-size:14px;color:var(--ice);overflow-wrap:anywhere}
 .mk-fx-two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:6px}
 .mk-tiers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}

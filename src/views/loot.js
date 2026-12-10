@@ -323,7 +323,8 @@ export function register(app) {
             if (!(keep || defId || (library && $('#lf-save').checked))) return { item: out, defId: null };
             const id = defId || store.itemDefId();
             if (!id) { shell.error('This phone cannot save items right now.'); return undefined; }
-            if (!ui.wrote('Workshop', saveToLibrary(id, out, held), { ...savedWords('item', out.name), ...GEAR_WORDS })) return undefined;
+            const gm = app.isGM();
+            if (!ui.wrote(gm ? 'Workshop' : 'Bag', saveToLibrary(id, out, held), { ...savedWords('item', out.name, { gm }), ...GEAR_WORDS })) return undefined;
             return { item: out, defId: id };
           },
         };

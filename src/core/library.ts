@@ -51,11 +51,19 @@ const KEPT = {
  * What a maker says when the library refuses to save its `kind` named `name` (`ui.wrote`'s words): the list is at its
  * cap (`full`), another entry holds the name (`taken`, from `saveEntry` and rewards.ts `saveBundle`), or no name (`blank`).
  */
-export const savedWords = (kind: keyof typeof KEPT, name: string): Readonly<Record<'full' | 'taken' | 'blank', string>> => ({
-  full: `Your library can store at most ${KEPT[kind].cap} ${KEPT[kind].many}. Delete one in the Workshop first.`,
-  taken: `You already have ${kind === 'item' || kind === 'npc' ? 'an' : 'a'} ${KEPT[kind].one} named "${name}" in your library. Rename this one, or edit the existing one in the Workshop.`,
-  blank: `Name the ${KEPT[kind].one}.`,
-});
+export const savedWords = (kind: keyof typeof KEPT, name: string, o?: { readonly gm?: boolean }): Readonly<Record<'full' | 'taken' | 'blank', string>> => {
+  const gm = o?.gm ?? true;
+  const art = kind === 'item' || kind === 'npc' ? 'an' : 'a';
+  return {
+    full: gm
+      ? `Your library can store at most ${KEPT[kind].cap} ${KEPT[kind].many}. Delete one in the Workshop first.`
+      : `You already saved the maximum of ${KEPT[kind].cap} custom ${KEPT[kind].many}.`,
+    taken: gm
+      ? `You already have ${art} ${KEPT[kind].one} named "${name}" in your library. Rename this one, or edit the existing one in the Workshop.`
+      : `You already have ${art} ${KEPT[kind].one} named "${name}". Use a different name.`,
+    blank: `Name the ${KEPT[kind].one}.`,
+  };
+};
 
 const withList = <L extends LibraryList>(lib: Library, list: L, next: readonly Entry<L>[]): Library => ({ ...lib, [list]: next });
 

@@ -1,9 +1,10 @@
 // inventory.js (U05): inventory, equipment, gold, shop and loot tables. Publishes app.api.inventory.
-import { BONUS_KEYS, BONUS_LABELS, RANKS, TIERS, rules } from '../edge/rules.ts';
+import { BONUS_KEYS, BONUS_LABELS, RANKS, rules } from '../edge/rules.ts';
 import { ITEM_TYPES, SLOTS } from '../core/save.ts';
 import { oneOf } from '../core/one-of.ts';
+import { haystack, matches, tokens } from '../core/find.ts';
 import { gateKeyConfirmText, itemOps, itemSource } from '../core/effects.ts';
-import { builtInItems, DEFAULT_SHOP_IDS, lootPool, parseItem, SLOT_LABELS, valueOf, WEAR_LIMIT, weightOf } from '../core/registry/items.ts';
+import { builtInItems, DEFAULT_SHOP_IDS, lootPool, SLOT_LABELS, valueOf, WEAR_LIMIT, weightOf } from '../core/registry/items.ts';
 import { adhocGrant, grantDefs, itemDefDataOf, refGrant, resolveDef, resolveGrant } from '../core/registry/item-book.ts';
 import { heardStep } from '../core/item-refs.ts';
 import { catalogOfItemDefId, isBuiltInItemId, isCustomItemDefId, parseItemDefId } from '../core/ids.ts';
@@ -19,7 +20,6 @@ import { fitted } from '../core/hunter/sheet.ts';
 import { debtLine } from '../core/hunter/revive-standing.ts';
 import { USE_WORDS, spendItem, tooLowOf, usable, usableKey, useDice, useItem, useWords } from '../core/hunter/use.ts';
 import { hallLocksRevive } from '../core/ledger-types.ts';
-import { itemNamedLike, saveItemDef, savedWords } from '../core/library.ts';
 import { atHunter, both, isRefused, refuse } from '../core/save-step.ts';
 import { cryptoRandom, rollSettle } from '../edge/roll.ts';
 import { rollLoot } from '../core/gates/spawn.ts';
@@ -28,6 +28,8 @@ import { postNews, reportWords } from '../core/sync/connection.ts';
 
 /** The Bag's tabs: its items, the offers to and from its hunter and the party stash (both trade.js), the shop. */
 const BAG_TABS = ['items', 'offers', 'stash', 'shop'];
+/** The Shop's rank filter choices: All plus every hunter rank (view-only, no save field). */
+const SHOP_RANKS = ['all', ...RANKS];
 /** The Shop's type filter choices (view-only, no save field). */
 const SHOP_KINDS = ['all', 'gear', 'consumable', 'key'];
 const shopKindMatch = (t, kind) => kind === 'all' || (kind === 'consumable' ? t.type === 'consumable' : kind === 'key' ? t.type === 'key' : t.type === 'weapon' || t.type === 'armor' || t.type === 'accessory');
@@ -39,6 +41,10 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 
 const sellPrice = i => sellPriceOf(i, rules());
 const bonusText = b => BONUS_KEYS.filter(k => b?.[k]).map(k => `${b[k] > 0 ? '+' : ''}${b[k]} ${BONUS_LABELS[k]}`).join(', ');
+const itemHay = (it, R) => {
+  const rank = R.rarities[it.rar] ? R.rarities[it.rar].rank : '';
+  return haystack(it.name, it.rar, rank ? `rank ${rank}` : '', it.type, it.slot ? (SLOT_LABELS[it.slot] || it.slot) : '', it.desc, bonusText(it.bonus));
+};
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -165,10 +171,9 @@ export function register(app) {
       const entryOf = (defId, source, stockedSet, R, own) => {
         const it = resolveGrant(refGrant(defId), R);
         const price = valueOf(it, R);
-        const rank = R.rarities[it.rar] ? R.rarities[it.rar].rank : '';
         const meta = metaLine(it);
         const editable = isBuiltInItemId(defId) || (!!own && catalogOfItemDefId(defId) === own);
-        const hay = [it.name, it.rar, rank ? `rank ${rank}` : '', it.type, it.slot ? (SLOT_LABELS[it.slot] || it.slot) : '', it.desc].filter(Boolean).join(' ').toLowerCase();
+        const hay = itemHay(it, R);
         return { defId, source, it, price, meta, editable, stocked: stockedSet.has(defId), hay };
       };
       const rowHtml = e => `<li class="shoped-row${e.stocked ? ' on' : ''}" data-sh-item="${esc(e.defId)}">
@@ -190,21 +195,21 @@ export function register(app) {
         resetBtn.hidden = isDefault;
         const qRaw = qInput.value.trim();
         clearBtn.hidden = !qRaw;
-        const tokens = qRaw ? qRaw.toLowerCase().split(/\s+/).filter(Boolean) : [];
-        const matches = e => {
+        const ts = tokens(qRaw);
+        const matchEntry = e => {
           if (state.filter === 'stocked' && !e.stocked) return false;
           if (state.filter === 'custom' && e.source !== 'custom') return false;
           if ((state.filter === 'gear' || state.filter === 'consumable' || state.filter === 'key') && !shopKindMatch(e.it, state.filter)) return false;
-          return !tokens.length || tokens.every(t => e.hay.includes(t));
+          return matches(ts, e.hay);
         };
         const customIds = Object.keys(s.library.items).flatMap(k => { const id = parseItemDefId(k); return id && isCustomItemDefId(id) ? [id] : []; });
         const builtIds = builtInItems(R).map(i => i.defId);
         const known = new Set([...customIds, ...builtIds]);
         const extraIds = stockedList.filter(id => !known.has(id));
         const groups = [
-          { key: 'custom', head: 'Workshop items', items: customIds.map(id => entryOf(id, 'custom', stockedSet, R, own)).filter(matches) },
-          { key: 'builtin', head: 'Built-in items', items: builtIds.map(id => entryOf(id, 'builtin', stockedSet, R, own)).filter(matches) },
-          { key: 'extra', head: 'Other stocked items', items: extraIds.map(id => entryOf(id, 'extra', stockedSet, R, own)).filter(matches) },
+          { key: 'custom', head: 'Workshop items', items: customIds.map(id => entryOf(id, 'custom', stockedSet, R, own)).filter(matchEntry) },
+          { key: 'builtin', head: 'Built-in items', items: builtIds.map(id => entryOf(id, 'builtin', stockedSet, R, own)).filter(matchEntry) },
+          { key: 'extra', head: 'Other stocked items', items: extraIds.map(id => entryOf(id, 'extra', stockedSet, R, own)).filter(matchEntry) },
         ].filter(g => g.items.length > 0);
         const sig = `${state.filter}|${qRaw}|${groups.map(g => `${g.key}:${g.items.map(e => `${e.defId}=${e.it.name}=${e.it.rar}=${e.price}=${e.meta}`).join(',')}`).join(';')}`;
         if (sig === state.sig && rowsEl.children.length > 0) {
@@ -391,7 +396,17 @@ export function register(app) {
 .cx-preview{margin:0;font-size:14px;color:var(--ice)}
 .cx-preview.bad{color:#ff8a96}
 .inv-tabs{margin-bottom:10px}
+.inv-search{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.inv-search input{flex:1 1 auto;min-width:0;min-height:var(--ctl-h)}
+.inv-q-clear{flex:0 0 auto;min-width:var(--ctl-h);min-height:var(--ctl-h)}
+.inv-rank-wrap{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.inv-ranks.seg{display:grid;grid-template-columns:repeat(7,minmax(var(--ctl-h),1fr));gap:4px}
+.inv-ranks.seg>button{min-width:var(--ctl-h);min-height:var(--ctl-h);padding:0 6px}
 .inv-bar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
+.inv-add-bar{margin:10px 0 0}
+.inv-add-bar button{min-height:var(--ctl-h)}
+.inv-empty-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.inv-empty-acts button{min-height:var(--ctl-h);min-width:var(--ctl-h)}
 ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;align-items:stretch}
 .inv-grid>.empty{grid-column:1/-1}
 .inv-card{border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -408,6 +423,8 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
 .inv-card.eq{border-color:var(--border-2)}
 .inv-qty{font-family:var(--font-mono);font-size:13px;color:var(--ice);font-variant-numeric:tabular-nums}
 @media (max-width:720px){
+  .inv-ranks.seg{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .inv-ranks.seg>.inv-rank-all{grid-column:span 2}
   .inv-bar .field{flex:1 1 130px}
   ul.inv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .inv-card{padding:8px}
@@ -532,6 +549,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
 
   // Inventory panel (Items | Offers | Stash | Shop)
   let tab = 'items';
+  let shopRank = 'all';
   app.registerPanel({
     view: 'status', id: 'inventory', tab: 'gear', order: 41, title: 'Bag',
     mount(el) {
@@ -546,27 +564,36 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
           <button type="button" role="tab" data-tab="shop" aria-selected="false">Shop</button>
         </div>
         <div data-pane="items">
+          <div class="inv-search" role="search">
+            <input type="text" name="bag-q" maxlength="60" placeholder="Search bag by name, rarity, or type" aria-label="Search bag items" autocomplete="off" spellcheck="false">
+            <button type="button" class="quiet inv-q-clear" data-bag-clear hidden>Clear</button>
+          </div>
           <div class="inv-bar">${ui.field('Filter by type', `<select name="filter"><option value="all">All types</option>${ITEM_TYPES.map(t => `<option value="${t}">${cap(t)}</option>`).join('')}</select>`)}${editToggleHtml()}</div>
           <ul class="plain inv-grid" data-list></ul>
-          <form class="add-row" data-form>
-            <span class="grow">${ui.field('Item name', '<input type="text" name="name" maxlength="60" placeholder="e.g. Iron Dagger" autocomplete="off">')}</span>
-            <span class="md">${ui.field('Rarity', `<select name="rar">${TIERS.map(t => `<option value="${t}">${cap(t)}</option>`).join('')}</select>`)}</span>
-            <button type="submit" class="primary">Add to bag</button>
-          </form>
+          <div class="inv-bar inv-add-bar"><button type="button" class="primary" data-additem>New item</button></div>
         </div>
         <div data-pane="offers" hidden><div data-offers></div></div>
         <div data-pane="stash" hidden><div data-stash></div></div>
         <div data-pane="shop" hidden>
+          <div class="inv-search" role="search">
+            <input type="text" name="shop-q" maxlength="60" placeholder="Search shop by name, rarity, or type" aria-label="Search shop items" autocomplete="off" spellcheck="false">
+            <button type="button" class="quiet inv-q-clear" data-shop-clear hidden>Clear</button>
+          </div>
+          <div class="inv-rank-wrap">
+            <span class="lbl">Filter by rank</span>
+            <div class="inv-ranks seg" role="group" aria-label="Filter by rank">
+              <button type="button" class="inv-rank-all" data-shop-rank="all" aria-label="All ranks" aria-pressed="false">All</button>
+              ${RANKS.map(r => `<button type="button" data-shop-rank="${r}" aria-label="Rank ${r}" aria-pressed="false">${r}</button>`).join('')}
+            </div>
+          </div>
           <div class="inv-bar">
-            ${ui.field('Filter by rank', `<select name="shop-rank"><option value="all">All ranks</option>${RANKS.map(r => `<option value="${r}">Rank ${r}</option>`).join('')}</select>`)}
             ${ui.field('Filter by type', '<select name="shop-kind"><option value="all">All</option><option value="gear">Gear</option><option value="consumable">Consumables</option><option value="key">Keys</option></select>')}
             <button type="button" class="gm-only" data-shop-add hidden>Stock shop</button>
           </div>
           <p class="empty" role="note" data-shop-closed hidden></p>
           <p class="note" data-shop-credit hidden></p>
           <ul class="plain inv-grid" data-shoplist></ul>
-        </div>
-        <div class="inv-bar"><button type="button" data-additem>New item…</button></div>`;
+        </div>`;
       const $q = s => el.querySelector(s);
       /** Where this phone stands for the Bag's Edit (inventory.ts `bagEdit`). */
       const seat = () => app.seat();
@@ -606,6 +633,10 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
       };
 
       const setTab = t => {
+        if (t === 'shop' && tab !== 'shop') {
+          const R = rules(), want = oneOf(store.active()?.rank, RANKS, 'E');
+          shopRank = shopItems().some(it => R.rarities[it.rar]?.rank === want) ? want : 'all';
+        }
         tab = t;
         el.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
         el.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; });
@@ -613,24 +644,19 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
       };
       app.api.detail.wire(el, () => renderInvBody(el));
       el.querySelector('[role=tablist]').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(oneOf(b.dataset.tab, BAG_TABS, 'items')); });
+      const bagQEl = $q('[name="bag-q"]'), shopQEl = $q('[name="shop-q"]');
+      for (const qEl of [bagQEl, shopQEl]) {
+        qEl.addEventListener('input', () => renderInvBody(el));
+        qEl.addEventListener('keydown', e => {
+          if (e.key === 'Escape' && qEl.value) {
+            e.preventDefault(); e.stopPropagation();
+            qEl.value = '';
+            renderInvBody(el);
+          }
+        });
+      }
       el.querySelector('[name=filter]').addEventListener('change', () => renderInvBody(el));
-      el.querySelector('[name=shop-rank]').addEventListener('change', () => renderInvBody(el));
       el.querySelector('[name=shop-kind]').addEventListener('change', () => renderInvBody(el));
-
-      $q('[data-form]').addEventListener('submit', e => {
-        e.preventDefault();
-        const f = e.target, name = f.name.value.trim(); if (!name) return;
-        const def = itemDefDataOf(parseItem({ name: name.slice(0, 60), rar: f.rar.value }));
-        const hid = store.active().id;
-        if (seat() === 'player') api.addItem(hid, adhocGrant(def));
-        else {
-          // alone or the GM: the library's custom item of that name, else a new one (library.ts `saveItemDef`)
-          const had = itemNamedLike(store.get().library, def.name, null), id = had || store.itemDefId();
-          if (!id || (!had && !ui.wrote('Workshop', store.apply('library-save', s => saveItemDef(s, id, def, rules())), savedWords('item', def.name)))) return;
-          api.addItem(hid, refGrant(id));
-        }
-        f.name.value = '';
-      });
 
       const openSellCrystal = async hid => {
         const h = store.hunter(hid), R = rules(); if (!h) return;
@@ -760,6 +786,10 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
             ui.toast('System', !isRefused(plan2) && plan2.borrow > 0 ? BORROW_WORDS.bought(tpl.name, plan2) : `Purchased ${tpl.name}.`);
           }
         } else if (d.shopEdit !== undefined) { const tpl = shopItems()[Number(d.shopEdit)]; if (tpl) await editShop(tpl); }
+        else if (d.shopRank !== undefined) { shopRank = oneOf(d.shopRank, SHOP_RANKS, 'all'); renderInvBody(el); }
+        else if (b.hasAttribute('data-shop-show-all')) { shopRank = 'all'; renderInvBody(el); }
+        else if (b.hasAttribute('data-bag-clear')) { bagQEl.value = ''; if (b.closest('.inv-search')) bagQEl.focus({ preventScroll: true }); renderInvBody(el); }
+        else if (b.hasAttribute('data-shop-clear')) { shopQEl.value = ''; if (b.closest('.inv-search')) shopQEl.focus({ preventScroll: true }); renderInvBody(el); }
         else if (b.hasAttribute('data-shop-add')) await api.openShopEditor();
         else if (b.hasAttribute('data-additem')) await newBagItem();
       });
@@ -774,14 +804,16 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
       el.querySelector('[data-sell-crystal]').hidden = h.crystal <= 0;
       const owed = debtLine(h.debt), debt = el.querySelector('[data-debt]');
       debt.hidden = !owed; debt.textContent = owed ?? '';
-      el.querySelector('[data-additem]').hidden = tab === 'offers' || tab === 'stash';
       const waiting = app.api.trade.waiting(h.id);
       el.querySelector('[data-tab="offers"]').textContent = waiting ? `Offers (${waiting})` : 'Offers';
       el.querySelectorAll('.gm-only').forEach(b => { b.hidden = !gm || (b.hasAttribute('data-shop-add') ? tab !== 'shop' : false); });
       const R = rules(), bag = bagOf(h, R), equippedIds = new Set(Object.values(wornOf(h, R)).filter(Boolean)), own = store.get().library.catalogId;
       const filter = el.querySelector('[name=filter]').value;
+      const bagQRaw = el.querySelector('[name="bag-q"]').value.trim();
+      el.querySelector('[data-bag-clear]').hidden = !bagQRaw;
       if (tab === 'items') {
-        const list = bag.filter(i => filter === 'all' || i.type === filter);
+        const ts = tokens(bagQRaw);
+        const list = bag.filter(i => (filter === 'all' || i.type === filter) && matches(ts, itemHay(i, R)));
         el.querySelector('[data-list]').innerHTML = list.length ? list.map(i => {
           const eq = equippedIds.has(i.id), line = h.items.find(x => x.id === i.id);
           const edits = !!line && bagEdit(line, app.seat(), own) !== 'none';
@@ -798,7 +830,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
               ${eq ? '' : `<button type="button" data-give="${esc(i.id)}" aria-label="Give ${esc(i.name)}">Give</button>`}
               <button type="button" class="icon-btn danger" data-del="${esc(i.id)}" data-edit-del aria-label="Remove item ${esc(i.name)}">&times;</button>
             </div></li>`;
-        }).join('') : `<li class="empty">${bag.length ? 'No items of that type.' : 'Your bag is empty.'}</li>`;
+        }).join('') : `<li class="empty">${bag.length ? (bagQRaw ? `No bag items match "${esc(bagQRaw)}".<div class="inv-empty-acts"><button type="button" data-bag-clear>Clear search</button></div>` : 'No items of that type.') : 'Your bag is empty.'}</li>`;
       } else if (tab === 'offers') app.api.trade.offers(el.querySelector('[data-offers]'), h.id);
       else if (tab === 'stash') app.api.trade.stash(el.querySelector('[data-stash]'), h.id);
       else {
@@ -808,11 +840,28 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         const creditText = shopCreditLine(h, R);
         credit.hidden = !creditText;
         credit.textContent = creditText ?? '';
-        const shopAll = shopItems(), rankFilter = el.querySelector('[name=shop-rank]').value;
+        const shopAll = shopItems();
+        const rankFilter = shopRank;
+        el.querySelectorAll('[data-shop-rank]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.shopRank === rankFilter)));
         const kindFilter = oneOf(el.querySelector('[name=shop-kind]').value, SHOP_KINDS, 'all');
-        const shown = shopAll.map((t, n) => ({ t, n })).filter(({ t }) =>
-          (rankFilter === 'all' || (R.rarities[t.rar] && R.rarities[t.rar].rank === rankFilter))
-          && shopKindMatch(t, kindFilter));
+        const shopQRaw = el.querySelector('[name="shop-q"]').value.trim();
+        el.querySelector('[data-shop-clear]').hidden = !shopQRaw;
+        const ts = tokens(shopQRaw);
+        const byKindAndQ = shopAll.map((t, n) => ({ t, n })).filter(({ t }) => shopKindMatch(t, kindFilter) && matches(ts, itemHay(t, R)));
+        const shown = rankFilter === 'all' ? byKindAndQ : byKindAndQ.filter(({ t }) => R.rarities[t.rar] && R.rarities[t.rar].rank === rankFilter);
+        let emptyHtml = '';
+        if (!shown.length) {
+          if (!shopAll.length) emptyHtml = 'The shop is empty.';
+          else if (shopQRaw && rankFilter !== 'all' && byKindAndQ.length > 0) {
+            emptyHtml = `No Rank ${esc(rankFilter)} shop items match "${esc(shopQRaw)}". ${byKindAndQ.length === 1 ? '1 item matches' : `${byKindAndQ.length} items match`} in other ranks.<div class="inv-empty-acts"><button type="button" data-shop-show-all>Show all ranks</button><button type="button" data-shop-clear>Clear search</button></div>`;
+          } else if (shopQRaw) {
+            emptyHtml = `No shop items match "${esc(shopQRaw)}".<div class="inv-empty-acts"><button type="button" data-shop-clear>Clear search</button></div>`;
+          } else if (rankFilter !== 'all' && kindFilter === 'all' && byKindAndQ.length > 0) {
+            emptyHtml = `No Rank ${esc(rankFilter)} items in the shop. ${byKindAndQ.length === 1 ? '1 item is' : `${byKindAndQ.length} items are`} in other ranks.<div class="inv-empty-acts"><button type="button" data-shop-show-all>Show all ranks</button></div>`;
+          } else {
+            emptyHtml = 'No shop items match those filters.';
+          }
+        }
         el.querySelector('[data-shoplist]').innerHTML = shown.map(({ t, n }) => {
           const price = valueOf(t, R), plan = buyPlan(h, t, R);
           const blocked = isRefused(plan), borrows = !blocked && plan.borrow > 0;
@@ -822,7 +871,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
             ${itemDetail('inv-shop', String(n), t)}${metaLine(t) ? `<div class="meta">${metaLine(t)}</div>` : ''}
             <div class="acts">${open ? `<button type="button" data-buy="${n}" aria-label="${aria}"${blocked ? ' aria-disabled="true"' : ''}>${esc(label)}</button>` : ''}
               ${gm ? `<button type="button" data-shop-edit="${n}" aria-label="Edit shop item ${esc(t.name)}">Edit</button>` : ''}</div></li>`;
-        }).join('') || `<li class="empty">${shopAll.length ? 'No shop items match those filters.' : 'The shop is empty.'}</li>`;
+        }).join('') || `<li class="empty">${emptyHtml}</li>`;
       }
   }
 }

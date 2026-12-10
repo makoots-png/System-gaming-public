@@ -4,6 +4,7 @@
 import { parseClassNodeId, parseSaveId } from '../core/ids.ts';
 import { editToggleHtml } from './edit-guard.ts';
 import { oneOf } from '../core/one-of.ts';
+import { haystack, matches, tokens } from '../core/find.ts';
 import { CLASS_SIGNATURES } from '../core/registry/class-powers.ts';
 import { CLASS_LOCKER_CAP, classTreeOf } from '../core/registry/class-trees.ts';
 import { activeClassTrees } from '../edge/store.ts';
@@ -870,14 +871,14 @@ export function register(app) {
   function applyGmFilter(box) {
     const activeBtn = box.querySelector('[data-cg-filter] button[aria-pressed="true"]');
     const filter = activeBtn ? activeBtn.dataset.f : 'all';
-    const q = (box.querySelector('[data-cg-q]')?.value || '').trim().toLowerCase();
+    const ts = tokens(box.querySelector('[data-cg-q]')?.value || '');
     for (const row of box.querySelectorAll('[data-cg-row]')) {
       const okFilter = filter === 'all'
         || (filter === 'mythic' && row.dataset.rarity === 'mythic')
         || (filter === 'epic' && row.dataset.rarity === 'epic')
         || (filter === 'held' && row.dataset.held === '1')
         || (filter === 'open' && row.dataset.held === '0');
-      const okQ = !q || (row.dataset.search || '').includes(q);
+      const okQ = matches(ts, row.dataset.search || '');
       row.hidden = !(okFilter && okQ);
     }
   }
@@ -1301,7 +1302,7 @@ export function register(app) {
     });
 
     const listHtml = vm.rows.map(r => {
-      const search = [r.className, r.rarityLabel, r.pairLabel, r.holderName || W.gmUnclaimed].join(' ').toLowerCase();
+      const search = haystack(r.className, r.rarityLabel, r.pairLabel, r.holderName || W.gmUnclaimed);
       const holderLine = r.holder && r.holderName && r.holderKindLabel
         ? W.gmHeldBy(r.holderName, r.holderKindLabel)
         : W.gmUnclaimed;

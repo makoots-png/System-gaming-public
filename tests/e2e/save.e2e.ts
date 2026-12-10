@@ -374,8 +374,11 @@ test('a renamed hunter and a newly stored item are still there after reloading t
   await editIdentity(page, 'name', 'Mira Renamed');
   await statusTab(page, 'gear');
   const inventory = page.locator('#view-status [data-panel="inventory"]');
-  await inventory.locator('[data-form] [name="name"]').fill('Reload Charm');
-  await inventory.locator('[data-form] button[type="submit"]').tap();
+  await inventory.locator('[data-additem]').tap();
+  const maker = page.locator('.lf-overlay [role=dialog]');
+  await maker.locator('#lf-name').fill('Reload Charm');
+  await maker.locator('[data-apply]').tap();
+  await expect(maker).toHaveCount(0);
   await expect(inventory.locator('.inv-card .i-name')).toHaveText(['Player Charm', 'Reload Charm']);
   await expect.poll(async () => (await recordedWrites(page)).filter(w => w.key === V5 && !w.threw).length).toBeGreaterThanOrEqual(2);
   assertSaveWrites(await recordedWrites(page), 'some', 'rename and add item before reload');
@@ -421,8 +424,11 @@ test('storage full on a write: the player is told, the change stays on screen, a
 
   await test.step('a second change while storage is full keeps the banner up', async () => {
     await statusTab(page, 'gear');
-    await inventory.locator('[data-form] [name="name"]').fill('Full Storage Charm');
-    await inventory.locator('[data-form] button[type="submit"]').tap();
+    await inventory.locator('[data-additem]').tap();
+    const maker = page.locator('.lf-overlay [role=dialog]');
+    await maker.locator('#lf-name').fill('Full Storage Charm');
+    await maker.locator('[data-apply]').tap();
+    await expect(maker).toHaveCount(0);
     await expect(inventory.locator('.inv-card .i-name')).toHaveText(['Player Charm', 'Full Storage Charm']);
     await expect(banner(page, SAVE_FAILED)).toHaveCount(1);
     expect(await storedName(page)).toBe('Mira Fixture');
@@ -460,13 +466,18 @@ test('a reload between a change and its write keeps the change', async ({ device
   await openApp(page);
   await statusTab(page, 'gear');
   const inventory = page.locator('#view-status [data-panel="inventory"]');
-  await inventory.locator('[data-form] [name="name"]').fill('Between Writes');
+  await inventory.locator('[data-additem]').tap();
+  const maker = page.locator('.lf-overlay [role=dialog]');
+  await maker.locator('#lf-name').fill('Between Writes');
   // The page reloads itself in the task of the change, so the test waits for that reload: a second navigation asked for
   // from here would race it ("interrupted by another navigation").
   const reloaded = page.waitForEvent('load');
-  await page.evaluate(() => {
-    const form = document.querySelector('#view-status [data-panel="inventory"] [data-form]') as HTMLFormElement;
-    form.requestSubmit();
+  await page.evaluate(async () => {
+    (document.querySelector('.lf-overlay [data-apply]') as HTMLButtonElement).click();
+    for (let i = 0; i < 50; i++) {
+      if (hunterApp.api.inventory.bag(hunterApp.store.active()).some((x: any) => x.name === 'Between Writes')) break;
+      await Promise.resolve();
+    }
     sessionStorage.setItem('e2e-life-at-reload', JSON.stringify(hunterApp.store.life()));
     location.reload();
   });
