@@ -75,10 +75,29 @@ test('GM changes switches and plain rule fields without JSON, sees muting and hi
     await lo.fill('4');
     await lo.press('Enter');
     await expect(gm.locator('[data-hr-field="solo.pack"] [data-hr-err]')).toHaveText(HOUSE_RULES_WORDS.rangeOrderError);
+    await expect(lo).toHaveValue('4');
+
+    // Force an external repaint (unrelated rule write) while lo is unfocused and in an error state:
+    // the uncommitted low value and its inline error must survive until the GM finishes editing high.
+    await gm.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      hunterApp.store.apply('test-repaint', (s: any) => ({
+        ...s,
+        rulesOverrides: { ...(s.rulesOverrides || {}), pointsPerLevel: 4 },
+      }));
+    });
+    await expect(gm.locator('[data-hr-num="pointsPerLevel"]')).toHaveValue('4');
+    await expect(lo).toHaveValue('4');
+    await expect(gm.locator('[data-hr-field="solo.pack"] [data-hr-err]')).toHaveText(HOUSE_RULES_WORDS.rangeOrderError);
+
     await hi.fill('5');
     await hi.press('Enter');
     await expect(gm.locator('[data-hr-field="solo.pack"] [data-hr-err]')).toBeHidden();
-    expect(await gm.evaluate(() => hunterApp.rules().solo.pack)).toEqual([4, 5]);
+    await expect.poll(() => gm.evaluate(() => hunterApp.rules().solo.pack)).toEqual([4, 5]);
+    await expect(lo).toHaveValue('4');
+    await expect(hi).toHaveValue('5');
+    await gm.locator('[data-hr-reset="pointsPerLevel"]').tap();
+    await expect(gm.locator('[data-hr-num="pointsPerLevel"]')).toHaveValue('3');
   });
 
   await test.step('shares edit as percent, untouched rounded share skips commit, priceBase multiples show Rank E hints, and per-field Reset clears the override', async () => {
