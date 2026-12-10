@@ -34,6 +34,7 @@ import {
 import { npcDeleteConfirmBody } from '../core/gates/gate.ts';
 import { FIGURE_LABELS, FIGURE_SHEETS, FIGURE_THUMB_SIZE, figureThumbOffset, isSpritePngId } from '../core/registry/sprites/figure-sheet.ts';
 import { iconField } from './maker.js';
+import { startsOf } from '../core/starts.ts';
 import { npcSkillSliderHtml, wireNpcSkillLive } from './difficulty-control.js';
 
 const SIDE_CHOICES = [['party', 'Hunters (ally)'], ['foe', 'Foes']];
@@ -108,27 +109,28 @@ export function register(app) {
   function make(existing) {
     const M = app.api.maker, B = NPC_BOUNDS, R0 = app.rules();
     const own = !!(existing && get(existing.id));
-    const start = existing ? parseNpc(existing) || newNpc({}, R0) : newNpc({}, R0);
-    const cur = {
-      defaultSide: start.defaultSide,
-      npcRank: start.rank,
-      archetype: start.archetype,
-      tier: start.tier,
-      tierPreset: npcPresetOf(start, R0),
-      skill: start.skill,
-      autoPreset: !own,
-      figure: start.figure,
-      figGen: 0,
-    };
-    const abilities = start.abilities.map(a => JSON.parse(JSON.stringify(a)));
-    const statuses = start.statuses.map(st => ({ ...st }));
 
     return M.open({
       tag: 'Workshop',
       title: own ? 'Edit NPC' : 'New NPC',
       save: 'Save NPC',
       cls: 'npcm',
-      build(el, shell) {
+      starts: !own ? startsOf('npc', R0) : undefined,
+      build(el, shell, started) {
+        const start = started ? parseNpc(started) || newNpc({}, R0) : existing ? parseNpc(existing) || newNpc({}, R0) : newNpc({}, R0);
+        const cur = {
+          defaultSide: start.defaultSide,
+          npcRank: start.rank,
+          archetype: start.archetype,
+          tier: start.tier,
+          tierPreset: npcPresetOf(start, R0),
+          skill: start.skill,
+          autoPreset: !own && !started,
+          figure: start.figure,
+          figGen: 0,
+        };
+        const abilities = start.abilities.map(a => JSON.parse(JSON.stringify(a)));
+        const statuses = start.statuses.map(st => ({ ...st }));
         const abilityCap = app.rules().fight.npc.abilities;
         el.innerHTML = `
           <div class="npcm-name-row">

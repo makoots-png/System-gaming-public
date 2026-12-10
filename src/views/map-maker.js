@@ -12,6 +12,7 @@ import { MAX_ZONES } from '../core/combat/zones.ts';
 import { oneOf } from '../core/one-of.ts';
 import { atLibrary } from '../core/save-step.ts';
 import { removeEntry, saveById, savedWords } from '../core/library.ts';
+import { startsOf } from '../core/starts.ts';
 
 const TERRAIN_WORD = { floor: 'Floor', wall: 'Wall', cover: 'Cover', rough: 'Rough ground', pit: 'Pit' };
 const SIDE_WORD = { party: 'Party start', foe: 'Foe start' };
@@ -58,15 +59,17 @@ export function register(app) {
    * @param {import('../core/registry/maps.ts').BattleMap | null} m
    */
   function make(m) {
-    const M = app.api.maker, R = app.rules(), base = m || { ...openArena(R), name: '' };
+    const M = app.api.maker, R = app.rules();
     const own = !!(m && custom().some(x => x.id === m.id));
     const builtIn = !!(m && !own && isSeedMapId(m.id));
-    // the form's state: the tiles as characters, zones with their tiles as indices, starts as indices
-    const st = mapToForm(base);
-    let brush = 'wall', zoneAt = 0, eff = /** @type {import('../core/api.ts').MakerEffects | null} */ (null), painting = false;
     return M.open({
       tag: '! Map', title: own ? `Edit ${m.name}` : builtIn ? `Edit copy of ${m.name}` : 'New map', save: 'Save map', cls: 'mpm', wide: true,
-      build(el, shell) {
+      starts: !own && !builtIn ? startsOf('map', R) : undefined,
+      build(el, shell, started) {
+        const base = started || m || { ...openArena(R), name: '' };
+        // the form's state: the tiles as characters, zones with their tiles as indices, starts as indices
+        const st = mapToForm(base);
+        let brush = 'wall', zoneAt = 0, eff = /** @type {import('../core/api.ts').MakerEffects | null} */ (null), painting = false;
         const step = (k, label) => `<span class="mpm-step"><span class="lbl">${label}</span><button type="button" class="icon-btn" data-step="${k}" data-d="-1" aria-label="Fewer ${k === 'w' ? 'columns' : 'rows'}">−</button><b data-size="${k}"></b><button type="button" class="icon-btn" data-step="${k}" data-d="1" aria-label="More ${k === 'w' ? 'columns' : 'rows'}">+</button></span>`;
         el.innerHTML = `<div class="mpm-cols"><div class="mpm-col"><label class="field"><span class="lbl">Name</span><input type="text" maxlength="${MAP_BOUNDS.name}" data-name value="${esc(st.name)}" autocomplete="off"></label>
           <div class="mpm-size">${step('w', 'Width')}${step('h', 'Height')}</div>

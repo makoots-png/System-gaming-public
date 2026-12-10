@@ -17,6 +17,8 @@ import { oneOf } from '../core/one-of.ts';
 import { titleLine } from '../core/registry/item-budget.ts';
 import { titlePowerLines } from '../core/title-card.ts';
 import { RANKS } from '../core/rules.ts';
+import { abilityId } from '../core/combat/ability-types.ts';
+import { startsOf } from '../core/starts.ts';
 
 const ADD = [['item', 'Item'], ['title', 'Title'], ['skill', 'Skill'], ['status', 'Status'], ['boon', 'Boon'], ['job', 'Job']];
 const CAP = { item: REWARD_BOUNDS.items, skill: REWARD_BOUNDS.skills, status: REWARD_BOUNDS.statuses, boon: REWARD_BOUNDS.boons, title: 1, job: 1 };
@@ -302,8 +304,7 @@ export function rewardEditorCss(css) {
 .rw-err{margin:0;font-size:13px;color:#ff8a96}.rw-err:empty{display:none}
 .rw-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.rw-add .lbl{margin-right:4px}
 .rw-preview{border:1px solid var(--line);background:rgba(10,26,46,.55);padding:6px 10px}
-.rw-say{margin:0;min-height:0;font-size:13px;color:var(--green)}.rw-say.bad{color:#ff8a96}.rw-say:empty{display:none}
-.rw .mk-bonus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}`);
+.rw-say{margin:0;min-height:0;font-size:13px;color:var(--green)}.rw-say.bad{color:#ff8a96}.rw-say:empty{display:none}`);
 }
 
 /**
@@ -318,13 +319,25 @@ export function bundleMaker(app, b) {
   const A = app.api;
   return A.maker.open({
     tag: 'Workshop', title: b ? 'Edit bundle' : 'New bundle', save: 'Save bundle', cls: 'rwm',
-    build(body, shell) {
-      const w = b && b.window ? b.window : { title: '', line: '' };
-      body.innerHTML = `${field('Name', `<input type="text" id="rwm-name" maxlength="60" autocomplete="off" value="${esc(b ? b.name : '')}">`)}
+    starts: !b ? startsOf('bundle', app.rules()) : undefined,
+    build(body, shell, started) {
+      const cur = started
+        ? {
+          ...started,
+          rewards: {
+            ...started.rewards,
+            skills: started.rewards.skills.map(sk => (sk.type === 'active' && sk.ability
+              ? { ...sk, ability: { ...sk.ability, id: abilityId(app.store.id('ab')) } }
+              : sk)),
+          },
+        }
+        : b;
+      const w = cur && cur.window ? cur.window : { title: '', line: '' };
+      body.innerHTML = `${field('Name', `<input type="text" id="rwm-name" maxlength="60" autocomplete="off" value="${esc(cur ? cur.name : '')}">`)}
         ${field('Popup title', `<input type="text" id="rwm-wtitle" maxlength="${WORDS_BOUNDS.title}" autocomplete="off" placeholder="THE SYSTEM TOOK NOTE" value="${esc(w.title)}">`)}
         ${field('Popup message', `<input type="text" id="rwm-wline" maxlength="${WORDS_BOUNDS.line}" autocomplete="off" placeholder="Message shown to the player" value="${esc(w.line)}">`)}
         <p class="rw-hint">If you set a popup title, the hunter sees this message when awarded, even if the bundle has no other rewards.</p><div data-rwm-ed></div>`;
-      const ed = A.maker.rewards(body.querySelector('[data-rwm-ed]'), { initial: b ? b.rewards : undefined, bundles: false });
+      const ed = A.maker.rewards(body.querySelector('[data-rwm-ed]'), { initial: cur ? cur.rewards : undefined, bundles: false });
       return {
         blocked: () => ed.blocked(),
         save() {

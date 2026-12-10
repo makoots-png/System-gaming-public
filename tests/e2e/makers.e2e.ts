@@ -1,7 +1,7 @@
 // The makers (src/views/maker.js): the status, item, skill and enemy makers on a phone, driven through the UI, read back
 // from the save and from the game. The steps that put a status on a fight row run on the GM's fight screen of W5
 // (combat.js); they need W5's merge to run.
-import { fightId } from '../../src/core/ids.ts';
+import { builtInItemId, fightId } from '../../src/core/ids.ts';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, gmTab, gmAction, answerWindow, startGoblinDenFight, openApp, chooseList, libraryItem, addLibraryItem } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -1821,17 +1821,20 @@ test('the shortest story is a name and a window title: three taps from the Works
   });
 });
 
-test('a GM copies The wager from the stories to copy and finds it whole in the library', async ({ device }) => {
+test('a GM starts from The wager in New story and finds it whole in the library', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   await workshopTab(page, 'story');
   const sec = workshop(page, 'story');
-  await sec.locator('[data-examples] summary').tap();
-  await expect(sec.locator('[data-examples] summary')).toHaveText('Stories to copy (4)');
-  await sec.getByRole('button', { name: 'Duplicate The wager' }).tap();
-  await expect(page.locator('#toasts .toast', { hasText: 'The wager is in your stories.' })).toBeVisible();
+  await expect(sec.locator('[data-examples]')).toHaveCount(0);
+  await sec.locator('[data-new]').tap();
+  const d = storyMakerWin(page);
+  await d.locator('[data-mk-starts] [data-start="wager"]').tap();
+  await expect(d.locator('#stm-name')).toHaveValue('The wager');
+  await d.locator('[data-apply]').tap();
+  await expect(d).toHaveCount(0);
   expect(await libraryStories(page)).toEqual([EXAMPLE_STORIES[0]!.story]);
-  await expect(sec.locator('li[data-id]:not([data-example]) .meta')).toHaveText('4 chapters · for chosen hunters');
+  await expect(sec.locator('li[data-id] .meta')).toHaveText('4 chapters · for chosen hunters');
 });
 
 test('Enter in a maker\'s field moves to the next field and never saves the form; Ctrl and Enter saves it', async ({ device }) => {
@@ -2246,8 +2249,13 @@ test('the compact "+ Add bonus" picker shows only active bonuses in item, passiv
     await expect(d.locator('[data-bonus]')).toHaveCount(1);
     await expect(d.locator('[data-bonus="str"]')).toHaveValue('3');
     await expect(d.locator('[data-bonus="vit"]')).toHaveCount(0);
-    await d.locator('[data-cancel]').tap();
+    // Carried from review-c2: remove a saved bonus in Edit, save, and verify the key is gone
+    await d.locator('[data-bonus-rm="str"]').tap();
+    await expect(d.locator('[data-bonus="str"]')).toHaveCount(0);
+    await d.locator('[data-apply]').tap();
     await expect(d).toHaveCount(0);
+    const afterRemove = await libraryItem(page, 'Focus Ring');
+    expect(afterRemove.bonus).toEqual({});
   });
 
   await test.step('passive skill maker uses the same compact bonus picker', async () => {
@@ -2343,4 +2351,147 @@ test('the tier strip is a 3x2 grid at 360 px and a 6-column row at 1280 px', asy
     return { count: cells.length, rows: rows.size, cols: cols.size };
   });
   expect(deskLayout).toEqual({ count: 6, rows: 1, cols: 6 });
+});
+
+test('every maker opens New with one-tap template starts, fills through its parser, saves cleanly, and hides the strip on Edit', async ({ device }) => {
+  const page = (await device('gm', { viewport: { width: 360, height: 800 } })).page;
+  await setupGoblinDenGM(page);
+  await go(page, 'workshop');
+
+  await test.step('buried Workshop example folds are gone across kinds', async () => {
+    for (const kind of ['status', 'skill', 'bundle', 'map', 'story'] as const) {
+      await workshopTab(page, kind);
+      await expect(workshop(page, kind).locator('[data-examples]')).toHaveCount(0);
+    }
+  });
+
+  await test.step('Status maker starts with Damage Over Time, Slow, Shield, Enrage + shipped examples', async () => {
+    await workshopTab(page, 'status');
+    await workshop(page, 'status').locator('[data-new]').tap();
+    const d = statusMaker(page);
+    await expect(d.locator('[data-mk-starts] [data-start]')).toHaveText(['Damage Over Time', 'Slow', 'Shield', 'Enrage']);
+    await d.locator('[data-mk-starts] [data-start="enrage"]').tap();
+    await expect(d.locator('[data-name]')).toHaveValue('Frenzy');
+    await expect(d.locator('[data-start-line]')).toBeVisible();
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    // Edit hides the start strip
+    await workshop(page, 'status').locator('li[data-id] [data-act="edit"]', { hasText: 'Frenzy' }).tap();
+    await expect(d.locator('[data-mk-starts]')).toHaveCount(0);
+    await d.locator('[data-cancel]').tap();
+    await expect(d).toHaveCount(0);
+  });
+
+  await test.step('Item maker starts with Sword, Armor, Potion, Relic + shipped recipes', async () => {
+    await workshopTab(page, 'item');
+    await workshop(page, 'item').locator('[data-new]').tap();
+    const d = itemMaker(page);
+    await expect(d.locator('[data-mk-starts] [data-start]')).toHaveText(['Sword', 'Armor', 'Potion', 'Relic']);
+    await d.locator('[data-mk-starts] [data-start="potion"]').tap();
+    await expect(d.locator('#lf-name')).toHaveValue('Healing Draught');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const saved = await libraryItem(page, 'Healing Draught');
+    expect(saved.type).toBe('consumable');
+    expect(saved.effects?.length).toBe(1);
+
+    // Bulwark Ring recipe start mints a fresh ability id instead of reusing shipped "bulwark"
+    await workshop(page, 'item').locator('[data-new]').tap();
+    await d.locator('[data-mk-starts] [data-start-pick]').selectOption(builtInItemId('bulwark-ring'));
+    await expect(d.locator('#lf-name')).toHaveValue('Bulwark Ring');
+    await d.locator('#lf-name').fill('Aegis Ring');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const ring = await libraryItem(page, 'Aegis Ring');
+    expect(ring.active?.id).toBeTruthy();
+    expect(ring.active?.id).not.toBe('bulwark');
+  });
+
+  await test.step('Skill maker starts with Strike, Area Blast, Heal, Buff, Ward + searchable shipped examples', async () => {
+    await workshopTab(page, 'skill');
+    await workshop(page, 'skill').locator('[data-new]').tap();
+    const d = skillMaker(page);
+    await expect(d.locator('[data-mk-starts] [data-start]')).toHaveText(['Strike', 'Area Blast', 'Heal', 'Buff', 'Ward']);
+    await expect(d.locator('[data-mk-starts] .mk-pick-q')).toBeVisible();
+    await d.locator('[data-mk-starts] [data-start="area-blast"]').tap();
+    await expect(d.locator('#skm-name')).toHaveValue('Arcane Burst');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const saved = await page.evaluate(() => hunterApp.store.get().library.skills.find((s: any) => s.name === 'Arcane Burst'));
+    expect(saved?.ability?.kind).toBe('blast');
+  });
+
+  await test.step('Monster maker starts with Swarm, Brute, Skirmisher, Caster, Boss and guards hand-typed edits', async () => {
+    await workshopTab(page, 'monster');
+    await workshop(page, 'monster').locator('[data-new]').tap();
+    const d = page.locator('.enm-overlay [role=dialog]');
+    await expect(d.locator('[data-mk-starts] [data-start]')).toHaveText(['Swarm', 'Brute', 'Skirmisher', 'Caster', 'Boss']);
+    // Browsing between templates without hand edits replaces immediately with no confirm
+    await d.locator('[data-mk-starts] [data-start="swarm"]').tap();
+    await expect(d.locator('#enm-name')).toHaveValue('Pack Crawler');
+    await d.locator('[data-mk-starts] [data-start="boss"]').tap();
+    await expect(d.locator('#enm-name')).toHaveValue('Gate Warden');
+    // Hand-typing then tapping another start asks before replacing
+    await d.locator('#enm-name').fill('Ash Warden');
+    await d.locator('[data-mk-starts] [data-start="swarm"]').tap();
+    await answerWindow(page, 'Replace your changes?', 'Cancel');
+    await expect(d.locator('#enm-name')).toHaveValue('Ash Warden');
+    await d.locator('[data-mk-starts] [data-start="boss"]').tap();
+    await answerWindow(page, 'Replace your changes?', 'Replace form');
+    await expect(d.locator('#enm-name')).toHaveValue('Gate Warden');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const saved = await page.evaluate(() => hunterApp.store.get().monsters.find((m: any) => m.name === 'Gate Warden'));
+    expect(saved?.kind).toBe('boss');
+    expect(saved?.foot).toEqual({ w: 2, h: 2 });
+  });
+
+  await test.step('NPC maker starts with Support ally, Standard, Elite, Boss', async () => {
+    await workshopTab(page, 'npc');
+    await workshop(page, 'npc').locator('[data-new]').tap();
+    const d = page.locator('.npcm-overlay [role=dialog]');
+    await expect(d.locator('[data-mk-starts] [data-start]')).toHaveText(['Support ally', 'Standard', 'Elite', 'Boss']);
+    await d.locator('[data-mk-starts] [data-start="elite"]').tap();
+    await expect(d.locator('#npcm-name')).toHaveValue('Strike Captain');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const saved = await page.evaluate(() => hunterApp.store.get().library.npcs.find((n: any) => n.name === 'Strike Captain'));
+    expect(saved?.tier).toBe('elite');
+  });
+
+  await test.step('Bundle maker starts with Custom Class Kit (job, active skill, passive skill, rank D title) + roleplay examples', async () => {
+    await workshopTab(page, 'bundle');
+    await workshop(page, 'bundle').locator('[data-new]').tap();
+    const d = page.locator('.rwm-overlay [role=dialog]');
+    await expect(d.locator('[data-mk-starts] [data-start]')).toHaveText(['Custom Class Kit']);
+    await expect(d.locator('[data-mk-starts] .mk-pick-q')).toBeVisible();
+    await d.locator('[data-mk-starts] [data-start="class-kit"]').tap();
+    await expect(d.locator('#rwm-name')).toHaveValue('Custom Class Kit');
+    await expect(d.locator('[data-kind="job"] [data-rw-job]')).toHaveValue('Custom Class');
+    await expect(d.locator('[data-kind="skill"]')).toHaveCount(2);
+    await expect(d.locator('[data-kind="title"] [data-band="D"]')).toHaveAttribute('aria-pressed', 'true');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const saved = await page.evaluate(() => hunterApp.store.get().library.rewards.find((b: any) => b.name === 'Custom Class Kit'));
+    expect(saved?.rewards?.job).toBe('Custom Class');
+    expect(saved?.rewards?.skills?.length).toBe(2);
+    const activeStarter = saved?.rewards?.skills?.find((k: any) => k.type === 'active');
+    expect(activeStarter?.ability?.id).toBeTruthy();
+    expect(activeStarter?.ability?.id).not.toBe('class-kit-strike');
+    expect(saved?.rewards?.title?.band).toBe('D');
+  });
+
+  await test.step('Feat maker starts with Kill Goal, Gate Clear, Roleplay', async () => {
+    await workshopTab(page, 'feat');
+    await workshop(page, 'feat').locator('[data-new]').tap();
+    const d = page.locator('.fm-overlay [role=dialog]');
+    await expect(d.locator('[data-mk-starts] [data-start]')).toHaveText(['Kill Goal', 'Gate Clear', 'Roleplay']);
+    await d.locator('[data-mk-starts] [data-start="gate-clear"]').tap();
+    await expect(d.locator('#fm-name')).toHaveValue('Gate Runner');
+    await d.locator('[data-apply]').tap();
+    await expect(d).toHaveCount(0);
+    const saved = await page.evaluate(() => (Object.values(hunterApp.store.get().library.feats) as any[]).find(f => f.name === 'Gate Runner'));
+    expect(saved?.rule?.on).toBe('gate');
+    expect(saved?.rule?.reach).toBe(3);
+  });
 });

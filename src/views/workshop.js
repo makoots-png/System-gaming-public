@@ -15,13 +15,11 @@ import { GATE_BOUNDS, npcDeleteConfirmBody } from '../core/gates/gate.ts';
 import { GATE_TEMPLATE_WORDS, templateRows } from '../core/gates/templates.ts';
 import { LIMITS } from '../core/save.ts';
 import { atLibrary } from '../core/save-step.ts';
-import { ITEM_DEL_WORDS, copyName, duplicateEntry, namedLike, removeEntry, removeItemDef, removeStatus, removeStory, saveEntry, saveItemDef, saveStatus, savedWords } from '../core/library.ts';
+import { ITEM_DEL_WORDS, copyName, duplicateEntry, removeEntry, removeItemDef, removeStatus, removeStory, saveEntry, saveItemDef, saveStatus, savedWords } from '../core/library.ts';
 import { builtInItems } from '../core/registry/items.ts';
 import { refGrant } from '../core/registry/item-book.ts';
 import { SHOP_STOCK_WORDS, inShop, shopToggled } from '../core/hunter/inventory.ts';
 import { isBuiltInItemId, isCustomItemDefId, parseItemDefId } from '../core/ids.ts';
-import { exampleSkills, exampleStatuses } from '../core/registry/kit-examples.ts';
-import { BUILT_IN_BUNDLES, MOMENT_WORDS } from '../core/registry/bundles.ts';
 import { rewardLines } from '../core/rewards.ts';
 import { bundleMaker } from './reward-editor.js';
 import { featMaker } from './feat-maker.js';
@@ -32,8 +30,6 @@ import { CATALOG_MAX, DOC_MAX, catalogDoc } from '../core/protocol.ts';
 import { CATALOG_CONFLICT_WORDS } from '../core/sync/catalog-publish.ts';
 import { duplicateFeat, featOff, featOn, removeFeat } from '../core/library.ts';
 import { storyMaker } from './story-maker.js';
-import { exampleStories } from '../core/empty-seat.ts';
-import { MAP_BOUNDS, exampleMapBySlug, exampleMaps, mapId } from '../core/registry/maps.ts';
 import { storyMeta } from '../core/story/story.ts';
 import { STORY_WORDS, isRunning } from '../core/story/run.ts';
 
@@ -57,8 +53,6 @@ const WORKSHOP_TABS = WORKSHOP_KINDS.map(k => ({ id: k.id, label: k.title }));
 const WORKSHOP_TAB_IDS = WORKSHOP_KINDS.map(k => k.id);
 /** Input debounce for cross-kind search (measured 180 ms max / 53 ms avg on a 1,220-entry library at 360 px). */
 const SEARCH_DEBOUNCE_MS = 120;
-/** The fold of examples to copy under a section: its heading, by kind. */
-const EXAMPLES_LABEL = { status: 'Example statuses to copy', skill: 'Example skills to copy', bundle: 'Awards for roleplay to copy', map: 'Battle maps to copy', story: 'Stories to copy' };
 /** Each section's kind in a pack (src/core/pack.ts). */
 const PACK_KIND = { status: 'statuses', item: 'items', skill: 'skills', monster: 'monsters', npc: 'npcs', bundle: 'rewards', map: 'maps', feat: 'feats', story: 'stories', gate: 'gates' };
 
@@ -188,64 +182,6 @@ export function register(app) {
     return `<li data-id="${esc(id)}" data-more="${more.join(' ')}">${main}
       ${inline.length || more.length ? `<div class="ws-acts">${inline.map(a => `<button type="button" data-act="${a}" aria-label="${esc(actAria(a, name))}">${ACTS[a]}</button>`).join('')}${more.length ? `<button type="button" class="icon-btn" data-act="more" aria-label="More for ${esc(name)}" aria-haspopup="dialog">⋯</button>` : ''}</div>` : ''}</li>`;
   };
-  // ── the kits' examples (registry/kit-examples.ts): a GM copies one into the library and changes it there ──
-  /** The examples of a kind as rows: [id, name, tag, meta]. */
-  function examplesOf(kind) {
-    const R = app.rules();
-    if (kind === 'status') return Object.entries(exampleStatuses(R)).map(([k, d]) => [k, d.label, 'example', A().effects.describe(d, null, k).join(' · ') || d.desc]);
-    if (kind === 'skill') return exampleSkills(R).map((k, i) => [String(i), k.name, k.type, k.desc]);
-    // the GM's awards for roleplay (registry/bundles.ts): given from a hunter's card as they are, copied here to change one
-    if (kind === 'bundle') return BUILT_IN_BUNDLES.map(b => [b.key, b.name, MOMENT_WORDS[b.moment], [b.window.title, ...rewardLines(R, b.rewards)].join(' · ')]);
-    if (kind === 'map') return exampleMaps(R).map(e => {
-      const zones = [...new Set(e.map.zones.map(z => z.name))];
-      const meta = [e.summary, zones.length ? zones.join(', ') : '', e.map.fog ? `fog, sight ${e.map.sight}` : ''].filter(Boolean).join(' · ');
-      return [e.slug, e.map.name, `${e.rank} · ${e.map.w} by ${e.map.h}`, meta];
-    });
-    if (kind === 'story') return exampleStories(R).map(e => [e.key, e.story.name, '', `${storyMeta(e.story)} · ${e.story.when}`]);
-    return [];
-  }
-  function examplesHtml(kind, rows, open) {
-    if (!rows.length) return '';
-    return `<details class="ws-fold ws-ex" data-examples data-fold="examples"${open ? ' open' : ''}><summary>${EXAMPLES_LABEL[kind]} (${rows.length})</summary><ul class="ws-list">${rows.map(([id, name, tag, meta]) =>
-      `<li data-id="${esc(id)}" data-example><div class="ws-row"><span><span class="nm">${esc(name)}</span><span class="tag">${esc(tag)}</span></span>${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</div>
-        <div class="ws-acts"><button type="button" data-act="example" aria-label="Duplicate ${esc(name)}">Duplicate</button></div></li>`).join('')}</ul></details>`;
-  }
-  /** Copies an example into the library: a status under its own key when that is free, a skill, a bundle or a story under its name ("… (copy)" when taken). */
-  function copyExample(kind, id) {
-    const R = app.rules(), L = lib();
-    if (kind === 'status') {
-      const def = exampleStatuses(R)[id]; if (!def) return;
-      const key = Object.hasOwn(L.statuses, id) || isBuiltIn(id) ? A().effects.slug(def.label, { ...R.conditions, ...L.statuses }) : id;
-      const done = store.apply('library-example-status', atLibrary(l => saveStatus(l, key, def)));
-      if (ui.wrote('Workshop', done, { full: `You can save up to ${LIMITS.libraryStatuses} statuses.` })) ui.toast('Workshop', `${def.label} is in your statuses.`);
-      return;
-    }
-    if (kind === 'bundle') {
-      const b = BUILT_IN_BUNDLES.find(x => x.key === id); if (!b) return;
-      const name = namedLike(L.rewards, b.name, null) ? copyName(b.name, L.rewards.map(x => x.name), 60) : b.name;
-      const done = A().bundles.save(name, b.rewards, null, b.window);
-      if (ui.wrote('Workshop', done, savedWords('bundle', name))) ui.toast('Workshop', `${name} is in your bundles.`);
-      return;
-    }
-    if (kind === 'map') {
-      const e = exampleMapBySlug(id, R); if (!e) return;
-      const name = namedLike(L.maps, e.map.name, null) ? copyName(e.map.name, L.maps.map(x => x.name), MAP_BOUNDS.name) : e.map.name;
-      const done = store.apply('library-example-map', atLibrary(l => saveEntry(l, 'maps', { ...e.map, id: mapId(store.id('mp')), name })));
-      if (ui.wrote('Workshop', done, savedWords('map', name))) ui.toast('Workshop', `${name} is in your maps.`);
-      return;
-    }
-    if (kind === 'story') {
-      const e = exampleStories(R).find(x => x.key === id); if (!e) return;
-      const name = namedLike(L.stories, e.story.name, null) ? copyName(e.story.name, L.stories.map(x => x.name), 60) : e.story.name;
-      const done = store.apply('library-example-story', atLibrary(l => saveEntry(l, 'stories', { ...e.story, name, id: store.id('st') })));
-      if (ui.wrote('Workshop', done, { full: `You already have ${LIMITS.libraryStories} stories, which is the maximum.` })) ui.toast('Workshop', `${name} is in your stories.`);
-      return;
-    }
-    const k = exampleSkills(R)[Number(id)]; if (!k) return;
-    const name = namedLike(L.skills, k.name, null) ? copyName(k.name, L.skills.map(x => x.name), 60) : k.name;
-    const done = store.apply('library-example-skill', atLibrary(l => saveEntry(l, 'skills', /** @type {any} */ ({ ...k, name, id: store.id('s') }))));
-    if (ui.wrote('Workshop', done, { full: `You can save up to ${LIMITS.librarySkills} skills.` })) ui.toast('Workshop', `${name} is in your skills.`);
-  }
 
   /** The "⋯" window of a row: its other actions, Delete and Reset as danger (each still asks before it acts). */
   async function more(kind, li) {
@@ -297,12 +233,11 @@ export function register(app) {
     const allRows = rowsOf(spec.id, catLeft);
     const rows = searching ? allRows.filter(([, name, tag, meta]) => matchesTokens(tokens, [name, tag, meta])) : allRows;
     const built = builtRowsOf(spec.id, tokens);
-    const examples = examplesOf(spec.id).filter(([, name, tag, meta]) => !searching || matchesTokens(tokens, [name, tag, meta]));
-    const count = searching ? rows.length + built.length + examples.length : allRows.length;
-    return { spec, rows, built, examples, count };
+    const count = searching ? rows.length + built.length : allRows.length;
+    return { spec, rows, built, count };
   }
   function sectionHtml(data, searching) {
-    const { spec, rows, built, examples } = data;
+    const { spec, rows, built } = data;
     const { id: kind, title, empty, newLabel } = spec;
     const headBtn = newLabel
       ? `${kind === 'item' ? '<button type="button" data-open-shop>Stock shop</button>' : ''}<button type="button" class="primary" data-new>${esc(newLabel)}</button>`
@@ -315,7 +250,6 @@ export function register(app) {
       ${kind === 'feat' && !app.rules().feats.on ? `<p class="ws-empty" data-ws-featsoff>${esc(FEATS_SWITCH_WORDS.workshopOff)}</p>` : ''}
       ${rows.length ? `<ul class="ws-list">${rows.map(rowHtml).join('')}</ul>` : searching ? '' : `<p class="ws-empty">${esc(empty)}</p>`}
       ${builtFold}
-      ${examplesHtml(kind, examples, searching)}
       ${kind === 'monster' ? '<button type="button" class="ws-more" data-bestiary>Open Bestiary</button>' : ''}</section>`;
   }
 
@@ -544,10 +478,7 @@ export function register(app) {
     const matched = searching ? allData.filter(d => d.count > 0) : [];
     const total = matched.reduce((sum, d) => sum + d.count, 0);
     const hasBuilt = matched.some(d => d.built.length > 0);
-    const hasExamples = matched.some(d => d.examples.length > 0);
-    const extra = hasBuilt && hasExamples ? ' (including built-ins and examples)'
-      : hasBuilt ? ' (including built-ins)'
-        : hasExamples ? ' (including examples)' : '';
+    const extra = hasBuilt ? ' (including built-ins)' : '';
     if (noteEl) {
       noteEl.hidden = !searching;
       noteEl.textContent = !searching ? ''
@@ -560,7 +491,7 @@ export function register(app) {
     const bodyHtml = searching
       ? (matched.length
         ? matched.map(d => sectionHtml(d, true)).join('')
-        : `<section class="win ws-sec ws-no-match" data-ws-empty><span class="cb"></span><p class="ws-empty">No Workshop entries match "${esc(qRaw)}".</p><div class="ws-no-match-acts"><button type="button" data-ws-clear>Clear search</button></div></section>`)
+        : `<section class="win ws-sec ws-no-match" data-ws-empty><span class="cb"></span><p class="ws-empty">No Workshop entries match "${esc(qRaw)}".</p><p class="ws-empty">To start from a shipped example, open that kind and tap New.</p><div class="ws-no-match-acts"><button type="button" data-ws-clear>Clear search</button></div></section>`)
       : sectionHtml(current, false);
 
     const bodyEl = el.querySelector('[data-ws-body]');
@@ -577,7 +508,7 @@ export function register(app) {
     const prevSig = bodyEl.dataset.sig || '';
     const sig = `${searching ? 'q:' + qRaw : 't:' + active}|${bodyHtml}`;
     if (prevSig === sig) return;
-    // keep the built-in and example folds open only across redraws of the same non-search tab (never carry search-forced open folds)
+    // keep the built-in fold open only across redraws of the same non-search tab (never carry search-forced open folds)
     const openFolds = new Set();
     if (!searching && prevSig.startsWith(`t:${active}|`)) {
       for (const f of bodyEl.querySelectorAll('.ws-fold[open]')) {
@@ -666,7 +597,6 @@ export function register(app) {
         const kind = b.closest('[data-ws]') && b.closest('[data-ws]').dataset.ws; if (!kind) return;
         const li = b.closest('li'), id = li ? li.dataset.id : null;
         if (b.dataset.act === 'more' && li) { void more(kind, li); return; }
-        if (b.dataset.act === 'example' && li) { copyExample(kind, id); return; }
         void act(kind, b.hasAttribute('data-new') ? 'new' : b.dataset.act, id);
       });
     },

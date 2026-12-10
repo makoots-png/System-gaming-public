@@ -36,6 +36,7 @@ import { mythicScriptOf } from '../core/registry/mythics.ts';
 import * as motion from './motion.ts';
 import { icon, sprite } from './icons.ts';
 import { iconField } from './maker.js';
+import { startsOf } from '../core/starts.ts';
 import { editToggleHtml } from './edit-guard.ts';
 
 /** @param {import('./app.ts').App} app */
@@ -292,22 +293,23 @@ export function register(app) {
   function make(m) {
     const M = app.api.maker, B = MONSTER_BOUNDS;
     const own = custom().some(x => x.id === m.id), builtIn = !own && seeds().some(x => x.id === m.id);
-    const start = parseMonster(m);
-    let rank = start.rank, archetype = start.archetype, kind = start.kind;
-    const look = {
-      foot: start.foot ? { w: start.foot.w, h: start.foot.h } : null,
-      figure: start.figure || '',
-      color: start.figureColor || '',
-      gen: 0,
-    };
     const sizeKeyOf = f => (!f ? '1x1' : f.w === 2 && f.h === 2 ? '2x2' : f.w === 3 && f.h === 3 ? '3x3' : '');
     const footOfSize = k => (k === '2x2' ? { w: 2, h: 2 } : k === '3x3' ? { w: 3, h: 3 } : null);
-    const abilities = start.abilities.map(a => ({ ...a })), statuses = start.statuses.map(st => ({ ...st })), items = start.loot.items.map(i => ({ ...i }));
     return M.open({
       tag: '! Bestiary', title: own ? 'Edit monster' : builtIn ? `Edit copy of ${m.name}` : 'New monster', save: 'Save monster', cls: 'enm',
-      build(el, shell) {
+      starts: !own && !builtIn ? startsOf('monster', app.rules()) : undefined,
+      build(el, shell, started) {
+        const start = parseMonster(started || m);
+        let rank = start.rank, archetype = start.archetype, kind = start.kind;
+        const look = {
+          foot: start.foot ? { w: start.foot.w, h: start.foot.h } : null,
+          figure: start.figure || '',
+          color: start.figureColor || '',
+          gen: 0,
+        };
+        const abilities = start.abilities.map(a => ({ ...a })), statuses = start.statuses.map(st => ({ ...st })), items = start.loot.items.map(i => ({ ...i }));
         el.innerHTML = `
-          ${ui.field('Name', `<input type="text" id="enm-name" maxlength="60" autocomplete="off" placeholder="e.g. Ice Warden" value="${esc(own || m.id ? start.name : '')}">`)}
+          ${ui.field('Name', `<input type="text" id="enm-name" maxlength="60" autocomplete="off" placeholder="e.g. Ice Warden" value="${esc(started || own || m.id ? start.name : '')}">`)}
           <div data-icon></div>
           <div class="lbl">Map size</div>
           ${M.chips('size', [['1x1', '1×1'], ['2x2', '2×2'], ['3x3', '3×3']], sizeKeyOf(look.foot), { label: 'Map size' })}

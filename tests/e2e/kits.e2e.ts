@@ -19,6 +19,7 @@ import { reduce } from '../../src/core/combat/fight.ts';
 import type { Command, Ctx, Fight, NewRow } from '../../src/core/combat/fight.ts';
 import { fightDoc } from '../../src/core/combat/fight-doc.ts';
 import { exampleSkills } from '../../src/core/registry/kit-examples.ts';
+import { startsOf } from '../../src/core/starts.ts';
 import { rowHp } from '../../src/core/combat/row-hp.ts';
 
 const statusMaker = (page: Page) => page.locator('.fg-overlay [role=dialog]');
@@ -295,32 +296,46 @@ test('a GM builds Glas\'s kit in the makers (Fester by the target\'s Resonance, 
   });
 });
 
-test('the Workshop\'s kit examples copy into the library with Duplicate, and each copy opens in its maker as it was', async ({ device }) => {
+test('the kit examples start cleanly in New skill and New status, and each saved copy opens in its maker as it was', async ({ device }) => {
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await onboardGM(page);
   await go(page, 'workshop');
   const R = RULES;
-  await test.step('Duplicate on the example Fester puts it in the skills as it is written', async () => {
+  const skillStartKey = (name: string) => startsOf('skill', R).find(s => s.name === name)!.key;
+  const statusStartKey = (name: string) => startsOf('status', R).find(s => s.name === name)!.key;
+  const createSkillStart = async (name: string) => {
     await workshopTab(page, 'skill');
-    const fold = workshop(page, 'skill').locator('[data-examples]');
-    await fold.locator('summary').tap();
-    await fold.locator('li', { hasText: 'Fester' }).getByRole('button', { name: 'Duplicate Fester' }).tap();
-    const { id: _id, ...made } = await librarySkill(page, 'Fester');
-    expect(made).toEqual(JSON.parse(JSON.stringify(exampleSkills(R).find(k => k.name === 'Fester'))));
-  });
-  await test.step('Duplicate on the example Resonance puts it in the statuses under its key', async () => {
+    await workshop(page, 'skill').locator('[data-new]').tap();
+    const dlg = skillMaker(page);
+    await dlg.locator('[data-mk-starts] [data-start-pick]').selectOption(skillStartKey(name));
+    await expect(dlg.locator('#skm-name')).toHaveValue(name);
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg).toHaveCount(0);
+  };
+  const createStatusStart = async (name: string) => {
     await workshopTab(page, 'status');
-    const fold = workshop(page, 'status').locator('[data-examples]');
-    await fold.locator('summary').tap();
-    await fold.locator('li', { hasText: 'Resonance' }).getByRole('button', { name: 'Duplicate Resonance' }).tap();
+    await workshop(page, 'status').locator('[data-new]').tap();
+    const dlg = statusMaker(page);
+    await dlg.locator('[data-mk-starts] [data-start-pick]').selectOption(statusStartKey(name));
+    await expect(dlg.locator('[data-name]')).toHaveValue(name);
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg).toHaveCount(0);
+  };
+  await test.step('starting from Fester in New skill saves it with all mechanics intact', async () => {
+    await createSkillStart('Fester');
+    const { id: _id, ...made } = await librarySkill(page, 'Fester');
+    const expected = JSON.parse(JSON.stringify(exampleSkills(R).find(k => k.name === 'Fester')));
+    expect(made.ability?.id).toBeTruthy();
+    expect({ ...made, ability: { ...made.ability, id: expected.ability.id } }).toEqual(expected);
+  });
+  await test.step('starting from Resonance in New status puts it in the statuses under its key', async () => {
+    await createStatusStart('Resonance');
     expect((await libraryStatus(page, 'Resonance'))[0]).toBe('resonance');
   });
   for (const k of exampleSkills(R)) {
-    await test.step(`${k.name}: copied, it opens in the skill maker, and Save leaves every field equal (prices, conditions, scalers, a reaction, a summon, a worn status)`, async () => {
-      await workshopTab(page, 'skill');
-      const fold = workshop(page, 'skill').locator('[data-examples]');
-      if (!(await fold.evaluate((el: HTMLDetailsElement) => el.open))) await fold.locator('summary').tap();
-      if (k.name !== 'Fester') await fold.getByRole('button', { name: `Duplicate ${k.name}`, exact: true }).tap();
+    await test.step(`${k.name}: created from its template, it opens in the skill maker, and Save leaves every field equal (prices, conditions, scalers, a reaction, a summon, a worn status)`, async () => {
+      if (k.name !== 'Fester') await createSkillStart(k.name);
+      else await workshopTab(page, 'skill');
       const before = await librarySkill(page, k.name);
       await workshop(page, 'skill').locator('ul.ws-list').first().locator('li', { hasText: k.name }).first().locator('.nm').tap();
       await expect(skillMaker(page).locator('#skm-name')).toHaveValue(k.name);
@@ -335,16 +350,26 @@ test('a GM shares a kit as a pack code and another GM\'s Add brings the passive 
   const gm = (await device('gm')).page;
   await onboardGM(gm);
   await go(gm, 'workshop');
-  await test.step('the kit is made: Pain is Power and Pain copied from the examples', async () => {
-    await workshopTab(gm, 'skill');
-    const skills = workshop(gm, 'skill').locator('[data-examples]');
-    await skills.locator('summary').tap();
-    await skills.getByRole('button', { name: 'Duplicate Pain is Power' }).tap();
-    await skills.getByRole('button', { name: 'Duplicate Violence' }).tap();
+  const R = RULES;
+  const skillStartKey = (name: string) => startsOf('skill', R).find(s => s.name === name)!.key;
+  const statusStartKey = (name: string) => startsOf('status', R).find(s => s.name === name)!.key;
+  await test.step('the kit is made: Pain is Power, Violence, and Pain started from maker templates', async () => {
+    for (const name of ['Pain is Power', 'Violence']) {
+      await workshopTab(gm, 'skill');
+      await workshop(gm, 'skill').locator('[data-new]').tap();
+      const dlg = skillMaker(gm);
+      await dlg.locator('[data-mk-starts] [data-start-pick]').selectOption(skillStartKey(name));
+      await expect(dlg.locator('#skm-name')).toHaveValue(name);
+      await dlg.locator('[data-apply]').tap();
+      await expect(dlg).toHaveCount(0);
+    }
     await workshopTab(gm, 'status');
-    const st = workshop(gm, 'status').locator('[data-examples]');
-    await st.locator('summary').tap();
-    await st.getByRole('button', { name: 'Duplicate Pain' }).tap();
+    await workshop(gm, 'status').locator('[data-new]').tap();
+    const dlg = statusMaker(gm);
+    await dlg.locator('[data-mk-starts] [data-start-pick]').selectOption(statusStartKey('Pain'));
+    await expect(dlg.locator('[data-name]')).toHaveValue('Pain');
+    await dlg.locator('[data-apply]').tap();
+    await expect(dlg).toHaveCount(0);
   });
   let code = '';
   await test.step('Data, Share custom content, Everything, Show a code', async () => {
@@ -377,9 +402,13 @@ test('a GM makes an item that wears a status in a fight and a monster that start
   const page = (await device('gm', { viewport: { width: 390, height: 844 } })).page;
   await onboardGM(page);
   await go(page, 'workshop');
-  const st = workshop(page, 'status').locator('[data-examples]');
-  await st.locator('summary').tap();
-  await st.getByRole('button', { name: 'Duplicate Pain', exact: true }).tap();
+  await workshopTab(page, 'status');
+  await workshop(page, 'status').locator('[data-new]').tap();
+  const sd = statusMaker(page);
+  await sd.locator('[data-mk-starts] [data-start-pick]').selectOption('pain');
+  await expect(sd.locator('[data-name]')).toHaveValue('Pain');
+  await sd.locator('[data-apply]').tap();
+  await expect(sd).toHaveCount(0);
 
   await test.step('the item: a ring whose wearer, each time it is struck, deals 1d6 back to the striker', async () => {
     const d = page.locator('.lf-overlay [role=dialog]');

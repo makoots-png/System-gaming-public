@@ -14,6 +14,7 @@ import { oneOf } from '../core/one-of.ts';
 import { newChapter, newChapterQuest, storyProblem } from '../core/draft.ts';
 import { UNFINISHED_ROWS, WORDS_BOUNDS } from '../core/rewards.ts';
 import { saveEntry, savedWords } from '../core/library.ts';
+import { startsOf } from '../core/starts.ts';
 import { atLibrary } from '../core/save-step.ts';
 
 const FOR = [['table', 'Whole party'], ['hunters', 'Chosen hunters']];
@@ -48,18 +49,20 @@ export function storyMaker(app, story) {
   app.ui.css('story-maker', CSS);
   return A.maker.open({
     tag: 'Workshop', title: story ? `Edit ${story.name}` : 'New story', save: 'Save story', cls: 'stm',
-    build(body, shell) {
+    starts: !story ? startsOf('story', app.rules()) : undefined,
+    build(body, shell, started) {
+      const cur = started || story;
       /** @type {import('../core/draft.ts').ChapterDraft[]} the chapters as the form holds them, in order; the open one is read from its fields by `current` */
-      const chapters = story ? story.chapters.map(c => ({ ...c })) : [newChapter()];
+      const chapters = cur ? cur.chapters.map(c => ({ ...c })) : [newChapter()];
       /** the open chapter's place in `chapters`, or -1 when every chapter is folded */
       let open = 0;
       /** @type {import('../core/api.ts').RewardEditor | null} the open chapter's reward editor */
       let rewards = null;
       /** @type {import('../core/api.ts').QuestFields | null} the open chapter's quest form, while "Issues a quest" is ticked */
       let quest = null;
-      body.innerHTML = `<div class="stm-cols"><div class="stm-meta">${field('Name', `<input type="text" id="stm-name" maxlength="${STORY_BOUNDS.name}" autocomplete="off" value="${esc(story ? story.name : '')}">`)}
-        ${field('When to start (GM note only)', `<input type="text" id="stm-when" maxlength="${STORY_BOUNDS.when}" autocomplete="off" value="${esc(story ? story.when : '')}">`)}
-        <div class="lbl">Who sees this story</div>${A.maker.chips('for', FOR, story ? story.for : 'table', { label: 'Who sees this story' })}
+      body.innerHTML = `<div class="stm-cols"><div class="stm-meta">${field('Name', `<input type="text" id="stm-name" maxlength="${STORY_BOUNDS.name}" autocomplete="off" value="${esc(cur ? cur.name : '')}">`)}
+        ${field('When to start (GM note only)', `<input type="text" id="stm-when" maxlength="${STORY_BOUNDS.when}" autocomplete="off" value="${esc(cur ? cur.when : '')}">`)}
+        <div class="lbl">Who sees this story</div>${A.maker.chips('for', FOR, cur ? cur.for : 'table', { label: 'Who sees this story' })}
         </div><div class="stm-main"><div class="lbl">Chapters</div><ol class="stm-chs" data-chs></ol>
         <button type="button" data-chadd>Add a chapter</button>
         </div><div class="stm-prev"><div data-mk-preview></div></div></div>`;

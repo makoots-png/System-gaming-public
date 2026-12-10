@@ -763,8 +763,11 @@ test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboard
     expect(expanded.full).toBe(true);
     expect(expanded.beside).toBe(true);
 
-    await gm.locator('#view-workshop [data-ws="status"] [data-examples] summary').click();
-    await gm.locator('#view-workshop [data-ws="status"] [data-examples] [data-act="example"]').first().click();
+    await gm.locator('#view-workshop [data-ws="status"] [data-new]').click();
+    const stWin = gm.locator('.fg-overlay [role=dialog]');
+    await stWin.locator('[data-mk-starts] [data-start="dot"]').click();
+    await stWin.locator('[data-apply]').click();
+    await expect(stWin).toHaveCount(0);
     await expect(gm.locator('#view-workshop [data-ws-cnt="status"]')).toHaveText('1');
     await gm.locator('#view-workshop [data-share-all]').click();
     const shareWin = gm.locator('.sys-overlay.show .sys-window');

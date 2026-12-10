@@ -23,6 +23,7 @@ import { DAMAGE_HELP_LINE, DAMAGE_SHORT, DAMAGE_TYPES, defenceOf } from '../core
 import { abilityId } from '../core/combat/ability-types.ts';
 import { kindDefaults } from '../core/registry/ability-kinds.ts';
 import { tiles } from '../core/combat/space.ts';
+import { startsOf } from '../core/starts.ts';
 import { iconField } from './maker.js';
 
 const TYPE_LABEL = { weapon: 'Weapon', armor: 'Armor', accessory: 'Accessory', consumable: 'Consumable', material: 'Material', key: 'Key', misc: 'Misc' };
@@ -33,7 +34,6 @@ const WORN = Object.keys(AUTO_SLOT);
 const ACTIVE_KINDS = /** @type {const} */ (['strike', 'shot', 'blast', 'curse', 'support']);
 const ACTIVE_LABEL = { strike: 'Strike (melee)', shot: 'Shot (ranged)', blast: 'Blast (area)', curse: 'Curse (spell)', support: 'Support (heal or shield)' };
 const ATTACK_LABEL = { strike: 'Strike (melee)', shot: 'Shot (ranged)' };
-const ITEM_PRESETS = /** @type {const} */ ([['sword', 'Sword'], ['armor', 'Armor'], ['potion', 'Potion'], ['relic', 'Relic']]);
 const KITS = /** @type {const} */ ([['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]);
 /** The gear numbers of a worn item, each a field of the form. */
 const GEAR = [['weight', 'Weight'], ['armor', 'Armor'], ['resist', 'Resist']];
@@ -79,16 +79,17 @@ export function register(app) {
    */
   function open({ initial, defId = null, library = true, keep = false, held = null } = {}) {
     const ini = initial && typeof initial === 'object' ? parseItem({ name: 'x', ...initial }) : null;
-    const was = ini ? { ...ini, name: initial.name || '' } : null;
+    const was0 = ini ? { ...ini, name: initial.name || '' } : null;
     const M = app.api.maker, gm = app.isGM(), B = ITEM_BOUNDS;
-    const wasActive = was && was.active ? was.active : null;
-    let type = was ? was.type : 'weapon', slotDirty = !!(was && was.slot);
     return M.open({
-      tag: '! Loot', title: was && was.name ? 'Edit item' : 'New item', save: 'Save item', cls: 'lf',
-      build(el, shell) {
+      tag: '! Loot', title: was0 && was0.name ? 'Edit item' : 'New item', save: 'Save item', cls: 'lf',
+      starts: !was0 ? startsOf('item', rules()) : undefined,
+      build(el, shell, started) {
+        const was = started ? parseItem(started) : was0;
+        const wasActive = was && was.active ? was.active : null;
+        let type = was ? was.type : 'weapon', slotDirty = !!(was && was.slot);
         el.innerHTML = `<div class="lf-cols"><div class="lf-col">
           ${ui.field('Name', `<input type="text" id="lf-name" maxlength="${B.name}" autocomplete="off" value="${esc(was ? was.name : '')}">`)}
-          ${!was ? `<div class="lbl">Quick preset</div><div class="mk-chips" role="group" aria-label="Quick preset" data-presets>${ITEM_PRESETS.map(([k, l]) => `<button type="button" class="mk-chip" data-preset="${k}">${esc(l)}</button>`).join('')}</div>` : ''}
           <div data-icon></div>
           <div class="lbl">Type</div>
           ${M.chips('type', ITEM_TYPES.map(t => [t, TYPE_LABEL[t] || cap(t)]), type, { label: 'Type' })}
@@ -174,7 +175,7 @@ export function register(app) {
           wornKit = M.statusBlocks($('[data-worn-kit]'), wasWorn, 'lfw');
         };
         // the ability its wearer may use (item-stats 6.1): the skill maker's ability form, drawn when its box is first ticked
-        const ownId = wasActive ? wasActive.id : abilityId(store.id('ab'));
+        const ownId = wasActive && !started ? wasActive.id : abilityId(store.id('ab'));
         /** @type {{ ops: () => any[]; blocked: () => boolean }} */
         let activeFx = { ops: () => [], blocked: () => false };
         /** @type {{ value: (id: any, name: string) => any; blocked: () => boolean; setKind: (k: any) => void }} */
@@ -284,37 +285,7 @@ export function register(app) {
         };
         sync();
         for (const ev of ['input', 'change']) slotSel.addEventListener(ev, () => { slotDirty = true; });
-        const setChip = (group, val) => {
-          for (const b of el.querySelectorAll(`[data-chips="${group}"] [data-chip]`)) b.setAttribute('aria-pressed', String(b.dataset.chip === val));
-        };
-        const applyPreset = preset => {
-          kitPick = null;
-          if (preset === 'sword') {
-            type = 'weapon'; slotDirty = false;
-            setChip('type', 'weapon'); setChip('attack', 'strike'); setChip('dmgtype', DAMAGE_TYPES[0]);
-            $('#lf-dice').value = '1d8';
-            for (const [k] of GEAR) gearInput(k).value = k === 'weight' ? '' : '0';
-          } else if (preset === 'armor') {
-            type = 'armor'; slotDirty = true; slotSel.value = 'chest'; kitPick = 'medium';
-            setChip('type', 'armor');
-            const p = piece('medium', 'chest', rules());
-            for (const [k] of GEAR) gearInput(k).value = String(p[k]);
-          } else if (preset === 'potion') {
-            type = 'consumable'; slotDirty = false;
-            setChip('type', 'consumable'); setChip('target', 'self');
-            if (!fx.ops().length) $('[data-fx] [data-quick] [data-q="heal"]')?.click();
-          } else if (preset === 'relic') {
-            type = 'accessory'; slotDirty = true; slotSel.value = 'ring1';
-            setChip('type', 'accessory');
-            $('#lf-rar').value = 'rare';
-            for (const [k] of GEAR) gearInput(k).value = k === 'weight' ? '' : '0';
-          }
-          sync();
-          shell.changed();
-        };
         el.addEventListener('click', e => {
-          const preset = e.target.closest('[data-preset]');
-          if (preset) { applyPreset(preset.dataset.preset); return; }
           if (e.target.closest('[data-chips="type"]')) { type = oneOf(M.picked(el, 'type'), ITEM_TYPES, type); sync(); }
           if (e.target.closest('[data-chips="grade"],[data-chips="attack"]')) sync();
           const kit = e.target.closest('[data-kit]');

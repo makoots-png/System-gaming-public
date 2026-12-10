@@ -91,6 +91,7 @@ test('a GM paints walls and a fire in the Workshop, saves the map, names it on a
     await gm.locator('#view-workshop [data-ws="map"] [data-new]').tap();
     await maker(gm).locator('[data-name]').fill('Ash Crypt');
     await maker(gm).locator('[data-brush="wall"]').tap();
+    await cell(gm, 9, 7).scrollIntoViewIfNeeded();
     const from = (await cell(gm, 9, 3).boundingBox())!, to = (await cell(gm, 9, 7).boundingBox())!;
     await gm.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await gm.mouse.down();
@@ -412,17 +413,21 @@ test('a rat given the Plague passes it to the rat beside it once a round has pas
   void player;
 });
 
-test('a GM copies Sunken Crypt from Battle maps to copy in the Workshop, edits it in the map maker, and shares it', async ({ device }) => {
+test('a GM starts from Sunken Crypt in New map, edits it in the map maker, and shares it', async ({ device }) => {
   const gm = (await device('gm')).page;
   await setupGoblinDenGM(gm);
   await workshopTab(gm, 'map');
   const sec = gm.locator('#view-workshop [data-ws="map"]');
-  await sec.locator('[data-examples] summary').tap();
-  await expect(sec.locator('[data-examples] summary')).toHaveText('Battle maps to copy (12)');
-  await sec.getByRole('button', { name: 'Duplicate Sunken Crypt' }).tap();
-  await expect(gm.locator('#toasts .toast', { hasText: 'Sunken Crypt is in your maps.' })).toBeVisible();
+  await sec.locator('[data-new]').tap();
+  await maker(gm).locator('[data-mk-starts] [data-start="sunken-crypt"]').tap();
+  await expect(maker(gm).locator('[data-name]')).toHaveValue('Sunken Crypt');
+  await expect(maker(gm).locator('[data-fog]')).toBeChecked();
+  await expect(maker(gm).locator('[data-sight]')).toHaveValue('7');
+  await expect(maker(gm).locator('.mk-preview')).toContainText('Chilling mist: 4 tiles');
+  await maker(gm).locator('[data-apply]').tap();
+  await expect(maker(gm)).toHaveCount(0);
 
-  const savedRow = sec.locator('ul.ws-list > li:not([data-example])', { hasText: 'Sunken Crypt' });
+  const savedRow = sec.locator('ul.ws-list > li', { hasText: 'Sunken Crypt' });
   await expect(savedRow).toHaveCount(1);
   await expect(savedRow).toContainText('12 by 10');
   await expect(savedRow).toContainText('fog, sight 7');

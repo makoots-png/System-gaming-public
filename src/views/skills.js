@@ -7,6 +7,7 @@ import { SKILL_BOUNDS, SKILL_SEEDS, parseSkill, skillOf } from '../core/registry
 import { describeAbility, formulaOf, kindDefaults } from '../core/registry/ability-kinds.ts';
 import { abilityWorth, gateCredit, wornWorth } from '../core/registry/worth.ts';
 import { exampleSkills } from '../core/registry/kit-examples.ts';
+import { startsOf } from '../core/starts.ts';
 import { describeStatus, reactionMayHold } from '../core/combat/effect-ops.ts';
 import { effectWord } from '../core/combat/damage-type.ts';
 import { abilityId } from '../core/combat/ability-types.ts';
@@ -88,22 +89,26 @@ export function register(app) {
 
   /** @type {import('../core/api.ts').SkillsApi['make']} */
   function make({ initial, library = app.isGM(), give = null } = {}) {
-    const was = initial && typeof initial === 'object' ? parseSkill({ ...initial, name: 'x' }) : null;
-    const name0 = was ? String(initial.name || '') : '';
-    const wasAbility = was && was.type === 'active' ? was.ability : null;
+    const was0 = initial && typeof initial === 'object' ? parseSkill({ ...initial, name: 'x' }) : null;
+    const name0 = was0 ? String(initial.name || '') : '';
+    const wasAbility0 = was0 && was0.type === 'active' ? was0.ability : null;
     // the ability's id is made once, when the skill is, and kept across every edit (a rename, a new kind): the fight's
     // cooldowns and uses and the hotbar's pins key on it
-    const ownId = wasAbility ? wasAbility.id : abilityId(store.id('ab'));
-    const wasWorn = was && was.type === 'passive' && was.worn ? was.worn : null;
+    const ownId = wasAbility0 ? wasAbility0.id : abilityId(store.id('ab'));
     const M = app.api.maker;
-    let type = was ? was.type : 'active';
-    let kind = was && was.type === 'active' ? (wasAbility ? wasAbility.kind : 'none') : 'strike';
     return M.open({
       tag: '! Skill', title: name0 ? 'Edit skill' : 'New skill', save: 'Save skill', cls: 'skm',
-      build(el, shell) {
+      starts: !name0 ? startsOf('skill', rules()) : undefined,
+      build(el, shell, started) {
         const R = rules();
+        const was = started ? parseSkill(started) : was0;
+        const curName = started ? started.name : name0;
+        const wasAbility = was && was.type === 'active' ? was.ability : null;
+        const wasWorn = was && was.type === 'passive' && was.worn ? was.worn : null;
+        let type = was ? was.type : 'active';
+        let kind = was && was.type === 'active' ? (wasAbility ? wasAbility.kind : 'none') : 'strike';
         el.innerHTML = `<div class="skm-cols"><div class="skm-col">
-          ${ui.field('Name', `<input type="text" id="skm-name" maxlength="${SKILL_BOUNDS.name}" autocomplete="off" placeholder="e.g. Frost Lance" value="${esc(name0)}">`)}
+          ${ui.field('Name', `<input type="text" id="skm-name" maxlength="${SKILL_BOUNDS.name}" autocomplete="off" placeholder="e.g. Frost Lance" value="${esc(curName)}">`)}
           <div class="lbl">Type</div>
           ${M.chips('type', [['active', 'Active'], ['passive', 'Passive']], type, { label: 'Type' })}
           ${ui.field('Description', `<textarea id="skm-desc" maxlength="${SKILL_BOUNDS.desc}">${esc(was ? was.desc : '')}</textarea>`)}
@@ -139,7 +144,7 @@ export function register(app) {
         /** The status a passive wears into a fight: named after the skill, its ops and its kits groups; null when not ticked. */
         const wornOf = name => {
           if (!$('[data-worn]').checked) return null;
-          const label = wasWorn && name === name0 ? wasWorn.label : name.slice(0, SKILL_BOUNDS.name);
+          const label = wasWorn && name === curName ? wasWorn.label : name.slice(0, SKILL_BOUNDS.name);
           return { label, desc: wasWorn ? wasWorn.desc : '', ops: wornFx.ops(), ...(wasWorn && wasWorn.color ? { color: wasWorn.color } : {}), ...(wasWorn && wasWorn.icon ? { icon: wasWorn.icon } : {}), ...wornKit.fields() };
         };
         /**

@@ -11,6 +11,7 @@ import { FEAT_BOUNDS, WITHIN_WORDS, afterChoices, parseFeat, ruleLine } from '..
 import { BUILT_IN_FEATS } from '../core/registry/feats.ts';
 import { grantLines } from '../core/rewards.ts';
 import { newFeatKey, saveFeat, savedWords } from '../core/library.ts';
+import { startsOf } from '../core/starts.ts';
 import { atLibrary } from '../core/save-step.ts';
 
 const SHOWS = [['start', 'From the start'], ['count', 'After a count'], ['feat', 'After another feat'], ['never', 'Hidden until earned']];
@@ -36,13 +37,15 @@ export function featMaker(app, key) {
   const d = key ? lib.feats[key] || (built ? built[1] : null) : null;
   return A.maker.open({
     tag: 'Workshop', title: d ? `Edit ${d.name}` : 'New feat', save: 'Save feat', cls: 'fm',
-    build(body, shell) {
-      const rule = d ? d.rule : { on: 'kill', where: [], measure: { of: 'facts' }, within: 'ever', reach: 1 };
-      const show = d ? d.show : { at: 'never' };
+    starts: !d ? startsOf('feat', app.rules()) : undefined,
+    build(body, shell, started) {
+      const cur = started || d;
+      const rule = cur ? cur.rule : { on: 'kill', where: [], measure: { of: 'facts' }, within: 'ever', reach: 1 };
+      const show = cur ? cur.show : { at: 'never' };
       const after = show.at === 'feat' ? /** @type {any} */ (show).key : null;
-      body.innerHTML = `<div class="fm-cols"><div class="fm-col">${field('Name', `<input type="text" id="fm-name" maxlength="${FEAT_BOUNDS.name}" autocomplete="off" value="${esc(d ? d.name : '')}">`)}
-        ${field('Popup title', `<input type="text" id="fm-window" maxlength="${FEAT_BOUNDS.window}" autocomplete="off" value="${esc(d ? d.window : '')}">`)}
-        ${field('Description shown to players', `<input type="text" id="fm-desc" maxlength="${FEAT_BOUNDS.desc}" autocomplete="off" value="${esc(d ? d.desc : '')}">`)}
+      body.innerHTML = `<div class="fm-cols"><div class="fm-col">${field('Name', `<input type="text" id="fm-name" maxlength="${FEAT_BOUNDS.name}" autocomplete="off" value="${esc(cur ? cur.name : '')}">`)}
+        ${field('Popup title', `<input type="text" id="fm-window" maxlength="${FEAT_BOUNDS.window}" autocomplete="off" value="${esc(cur ? cur.window : '')}">`)}
+        ${field('Description shown to players', `<input type="text" id="fm-desc" maxlength="${FEAT_BOUNDS.desc}" autocomplete="off" value="${esc(cur ? cur.desc : '')}">`)}
         <div class="lbl">What this feat tracks</div><div data-fm-count></div>
         </div><div class="fm-col">${field('Target count to earn', `<input type="number" id="fm-reach" inputmode="numeric" min="1" max="${FEAT_BOUNDS.reach}" value="${esc(rule.reach)}">`)}
         <div class="lbl">Time window</div>${A.maker.chips('within', WITHINS.map(w => [w, WITHIN_WORDS[w]]), rule.within, { label: 'Time window' })}
@@ -52,7 +55,7 @@ export function featMaker(app, key) {
           .map(([k, n]) => `<option value="${esc(k)}"${k === after ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}</div>
         <div class="lbl">Reward</div><div data-fm-rw data-later></div>
         <div data-mk-preview></div></div></div>`;
-      const ed = A.maker.rewards(body.querySelector('[data-fm-rw]'), { initial: d ? d.rewards : undefined, bundles: false });
+      const ed = A.maker.rewards(body.querySelector('[data-fm-rw]'), { initial: cur ? cur.rewards : undefined, bundles: false });
       const count = countFields(body.querySelector('[data-fm-count]'), { id: 'fm', initial: rule, within: false, changed: () => shell.changed() });
       body.addEventListener('change', () => shell.changed());
       body.addEventListener('click', e => {
@@ -65,7 +68,7 @@ export function featMaker(app, key) {
         const at = A.maker.picked(body, 'show') || 'never';
         return {
           name: body.querySelector('#fm-name').value, window: body.querySelector('#fm-window').value, desc: body.querySelector('#fm-desc').value,
-          rule: { ...count.value(String(A.maker.picked(body, 'within') || 'ever')), reach: Number(body.querySelector('#fm-reach').value), also: d ? d.rule.also : [] },
+          rule: { ...count.value(String(A.maker.picked(body, 'within') || 'ever')), reach: Number(body.querySelector('#fm-reach').value), also: cur ? cur.rule.also : [] },
           show: at === 'count' ? { at, n: Number(body.querySelector('#fm-shown').value) } : at === 'feat' ? { at, key: body.querySelector('#fm-after').value } : { at }, rewards: ed.value(),
           ...(d && d.off ? { off: true } : {}),
         };

@@ -11,6 +11,7 @@ import { saveStatus, savedWords } from '../core/library.ts';
 import { defWorth } from '../core/registry/worth.ts';
 import { tooLarge } from '../core/size.ts';
 import { NAME_MAX, STATUS_DESC_MAX } from '../core/combat/fight-types.ts';
+import { startsOf } from '../core/starts.ts';
 import { iconField } from './maker.js';
 
 const SWATCHES = [['#4dd8ff', 'Cyan'], ['#ff4d5e', 'Red'], ['#ffc94d', 'Gold'], ['#a064ff', 'Purple'], ['#4dffa0', 'Green']];
@@ -47,14 +48,16 @@ function openForge(opts) {
   const chipKeys = apply ? [...lib, ...builtin] : [];
   const touch = matchMedia('(pointer: coarse)').matches;
   const rank = apply && RANKS.includes(opts.rank) ? opts.rank : null;
-  let color = (editDef && editDef.color) || null, infinite = false;
   const title = apply ? opts.title : editKey ? `Edit ${editDef.label}` : 'New status';
 
   return M.open({
     tag: '! Status', title, save: apply ? 'Apply' : 'Save status', cls: 'fg', wide: apply,
+    starts: !apply && !editKey ? startsOf('status', A.rules()) : undefined,
     // the window opens at its top: on a touch screen the first existing status takes the focus, not a text field
     focus: win => (!touch || !chipKeys.length ? win.querySelector('[data-name]') : win.querySelector('[data-existing] button')),
-    build(el, shell) {
+    build(el, shell, started) {
+      const seed = started || editDef;
+      let color = (seed && seed.color) || null, infinite = false;
       el.innerHTML = `<div class="fg-cols${apply ? ' fg-ap' : ''}">${apply ? `<div class="fg-col">
         <div class="fg-row"><label class="field fg-rounds"><span class="lbl">Rounds</span><input type="number" min="1" max="999" inputmode="numeric" data-rounds value="3" autocomplete="off"></label>
           <button type="button" class="fg-inf" data-inf aria-pressed="false" aria-label="Lasts until removed (no round limit)">Until removed</button></div>
@@ -76,9 +79,9 @@ function openForge(opts) {
         </div></div></div>`;
       const q = s => el.querySelector(s), all = s => [...el.querySelectorAll(s)];
       const name = q('[data-name]'), desc = q('[data-desc]'), fxBox = q('[data-fx]');
-      if (editDef) { name.value = editDef.label; desc.value = editDef.desc; }
-      const fx = M.effects(fxBox, { ops: editDef ? editDef.ops : [], kind: 'status', statusKey: editKey, newStatus: () => openForge({ mode: 'library' }) });
-      const kit = M.statusBlocks(q('[data-kit]'), editDef, 'fgk');
+      if (seed) { name.value = seed.label; desc.value = seed.desc; }
+      const fx = M.effects(fxBox, { ops: seed ? seed.ops : [], kind: 'status', statusKey: editKey, newStatus: () => openForge({ mode: 'library' }) });
+      const kit = M.statusBlocks(q('[data-kit]'), seed, 'fgk');
       // the worth line (worth.ts `defWorth`): what the def is worth put on by a standard curse at its cap, held the reference fight
       const drawWorth = M.worth(q('[data-worth-box]'));
 
@@ -94,7 +97,7 @@ function openForge(opts) {
       const keyOf = label => editKey || E.slug(label, library());
       // the Icon row (icons design 6): its default is read from the key, the effects and the end the form holds
       const iconRow = iconField(q('[data-icon]'), shell.el, {
-        thing: 'status', pick: editDef && editDef.icon ? editDef.icon : null,
+        thing: 'status', pick: seed && seed.icon ? seed.icon : null,
         subject: () => { const f = formDef(); return { thing: 'status', key: keyOf(f.label), def: { ops: f.ops, ...(f.end ? { end: f.end } : {}) } }; },
       });
       /** An existing status as the window answers it: on with the Rounds and Strength shown. */

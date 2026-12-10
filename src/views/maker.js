@@ -54,8 +54,6 @@ const BONUS_GROUPS = [
   ['Defense and control', ['react', 'will', 'tenacity', 'threat', 'hold']],
   ['Sustain and casting', ['costCut', 'drain', 'haste', 'healPower', 'shieldDrain']],
 ];
-/** Keys added through the "+ Add bonus" picker in each open `[data-bonus-fields]` block (page state of the open form, never saved). */
-const bonusAdded = new WeakMap();
 
 // ── chips ──
 /**
@@ -104,9 +102,9 @@ function bonusOptionsHtml(shown) {
     ? `<option value="">+ Add bonus</option>${groups.join('')}`
     : '<option value="">All bonuses added</option>';
 }
-/** Keys currently shown inside `box` (initial values still present plus keys added in this open form). */
+/** Keys currently shown inside `box` (the active bonus rows on the page are the form state). */
 function bonusShownKeys(box) {
-  const shown = new Set(bonusAdded.get(box) || []);
+  const shown = new Set();
   box.querySelectorAll('[data-bonus]').forEach(inp => {
     const k = oneOf(inp.getAttribute('data-bonus'), BONUS_KEYS, null);
     if (k) shown.add(k);
@@ -153,9 +151,6 @@ function watchBonus() {
     if (!box || !key) return;
     const list = box.querySelector('[data-bonus-list]');
     if (!list || box.querySelector(`[data-bonus="${key}"]`)) { sel.value = ''; return; }
-    const added = bonusAdded.get(box) || new Set();
-    bonusAdded.set(box, added);
-    added.add(key);
     list.appendChild(h(bonusRowHtml(key, '', bonusLimitsOf(box))));
     refreshBonusPicker(box);
     const inp = box.querySelector(`[data-bonus="${key}"]`);
@@ -167,8 +162,6 @@ function watchBonus() {
     const box = b.closest('[data-bonus-fields]');
     const key = oneOf(b.getAttribute('data-bonus-rm'), BONUS_KEYS, null);
     if (!box || !key) return;
-    const added = bonusAdded.get(box);
-    if (added) added.delete(key);
     const row = b.closest('[data-bonus-row]');
     const inp = row ? row.querySelector('[data-bonus]') : null;
     if (inp) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); }
@@ -1136,26 +1129,55 @@ function abilityForm(app, box, o) {
 }
 
 // ── the shell ──
+/** Builds the optional "Start from a template" strip shown above a New maker's form body. */
+function startsStripHtml(starts) {
+  if (!starts || !starts.length) return '';
+  const quick = starts.filter(s => s.group === 'quick');
+  const examples = starts.filter(s => s.group === 'example');
+  const chipsHtml = quick.length
+    ? `<div class="mk-chips mk-starts-chips" role="group" aria-label="Start from a template">${quick.map(s =>
+      `<button type="button" class="mk-chip" data-start="${esc(s.key)}" aria-pressed="false">${esc(s.name)}</button>`).join('')}</div>`
+    : '';
+  const exampleOptions = () => {
+    const head = `<option value="">Shipped examples (${examples.length})…</option>`;
+    if (!examples.some(s => s.category)) return head + examples.map(s => `<option value="${esc(s.key)}">${esc(s.name)}</option>`).join('');
+    const byCat = new Map();
+    for (const s of examples) {
+      const c = s.category || 'Other';
+      if (!byCat.has(c)) byCat.set(c, []);
+      byCat.get(c).push(s);
+    }
+    return head + [...byCat].map(([cat, list]) => `<optgroup label="${esc(cat)}">${list.map(s => `<option value="${esc(s.key)}">${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+  };
+  const moreHtml = examples.length
+    ? `<div class="mk-starts-more"><select class="mk-starts-sel" data-start-pick${examples.length >= PICK_LONG ? ' data-pick' : ''} aria-label="Or start from a shipped example">${exampleOptions()}</select></div>`
+    : '';
+  return `<div class="mk-starts" data-mk-starts><div class="lbl">Start from a template</div>${chipsHtml}${moreHtml}<p class="mk-starts-line" data-start-line aria-live="polite" hidden></p></div>`;
+}
 /**
  * The maker dialog of `MakerApi.open`: answers what the body's `save` gives, or null.
- * @template T
- * @param {import('../core/api.ts').MakerOptions<T>} o
+ * @template T, S
+ * @param {import('../core/api.ts').MakerOptions<T, S>} o
  * @returns {Promise<T | null>}
  */
 function openMaker(o) {
   return new Promise(resolve => {
     const uid = 'mk' + Math.random().toString(36).slice(2, 7), cls = o.cls || 'mk';
+    const starts = Array.isArray(o.starts) && o.starts.length ? o.starts : null;
     const el = h(`<div class="overlay sys-overlay show mk-overlay ${cls}-overlay">
       <div class="sys-window dlg-plain mk-win ${cls}-win dlg-form${o.wide ? ' dlg-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${uid}-t">
         <div class="mk-scroll">
           <h2 class="n-big sys-title mk-title" id="${uid}-t">${esc(o.title)}</h2>
+          ${starts ? startsStripHtml(starts) : ''}
           <div class="mk-body"></div>
         </div>
         <div class="sys-err mk-err" role="alert" data-err></div>
         <div class="sys-actions mk-actions"><button type="button" data-cancel>Cancel</button><button type="button" class="primary" data-apply>${esc(o.save || 'Save')}</button></div>
       </div></div>`);
-    const win = el.firstElementChild, bodyEl = win.querySelector('.mk-body'), err = win.querySelector('[data-err]'), ok = win.querySelector('[data-apply]'), scroller = win.querySelector('.mk-scroll');
+    const win = el.firstElementChild, err = win.querySelector('[data-err]'), ok = win.querySelector('[data-apply]'), scroller = win.querySelector('.mk-scroll');
+    const startsEl = win.querySelector('[data-mk-starts]');
     const trigger = document.activeElement;
+    let bodyEl = win.querySelector('.mk-body');
     let previewEl = null;
     /** @type {import('../core/api.ts').MakerBody<T>} */
     let body = { save: () => undefined };
@@ -1187,12 +1209,18 @@ function openMaker(o) {
       done(v) { step('closed', v); },
       error(text) { err.textContent = text || ''; },
     };
-    body = o.build(bodyEl, shell) || body;
-    if (body.preview) {
-      previewEl = bodyEl.querySelector('[data-mk-preview]') || h('<div data-mk-preview></div>');
-      previewEl.classList.add('mk-preview'); previewEl.setAttribute('aria-live', 'polite');
-      if (!bodyEl.contains(previewEl)) bodyEl.appendChild(previewEl);
-    }
+    const mountBody = (started, immediate) => {
+      previewEl = null;
+      body = { save: () => undefined };
+      body = o.build(bodyEl, shell, started) || body;
+      if (immediate) bodyEl.querySelectorAll('[data-later]').forEach(p => p.removeAttribute('data-later'));
+      if (body.preview) {
+        previewEl = bodyEl.querySelector('[data-mk-preview]') || h('<div data-mk-preview></div>');
+        previewEl.classList.add('mk-preview'); previewEl.setAttribute('aria-live', 'polite');
+        if (!bodyEl.contains(previewEl)) bodyEl.appendChild(previewEl);
+      }
+    };
+    mountBody(null, false);
 
     const save = () => { if (ok.disabled) return; err.textContent = ''; const v = body.save(); if (v !== undefined) step('closed', v); };
     /** @type {import('./ui.js').Win | null} */
@@ -1202,10 +1230,56 @@ function openMaker(o) {
       if (me) closeWindow(me);
       if (trigger && trigger.isConnected && trigger.focus) trigger.focus(); resolve(v);
     }
-    const touched = e => { if (e.isTrusted && bodyEl.contains(e.target)) step('changed'); };
-    bodyEl.addEventListener('input', touched); bodyEl.addEventListener('change', touched);
-    bodyEl.addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('[data-mk-look]')) touched(e); });
-    bodyEl.addEventListener('pointerdown', e => { if (e.isTrusted && e.target.closest('[data-mk-paint]')) step('painted'); });
+    const touched = e => { if (e.isTrusted && bodyEl.contains(e.target)) { bodyEl.dataset.handEdited = '1'; step('changed'); } };
+    scroller.addEventListener('input', touched); scroller.addEventListener('change', touched);
+    scroller.addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('[data-mk-look]')) touched(e); });
+    scroller.addEventListener('pointerdown', e => { if (e.isTrusted && bodyEl.contains(e.target) && e.target.closest('[data-mk-paint]')) { bodyEl.dataset.handEdited = '1'; step('painted'); } });
+    if (starts && startsEl) {
+      let activeKey = '';
+      const applyStart = async key => {
+        const pickedStart = starts.find(s => s.key === key);
+        if (!pickedStart) return;
+        const sel = startsEl.querySelector('[data-start-pick]');
+        const restoreSel = () => { if (sel) sel.value = starts.some(s => s.key === activeKey && s.group === 'example') ? activeKey : ''; };
+        if (bodyEl.dataset.handEdited === '1') {
+          const okReplace = await confirm({
+            title: 'Replace your changes?',
+            body: 'Loading this template replaces what you typed in this form.',
+            danger: true,
+            confirmLabel: 'Replace form',
+          });
+          if (!okReplace) { restoreSel(); return; }
+        }
+        let seed;
+        try {
+          seed = pickedStart.make();
+        } catch { /* refused start under custom house rules: shown to GM in shell.error */
+          restoreSel();
+          shell.error('This template cannot load under the current house rules.');
+          return;
+        }
+        activeKey = pickedStart.key;
+        const next = h('<div class="mk-body"></div>');
+        bodyEl.replaceWith(next);
+        bodyEl = next;
+        err.textContent = '';
+        startsEl.querySelectorAll('[data-start]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.start === pickedStart.key)));
+        if (sel) sel.value = pickedStart.group === 'example' ? pickedStart.key : '';
+        const lineEl = startsEl.querySelector('[data-start-line]');
+        if (lineEl) { lineEl.textContent = pickedStart.line; lineEl.hidden = !pickedStart.line; }
+        mountBody(seed, true);
+        shell.changed();
+        step('changed');
+      };
+      startsEl.addEventListener('click', e => {
+        const b = e.target instanceof Element ? e.target.closest('[data-start]') : null;
+        if (b && startsEl.contains(b)) void applyStart(b.dataset.start);
+      });
+      startsEl.addEventListener('change', e => {
+        const sel = e.target;
+        if (sel instanceof HTMLSelectElement && sel.hasAttribute('data-start-pick') && sel.value) void applyStart(sel.value);
+      });
+    }
     function onKey(e) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); step('leave'); return; }
       if (formEnter(e, bodyEl, save)) return;
@@ -1237,7 +1311,7 @@ function openMaker(o) {
     shell.changed();
     me = openWindow('maker', () => { document.body.appendChild(el); enter(win); enter(el, 'fade'); return { root: el, win }; }, onKey);
     // the window opens at its top; a field the person moves to is brought into view by the browser, and above the keyboard by `fit`
-    const first = (o.focus && o.focus(win)) || win.querySelector('input,select,textarea') || ok;
+    const first = (o.focus && o.focus(win)) || bodyEl.querySelector('input,select,textarea') || ok;
     first.focus({ preventScroll: true });
     // The window and the form's first fields are drawn in the tap's frame. A part the build marked `data-later` is in the
     // form (its fields hold their values, the preview and Save read them) but not drawn until a later frame, one part a
@@ -1333,8 +1407,14 @@ export function iconField(box, win, o) {
       line();
     }
   }
-  // on the window, so the maker's own handlers (in its body) have read the tap or the typing first
-  win.addEventListener('click', e => {
+  // on the window, so the maker's own handlers (in its body) have read the tap or the typing first; cleans up if the body rebuilds
+  const cleanup = () => {
+    win.removeEventListener('click', onClick);
+    win.removeEventListener('input', onLine);
+    win.removeEventListener('change', onLine);
+  };
+  const onClick = e => {
+    if (!box.isConnected) { cleanup(); return; }
     const t = e.target instanceof Element && box.contains(e.target) ? e.target.closest('[data-ic-open],[data-ic-group],[data-ic-key],[data-ic-shut],.mk-ic-sheet') : null;
     if (!t) return line();
     if (t.matches('[data-ic-open]')) move({ kind: 'opened' });
@@ -1342,9 +1422,11 @@ export function iconField(box, win, o) {
     else if (t.matches('[data-ic-key]')) move({ kind: 'picked', key: oneOf(t.dataset.icKey, ICON_KEYS, null) });
     // its close, or a press on the dimmed page around its panel
     else if (t.matches('[data-ic-shut]') || t === e.target) move({ kind: 'shut' });
-  });
-  win.addEventListener('input', line);
-  win.addEventListener('change', line);
+  };
+  const onLine = () => { if (!box.isConnected) { cleanup(); return; } line(); };
+  win.addEventListener('click', onClick);
+  win.addEventListener('input', onLine);
+  win.addEventListener('change', onLine);
   return { pick: () => picker.pick };
 }
 
@@ -1389,10 +1471,19 @@ export function register(app) {
 .mk-err{flex-shrink:0;margin:0;padding-top:8px}.mk-err:empty{min-height:0;padding:0} /* the shell's message, above Cancel and Save at any scroll (openMaker) */
 .mk-win [data-later]{display:none!important} /* a part of the form drawn a frame after the window (openMaker) */
 .mk-body{display:flex;flex-direction:column;gap:8px}
+.mk-starts{display:flex;flex-direction:column;gap:4px;padding-bottom:6px;border-bottom:1px solid var(--line-hair);min-width:0}
+.mk-starts-more{min-width:0}
+.mk-starts-sel{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
+.mk-starts-line{margin:0;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}.mk-starts-line[hidden]{display:none}
 .mk-title.n-big{font-size:20px;margin:0 0 2px}
 .mk-win input[type=text],.mk-win input[type=number],.mk-win select,.mk-win textarea{width:100%;box-sizing:border-box;min-height:var(--ctl-h)}
 .mk-win textarea{min-height:56px;resize:vertical}
 .mk-chips{display:flex;flex-wrap:wrap;gap:6px}
+.mk-chips.mk-starts-chips .mk-chip{max-width:100%;text-align:left}
+@media (max-width:720px){
+  .mk-chips.mk-starts-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .mk-chips.mk-starts-chips .mk-chip{padding:4px 8px;font-size:13px;line-height:1.2}
+}
 .mk-chip{min-height:var(--ctl-h);padding:6px 12px;font-size:14px}
 .mk-bonus-box{display:flex;flex-direction:column;gap:6px;min-width:0}
 .mk-bonus-list{display:flex;flex-direction:column;gap:6px;min-width:0}.mk-bonus-list:empty{display:none}

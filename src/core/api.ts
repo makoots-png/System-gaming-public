@@ -43,6 +43,7 @@ import type { OddsRead, OddsVoice } from './combat/odds.ts';
 import type { SoloFight } from './gates/solo.ts';
 import type { PersonalGate } from './gates/personal.ts';
 import type { ExtractKind, ExtractRoll } from './combat/roll-adjust.ts';
+import type { MakerStart } from './starts.ts';
 import type { MapInput, SaidLog, ViewAs } from './combat/map-view.ts';
 import type { Ability, AbilityId, AbilityKind, CombatantId } from './combat/ability-types.ts';
 import type { Foot, Place } from './combat/space.ts';
@@ -534,8 +535,13 @@ export type MakerShell<T> = {
   /** Shows a line above the bar ('' clears it). */
   error(text: string): void;
 };
-/** What a maker dialog is opened with: its tag, title and Save label, its class, whether it uses the wide desktop tier, where focus goes first, and the body `build` fills. */
-export type MakerOptions<T> = { tag: string; title: string; save?: string; cls?: string; wide?: boolean; focus?(win: HTMLElement): HTMLElement | null; build(body: HTMLElement, shell: MakerShell<T>): MakerBody<T> };
+/** What a maker dialog is opened with: its tag, title and Save label, its class, whether it uses the wide desktop tier, optional one-tap starts for New, where focus goes first, and the body `build` fills. */
+export type MakerOptions<T, S = unknown> = {
+  tag: string; title: string; save?: string; cls?: string; wide?: boolean;
+  starts?: readonly MakerStart<S>[] | undefined;
+  focus?(win: HTMLElement): HTMLElement | null;
+  build(body: HTMLElement, shell: MakerShell<T>, started?: S | null): MakerBody<T>;
+};
 /** A def's kits fields as the status maker's groups hold them, each absent when none: its stacks, its triggers and its end. */
 export type KitFields = { stack?: StackRule; triggers?: readonly Trigger[]; end?: End };
 export type MakerApi = {
@@ -543,12 +549,12 @@ export type MakerApi = {
    * Opens a maker dialog: the tag and title, a body `build` fills, Cancel and Save. Answers what the body's `save` gave
    * (its `T`), or null on Cancel, Escape or a tap outside. `cls` names the overlay (`<cls>-overlay`) and the window (`<cls>-win`).
    */
-  open<T>(o: MakerOptions<T>): Promise<T | null>;
+  open<T, S = unknown>(o: MakerOptions<T, S>): Promise<T | null>;
   /** A group of toggle chips as HTML: one value pressed at a time unless `many`; `clear` lets the pressed one go. */
   chips(name: string, options: ReadonlyArray<readonly string[]>, value: string | string[] | null, o?: { many?: boolean; clear?: boolean; label?: string }): string;
   /** The pressed value of a chip group under `root` (null when none), or every pressed value of a `many` group. */
   picked(root: ParentNode, name: string): string | string[] | null;
-  /** The bonus inputs as HTML, each empty when 0, with optional parser bounds. */
+  /** Bonus inputs for keys that hold a non-zero value, plus a "+ Add bonus" picker to add more while open, with optional parser bounds. */
   bonus(values?: Partial<Record<string, number>>, o?: { min?: number; max?: number }): string;
   /** What the bonus inputs under `root` hold: each whole number that is not 0. */
   readBonus(root: ParentNode): Record<string, number>;
