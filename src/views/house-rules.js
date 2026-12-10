@@ -175,7 +175,6 @@ export function register(app) {
     ])) return;
     const ta = $('#gm-r-text');
     if (ta) { ta.dataset.dirty = ''; ta.value = rulesJson(); }
-    clearAllFieldDrafts();
     clearAllFieldErrors();
     syncFields(app.rules());
     say(`Saved. ${r.diff} setting${r.diff === 1 ? '' : 's'} overridden.`);
@@ -193,7 +192,6 @@ export function register(app) {
     ])) return;
     const ta = $('#gm-r-text');
     if (ta) { ta.dataset.dirty = ''; ta.value = rulesJson(); }
-    clearAllFieldDrafts();
     clearAllFieldErrors();
     syncFields(app.rules());
     say('Every rule number is back to its default.');
@@ -206,7 +204,6 @@ export function register(app) {
     if (isSwitchOn(sw, R) === on) return;
     const nextVal = on ? sw.onValue : sw.offValue;
     if (hrWrite('gm-rules', s => ruleSet(s, sw.path, nextVal), [ruleSwitchSaid(sw.path, on)])) {
-      clearFieldDraft(sw.path);
       setFieldError(sw.path, '');
       syncFields(app.rules());
       say(`${sw.label}: ${on ? 'On' : 'Off'}.`);
@@ -221,17 +218,6 @@ export function register(app) {
     row.querySelectorAll('input, select').forEach(inp => inp.setAttribute('aria-invalid', msg ? 'true' : 'false'));
   }
 
-  function clearFieldDraft(path) {
-    const row = root?.querySelector(`[data-hr-field="${path}"]`);
-    if (!row) return;
-    row.querySelectorAll('input').forEach(inp => { inp.dataset.dirty = ''; });
-  }
-
-  function clearAllFieldDrafts() {
-    if (!root) return;
-    root.querySelectorAll('[data-hr-field] input').forEach(inp => { inp.dataset.dirty = ''; });
-  }
-
   function clearAllFieldErrors() {
     if (!root) return;
     root.querySelectorAll('[data-hr-err]').forEach(el => { el.textContent = ''; el.hidden = true; });
@@ -242,7 +228,6 @@ export function register(app) {
     const f = ruleFieldByPath(path);
     if (!f || f.kind !== 'number') return;
     if (raw.trim() === fieldInputValue(f, app.rules())) {
-      clearFieldDraft(path);
       setFieldError(path, '');
       syncFields(app.rules());
       return;
@@ -254,7 +239,6 @@ export function register(app) {
     }
     setFieldError(path, '');
     if (hrWrite('gm-rules', s => ruleSet(s, f.path, parsed.value), [ruleFieldSaid(f, parsed.value)])) {
-      clearFieldDraft(path);
       syncFields(app.rules());
       say(`${fieldLabel(f)} updated.`);
     }
@@ -287,7 +271,6 @@ export function register(app) {
     const loRaw = loEl ? loEl.value : '', hiRaw = hiEl ? hiEl.value : '';
     const [curLo, curHi] = rangeInputValues(f, app.rules());
     if (loRaw.trim() === curLo && hiRaw.trim() === curHi) {
-      clearFieldDraft(path);
       setFieldError(path, '');
       syncFields(app.rules());
       return;
@@ -299,7 +282,6 @@ export function register(app) {
     }
     setFieldError(path, '');
     if (hrWrite('gm-rules', s => ruleSet(s, f.path, [...parsed.value]), [ruleFieldSaid(f, parsed.value)])) {
-      clearFieldDraft(path);
       syncFields(app.rules());
       say(`${fieldLabel(f)} set to ${parsed.value[0]} to ${parsed.value[1]}.`);
     }
@@ -308,7 +290,6 @@ export function register(app) {
   function resetField(path) {
     const f = ruleFieldByPath(path);
     if (!f) return;
-    clearFieldDraft(path);
     setFieldError(path, '');
     if (hrWrite('gm-rules', s => ruleSet(s, f.path, null), [ruleFieldSaid(f, null)])) {
       syncFields(app.rules());
@@ -567,11 +548,9 @@ export function register(app) {
       if (t.id === 'gm-r-text') { t.dataset.dirty = '1'; liveRules(); return; }
       if (t.id === 'gm-dt-q') { renderDamageTypes(); return; }
       if (t instanceof HTMLInputElement && (t.dataset.hrLo || t.dataset.hrHi)) {
-        t.dataset.dirty = '1';
         return;
       }
       if (t instanceof HTMLInputElement && t.dataset.hrNum) {
-        t.dataset.dirty = '1';
         const f = ruleFieldByPath(t.dataset.hrNum);
         if (f && f.display === 'priceBase') {
           const hintEl = t.closest('[data-hr-field]')?.querySelector('[data-hr-hint]');
@@ -639,7 +618,7 @@ export function register(app) {
     }
   }
 
-  const fieldInputLocked = el => el.matches(':focus') || el.dataset.dirty === '1' || el.getAttribute('aria-invalid') === 'true';
+  const fieldInputLocked = el => el.matches(':focus') || el.getAttribute('aria-invalid') === 'true';
 
   function syncFields(R) {
     for (const g of RULE_FIELD_GROUPS) {
@@ -655,6 +634,7 @@ export function register(app) {
         if (!row) continue;
         row.classList.toggle('hr-muted', muted);
         row.dataset.hrMuted = muted ? '1' : '0';
+        if (muted) setFieldError(f.path, '');
         const mod = row.querySelector('[data-hr-f-mod]');
         if (mod) mod.hidden = !changed;
         const resetBtn = row.querySelector('[data-hr-reset]');
@@ -665,7 +645,7 @@ export function register(app) {
           if (sel instanceof HTMLSelectElement) {
             sel.disabled = muted;
             const want = fieldInputValue(f, R);
-            if (!sel.matches(':focus') && sel.value !== want) sel.value = want;
+            if (!fieldInputLocked(sel) && sel.value !== want) sel.value = want;
           }
         } else if (f.kind === 'range') {
           const loEl = row.querySelector('[data-hr-lo]');

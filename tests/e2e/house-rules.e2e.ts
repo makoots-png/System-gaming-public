@@ -98,6 +98,28 @@ test('GM changes switches and plain rule fields without JSON, sees muting and hi
     await expect(hi).toHaveValue('5');
     await gm.locator('[data-hr-reset="pointsPerLevel"]').tap();
     await expect(gm.locator('[data-hr-num="pointsPerLevel"]')).toHaveValue('3');
+
+    // Reverting a typed edit back to its original value before blur must not leave the field stuck
+    // and ignore an outside rule update (e.g. changing solo.hours on Gates).
+    const hoursInp = gm.locator('[data-hr-num="solo.hours"]');
+    const origHours = await hoursInp.inputValue();
+    const otherHours = origHours === '12' ? '8' : '12';
+    await hoursInp.focus();
+    await hoursInp.fill(otherHours);
+    await hoursInp.fill(origHours);
+    await hoursInp.blur();
+    await gm.evaluate(nextH => {
+      hunterApp.store.apply('test-outside-hours', (s: any) => ({
+        ...s,
+        rulesOverrides: {
+          ...(s.rulesOverrides || {}),
+          solo: { ...((s.rulesOverrides && s.rulesOverrides.solo) || {}), hours: nextH },
+        },
+      }));
+    }, Number(otherHours));
+    await expect(hoursInp).toHaveValue(otherHours);
+    await gm.locator('[data-hr-reset="solo.hours"]').tap();
+    await expect(hoursInp).toHaveValue(origHours);
   });
 
   await test.step('shares edit as percent, untouched rounded share skips commit, priceBase multiples show Rank E hints, and per-field Reset clears the override', async () => {
