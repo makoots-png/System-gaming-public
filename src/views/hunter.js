@@ -29,6 +29,7 @@ import { GUILD_WORDS, guildSheetLine } from '../core/hunter/guild.ts';
 import { removeHunter } from '../core/party.ts';
 import { logLine, logged } from '../core/session-log.ts';
 import { editToggleHtml } from './edit-guard.ts';
+import { enhance, resetPick, searchable } from './pick.js';
 import { statusTipAttrs } from './tooltip.ts';
 import { removeBundle, saveBundle } from '../core/rewards.ts';
 import { DIED_WORDS, WAYS_BACK, can, fatigueNews, hpOf, lifeNews, manaOf } from '../core/hunter/vitals.ts';
@@ -695,8 +696,9 @@ export function register(app) {
           <button type="button" data-cond-toggle aria-expanded="false" aria-controls="cond-add-box">+ Status</button>
           <p class="note" data-rests-left></p>
         </div>
-        <div class="cond-add" id="cond-add-box" data-cond-box hidden>${ui.field('Add status', `<select data-cond-sel>${Object.entries(rules().conditions).filter(([k]) => !isStateChip(k)).map(([k, c]) => `<option value="${esc(k)}">${esc(c.label)}</option>`).join('')}</select>`)}<button type="button" data-cond-add>Add</button></div>
+        <div class="cond-add" id="cond-add-box" data-cond-box hidden>${ui.field('Add status', `<select data-cond-sel data-pick aria-label="Add status">${Object.entries(rules().conditions).filter(([k]) => !isStateChip(k)).map(([k, c]) => `<option value="${esc(k)}">${esc(c.label)}</option>`).join('')}</select>`)}<button type="button" data-cond-add>Add</button></div>
 `;
+      enhance(el);
 
       el.addEventListener('change', e => {
         const f = e.target.dataset.f; if (!f) return;
@@ -798,8 +800,10 @@ export function register(app) {
           return;
         }
         if ('condAdd' in d) {
-          const key = el.querySelector('[data-cond-sel]').value;
+          const sel = el.querySelector('[data-cond-sel]');
+          const key = sel.value;
           if (ui.wrote('System', api.addCondition(h.id, { key, def: rules().conditions[key], rounds: null, source: gmSource(h.rank) }), PUT_WORDS)) {
+            resetPick(sel);
             const box = el.querySelector('[data-cond-box]'), tog = el.querySelector('[data-cond-toggle]');
             if (box) box.hidden = true;
             tog?.setAttribute('aria-expanded', 'false');
@@ -898,7 +902,7 @@ export function register(app) {
       qb.setAttribute('aria-label', `Roll ${STAT_SHORT[k]} check (${STAT_LABELS[k]}), bonus ${sgn(b)}`);
     });
     const sel = q('[data-cond-sel]'), opts = Object.entries(r.conditions).filter(([k]) => !isStateChip(k)).map(([k, c]) => `<option value="${esc(k)}">${esc(c.label)}</option>`).join('');
-    if (sel._h !== opts) { const keep = sel.value; sel._h = opts; sel.innerHTML = opts; if (keep) sel.value = keep; } // library statuses show up without a reload
+    if (sel._h !== opts) { const keep = sel.value; sel._h = opts; sel.innerHTML = opts; if (keep) sel.value = keep; searchable(sel); } // library statuses show up without a reload
     // the chips drawn from the hunter's state (src/core/hunter/chips.ts) have no x: nothing removes them by hand
     const chips = [...chipsOf(h).map(key => ({ c: { key, rounds: null, def: chipDef(key), source: null }, key, rm: false })), ...h.conditions.map(c => ({ c, key: c.key, rm: true }))];
     const chipBox = q('[data-chips]'), chipsWere = sameHunter ? new Map([...chipBox.querySelectorAll('[data-chip]')].map(c => [c.dataset.chip, c])) : null;

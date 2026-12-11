@@ -2,9 +2,10 @@
 // (`readyGateMaker`). Two uses: `live` (inline edit panel on a live gate card in gates.js, with status and breakDay)
 // and `ready` (New and Edit ready gate modal via `app.api.maker.open`, without live status or breakDay, validated
 // through `parseGateBlueprint` and saved to `library.gates`). Monster, boss, NPC and map picks reuse `select[data-pick]`
-// from maker.js. Monster rows sit on one line above 720 px and use full-width Monster over Count/Wave/Remove on phones.
+// from pick.js. Monster rows sit on one line above 720 px and use full-width Monster over Count/Wave/Remove on phones.
 // Keeps zero module-level state.
 import { esc, field, h, wrote } from './ui.js';
+import { enhance } from './pick.js';
 import { bossDifficultyHtml, difficultySliderHtml, readEditDifficultyEvents, wireDifficultyLive } from './difficulty-control.js';
 import { RANKS } from '../core/save.ts';
 import { oneOf } from '../core/one-of.ts';
@@ -156,7 +157,11 @@ export function mountGateFields(app, box, o) {
     const act = b.dataset.act;
     if (act === 'add-row') {
       const tpl = form.querySelector('[data-row-tpl]');
-      if (tpl) form.querySelector('[data-rows]').appendChild(h(tpl.innerHTML));
+      if (tpl) {
+        const added = h(tpl.innerHTML);
+        form.querySelector('[data-rows]').appendChild(added);
+        enhance(added);
+      }
       o.onChange?.();
     } else if (act === 'rm-row') {
       b.closest('[data-mrow]')?.remove();
@@ -165,7 +170,9 @@ export function mountGateFields(app, box, o) {
       const tpl = form.querySelector('[data-npc-tpl]');
       if (tpl) {
         form.querySelector('[data-npcs-empty]')?.remove();
-        form.querySelector('[data-nrows]').appendChild(h(tpl.innerHTML));
+        const added = h(tpl.innerHTML);
+        form.querySelector('[data-nrows]').appendChild(added);
+        enhance(added);
       }
       o.onChange?.();
     } else if (act === 'rm-npc') {
@@ -186,6 +193,7 @@ export function mountGateFields(app, box, o) {
     form.addEventListener('submit', e => e.preventDefault());
   }
   box.replaceChildren(form);
+  enhance(form);
   return form;
 }
 

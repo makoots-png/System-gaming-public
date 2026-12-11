@@ -4,6 +4,7 @@
 // skill (skills.js) and an item (loot.js). Each group is a collapsed `.mk-group` with one line when set. No rule lives
 // here: what a def means is `describeStatus`, and the maker saves what `parseStatusDef` gives back.
 import { esc } from './ui.js';
+import { enhance } from './pick.js';
 import { rules } from '../edge/rules.ts';
 import { parseFormula, printFormula } from '../core/formula.ts';
 import { BEARER_EVENTS, PARTY_EVENTS } from '../core/combat/triggers.ts';
@@ -64,6 +65,7 @@ export function triggerList(host, triggers, M, name, who) {
       <div class="lbl">Effects to apply</div><div data-tfx></div>
       <p class="mk-fx-err" data-terr role="alert"></p>`;
     host.querySelector('[data-trigs]').appendChild(el);
+    enhance(el);
     const fx = M.effects(el.querySelector('[data-tfx]'), { ops: t ? t.ops : [], kind: 'land', event: t ? t.on : 'hitDealt' });
     trigs.push({ event: t ? t.on : 'hitDealt', el, fx, id, need: t && t.need ? t.need : null, wasTo: t ? t.to : null });
   }
@@ -353,6 +355,7 @@ export function abilityBlocks(box, a, M) {
         <div class="lbl">Starting statuses</div><div class="mk-fxs" data-list="sstat">${sstats.map(sstatHtml).join('')}</div>
         <button type="button" class="mk-add" data-add="sstat"${sstats.length >= SUMMON_STATUSES ? ' disabled' : ''}>Add starting status</button></div></div></details>
     <p class="mk-fx-err" data-kit-err role="alert"></p>`;
+    enhance(box);
     draw();
   }
   const pct = s => Math.round(s * 1000) / 10;

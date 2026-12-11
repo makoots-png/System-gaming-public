@@ -1,6 +1,7 @@
 // bestiary.js (U07): the bestiary screen, the codex and the enemy maker. Seeds, a monster's body from its rank, archetype
 // and kind, and the one monster parser: src/core/registry/monsters.ts; custom and edited monsters live in state.monsters.
 import { refGrant } from '../core/registry/item-book.ts';
+import { enhance } from './pick.js';
 import { parseItemDefId } from '../core/ids.ts';
 import { isRefused } from '../core/save-step.ts';
 import { RANKS, rankIdx } from '../edge/rules.ts';
@@ -368,6 +369,8 @@ export function register(app) {
           $('[data-status-add]').innerHTML = `<select data-add="status" data-pick aria-label="Add a starting status"${fullT ? ' disabled' : ''}><option value="">${fullT ? `Add a status (max ${B.statuses})` : 'Add a status…'}</option>${conds.map(k => opt(k, statusLabel(k))).join('')}</select>`;
           $('[data-item-add]').innerHTML = `<select data-add="item" aria-label="Add a loot item"${fullI ? ' disabled' : ''}><option value="">${fullI ? `Add an item (max ${B.lootItems})` : 'Add an item…'}</option>
             ${itemGroups()}<option value="new">New item…</option></select>`;
+          enhance($('[data-ability-add]'));
+          enhance($('[data-status-add]'));
         }
         /** The tweak the form holds: its HP factor when one is typed (above 0, at most 10), the stat points it was made with, and the traits ticked. */
         const tweakOf = () => {

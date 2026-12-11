@@ -7,7 +7,7 @@
 // `rewards` is the reward editor (reward-editor.js). No game rule lives here: a maker builds its form from these parts and
 // saves what the kind's parser gives back.
 import { esc, css, field, h, closeWindow, confirm, formEnter, openWindow, sheet, trapTab } from './ui.js';
-import { PICK_LONG } from './pick.js';
+import { PICK_LONG, enhance } from './pick.js';
 import { enter, pop } from './motion.ts';
 import { icon, iconHref, sprite } from './icons.ts';
 import { GROUP_WORDS, iconPickStart, iconPickStep, iconShown, iconWords, pickerGroups } from '../core/icon-pick.ts';
@@ -665,6 +665,7 @@ function effects(app, box, o) {
     box.innerHTML = `<div class="mk-chips" data-quick aria-label="Quick effects">${QUICK[o.kind].map(([id, l]) => `<button type="button" class="mk-chip" data-q="${id}"${full ? ' disabled' : ''}>${esc(l)}</button>`).join('')}</div>
       <div class="mk-fxs">${rows.map(rowHtml).join('')}</div>
       <button type="button" class="mk-add" data-add${full ? ' disabled' : ''}>${full ? `Add effect (${MAX_ROWS} at most)` : 'Add effect'}</button>`;
+    enhance(box);
     rows.forEach((_, i) => mark(i));
     // a new row's field takes the focus with its text selected, so typing replaces the quick chip's amount
     if (focusRow !== undefined) { const f = box.querySelector(`[data-row="${focusRow}"] [data-f=q],[data-row="${focusRow}"] [data-f=text],[data-row="${focusRow}"] [data-f=status]`); if (f) { f.focus(); if (f instanceof HTMLInputElement) f.select(); } }
@@ -848,6 +849,7 @@ function formulaField(box, o) {
       <label class="field"><span class="lbl">Of the status</span><select data-name-key data-pick aria-label="Status the names read">${Object.entries(rules().conditions).filter(([k]) => !isStateChip(k)).map(([k, d]) => `<option value="${esc(k)}">${esc(String((d && d.label) || k))}</option>`).join('')}</select></label>
       <div class="mk-chips" data-names>${FORMULA_NAMES.map(([t, l]) => `<button type="button" class="mk-chip" data-insert="${esc(t)}">${esc(l)}</button>`).join('')}</div>
     </div></details></div></div>`;
+  enhance(box);
   const $ = s => box.querySelector(s), input = $('[data-formula]');
   const K = rules().fight.kit;
   /** The scaler rows: each a choice of the family, its start and scale as percents the GM may type over. */
@@ -1177,6 +1179,7 @@ function openMaker(o) {
       </div></div>`);
     const win = el.firstElementChild, err = win.querySelector('[data-err]'), ok = win.querySelector('[data-apply]'), scroller = win.querySelector('.mk-scroll');
     const startsEl = win.querySelector('[data-mk-starts]');
+    if (startsEl) enhance(startsEl);
     const trigger = document.activeElement;
     let bodyEl = win.querySelector('.mk-body');
     let previewEl = null;
@@ -1214,6 +1217,7 @@ function openMaker(o) {
       previewEl = null;
       body = { save: () => undefined };
       body = o.build(bodyEl, shell, started) || body;
+      enhance(bodyEl);
       if (immediate) bodyEl.querySelectorAll('[data-later]').forEach(p => p.removeAttribute('data-later'));
       if (body.preview) {
         previewEl = bodyEl.querySelector('[data-mk-preview]') || h('<div data-mk-preview></div>');

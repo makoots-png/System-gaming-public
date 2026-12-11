@@ -31,6 +31,7 @@ import { mythicSwitched } from '../core/mythic-switch.ts';
 import { RULE_SAVE_WORDS } from '../core/hunter/build.ts';
 import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { statusTipAttrs } from './tooltip.ts';
+import { searchable } from './pick.js';
 import { MYTHIC_SWITCH_WORDS } from '../core/rules-text.ts';
 import { MYTHIC_CSS, mythicBox } from './mythic-html.js';
 import { EVERYTHING, eyesChoices, fightBodies, fightDodge, fightGround, pinKeyOf, saidOfFight, viewAsOf } from '../core/combat/map-view.ts';
@@ -1805,11 +1806,11 @@ export function register(app) {
           <label class="field grow"><span class="lbl">Hunter</span><select data-hsel></select></label>
           <button type="button" data-addh>Add hunter</button><button type="button" data-addparty>Add whole party</button></div></fieldset>
         <fieldset><legend>Monsters (bestiary)</legend><div class="add-row flush">
-          <label class="field grow"><span class="lbl">Monster</span><select data-msel></select></label>
+          <label class="field grow"><span class="lbl">Monster</span><select data-msel data-pick aria-label="Monster"></select></label>
           <label class="field sm"><span class="lbl">Count</span><input type="number" min="1" max="${MONSTER_BOUNDS.copies}" value="1" inputmode="numeric" data-mcount></label>
           <button type="button" data-addm>Add monsters</button></div></fieldset>
         <fieldset><legend>NPCs</legend><div class="add-row flush">
-          <label class="field grow"><span class="lbl">NPC</span><select data-nsel></select></label>
+          <label class="field grow"><span class="lbl">NPC</span><select data-nsel data-pick aria-label="NPC"></select></label>
           <label class="field md"><span class="lbl">Fights for</span><select data-nside><option value="party">Hunters (ally)</option><option value="foe">Foes</option></select></label>
           <label class="field sm"><span class="lbl">Count</span><input type="number" min="1" max="${NPC_BOUNDS.copies}" value="1" inputmode="numeric" data-ncount></label>
           <div class="cmb-nskill" data-nskillbox hidden>${npcSkillSliderHtml({ id: 'cmb-add-npc-skill', name: 'npc-skill', skill: rules().fight.npc.defaultSkill, R: rules() })}</div>
@@ -2242,6 +2243,7 @@ export function register(app) {
     const keep = sel2.value;
     sel2.innerHTML = opts.length ? opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') : `<option value="">${esc(emptyLabel)}</option>`;
     if (opts.some(([v]) => v === keep)) sel2.value = keep;
+    if (sel2.hasAttribute('data-pick')) searchable(sel2);
   }
 
   /**

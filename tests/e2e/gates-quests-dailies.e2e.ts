@@ -1909,63 +1909,62 @@ test('Ready gates can be created and edited in place from Workshop and Gates, wi
     await dlg.locator('select[name="rank"]').selectOption('C');
     await dlg.locator('select[name="type"]').selectOption('red');
 
-    // Searchable map picker filters across Library and Built-in optgroups and hides empty optgroups
+    // Searchable map picker filters across Library and Built-in optgroups and detaches empty optgroups (AW-views-6)
     const mapSel = dlg.locator('select[name="map"]');
     const mapField = mapSel.locator('xpath=ancestor::span[contains(@class,"mk-pick")]');
     await expect(mapField.locator('.mk-pick-q')).toBeVisible();
-    // Clear selected Built-in map to Open arena so typing "glass" hides every Built-in option and the Built-in optgroup itself
+    // Clear selected Built-in map to Open arena so typing "glass" detaches every Built-in option and the Built-in optgroup itself
     await mapSel.selectOption('');
     await mapField.locator('.mk-pick-q').fill('glass');
     const mapFilter = await mapSel.evaluate((s: HTMLSelectElement) => {
-      const opts = [...s.options];
-      const byVal = (v: string) => opts.find(o => o.value === v)?.hidden ?? null;
-      const grpHidden = (label: string) => (s.querySelector(`optgroup[label="${label}"]`) as HTMLOptGroupElement | null)?.hidden ?? null;
+      const vals = [...s.options].map(o => o.value);
+      const hasGrp = (label: string) => s.querySelector(`optgroup[label="${label}"]`) !== null;
       return {
-        glassHidden: byVal('mp902'),
-        amberHidden: byVal('mp901'),
-        cryptHidden: byVal('seed:sunken-crypt'),
-        libraryGrpHidden: grpHidden('Library'),
-        builtInGrpHidden: grpHidden('Built-in'),
+        hasGlass: vals.includes('mp902'),
+        hasAmber: vals.includes('mp901'),
+        hasCrypt: vals.includes('seed:sunken-crypt'),
+        hasLibraryGrp: hasGrp('Library'),
+        hasBuiltInGrp: hasGrp('Built-in'),
       };
     });
     expect(mapFilter).toEqual({
-      glassHidden: false,
-      amberHidden: true,
-      cryptHidden: true,
-      libraryGrpHidden: false,
-      builtInGrpHidden: true,
+      hasGlass: true,
+      hasAmber: false,
+      hasCrypt: false,
+      hasLibraryGrp: true,
+      hasBuiltInGrp: false,
     });
     await mapSel.selectOption('mp902');
 
-    // Searchable boss picker filters the bestiary and hides non-matching options
+    // Searchable boss picker filters the bestiary and detaches non-matching options
     const bossSel = dlg.locator('select[name="boss"]');
     const bossField = bossSel.locator('xpath=ancestor::span[contains(@class,"mk-pick")]');
     await expect(bossField.locator('.mk-pick-q')).toBeVisible();
     await bossField.locator('.mk-pick-q').fill('igris');
     const bossFilter = await bossSel.evaluate((s: HTMLSelectElement) => {
-      const opts = [...s.options];
+      const vals = [...s.options].map(o => o.value);
       return {
-        igrisHidden: opts.find(o => o.value === 'seed:igris')?.hidden ?? null,
-        goblinHidden: opts.find(o => o.value === 'seed:goblin')?.hidden ?? null,
+        hasIgris: vals.includes('seed:igris'),
+        hasGoblin: vals.includes('seed:goblin'),
       };
     });
-    expect(bossFilter).toEqual({ igrisHidden: false, goblinHidden: true });
+    expect(bossFilter).toEqual({ hasIgris: true, hasGoblin: false });
     await bossSel.selectOption('seed:igris');
 
-    // Searchable NPC picker filters >14 NPCs, hides non-matching NPCs, and auto-sets Fights for from defaultSide
+    // Searchable NPC picker filters >14 NPCs, detaches non-matching NPCs, and auto-sets Fights for from defaultSide
     await dlg.locator('[data-act="add-npc"]').tap();
     const npcRow = dlg.locator('[data-nrow]').first();
     const npcSearch = npcRow.locator('.mk-pick-q');
     await expect(npcSearch).toBeVisible();
     await npcSearch.fill('sera');
     const npcFilter = await npcRow.locator('select[name="nid"]').evaluate((s: HTMLSelectElement) => {
-      const opts = [...s.options];
+      const vals = [...s.options].map(o => o.value);
       return {
-        seraHidden: opts.find(o => o.value === 'npc_912')?.hidden ?? null,
-        otherHidden: opts.find(o => o.value === 'npc_905')?.hidden ?? null,
+        hasSera: vals.includes('npc_912'),
+        hasOther: vals.includes('npc_905'),
       };
     });
-    expect(npcFilter).toEqual({ seraHidden: false, otherHidden: true });
+    expect(npcFilter).toEqual({ hasSera: true, hasOther: false });
     await npcRow.locator('select[name="nid"]').selectOption('npc_912');
     await expect(npcRow.locator('select[name="nside"]')).toHaveValue('foe');
 
@@ -2113,19 +2112,19 @@ test('Ready gates can be created and edited in place from Workshop and Gates, wi
     await expect(form.locator('select[name="status"]')).toBeVisible();
     await expect(form.locator('input[name="breakDay"]')).toBeVisible();
 
-    // Monster picker is searchable, hides non-matching options, and Enter moves focus to select instead of submitting
+    // Monster picker is searchable, detaches non-matching options, and Enter moves focus to select instead of submitting
     const monRow = form.locator('[data-mrow]:not([data-nrow])').first();
     const monSearch = monRow.locator('.mk-pick-q');
     await expect(monSearch).toBeVisible();
     await monSearch.fill('shaman');
     const monFilter = await monRow.locator('select[name="mid"]').evaluate((s: HTMLSelectElement) => {
-      const opts = [...s.options];
+      const vals = [...s.options].map(o => o.value);
       return {
-        shamanHidden: opts.find(o => o.value === 'seed:goblin-shaman')?.hidden ?? null,
-        ratHidden: opts.find(o => o.value === 'seed:tunnel-rat')?.hidden ?? null,
+        hasShaman: vals.includes('seed:goblin-shaman'),
+        hasRat: vals.includes('seed:tunnel-rat'),
       };
     });
-    expect(monFilter).toEqual({ shamanHidden: false, ratHidden: true });
+    expect(monFilter).toEqual({ hasShaman: true, hasRat: false });
     await monSearch.press('Enter');
     await expect(form).toBeVisible();
     await monRow.locator('select[name="mid"]').selectOption('seed:goblin-shaman');

@@ -28,6 +28,7 @@ import { reportWords } from '../core/sync/connection.ts';
 import { tooLarge } from '../core/size.ts';
 import { editToggleHtml } from './edit-guard.ts';
 import { flash } from './motion.ts';
+import { pickList } from './pick.js';
 import { placeIcon } from '../core/places.ts';
 
 const BONUS_LABEL = { ...BONUS_LABELS, hpMax: 'Max HP', manaMax: 'Max mana' };
@@ -322,12 +323,24 @@ export function register(app) {
         if (b.hasAttribute('data-new')) { const gm = app.isGM(), k = await make({ give: gm ? [hid] : null }); if (k && !gm) learn(k); }
         else if (b.hasAttribute('data-seeds')) {
           const have = new Set(store.active().skills.map(s => s.name.toLowerCase()));
-          const pick = await ui.system({
-            tag: '! Skills', title: 'Add from list', layout: 'list',
-            actions: [
-              ...SKILL_SEEDS.filter(s => !have.has(s.name.toLowerCase())).map(s => ({ label: `${s.name} (${s.type})`, value: `seed:${s.name}` })),
-              ...lib().filter(s => !have.has(s.name.toLowerCase())).map(s => ({ label: `${s.name} (${s.type}, library)`, value: `lib:${s.id}` })),
-              { label: 'Cancel', value: null, cancel: true }],
+          const items = [
+            ...SKILL_SEEDS.filter(s => !have.has(s.name.toLowerCase())).map(s => ({
+              label: `${s.name} (${s.type})`,
+              value: `seed:${s.name}`,
+              text: `${s.name} ${s.type} ${s.desc || ''}`,
+            })),
+            ...lib().filter(s => !have.has(s.name.toLowerCase())).map(s => ({
+              label: `${s.name} (${s.type}, library)`,
+              value: `lib:${s.id}`,
+              text: `${s.name} ${s.type} library ${s.desc || ''}`,
+            })),
+          ];
+          const pick = await pickList(ui, {
+            tag: '! Skills',
+            title: 'Add from list',
+            items,
+            searchLabel: 'Search skills',
+            none: 'All listed skills are already on this hunter.',
           });
           const seed = SKILL_SEEDS.find(s => `seed:${s.name}` === pick), mine = lib().find(s => `lib:${s.id}` === pick);
           const k = seed ? skillOf(seed, app.rules()) : mine ? parseSkill(mine) : null;

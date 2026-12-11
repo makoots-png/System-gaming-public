@@ -34,6 +34,7 @@ import {
 import { npcDeleteConfirmBody } from '../core/gates/gate.ts';
 import { FIGURE_LABELS, FIGURE_SHEETS, FIGURE_THUMB_SIZE, figureThumbOffset, isSpritePngId } from '../core/registry/sprites/figure-sheet.ts';
 import { iconField } from './maker.js';
+import { enhance } from './pick.js';
 import { startsOf } from '../core/starts.ts';
 import { npcSkillSliderHtml, wireNpcSkillLive } from './difficulty-control.js';
 
@@ -254,6 +255,8 @@ export function register(app) {
             <option value="new">New skill…</option></select>`;
           const conds = Object.keys(R.conditions).filter(k => !isStateChip(k) && !statuses.some(st => st.key === k));
           $('[data-status-add]').innerHTML = `<select data-add="status" data-pick aria-label="Add a starting status"${fullS ? ' disabled' : ''}><option value="">${fullS ? `Add a status (max ${B.statuses})` : 'Add a status…'}</option>${conds.map(k => opt(k, statusLabel(k))).join('')}</select>`;
+          enhance($('[data-ability-add]'));
+          enhance($('[data-status-add]'));
         }
 
         /** Updates the live power readout, ally over-budget warning, and Stat tweaks summary line. */

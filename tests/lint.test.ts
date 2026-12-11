@@ -1877,6 +1877,7 @@ test('every Map, Set, list or object a view keeps for the page is named here wit
     'motion.ts lastShownOf': 'the number last shown in an element: ' + what.drawn,
     'motion.ts fillsOf': 'the fill a bar showed last: ' + what.drawn,
     'patch.ts bound': 'the nodes a patched list drew and what they drew: ' + what.drawn,
+    'pick.js picks': 'the original option/optgroup nodes and search controls of each wrapped searchable select: ' + what.handle,
     'quests.js barsWas': 'what each objective\'s bar showed last, by quest id and objective: ' + what.drawn,
     'room.js WAITING': 'a constant: the link states the line pulses for',
     'takeover.js frozen': 'the document.body siblings frozen (inert + aria-hidden) while the takeover window is up, with their prior state for restore: ' + what.handle,
@@ -5093,4 +5094,13 @@ test('views use tokens and matches from src/core/find.ts instead of hand-rolled 
     .filter(([file, n]) => n > (HAND_ROLLED_FILTERS[file] ?? 0))
     .map(([file, n]) => `${file}: ${n} hand-rolled filter match(es), ${HAND_ROLLED_FILTERS[file] ?? 0} listed. Use tokens and matches from src/core/find.ts.`);
   expect(over).toEqual([]);
+});
+
+// Audit AW-views-6 / Fable d3-review ruling: pick.js enhances selects explicitly without a permanent document.body
+// MutationObserver and detaches/re-attaches option nodes instead of toggling option.hidden (ignored on iOS/Android).
+test('pick.js uses no MutationObserver and does not hide options with option.hidden', async () => {
+  const src = await Bun.file(`${ROOT}/src/views/pick.js`).text();
+  const code = src.split('\n').filter(l => !isComment(l)).join('\n');
+  expect(/\bMutationObserver\b/.test(code), 'pick.js must not observe document.body with a MutationObserver').toBe(false);
+  expect(/\.\s*hidden\s*=/.test(code.replace(/\b(?:st\.empty|empty|clear|b)\.hidden\s*=/g, '')), 'pick.js must detach/re-attach option and optgroup nodes instead of setting .hidden on them').toBe(false);
 });

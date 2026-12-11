@@ -18,6 +18,7 @@ import { STAT_LABELS } from '../core/stats.ts';
 import { monsterId } from '../core/gates/gate.ts';
 import { atHunter, isRefused } from '../core/save-step.ts';
 import { editToggleHtml } from './edit-guard.ts';
+import { searchable } from './pick.js';
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -277,9 +278,9 @@ body:not([data-edit-mode="on"]) .sh-row:has(> [data-edit-del]:only-child){displa
 .sh-adj-line{margin:0;font-size:13px;font-weight:700;color:var(--gold)}
 .sh-adj-line[hidden]{display:none}
 .sh-adj-hint{margin:0;font-size:12px;color:var(--muted)}
+#view-shadows [data-shgm] .sh-row{align-items:flex-end}
 @media (min-width:1100px){
   #view-shadows [data-shgm]{max-width:680px;margin-top:18px}
-  #view-shadows [data-shgm] .sh-row{align-items:flex-end}
   #view-shadows [data-shgm] .sh-row .grow{max-width:420px}
 }
 `);
@@ -304,7 +305,7 @@ body:not([data-edit-mode="on"]) .sh-row:has(> [data-edit-del]:only-child){displa
     mount(el) {
       el.innerHTML = `<section class="win"><span class="cb"></span><h2>Shadow Army</h2><div data-shroster></div></section>
         <section class="win" data-shgm hidden><span class="cb"></span><h2>Grant a shadow (GM)</h2><p class="hint">Adds a bestiary monster to the active hunter's army without a roll.</p>
-          <div class="sh-row"><label class="field grow"><span class="lbl">Monster</span><select data-shmsel></select></label><button type="button" class="primary" data-shgrant>Grant shadow</button></div></section>`;
+          <div class="sh-row"><label class="field grow"><span class="lbl">Monster</span><select data-shmsel data-pick aria-label="Monster"></select></label><button type="button" class="primary" data-shgrant>Grant shadow</button></div></section>`;
       el.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
         const h = store.active();
@@ -335,7 +336,7 @@ body:not([data-edit-mode="on"]) .sh-row:has(> [data-edit-del]:only-child){displa
       if (!gm.hidden && A().bestiary) {
         const list = A().bestiary.list().filter(m => m.extractable !== false), v = sel.value;
         const sig = list.map(m => m.id).join();
-        if (sel.dataset.sig !== sig) { sel.innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.rank)})</option>`).join(''); sel.dataset.sig = sig; if (v) sel.value = v; }
+        if (sel.dataset.sig !== sig) { sel.innerHTML = list.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.rank)})</option>`).join(''); sel.dataset.sig = sig; if (v) sel.value = v; searchable(sel); }
       }
     },
   });
