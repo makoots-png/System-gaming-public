@@ -388,11 +388,16 @@ test('on a wide screen Add to the fight folds away when the fight starts, and on
   const page = (await device('gm', { viewport: { width: 1280, height: 800 } })).page;
   await gmFight(page);
   const build = combat(page).locator('[data-build]');
+  await expect(build).toBeHidden();
+  await combat(page).locator('[data-tools-open]').tap();
+  await expect(build).toBeVisible();
   await expect(build).not.toHaveAttribute('open', '');
   await build.locator('summary').tap();
   await expect(build).toHaveAttribute('open', '');
+  await combat(page).locator('[data-toolsx]').tap();
   await next(page);
   await next(page);
+  await combat(page).locator('[data-tools-open]').tap();
   await expect(build).toHaveAttribute('open', '');
 });
 

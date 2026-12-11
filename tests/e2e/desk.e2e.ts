@@ -595,9 +595,22 @@ test('at 1280 and 1920 Quests, Gates, Dice, Shadows, Device, Data, Room and Comb
     expect(fight1280.manaPaired).toBe(true);
 
     await gm.setViewportSize(WIDE);
-    const feed1920 = await gm.locator('#view-combat > .panels').evaluate(el => el.getBoundingClientRect().width);
-    expect(feed1920).toBeGreaterThanOrEqual(375);
-    expect(feed1920).toBeLessThanOrEqual(385);
+    const wide = await gm.evaluate(() => {
+      const feed = document.querySelector('#view-combat > .panels')!.getBoundingClientRect();
+      const list = document.querySelector('#view-combat .cmb-list')!.getBoundingClientRect();
+      const log = document.querySelector('#view-combat [data-log]')!.getBoundingClientRect();
+      const card = document.querySelector('#view-combat [data-cardbox]')!.getBoundingClientRect();
+      const intersects = !(log.right <= card.left + 1 || log.left >= card.right - 1 || log.bottom <= card.top + 1 || log.top >= card.bottom - 1);
+      return {
+        feedW: feed.width,
+        sameColumn: Math.abs(log.left - list.left) <= 2 && Math.abs(log.right - list.right) <= 2 && log.top >= list.bottom - 2,
+        intersects,
+      };
+    });
+    expect(wide.feedW).toBeGreaterThanOrEqual(375);
+    expect(wide.feedW).toBeLessThanOrEqual(385);
+    expect(wide.sameColumn, 'at 1920 List view, [data-log] sits under .cmb-list in column 1').toBe(true);
+    expect(wide.intersects, 'at 1920 List view, [data-log] does not intersect [data-cardbox]').toBe(false);
   });
 });
 

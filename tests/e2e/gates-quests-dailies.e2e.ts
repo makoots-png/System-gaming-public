@@ -211,7 +211,9 @@ test('clearing a gate lists the room player, pre-ticked, and the party of 4 take
   const kaiTotal = (h: any) => h.xp + 100 * (h.level - 1) * h.level / 2;
 
   await startGate(gm, gate.id);
+  await gm.locator('#view-combat [data-tools-open]').tap();
   await gm.locator('#view-combat [data-addparty]').tap();
+  await gm.locator('#view-combat [data-toolsx]').tap();
   await expect(gm.locator('#view-combat .cmb-row', { hasText: 'Kai Test' })).toHaveCount(1);
   await defeatAllMonsters(gm);
   await endEncounter(gm);

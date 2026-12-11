@@ -347,10 +347,12 @@ test('no-tap NPC round plays ally and foe NPC turns automatically, stops on a pl
   const allyHp0 = (await fightRow(gm, ALLY_NAME)).hp;
   const foeHp0 = (await fightRow(gm, FOE_NAME)).hp;
 
-  // Arm through the GM switch: Mira Scout (ally NPC) plays automatically, its command arms Rival Vance (foe NPC), then handoff stops on Brakk.
+  // Arm through the GM switch inside Fight tools: Mira Scout (ally NPC) plays automatically, its command arms Rival Vance (foe NPC), then handoff stops on Brakk.
   await pauseClock(gm);
   await gm.clock.runFor(50);
+  await combat(gm).locator('[data-tools-open]').tap();
   await combat(gm).locator('[data-npc-auto="on"]').tap();
+  await combat(gm).locator('[data-toolsx]').tap();
   await gm.clock.runFor(NPC_AUTO_MS + 50);
   await gm.clock.runFor(NPC_AUTO_MS + 50);
   expect(await gm.evaluate(() => hunterApp.store.get().fight.currentId as string)).toBe(brakkId);
@@ -441,7 +443,9 @@ test('two phones: no-tap NPC turns pause on a player dodge prompt and resume aut
   await pauseClock(gm);
 
   // Turn automatic NPC turns on -> foe NPC casts Frost Nova with no tap and pauses on Kai's dodge prompt.
+  await combat(gm).locator('[data-tools-open]').tap();
   await combat(gm).locator('[data-npc-auto="on"]').tap();
+  await combat(gm).locator('[data-toolsx]').tap();
   await gm.clock.runFor(NPC_AUTO_MS + 50);
   await expect(combat(gm).locator('[data-dodge]')).toBeVisible();
   await expect(combat(gm).locator('.cmb-card.turn [data-auto]')).toBeDisabled();
@@ -501,11 +505,13 @@ test('hidden tab pauses automatic NPC turns and resumes when visible again', asy
   await gm.clock.runFor(50);
 
   // Hide the tab FIRST, then switch automatic NPC turns on -> must not arm while hidden.
+  await combat(gm).locator('[data-tools-open]').tap();
   await gm.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await combat(gm).locator('[data-npc-auto="on"]').tap();
+  await combat(gm).locator('[data-toolsx]').tap();
 
   // Advance well past NPC_AUTO_MS while hidden -> the NPC does not act.
   await gm.clock.runFor(NPC_AUTO_MS * 2);
@@ -566,7 +572,9 @@ test('two visible tabs in one browser: storage sync cancels the passive tab so o
   await pauseClock(tabA);
 
   // Tab A enables automatic turns and plays ally NPC's turn, flushing to localStorage so tab B receives 'storage'.
+  await combat(tabA).locator('[data-tools-open]').tap();
   await combat(tabA).locator('[data-npc-auto="on"]').tap();
+  await combat(tabA).locator('[data-toolsx]').tap();
   await tabA.clock.runFor(NPC_AUTO_MS + 50);
   expect(await tabA.evaluate(() => hunterApp.store.get().fight.currentId as string)).toBe(foeId);
   await expect.poll(async () => {
@@ -644,6 +652,7 @@ test('pending NPC timer cancels on Play by hand, pauses under End fight and targ
   await gm.clock.runFor(50);
 
   // 1. Switch off while a timer is armed -> cancels the pending timer.
+  await combat(gm).locator('[data-tools-open]').tap();
   await combat(gm).locator('[data-npc-auto="on"]').tap();
   await gm.clock.runFor(half);
   expect(await gm.evaluate(() => hunterApp.store.get().fight.currentId as string)).toBe(allyId);
@@ -653,6 +662,7 @@ test('pending NPC timer cancels on Play by hand, pauses under End fight and targ
 
   // 2. End fight with a timer pending -> pauses behind the summary, and Keep fighting re-arms without acting behind it.
   await combat(gm).locator('[data-npc-auto="on"]').tap();
+  await combat(gm).locator('[data-toolsx]').tap();
   await gm.clock.runFor(half);
   await combat(gm).locator('[data-end]').tap();
   await gm.clock.runFor(50);
