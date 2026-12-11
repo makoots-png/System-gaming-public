@@ -328,11 +328,16 @@ test('leaving and rejoining the last room works for a player and a GM, and a dro
     await expect(gm.locator(V + '[data-qr]')).toBeVisible();
   });
 
-  await test.step('going offline shows Reconnecting with Try now, and coming back shows Live', async () => {
+  await test.step('going offline shows Reconnecting with Try now, and coming back collapses the Connection card', async () => {
+    await expect(gm.locator(V + '[data-conncard]')).toBeHidden();
+    await expect(player.locator(V + '[data-conncard]')).toBeHidden();
     await playerDevice.ctx.setOffline(true);
+    await expect(player.locator(V + '[data-conncard]')).toBeVisible();
+    await expect(player.locator(V + '[data-conncard]')).toHaveAttribute('data-conn', 'reconnecting');
     await expect(player.locator(V + '[data-conntext]')).toContainText('Reconnecting');
     await expect(player.locator(V + '[data-retry]')).toBeVisible();
     await playerDevice.ctx.setOffline(false);
+    await expect(player.locator(V + '[data-conncard]')).toBeHidden();
     await expect(player.locator(V + '[data-conntext]')).toContainText(/^\s*Live/);
     await expect(player.locator(V + '[data-retry]')).toBeHidden();
   });

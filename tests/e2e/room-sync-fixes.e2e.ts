@@ -485,6 +485,8 @@ test('a sheet the server refuses as too large shows as too big while the room st
     // a refusal for size is told as such (V4 `sheetTooBig`); Try now is not offered, as a retry sends the same sheet
     await expect(player.locator('#sync-pill [data-roompill]')).toHaveAttribute('data-conn', 'sheetTooBig');
     await go(player, 'room');
+    await expect(player.locator(`${roomView} [data-conncard]`)).toBeVisible();
+    await expect(player.locator(`${roomView} [data-conncard]`)).toHaveAttribute('data-conn', 'sheetTooBig');
     await expect(player.locator(`${roomView} [data-conntext]`)).toHaveText('Live. Your sheet is too large for the room, so the GM cannot see your changes.');
     await expect(player.locator(`${roomView} [data-retry]`)).toBeHidden();
     expect(await player.evaluate(() => hunterApp.api.sync.room())).toBe(code);

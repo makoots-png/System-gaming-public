@@ -35,9 +35,12 @@ const STYLE = `
 .rm-sub,.rm-hint{font-size:13px;color:var(--muted)}.rm-is{margin:0;line-height:1.45}
 .rm-state{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.06em}
 .rm-mark{flex:none;width:11px;height:11px;border-radius:50%;box-sizing:border-box}
-[data-conn=connecting] .rm-mark,[data-conn=joining] .rm-mark,[data-conn=creating] .rm-mark{border:2px solid var(--cyan)}
-[data-conn=reconnecting] .rm-mark,[data-conn=notSent] .rm-mark,[data-conn=sheetTooBig] .rm-mark,[data-conn=locked] .rm-mark{border-radius:0;width:0;height:0;border:6px solid transparent;border-bottom:10px solid #ff9d4d;border-top:0}
-[data-conn=reconnecting],[data-conn=notSent],[data-conn=sheetTooBig],[data-conn=locked]{color:#ff9d4d}
+.rm-state[data-conn=connecting] .rm-mark,.rm-state[data-conn=waiting] .rm-mark,.rm-state[data-conn=joining] .rm-mark,.rm-state[data-conn=creating] .rm-mark{border:2px solid var(--cyan)}
+.rm-state[data-conn=unreachable] .rm-mark,.rm-state[data-conn=reconnecting] .rm-mark,.rm-state[data-conn=notSent] .rm-mark,.rm-state[data-conn=sheetTooBig] .rm-mark,.rm-state[data-conn=locked] .rm-mark,.rm-state[data-conn=tooBig] .rm-mark{border-radius:0;width:0;height:0;border:6px solid transparent;border-bottom:10px solid #ff9d4d;border-top:0}
+.rm-state[data-conn=unreachable],.rm-state[data-conn=reconnecting],.rm-state[data-conn=notSent],.rm-state[data-conn=sheetTooBig],.rm-state[data-conn=locked],.rm-state[data-conn=tooBig]{color:#ff9d4d}
+.rm-conn{border-color:var(--border-3)}
+.rm-conn[data-conn=unreachable],.rm-conn[data-conn=reconnecting],.rm-conn[data-conn=notSent],.rm-conn[data-conn=sheetTooBig],.rm-conn[data-conn=locked],.rm-conn[data-conn=tooBig]{border-color:#ff9d4d}
+.rm-conn[data-conn=unreachable] h2,.rm-conn[data-conn=reconnecting] h2,.rm-conn[data-conn=notSent] h2,.rm-conn[data-conn=sheetTooBig] h2,.rm-conn[data-conn=locked] h2,.rm-conn[data-conn=tooBig] h2{color:#ff9d4d}
 .rm-codeline{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0}
 .rm-code{display:flex;gap:.45em;font-size:34px;font-weight:700;letter-spacing:.1em;color:var(--ice)}
 .rm-big{font-size:30px;margin:6px 0}
@@ -194,6 +197,12 @@ export function register(app) {
       </section>
     </div>
     <div class="rm-r">
+      <section class="win rm-conn" data-conncard hidden><span class="cb"></span><h2>Connection</h2>
+        <p data-conntext></p><p class="rm-sub" data-ago></p>
+        <p class="rm-sub" data-cl="off" hidden>This device is offline.</p><p class="rm-sub" data-cl="kept" hidden>Your changes are saved on this device and will send once you are back online.</p>
+        <p class="rm-sub" data-cl="unsent" hidden>Your sheet has unsent changes.</p><p class="rm-sub" data-cl="locked" hidden>This hunter is claimed by another device. Ask the GM to release it.</p>
+        <button type="button" data-retry hidden>Reconnect now</button>
+      </section>
       <section class="win" data-who><span class="cb"></span><h2>Who is here</h2>
         <p class="rm-sub" data-count></p><ul class="rm-list" data-roster></ul>
         <div class="rm-sec" data-kickbox hidden><h3>Recently removed</h3><ul class="rm-list" data-kicks></ul></div>
@@ -203,12 +212,6 @@ export function register(app) {
         <button type="button" class="primary rm-wide" data-roomledger></button>
       </section>
       <section class="win" data-wordsec hidden><span class="cb"></span><h2>Word to the GM</h2><div data-words></div></section>
-      <section class="win" data-conncard><span class="cb"></span><h2>Connection</h2>
-        <p data-conntext></p><p class="rm-sub" data-ago></p>
-        <p class="rm-sub" data-cl="off" hidden>This device is offline.</p><p class="rm-sub" data-cl="kept" hidden>Your changes are saved on this device and will send once you are back online.</p>
-        <p class="rm-sub" data-cl="unsent" hidden>Your sheet has unsent changes.</p><p class="rm-sub" data-cl="locked" hidden>This hunter is claimed by another device. Ask the GM to release it.</p>
-        <button type="button" data-retry hidden>Reconnect now</button>
-      </section>
       <section class="win" data-backupbox hidden><span class="cb"></span><h2>${esc(BACKUP_WORDS.heading)}</h2>
         <p class="rm-sub" data-backupstate></p>
         <div class="rm-btns">
@@ -624,7 +627,9 @@ export function register(app) {
     q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.rmrules.hidden = !gm; q.backupbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
     place(q.sharebox, gm ? q.sharehost_g : q.sharehost_p);
     place(q.roomsbox, q.roomshost_c);
-    // connection
+    // connection: collapsed while healthy (`c === 'live'`), loud on any trouble
+    q.conncard.hidden = c === 'live';
+    q.conncard.dataset.conn = c;
     waitLine(q.conntext, WAITING.has(c), (STATE[c] || STATE.reconnecting)[1]);
     const showAgo = c !== 'live' && !!d.lastOk;
     q.ago.hidden = !showAgo;
