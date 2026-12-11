@@ -6,7 +6,7 @@
 // effects editor, one row per op of the fight (src/core/combat/effect-ops.ts), an amount a formula read by `parseFormula`;
 // `rewards` is the reward editor (reward-editor.js). No game rule lives here: a maker builds its form from these parts and
 // saves what the kind's parser gives back.
-import { esc, css, field, h, closeWindow, confirm, formEnter, openWindow, sheet, trapTab } from './ui.js';
+import { esc, css, field, h, closeWindow, confirm, formEnter, onBackdropDismiss, openWindow, sheet, trapTab } from './ui.js';
 import { PICK_LONG, enhance } from './pick.js';
 import { enter, pop } from './motion.ts';
 import { icon, iconHref, sprite } from './icons.ts';
@@ -1311,7 +1311,7 @@ function openMaker(o) {
     });
     win.addEventListener('input', () => shell.changed());
     win.addEventListener('change', () => shell.changed());
-    el.addEventListener('mousedown', e => { if (e.target === el) step('leave'); });
+    onBackdropDismiss(el, () => step('leave'));
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', fit); fit(); }
     shell.changed();
     me = openWindow('maker', () => { document.body.appendChild(el); enter(win); enter(el, 'fade'); return { root: el, win }; }, onKey);

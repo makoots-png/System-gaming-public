@@ -135,12 +135,14 @@ export const app = {
       return;
     }
     const want = addressOf(target);
+    pendingJumpHash = takeJumpGesture() ? want : null;
     if (location.hash !== want) { location.hash = want; return; }
     route();
   },
   go(id) {
     const target = resolvePlace(id, role());
     const want = target && !target.action ? addressOf(target) : '#/' + id;
+    pendingJumpHash = takeJumpGesture() ? want : null;
     if (location.hash !== want) { location.hash = want; return; } // its hashchange routes it
     route(); // the view shown, gone to again: a navigation all the same, so the sheets over it go (ui.went)
   },
@@ -309,6 +311,23 @@ $('rules-toggle')?.addEventListener('click', () => {
 
 // ── routing / mounting ──
 let current = null; let currentPart = null; const sections = new Map();
+/** Return target after a cross-screen jump (`{ view, hash }`), drawn by the shell back bar. */
+let jumpBack = null;
+/** Timestamp (`performance.now()`) of a click or Find Enter inside a jump origin (#main outside #back-bar/.qg-nav, #desk-drawer, or Find), or -1. */
+let jumpGestureAt = -1;
+/** Exact target hash of a jump started during a jump gesture, consumed by the next `route()`. */
+let pendingJumpHash = null;
+
+const isJumpOrigin = target => target instanceof Element && !target.closest('#back-bar, .qg-nav') && !!target.closest('#main, #desk-drawer, #find-results');
+const takeJumpGesture = () => {
+  const ok = jumpGestureAt >= 0 && performance.now() - jumpGestureAt < 50;
+  jumpGestureAt = -1;
+  return ok;
+};
+document.addEventListener('click', e => { jumpGestureAt = isJumpOrigin(e.target) ? performance.now() : -1; }, true);
+document.addEventListener('keydown', e => {
+  jumpGestureAt = (e.key === 'Enter' && e.target instanceof Element && e.target.id === 'find-input') ? performance.now() : -1;
+}, true);
 
 /** Reads and strips a `#pack=` share link from `location.hash`, replacing it with a normal view route. */
 function takePackHash() {
@@ -432,6 +451,8 @@ function renderView(v, when) {
 }
 
 function route() {
+  const jumpHash = pendingJumpHash;
+  pendingJumpHash = null;
   if ((store.readOnly || updateNow().at === 'stuck') && current !== null) return;
   ui.went();
   const parsed = parseHash(location.hash);
@@ -454,8 +475,25 @@ function route() {
   const prevTab = activeTab(id);
   if (tab && v.tabs && v.tabs.some(t => t.id === tab)) viewTabs.set(id, tab);
   const from = current;
+  const fromTab = from ? activeTab(from) : null;
+  const isJump = jumpHash !== null && location.hash === jumpHash;
   if (from === id && prevTab !== activeTab(id) && editGuard.editModeOn()) editGuard.setEditMode(false);
-  if (from && from !== id) { const o = sections.get(from); if (o) o.root.hidden = true; }
+  if (from && from !== id) {
+    const o = sections.get(from);
+    if (o) o.root.hidden = true;
+    const r = role();
+    const bar = barPlaces(r);
+    const toBar = bar.some(p => p.target.view === id);
+    const sameBarSlot = bar.some(p => barCovers(p, from) && barCovers(p, id));
+    const returned = jumpBack !== null && jumpBack.view === id;
+    if (!isJump || toBar || sameBarSlot || returned) {
+      jumpBack = null;
+    } else {
+      jumpBack = { view: from, hash: addressOf({ view: from, ...(fromTab ? { tab: fromTab } : {}) }) };
+    }
+  } else if (!isJump) {
+    jumpBack = null;
+  }
   current = id;
   currentPart = part;
   // shown before it is drawn: a view that measures itself as it draws (the map's frame) measures nothing while hidden
@@ -464,6 +502,7 @@ function route() {
   renderView(v, when);
   if (from !== id) { window.scrollTo(0, 0); app.emit('view', { id, from }); }
   if (drawerTab !== null && DRAWER_FULL[drawerTab]?.route === id) closeDrawer(false);
+  renderBackBar();
   renderNav();
   syncDrawerToggles();
   if (part) {
@@ -481,7 +520,37 @@ addEventListener('hashchange', () => {
   route();
 });
 
-// ── chrome: nav, header, banners ──
+// ── chrome: nav, header, banners, jump back bar ──
+const backBar = ui.h('<nav id="back-bar" class="back-bar" aria-label="Back" hidden><button type="button" class="quiet back-btn" data-back-go><span class="back-arr" aria-hidden="true">\u2190</span><span class="back-lbl" data-back-lbl></span></button></nav>');
+$('main').prepend(backBar);
+backBar.addEventListener('click', e => {
+  const btn = e.target.closest('[data-back-go]');
+  if (!btn || !jumpBack) return;
+  const target = jumpBack;
+  jumpBack = null;
+  pendingJumpHash = null;
+  if (location.hash !== target.hash) location.hash = target.hash;
+  else route();
+});
+
+function renderBackBar() {
+  const r = role();
+  if (jumpBack) {
+    const bv = views.get(jumpBack.view);
+    if (!bv || !avail(bv) || jumpBack.view === current || barPlaces(r).some(p => p.target.view === current)) {
+      jumpBack = null;
+    }
+  }
+  if (!jumpBack) {
+    backBar.hidden = true;
+    return;
+  }
+  const label = `Back to ${placeLabel(jumpBack.view, r)}`;
+  const lblEl = backBar.querySelector('[data-back-lbl]');
+  if (lblEl && lblEl.textContent !== label) lblEl.textContent = label;
+  backBar.hidden = false;
+}
+
 let navSig = '';
 let navBadgeSig = '';
 let moreOpen = false;
@@ -596,7 +665,7 @@ function setMoreOpen(open, trigger = null, opts = {}) {
   }
 }
 
-moreBackdrop.addEventListener('pointerdown', () => setMoreOpen(false));
+ui.onBackdropDismiss(moreBackdrop, () => setMoreOpen(false));
 moreSheet.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if ('moreClose' in b.dataset) { setMoreOpen(false); return; }
@@ -817,6 +886,7 @@ function scheduleUpdate() {
     renderHeader();
     const v = views.get(current), when = v ? said(v) : 'no';
     if (when === 'no') return route();
+    renderBackBar();
     renderView(v, when); renderNav(); updateDrawer(); syncDrawerToggles();
   });
 }

@@ -519,7 +519,7 @@ export function register(app) {
       onDismiss: () => closeSheet(),
     });
     wireDifficultyLive(sheet, () => app.rules());
-    backdrop.addEventListener('pointerdown', () => closeSheet());
+    ui.onBackdropDismiss(backdrop, () => closeSheet());
     sheet.addEventListener('click', e => {
       const b = /** @type {Element | null} */ (e.target)?.closest?.('button');
       if (!b) return;

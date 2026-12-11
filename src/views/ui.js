@@ -333,6 +333,28 @@ export function sheet(name, on, shut) {
 /** The page under the windows changed (app.js `route`: a tab, a link, the tab shown tapped again): every sheet goes. */
 export const went = () => move({ kind: 'went' });
 
+/**
+ * Wires backdrop dismissal on `el` so a tap or click that started and ended on `el` itself dismisses once without
+ * leaking a trailing synthetic `click` onto whatever sits behind it (and without firing from a lift-opened window's
+ * delayed click, or from a drag that started inside the window and released on the backdrop).
+ * @param {HTMLElement} el @param {() => void} onDismiss
+ */
+export function onBackdropDismiss(el, onDismiss) {
+  el.addEventListener('pointerdown', e => {
+    if (e.target === el) el.dataset.bdArmed = '1';
+    else delete el.dataset.bdArmed;
+  });
+  el.addEventListener('pointercancel', () => { delete el.dataset.bdArmed; });
+  el.addEventListener('click', e => {
+    const ok = el.dataset.bdArmed === '1' && e.target === el;
+    delete el.dataset.bdArmed;
+    if (!ok) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onDismiss();
+  });
+}
+
 // ── System windows: one at a time, focus-trapped, Escape and the backdrop dismiss, focus restored ──
 // default (non-cancel) value of a window that may be bulk-confirmed; undefined = never auto-resolve (forms, multi-action dialogs)
 const autoValue = o => {
@@ -489,9 +511,7 @@ function show(/** @type {SystemWin} */ w) {
     }
     if (e.key === 'Tab') trapTab(e, win);
   };
-  // a press of its own beside the window dismisses it: `pointerdown`, never the mouse events a phone makes after a tap,
-  // which land on this backdrop when the tap's lift opened the window (a battle map control acts at the lift)
-  el.addEventListener('pointerdown', e => { if (e.target === el) done(dismissValue); });
+  onBackdropDismiss(el, () => done(dismissValue));
   w.root = el; w.win = win;
   document.body.appendChild(el);
   if (o.drawn) o.drawn(win);

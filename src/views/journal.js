@@ -261,7 +261,7 @@ export function register(app) {
       enabled: () => !app.layout.desktop() && view.sheetOpen,
       onDismiss: () => setSheetOpen(false),
     });
-    view.sheetBackdrop.addEventListener('pointerdown', () => setSheetOpen(false));
+    ui.onBackdropDismiss(view.sheetBackdrop, () => setSheetOpen(false));
     view.sheet.addEventListener('click', e => {
       const b = /** @type {Element | null} */ (e.target)?.closest?.('button');
       if (!b) return;
