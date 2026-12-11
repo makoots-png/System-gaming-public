@@ -189,6 +189,7 @@ test('a GM turns keystones on for a room, and a player sees shares, sheet reach,
   await test.step('Rules page displays live keystone thresholds from rules and links to the codex', async () => {
     await go(player, 'rules');
     const curves = player.locator('#rr-curves');
+    await curves.locator(':scope > summary').tap();
     for (const line of keystoneLines(KS_ON)) await expect(curves).toContainText(line);
     await shot(player, 'rules-keystones', '#rr-curves', 'start');
     await curves.locator('[data-rr-ks]').tap();

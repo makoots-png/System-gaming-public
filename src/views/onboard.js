@@ -65,10 +65,7 @@ export function register(app) {
     .ob-primer{text-align:left;margin:0;border:1px solid var(--line);background:rgba(10,26,46,.45)}
     .ob-primer-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
     .ob-primer-actions button{min-height:44px}
-    .ob-primer summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;box-sizing:border-box;cursor:pointer;font-size:14px;font-weight:600;color:var(--gold);list-style:none}
-    .ob-primer summary::-webkit-details-marker{display:none}
-    .ob-primer summary::before{content:'▸';flex:none;color:var(--cyan)}
-    .ob-primer[open] summary::before{content:'▾'}
+    .ob-primer summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;box-sizing:border-box;cursor:pointer;font-size:14px;font-weight:600;color:var(--gold)}
     .ob-primer-body{padding:4px 12px 12px;border-top:1px solid var(--line)}
     .ob-primer-gm{margin:10px 0 4px}
     .ob-primer-gm button{min-height:44px;width:100%}
@@ -315,7 +312,7 @@ export function register(app) {
     const gmTable = app.seat() === 'gm'
       ? '<div class="ob-primer-gm"><button type="button" class="primary" data-intro-table>Show pictures to the table</button></div>'
       : '';
-    return `<div class="ob-primer-wrap"><details class="ob-primer" data-primer><summary>Read aloud: World primer</summary><div class="ob-primer-body">${gmTable}${WORLD_PRIMER.map(p => `<p>${esc(p)}</p>`).join('')}</div></details><div class="ob-primer-actions"><button type="button" data-intro-solo>Play intro cards</button></div></div>`;
+    return `<div class="ob-primer-wrap"><details class="ui-fold ob-primer" data-primer><summary>Read aloud: World primer</summary><div class="ob-primer-body">${gmTable}${WORLD_PRIMER.map(p => `<p>${esc(p)}</p>`).join('')}</div></details><div class="ob-primer-actions"><button type="button" data-intro-solo>Play intro cards</button></div></div>`;
   };
   /** Shows or hides the primer drawer inside an open ? Quick Start window based on seat and room rules. */
   function syncPrimer() {

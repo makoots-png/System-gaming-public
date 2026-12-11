@@ -347,6 +347,11 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a[href]:focus-vi
   a[href]:not(.tab):hover{color:var(--cyan)}
   [role=button]:hover{border-color:var(--cyan);color:var(--cyan)}
 }
+/* Shared <details> fold marker (Rules sections, Bestiary generator, World primer) */
+details.ui-fold>summary{list-style:none}
+details.ui-fold>summary::-webkit-details-marker{display:none}
+details.ui-fold>summary::before{content:"\25b8";flex:none;color:var(--cyan)}
+details.ui-fold[open]>summary::before{content:"\25be"}
 
 /* ── Dice ── */
 .dice-btns{display:flex;flex-wrap:wrap;gap:8px}

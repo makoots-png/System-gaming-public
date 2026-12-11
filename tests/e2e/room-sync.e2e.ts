@@ -385,7 +385,11 @@ test('table rules reach every phone: GM sets pointsPerLevel 5, player levels up 
     await expect(player.locator('#rr-checks [data-rr-mark]')).toHaveCount(0);
     await player.locator('#view-rules [data-rr-only]').check();
     await expect(player.locator('#view-rules .rr-sec:not([hidden])')).toHaveCount(3);
+    await expect(player.locator('#rr-leveling')).toHaveAttribute('open', '');
+    await expect(player.locator('#rr-stats')).toHaveAttribute('open', '');
+    await expect(player.locator('#rr-gates')).toHaveAttribute('open', '');
     await player.locator('#view-rules [data-rr-only]').uncheck();
+    await expect(player.locator('#rr-leveling')).not.toHaveAttribute('open', '');
 
     const before = await activeHunter(player);
     const beforePts = available(before, await player.evaluate(() => hunterApp.rules()));

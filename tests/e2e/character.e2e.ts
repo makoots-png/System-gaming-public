@@ -654,6 +654,7 @@ test('The rules reference shows a scaled status\'s six values, E to S', async ({
   await onboardPlayer(p, 'Kai Test');
   await dismissAll(p);
   await go(p, 'rules');
+  await p.locator('#rr-conditions > summary').tap();
   const row = p.locator('#view-rules tr', { hasText: 'Burning' }).first();
   await row.scrollIntoViewIfNeeded();
   await expect(row).toContainText('1d6 / 2d6 / 3d8 / 4d10 / 5d12 / 7d12 arcane damage a round, by rank E to S');
@@ -679,6 +680,7 @@ test('a player\'s rules page opens with How checks work and has no GM quick card
   await expect(p.locator('#view-rules .rr-sec').first()).toContainText('How checks work');
   await expect(p.locator('#rr-cheat')).toHaveCount(0);
   await test.step('the stat line and the worked example state the same bonus for a score of 14, once', async () => {
+    await p.locator('#rr-checks > summary').tap();
     const checks = await p.locator('#rr-checks').innerText();
     expect(checks).toContain(statBonusLine(RULES));
     expect(checks.split('effective points are close to')).toHaveLength(2);

@@ -145,6 +145,7 @@ test('GM refuses Ninth Hour Rookie, assigns Ironwake Core, player uses Helix 90%
     await go(player, 'rules');
     const sec = player.locator('#rr-guilds');
     await expect(sec).toBeVisible();
+    await sec.locator(':scope > summary').tap();
     for (const line of guildLines(rulesOf({ guilds: { baseGoldCut: 0.24 } }))) {
       await expect(sec).toContainText(line);
     }

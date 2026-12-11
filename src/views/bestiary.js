@@ -195,9 +195,6 @@ export function register(app) {
 .enm-list .enm-rounds{flex:1 1 100%;order:3;display:flex;align-items:center;gap:8px}  /* under the name, so the × stays on the name's row */
 .bst-gen-fold{margin:0 0 10px;border-top:1px solid var(--line-hair);border-bottom:1px solid var(--line-hair)}
 .bst-gen-fold>summary{min-height:var(--ctl-h);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--cyan)}
-.bst-gen-fold>summary::-webkit-details-marker{display:none}
-.bst-gen-fold>summary::before{content:'\\25b8';flex:none;color:var(--cyan)}
-.bst-gen-fold[open]>summary::before{content:'\\25be'}
 .bst-gen-fold[open]>summary{margin-bottom:6px}
 .bst-gen{margin:0 0 10px}
 .bst-gen .sm{flex:1 1 92px}
@@ -566,7 +563,7 @@ export function register(app) {
           <label class="field chk bst-enc" data-gmenc hidden><input type="checkbox" data-enc> <span>Encountered only</span></label>
           <span data-gmnew hidden>${editToggleHtml()} <button type="button" class="primary" data-new>New monster</button></span>
         </div>
-        <details class="bst-gen-fold" data-gen hidden><summary>Generate stat block</summary><form class="bst-gen add-row" data-genform autocomplete="off">
+        <details class="ui-fold bst-gen-fold" data-gen hidden><summary>Generate stat block</summary><form class="bst-gen add-row" data-genform autocomplete="off">
           <span class="grow">${ui.field('Name', '<input type="text" name="name" maxlength="60" placeholder="e.g. Cave Stalker">')}</span>
           <span class="sm">${ui.field('Rank', `<select name="rank">${RANKS.map(r => `<option>${r}</option>`).join('')}</select>`)}</span>
           <span class="sm">${ui.field('Archetype', `<select name="archetype">${ARCHETYPE_LIST.map(a => `<option value="${a}">${ARCH_LABEL[a]}</option>`).join('')}</select>`)}</span>

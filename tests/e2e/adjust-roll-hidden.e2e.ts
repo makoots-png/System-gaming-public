@@ -215,6 +215,7 @@ test('GM forces natural 20 on shadow extraction and adjusts Arise by +40; player
 
     // Check player's Rules page
     await go(player, 'rules');
+    await player.locator('#rr-shadows > summary').tap();
     const rulesText = await player.locator('#rr-shadows').innerText();
     expect(rulesText).not.toMatch(/roll adjustment|adjust roll|force natural/i);
 

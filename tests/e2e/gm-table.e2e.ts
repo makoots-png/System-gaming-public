@@ -426,6 +426,7 @@ test('d5 Table Live: session strip, Prep GM quick card pointer, unified Waiting 
     await expect(gm.locator('#view-rules')).toBeVisible();
     await expect(gm.locator('#view-rules [data-rr-q]')).toHaveValue('');
     await expect(gm.locator('#rr-cheat')).toBeVisible();
+    await expect(gm.locator('#rr-cheat')).toHaveAttribute('open', '');
   });
 
   await test.step('unified Waiting inbox merges pending rewards, reported uses, and player words, and aliases waiting/words open it', async () => {

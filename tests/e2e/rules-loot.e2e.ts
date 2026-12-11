@@ -10,6 +10,7 @@ for (const width of [PHONE.width, 320]) {
     await setupGoblinDenGM(p);
     await dismissAll(p);
     await go(p, 'rules');
+    await p.locator('#rr-loot > summary').tap();
     const wrap = p.locator('#rr-loot .rr-tw').first();
     await wrap.scrollIntoViewIfNeeded();
 

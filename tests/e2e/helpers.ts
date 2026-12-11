@@ -467,6 +467,9 @@ export async function gmSection(page: Page, sec: string): Promise<Locator> {
     await go(page, 'rules');
     const card = page.locator('#rr-cheat');
     await expect(card).toBeVisible();
+    if (!(await card.evaluate((el: HTMLDetailsElement) => el.open))) {
+      await card.locator(':scope > summary').click();
+    }
     return card;
   }
   if (sec === 'waiting' || sec === 'words') {

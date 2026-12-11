@@ -31,8 +31,8 @@ const CSS = `
 .rr-search input{width:100%}
 .rr-credit{margin:14px 0 4px;font-size:12px;color:var(--cyan-dim);text-align:center;overflow-wrap:anywhere}
 .rr-credit a{color:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
-.rr-toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.rr-toc a{font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);border:1px solid var(--border-1);border-radius:var(--radius-2);padding:4px 8px;text-decoration:none;min-height:32px;display:inline-flex;align-items:center;gap:6px}
+.rr-toc{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin-top:10px;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.rr-toc a{flex:none;white-space:nowrap;font-size:12px;letter-spacing:.08em;color:var(--cyan-dim);border:1px solid var(--border-1);border-radius:var(--radius-2);padding:4px 8px;text-decoration:none;min-height:32px;display:inline-flex;align-items:center;gap:6px}
 .rr-toc a[hidden]{display:none}
 .rr-toc a[data-rr-mod="1"]{border-color:var(--cyan);border-left-width:3px;color:var(--ice)}
 .rr-toc-n{font-family:var(--font-mono);font-size:12px;color:var(--cyan);font-variant-numeric:tabular-nums;margin-left:auto}
@@ -43,14 +43,21 @@ const CSS = `
 .rr-chg-count{font-size:13px;font-weight:600;color:var(--ice)}
 .rr-chg-only{display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-h);font-size:13px;color:var(--cyan);cursor:pointer}
 .rr-chg-only input{width:18px;height:18px;accent-color:var(--cyan);flex:none}
-.rr-chg-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;font-size:13px;color:var(--cyan-dim)}
+.rr-chg-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;gap:6px;font-size:13px;color:var(--cyan-dim)}
 .rr-chg-list{margin:4px 0 0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:3px}
 .rr-chg-list li{overflow-wrap:anywhere}
 .rr-chg-def{color:var(--muted);font-size:12px}
+[data-rr-body]{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+details.rr-sec{padding:0;scroll-margin-top:12px}
 .rr-sec[data-rr-mod="1"]{border-left:3px solid var(--cyan)}
-.rr-sec h2{scroll-margin-top:12px;flex-wrap:wrap;gap:8px}
-.rr-edit{margin-left:auto;min-height:var(--ctl-h);padding:4px 10px;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
-.rr-mark{font-family:var(--font-body,inherit);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:none;padding:2px 8px;border:1px solid var(--cyan);border-radius:var(--radius-2);color:var(--cyan);white-space:nowrap}
+.rr-sum{display:flex;align-items:center;gap:8px;min-height:var(--ctl-h);padding:4px 14px;font-family:var(--font-display);font-weight:600;font-size:14px;letter-spacing:0;color:var(--ice);border-radius:var(--radius-1)}
+.rr-sec[open]>.rr-sum{color:var(--cyan);border-bottom:1px solid var(--line-hair);border-radius:var(--radius-1) var(--radius-1) 0 0}
+.rr-sec-t{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.rr-sec-body{padding:10px 14px 12px;min-width:0}
+.rr-sec-foot{display:flex;justify-content:flex-end;margin-top:8px;padding-top:6px;border-top:1px solid var(--line-hair)}
+.rr-top{min-height:var(--ctl-h);padding:4px 10px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none}
+.rr-edit{flex:none;min-height:var(--ctl-h);padding:4px 10px;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
+.rr-mark{flex:none;font-family:var(--font-body,inherit);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:none;padding:2px 8px;border:1px solid var(--cyan);border-radius:var(--radius-2);color:var(--cyan);white-space:nowrap}
 .rr-chg-note{border-left:2px solid var(--cyan);border-radius:0 var(--radius-2) var(--radius-2) 0;background:var(--surf-2);padding:6px 10px;margin:0 0 10px;font-size:13px;color:var(--ice);overflow-wrap:anywhere}
 .rr-sec h3{margin:14px 0 6px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan-dim)}
 .rr-sec ul{margin:0 0 10px;padding-left:20px}
@@ -65,17 +72,20 @@ const CSS = `
 .rr-tw td.w{white-space:normal;min-width:120px}
 .cs{font-size:13px}.cs-fx{color:var(--cyan-dim)}.cs h3{margin:10px 0 4px}.cs-t{border-collapse:collapse;width:100%}.cs-t caption{text-align:left;color:var(--cyan-dim);font-size:12px;letter-spacing:.08em;padding-bottom:4px}.cs-t th,.cs-t td{border:1px solid var(--line);padding:3px 6px;text-align:center}.cs-t thead th{font-size:12px;color:var(--cyan-dim)}.cs-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:2px 12px}.cs-l li{overflow-wrap:anywhere}.cs p{margin:0}
 .rr-none{color:var(--muted);font-style:italic}
-.dr-pane[data-drawer-pane="rules"] [data-rr-body]{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.dr-pane[data-drawer-pane="rules"] [data-rr-body]{gap:6px;margin-top:8px}
 .dr-pane[data-drawer-pane="rules"] .win{padding:12px}
-@media (pointer:coarse),(max-width:720px){.rr-toc a{min-height:44px}}
+.dr-pane[data-drawer-pane="rules"] details.rr-sec{padding:0}
+.dr-pane[data-drawer-pane="rules"] .rr-sum{padding:4px 10px;font-size:13px}
+.dr-pane[data-drawer-pane="rules"] .rr-sec-body{padding:8px 10px 10px}
+@media (pointer:coarse),(max-width:720px){.rr-toc a{min-height:44px}.rr-sum{padding:2px 12px}.rr-sec-body{padding:10px 12px 12px}}
 @media (min-width:1100px){
   #view-rules > .view-main{max-width:min(calc(260px + 18px + 74ch),100%);margin-inline:auto;display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px 18px;align-items:start}
   #view-rules > .view-main > section.win:first-child{grid-column:1;grid-row:1 / span 3;position:sticky;top:12px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto}
   #view-rules .rr-search .field{flex:1 1 180px;min-width:0}
-  #view-rules .rr-toc{flex-direction:column;gap:4px}
-  #view-rules .rr-toc a{width:100%}
+  #view-rules .rr-toc{flex-direction:column;flex-wrap:nowrap;overflow-x:visible;gap:4px;padding-bottom:0}
+  #view-rules .rr-toc a{width:100%;white-space:normal}
   #view-rules [data-rr-body],#view-rules [data-rr-none],#view-rules .rr-credit{grid-column:2;min-width:0}
-  #view-rules [data-rr-body]{display:flex;flex-direction:column;gap:14px}
+  #view-rules [data-rr-body]{display:flex;flex-direction:column;gap:8px;margin-top:0}
 }
 `;
 
@@ -299,25 +309,71 @@ export function register(app) {
       const note = mod
         ? `<p class="rr-chg-note rr" data-rr-sec-changes><b>${esc(RULE_CHANGE_WORDS.sectionLead(secChanges.length))}</b> ${secChanges.map(c => `${esc(c.label)}: ${esc(c.current)} (${esc(RULE_CHANGE_WORDS.defaultTag(c.shipped))})`).join(' · ')}</p>`
         : '';
-      return `<section class="win rr-sec" id="${prefix}${s.id}" data-sec="${esc(s.title)}"${mod ? ' data-rr-mod="1"' : ''}><span class="cb"></span><h2><span class="rr-sec-t">${esc(s.title)}</span>${mod ? `<span class="rr-mark" data-rr-mark>${esc(RULE_CHANGE_WORDS.badge)}</span>` : ''}${editBtn}</h2>${note}${s.body.join('')}</section>`;
+      return `<details class="win rr-sec ui-fold" id="${prefix}${s.id}" data-sec="${esc(s.title)}"${mod ? ' data-rr-mod="1"' : ''}><summary class="rr-sum"><span class="rr-sec-t">${esc(s.title)}</span>${mod ? `<span class="rr-mark" data-rr-mark>${esc(RULE_CHANGE_WORDS.badge)}</span>` : ''}${editBtn}</summary><div class="rr-sec-body">${note}${s.body.join('')}<div class="rr-sec-foot"><button type="button" class="quiet rr-top" data-rr-top>Back to top</button></div></div></details>`;
     }).join('');
   };
+
+  /** Opens a Rules section `<details>` fold; optionally scrolls it into view without shifting the page behind the desk drawer. */
+  function openSection(sec, { scroll = false } = {}) {
+    if (!(sec instanceof HTMLDetailsElement)) return;
+    sec.open = true;
+    if (!scroll) return;
+    const drBody = sec.closest('.dr-body');
+    if (drBody) {
+      const top = sec.getBoundingClientRect().top - drBody.getBoundingClientRect().top + drBody.scrollTop - 8;
+      drBody.scrollTop = Math.max(0, top);
+    } else {
+      sec.scrollIntoView({ block: 'start' });
+    }
+  }
 
   function applyFilter(root) {
     const q = root.querySelector('[data-rr-q]').value.trim().toLowerCase();
     const only = Boolean(root.querySelector('[data-rr-only]')?.checked);
+    const filtering = Boolean(q || only);
+    const wasFiltered = root.dataset.rrFiltered === '1';
+    if (filtering && !wasFiltered) {
+      root.querySelectorAll('.rr-sec').forEach(sec => {
+        if (sec instanceof HTMLDetailsElement) sec.dataset.rrWasOpen = sec.open ? '1' : '0';
+      });
+      root.dataset.rrFiltered = '1';
+    }
     let shown = 0;
     root.querySelectorAll('.rr-sec').forEach(sec => {
       const rows = sec.querySelectorAll('.rr');
       if (only && sec.dataset.rrMod !== '1') { sec.hidden = true; return; }
-      if (!q) { sec.hidden = false; rows.forEach(r => { r.hidden = false; }); sec.querySelectorAll('.rr-tw').forEach(t => { t.hidden = false; }); shown++; return; }
+      if (!q) {
+        sec.hidden = false;
+        rows.forEach(r => { r.hidden = false; });
+        sec.querySelectorAll('.rr-tw').forEach(t => { t.hidden = false; });
+        if (only) openSection(sec);
+        shown++;
+        return;
+      }
       const headHit = sec.dataset.sec.toLowerCase().includes(q);
       let hit = 0;
       rows.forEach(r => { const m = headHit || r.textContent.toLowerCase().includes(q); r.hidden = !m; if (m) hit++; });
       sec.querySelectorAll('.rr-tw').forEach(t => { t.hidden = !t.querySelector('tr.rr:not([hidden])'); });
-      sec.hidden = !headHit && !hit; if (!sec.hidden) shown++;
+      sec.hidden = !headHit && !hit;
+      if (!sec.hidden) { openSection(sec); shown++; }
     });
-    root.querySelectorAll('[data-rr-toc] a').forEach(a => { a.hidden = only && a.dataset.rrMod !== '1'; });
+    if (!filtering && wasFiltered) {
+      root.querySelectorAll('.rr-sec').forEach(sec => {
+        if (sec instanceof HTMLDetailsElement) {
+          sec.open = sec.dataset.rrWasOpen === '1';
+          delete sec.dataset.rrWasOpen;
+        }
+      });
+      delete root.dataset.rrFiltered;
+    }
+    const toc = root.querySelector('[data-rr-toc]');
+    if (toc) {
+      toc.querySelectorAll('a').forEach(a => {
+        const sec = root.querySelector(a.getAttribute('data-to'));
+        a.hidden = !sec || sec.hidden;
+      });
+      toc.scrollLeft = 0;
+    }
     const noneBox = root.querySelector('[data-rr-none]');
     noneBox.hidden = shown > 0;
     const noneP = noneBox.querySelector('.rr-none');
@@ -338,18 +394,36 @@ export function register(app) {
       if (app.drawer.active() === 'rules') app.drawer.close(false);
       app.api.houseRules.open();
     });
-    el.querySelector('[data-rr-q]').addEventListener('input', () => applyFilter(el));
+    const qInput = el.querySelector('[data-rr-q]');
+    qInput.addEventListener('input', () => applyFilter(el));
+    qInput.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && qInput.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        qInput.value = '';
+        applyFilter(el);
+      }
+    });
     el.querySelector('[data-rr-changed]').addEventListener('change', e => {
       if (e.target && e.target.matches('[data-rr-only]')) applyFilter(el);
     });
     el.querySelector('[data-rr-toc]').addEventListener('click', e => {
       const a = e.target.closest('a'); if (!a) return; e.preventDefault();
-      const t = el.querySelector(a.getAttribute('data-to')); if (t) t.scrollIntoView({ block: 'start' });
+      const t = el.querySelector(a.getAttribute('data-to'));
+      if (t) openSection(t, { scroll: true });
     });
     el.querySelector('[data-rr-body]').addEventListener('click', e => {
       if (e.target.closest('[data-rr-ks]')) { app.go('keystones'); return; }
+      if (e.target.closest('[data-rr-top]')) {
+        const drBody = el.closest('.dr-body');
+        if (drBody) drBody.scrollTop = 0;
+        else window.scrollTo({ top: 0 });
+        return;
+      }
       const ed = e.target.closest('[data-rr-edit]');
       if (ed && app.isGM()) {
+        e.preventDefault();
+        e.stopPropagation();
         if (app.drawer.active() === 'rules') app.drawer.close(false);
         app.api.houseRules.open(/** @type {import('../core/rule-sheet.ts').RuleSectionId} */ (ed.dataset.rrEdit));
       }
@@ -364,6 +438,12 @@ export function register(app) {
     const body = el.querySelector('[data-rr-body]');
     if (body.dataset.sig === sig) return; body.dataset.sig = sig;
     const prefix = compact ? 'rrd-' : 'rr-';
+    const wasFiltered = el.dataset.rrFiltered === '1';
+    const openIds = new Set();
+    body.querySelectorAll('.rr-sec').forEach(sec => {
+      if (!(sec instanceof HTMLDetailsElement)) return;
+      if (wasFiltered ? sec.dataset.rrWasOpen === '1' : sec.open) openIds.add(sec.id);
+    });
     const ch = ruleChangesOf(current());
     const chgBox = el.querySelector('[data-rr-changed]');
     if (ch.count === 0) {
@@ -381,11 +461,17 @@ export function register(app) {
         <span class="rr-chg-count" data-rr-changed-count>${esc(RULE_CHANGE_WORDS.rulesPageCount(ch.count))}</span>
         ${hasSectionChanges ? `<label class="rr-chg-only"><input type="checkbox" data-rr-only${wasOnly ? ' checked' : ''}><span>${esc(RULE_CHANGE_WORDS.onlyChanged)}</span></label>` : ''}
       </div>
-      <details class="rr-chg-fold"${wasOpen ? ' open' : ''}><summary>${esc(RULE_CHANGE_WORDS.viewChanges(ch.count))}</summary>
+      <details class="ui-fold rr-chg-fold"${wasOpen ? ' open' : ''}><summary>${esc(RULE_CHANGE_WORDS.viewChanges(ch.count))}</summary>
         <ul class="rr-chg-list">${items}</ul>
       </details>`;
     }
     body.innerHTML = render(prefix, ch);
+    if (openIds.size) {
+      body.querySelectorAll('.rr-sec').forEach(sec => {
+        if (openIds.has(sec.id)) openSection(sec);
+      });
+    }
+    delete el.dataset.rrFiltered;
     el.querySelector('[data-rr-toc]').innerHTML = sections().map(s => {
       const n = (ch.bySection[s.id] || []).length;
       const mod = n > 0;
@@ -405,7 +491,7 @@ export function register(app) {
     const only = el.querySelector('[data-rr-only]');
     if (only instanceof HTMLInputElement && only.checked) only.checked = false;
     applyFilter(el);
-    el.querySelector(`#rr-${secId}`)?.scrollIntoView({ block: 'start' });
+    openSection(el.querySelector(`#rr-${secId}`), { scroll: true });
   }
 
   app.on('view', ({ id }) => {
