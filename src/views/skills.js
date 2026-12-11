@@ -311,7 +311,7 @@ export function register(app) {
 
   let revealSkill = null;
   app.registerPanel({
-    view: 'status', id: 'skills', tab: 'gear', order: 42, title: 'Skills',
+    view: 'status', id: 'skills', tab: 'skills', order: 42, title: 'Skills',
     mount(el) {
       el.innerHTML = `<ul class="plain" data-list></ul>
         <div class="sk-bar"><button type="button" class="primary" data-new>Add skill</button><button type="button" data-seeds>Add from list</button>${editToggleHtml()}</div>`;
@@ -405,12 +405,14 @@ export function register(app) {
 .sk-max{color:var(--gold)}
 .sk-meta{font-family:var(--font-mono);font-size:13px;color:var(--cyan)}
 .sk-desc{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-.sk-acts{display:flex;gap:6px;flex-wrap:wrap}
+.sk-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
 .sk-bar{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .sk-fx{color:var(--ice)}
 .skm-win{max-width:540px;width:100%}
 .skm-cols,.skm-col{display:contents}
 @media (min-width:1100px){
+  [data-panel="skills"] [data-list]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+  [data-panel="skills"] [data-list]>.empty,[data-panel="skills"] .skill:has(.dt){grid-column:1/-1}
   .skm-win.dlg-form{max-width:none}
   .skm-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;align-items:start}
   .skm-col{display:flex;flex-direction:column;gap:8px;min-width:0}

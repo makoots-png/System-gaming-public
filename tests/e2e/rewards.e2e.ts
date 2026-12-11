@@ -45,7 +45,7 @@ test('a GM award with a custom title, a skill, a status and a boon (posted to th
   await test.step('the sheet shows the title\'s bonus, the skill, the status chip and the boon', async () => {
     await statusTab(player, 'live');
     await expect(player.locator('#view-status [data-chips]')).toContainText('Hasted · 3 rounds');
-    await statusTab(player, 'gear');
+    await statusTab(player, 'skills');
     await expect(player.locator('[data-panel="skills"] [data-list]')).toContainText('Shield Bash');
     await statusTab(player, 'build');
     const titles = player.locator('[data-panel="titles"]');

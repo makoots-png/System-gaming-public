@@ -475,7 +475,7 @@ test('a Use on the Skills panel holds the turn as the table does: a second Use a
   await test.step('with the GM\'s phone away, the player taps Use on Jab in the Skills panel and picks the rat: the table\'s buttons go off', async () => {
     await gm.context().setOffline(true);
     await expect.poll(() => gm.evaluate(() => hunterApp.api.sync.status())).toBe('offline');
-    await statusTab(player, 'gear');
+    await statusTab(player, 'skills');
     await useJab.tap();
     await answerWindow(player, /Use .+ on…/, MONSTER);
     await expect.poll(casts).toBe(1);
@@ -485,10 +485,11 @@ test('a Use on the Skills panel holds the turn as the table does: a second Use a
   });
 
   await test.step('a second Use on Jab and the potion\'s Use in the Bag send nothing, and the player reads that the last move waits', async () => {
-    await statusTab(player, 'gear');
+    await statusTab(player, 'skills');
     await useJab.tap();
     await expect(player.locator('.toast', { hasText: 'Waiting for the GM to process your last action.' }).first()).toBeVisible();
     await expect(player.locator('.sys-overlay.show')).toHaveCount(0);
+    await statusTab(player, 'gear');
     await player.locator('[data-panel="inventory"]').getByRole('button', { name: 'Use Health Potion', exact: true }).tap();
     expect(await casts()).toBe(1);
   });

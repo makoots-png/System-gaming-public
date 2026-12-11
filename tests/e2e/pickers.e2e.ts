@@ -70,7 +70,7 @@ test('Skills Add from list and Sheet Add status use searchable pickers on a 360p
       return s.library.skills.length;
     });
 
-    await statusTab(page, 'gear');
+    await statusTab(page, 'skills');
     await page.locator('#view-status [data-panel="skills"] [data-seeds]').tap();
     const dlg = page.locator('.sys-overlay.show [role="dialog"]');
     await expect(dlg).toBeVisible();

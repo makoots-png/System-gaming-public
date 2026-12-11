@@ -666,8 +666,9 @@ html:has(> body > .overlay.show) > body > .toast-box,html:has(> body > .ob-overl
   .dk-grid>*{min-width:0}
   .dk-span{grid-column:1 / -1}
   .dk-sticky{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-  .panels.panels-packed{display:flex;flex-direction:column;gap:18px}
+  .panels.panels-packed{display:flex;flex-direction:column;gap:18px;align-items:stretch}
   .panels-cols{display:grid;gap:18px;align-items:start}
+  .panels-cols.panels-c1{grid-template-columns:minmax(0,1fr)}
   .panels-cols.panels-c2{grid-template-columns:repeat(2,minmax(0,1fr))}
   .panels-col{display:flex;flex-direction:column;gap:18px;min-width:0}
   .sys-window.dlg-form{width:min(760px,calc(100vw - 48px));max-height:min(880px,calc(100vh - 48px));max-height:min(880px,calc(100dvh - 48px))}

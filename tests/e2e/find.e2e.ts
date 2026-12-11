@@ -61,9 +61,18 @@ test('phone Find at 360 px is not auto-focused on touch, jumps across rules/mons
     await openMore(player);
     await player.locator('#find-input').fill('Health Potion');
     await player.locator('#find-results button.find-item', { hasText: 'Shop ·' }).first().tap();
+    await expect(player).toHaveURL(/#\/status\/gear\/shop$/);
     await expect(player.locator('#view-status')).toBeVisible();
     await expect(player.locator('#view-status [data-status-tab="gear"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(player.locator('#view-status [data-panel="inventory"] [data-tab="shop"]')).toHaveAttribute('aria-selected', 'true');
     await expect(player.locator('#view-status [data-shopitem*="Health Potion"]').first()).toBeVisible();
+
+    await openMore(player);
+    await player.locator('#find-input').fill('Skills');
+    await player.locator('#find-results button.find-item', { hasText: 'Skills' }).first().tap();
+    await expect(player).toHaveURL(/#\/status\/skills$/);
+    await expect(player.locator('#view-status [data-status-tab="skills"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(player.locator('#view-status [data-panel="skills"]')).toBeVisible();
   });
 });
 
@@ -106,6 +115,13 @@ test('desktop 1280 px opens Find with / shortcut, supports keyboard selection, a
     await gm.locator('#find-results button.find-item', { hasText: 'Goblin Den' }).first().click();
     await expect(gm.locator('#view-gates')).toBeVisible();
     await expect(gm.locator('#view-gates .gate', { hasText: 'Goblin Den' }).first()).toBeVisible();
+
+    await gm.keyboard.press('/');
+    await gm.locator('#find-input').fill('Shop stock');
+    await gm.locator('#find-results button.find-item', { hasText: 'Shop stock' }).first().click();
+    await expect(gm.locator('.shoped-ov [role=dialog]')).toBeVisible();
+    await gm.keyboard.press('Escape');
+    await expect(gm.locator('.shoped-ov [role=dialog]')).toHaveCount(0);
 
     await gm.keyboard.press('/');
     await gm.locator('#find-input').fill('New monster');

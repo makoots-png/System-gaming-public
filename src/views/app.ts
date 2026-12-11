@@ -69,6 +69,8 @@ export type App = Bus & {
   tab(view: string): string | null;
   /** Switches view `view` to sub-tab `tabId` (when declared on that view) and redraws synchronously if `view` is shown. */
   setTab(view: string, tabId: string): void;
+  /** Updates the active in-view `part` and URL address for `view` (when shown) and refreshes nav active states without pushing history. */
+  setPart(view: string, part: string | null): void;
   /** Opens a registered place by id or alias (`src/core/places.ts`), navigating to `#/view[/tab][/part]` (or running its role action). */
   open(placeId: string, opts?: { readonly part?: string }): void;
   /** Goes to a view: a tap on a tab, a link, a flow that ends on another screen. Never a redraw: a tab tapped before its `hashchange` would be undone. */

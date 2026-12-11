@@ -195,6 +195,7 @@ describe('hash addresses and aliases', () => {
     expect(parseHash('#/status')).toEqual({ view: 'status', tab: null, part: null, aliased: false });
     expect(parseHash('#/status/gear')).toEqual({ view: 'status', tab: 'gear', part: null, aliased: false });
     expect(parseHash('#/status/gear/shop')).toEqual({ view: 'status', tab: 'gear', part: 'shop', aliased: false });
+    expect(parseHash('#/status/skills')).toEqual({ view: 'status', tab: 'skills', part: null, aliased: false });
     expect(parseHash('#/prep')).toEqual({ view: 'prep', tab: null, part: null, aliased: false });
     expect(parseHash('#/prep/stories')).toEqual({ view: 'prep', tab: null, part: 'stories', aliased: false });
     expect(parseHash('#/rules/cheat')).toEqual({ view: 'rules', tab: null, part: 'cheat', aliased: false });
@@ -227,6 +228,8 @@ describe('hash addresses and aliases', () => {
     expect(parseHash('#/gm/rules')).toEqual({ view: 'house-rules', tab: null, part: null, aliased: true });
     expect(parseHash('#/gm/prep/rules')).toEqual({ view: 'house-rules', tab: null, part: null, aliased: true });
     expect(parseHash('#/gm/prep/cheat')).toEqual({ view: 'rules', tab: null, part: 'cheat', aliased: true });
+    expect(parseHash('#/status/gear/skills')).toEqual({ view: 'status', tab: 'skills', part: null, aliased: true });
+    expect(parseHash('#/shop')).toEqual({ view: 'status', tab: 'gear', part: 'shop', aliased: true });
     expect(parseHash('#/status/unknown-tab')).toEqual({ view: 'status', tab: null, part: null, aliased: false });
     expect(TAB_ALIASES['gm:prep']).toBe('prep');
     expect(tabAliasOf('gm', 'prep')).toBe('prep');
@@ -251,7 +254,7 @@ describe('hash addresses and aliases', () => {
   });
 
   test('tabsOfView exposes declared tabs in order', () => {
-    expect(tabsOfView('status').map(t => t.id)).toEqual(['live', 'gear', 'build']);
+    expect(tabsOfView('status').map(t => t.id)).toEqual(['live', 'gear', 'skills', 'build']);
     expect(tabsOfView('gm')).toEqual([]);
     expect(tabsOfView('prep')).toEqual([]);
     expect(tabsOfView('settings').map(t => t.id)).toEqual(['general', 'display', 'sound', 'backup']);

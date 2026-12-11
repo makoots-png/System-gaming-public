@@ -390,9 +390,9 @@ export async function go(page: Page, view: string): Promise<void> {
   await page.waitForTimeout(300);
 }
 
-export type StatusTab = 'live' | 'gear' | 'build';
+export type StatusTab = 'live' | 'gear' | 'skills' | 'build';
 
-/** Open Status (if not already visible) and switch to the named sub-tab (`live`, `gear`, or `build`). */
+/** Open Status (if not already visible) and switch to the named sub-tab (`live`, `gear`, `skills`, or `build`). */
 export async function statusTab(page: Page, tab: StatusTab): Promise<void> {
   if (!(await page.locator('#view-status').isVisible())) await go(page, 'status');
   const btn = page.locator(`#view-status [data-status-tab="${tab}"]`);

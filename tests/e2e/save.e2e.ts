@@ -138,6 +138,7 @@ async function expectSheetShows(page: Page, h: { name: string; level: number; xp
     const qty = /×(\d+)/.exec(c.textContent ?? '');
     return [c.querySelector('.i-name')?.textContent ?? '', qty ? Number(qty[1]) : 1];
   }))).toEqual(h.items);
+  await statusTab(page, 'skills');
   await expect(sheet.locator('[data-panel="skills"] .skill .s-title')).toHaveText(h.skills);
 }
 

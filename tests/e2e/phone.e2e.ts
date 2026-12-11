@@ -453,7 +453,7 @@ async function sweep(page: Page, label: string, opts: CheckOpts = {}): Promise<F
   for (const v of await viewsOf(page)) {
     await go(page, v);
     if (v === 'status') {
-      for (const tab of ['live', 'gear', 'build'] as const) {
+      for (const tab of ['live', 'gear', 'skills', 'build'] as const) {
         await statusTab(page, tab);
         await page.evaluate(() => scrollTo(0, 0));
         out.push(...await check(page, `${label} status:${tab}`, opts));

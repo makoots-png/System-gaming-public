@@ -93,10 +93,10 @@ test('on a 360 px phone a Poisoned, Penalized hunter sees both condition chips o
     await expect(player.locator('#view-status [data-delhunter]')).toHaveCount(0);
   });
 
-  await test.step('the Status sub-tabs fit inside 360 px with no sideways scroll and switch between Live, Gear, and Build panels in order', async () => {
+  await test.step('the Status sub-tabs fit inside 360 px with no sideways scroll and switch between Live, Gear, Skills, and Build panels in order', async () => {
     const bar = player.locator('#view-status .status-tabs');
     await expect(bar).toBeVisible();
-    await expect(bar.locator('[data-status-tab]')).toHaveCount(3);
+    await expect(bar.locator('[data-status-tab]')).toHaveCount(4);
     const barBox = await bar.evaluate(el => ({
       scroll: el.scrollWidth,
       client: el.clientWidth,
@@ -113,7 +113,9 @@ test('on a 360 px phone a Poisoned, Penalized hunter sees both condition chips o
     await expect(player.locator('#view-status [data-panel="return-banner"]')).toHaveCount(0);
     expect(await shownIds()).toEqual(['status-window', 'derived']);
     await statusTab(player, 'gear');
-    expect(await shownIds()).toEqual(['equipment', 'inventory', 'skills', 'loadouts']);
+    expect(await shownIds()).toEqual(['equipment', 'inventory', 'loadouts']);
+    await statusTab(player, 'skills');
+    expect(await shownIds()).toEqual(['skills']);
     await statusTab(player, 'build');
     expect(await shownIds()).toEqual(['attributes', 'classes', 'titles', 'chronicle', 'party']);
     await statusTab(player, 'live');

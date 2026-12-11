@@ -328,6 +328,7 @@ export const PLACES: readonly PlaceRow[] = [
   // ── sub-tabs: Sheet (status) ──
   { id: 'status:live', label: 'Live', group: null, who: 'both', target: { view: 'status', tab: 'live' }, shows: ['inside'], isTab: true },
   { id: 'status:gear', label: 'Gear', group: null, who: 'both', target: { view: 'status', tab: 'gear' }, shows: ['inside'], isTab: true },
+  { id: 'status:skills', label: 'Skills', group: null, who: 'both', target: { view: 'status', tab: 'skills' }, shows: ['inside'], isTab: true, panel: 'skills' },
   { id: 'status:build', label: 'Build', group: null, who: 'both', target: { view: 'status', tab: 'build' }, shows: ['inside'], isTab: true },
 
   // ── sub-tabs: Settings ──
@@ -364,7 +365,6 @@ export const PLACES: readonly PlaceRow[] = [
   { id: 'status:derived', label: 'Combat stats', group: null, who: 'both', target: { view: 'status', tab: 'live', part: 'derived' }, shows: ['inside'], panel: 'derived' },
   { id: 'status:equipment', label: 'Gear', group: null, who: 'both', target: { view: 'status', tab: 'gear', part: 'equipment' }, shows: ['inside'], panel: 'equipment' },
   { id: 'status:inventory', label: 'Bag', group: null, who: 'both', target: { view: 'status', tab: 'gear', part: 'inventory' }, shows: ['inside'], panel: 'inventory' },
-  { id: 'status:skills', label: 'Skills', group: null, who: 'both', target: { view: 'status', tab: 'gear', part: 'skills' }, shows: ['inside'], panel: 'skills' },
   { id: 'status:loadouts', label: 'Loadouts', group: null, who: 'both', target: { view: 'status', tab: 'gear', part: 'loadouts' }, shows: ['inside'], panel: 'loadouts' },
   { id: 'status:attributes', label: 'Attributes', group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'attributes' }, shows: ['inside'], panel: 'attributes' },
   { id: 'status:keystones', label: KEYSTONE_WORDS.panelTitle, group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'keystones' }, shows: ['inside'], panel: 'keystones' },
@@ -443,6 +443,7 @@ const HASH_ALIASES: Readonly<Record<string, string>> = {
   'gm/prep/rules': 'house-rules',
   'gm/cheat': 'rules:cheat',
   'gm/prep/cheat': 'rules:cheat',
+  'status/gear/skills': 'status:skills',
 };
 
 /**

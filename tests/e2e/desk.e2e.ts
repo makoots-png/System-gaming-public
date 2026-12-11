@@ -257,7 +257,7 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
   });
 });
 
-test('at 1280 and 1920 Status splits into Live, Gear, and Build with per-tab 2 and 3 column packing, keyboard tab nav, and flat phone stack', async ({ device }) => {
+test('at 1280 and 1920 Status splits into Live, Gear, Skills, and Build with per-tab packing, keyboard tab nav, and flat phone stack', async ({ device }) => {
   const gm = (await device('gm', { viewport: LAPTOP, mouse: true })).page;
   await setupGoblinDenGM(gm);
   await go(gm, 'status');
@@ -290,7 +290,12 @@ test('at 1280 and 1920 Status splits into Live, Gear, and Build with per-tab 2 a
     await statusTab(gm, 'gear');
     const gear = await colMetrics();
     expect(gear.ordered).toBe(true);
-    expect(gear.ids).toEqual([['equipment', 'loadouts'], ['skills', 'inventory']]);
+    expect(gear.ids).toEqual([['equipment', 'loadouts'], ['inventory']]);
+
+    await statusTab(gm, 'skills');
+    const skills = await colMetrics();
+    expect(skills.ordered).toBe(true);
+    expect(skills.ids).toEqual([['skills']]);
 
     await statusTab(gm, 'build');
     const build = await colMetrics();
@@ -313,25 +318,32 @@ test('at 1280 and 1920 Status splits into Live, Gear, and Build with per-tab 2 a
     await gm.keyboard.press('ArrowRight');
     await expect(gm.locator('#view-status [data-status-tab="gear"]')).toHaveAttribute('aria-selected', 'true');
     await expect(gm.locator('#view-status [data-status-tab="gear"]')).toBeFocused();
+    await gm.keyboard.press('ArrowRight');
+    await expect(gm.locator('#view-status [data-status-tab="skills"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-status [data-status-tab="skills"]')).toBeFocused();
     await gm.keyboard.press('End');
     await expect(gm.locator('#view-status [data-status-tab="build"]')).toHaveAttribute('aria-selected', 'true');
     await expect(gm.locator('#view-status [data-status-tab="build"]')).toBeFocused();
     await gm.keyboard.press('ArrowLeft');
-    await expect(gm.locator('#view-status [data-status-tab="gear"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-status [data-status-tab="skills"]')).toHaveAttribute('aria-selected', 'true');
     await statusTab(gm, 'live');
   });
 
-  await test.step('at 1920 Live stays 2 columns (no empty 3rd column) while Gear and Build expand to 3 columns', async () => {
+  await test.step('at 1920 Live and Gear stay 2 columns (no empty 3rd column), Skills stays 1 column, and Build expands to 3 columns', async () => {
     await gm.setViewportSize(WIDE);
     const cols = gm.locator('#view-status .panels-cols');
     await expect(cols).toHaveClass(/panels-c2/);
     expect((await colMetrics()).ids).toEqual([['status-window'], ['derived']]);
 
     await statusTab(gm, 'gear');
-    await expect(cols).toHaveClass(/panels-c3/);
+    await expect(cols).toHaveClass(/panels-c2/);
     const gearW = await colMetrics();
     expect(gearW.ordered).toBe(true);
-    expect(gearW.ids).toEqual([['equipment', 'loadouts'], ['skills'], ['inventory']]);
+    expect(gearW.ids).toEqual([['equipment', 'loadouts'], ['inventory']]);
+
+    await statusTab(gm, 'skills');
+    await expect(cols).toHaveClass(/panels-c1/);
+    expect((await colMetrics()).ids).toEqual([['skills']]);
 
     await statusTab(gm, 'build');
     await expect(cols).toHaveClass(/panels-c3/);
@@ -349,8 +361,10 @@ test('at 1280 and 1920 Status splits into Live, Gear, and Build with per-tab 2 a
       [...document.querySelectorAll('#view-status .panels > [data-panel]')].map(p => (p as HTMLElement).dataset.panel),
     );
     expect(await directIds()).toEqual(['attributes', 'build', 'classes', 'titles', 'chronicle', 'party', 'gm-edit']);
+    await statusTab(gm, 'skills');
+    expect(await directIds()).toEqual(['skills']);
     await statusTab(gm, 'gear');
-    expect(await directIds()).toEqual(['equipment', 'inventory', 'skills', 'loadouts']);
+    expect(await directIds()).toEqual(['equipment', 'inventory', 'loadouts']);
     await statusTab(gm, 'live');
     expect(await directIds()).toEqual(['status-window', 'derived']);
   });

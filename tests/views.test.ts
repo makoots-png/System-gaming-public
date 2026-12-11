@@ -139,8 +139,11 @@ test('per-tab PanelPlans pack each Status sub-tab with no empty columns at deskt
     live: { top: ['table-banner', 'ledger'], desktop: [['status-window'], ['derived']] },
     gear: {
       top: ['table-banner'],
-      desktop: [['equipment', 'loadouts'], ['skills', 'inventory']],
-      wide: [['equipment', 'loadouts'], ['skills'], ['inventory']],
+      desktop: [['equipment', 'loadouts'], ['inventory']],
+    },
+    skills: {
+      top: ['table-banner'],
+      desktop: [['skills']],
     },
     build: {
       top: ['table-banner'],
@@ -152,8 +155,10 @@ test('per-tab PanelPlans pack each Status sub-tab with no empty columns at deskt
   expect(liveDesk).toEqual({ top: ['table-banner'], cols: [['status-window'], ['derived']] });
   const liveWide = packPanels(['status-window', 'derived'], panelPlanFor(plans.live, { desktop: true, wide: true })!);
   expect(liveWide).toEqual({ top: [], cols: [['status-window'], ['derived']] });
-  const gearWide = packPanels(['equipment', 'skills', 'loadouts', 'inventory'], panelPlanFor(plans.gear, { desktop: true, wide: true })!);
-  expect(gearWide).toEqual({ top: [], cols: [['equipment', 'loadouts'], ['skills'], ['inventory']] });
+  const gearWide = packPanels(['equipment', 'loadouts', 'inventory'], panelPlanFor(plans.gear, { desktop: true, wide: true })!);
+  expect(gearWide).toEqual({ top: [], cols: [['equipment', 'loadouts'], ['inventory']] });
+  const skillsDesk = packPanels(['table-banner', 'skills'], panelPlanFor(plans.skills, { desktop: true, wide: false })!);
+  expect(skillsDesk).toEqual({ top: ['table-banner'], cols: [['skills']] });
   const buildDesk = packPanels(['attributes', 'classes', 'titles', 'chronicle', 'party'], panelPlanFor(plans.build, { desktop: true, wide: false })!);
   expect(buildDesk).toEqual({ top: [], cols: [['attributes', 'classes'], ['titles', 'chronicle', 'party']] });
 });

@@ -532,17 +532,17 @@ export function register(app) {
   };
 
   // ── view + shared helpers ──
-  // Status sub-tab bar (Live | Gear | Build), sticky below the top bar on phones and compact left-aligned on desktop
+  // Status sub-tab bar (Live | Gear | Skills | Build), sticky below the top bar on phones and compact left-aligned on desktop
   if (!document.getElementById('u17-style')) {
     const st = document.createElement('style'); st.id = 'u17-style';
     st.textContent = `#view-status>.view-main{display:contents}[data-panel]{scroll-margin-top:58px}
-.status-tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:nowrap;gap:6px;padding:4px 0 6px;margin:0 0 8px;background:var(--surf-0);border-bottom:1px solid var(--border-1)}
-.status-tabs>button{flex:1 1 0;min-height:var(--ctl-h);min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
+.status-tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:nowrap;gap:4px;padding:4px 0 6px;margin:0 0 8px;background:var(--surf-0);border-bottom:1px solid var(--border-1)}
+.status-tabs>button{flex:1 1 auto;min-height:var(--ctl-h);min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 6px}
 .status-tabs>button.pending:not([aria-selected=true]){border-color:var(--gold);color:var(--gold)}
 .status-tabs .st-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;font-family:var(--font-mono);font-size:12px;font-variant-numeric:tabular-nums;line-height:1;background:rgba(255,201,77,.18);color:var(--gold);border:1px solid rgba(255,201,77,.5)}
 .status-tabs .st-n[hidden]{display:none}
 .status-tabs>button[aria-selected=true] .st-n{background:rgba(4,7,15,.22);color:var(--ground);border-color:rgba(4,7,15,.4)}
-@media (min-width:1100px){[data-panel]{scroll-margin-top:52px}.status-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.status-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);padding:0 14px}}
+@media (min-width:1100px){[data-panel]{scroll-margin-top:52px}.status-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.status-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);gap:6px;padding:0 14px}}
 @media (pointer:coarse),(max-width:720px){.status-tabs>button{min-height:44px}[data-panel]{scroll-margin-top:calc(var(--sat) + 64px)}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){[data-panel]{scroll-margin-top:12px}}`;
     document.head.appendChild(st);
@@ -556,8 +556,11 @@ export function register(app) {
     },
     gear: {
       top: ['table-banner'],
-      desktop: [['equipment', 'loadouts'], ['skills', 'inventory']],
-      wide: [['equipment', 'loadouts'], ['skills'], ['inventory']],
+      desktop: [['equipment', 'loadouts'], ['inventory']],
+    },
+    skills: {
+      top: ['table-banner'],
+      desktop: [['skills']],
     },
     build: {
       top: ['table-banner'],
@@ -595,6 +598,14 @@ export function register(app) {
     if (focusBtn) el.querySelector(`[data-status-tab="${tabId}"]`)?.focus({ preventScroll: true });
   };
   app.registerView({ id: 'status', label: 'Sheet', icon: '◈', order: 10, tabs: STATUS_TABS, tabPanels: STATUS_TAB_PANELS,
+    openPart(part, el) {
+      if (part === 'items' || part === 'offers' || part === 'stash' || part === 'shop') {
+        app.api.inventory.openTab(part);
+        return;
+      }
+      const panelEl = el.closest('#view-status')?.querySelector(`[data-panel="${globalThis.CSS.escape(part)}"]`);
+      if (panelEl instanceof HTMLElement) panelEl.scrollIntoView({ block: 'start' });
+    },
     mount(el) {
       el.insertAdjacentHTML('afterbegin', `<nav class="status-tabs seg" role="tablist" aria-label="Sheet sections">${STATUS_TABS.map(t =>
         `<button type="button" role="tab" data-status-tab="${t.id}" aria-selected="${t.id === 'live'}" tabindex="${t.id === 'live' ? 0 : -1}">${esc(t.label)}${t.id === 'build' ? '<span class="st-n" data-st-pts hidden></span>' : ''}</button>`).join('')}</nav>`);

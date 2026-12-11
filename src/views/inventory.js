@@ -321,6 +321,21 @@ export function register(app) {
   const api = app.api.inventory = {
     shop: () => shopItems(),
     openShopEditor: () => openShopEditor(),
+    openTab(nextTab) {
+      const next = oneOf(nextTab, BAG_TABS, 'items');
+      if (reveal && reveal.done) { reveal = null; return; }
+      if (next === 'shop' && tab !== 'shop') {
+        const R = rules(), want = oneOf(store.active()?.rank, RANKS, 'E');
+        shopRank = shopItems().some(it => R.rarities[it.rar]?.rank === want) ? want : 'all';
+      }
+      tab = next;
+      const panel = document.querySelector('#view-status [data-panel="inventory"]');
+      const body = panel?.querySelector('.panel-body');
+      if (body instanceof HTMLElement) renderInvBody(body);
+      if (panel instanceof HTMLElement && (!app.layout.desktop() || panel.getBoundingClientRect().top > window.innerHeight * 0.5)) {
+        panel.scrollIntoView({ block: 'start' });
+      }
+    },
     bag: h => bagOf(h, rules()),
     worn: h => wornOf(h, rules()),
     grant: g => resolveGrant(g, rules()),
@@ -643,6 +658,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         el.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
         el.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== t; });
         renderInvBody(el);
+        app.setPart('status', t === 'shop' ? 'shop' : null);
       };
       app.api.detail.wire(el, () => renderInvBody(el));
       el.querySelector('[role=tablist]').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(oneOf(b.dataset.tab, BAG_TABS, 'items')); });
@@ -799,9 +815,10 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
     update(el) { renderInvBody(el); },
   });
   function renderInvBody(el) {
-      const wantReveal = reveal;
+      const wantReveal = reveal && !reveal.done ? reveal : null;
+      if (reveal && reveal.done) reveal = null;
       if (wantReveal) {
-        reveal = null;
+        reveal = { ...wantReveal, done: true };
         tab = wantReveal.tab;
         if (tab === 'shop') {
           shopRank = 'all';
@@ -913,7 +930,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         group: 'Items',
         icon: ic,
         keywords: ['bag', 'item', itemHay(it, R)],
-        open: () => { reveal = { tab: 'items', key: it.id }; app.open('status:inventory'); },
+        open: () => { reveal = { tab: 'items', key: it.id }; app.open('status:gear', { part: 'items' }); },
       })) : [];
       const shopRows = shopItems().map(t => ({
         label: t.name,
@@ -922,7 +939,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         group: 'Items',
         icon: ic,
         keywords: ['shop', 'buy', 'item', itemHay(t, R)],
-        open: () => { reveal = { tab: 'shop', key: t.name }; app.open('status:inventory'); },
+        open: () => { reveal = { tab: 'shop', key: t.name }; app.open('status:gear', { part: 'shop' }); },
       }));
       return [...bagRows, ...shopRows];
     },

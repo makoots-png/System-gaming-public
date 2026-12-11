@@ -118,6 +118,14 @@ export const app = {
       renderNav();
     }
   },
+  setPart(id, part) {
+    if (current !== id) return;
+    currentPart = part || null;
+    const tab = activeTab(id);
+    const want = addressOf({ view: id, ...(tab ? { tab } : {}), ...(currentPart ? { part: currentPart } : {}) });
+    if (location.hash !== want) history.replaceState(history.state, '', location.pathname + location.search + want);
+    renderNav();
+  },
   open(placeId, opts) {
     const target = resolvePlace(placeId, role(), opts?.part);
     if (!target) return;

@@ -181,7 +181,7 @@ test('with no fight and no room, a bomb used from the bag says what it does for 
 test('a skill\'s name on the Skills panel opens what it does, with its cost, and a second tap closes it', async ({ device }) => {
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
-  await statusTab(page, 'gear');
+  await statusTab(page, 'skills');
   const s = await page.evaluate(() => hunterApp.store.active().skills.find((k: any) => k.type === 'active' && k.ability && (k.ability.cost.mana || k.ability.cost.fatigue)));
   expect(s, 'the active hunter holds an active skill with a cost').toBeTruthy();
   const cost = [s.ability.cost.fatigue ? `${s.ability.cost.fatigue} fatigue` : '', s.ability.cost.mana ? `${s.ability.cost.mana} mana` : ''].filter(Boolean).join(' and ');

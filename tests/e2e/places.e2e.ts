@@ -47,6 +47,32 @@ test('place registry labels, More groups, sub-tab reload addresses, app.open jum
     await expect(player.locator('#view-status')).toBeVisible();
     await expect(player.locator('#view-status [data-status-tab="gear"]')).toHaveAttribute('aria-selected', 'true');
 
+    // Skills is its own Sheet tab, survives reload, and aliases legacy #/status/gear/skills
+    await statusTab(player, 'skills');
+    await expect(player).toHaveURL(/#\/status\/skills$/);
+    await expect(player.locator('#view-status [data-panel="skills"]')).toBeVisible();
+    await player.reload({ waitUntil: 'networkidle' });
+    await player.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-bottom a').length > 0);
+    await expect(player.locator('#view-status')).toBeVisible();
+    await expect(player.locator('#view-status [data-status-tab="skills"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(player.locator('#view-status [data-panel="skills"]')).toBeVisible();
+    await player.evaluate(() => { location.hash = '#/status/gear/skills'; });
+    await expect(player).toHaveURL(/#\/status\/skills$/);
+    await expect(player.locator('#view-status [data-status-tab="skills"]')).toHaveAttribute('aria-selected', 'true');
+
+    // Shop in More opens #/status/gear/shop directly on the Bag's Shop pane and survives reload
+    await openMore(player);
+    await player.locator('#more-sheet [data-more-place="shop"]').tap();
+    await expect(player).toHaveURL(/#\/status\/gear\/shop$/);
+    await expect(player.locator('#view-status [data-status-tab="gear"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(player.locator('#view-status [data-panel="inventory"] [data-tab="shop"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(player.locator('#view-status [data-panel="inventory"] [data-pane="shop"]')).toBeVisible();
+    await player.reload({ waitUntil: 'networkidle' });
+    await player.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-bottom a').length > 0);
+    await expect(player).toHaveURL(/#\/status\/gear\/shop$/);
+    await expect(player.locator('#view-status [data-panel="inventory"] [data-tab="shop"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(player.locator('#view-status [data-panel="inventory"] [data-pane="shop"]')).toBeVisible();
+
     await settingsTab(player, 'sound');
     await expect(player).toHaveURL(/#\/settings\/sound$/);
     await player.reload({ waitUntil: 'networkidle' });
@@ -143,6 +169,17 @@ test('desktop 1280 top bars and pruned More lists work for both player and GM', 
   await expect(player).toHaveURL(/#\/status\/gear\/shop$/);
   await expect(player.locator('#nav-top .tab', { hasText: 'Shop' })).toHaveAttribute('aria-current', 'page');
   await expect(player.locator('#nav-top .tab', { hasText: 'Sheet' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(player.locator('#view-status [data-panel="inventory"] [data-tab="shop"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(player.locator('#view-status [data-panel="inventory"] [data-pane="shop"]')).toBeVisible();
+  // Switching back to Bag Items returns desktop highlight to Sheet; tapping Bag Shop lights Shop again
+  await player.locator('#view-status [data-panel="inventory"] [data-tab="items"]').click();
+  await expect(player).toHaveURL(/#\/status\/gear$/);
+  await expect(player.locator('#nav-top .tab', { hasText: 'Sheet' })).toHaveAttribute('aria-current', 'page');
+  await expect(player.locator('#nav-top .tab', { hasText: 'Shop' })).not.toHaveAttribute('aria-current', 'page');
+  await player.locator('#view-status [data-panel="inventory"] [data-tab="shop"]').click();
+  await expect(player).toHaveURL(/#\/status\/gear\/shop$/);
+  await expect(player.locator('#nav-top .tab', { hasText: 'Shop' })).toHaveAttribute('aria-current', 'page');
+  await expect(player.locator('#nav-top .tab', { hasText: 'Sheet' })).not.toHaveAttribute('aria-current', 'page');
 
   const gm = (await device('gm-places-1280', { viewport: LAPTOP, mouse: true })).page;
   await setupGoblinDenGM(gm);
@@ -157,5 +194,8 @@ test('desktop 1280 top bars and pruned More lists work for both player and GM', 
   await expect(gm.locator('#more-sheet [data-more-place="shadows"] .nl')).toHaveText('Shadows');
   await expect(gm.locator('#more-sheet [data-more-place="room"]')).toHaveCount(0);
   await expect(gm.locator('#more-sheet [data-more-place="workshop"]')).toHaveCount(0);
+  await gm.locator('#more-sheet [data-more-place="shop"]').click();
+  await expect(gm.locator('.shoped-ov [role=dialog]')).toBeVisible();
   await gm.keyboard.press('Escape');
+  await expect(gm.locator('.shoped-ov [role=dialog]')).toHaveCount(0);
 });

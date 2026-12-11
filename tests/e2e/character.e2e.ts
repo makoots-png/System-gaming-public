@@ -357,7 +357,7 @@ test('the Rules editor names the bounds of a number out of its domain and why th
 test('The skill maker starts the formula at the kind\'s recommendation, unmarked: a Shot is the quick share of 1d8 + phys, and the card says how it is used', async ({ device }) => {
   const p = (await device('skill-kind')).page;
   await setupGoblinDenGM(p);
-  await statusTab(p, 'gear');
+  await statusTab(p, 'skills');
   const maker = p.locator('.skm-overlay [role=dialog]');
   await p.locator('#view-status [data-panel="skills"] [data-new]').tap();
   await maker.locator('#skm-name').fill('Twin Fang');
