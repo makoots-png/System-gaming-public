@@ -79,6 +79,7 @@ async function fightAndEnd(page: Page, mid: string, name: string) {
   const tap = async (selector: string) => { const t = combat.locator(selector).first(); await t.evaluate((el: any) => el.scrollIntoView({ block: 'center' })); await t.tap(); };
   await go(page, 'bestiary');
   await page.locator(`#view-bestiary [data-addc="${mid}"]`).tap();
+  await answerWindow(page, /Add .+ to fight/, 'Add to fight');
   await go(page, 'combat');
   await combat.locator('[data-hsel]').selectOption({ label: 'Brakk Ironhide' });
   await tap('[data-addh]');

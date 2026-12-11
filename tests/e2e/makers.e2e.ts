@@ -680,6 +680,7 @@ test('a GM makes the monster Ice Warden in at most 9 taps from the home screen: 
   await test.step('added to a fight from its Bestiary card, it starts Hasted', async () => {
     await go(page, 'bestiary');
     await page.locator(`#view-bestiary [data-addc="${warden.id}"]`).tap();
+    await answerWindow(page, /Add .+ to fight/, 'Add to fight');
     await expect.poll(async () => ((await row(page, 'Ice Warden'))?.statuses ?? []).map((s: any) => s.key)).toEqual(['hasted']);
   });
 });

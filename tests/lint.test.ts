@@ -1848,7 +1848,6 @@ test('every Map, Set, list or object a view keeps for the page is named here wit
     'room.js open': 'the roster rows whose Manage is open: ' + what.shown,
     'table.js hud': 'whether the HUD is drawn, the order and the line it drew last: ' + what.drawn,
     'table.js mapSource': 'what a player\'s map is given: the doc\'s readers and the moves this phone posts (`MapSource`): ' + what.handle,
-    'bestiary.js counts': 'the number of copies typed beside each monster card, by monster id, until Add is tapped: ' + what.shown,
     'coin.js fresh': 'the coins that landed while this page was open and whose result card is not closed: ' + what.shown,
     'combat.js picks': 'the target each row\'s move control and use picker start on, by row id: ' + what.shown,
     'combat.js amounts': 'the HP amount typed on a row\'s card before Damage or Heal is tapped, by row id: ' + what.shown,

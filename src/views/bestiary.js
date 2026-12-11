@@ -170,8 +170,7 @@ export function register(app) {
 .bst-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ice)}
 .bst-meta .y{color:var(--rarity-ok,#59e6a8)}.bst-meta .n{color:var(--muted)}
 .bst-desc{font-size:13px;color:var(--muted);margin:0}
-.bst-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-top:auto}
-.bst-acts .cnt{flex:0 0 64px}.bst-acts .cnt input{width:100%}
+.bst-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:auto}
 .bst-more{border-top:1px solid var(--border-1);padding-top:4px}
 .bst-more summary{min-height:var(--ctl-h);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--cyan)}
 .bst-more-body{display:flex;flex-direction:column;gap:8px;padding-top:6px}
@@ -194,7 +193,14 @@ export function register(app) {
 .enm-list input{flex:0 0 120px;width:120px}
 .enm-list .unit{font-size:13px;color:var(--cyan-dim)}
 .enm-list .enm-rounds{flex:1 1 100%;order:3;display:flex;align-items:center;gap:8px}  /* under the name, so the × stays on the name's row */
-.bst-gen{margin:0 0 14px}
+.bst-gen-fold{margin:0 0 10px;border-top:1px solid var(--line-hair);border-bottom:1px solid var(--line-hair)}
+.bst-gen-fold>summary{min-height:var(--ctl-h);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--cyan)}
+.bst-gen-fold>summary::-webkit-details-marker{display:none}
+.bst-gen-fold>summary::before{content:'\\25b8';flex:none;color:var(--cyan)}
+.bst-gen-fold[open]>summary::before{content:'\\25be'}
+.bst-gen-fold[open]>summary{margin-bottom:6px}
+.bst-gen{margin:0 0 10px}
+.bst-gen .sm{flex:1 1 92px}
 .bst-fight{margin:6px 0 2px;font-size:14px;color:var(--ice);overflow-wrap:anywhere}.bst-phases{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
 .bst-enc{flex-direction:row;align-items:center;gap:8px;min-height:40px}.bst-tag.cdx{color:var(--rarity-ok,#59e6a8);border-color:rgba(89,230,168,.5)}
 @media (max-width:720px){
@@ -204,7 +210,6 @@ export function register(app) {
   .bst-h .nm{font-size:15px;flex:1 1 70px}
   .bst-vit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
   .bst-vit div:last-child:nth-child(odd){grid-column:1/-1}
-  .bst-acts .cnt{flex:0 0 54px}
   .bst-acts [data-addc]{flex:1 1 100%}
   .bst-st{grid-template-columns:repeat(3,1fr)}
 }
@@ -216,7 +221,7 @@ export function register(app) {
   .bst-filter .md{flex:0 0 120px}
   .bst-filter [data-gmnew]{margin-left:auto}
   .bst-enc{min-height:var(--ctl-h)}
-  .bst-gen{margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);background:rgba(10,26,46,.35)}
+  .bst-gen{margin:0 0 8px;padding:4px 0 6px}
   .bst-gen .grow{flex:1 1 200px;max-width:320px}
   .bst-gen .sm{flex:0 0 116px}
 }
@@ -225,7 +230,7 @@ export function register(app) {
 }
 `);
 
-  const f = { rank: '', type: '', q: '', enc: false }; const counts = new Map(); let lastHtml = '';
+  const f = { rank: '', type: '', q: '', enc: false }; let lastHtml = '';
   const typeOptions = () => [...new Set(list().map(m => m.type).filter(Boolean))].sort();
 
   const KIND_LABEL = { normal: 'Normal', elite: 'Elite', boss: 'Boss', mythic: 'Mythic' };
@@ -247,7 +252,7 @@ export function register(app) {
   /** Size line for monsters larger than 1x1 ("Takes 2x2 tiles on the map."); empty for 1x1 or synthetic codex entries. */
   const sizeText = m => (!m.synthetic && m.foot && (m.foot.w > 1 || m.foot.h > 1) ? `Takes ${m.foot.w}x${m.foot.h} tiles on the map.` : '');
   const card = (m, gm, canAdd) => {
-    const n = counts.get(m.id) || 1, id = esc(m.id), rec = recFor(m), i = m.synthetic ? m.info : infoOf(m);
+    const id = esc(m.id), rec = recFor(m), i = m.synthetic ? m.info : infoOf(m);
     const badge = !rec ? '' : `<span class="bst-tag cdx">Defeated ${rec.kills} time${rec.kills === 1 ? '' : 's'} · first seen ${esc(dateOf(rec.firstAt))}</span>`;
     const kind = m.kind || 'normal';
     // a card of the room's codex has no type or archetype to work a default from: it draws the picture its entry carries, or none (an entry from before the field)
@@ -267,8 +272,7 @@ export function register(app) {
       <div class="bst-h">${pic ? icon(pic, 'bst-ic') : ''}${ui.rankBadge(m.rank)}<span class="nm">${esc(m.name)}</span>${kind !== 'normal' ? `<span class="bst-tag ${kind}">${KIND_LABEL[kind]}</span>` : ''}${m.auto ? '<span class="bst-tag">Auto-added</span>' : m.custom ? '<span class="bst-tag">Custom</span>' : ''}${badge}</div>
       ${m.type || !m.synthetic ? `<div class="lbl">${esc([m.type, m.synthetic ? '' : ARCH_LABEL[m.archetype], m.synthetic ? '' : traitWords(m)].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="bst-vit"><div><span>HP</span><b>${ui.fmt(i.hpMax)}</b></div><div><span>Armor</span><b>${esc(i.armor)}</b></div><div><span>Resist</span><b>${esc(i.resist)}</b></div><div><span>Speed</span><b>${esc(i.speed)}</b></div>${m.synthetic ? '' : `<div><span>XP</span><b>${ui.fmt(monsterXp(m, app.rules()))}</b></div>`}</div>
-      ${m.synthetic || !canAdd ? '' : `<div class="bst-acts"><span class="cnt">${ui.field('Count', `<input type="number" min="1" max="${MONSTER_BOUNDS.copies}" value="${n}" data-count="${id}" aria-label="Count of ${esc(m.name)} to add">`)}</span>
-        <button type="button" class="primary" data-addc="${id}">Add to fight ×${n}</button></div>`}
+      ${m.synthetic || !canAdd ? '' : `<div class="bst-acts"><button type="button" data-addc="${id}" aria-label="Add ${esc(m.name)} to fight">Add to fight</button></div>`}
       ${moreParts ? `<details class="bst-more"><summary>Details</summary><div class="bst-more-body">${moreParts}</div></details>` : ''}</article>`;
   };
 
@@ -562,28 +566,22 @@ export function register(app) {
           <label class="field chk bst-enc" data-gmenc hidden><input type="checkbox" data-enc> <span>Encountered only</span></label>
           <span data-gmnew hidden>${editToggleHtml()} <button type="button" class="primary" data-new>New monster</button></span>
         </div>
-        <div data-gen hidden></div>
+        <details class="bst-gen-fold" data-gen hidden><summary>Generate stat block</summary><form class="bst-gen add-row" data-genform autocomplete="off">
+          <span class="grow">${ui.field('Name', '<input type="text" name="name" maxlength="60" placeholder="e.g. Cave Stalker">')}</span>
+          <span class="sm">${ui.field('Rank', `<select name="rank">${RANKS.map(r => `<option>${r}</option>`).join('')}</select>`)}</span>
+          <span class="sm">${ui.field('Archetype', `<select name="archetype">${ARCHETYPE_LIST.map(a => `<option value="${a}">${ARCH_LABEL[a]}</option>`).join('')}</select>`)}</span>
+          <span class="sm">${ui.field('Monster tier', `<select name="kind">${MONSTER_KINDS.map(k => `<option value="${k}">${KIND_LABEL[k]}</option>`).join('')}</select>`)}</span>
+          <button type="submit" class="primary">Generate stat block</button></form></details>
         <div data-editor></div>
         <p class="bst-count" data-count-line aria-live="polite"></p>
         <div class="bst-grid" data-grid></div></section>`;
       const $q = s => el.querySelector(s);
       const gen = $q('[data-gen]');
-      gen.innerHTML = `<form class="bst-gen add-row" data-genform autocomplete="off">
-        <span class="grow">${ui.field('Generate stat block: name', '<input type="text" name="name" maxlength="60" placeholder="e.g. Cave Stalker">')}</span>
-        <span class="sm">${ui.field('Rank', `<select name="rank">${RANKS.map(r => `<option>${r}</option>`).join('')}</select>`)}</span>
-        <span class="sm">${ui.field('Archetype', `<select name="archetype">${ARCHETYPE_LIST.map(a => `<option value="${a}">${ARCH_LABEL[a]}</option>`).join('')}</select>`)}</span>
-        <span class="sm">${ui.field('Monster tier', `<select name="kind">${MONSTER_KINDS.map(k => `<option value="${k}">${KIND_LABEL[k]}</option>`).join('')}</select>`)}</span>
-        <button type="submit" class="primary">Generate stat block</button></form>`;
 
       $q('[data-q]').addEventListener('input', e => { f.q = e.target.value; render(el); });
       $q('[data-rank]').addEventListener('change', e => { f.rank = e.target.value; render(el); });
       $q('[data-enc]').addEventListener('change', e => { f.enc = e.target.checked; render(el); });
       $q('[data-type]').addEventListener('change', e => { f.type = e.target.value; render(el); });
-      el.addEventListener('input', e => {
-        const id = e.target.dataset && e.target.dataset.count; if (!id) return;
-        const n = copiesOf(e.target.value); counts.set(id, n);
-        const b = e.target.closest('.bst-acts').querySelector('[data-addc]'); b.textContent = `Add to fight ×${n}`;
-      });
       gen.querySelector('form').addEventListener('submit', e => {
         e.preventDefault(); const fm = e.target;
         const m = statBlock(oneOf(fm.rank.value, RANKS, 'E'), { archetype: oneOf(fm.archetype.value, ARCHETYPE_LIST, 'brute'), kind: oneOf(fm.kind.value, MONSTER_KINDS, 'normal'), name: fm.name.value.trim() || undefined, type: 'Generated' });
@@ -609,7 +607,17 @@ export function register(app) {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.addc) {
           const m = get(b.dataset.addc); if (!m) return;
-          const n = counts.get(m.id) || 1, cs = toCombatant(m, n);
+          const raw = await ui.promptNum({
+            title: `Add ${m.name} to fight`,
+            label: 'How many',
+            value: 1,
+            min: 1,
+            max: MONSTER_BOUNDS.copies,
+            tag: 'Bestiary',
+            confirmLabel: 'Add to fight',
+          });
+          if (raw === null) return;
+          const n = copiesOf(raw), cs = toCombatant(m, n);
           if (app.api.combat.okToReplace && !(await app.api.combat.okToReplace())) return;
           app.api.combat.add(cs);
           ui.toast('! Combat', `${n} × ${m.name} added to the fight.`);

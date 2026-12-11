@@ -2,7 +2,7 @@
 // blood extraction (Hemomancer Crimson Vessels), and Arise.
 // Verifies the player's tab shows zero trace in its dice log, fight log, session log, toasts, corpse card, room wire, or rules page.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, chooseList, fightRow } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, chooseList, fightRow } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { bloodExtractDc } from '../../src/core/hunter/blood-vessels.ts';
 import { abilityId } from '../../src/core/combat/ability-types.ts';
@@ -103,6 +103,7 @@ test('GM forces natural 20 on shadow extraction and adjusts Arise by +40; player
   // Build running fight: remote Mira Test, Igris the Bloodred (corpse), High Orc (corpse), and standing Goblin Scout
   await go(gm, 'bestiary');
   await gm.locator('#view-bestiary [data-addc="m902"]').tap();
+  await answerWindow(gm, /Add .+ to fight/, 'Add to fight');
   await go(gm, 'combat');
   await combat(gm).locator('[data-hsel]').selectOption({ label: `${HUNTER} (player phone)` });
   await combat(gm).locator('[data-addh]').tap();
@@ -319,8 +320,11 @@ test('GM forces natural 20, adjusts by +95, and forces natural 1 on Hemomancer b
   // Build and end a fight with remote Mira Test and all three monsters so post-fight blood extraction opens
   await go(gm, 'bestiary');
   await gm.locator('#view-bestiary [data-addc="m921"]').tap();
+  await answerWindow(gm, /Add .+ to fight/, 'Add to fight');
   await gm.locator('#view-bestiary [data-addc="m922"]').tap();
+  await answerWindow(gm, /Add .+ to fight/, 'Add to fight');
   await gm.locator('#view-bestiary [data-addc="m923"]').tap();
+  await answerWindow(gm, /Add .+ to fight/, 'Add to fight');
   await go(gm, 'combat');
   await combat(gm).locator('[data-hsel]').selectOption({ label: `${HUNTER} (player phone)` });
   await combat(gm).locator('[data-addh]').tap();

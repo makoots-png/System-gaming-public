@@ -54,7 +54,9 @@ test('GM extracts blood after a fight with Adjust roll, fills a Crimson Vessel o
   // Start a fight with Mira, Bloodfang Alpha, and Void Monarch; defeat both monsters while running
   await go(page, 'bestiary');
   await page.locator('#view-bestiary [data-addc="m911"]').tap();
+  await answerWindow(page, /Add .+ to fight/, 'Add to fight');
   await page.locator('#view-bestiary [data-addc="m912"]').tap();
+  await answerWindow(page, /Add .+ to fight/, 'Add to fight');
   await go(page, 'combat');
   await combat(page).locator('[data-hsel]').selectOption({ label: 'Mira Vale' });
   await combat(page).locator('[data-addh]').tap();
@@ -224,6 +226,7 @@ test('blood extraction nat-1 failure marks bled without crumbling the corpse for
 
   await go(page, 'bestiary');
   await page.locator('#view-bestiary [data-addc="m913"]').tap();
+  await answerWindow(page, /Add .+ to fight/, 'Add to fight');
   await go(page, 'combat');
   await combat(page).locator('[data-hsel]').selectOption({ label: 'Mira Vale' });
   await combat(page).locator('[data-addh]').tap();

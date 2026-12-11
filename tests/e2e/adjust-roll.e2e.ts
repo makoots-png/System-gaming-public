@@ -63,6 +63,7 @@ test('GM sets an uncapped adjustment and Force natural 20 on a corpse card and m
 
   await go(page, 'bestiary');
   await page.locator('#view-bestiary [data-addc="m901"]').tap();
+  await answerWindow(page, /Add .+ to fight/, 'Add to fight');
   await go(page, 'combat');
   await combat(page).locator('[data-hsel]').selectOption({ label: 'Mira Vale' });
   await combat(page).locator('[data-addh]').tap();

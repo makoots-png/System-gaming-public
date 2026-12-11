@@ -260,6 +260,7 @@ test('the loot of a monster defeated in a fight opens in the Award form when the
   }, 'test-setup'), potion);
   await go(page, 'bestiary');
   await page.locator('#view-bestiary [data-addc="m900"]').tap();
+  await answerWindow(page, /Add .+ to fight/, 'Add to fight');
   await go(page, 'combat');
   await combat(page).locator('[data-hsel]').selectOption({ label: 'Brakk Ironhide' });
   await tapCombat(page, '[data-addh]');
@@ -290,6 +291,7 @@ test('the loot of a fight the GM has not given yet is offered again after a relo
   }, 'test-setup'));
   await go(page, 'bestiary');
   await page.locator('#view-bestiary [data-addc="m900"]').tap();
+  await answerWindow(page, /Add .+ to fight/, 'Add to fight');
   await go(page, 'combat');
   await combat(page).locator('[data-hsel]').selectOption({ label: 'Brakk Ironhide' });
   await tapCombat(page, '[data-addh]');

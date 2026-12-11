@@ -599,6 +599,7 @@ test('the GM extracts a fallen monster with a player\'s Necromancer, and the sha
   }, 'test-setup'));
   await go(gm, 'bestiary');
   await gm.locator('#view-bestiary [data-addc="m900"]').tap();
+  await answerWindow(gm, /Add .+ to fight/, 'Add to fight');
   await go(gm, 'combat');
   await combat(gm).locator('[data-hsel]').selectOption({ label: `${HUNTER} (player phone)` });
   await combat(gm).locator('[data-addh]').tap();
