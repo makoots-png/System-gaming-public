@@ -33,6 +33,7 @@ import { statusTipAttrs } from './tooltip.ts';
 import { removeBundle, saveBundle } from '../core/rewards.ts';
 import { DIED_WORDS, WAYS_BACK, can, fatigueNews, hpOf, lifeNews, manaOf } from '../core/hunter/vitals.ts';
 import { lifeWord } from '../core/combat/row-life.ts';
+import { tabsOfView } from '../core/places.ts';
 import { chipDef, chipsOf, isStateChip } from '../core/hunter/chips.ts';
 import { PUT_WORDS } from '../core/hunter/conditions.ts';
 import { restRefusalWords, restsLeftLine } from '../core/hunter/rests.ts';
@@ -545,11 +546,7 @@ export function register(app) {
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){[data-panel]{scroll-margin-top:12px}}`;
     document.head.appendChild(st);
   }
-  const STATUS_TABS = [
-    { id: 'live', label: 'Live' },
-    { id: 'gear', label: 'Gear' },
-    { id: 'build', label: 'Build' },
-  ];
+  const STATUS_TABS = tabsOfView('status');
   const STATUS_TAB_IDS = STATUS_TABS.map(t => t.id);
   const STATUS_TAB_PANELS = {
     live: {
@@ -596,9 +593,9 @@ export function register(app) {
     if (sec && sec.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
     if (focusBtn) el.querySelector(`[data-status-tab="${tabId}"]`)?.focus({ preventScroll: true });
   };
-  app.registerView({ id: 'status', label: 'Status', icon: '◈', order: 10, tabs: STATUS_TABS, tabPanels: STATUS_TAB_PANELS,
+  app.registerView({ id: 'status', label: 'Sheet', icon: '◈', order: 10, tabs: STATUS_TABS, tabPanels: STATUS_TAB_PANELS,
     mount(el) {
-      el.insertAdjacentHTML('afterbegin', `<nav class="status-tabs seg" role="tablist" aria-label="Status sections">${STATUS_TABS.map(t =>
+      el.insertAdjacentHTML('afterbegin', `<nav class="status-tabs seg" role="tablist" aria-label="Sheet sections">${STATUS_TABS.map(t =>
         `<button type="button" role="tab" data-status-tab="${t.id}" aria-selected="${t.id === 'live'}" tabindex="${t.id === 'live' ? 0 : -1}">${esc(t.label)}${t.id === 'build' ? '<span class="st-n" data-st-pts hidden></span>' : ''}</button>`).join('')}</nav>`);
       drawStatusTabs(el);
       el.addEventListener('click', e => {

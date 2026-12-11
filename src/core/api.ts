@@ -1093,12 +1093,6 @@ export type HouseRulesApi = {
   open(sectionId?: RuleSectionId): void;
 };
 
-/** The Rules reference screen (src/views/rulesref.js, `#/rules`). */
-export type RulesApi = {
-  /** Opens the Rules reference screen, clears any active filter, and scrolls to section `sectionId` (e.g. `'cheat'` for GM quick card). */
-  open(sectionId?: RuleSectionId | 'cheat' | 'gm'): void;
-};
-
 /** The Ledger first-mission GM controls and player view (src/views/ledger.js). */
 export type LedgerApi = {
   /** Draws the GM view's "The Ledger (Mission 1)" section in `box`; answers its head summary. */
@@ -1161,7 +1155,6 @@ export type AppApi = {
   odds: OddsApi;
   onboard: OnboardApi;
   quests: QuestsApi;
-  rules: RulesApi;
   shadows: ShadowsApi;
   share: ShareApi;
   skills: SkillsApi;

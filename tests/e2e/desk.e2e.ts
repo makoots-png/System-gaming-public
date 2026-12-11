@@ -532,12 +532,12 @@ test('at 1280 and 1920 Quests, Gates, Dice, Shadows, Device, Data, Room and Comb
     expect(shW).toBeLessThanOrEqual(682);
 
     await go(gm, 'device');
-    await expect(gm).toHaveURL(/#\/settings$/);
+    await expect(gm).toHaveURL(/#\/settings\/display$/);
     const devW = await gm.locator('#view-settings > .panels').evaluate(el => el.getBoundingClientRect().width);
     expect(devW).toBeLessThanOrEqual(802);
 
     await go(gm, 'data');
-    await expect(gm).toHaveURL(/#\/settings$/);
+    await expect(gm).toHaveURL(/#\/settings\/backup$/);
     const dataMetrics = await gm.evaluate(() => {
       const main = document.querySelector('#view-settings > .panels')!.getBoundingClientRect();
       const wins = [...document.querySelectorAll('#view-settings > .panels > .win')].map(el => el.getBoundingClientRect());

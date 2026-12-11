@@ -25,6 +25,7 @@ import {
 import { makePackLink, parsePackLink } from '../core/pack-link.ts';
 import { canCode, makeCode, readCode } from '../edge/pack-code.ts';
 import { oneOf } from '../core/one-of.ts';
+import { tabsOfView } from '../core/places.ts';
 import * as motion from './motion.ts';
 const MAX_IMPORT = 5 * 1024 * 1024; // refuse files over 5 MB
 const QUOTA = 5 * 1024 * 1024;      // typical storage budget of a site (bytes), used for the indicator only
@@ -663,12 +664,7 @@ export function register(app) {
     }
   }
 
-  const SETTINGS_TABS = [
-    { id: 'general', label: 'General' },
-    { id: 'display', label: 'Display' },
-    { id: 'sound', label: 'Sound & Alerts' },
-    { id: 'backup', label: 'Save & Backup' },
-  ];
+  const SETTINGS_TABS = tabsOfView('settings');
   const SETTINGS_TAB_IDS = SETTINGS_TABS.map(t => t.id);
 
   function drawSettingsTabs(el) {

@@ -20,7 +20,7 @@ test('GM Prep Shop opens the searchable shop editor to tick Workshop and built-i
 
   await gmTab(page, 'prep');
   const shopBtn = page.locator('#gm-prep-jumps [data-prep-go="shop"]');
-  await expect(shopBtn).toHaveText('Shop');
+  await expect(shopBtn).toHaveText('Shop stock');
   await shopBtn.tap();
 
   const dlg = shopDlg(page);

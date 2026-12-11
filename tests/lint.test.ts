@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { expect, test } from 'bun:test';
 import { PRIMER_WORDS, WORLD_PRIMER } from '../src/core/first-run.ts';
 import { GATE_STATUSES } from '../src/core/gates/gate.ts';
-import { lex } from '../scripts/deps.ts';
+import { buildMap, lex } from '../scripts/deps.ts';
+import { PLACES, VIEW_IDS, tabsOfView } from '../src/core/places.ts';
 import { checkFileContent, refusedSourceError } from '../scripts/voice-check.ts';
 import {
   AI_FILLER,
@@ -1548,7 +1549,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/maker.js': { count: 17, why: 'the makers\' window stack and form (bodyEl, body, me, draft, previewEl), the formula field (ticks, type, gapOn, text, kind), an effect row\'s amount and value, the field\'s end editor (zendFx), the ability form\'s kind, the Icon row\'s machine (picker, src/core/icon-pick.ts, moved only by iconPickStep) and its window while up (sheetWin)' },
     'src/views/combat.js': { count: 10, why: 'the GM\'s fight screen: the side marked surprised, the one automatic NPC turn timer (`npcAutoTimer`), the doc\'s last refusal and burst, what is open over the map (over), the root and the map\'s handle, and locals of three functions (aim twice, actions); the odds\' run is odds-box.js\'s' },
     'src/views/gm.js': { count: 7, why: 'the root, the open GM sheet union (activeSheet), the Award editor\'s and Issue quest\'s handles, the reward the Award form opens with, and locals of a tool\'s form (msg, text)' },
-    'src/views/house-rules.js': { count: 6, why: 'the mounted container handle (root), pending Edit-jump target (pendingTarget), ephemeral Table style preview/undo state (stylePanel: previewId and derived-valid undo), and three draw/check locals (parsed, ctrl, addedMute)' },
+    'src/views/house-rules.js': { count: 5, why: 'the mounted container handle (root), ephemeral Table style preview/undo state (stylePanel: previewId and derived-valid undo), and three draw/check locals (parsed, ctrl, addedMute)' },
     'src/views/quests.js': { count: 7, why: 'the rollover\'s timer (wake), the tab on screen, the quest form\'s state (form, quest-form.ts), whether the title is the one the form made (autoTitle), the last drawn return banner signature (lastReturnBanner), the view\'s handle, and a function\'s local (out)' },
     'src/views/uses.js': { count: 1, why: 'the turn held from a command\'s tap on any screen (src/core/combat/hold.ts, moved only by turnHoldStep through holdTo)' },
     'src/views/table.js': { count: 6, why: 'a player\'s fight HUD: the tab\'s title, the open card, the doc drawn last, the bursts to draw, the GM\'s Table feed and its handle' },
@@ -1576,7 +1577,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/words.js': { count: 2, why: 'the word whose answer\'s window is on screen (the save owes the window, src/core/sync/word.ts `owedAnswer`; this keeps a change of the save from opening it twice) and the GM\'s word whose answer field is open, a choice on screen' },
     'src/views/workshop.js': { count: 1, why: 'the 120 ms cross-kind search input debounce timer handle (searchTimer), cleared on Clear, Escape, tab switch, and redraw' },
     'src/views/room.js': { count: 2, why: 'one line of handles: the element, the root, the query, the frame a redraw waits for; the lobby\'s value (src/core/sync/lobby.ts, moved only by lobbyDo), its code check\'s pause timer and the hunter picked under Play as' },
-    'src/views/rulesref.js': { count: 2, why: 'a draw\'s count of the rows it showed, and the pending Rules section jump target' },
+    'src/views/rulesref.js': { count: 1, why: 'a draw\'s count of the rows it showed' },
     'src/views/motion.ts': { count: 17, why: 'the motion system\'s running moves, pooled vignette handle, delegated touch-press guard, and sheet-drag wiring' },
     'src/views/patch.ts': { count: 4, why: 'the patch system\'s bindings' },
   };
@@ -1765,7 +1766,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'gates.js runPhase': 'this phone\'s solo run from the tap on Enter alone until its window closes (src/core/gates/solo-run.ts, one machine, moved only by `runMoved`); page memory, as nothing of a run is stored before its one write',
     'gm.js root': what.handle, 'gm.js activeSheet': 'the open GM sheet (Hunter Inspector or quick action sheet), one union so two cannot open at once: ' + what.shown, 'gm.js editor': what.handle,
     'gm.js awardDraft': 'the Award form\'s draft (award.ts AwardDraft), stepped only by draftStep', 'gm.js questForm': what.handle,
-    'house-rules.js root': what.handle, 'house-rules.js pendingTarget': 'pending House rules jump target from a Rules page Edit tap until House rules view shows and scrolls to it: ' + what.shown, 'house-rules.js stylePanel': 'ephemeral Table style preview id and derived-valid undo snapshot in this tab: ' + what.shown,
+    'house-rules.js root': what.handle, 'house-rules.js stylePanel': 'ephemeral Table style preview id and derived-valid undo snapshot in this tab: ' + what.shown,
     'hunter.js shownHunter': what.drawn, 'hunter.js shownLevel': 'the level drawn last, so a rise is drawn as a level-up',
     'hunter.js editingTitle': what.shown, 'hunter.js lastHid': what.drawn,
     'hunter.js raiseOffered': 'the hunter the System raise window last opened for by itself, so one death opens it once; lost on a reload by design, which offers it again',
@@ -1796,7 +1797,6 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'room.js el': what.handle, 'room.js root': what.handle, 'room.js q': what.handle, 'room.js raf': 'the frame a redraw waits for',
     'room.js lobbyNow': 'the Room view\'s two code checks and the GM\'s seat actions out (src/core/sync/lobby.ts, one value, moved only by lobbyDo)',
     'room.js pause': 'the typed code\'s pause timer, set and cleared only by the lobby\'s setTimer and clearTimer effects', 'room.js picked': what.shown,
-    'rulesref.js pendingSection': 'pending Rules section jump target until Rules view shows and scrolls to it: ' + what.shown,
     'words.js open': 'the word whose answer\'s window is on screen, so each change of the save does not open it again; the save owes the window until it closes (src/core/sync/word.ts `owedAnswer`)',
     'words.js answering': what.shown,
     'uses.js hold': 'the turn held from a command\'s tap on any screen until the room answers, refuses or drops it, or the phone leaves the room (src/core/combat/hold.ts, moved only by turnHoldStep; `command`)',
@@ -4924,4 +4924,144 @@ test('a view writes rulesOverrides only through src/core/hunter/build.ts (never 
 
   const hits = (await sourceLines('src/views')).filter(l => !isComment(l.text) && directWrite.test(l.text.replace(/\/\/.*$/, '')));
   expect(report(hits), 'write rulesOverrides only through ruleSet, rulesSaved, rulesReset, rollTableSaved, rollTableReset, or a switch step in src/core/hunter/build.ts').toEqual([]);
+});
+
+test('every registered view, declared sub-tab, and titled panel has a place row in src/core/places.ts with one label', async () => {
+  // Fable d6 ruling: src/core/places.ts is the one registry of every view, sub-tab, and titled panel, with one label per place.
+  const map = await buildMap();
+  const files = new Map((await sourceTexts('src/views')).map(f => [f.file, f.text]));
+
+  // Helper: extract the balanced object literal starting at `openIdx` (must point to `{`).
+  const readObj = (src: string, openIdx: number): string => {
+    const { skel } = lex(src);
+    let depth = 0;
+    for (let i = openIdx; i < src.length; i++) {
+      if (skel[i] === '{') depth++;
+      else if (skel[i] === '}') {
+        depth--;
+        if (depth === 0) return src.slice(openIdx, i + 1);
+      }
+    }
+    return src.slice(openIdx);
+  };
+  const litProp = (obj: string, prop: string): string | null => {
+    const m = new RegExp(`(?:^|[{,\\s])${prop}\\s*:\\s*(['"])([^'"\\n]*)\\1`).exec(obj);
+    return m ? m[2]! : null;
+  };
+  const hasProp = (obj: string, prop: string): boolean => new RegExp(`(?:^|[{,\\s])${prop}\\s*:`).test(obj);
+
+  // 1. Every registered view has a matching `isView` place row and matching literal label (when literal).
+  const viewPlaces = new Map(PLACES.filter(p => p.isView).map(p => [p.target.view as string, p]));
+  const registeredViewIds = new Set(map.views.map(v => v.id));
+  const missingViews: string[] = [];
+  const viewLabelMismatches: string[] = [];
+  const missingTabs: string[] = [];
+  for (const v of map.views) {
+    const p = viewPlaces.get(v.id);
+    if (!p || p.id !== v.id) { missingViews.push(`${v.at.file}:${v.at.line}: view '${v.id}'`); continue; }
+    const src = files.get(v.at.file) ?? '';
+    const lineStart = src.split('\n').slice(0, v.at.line - 1).join('\n').length;
+    const callIdx = src.indexOf('registerView', lineStart);
+    const openIdx = callIdx >= 0 ? src.indexOf('{', callIdx) : -1;
+    if (openIdx >= 0) {
+      const obj = readObj(src, openIdx);
+      const litLabel = litProp(obj, 'label');
+      if (litLabel !== null && litLabel !== p.label) {
+        viewLabelMismatches.push(`${v.at.file}:${v.at.line}: view '${v.id}' registers label '${litLabel}' but places.ts has '${p.label}'`);
+      }
+      if (hasProp(obj, 'tabs')) {
+        const declared = tabsOfView(v.id as typeof VIEW_IDS[number]);
+        if (declared.length === 0) missingTabs.push(`${v.at.file}:${v.at.line}: view '${v.id}' declares tabs but places.ts has no isTab rows`);
+      }
+    }
+  }
+  const extraViewPlaces = [...viewPlaces.keys()].filter(id => !registeredViewIds.has(id));
+  expect(missingViews, 'add an isView row in src/core/places.ts for every registered view').toEqual([]);
+  expect(extraViewPlaces, 'remove stale isView rows from src/core/places.ts').toEqual([]);
+  expect(viewLabelMismatches, 'each view must use its one label from src/core/places.ts').toEqual([]);
+  expect(missingTabs, 'every view that declares tabs must have isTab rows in src/core/places.ts').toEqual([]);
+
+  // Workshop kind tabs must match workshop isTab rows in places.ts one-for-one (same id and label).
+  const wsSrc = files.get('src/views/workshop.js') ?? '';
+  const wsKinds = [...wsSrc.matchAll(/\{\s*id:\s*'([\w-]+)',\s*title:\s*'([^']+)'/g)].map(m => ({ id: m[1]!, label: m[2]! }));
+  expect(wsKinds.length, 'workshop kinds are read from src/views/workshop.js').toBeGreaterThan(0);
+  expect(tabsOfView('workshop')).toEqual(wsKinds);
+
+  // 2. Every titled panel has a matching `panel` place row with matching view, tab, and literal label.
+  const panelPlaces = new Map(PLACES.filter(p => p.panel).map(p => [p.panel!, p]));
+  const registeredPanelIds = new Set(map.panels.map(p => p.id));
+  const missingPanels: string[] = [];
+  const panelMismatches: string[] = [];
+  for (const pn of map.panels) {
+    const src = files.get(pn.at.file) ?? '';
+    const lineStart = src.split('\n').slice(0, pn.at.line - 1).join('\n').length;
+    const callIdx = src.indexOf('registerPanel', lineStart);
+    const openIdx = callIdx >= 0 ? src.indexOf('{', callIdx) : -1;
+    if (openIdx < 0) continue;
+    const obj = readObj(src, openIdx);
+    if (!hasProp(obj, 'title')) continue; // untitled alert/banner panels are exempt
+    const row = panelPlaces.get(pn.id);
+    if (!row) { missingPanels.push(`${pn.at.file}:${pn.at.line}: titled panel '${pn.id}' on view '${pn.view}'`); continue; }
+    if (row.target.view !== pn.view) panelMismatches.push(`panel '${pn.id}': view '${pn.view}' vs places.ts '${row.target.view}'`);
+    const tab = litProp(obj, 'tab');
+    if ((tab ?? undefined) !== row.target.tab) panelMismatches.push(`panel '${pn.id}': tab '${tab ?? ''}' vs places.ts '${row.target.tab ?? ''}'`);
+    const litTitle = litProp(obj, 'title');
+    if (litTitle !== null && litTitle !== row.label) panelMismatches.push(`panel '${pn.id}': title '${litTitle}' vs places.ts '${row.label}'`);
+  }
+  const extraPanelPlaces = [...panelPlaces.keys()].filter(id => !registeredPanelIds.has(id));
+  expect(missingPanels, 'add a panel row in src/core/places.ts for every titled registerPanel').toEqual([]);
+  expect(extraPanelPlaces, 'remove stale panel rows from src/core/places.ts').toEqual([]);
+  expect(panelMismatches, 'every titled panel row in src/core/places.ts must match its registerPanel view, tab, and title').toEqual([]);
+});
+
+test('src/app.js holds no SHELL_LABELS and no separate list of view ids (all nav and route lists live in src/core/places.ts)', async () => {
+  // Fable d6 ruling: SHELL_LABELS goes and app.js holds no other list of view ids.
+  const viewIdSet = new Set<string>(VIEW_IDS);
+  const bannedDecls = /\b(?:SHELL_LABELS|SHELL_ICONS|ROUTE_ALIASES|BOTTOM_PLAYER|BOTTOM_GM)\b/;
+
+  const findViewLists = (src: string): string[] => {
+    const { code, skel } = lex(src);
+    const hits: string[] = [];
+    const lines = src.split('\n');
+    const lineOf = (idx: number) => src.slice(0, idx).split('\n').length;
+    for (let i = 0; i < skel.length; i++) {
+      if (skel[i] !== '[' && skel[i] !== '{') continue;
+      const open = skel[i], close = open === '[' ? ']' : '}';
+      let depth = 0, end = -1;
+      for (let j = i; j < skel.length; j++) {
+        if (skel[j] === open) depth++;
+        else if (skel[j] === close) { depth--; if (depth === 0) { end = j; break; } }
+      }
+      if (end < 0) continue;
+      const body = code.slice(i + 1, end);
+      if (open === '[') {
+        const lits = [...body.matchAll(/(['"])([\w-]+)\1/g)].map(m => m[2]!).filter(s => viewIdSet.has(s));
+        const unique = [...new Set(lits)];
+        if (unique.length >= 2) {
+          const ln = lineOf(i);
+          hits.push(`line ${ln}: array lists view ids [${unique.join(', ')}] (${lines[ln - 1]?.trim().slice(0, 80)})`);
+        }
+      } else {
+        // Object literal whose property keys include 2+ view ids (e.g. SHELL_LABELS = { combat: ..., gm: ... } or DRAWER_FULL = { journal: ..., dice: ..., rules: ... }).
+        const keys = [...body.matchAll(/(?:^|[,{\s])(['"]?)([\w-]+)\1\s*:/g)].map(m => m[2]!).filter(k => viewIdSet.has(k));
+        const unique = [...new Set(keys)];
+        if (unique.length >= 2) {
+          const ln = lineOf(i);
+          hits.push(`line ${ln}: object keys list view ids {${unique.join(', ')}} (${lines[ln - 1]?.trim().slice(0, 80)})`);
+        }
+      }
+    }
+    return hits;
+  };
+
+  // Self-tests: catches the old SHELL_LABELS, BOTTOM_PLAYER, desktopWorkspaces, and DRAWER_FULL lists.
+  expect(findViewLists("const BOTTOM_PLAYER = ['status', 'combat', 'quests', 'dice'];").length).toBe(1);
+  expect(findViewLists("const SHELL_LABELS = { combat: 'Fight', gm: 'Table' };").length).toBe(1);
+  expect(findViewLists("const x = { covers: ['workshop', 'house-rules', 'bestiary'] };").length).toBe(1);
+  expect(findViewLists("const DRAWER_FULL = { journal: { route: 'journal' }, dice: { route: 'dice' } };").length).toBe(1);
+  expect(findViewLists("const MODULES = { combat, gm, status };").length).toBe(0);
+
+  const appSrc = await Bun.file(`${ROOT}/src/app.js`).text();
+  expect(bannedDecls.test(appSrc), 'SHELL_LABELS, SHELL_ICONS, ROUTE_ALIASES, BOTTOM_PLAYER, and BOTTOM_GM must stay deleted from src/app.js').toBe(false);
+  expect(findViewLists(appSrc), 'src/app.js must draw every view list from src/core/places.ts, not declare another list of view ids').toEqual([]);
 });

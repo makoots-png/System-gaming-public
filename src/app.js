@@ -16,6 +16,11 @@ import { available } from './core/hunter/progress.ts';
 import { compareTimes } from './core/day.ts';
 import { gmWords } from './core/sync/word.ts';
 import { isPackHash } from './core/pack-link.ts';
+import {
+  BADGE_VIEWS, FALLBACK_VIEW, MORE_ACTION_WORDS, addressOf, barCovers, barPlaces,
+  defaultViewFor, deskWorkspaces, drawerPlaces, moreGroupsFor, navGlyph, packDefaultView,
+  parseHash, placeIcon, placeLabel, resolvePlace, tabAliasOf,
+} from './core/places.ts';
 import { PANEL_DEFAULTS, VIEW_DEFAULTS } from './views/app.ts';
 import * as ui from './views/ui.js';
 import * as editGuard from './views/edit-guard.ts';
@@ -71,12 +76,6 @@ import * as chronicle from './views/chronicle.js';
 const views = new Map();
 const viewTabs = new Map();
 const panels = [];
-/** Old route ids that land on a renamed screen (and optional sub-tab); read by both `app.go` and `route`. */
-const ROUTE_ALIASES = {
-  device: { view: 'settings', tab: 'display' },
-  data: { view: 'settings', tab: 'backup' },
-};
-const aliasOf = id => (Object.prototype.hasOwnProperty.call(ROUTE_ALIASES, id) ? ROUTE_ALIASES[id] : null);
 /** Runs `fn`: true when it returned, false when it threw, which is logged at `where`. */
 const ran = (where, fn) => { try { fn(); return true; } catch (e) { reported(where, e); return false; } };
 /**
@@ -100,23 +99,37 @@ export const app = {
   registerPanel(p) { panels.push({ ...PANEL_DEFAULTS, ...p }); },
   tab: id => activeTab(id),
   setTab(id, tabId) {
+    const redirected = tabAliasOf(id, tabId);
+    if (redirected) { app.open(redirected); return; }
     const v = views.get(id);
     if (!v || !v.tabs || !v.tabs.some(t => t.id === tabId)) return;
-    if (activeTab(id) === tabId) return;
+    const same = activeTab(id) === tabId;
     viewTabs.set(id, tabId);
     if (current === id) {
-      if (editGuard.editModeOn()) editGuard.setEditMode(false);
-      const when = said(v);
-      if (when !== 'no') renderView(v, when);
+      const want = addressOf({ view: id, tab: tabId });
+      if (location.hash !== want) history.replaceState(history.state, '', location.pathname + location.search + want);
+      if (!same) {
+        if (editGuard.editModeOn()) editGuard.setEditMode(false);
+        const when = said(v);
+        if (when !== 'no') renderView(v, when);
+      }
     }
   },
-  go(id) {
-    const alias = aliasOf(id);
-    if (alias) {
-      id = alias.view;
-      if (alias.tab) viewTabs.set(id, alias.tab);
+  open(placeId, opts) {
+    const target = resolvePlace(placeId, role(), opts?.part);
+    if (!target) return;
+    if (target.action === 'shop-editor') {
+      ui.went();
+      void app.api.inventory.openShopEditor();
+      return;
     }
-    const want = '#/' + id;
+    const want = addressOf(target);
+    if (location.hash !== want) { location.hash = want; return; }
+    route();
+  },
+  go(id) {
+    const target = resolvePlace(id, role());
+    const want = target && !target.action ? addressOf(target) : '#/' + id;
     if (location.hash !== want) { location.hash = want; return; } // its hashchange routes it
     route(); // the view shown, gone to again: a navigation all the same, so the sheets over it go (ui.went)
   },
@@ -171,42 +184,12 @@ const $ = id => document.getElementById(id);
 const said = def => (def.gmOnly && role() !== 'gm' ? 'no' : asked(def, 'when:' + def.id));
 const avail = v => said(v) !== 'no'; // a failed one shows, drawn failed
 const sortedViews = () => [...views.values()].filter(avail).sort((a, b) => a.order - b.order);
-const SHELL_LABELS = { combat: 'Fight', gm: 'Table' };
-const SHELL_ICONS = { quests: '✦' };
-const TEXT_GLYPHS = new Set(['⚔', '⚒', '☠', '⚙', '⌨']);
-const navGlyph = g => (TEXT_GLYPHS.has(g) ? `${g}\uFE0E` : g);
-const navLabel = v => SHELL_LABELS[v.id] || v.label;
-const navIcon = v => navGlyph(SHELL_ICONS[v.id] || v.icon);
-const BOTTOM_PLAYER = ['status', 'combat', 'quests', 'dice'], BOTTOM_GM = ['gm', 'combat', 'quests', 'dice'];
-const bottomIds = () => (role() === 'gm' ? BOTTOM_GM : BOTTOM_PLAYER);
-const bottomActive = id => (id === 'quests' ? current === 'quests' || current === 'gates' : id === current);
-
-function desktopWorkspaces() {
-  const gm = role() === 'gm';
-  const defs = gm
-    ? [
-        { id: 'gm', label: 'Table', icon: '♛', covers: ['gm'] },
-        { id: 'combat', label: 'Fight', icon: '⚔', covers: ['combat'] },
-        { id: 'quests', label: 'Quests', icon: '✦', covers: ['quests', 'gates'] },
-        { id: 'workshop', label: 'Prep', icon: '⚒', covers: ['workshop', 'house-rules', 'bestiary', 'shadows', 'keystones'], sub: ['workshop', 'house-rules', 'bestiary', 'shadows', 'keystones'] },
-        { id: 'room', label: 'Room', icon: '◉', covers: ['room'] },
-      ]
-    : [
-        { id: 'status', label: 'Status', icon: '◈', covers: ['status'] },
-        { id: 'combat', label: 'Fight', icon: '⚔', covers: ['combat'] },
-        { id: 'quests', label: 'Quests', icon: '✦', covers: ['quests', 'gates'] },
-        { id: 'bestiary', label: 'Reference', icon: '§', covers: ['bestiary', 'rules', 'shadows', 'keystones'], sub: ['bestiary', 'rules', 'shadows', 'keystones'] },
-        { id: 'room', label: 'Room', icon: '◉', covers: ['room'] },
-      ];
-  return defs.filter(w => { const v = views.get(w.id); return v && avail(v); });
-}
+const navLabel = v => placeLabel(v.id, role());
+const navIcon = v => placeIcon(v.id);
+const desktopWorkspaces = () => deskWorkspaces(role()).filter(w => { const v = views.get(w.id); return v && avail(v); });
 
 // ── desktop companion drawer (page region, >=1100px; not a WindowSheet so ui.went leaves it open across workspaces) ──
-const DRAWER_FULL = {
-  journal: { route: 'journal', label: 'Full screen' },
-  dice: { route: 'dice', label: 'Open Dice tab' },
-  rules: { route: 'rules', label: 'Full screen' },
-};
+const DRAWER_FULL = drawerPlaces();
 const drawerTabs = new Map();
 const drawerMounted = new Set();
 let drawerTab = null;
@@ -312,7 +295,7 @@ let current = null; const sections = new Map();
 function takePackHash() {
   if (!isPackHash(location.hash)) return null;
   const packHash = location.hash;
-  const target = current || (role() === 'gm' ? 'workshop' : 'status');
+  const target = current || packDefaultView(role());
   history.replaceState(history.state, '', location.pathname + location.search + '#/' + target);
   return packHash;
 }
@@ -363,7 +346,7 @@ function drawPart(part, def, when, what) {
 function ensureSection(v) {
   let s = sections.get(v.id);
   if (!s) {
-    const root = ui.h(`<section class="view" id="view-${ui.esc(v.id)}" aria-label="${ui.esc(v.label)}" hidden><div class="view-main"></div><div class="panels"></div></section>`);
+    const root = ui.h(`<section class="view" id="view-${ui.esc(v.id)}" aria-label="${ui.esc(placeLabel(v.id, role()))}" hidden><div class="view-main"></div><div class="panels"></div></section>`);
     $('main').appendChild(root);
     s = { root, pbox: root.querySelector('.panels'), main: { el: root.querySelector('.view-main'), at: 'asked' }, pmounted: new Map() };
     sections.set(v.id, s);
@@ -425,37 +408,56 @@ function renderView(v, when) {
     }
   }
   placePanels(s, v, want);
-  drawPart(s.main, v, when, v.label);
+  drawPart(s.main, v, when, placeLabel(v.id, role()));
   for (const { p, said: w } of want) drawPart(s.pmounted.get(p.id), p, w, null);
 }
 
 function route() {
   if ((store.readOnly || updateNow().at === 'stuck') && current !== null) return;
   ui.went();
-  const m = /^#\/([\w-]+)/.exec(location.hash);
-  let id = m ? m[1] : role() === 'gm' ? 'gm' : 'status'; // with no view in the address a GM opens on the GM view, a player on Status
-  const alias = aliasOf(id);
-  if (alias) {
-    id = alias.view;
-    if (alias.tab) viewTabs.set(id, alias.tab);
-    history.replaceState(null, '', '#/' + id);
+  const parsed = parseHash(location.hash);
+  let id = parsed ? parsed.view : defaultViewFor(role()); // with no #/ view in the address a GM opens on Table, a player on Sheet
+  let tab = parsed ? parsed.tab : null;
+  let part = parsed ? parsed.part : null;
+  if (parsed && parsed.aliased) {
+    const want = addressOf({ view: id, ...(tab ? { tab } : {}), ...(part ? { part } : {}) });
+    history.replaceState(history.state, '', location.pathname + location.search + want);
   }
   let v = views.get(id), when = v ? said(v) : 'no';
-  if (when === 'no') { id = 'status'; v = views.get('status'); if (!v) return; when = said(v); }
+  if (when === 'no') {
+    id = FALLBACK_VIEW;
+    tab = null;
+    part = null;
+    v = views.get(id);
+    if (!v) return;
+    when = said(v);
+  }
+  const prevTab = activeTab(id);
+  if (tab && v.tabs && v.tabs.some(t => t.id === tab)) viewTabs.set(id, tab);
   const from = current;
+  if (from === id && prevTab !== activeTab(id) && editGuard.editModeOn()) editGuard.setEditMode(false);
   if (from && from !== id) { const o = sections.get(from); if (o) o.root.hidden = true; }
   current = id;
   // shown before it is drawn: a view that measures itself as it draws (the map's frame) measures nothing while hidden
-  ensureSection(v).root.hidden = false;
+  const s = ensureSection(v);
+  s.root.hidden = false;
   renderView(v, when);
   if (from !== id) { window.scrollTo(0, 0); app.emit('view', { id, from }); }
   if (drawerTab !== null && DRAWER_FULL[drawerTab]?.route === id) closeDrawer(false);
   renderNav();
   syncDrawerToggles();
+  if (part) {
+    if (v.openPart) ran('openPart:' + v.id, () => v.openPart(part, s.main.el));
+    else {
+      const panelEl = s.root.querySelector(`[data-panel="${CSS.escape(part)}"]`);
+      if (panelEl instanceof HTMLElement) panelEl.scrollIntoView({ block: 'start' });
+    }
+  }
 }
 addEventListener('hashchange', () => {
   const packHash = takePackHash();
   if (packHash) { openPackLink(packHash); return; }
+  if (location.hash && !location.hash.startsWith('#/')) return; // invite links and other non-#/ hashes are ignored by the router
   route();
 });
 
@@ -476,63 +478,46 @@ motion.bindSheetDrag(moreSheet, {
 });
 
 function moreGroups() {
-  const gm = role() === 'gm';
+  const r = role(), gm = r === 'gm';
   const desk = mqD.matches;
-  const has = id => { const v = views.get(id); return v && avail(v) ? v : null; };
-  const routeItem = id => {
-    const v = has(id);
-    if (!v) return null;
-    return { kind: 'route', id: v.id, icon: navIcon(v), label: navLabel(v), active: v.id === current };
-  };
-  const journalItem = () => {
-    const v = has('journal');
-    if (!v) return null;
-    if (!desk) return { kind: 'action', action: 'journal', icon: navIcon(v), label: v.label, active: v.id === current };
-    return routeItem('journal');
-  };
-  const groups = [
-    {
-      title: 'Play',
-      items: [
-        gm ? routeItem('status') : null,
-        journalItem(),
-        routeItem('gates'),
-        desk ? routeItem('dice') : null,
-        routeItem('shadows'),
-      ].filter(Boolean),
-    },
-    ...(gm ? [{
-      title: 'Prep',
-      items: [routeItem('workshop'), routeItem('house-rules'), routeItem('bestiary')].filter(Boolean),
-    }] : []),
-    {
-      title: 'Reference',
-      items: [
-        routeItem('rules'),
-        !gm ? routeItem('bestiary') : null,
-        routeItem('keystones'),
-      ].filter(Boolean),
-    },
-    {
-      title: 'App',
-      items: [
-        routeItem('room'),
-        routeItem('settings'),
-        ...(seat() === 'alone' ? [{ kind: 'action', action: 'mode', icon: gm ? '◈' : '♛', label: gm ? 'Switch to Player' : 'Switch to GM', wide: true }] : []),
-        { kind: 'action', action: 'quickstart', icon: '?', label: 'Quick start guide', wide: true },
-        ...(matchMedia('(hover:hover)').matches ? [{ kind: 'action', action: 'keys', icon: '⌨', label: 'Keyboard shortcuts', wide: true }] : []),
-      ].filter(Boolean),
-    },
-  ];
+  const groups = moreGroupsFor(r, desk).map(g => {
+    const items = [];
+    for (const p of g.places) {
+      const v = views.get(p.target.view);
+      if (!v || !avail(v)) continue;
+      if (p.isView && p.target.view === 'journal' && !desk) {
+        items.push({ kind: 'action', action: 'journal', icon: placeIcon(p.id), label: placeLabel(p.id, r), active: current === p.target.view });
+        continue;
+      }
+      const active = p.isTab
+        ? current === p.target.view && activeTab(p.target.view) === p.target.tab
+        : current === p.target.view;
+      items.push({
+        kind: 'place',
+        placeId: p.id,
+        routeId: p.isView ? p.target.view : null,
+        icon: placeIcon(p.id),
+        label: placeLabel(p.id, r),
+        active,
+        wide: !!p.moreWide,
+      });
+    }
+    if (g.id === 'phone') {
+      if (seat() === 'alone') items.push({ kind: 'action', action: 'mode', icon: placeIcon(gm ? 'status' : 'gm'), label: gm ? MORE_ACTION_WORDS.toPlayer : MORE_ACTION_WORDS.toGm, wide: true });
+      items.push({ kind: 'action', action: 'quickstart', icon: '?', label: MORE_ACTION_WORDS.quickstart, wide: true });
+      if (matchMedia('(hover:hover)').matches) items.push({ kind: 'action', action: 'keys', icon: navGlyph('⌨'), label: MORE_ACTION_WORDS.keys, wide: true });
+    }
+    return { id: g.id, title: g.title, items };
+  });
   return groups.filter(g => g.items.length > 0);
 }
 
 function renderMoreSheet() {
   const body = moreSheet.querySelector('[data-more-body]');
-  body.innerHTML = moreGroups().map(g => `<section class="more-grp" data-more-group="${ui.esc(g.title.toLowerCase())}"><h3>${ui.esc(g.title)}</h3><div class="more-grid">${g.items.map(it =>
-    it.kind === 'route'
-      ? `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-route="${ui.esc(it.id)}"${it.active ? ' aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(navGlyph(it.icon))}</span><span class="nl">${ui.esc(it.label)}</span></button>`
-      : `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-action="${ui.esc(it.action)}"${it.action === 'journal' ? ' data-journal-open' : ''}><span class="ni" aria-hidden="true">${ui.esc(navGlyph(it.icon))}</span><span class="nl">${ui.esc(it.label)}</span></button>`
+  body.innerHTML = moreGroups().map(g => `<section class="more-grp" data-more-group="${ui.esc(g.id)}"><h3>${ui.esc(g.title)}</h3><div class="more-grid">${g.items.map(it =>
+    it.kind === 'place'
+      ? `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-place="${ui.esc(it.placeId)}"${it.routeId ? ` data-more-route="${ui.esc(it.routeId)}"` : ''}${it.active ? ' aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(it.icon)}</span><span class="nl">${ui.esc(it.label)}</span></button>`
+      : `<button type="button" class="more-item${it.wide ? ' wide' : ''}" data-more-action="${ui.esc(it.action)}"${it.action === 'journal' ? ' data-journal-open' : ''}><span class="ni" aria-hidden="true">${ui.esc(it.icon)}</span><span class="nl">${ui.esc(it.label)}</span></button>`
   ).join('')}</div></section>`).join('');
 }
 
@@ -576,10 +561,10 @@ moreBackdrop.addEventListener('pointerdown', () => setMoreOpen(false));
 moreSheet.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if ('moreClose' in b.dataset) { setMoreOpen(false); return; }
-  if (b.dataset.moreRoute) {
-    const target = b.dataset.moreRoute;
+  if (b.dataset.morePlace) {
+    const target = b.dataset.morePlace;
     setMoreOpen(false);
-    app.go(target);
+    app.open(target);
     return;
   }
   if (b.dataset.moreAction === 'mode') {
@@ -630,13 +615,13 @@ function navBadges() {
 
 function renderNavBadges(force = false) {
   const b = navBadges();
-  const sig = ['status', 'combat', 'gm'].map(k => (b[k] ? `${k}:${b[k].kind}:${b[k].text}` : '')).join('|');
+  const sig = BADGE_VIEWS.map(k => (b[k] ? `${k}:${b[k].kind}:${b[k].text}` : '')).join('|');
   if (!force && sig === navBadgeSig) return;
   navBadgeSig = sig;
   for (const nav of [$('nav-top'), $('nav-bottom')]) {
     if (!nav) continue;
     for (const a of nav.querySelectorAll('a.tab[href^="#/"]')) {
-      const id = (a.getAttribute('href') || '').slice(2);
+      const id = parseHash(a.getAttribute('href') || '')?.view || '';
       const info = b[id] || null;
       const badge = a.querySelector('[data-nav-badge]');
       const sr = a.querySelector('[data-nav-sr]');
@@ -656,7 +641,7 @@ function renderNav() {
   const sig = vs.map(v => v.id).join() + '|' + ws.map(w => w.id).join() + '|' + current + '|' + role();
   if (sig === navSig) { renderNavBadges(); return; }
   navSig = sig;
-  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="#/${ui.esc(w.id)}" ${w.covers.includes(current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(navGlyph(w.icon))}</span><span class="nl">${ui.esc(w.label)}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`).join('');
+  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="#/${ui.esc(w.id)}" ${w.covers.includes(current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(w.icon)}</span><span class="nl">${ui.esc(w.label)}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`).join('');
   const subEl = $('nav-sub');
   if (subEl) {
     const activeWs = ws.find(w => w.sub && w.covers.includes(current));
@@ -669,15 +654,19 @@ function renderNav() {
       subEl.innerHTML = '';
     }
   }
-  const main = bottomIds().map(id => vs.find(v => v.id === id)).filter(Boolean);
-  const moreActive = !main.some(v => bottomActive(v.id));
+  const bar = barPlaces(role()).map(p => ({ p, v: vs.find(v => v.id === p.target.view) })).filter(x => !!x.v);
+  const moreActive = !bar.some(({ p }) => barCovers(p, current));
   const bottom = $('nav-bottom'), lit = () => bottom.querySelector('.tab[aria-current=page], .tab.on'), shown = bottom.offsetParent !== null;
-  const moreFocused = document.activeElement === $('more-btn');
+  const prevMoreBtn = $('more-btn');
+  const moreFocused = prevMoreBtn !== null && document.activeElement === prevMoreBtn;
   const was = shown && lit() ? lit().getBoundingClientRect() : null;
-  const bottomLink = v => `<a class="tab" href="#/${ui.esc(v.id)}" ${bottomActive(v.id) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(navIcon(v))}</span><span class="nl">${ui.esc(navLabel(v))}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`;
-  bottom.innerHTML = main.map(bottomLink).join('') +
+  const bottomLink = ({ p, v }) => `<a class="tab" href="${ui.esc(addressOf(p.target))}" ${barCovers(p, current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(navIcon(v))}</span><span class="nl">${ui.esc(navLabel(v))}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`;
+  bottom.innerHTML = bar.map(bottomLink).join('') +
     `<button type="button" class="tab more${moreActive ? ' on' : ''}" id="more-btn" aria-haspopup="dialog" aria-controls="more-sheet" aria-expanded="${moreOpen}"><span class="ni" aria-hidden="true">≡</span><span class="nl">More</span></button>`;
-  if (moreFocused) $('more-btn')?.focus({ preventScroll: true });
+  if (moreFocused) {
+    const nextMoreBtn = $('more-btn');
+    if (nextMoreBtn) nextMoreBtn.focus({ preventScroll: true });
+  }
   renderNavBadges(true);
   const now = was && lit();
   if (now) motion.travel(was, now.getBoundingClientRect(), getComputedStyle(bottom).flexDirection === 'column' ? 'left' : 'top');
@@ -720,8 +709,12 @@ function renderHeader() {
   pill.classList.toggle('gm', gm);
   pill.setAttribute('aria-label', inRoom ? `Role in this room: ${gm ? 'GM' : 'Player'}. Tap to see why` : `Mode: ${gm ? 'GM' : 'Player'}. Tap to switch to ${gm ? 'Player' : 'GM'} mode`);
   if (pillFocused && pill.offsetParent === null) {
-    const fallback = $('more-btn')?.offsetParent !== null ? $('more-btn') : $('hunter-sel')?.offsetParent !== null ? $('hunter-sel') : $('main');
-    fallback?.focus({ preventScroll: true });
+    const moreBtn = $('more-btn');
+    const hunterSel = $('hunter-sel');
+    const fallback = (moreBtn && moreBtn.offsetParent !== null) ? moreBtn
+      : (hunterSel && hunterSel.offsetParent !== null) ? hunterSel
+        : $('main');
+    if (fallback) fallback.focus({ preventScroll: true });
   }
   document.body.dataset.mode = role();
   // banners (read-only causes are shown in the blocking takeover window instead)
@@ -769,7 +762,7 @@ function showKeys() {
   const groups = [...new Set(rest.map(r => r.group))];
   const html = groups.map(g => `<div class="lbl kbd-grp">${ui.esc(g)}</div><ul class="kbd-list">${rest.filter(r => r.group === g).map(r => `<li><kbd>${ui.esc(r.key)}</kbd><span class="kl">${ui.esc(r.label)}</span></li>`).join('')}</ul>`).join('');
   ui.system({ tag: '! System', title: 'KEYBOARD', size: 'form', html,
-    actions: [{ label: 'Quick start guide', value: 'qs' }, { label: 'Close', value: null, cancel: true, primary: true }] })
+    actions: [{ label: MORE_ACTION_WORDS.quickstart, value: 'qs' }, { label: 'Close', value: null, cancel: true, primary: true }] })
     .then(v => { if (v === 'qs' && app.api.onboard && app.api.onboard.quickstart) app.api.onboard.quickstart(); });
 }
 

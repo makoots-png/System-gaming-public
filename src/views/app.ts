@@ -25,6 +25,8 @@ export type ViewDef = {
   tabs?: readonly ViewTab[];
   /** Optional per-tab desktop column plans (applied by the shell at 1100+ and 1500+ for the active sub-tab). */
   tabPanels?: Readonly<Record<string, PanelPlans>>;
+  /** Optional handler called by the shell after the view is shown and drawn when a route or `app.open` names an in-view `part`. */
+  openPart?(part: string, el: HTMLElement): void;
   mount?(el: HTMLElement): void; update?(el: HTMLElement): void;
 };
 /** A panel under a view's main part. */
@@ -66,6 +68,8 @@ export type App = Bus & {
   tab(view: string): string | null;
   /** Switches view `view` to sub-tab `tabId` (when declared on that view) and redraws synchronously if `view` is shown. */
   setTab(view: string, tabId: string): void;
+  /** Opens a registered place by id or alias (`src/core/places.ts`), navigating to `#/view[/tab][/part]` (or running its role action). */
+  open(placeId: string, opts?: { readonly part?: string }): void;
   /** Goes to a view: a tap on a tab, a link, a flow that ends on another screen. Never a redraw: a tab tapped before its `hashchange` would be undone. */
   go(id: string): void;
   /** Draws the shown view, its panels and the header again in the next frame, for a change outside the save (a room doc, a view's own memory). */

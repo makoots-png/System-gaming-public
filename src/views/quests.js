@@ -603,7 +603,7 @@ export function register(app) {
   app.on('sync:sheets', () => renderParty(viewEl));
 
   app.registerView({
-    id: 'quests', label: 'Quests', icon: '❖', order: 20,
+    id: 'quests', label: 'Quests', icon: '✦', order: 20,
     mount(el) {
       viewEl = el;
       el.innerHTML = `<section class="win"><span class="cb"></span>${questGateNavHtml('quests')}<h2>Quest Log</h2>

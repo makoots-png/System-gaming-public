@@ -55,15 +55,17 @@ import { LEDGER_WORDS } from '../core/ledger-copy.ts';
 import { ledgerOpenAtMount } from '../core/ledger.ts';
 import { loadStarterCampaign } from './starter.js';
 import { statusTipAttrs } from './tooltip.ts';
+import { PREP_JUMP_IDS, placeLabel, tabsOfView } from '../core/places.ts';
 
 /** The Make row on the GM Prep tab: derived from Workshop's kind table (src/views/workshop.js). */
 const MAKE = WORKSHOP_KINDS.map(k => [k.id, k.singular, k.makeLabel]);
-const GM_TABS = [{ id: 'live', label: 'Live' }, { id: 'prep', label: 'Prep' }];
-const GM_TAB_IDS = ['live', 'prep'];
+const GM_TABS = tabsOfView('gm');
+const GM_TAB_IDS = GM_TABS.map(t => t.id);
 const PREP_SECS = ['stories', 'classes', 'tables'];
+const LIVE_SECS = ['party', 'ledger', 'cards', 'log', 'trade'];
 const ACTION_SHEETS = ['award', 'bcast', 'quest', 'gate'];
 const ACTION_TITLES = { award: 'Award', bcast: 'System broadcast', quest: 'Issue quest', gate: 'Gates and world day' };
-const PREP_JUMPS = [['shop', 'Shop'], ['bestiary', 'Bestiary'], ['shadows', 'Shadows'], ['keystones', 'Keystones']];
+const PREP_JUMPS = PREP_JUMP_IDS.map(id => [id, placeLabel(id, 'gm')]);
 
 // ── seed roll tables (GM-editable; edits persist in rulesOverrides.gmTables, gate names in rulesOverrides.gateNames) ──
 const SEED = {
@@ -1163,36 +1165,31 @@ export function register(app) {
   app.api.gm = {
     /** @param {import('../core/api.ts').GmSectionId} id */
     openSection(id) {
-      if (id === 'rules') { A().houseRules.open(); return; }
-      if (id === 'cheat') { A().rules.open('cheat'); return; }
-      if (ACTION_SHEETS.includes(id)) {
-        app.setTab('gm', 'live');
-        app.go('gm');
-        if (!root) return;
-        syncTabs();
-        openAction(oneOf(id, ['award', 'bcast', 'quest', 'gate'], 'award'));
-        return;
-      }
-      if (id === 'words' || id === 'waiting') {
-        app.setTab('gm', 'live');
-        app.go('gm');
-        if (!root) return;
-        syncTabs();
-        if (id === 'words') A().words.seen();
-        const wq = $('#gm-waiting-queue');
-        if (wq instanceof HTMLElement) wq.scrollIntoView({ block: 'start' });
-        return;
-      }
-      open[id] = true;
-      app.setTab('gm', PREP_SECS.includes(id) ? 'prep' : 'live');
-      app.go('gm');
-      if (!root) return;
-      syncTabs();
-      applyOpen();
-      const sec = root.querySelector(`.gm-sec[data-sec="${id}"]`);
-      if (sec instanceof HTMLElement) sec.scrollIntoView({ block: 'start' });
+      app.open(`gm:${id}`);
     },
   };
+  function openPart(part) {
+    if (!root) return;
+    if (ACTION_SHEETS.includes(part)) {
+      syncTabs();
+      openAction(oneOf(part, ['award', 'bcast', 'quest', 'gate'], 'award'));
+      return;
+    }
+    if (part === 'words' || part === 'waiting') {
+      syncTabs();
+      if (part === 'words') A().words.seen();
+      const wq = $('#gm-waiting-queue');
+      if (wq instanceof HTMLElement) wq.scrollIntoView({ block: 'start' });
+      return;
+    }
+    if (PREP_SECS.includes(part) || LIVE_SECS.includes(part)) {
+      open[part] = true;
+      syncTabs();
+      applyOpen();
+      const sec = root.querySelector(`.gm-sec[data-sec="${part}"]`);
+      if (sec instanceof HTMLElement) sec.scrollIntoView({ block: 'start' });
+    }
+  }
   function openDraft() {
     if (!draft({ type: 'drawn' })) return;
     app.setTab('gm', 'live');
@@ -1804,7 +1801,7 @@ export function register(app) {
 
   // ── view ──
   app.registerView({
-    id: 'gm', label: 'GM', icon: '♛', order: 90, gmOnly: true, tabs: GM_TABS,
+    id: 'gm', label: 'Table', icon: '♛', order: 90, gmOnly: true, tabs: GM_TABS, openPart,
     mount(el) {
       root = el;
       // the Stories section opens with the page while a story runs; after that it keeps the GM's choice, as each section does
@@ -1892,13 +1889,8 @@ export function register(app) {
         if (t.dataset.gmTab) { activateTab(oneOf(t.dataset.gmTab, GM_TAB_IDS, 'live'), false); return; }
         if (t.dataset.gmAct) { openAction(oneOf(t.dataset.gmAct, ['award', 'bcast', 'quest', 'gate'], 'award'), t); return; }
         if (t.dataset.inspect) { openInspect(t.dataset.inspect, t.dataset.inspectRemote === '1', t); return; }
-        if (t.hasAttribute('data-gm-open-stories')) { app.api.gm.openSection('stories'); return; }
-        if (t.dataset.prepGo === 'house-rules') { app.go('house-rules'); return; }
-        if (t.dataset.prepGo === 'cheat') { A().rules.open('cheat'); return; }
-        if (t.dataset.prepGo === 'shop') { void A().inventory.openShopEditor(); return; }
-        if (t.dataset.prepGo === 'bestiary') { app.go('bestiary'); return; }
-        if (t.dataset.prepGo === 'shadows') { app.go('shadows'); return; }
-        if (t.dataset.prepGo === 'keystones') { app.go('keystones'); return; }
+        if (t.hasAttribute('data-gm-open-stories')) { app.open('gm:stories'); return; }
+        if (t.dataset.prepGo) { app.open(t.dataset.prepGo); return; }
         if (t.id === 'gm-send-card') { void A().cards.compose(); return; }
         if (t.id === 'gm-end-night') { void A().cards.endNight(); return; }
         if (t.hasAttribute('data-gminvite')) { app.go('room'); return; }

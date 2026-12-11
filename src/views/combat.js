@@ -2628,7 +2628,7 @@ export function register(app) {
   }
 
   app.registerView({
-    id: 'combat', label: 'Combat', icon: '⚔', order: 40,
+    id: 'combat', label: 'Fight', icon: '⚔', order: 40,
     mount,
     update() { render(); },
   });

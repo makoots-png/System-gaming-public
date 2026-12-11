@@ -139,9 +139,9 @@ test('Settings groups General, Display, Sound & Alerts, and Save & Backup across
     });
   });
 
-  await test.step('Settings > Display holds Display with no Sound toggle, and #/device rewrites to #/settings', async () => {
+  await test.step('Settings > Display holds Display with no Sound toggle, and #/device rewrites to #/settings/display', async () => {
     await page.evaluate(() => { location.hash = '#/device'; });
-    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(page).toHaveURL(/#\/settings\/display$/);
     await expect(page.locator('#view-settings [data-settings-tab="display"]')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#view-settings [data-set-block] > h2')).toHaveText(['Display']);
     await expect(page.locator('#view-settings [data-set-block="display"]')).toBeVisible();
@@ -195,9 +195,9 @@ test('Settings groups General, Display, Sound & Alerts, and Save & Backup across
     expect((await save(page)).settings.sound).toBe(!before);
   });
 
-  await test.step('#/data rewrites to #/settings on the Save & Backup tab with all four blocks', async () => {
+  await test.step('#/data rewrites to #/settings/backup on the Backup and restore tab with all four blocks', async () => {
     await page.evaluate(() => { location.hash = '#/data'; });
-    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(page).toHaveURL(/#\/settings\/backup$/);
     await expect(page.locator('#view-settings [data-settings-tab="backup"]')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#view-settings [data-set-block="save-backup"] > h2')).toHaveText(['Export / Import', 'Backups', 'Custom content', 'Danger zone']);
     await expect(page.locator('#view-settings [data-set-block="save-backup"] h3')).toHaveText(['Storage']);

@@ -121,10 +121,15 @@ test('packPanels packs shown panels into top and columns, omits hidden panels, a
   expect(packPanels(['a', 'b'], { top: ['b'], cols: [] })).toEqual({ top: ['b', 'a'], cols: [] });
 });
 
-test('ROUTE_ALIASES in src/app.js maps device and data to settings tabs and is read by both app.go and route', () => {
-  expect(appJs).toMatch(/const ROUTE_ALIASES\s*=\s*\{[\s\S]*?device:\s*\{\s*view:\s*'settings',\s*tab:\s*'display'\s*\}[\s\S]*?data:\s*\{\s*view:\s*'settings',\s*tab:\s*'backup'\s*\}/);
-  expect(appJs).toMatch(/go\(id\)\s*\{[\s\S]*?aliasOf\(id\)/);
-  expect(appJs).toMatch(/function route\(\)\s*\{[\s\S]*?aliasOf\(id\)[\s\S]*?history\.replaceState\(null,\s*'',\s*'#\/'\s*\+\s*id\)/);
+test('PLACE_ALIASES in src/core/places.ts maps device and data to settings tabs and src/app.js routes through places.ts', async () => {
+  const { resolvePlace, parseHash } = await import('../src/core/places.ts');
+  expect(resolvePlace('device')).toEqual({ view: 'settings', tab: 'display' });
+  expect(resolvePlace('data')).toEqual({ view: 'settings', tab: 'backup' });
+  expect(parseHash('#/device')).toEqual({ view: 'settings', tab: 'display', part: null, aliased: true });
+  expect(parseHash('#/data')).toEqual({ view: 'settings', tab: 'backup', part: null, aliased: true });
+  expect(appJs).toMatch(/open\(placeId,\s*opts\)\s*\{[\s\S]*?resolvePlace\(placeId/);
+  expect(appJs).toMatch(/go\(id\)\s*\{[\s\S]*?resolvePlace\(id/);
+  expect(appJs).toMatch(/function route\(\)\s*\{[\s\S]*?parseHash\(location\.hash\)[\s\S]*?history\.replaceState\(/);
   expect(map.views.some(v => v.id === 'settings')).toBe(true);
   expect(map.views.some(v => v.id === 'device' || v.id === 'data')).toBe(false);
 });

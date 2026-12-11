@@ -171,7 +171,6 @@ export function register(app) {
   const A = () => app.api;
   const S = () => store.get();
   let root = null;
-  let pendingTarget = null;
   /** @type {{ previewId: string | null; undo: { id: string; name: string; prev: Record<string, unknown> } | null }} */
   let stylePanel = { previewId: null, undo: null };
 
@@ -1024,10 +1023,8 @@ export function register(app) {
     }
   }
 
-  function applyPendingTarget() {
-    if (!pendingTarget || !root) return;
-    const target = pendingTarget;
-    pendingTarget = null;
+  function openPart(target) {
+    if (!target || !root) return;
     clearFilter(false);
     if (target === 'switches') {
       $('#hr-switches')?.scrollIntoView({ block: 'start' });
@@ -1056,11 +1053,6 @@ export function register(app) {
     }
   }
 
-  app.on('view', ({ id }) => {
-    if (id === 'house-rules') applyPendingTarget();
-    else pendingTarget = null;
-  });
-
   app.api.houseRules = {
     paint(box) {
       if (!box) return;
@@ -1076,9 +1068,8 @@ export function register(app) {
       syncJson();
     },
     open(sectionId) {
-      pendingTarget = sectionId ? houseRulesTargetForSection(sectionId) : null;
-      app.go('house-rules');
-      if (pendingTarget && root && root.offsetParent !== null) applyPendingTarget();
+      const target = sectionId ? houseRulesTargetForSection(sectionId) : null;
+      app.open('house-rules', target ? { part: target } : undefined);
     },
   };
 
@@ -1088,6 +1079,7 @@ export function register(app) {
     icon: '¶',
     order: 63,
     gmOnly: true,
+    openPart,
     mount(el) {
       el.innerHTML = `<section class="win"><span class="cb"></span><h2>${esc(W.sectionTitle)}</h2><div id="gm-rules"></div></section>`;
       const box = el.querySelector('#gm-rules');

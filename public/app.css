@@ -721,6 +721,7 @@ html:has(> body > .overlay.show) > body > .toast-box,html:has(> body > .ob-overl
 .more-item .nl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:720px){
   .ui-sheet{bottom:calc(var(--nav-h) + var(--sab));max-height:min(82vh,calc(100vh - var(--nav-h) - var(--sab) - var(--sat) - 8px));max-height:min(82dvh,calc(100dvh - var(--nav-h) - var(--sab) - var(--sat) - 8px));padding-bottom:12px}
+  body:has(> .toast-box .toast) #more-sheet{max-height:calc(100vh - var(--nav-h) - var(--sab) - var(--sat) - 104px);max-height:calc(100dvh - var(--nav-h) - var(--sab) - var(--sat) - 104px)}
   .ui-sheet-backdrop{bottom:calc(var(--nav-h) + var(--sab))}
   .ui-sheet-head button{min-height:44px;min-width:44px}
 }

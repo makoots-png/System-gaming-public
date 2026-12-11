@@ -127,7 +127,6 @@ function cheatSheet() {
 export function register(app) {
   const { store, ui } = app;
   const { esc, fmt } = ui;
-  let pendingSection = null;
   const st = document.createElement('style'); st.dataset.css = 'rulesref'; st.textContent = ui.themed(CSS); document.head.appendChild(st);
 
   const sg = n => (n >= 0 ? '+' : '') + n;
@@ -480,10 +479,8 @@ export function register(app) {
     applyFilter(el);
   }
 
-  function applyPendingSection() {
-    if (!pendingSection) return;
-    const secId = pendingSection;
-    pendingSection = null;
+  function openPart(secId) {
+    if (!secId) return;
     const el = document.getElementById('view-rules');
     if (!el) return;
     const q = el.querySelector('[data-rr-q]');
@@ -494,20 +491,6 @@ export function register(app) {
     openSection(el.querySelector(`#rr-${secId}`), { scroll: true });
   }
 
-  app.on('view', ({ id }) => {
-    if (id === 'rules') applyPendingSection();
-    else pendingSection = null;
-  });
-
-  app.api.rules = {
-    open(sectionId) {
-      pendingSection = sectionId || null;
-      app.go('rules');
-      const el = document.getElementById('view-rules');
-      if (pendingSection && el && el.offsetParent !== null) applyPendingSection();
-    },
-  };
-
   app.drawer.register('rules', {
     mount: el => mountRules(el, true),
     update: el => updateRules(el, true),
@@ -515,7 +498,7 @@ export function register(app) {
   });
 
   app.registerView({
-    id: 'rules', label: 'Rules', icon: '§', order: 80,
+    id: 'rules', label: 'Rules', icon: '§', order: 80, openPart,
     mount: el => mountRules(el, false),
     update: el => updateRules(el, false),
   });
