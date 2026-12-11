@@ -26,7 +26,6 @@ import { postNews } from '../core/sync/connection.ts';
 import { COUNTED_WORDS, FAIL_WORDS, KIND_LABEL, questFields, questFieldsCss } from './quest-fields.js';
 import { oneOf } from '../core/one-of.ts';
 import { questGateNavCss, questGateNavHtml } from './quest-gate-nav.ts';
-import { editToggleHtml } from './edit-guard.ts';
 
 const TABS = [['active', 'Active'], ['done', 'Completed'], ['failed', 'Failed']];
 const TAB_KEYS = /** @type {const} */ (['active', 'done', 'failed']);
@@ -72,8 +71,10 @@ const STYLE = `
 .qr span{font-family:var(--font-mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--gold);border:1px solid rgba(245,190,79,.35);border-radius:4px;padding:1px 7px}
 .qdue{font-size:13px;color:var(--gold)}
 .qdue.over{color:var(--red)}
-.qa{display:flex;gap:6px;flex-wrap:wrap}
-.qa button{flex:1 1 auto}
+.qa{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.qa button{min-height:var(--ctl-h)}
+.qa button:not(.icon-btn){flex:1 1 auto}
+.qa [data-act="more"],.qa [data-act="chain-more"],.qa [data-act="rchain-more"]{margin-left:auto}
 .qf{margin-top:12px;display:flex;flex-direction:column;gap:10px}
 .qf[hidden]{display:none}
 @media (min-width:1100px){
@@ -82,7 +83,7 @@ const STYLE = `
   #view-quests [data-list]{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px;align-items:start}
   #view-quests [data-list]>.empty{grid-column:1/-1}
   .qc{max-width:680px}
-  .qa button{flex:0 0 auto}
+  .qa button:not(.icon-btn){flex:0 0 auto}
   .qf .qfx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;align-items:start}
   .qf .dlg-actions button{min-width:120px}
 }
@@ -434,12 +435,57 @@ export function register(app) {
         <button type="button" data-oi="${esc(q.id)}" data-i="${i}" aria-label="Increase ${esc(o.label)}">+</button>` : `<span class="qo-v">${esc(o.progress)}/${esc(o.target)}</span>`}</span>
       <div class="qo-bar" role="progressbar" aria-label="${esc(o.label)} progress" aria-valuemin="0" aria-valuemax="${esc(o.target)}" aria-valuenow="${esc(o.progress)}" data-qbar="${esc(q.id)}:${i}" data-f="${f}"><i style="--f:${f}"></i></div></div>`;
   };
+  /**
+   * Primary (inline) and overflow ("⋯") actions for a quest card.
+   * Keeps Complete (when live and hand-completable) and Edit (when allowed) inline; moves Fail, Reopen, Issue to…, and Delete under "⋯".
+   * @returns {{ primary: readonly { act: string; attr: string; label: string; primary?: boolean }[]; more: readonly { act: string; label: string; danger?: boolean }[] }}
+   */
+  function questActions(q, gm, h) {
+    const live = q.status === 'active', lock = !mayChange(q);
+    const del = !lock && canDeleteQuest(h.penalty, q.id, role());
+    const primary = [
+      ...(live && COMPLETER[completerOf(q)].button ? [{ act: 'done', attr: 'data-done', label: 'Complete', primary: true }] : []),
+      ...(!lock ? [{ act: 'edit', attr: 'data-edit', label: 'Edit' }] : []),
+    ];
+    const more = [
+      ...(live ? [{ act: 'fail', label: 'Fail' }] : []),
+      ...(q.status === 'failed' && !q.chainId ? [{ act: 'reopen', label: 'Reopen' }] : []),
+      ...(gm ? [{ act: 'issue', label: 'Issue to…' }] : []),
+      ...(del ? [{ act: 'del', label: 'Delete', danger: true }] : []),
+    ];
+    return { primary, more };
+  }
+
+  /** Runs a single quest-card action `act` on quest `qid` (from an inline primary button or from the "⋯" menu). */
+  async function runQuestAct(el, act, qid) {
+    const h = store.active(), q = h.quests.find(x => x.id === qid);
+    if (!q) return;
+    if (act === 'edit') { if (mayChange(q)) openForm(el, q); return; }
+    if (act === 'done') { if (await ui.confirm({ title: 'Complete quest?', body: q.title, confirmLabel: 'Complete quest' })) complete(h.id, q.id); return; }
+    if (act === 'fail') { if (await ui.confirm({ title: 'Fail quest?', body: q.title, danger: true, confirmLabel: 'Fail quest' })) fail(h.id, q.id); return; }
+    if (act === 'reopen') {
+      const r = store.apply('quest-reopen', atHunter(h.id, x => reopenQuest(x, q.id, iso())));
+      // a quest past its due time reopens with a new one: the form opens for it
+      if (!ui.wrote('! Quest', r, REOPEN_WORDS) && 'why' in r && r.why === 'pastDue') openForm(el, store.active().quests.find(x => x.id === q.id));
+      return;
+    }
+    if (act === 'issue') { if (app.isGM()) await issueTo(q.id); return; }
+    if (act === 'del') {
+      const pardon = h.penalty && h.penalty.questId === q.id;
+      if (await ui.confirm({ title: 'Delete quest?', body: pardon ? `${q.title}. Deleting it clears ${h.name}'s penalty.` : q.title, danger: true, confirmLabel: 'Delete quest' })) deleteQuest(h.id, q.id);
+    }
+  }
+
   const cardHtml = (q, gm, h) => {
-    const rw = rewardLines(q.rewards), cost = rewardLines(q.onFail), live = q.status === 'active';
+    const rw = rewardLines(q.rewards), cost = rewardLines(q.onFail);
     const due = q.dueAt ? `<div class="qdue${overdue(q, Date.now()) ? ' over' : ''}">Due ${esc(new Date(q.dueAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</div>` : '';
     const st = q.status === 'done' ? 'Done' : q.status === 'failed' ? 'Failed' : '';
-    const id = esc(q.id), blocks = q.from === 'gm', lock = !mayChange(q), counted = systemCounts(q, h.jobChain);
-    const del = !lock && canDeleteQuest(h.penalty, q.id, role());
+    const id = esc(q.id), blocks = q.from === 'gm', counted = systemCounts(q, h.jobChain);
+    const { primary, more } = questActions(q, gm, h);
+    const acts = !primary.length && !more.length ? '' : [
+      ...primary.map(a => `<button type="button"${a.primary ? ' class="primary"' : ''} ${a.attr}="${id}">${esc(a.label)}</button>`),
+      ...(more.length ? [`<button type="button" class="icon-btn" data-act="more" data-qid="${id}" aria-label="More for ${esc(q.title)}" aria-haspopup="dialog">⋯</button>`] : []),
+    ].join('');
     return `<li class="qc kind-${esc(q.kind)} ${esc(q.status)}${q.status === 'done' ? ' done' : ''}" data-qid="${id}" data-st="${esc(q.status)}">
       <div class="qc-head"><span class="qk k-${esc(q.kind)}">${esc(KIND_LABEL[q.kind] || q.kind)}</span>${q.secret ? `<span class="qk qs" data-secret>${esc(SECRET_WORDS.chip)}</span>` : ''}<h3 class="qc-title">${esc(q.title)}</h3>${st ? `<span class="qc-st">${st}</span>` : ''}</div>
       ${q.secret ? `<p class="qc-secret">${esc(SECRET_WORDS.line)}</p>` : ''}
@@ -453,13 +499,7 @@ export function register(app) {
       ${due}${rw.length ? `<div class="qr" aria-label="Rewards">${rw.map(r => `<span>${esc(r)}</span>`).join('')}</div>` : ''}
       ${cost.length ? `<div class="qb pen" data-onfail><h4>${esc(FAIL_WORDS.legend)}</h4><div class="qr">${cost.map(r => `<span>${esc(r)}</span>`).join('')}</div></div>` : ''}
       ${q.penaltyText ? `<div class="qb pen"><h4>Penalty</h4><p>${esc(q.penaltyText)}</p></div>` : ''}`}
-      <div class="qa">
-        ${live ? `${COMPLETER[completerOf(q)].button ? `<button type="button" class="primary" data-done="${id}">Complete</button>` : ''}<button type="button" data-fail="${id}">Fail</button>` : ''}
-        ${q.status === 'failed' && !q.chainId ? `<button type="button" data-reopen="${id}">Reopen</button>` : ''}
-        ${lock ? '' : `<button type="button" data-edit="${id}">Edit</button>`}
-        ${gm ? `<button type="button" data-issue="${id}">Issue to…</button>` : ''}
-        ${del ? `<button type="button" class="danger" data-del="${id}" data-edit-del aria-label="Delete quest ${esc(q.title)}">Delete</button>` : ''}
-      </div></li>`;
+      ${acts ? `<div class="qa">${acts}</div>` : ''}</li>`;
   };
 
   function tick(el) {
@@ -594,7 +634,7 @@ export function register(app) {
       const c = sh && sh.data.jobChain;
       if (c && c.status === 'failed' && isChainJob(c.job)) {
         rows.push(`<li class="failed"><span><span class="who">${esc(r.name)}</span> · Job Change failed: ${esc(c.job)}, step ${esc(c.step)} of 3</span>
-          <span class="qa"><button type="button" data-rchain="${esc(r.key)}" data-kind="reissue" data-job="${esc(c.job)}">Reissue</button><button type="button" class="danger" data-rchain="${esc(r.key)}" data-kind="abandon" data-job="${esc(c.job)}" data-edit-del>Abandon</button></span></li>`);
+          <span class="qa"><button type="button" data-rchain="${esc(r.key)}" data-kind="reissue" data-job="${esc(c.job)}">Reissue</button><button type="button" class="icon-btn" data-act="rchain-more" data-rchain="${esc(r.key)}" data-job="${esc(c.job)}" data-who="${esc(r.name)}" aria-label="More for ${esc(r.name)} Job Change" aria-haspopup="dialog">⋯</button></span></li>`);
       }
     }
     const show = app.isGM() && remotes().length > 0;
@@ -633,7 +673,7 @@ export function register(app) {
       el.innerHTML = `<section class="win"><span class="cb"></span>${questGateNavHtml('quests')}<h2>Quest Log</h2>
         <div class="warn" data-warn hidden role="status"></div>
         <div class="q-top"><div class="q-tabs seg" role="tablist" aria-label="Quest lists" data-tabs></div>
-          <span>${editToggleHtml()} <button type="button" data-chain hidden>Issue Job Change Quest</button> <button type="button" class="primary" data-new>+ New quest</button></span></div>
+          <span><button type="button" data-chain hidden>Issue Job Change Quest</button> <button type="button" class="primary" data-new>+ New quest</button></span></div>
         <div class="qc failed" data-jobchain hidden></div>
         <p class="q-reset" data-countdown hidden></p>
         <ul class="plain" data-list></ul>
@@ -664,32 +704,38 @@ export function register(app) {
         if (b.closest('[data-tabs]')) { tab = oneOf(d.tab, TAB_KEYS, 'active'); this.update(el); return; }
         if ('new' in d) return openForm(el, null);
         if ('chain' in d) { if (app.isGM()) pickChain(); return; }
+        if (d.act === 'rchain-more' && d.rchain && app.isGM()) {
+          const who = d.who || 'this hunter', job = d.job || '';
+          const picked = await ui.more(`${who}: ${job}`, [{ label: 'Abandon', value: 'abandon', danger: true }], { tag: 'Quests' });
+          if (picked === 'abandon' && await ui.confirm({ title: 'Abandon the Job Change?', body: `${who} will not become a ${job}.`, danger: true, confirmLabel: 'Abandon Job Change' })) {
+            return sendChain(d.rchain, job, 'abandon');
+          }
+          return;
+        }
         if (d.rchain && app.isGM() && (d.kind === 'reissue' || d.kind === 'abandon')) return sendChain(d.rchain, d.job, d.kind);
         if ('cancel' in d) { formMoved(el, { type: 'cancelled' }); return; }
         if ('jobpreset' in d) { questForm.set({ kind: 'job', title: `Job Change: ${questForm.value().rewards.job || ''}` }); autoTitle = true; questForm.rewards.ensure('job'); return; }
-        if (d.edit) { const q = find(d.edit); if (q && mayChange(q)) openForm(el, q); return; }
-        if (d.done) { const q = find(d.done); if (q && await ui.confirm({ title: 'Complete quest?', body: q.title, confirmLabel: 'Complete quest' })) complete(h.id, d.done); return; }
-        if (d.fail) { const q = find(d.fail); if (q && await ui.confirm({ title: 'Fail quest?', body: q.title, danger: true, confirmLabel: 'Fail quest' })) fail(h.id, d.fail); return; }
-        if (d.reopen) {
-          const r = store.apply('quest-reopen', atHunter(h.id, x => reopenQuest(x, d.reopen, iso())));
-          // a quest past its due time reopens with a new one: the form opens for it
-          if (!ui.wrote('! Quest', r, REOPEN_WORDS) && 'why' in r && r.why === 'pastDue') openForm(el, find(d.reopen));
+        if (d.edit) { await runQuestAct(el, 'edit', d.edit); return; }
+        if (d.done) { await runQuestAct(el, 'done', d.done); return; }
+        if (d.act === 'more' && d.qid) {
+          const q = find(d.qid); if (!q) return;
+          const { more } = questActions(q, app.isGM(), h);
+          if (!more.length) return;
+          const picked = await ui.more(q.title, more.map(a => ({ label: a.label, value: a.act, ...(a.danger ? { danger: true } : {}) })), { tag: 'Quests' });
+          if (picked) await runQuestAct(el, picked, q.id);
           return;
         }
-        if (d.issue) return issueTo(d.issue);
         if ('reissue' in d) {
           const c = h.jobChain;
           if (c && ui.wrote('! Quest', chainEvent(h.id, next => ({ type: 'reissued', by: role(), questId: next('q'), level: h.level, at: iso() })), CHAIN_WORDS)) ui.toast('! Quest', `Job Change quest reissued (${c.job}).`);
           return;
         }
-        if ('abandon' in d) {
-          const c = h.jobChain;
-          if (c && await ui.confirm({ title: 'Abandon the Job Change?', body: `${h.name} will not become a ${c.job}.`, danger: true, confirmLabel: 'Abandon Job Change' })) ui.wrote('! Quest', chainEvent(h.id, () => ({ type: 'abandoned', by: role() })), CHAIN_WORDS);
-          return;
-        }
-        if (d.del) {
-          const q = find(d.del), pardon = q && h.penalty && h.penalty.questId === q.id;
-          if (q && await ui.confirm({ title: 'Delete quest?', body: pardon ? `${q.title}. Deleting it clears ${h.name}'s penalty.` : q.title, danger: true, confirmLabel: 'Delete quest' })) deleteQuest(h.id, q.id);
+        if (d.act === 'chain-more') {
+          const c = h.jobChain; if (!c || !app.isGM()) return;
+          const picked = await ui.more(`Job Change: ${c.job}`, [{ label: 'Abandon', value: 'abandon', danger: true }], { tag: 'Quests' });
+          if (picked === 'abandon' && await ui.confirm({ title: 'Abandon the Job Change?', body: `${h.name} will not become a ${c.job}.`, danger: true, confirmLabel: 'Abandon Job Change' })) {
+            ui.wrote('! Quest', chainEvent(h.id, () => ({ type: 'abandoned', by: role() })), CHAIN_WORDS);
+          }
           return;
         }
         const qid = d.od || d.oi || d.os, i = Number(d.i);
@@ -722,7 +768,7 @@ export function register(app) {
       failedBox.hidden = !canReissue(chain);
       failedBox.innerHTML = canReissue(chain) ? `<div class="qc-head"><span class="qk k-job">Job Change</span><h3 class="qc-title">Job Change failed: ${esc(chain.job)}, step ${esc(chain.step)} of 3</h3><span class="qc-st">Failed</span></div>
         <p class="qc-desc">${gm ? 'Reissue the step to let the hunter try again, or abandon the Job Change.' : 'The GM can reissue it.'}</p>
-        ${gm ? '<div class="qa"><button type="button" class="primary" data-reissue>Reissue</button><button type="button" class="danger" data-abandon data-edit-del>Abandon</button></div>' : ''}` : '';
+        ${gm ? '<div class="qa"><button type="button" class="primary" data-reissue>Reissue</button><button type="button" class="icon-btn" data-act="chain-more" aria-label="More for Job Change" aria-haspopup="dialog">⋯</button></div>' : ''}` : '';
       el.querySelector('[data-countdown]').hidden = !(tab === 'active' && sets.active.some(q => q.kind === 'daily'));
       // the form opened for another hunter or role closes (quest-form.ts `seen`)
       formMoved(el, { type: 'seen', role: gm ? 'gm' : 'player', hid: h.id });

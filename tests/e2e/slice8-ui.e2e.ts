@@ -121,31 +121,46 @@ test('Edit mode guard hides deletes during live play, resets on route change and
     hunterApp.api.inventory.addItem(h.id, g);
   }, adhoc({ name: 'Guard Dagger', rar: 'common', type: 'weapon', slot: 'weapon' }));
 
+  // Bag, Skills, and Quests retire page-level Edit toggles (secondary actions and Delete/Remove sit under ⋯)
   await statusTab(gm, 'gear');
   const inv = gm.locator('[data-panel="inventory"]');
-  const delBtn = inv.locator('.inv-card', { hasText: 'Guard Dagger' }).locator('[data-del]');
-  const editItemBtn = inv.locator('.inv-card', { hasText: 'Guard Dagger' }).locator('[data-edit-item]');
-  await expect(delBtn).toBeHidden();
-  await expect(editItemBtn, 'non-destructive Edit button stays visible').toBeVisible();
+  await expect(inv.locator('button[data-edit-mode]')).toHaveCount(0);
+  const dagger = inv.locator('.inv-card', { hasText: 'Guard Dagger' });
+  await expect(dagger.locator('[data-del]')).toHaveCount(0);
+  await expect(dagger.locator('[data-equip]')).toBeVisible();
+  await expect(dagger.locator('[data-act="more"]')).toBeVisible();
 
-  await enableEditMode(gm, inv);
+  await statusTab(gm, 'skills');
+  await expect(gm.locator('[data-panel="skills"] button[data-edit-mode]')).toHaveCount(0);
+  await go(gm, 'quests');
+  await expect(gm.locator('#view-quests button[data-edit-mode]')).toHaveCount(0);
+
+  // Screens with inline deletes (Party) still guard deletes behind Edit, reset on route change, and never persist across reload
+  await statusTab(gm, 'build');
+  const party = gm.locator('[data-panel="party"]');
+  const delBtn = party.locator('li', { hasText: 'Brakk Ironhide' }).locator('[data-pdel]');
+  const renameBtn = party.locator('li', { hasText: 'Brakk Ironhide' }).locator('[data-pren]');
+  await expect(delBtn).toBeHidden();
+  await expect(renameBtn, 'non-destructive Rename button stays visible').toBeVisible();
+
+  await enableEditMode(gm, party);
   await expect(delBtn).toBeVisible();
-  await expect(inv.locator('button[data-edit-mode]:visible').first()).toHaveText('Done');
+  await expect(party.locator('button[data-edit-mode]:visible').first()).toHaveText('Done');
 
   // Auto-resets off on route change
   await go(gm, 'quests');
   await expect(gm.locator('body')).not.toHaveAttribute('data-edit-mode', 'on');
-  await statusTab(gm, 'gear');
+  await statusTab(gm, 'build');
   await expect(delBtn).toBeHidden();
 
   // Never persists across reload
-  await enableEditMode(gm, inv);
+  await enableEditMode(gm, party);
   await expect(delBtn).toBeVisible();
   await gm.reload();
-  await statusTab(gm, 'gear');
+  await statusTab(gm, 'build');
   await expect(delBtn).toBeHidden();
 
-  // Player sees no Edit toggle on GM-only delete screens (Bestiary, Gates, Titles)
+  // Player sees no Edit toggle on GM-only delete screens (Bestiary, Gates, Titles) or retired screens (Quests, Bag, Skills)
   const player = (await device('player-guard')).page;
   await onboardPlayer(player, 'Mira Guard');
   await dismissAll(player, 4);
@@ -153,6 +168,12 @@ test('Edit mode guard hides deletes during live play, resets on route change and
   await expect(player.locator('#view-bestiary button[data-edit-mode]:visible')).toHaveCount(0);
   await go(player, 'gates');
   await expect(player.locator('#view-gates button[data-edit-mode]:visible')).toHaveCount(0);
+  await go(player, 'quests');
+  await expect(player.locator('#view-quests button[data-edit-mode]:visible')).toHaveCount(0);
+  await statusTab(player, 'gear');
+  await expect(player.locator('[data-panel="inventory"] button[data-edit-mode]:visible')).toHaveCount(0);
+  await statusTab(player, 'skills');
+  await expect(player.locator('[data-panel="skills"] button[data-edit-mode]:visible')).toHaveCount(0);
   await statusTab(player, 'build');
   await expect(player.locator('[data-panel="titles"] button[data-edit-mode]:visible')).toHaveCount(0);
   await expect(player.locator('[data-panel="party"] button[data-edit-mode]:visible')).toHaveCount(1);

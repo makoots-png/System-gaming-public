@@ -2,7 +2,7 @@
 // economy design section 5): a dead hunter's way back that the screen names, used from the bag; one of each rank, which
 // raises a hunter of its rank or lower, at a cost in levels; sold in the shop at its rank's price and never bought back;
 // given by the GM in any reward; the shop closed to the dead. Driven through the UI; the store sets up and reads.
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, inspectHunter, activeHunter, type Page } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, inspectHunter, activeHunter, rowMoreLabels, type Page } from './helpers.ts';
 import { raisedLine } from '../../src/core/hunter/grant.ts';
 import { SHOP_CLOSED } from '../../src/core/hunter/inventory.ts';
 import { USE_WORDS } from '../../src/core/hunter/use.ts';
@@ -40,7 +40,7 @@ test('a dead hunter alone reads the way back on the sheet, uses a Resurrection C
   await expect(death.locator('[data-life]')).toHaveText('Dead');
   await expect(death.locator('[data-wayback]')).toHaveText(`${WAYS_BACK} brings you back and removes every status.`);
   await statusTab(page, 'gear');
-  await expect(crystalCard(page).locator('[data-sell]'), 'a crystal is not bought back').toHaveCount(0);
+  expect((await rowMoreLabels(page, crystalCard(page))).filter(l => l.startsWith('Sell')), 'a crystal is not bought back').toEqual([]);
   await crystalCard(page).locator('[data-use]').tap();
   await expect(page.locator('#toasts .toast').last()).toContainText(`Resurrection Crystal (E) used: ${raisedLine(1, 1)}.`);
   const h = await activeHunter(page);
@@ -149,8 +149,9 @@ test('a dead hunter opens the shop and reads that it is closed, with the ways ba
     hunterApp.api.inventory.addItem(h.id, { kind: 'ref', defId, qty: 1 });
   });
   await statusTab(page, 'gear');
-  await expect(page.locator('#view-status [data-item]').filter({ hasText: 'Health Potion (E)' }), 'a potion, which a living hunter can sell').toBeVisible();
-  await expect(page.locator('#view-status [data-sell]')).toHaveCount(0);
+  const potion = page.locator('#view-status [data-item]').filter({ hasText: 'Health Potion (E)' });
+  await expect(potion, 'a potion, which a living hunter can sell').toBeVisible();
+  expect((await rowMoreLabels(page, potion)).filter(l => l.startsWith('Sell'))).toEqual([]);
   await page.locator('#view-status [data-tab="shop"]').tap();
   await expect(page.locator('#view-status [data-shop-closed]')).toHaveText(SHOP_CLOSED);
   await expect(page.locator('#view-status [data-shopitem="Resurrection Crystal (E)"]'), 'the list still shows what the shop sells').toBeVisible();

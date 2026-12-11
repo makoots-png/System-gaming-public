@@ -2,7 +2,7 @@
 // Waiting queue for reported uses & player words excluding trades, and self-contained action sheets).
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WORD_WORDS } from '../../src/core/sync/word.ts';
-import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmAction, gmSection, inspectHunter, activeHunter, answerWindow, LAPTOP, SMALL_PHONE, adhoc } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmAction, gmSection, inspectHunter, activeHunter, answerWindow, bagAct, LAPTOP, SMALL_PHONE, adhoc } from './helpers.ts';
 
 test('GM Table is live play only and Prep is its own view with Make row, Story running pill, and Roll table to Quest sheet', async ({ device }) => {
   const gm = (await device('gm', { viewport: SMALL_PHONE })).page;
@@ -165,7 +165,7 @@ test('live room: Inspector reads remoteSheets without extra sends, Waiting takes
     }, adhoc({ name: 'Brass Coin', type: 'consumable', rar: 'common' }));
     await statusTab(mira, 'gear');
     const bagPanel = mira.locator('[data-panel="inventory"]');
-    await bagPanel.getByRole('button', { name: 'Give Brass Coin' }).tap();
+    await bagAct(mira, bagPanel.locator('.inv-card', { hasText: 'Brass Coin' }), 'give');
     const tradeWin = mira.locator('.sys-overlay.show', { hasText: 'Give Brass Coin' });
     await expect(tradeWin).toBeVisible();
     await tradeWin.locator('[data-tr-to]', { hasText: 'Brakk' }).tap();

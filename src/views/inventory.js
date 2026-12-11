@@ -13,7 +13,6 @@ import { itemIcon } from '../core/registry/icon-defaults.ts';
 import { icon, sprite } from './icons.ts';
 import { enter, flash } from './motion.ts';
 import { placeIcon } from '../core/places.ts';
-import { editToggleHtml } from './edit-guard.ts';
 import { BAG_EDIT_WORDS, BORROW_WORDS, GEAR_WORDS, SHOP_CLOSED, SHOP_STOCK_WORDS, addGold, bagEdit, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, handLockedBy, heldItem, inShop, putItem, removeItem, sell, sellable, sellPrice as sellPriceOf, sellTotal, shopCreditLine, shopOpen, shopToggled, stackOf, unequip, wearMove, wearPlan, withShop, wornCount, wornOf, writeShopItem } from '../core/hunter/inventory.ts';
 import { CRYSTAL_BUYERS, CRYSTAL_WORDS, addCrystal, buyerRate, buyerStatus, defaultBuyer, sellCrystalStep, sellPlan } from '../core/hunter/crystal.ts';
 import { stepTime } from '../core/day.ts';
@@ -434,7 +433,9 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
 .inv-card .meta{font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .inv-card:has(.dt) .meta{display:block;-webkit-line-clamp:unset;overflow:visible}
 .inv-slots{display:flex;flex-direction:column;gap:8px}
-.inv-card .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.inv-card .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:auto}
+.inv-card .acts button{min-height:var(--ctl-h)}
+.inv-card .acts [data-act="more"]{margin-left:auto}
 .inv-card .acts button.eq-blocked{opacity:.65}
 .inv-card.eq{border-color:var(--border-2)}
 .inv-qty{font-family:var(--font-mono);font-size:13px;color:var(--ice);font-variant-numeric:tabular-nums}
@@ -585,7 +586,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
             <input type="text" name="bag-q" maxlength="60" placeholder="Search bag by name, rarity, or type" aria-label="Search bag items" autocomplete="off" spellcheck="false">
             <button type="button" class="quiet inv-q-clear" data-bag-clear hidden>Clear</button>
           </div>
-          <div class="inv-bar">${ui.field('Filter by type', `<select name="filter"><option value="all">All types</option>${ITEM_TYPES.map(t => `<option value="${t}">${cap(t)}</option>`).join('')}</select>`)}${editToggleHtml()}</div>
+          <div class="inv-bar">${ui.field('Filter by type', `<select name="filter"><option value="all">All types</option>${ITEM_TYPES.map(t => `<option value="${t}">${cap(t)}</option>`).join('')}</select>`)}</div>
           <ul class="plain inv-grid" data-list></ul>
           <div class="inv-bar inv-add-bar"><button type="button" class="primary" data-additem>New item</button></div>
         </div>
@@ -747,6 +748,50 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         }
       };
 
+      /**
+       * Runs a single bag-item action `act` on item `itemId` for hunter `hid` (from an inline primary button or from the "⋯" menu).
+       */
+      const runItemAct = async (hid, itemId, act) => {
+        const h = store.hunter(hid); if (!h) return;
+        if (act === 'use') {
+          const R = rules(), keyIt = usableKey(h, itemId, R);
+          if (keyIt) {
+            const yes = await ui.confirm({
+              title: `Use ${keyIt.name}?`,
+              body: gateKeyConfirmText(keyIt.name, keyIt.key.rank, R.solo.stays, keyCeiling(keyIt.key.rank, R)),
+              confirmLabel: 'Open gate',
+            });
+            if (yes) app.api.gates.useKey(hid, itemId);
+            return;
+          }
+          api.use(hid, itemId);
+        } else if (act === 'equip') {
+          api.equip(hid, itemId);
+        } else if (act === 'unequip') {
+          const worn = wornOf(h, rules()), s = SLOTS.find(k => worn[k] === itemId);
+          if (s) api.unequip(hid, s);
+        } else if (act === 'edit') {
+          const it = heldItem(h, itemId, rules());
+          if (it && !wearRefused(h, it.id, 'edit')) await editLine(h, it);
+        } else if (act === 'sell') {
+          const it = heldItem(h, itemId, rules());
+          if (!it || wearRefused(h, it.id, 'remove')) return;
+          let n = 1;
+          if (it.qty > 1) { n = await ui.promptNum({ title: `Sell ${it.name}`, label: `Quantity to sell (${fmt(sellPrice(it))} gold each)`, value: 1, min: 1, max: it.qty }); if (!n) return; }
+          else if (!(await ui.confirm({ title: 'Sell item?', body: `${it.name} for ${fmt(sellPrice(it))} gold`, confirmLabel: 'Sell item' }))) return;
+          const got = api.sell(hid, it.id, n);
+          if (got) ui.toast('System', `Sold ${it.name} for ${fmt(got)} gold.`);
+        } else if (act === 'give') {
+          void app.api.trade.give(hid, itemId);
+        } else if (act === 'del') {
+          const it = heldItem(h, itemId, rules());
+          if (!it || wearRefused(h, it.id, 'remove')) return;
+          if (await ui.confirm({ title: 'Remove item?', body: it.name, danger: true, confirmLabel: 'Remove item' })) {
+            ui.wrote('System', onBag(h.id, 'item-del', x => removeItem(x, it.id, inFight(h.id), rules())), GEAR_WORDS);
+          }
+        }
+      };
+
       el.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
         const h = store.active(), id = h.id, d = b.dataset;
@@ -759,35 +804,19 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         } else if (b.hasAttribute('data-sell-crystal')) {
           await openSellCrystal(id);
         } else if (b.hasAttribute('data-give-gold')) void app.api.trade.give(id, null);
-        else if (d.give) void app.api.trade.give(id, d.give);
-        else if (d.use) {
-          const R = rules(), keyIt = usableKey(h, d.use, R);
-          if (keyIt) {
-            const yes = await ui.confirm({
-              title: `Use ${keyIt.name}?`,
-              body: gateKeyConfirmText(keyIt.name, keyIt.key.rank, R.solo.stays, keyCeiling(keyIt.key.rank, R)),
-              confirmLabel: 'Open gate',
-            });
-            if (yes) app.api.gates.useKey(id, d.use);
-            return;
-          }
-          api.use(id, d.use);
-        }
-        else if (d.equip) api.equip(id, d.equip);
-        else if (d.unequipItem) { const worn = wornOf(h, rules()), s = SLOTS.find(k => worn[k] === d.unequipItem); if (s) api.unequip(id, s); }
-        else if (d.sell) {
-          const it = heldItem(h, d.sell, rules()); if (!it || wearRefused(h, it.id, 'remove')) return;
-          let n = 1;
-          if (it.qty > 1) { n = await ui.promptNum({ title: `Sell ${it.name}`, label: `Quantity to sell (${fmt(sellPrice(it))} gold each)`, value: 1, min: 1, max: it.qty }); if (!n) return; }
-          else if (!(await ui.confirm({ title: 'Sell item?', body: `${it.name} for ${fmt(sellPrice(it))} gold`, confirmLabel: 'Sell item' }))) return;
-          const got = api.sell(id, it.id, n);
-          if (got) ui.toast('System', `Sold ${it.name} for ${fmt(got)} gold.`);
-        } else if (d.del) {
-          const it = heldItem(h, d.del, rules());
-          if (!it || wearRefused(h, it.id, 'remove')) return;
-          if (await ui.confirm({ title: 'Remove item?', body: it.name, danger: true, confirmLabel: 'Remove item' })) ui.wrote('System', onBag(h.id, 'item-del', x => removeItem(x, it.id, inFight(h.id), rules())), GEAR_WORDS);
-        } else if (d.editItem) { const it = heldItem(h, d.editItem, rules()); if (it && !wearRefused(h, it.id, 'edit')) await editLine(h, it); }
-        else if (d.buy !== undefined) {
+        else if (d.use) await runItemAct(id, d.use, 'use');
+        else if (d.equip) await runItemAct(id, d.equip, 'equip');
+        else if (d.unequipItem) await runItemAct(id, d.unequipItem, 'unequip');
+        else if (d.act === 'more' && d.itemMore) {
+          const R = rules(), it = heldItem(h, d.itemMore, R); if (!it) return;
+          const eq = Object.values(wornOf(h, R)).includes(it.id);
+          const line = h.items.find(x => x.id === it.id);
+          const edits = !!line && bagEdit(line, app.seat(), store.get().library.catalogId) !== 'none';
+          const { more } = bagItemActions(h, it, eq, edits, shopOpen(h), R);
+          if (!more.length) return;
+          const picked = await ui.more(it.name, more.map(a => ({ label: a.label, value: a.act, ...(a.danger ? { danger: true } : {}) })), { tag: 'Bag' });
+          if (picked) await runItemAct(id, it.id, picked);
+        } else if (d.buy !== undefined) {
           const tpl = shopItems()[Number(d.buy)]; if (!tpl) return;
           const R = rules(), plan = buyPlan(h, tpl, R);
           if (!isRefused(plan) && plan.borrow > 0) {
@@ -814,6 +843,33 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
     },
     update(el) { renderInvBody(el); },
   });
+  /**
+   * Primary (inline) and overflow ("⋯") actions for a bag item card.
+   * Keeps Use / Open gate or Equip / Swap / Unequip inline; moves Edit, Sell, Give, and Remove under "⋯".
+   * @returns {{ primary: readonly { attr: string; label: string; aria: string; cls?: string }[]; more: readonly { act: string; label: string; danger?: boolean }[] }}
+   */
+  function bagItemActions(h, i, eq, edits, open, R) {
+    const plan = i.slot && !eq ? wearPlan(h, i.id, false, R) : null;
+    const swap = !!(plan && !isRefused(plan) && plan.replaces.length > 0);
+    const blocked = !!(plan && isRefused(plan));
+    const primary = [
+      ...(i.type === 'consumable' ? [{ attr: 'data-use', label: 'Use', aria: `Use ${i.name}` }]
+        : i.type === 'key' && i.key ? [{ attr: 'data-use', label: 'Open gate', aria: `Open gate with ${i.name}`, cls: 'primary' }]
+          : []),
+      ...(i.slot ? (eq
+        ? [{ attr: 'data-unequip-item', label: 'Unequip', aria: `Unequip ${i.name}` }]
+        : [{ attr: 'data-equip', label: swap ? 'Swap' : 'Equip', aria: `${swap ? 'Swap' : 'Equip'} ${i.name}`, ...(blocked ? { cls: 'eq-blocked' } : {}) }])
+        : []),
+    ];
+    const more = [
+      ...(edits ? [{ act: 'edit', label: 'Edit' }] : []),
+      ...(sellable(i) && open ? [{ act: 'sell', label: `Sell for ${fmt(sellPrice(i))} gold` }] : []),
+      ...(!eq ? [{ act: 'give', label: 'Give' }] : []),
+      { act: 'del', label: 'Remove', danger: true },
+    ];
+    return { primary, more };
+  }
+
   function renderInvBody(el) {
       const wantReveal = reveal && !reveal.done ? reveal : null;
       if (reveal && reveal.done) reveal = null;
@@ -851,19 +907,14 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         el.querySelector('[data-list]').innerHTML = list.length ? list.map(i => {
           const eq = equippedIds.has(i.id), line = h.items.find(x => x.id === i.id);
           const edits = !!line && bagEdit(line, app.seat(), own) !== 'none';
-          const plan = i.slot && !eq ? wearPlan(h, i.id, false, R) : null;
-          const swap = !!(plan && !isRefused(plan) && plan.replaces.length > 0);
-          const blocked = !!(plan && isRefused(plan));
+          const { primary, more } = bagItemActions(h, i, eq, edits, open, R);
+          const acts = [
+            ...primary.map(a => `<button type="button"${a.cls ? ` class="${a.cls}"` : ''} ${a.attr}="${esc(i.id)}" aria-label="${esc(a.aria)}">${esc(a.label)}</button>`),
+            ...(more.length ? [`<button type="button" class="icon-btn" data-act="more" data-item-more="${esc(i.id)}" aria-label="More for ${esc(i.name)}" aria-haspopup="dialog">⋯</button>`] : []),
+          ].join('');
           return `<li class="inv-card${eq ? ' eq' : ''}" data-item="${esc(i.id)}"><div class="top">${pic(i)}${nameBtn('inv-items', i.id, i)}${i.twoHanded ? '<span class="inv-qty">2H</span>' : ''}${chip(i.rar)}${i.qty > 1 ? `<span class="inv-qty">×${esc(i.qty)}</span>` : ''}${eq ? '<span class="inv-qty">equipped</span>' : ''}</div>
             ${itemDetail('inv-items', i.id, i, h)}${metaLine(i) ? `<div class="meta">${metaLine(i)}</div>` : ''}
-            <div class="acts">
-              ${i.type === 'consumable' ? `<button type="button" data-use="${esc(i.id)}" aria-label="Use ${esc(i.name)}">Use</button>` : i.type === 'key' && i.key ? `<button type="button" class="primary" data-use="${esc(i.id)}" aria-label="Open gate with ${esc(i.name)}">Open gate</button>` : ''}
-              ${i.slot ? (eq ? `<button type="button" data-unequip-item="${esc(i.id)}" aria-label="Unequip ${esc(i.name)}">Unequip</button>` : `<button type="button"${blocked ? ' class="eq-blocked"' : ''} data-equip="${esc(i.id)}" aria-label="${swap ? 'Swap' : 'Equip'} ${esc(i.name)}">${swap ? 'Swap' : 'Equip'}</button>`) : ''}
-              ${edits ? `<button type="button" data-edit-item="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">Edit</button>` : ''}
-              ${sellable(i) && open ? `<button type="button" data-sell="${esc(i.id)}" aria-label="Sell ${esc(i.name)}">Sell ${fmt(sellPrice(i))}g</button>` : ''}
-              ${eq ? '' : `<button type="button" data-give="${esc(i.id)}" aria-label="Give ${esc(i.name)}">Give</button>`}
-              <button type="button" class="icon-btn danger" data-del="${esc(i.id)}" data-edit-del aria-label="Remove item ${esc(i.name)}">&times;</button>
-            </div></li>`;
+            <div class="acts">${acts}</div></li>`;
         }).join('') : `<li class="empty">${bag.length ? (bagQRaw ? `No bag items match "${esc(bagQRaw)}".<div class="inv-empty-acts"><button type="button" data-bag-clear>Clear search</button></div>` : 'No items of that type.') : 'Your bag is empty.'}</li>`;
       } else if (tab === 'offers') app.api.trade.offers(el.querySelector('[data-offers]'), h.id);
       else if (tab === 'stash') app.api.trade.stash(el.querySelector('[data-stash]'), h.id);

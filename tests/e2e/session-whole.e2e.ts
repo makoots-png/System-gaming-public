@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { STASH_WORDS } from '../../src/core/trade/stash.ts';
 import { restRefusalWords } from '../../src/core/hunter/rests.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, openManaAdjust, inspectHunter, chooseList, save, startGoblinDenFight, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, openManaAdjust, inspectHunter, chooseList, save, startGoblinDenFight, adhoc, bagAct } from './helpers.ts';
 
 const KAI = 'Kai Test', MIRA = 'Mira Test', FALLEN = 'Brakk Ironhide', POTION = 'Healing Potion';
 
@@ -217,7 +217,7 @@ test('a whole session: a death and a raising in a fight, a rest, a fudged roll, 
     await expect.poll(() => kai.evaluate(() => hunterApp.api.sync.faces().map((f: any) => f.name)), { timeout: 20_000 }).toContain(MIRA);
     const panel = await bag(mira, 'Items');
     await expect(potions(mira).locator('.inv-qty')).toHaveText('×2');
-    await panel.getByRole('button', { name: `Give ${POTION}` }).tap();
+    await bagAct(mira, potions(mira), 'give');
     const win = mira.locator('.sys-overlay.show', { hasText: `Give ${POTION}` });
     await expect(win).toBeVisible();
     await win.locator('[data-tr-to]', { hasText: KAI }).tap();
@@ -239,7 +239,7 @@ test('a whole session: a death and a raising in a fight, a rest, a fudged roll, 
 
   await test.step('stage 6, the party stash: Kai puts the potion in and Mira takes it out', async () => {
     const panel = await bag(kai, 'Items');
-    await panel.getByRole('button', { name: `Give ${POTION}` }).tap();
+    await bagAct(kai, potions(kai), 'give');
     const win = kai.locator('.sys-overlay.show', { hasText: `Give ${POTION}` });
     await expect(win).toBeVisible();
     await win.locator('[data-tr-to]', { hasText: 'Party stash' }).tap();

@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, gateAct, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, gateAct, questAct, bagAct, skillAct, rowMoreLabels, adhoc, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -593,12 +593,12 @@ test('an urgent quest fails at its due time, and asks for a new due time before 
 
   await test.step('Reopen asks for a new due time; with one the quest is active again', async () => {
     await page.locator('#view-quests [data-tab="failed"]').tap();
-    await card.locator('[data-reopen]').tap();
+    await questAct(page, card, 'reopen');
     await expect(page.locator('#toasts .toast').last()).toContainText('Set a new due time first.');
     await expect(form.locator('[data-ftitle]')).toHaveText('Edit quest');
     await form.locator('[name=dueAt]').fill('2026-11-10T13:00');
     await form.locator('button[type=submit]').tap();
-    await card.locator('[data-reopen]').tap();
+    await questAct(page, card, 'reopen');
     await page.locator('#view-quests [data-tab="active"]').tap();
     await expect(card.locator('[data-done]')).toBeVisible();
   });
@@ -737,7 +737,7 @@ test('a player who fails the Penalty Zone quest stays Penalized, and the next mi
   const { page } = await penalizedPlayer(device);
 
   await test.step('failing the Penalty Zone quest leaves the hunter Penalized', async () => {
-    await (await penaltyCards(page, 'active')).locator('[data-fail]').tap();
+    await questAct(page, await penaltyCards(page, 'active'), 'fail');
     await expect(windowTitle(page)).toHaveText('Fail quest?');
     await topWindow(page).locator('.sys-actions button', { hasText: 'Fail quest' }).tap();
     await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
@@ -783,17 +783,16 @@ test('a player sees no Delete on the Penalty Zone quest that holds their penalty
   await test.step('the player\'s Penalty Zone quest offers Complete and Fail but no Delete, open or failed; their daily still offers Delete', async () => {
     const { page } = await penalizedPlayer(device);
     const open = await penaltyCards(page, 'active');
-    await expect(open.locator('[data-fail]')).toHaveCount(1);
-    await expect(open.locator('[data-del]')).toHaveCount(0);
-    await open.locator('[data-fail]').tap();
+    expect(await rowMoreLabels(page, open)).toEqual(['Fail']);
+    await questAct(page, open, 'fail');
     await expect(windowTitle(page)).toHaveText('Fail quest?');
     await topWindow(page).locator('.sys-actions button', { hasText: 'Fail quest' }).tap();
     await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
     const failed = await penaltyCards(page, 'failed');
     await expect(failed).toHaveCount(1);
-    await expect(failed.locator('[data-del]')).toHaveCount(0);
+    expect(await rowMoreLabels(page, failed)).toEqual(['Reopen']);
     await page.locator('#view-quests [data-tab="active"]').tap();
-    await expect(page.locator('#view-quests .qc.kind-daily [data-del]')).toHaveCount(1);
+    expect(await rowMoreLabels(page, page.locator('#view-quests .qc.kind-daily'))).toContain('Delete');
   });
 
   await test.step('on the GM\'s phone the same quest offers Delete, the window says it lifts the penalty, and the Penalized chip is gone', async () => {
@@ -810,9 +809,9 @@ test('a player sees no Delete on the Penalty Zone quest that holds their penalty
     await expect(page.locator('#view-status [data-return-notice]')).toContainText(name);
     await expect(penalizedChip(page)).toHaveCount(1);
     const penCard = await penaltyCards(page, 'active');
-    await expect(penCard.locator('[data-del]')).toBeHidden();
-    await enableEditMode(page, page.locator('#view-quests'));
-    await penCard.locator('[data-del]').tap();
+    await expect(page.locator('#view-quests button[data-edit-mode]')).toHaveCount(0);
+    await expect(penCard.locator('[data-del]')).toHaveCount(0);
+    await questAct(page, penCard, 'del');
     await expect(windowTitle(page)).toHaveText('Delete quest?');
     await expect(topWindow(page)).toContainText(`Deleting it clears ${name}'s penalty.`);
     await topWindow(page).locator('.sys-actions button', { hasText: 'Delete' }).tap();
@@ -829,7 +828,7 @@ test('a failed Job Change shows on the Quests tab: the player is told the GM can
   async function failStep(page: Page, title: string): Promise<void> {
     await go(page, 'quests');
     await page.locator('#view-quests [data-tab="active"]').tap();
-    await job(page, title).locator('[data-fail]').tap();
+    await questAct(page, job(page, title), 'fail');
     await expect(windowTitle(page)).toHaveText('Fail quest?');
     await topWindow(page).locator('.sys-actions button', { hasText: 'Fail quest' }).tap();
     await expect(page.locator('.sys-overlay.show')).toHaveCount(0);
@@ -844,9 +843,9 @@ test('a failed Job Change shows on the Quests tab: the player is told the GM can
     await expect(failedCard(page)).toBeVisible();
     await expect(failedCard(page)).toContainText('Job Change failed: Mage, step 1 of 3');
     await expect(failedCard(page)).toContainText('The GM can reissue it.');
-    await expect(failedCard(page).locator('[data-reissue], [data-abandon]')).toHaveCount(0);
+    await expect(failedCard(page).locator('[data-reissue], [data-act="chain-more"]')).toHaveCount(0);
     await page.locator('#view-quests [data-tab="failed"]').tap();
-    await expect(job(page, 'Job Change 1/3').locator('[data-reopen]')).toHaveCount(0);
+    expect(await rowMoreLabels(page, job(page, 'Job Change 1/3'))).not.toContain('Reopen');
   });
 
   await test.step('the GM fails step 2 of a Lv 10 hunter\'s chain, reissues it, and the hunter finishes steps 2 and 3', async () => {
@@ -978,7 +977,7 @@ test('a GM makes a quest the System counts: two rests complete it with its windo
     await form.locator('#qf-fail-gold').fill('-50');
     await form.locator('button[type=submit]').tap();
     await expect(card('Hold the line').locator('[data-onfail]')).toContainText('Loses 50 gold');
-    await card('Hold the line').locator('[data-fail]').tap();
+    await questAct(page, card('Hold the line'), 'fail');
     await answerWindow(page, 'Fail quest?', 'Fail quest');
     const win = page.locator('.sys-overlay.show', { hasText: 'Quest failed' });
     await expect(win).toContainText('Hold the line');
@@ -2218,5 +2217,78 @@ test('Gate cards show Quick start (or Clear gate) and Edit inline, move secondar
     await menu.locator('.sys-actions button', { hasText: 'Delete' }).tap();
     await answerWindow(gm, 'Delete this gate?', 'Delete gate');
     await expect(closedCard).toHaveCount(0);
+  });
+});
+
+test('Quests, Bag items, and Skills keep primary actions inline, move secondary actions and Delete/Remove into ⋯, and retire the page Edit toggle (d13)', async ({ device }) => {
+  const gm = (await device('gm-d13', { viewport: SMALL_PHONE })).page;
+  await setupGoblinDenGM(gm);
+  await gm.evaluate(({ weapon, potion }) => {
+    const h = hunterApp.store.active();
+    hunterApp.api.inventory.addItem(h.id, weapon);
+    hunterApp.api.inventory.addItem(h.id, potion);
+    hunterApp.store.update((d: any) => {
+      const x = d.hunters.find((u: any) => u.id === h.id);
+      if (x) {
+        x.skills = [
+          { id: hunterApp.store.id('s'), name: 'Power Slash', type: 'active', level: 1, label: null, desc: 'Heavy cut.', ability: null },
+          { id: hunterApp.store.id('s'), name: 'Iron Will', type: 'passive', level: 10, label: null, desc: 'Unshaken.', bonus: { vit: 1 } },
+        ];
+      }
+    }, 'test-d13-skills');
+  }, {
+    weapon: adhoc({ name: 'Scout Blade', rar: 'common', type: 'weapon', slot: 'weapon', value: 40 }),
+    potion: adhoc({ name: 'Minor Tonic', rar: 'common', type: 'consumable', value: 20 }),
+  });
+
+  await test.step('Quests: Complete and Edit stay inline, Fail/Issue/Delete sit in ⋯, page Edit toggle is retired', async () => {
+    await go(gm, 'quests');
+    await expect(gm.locator('#view-quests button[data-edit-mode]')).toHaveCount(0);
+    await gm.locator('#view-quests [data-new]').tap();
+    const form = gm.locator('#view-quests form[data-form]');
+    await form.locator('[name=title]').fill('Clear the cellar');
+    await form.locator('button[type=submit]').tap();
+    const card = gm.locator('#view-quests .qc', { hasText: 'Clear the cellar' });
+    await expect(card.locator('.qa > button')).toHaveText(['Complete', 'Edit', '⋯']);
+    expect(await rowMoreLabels(gm, card)).toEqual(['Fail', 'Issue to…', 'Delete']);
+    await questAct(gm, card, 'fail');
+    await answerWindow(gm, 'Fail quest?', 'Fail quest');
+    await gm.locator('#view-quests [data-tab="failed"]').tap();
+    await expect(card.locator('.qa > button')).toHaveText(['Edit', '⋯']);
+    expect(await rowMoreLabels(gm, card)).toEqual(['Reopen', 'Issue to…', 'Delete']);
+    await questAct(gm, card, 'del');
+    await answerWindow(gm, 'Delete quest?', 'Delete quest');
+    await expect(card).toHaveCount(0);
+  });
+
+  await test.step('Bag items: Equip/Use stay inline, Edit/Sell/Give/Remove sit in ⋯, page Edit toggle is retired', async () => {
+    await statusTab(gm, 'gear');
+    const inv = gm.locator('#view-status [data-panel="inventory"]');
+    await expect(inv.locator('button[data-edit-mode]')).toHaveCount(0);
+    const blade = inv.locator('.inv-card', { hasText: 'Scout Blade' });
+    const tonic = inv.locator('.inv-card', { hasText: 'Minor Tonic' });
+    await expect(blade.locator('.acts > button')).toHaveText(['Equip', '⋯']);
+    await expect(tonic.locator('.acts > button')).toHaveText(['Use', '⋯']);
+    expect(await rowMoreLabels(gm, blade)).toEqual(['Edit', 'Sell for 10 gold', 'Give', 'Remove']);
+    await bagAct(gm, tonic, 'del');
+    await answerWindow(gm, 'Remove item?', 'Remove item');
+    await expect(tonic).toHaveCount(0);
+  });
+
+  await test.step('Skills: active keeps Use + ⋯, passive keeps ⋯, Level up hides at MAX, Remove confirms inside ⋯', async () => {
+    await statusTab(gm, 'skills');
+    const sk = gm.locator('#view-status [data-panel="skills"]');
+    await expect(sk.locator('button[data-edit-mode]')).toHaveCount(0);
+    const activeCard = sk.locator('.skill', { hasText: 'Power Slash' });
+    const passiveCard = sk.locator('.skill', { hasText: 'Iron Will' });
+    await expect(activeCard.locator('.sk-acts > button')).toHaveText(['Use', '⋯']);
+    await expect(passiveCard.locator('.sk-acts > button')).toHaveText(['⋯']);
+    expect(await rowMoreLabels(gm, activeCard)).toEqual(['Level up', 'Edit', 'Remove']);
+    expect(await rowMoreLabels(gm, passiveCard)).toEqual(['Edit', 'Remove']);
+    await skillAct(gm, activeCard, 'lvup');
+    await expect(activeCard.locator('.s-rank')).toHaveText('Lv.2');
+    await skillAct(gm, activeCard, 'del');
+    await answerWindow(gm, 'Remove skill?', 'Remove skill');
+    await expect(activeCard).toHaveCount(0);
   });
 });

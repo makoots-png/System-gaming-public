@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, openAddStatus, PHONE, SMALL_PHONE, adhoc, enableEditMode } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, openAddStatus, PHONE, SMALL_PHONE, adhoc, enableEditMode, bagAct, rowMoreLabels } from './helpers.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WAYS_BACK } from '../../src/core/hunter/vitals.ts';
 import type { Locator } from '@playwright/test';
@@ -983,11 +983,14 @@ test('on 360 and 390 px phones the Bag\'s four tabs keep one line, items render 
     }, [adhoc({ name: 'Greater Health Potion', rar: 'rare', type: 'consumable' }, 2), adhoc({ name: 'Iron Shield', rar: 'uncommon', type: 'armor', slot: 'offhand' })]);
     await statusTab(player, 'gear');
     const bag = player.locator('[data-panel="inventory"]');
-    await expect(bag.getByRole('button', { name: 'Give Iron Shield' })).toBeVisible();
+    const shield = bag.locator('.inv-card', { hasText: 'Iron Shield' });
+    await expect(shield.locator('[data-equip]')).toBeVisible();
+    await expect(shield.locator('[data-act="more"]')).toBeVisible();
     const metrics = await bag.evaluate(el => {
       const tabBoxes = [...el.querySelectorAll('[role=tablist] button')].map(b => b.getBoundingClientRect());
       const cards = [...el.querySelectorAll('[data-list] .inv-card')].map(c => c.getBoundingClientRect());
       const actBtns = [...el.querySelectorAll('.inv-card .acts button')].map(b => b.getBoundingClientRect()).filter(b => b.width > 0);
+      const moreBtns = [...el.querySelectorAll('.inv-card .acts [data-act="more"]')].map(b => b.getBoundingClientRect()).filter(b => b.width > 0);
       return {
         tabLines: new Set(tabBoxes.map(b => Math.round(b.top))).size,
         tabLeast: Math.min(...tabBoxes.map(b => b.height)),
@@ -996,6 +999,8 @@ test('on 360 and 390 px phones the Bag\'s four tabs keep one line, items render 
           && Math.abs(cards[0]!.top - cards[1]!.top) <= 2 && cards[1]!.left >= cards[0]!.right - 1
           && Math.abs(cards[2]!.top - cards[3]!.top) <= 2 && cards[3]!.left >= cards[2]!.right - 1,
         actLeast: Math.min(...actBtns.map(b => b.height)),
+        moreCount: moreBtns.length,
+        moreLeastW: Math.min(...moreBtns.map(b => b.width)),
         actInside: actBtns.every(b => b.left >= 0 && b.right <= innerWidth + 0.5),
       };
     });
@@ -1004,8 +1009,11 @@ test('on 360 and 390 px phones the Bag\'s four tabs keep one line, items render 
     expect(metrics.cardCount, `${viewport.width}: four items shown (2 starter + 2 added)`).toBe(4);
     expect(metrics.twoColRows, `${viewport.width}: items share 2-column rows`).toBe(true);
     expect(metrics.actLeast, `${viewport.width}: every visible action button >= 44 px`).toBeGreaterThanOrEqual(44);
+    expect(metrics.moreCount, `${viewport.width}: every item card shows a ⋯ menu button`).toBe(4);
+    expect(metrics.moreLeastW, `${viewport.width}: every ⋯ button >= 44 px wide`).toBeGreaterThanOrEqual(44);
     expect(metrics.actInside, `${viewport.width}: every action button inside viewport`).toBe(true);
     expect(await player.evaluate(() => document.documentElement.scrollWidth), `${viewport.width}: no sideways scroll`).toBe(viewport.width);
+    expect(await rowMoreLabels(player, shield), `${viewport.width}: Give is reachable inside Iron Shield ⋯ menu`).toContain('Give');
   }
 });
 
@@ -1020,7 +1028,7 @@ test('on a 390 px phone the Give window with Ask in return open fits the width, 
   await mira.evaluate(g => hunterApp.api.inventory.addItem(hunterApp.store.active().id, g), adhoc({ name: 'Greater Health Potion of the Long Night', rar: 'rare', type: 'consumable' }, 2));
   await expect.poll(() => brakk.evaluate(() => hunterApp.api.sync.faces().flatMap((f: any) => (f.bag ?? []).map((l: any) => l.name))), { timeout: 20_000 }).toContain('Greater Health Potion of the Long Night');
   await statusTab(brakk, 'gear');
-  await brakk.locator('[data-panel="inventory"]').getByRole('button', { name: 'Give Healing Potion' }).tap();
+  await bagAct(brakk, brakk.locator('[data-panel="inventory"] .inv-card', { hasText: 'Healing Potion' }), 'give');
   const win = brakk.locator('.sys-overlay.show .sys-window');
   await win.locator('[data-tr-to]', { hasText: 'Mira' }).tap();
   await win.locator('.tr-ask summary').tap();
@@ -1045,7 +1053,7 @@ test('on a 390 px phone a player\'s Stash tab and the GM\'s stash list fit the w
   }, [adhoc({ name: 'Healing Potion', rar: 'common', type: 'consumable' }, 3), adhoc({ name: 'Greater Health Potion of the Long Night', rar: 'rare', type: 'consumable' })]);
   await statusTab(gm, 'gear');
   for (const name of ['Healing Potion', 'Greater Health Potion of the Long Night']) {
-    await gm.locator('[data-panel="inventory"]').getByRole('button', { name: `Give ${name}`, exact: true }).tap();
+    await bagAct(gm, gm.locator('[data-panel="inventory"] .inv-card', { hasText: name }), 'give');
     const win = gm.locator('.sys-overlay.show');
     await win.locator('[data-tr-to]', { hasText: 'Party stash' }).tap();
     await win.getByRole('button', { name: 'Put in the stash' }).tap();

@@ -26,7 +26,6 @@ import { atHunter, atLibrary, both } from '../core/save-step.ts';
 import { useWords } from '../core/hunter/use.ts';
 import { reportWords } from '../core/sync/connection.ts';
 import { tooLarge } from '../core/size.ts';
-import { editToggleHtml } from './edit-guard.ts';
 import { flash } from './motion.ts';
 import { pickList } from './pick.js';
 import { placeIcon } from '../core/places.ts';
@@ -275,6 +274,48 @@ export function register(app) {
   }
 
   // ── panel ──
+  /**
+   * Primary (inline) and overflow ("⋯") actions for a skill card.
+   * Keeps Use inline for active skills; moves Level up (when below MAX), Edit, and Remove under "⋯".
+   * @returns {{ primary: readonly { attr: string; label: string; aria: string }[]; more: readonly { act: string; label: string; danger?: boolean }[] }}
+   */
+  function skillActions(s) {
+    const max = s.level >= SKILL_MAX_LEVEL;
+    const primary = s.type === 'active' ? [{ attr: 'data-use', label: 'Use', aria: `Use ${s.name}` }] : [];
+    const more = [
+      ...(!max ? [{ act: 'lvup', label: 'Level up' }] : []),
+      { act: 'edit', label: 'Edit' },
+      { act: 'del', label: 'Remove', danger: true },
+    ];
+    return { primary, more };
+  }
+
+  /** Runs a single skill-card action `act` on skill `skillId` for hunter `hid` (from an inline primary button or from the "⋯" menu). */
+  async function runSkillAct(hid, skillId, act) {
+    const find = () => store.hunter(hid)?.skills.find(x => x.id === skillId) ?? null;
+    if (act === 'use') { use(hid, skillId); return; }
+    if (act === 'lvup') {
+      const s = find();
+      if (s && ui.wrote('Skills', onSkills(hid, 'skill-lv', h => levelUpSkill(h, s.id)))) {
+        const after = find() || s;
+        ui.toast('System', `${after.name} reached Lv.${after.level}${after.level >= SKILL_MAX_LEVEL ? ' (MAX)' : ''}.`);
+      }
+      return;
+    }
+    if (act === 'edit') {
+      const s = find(); if (!s) return;
+      const k = await make({ initial: s, library: false });
+      if (k) ui.wrote('Skills', onSkills(hid, 'skill-edit', h => editSkill(h, s.id, k)), heldWords(k));
+      return;
+    }
+    if (act === 'del') {
+      const s = find();
+      if (s && await ui.confirm({ title: 'Remove skill?', body: s.name, danger: true, confirmLabel: 'Remove skill' })) {
+        ui.wrote('Skills', onSkills(hid, 'skill-del', h => forgetSkill(h, s.id)));
+      }
+    }
+  }
+
   const card = s => {
     const lv = s.label || `Lv.${s.level}`, max = s.level >= SKILL_MAX_LEVEL;
     const bon = s.type === 'passive' ? bonusText(s.bonus) : '';
@@ -284,6 +325,11 @@ export function register(app) {
     /** @type {import('../core/detail.ts').Thing | null} */
     const thing = s.type === 'active' && s.ability ? { kind: 'ability', ability: s.ability } : s.type === 'passive' && s.worn ? { kind: 'status', label: s.worn.label, def: s.worn, tier: null } : null;
     const title = thing ? `<button type="button" class="s-title"${app.api.detail.control('skills', s.id)}>${esc(s.name)}</button>` : `<span class="s-title">${esc(s.name)}</span>`;
+    const { primary, more } = skillActions(s);
+    const acts = [
+      ...primary.map(a => `<button type="button" ${a.attr}="${esc(s.id)}" aria-label="${esc(a.aria)}">${esc(a.label)}</button>`),
+      ...(more.length ? [`<button type="button" class="icon-btn" data-act="more" data-skill-more="${esc(s.id)}" aria-label="More for ${esc(s.name)}" aria-haspopup="dialog">⋯</button>`] : []),
+    ].join('');
     return `<li class="skill sk-${s.type}" data-skill="${esc(s.id)}">
       <div class="sk-head">${title}
         <span class="sk-type">${s.type === 'active' ? 'Active' : 'Passive'}</span>
@@ -292,12 +338,7 @@ export function register(app) {
       ${meta ? `<div class="sk-meta">${esc(meta)}</div>` : ''}
       ${fx.length ? `<div class="sk-meta sk-fx">${fx.map(esc).join(' · ')}</div>` : ''}
       ${s.desc ? `<div class="sk-desc">${esc(s.desc)}</div>` : ''}
-      <div class="sk-acts">
-        ${s.type === 'active' ? `<button type="button" data-use="${esc(s.id)}" aria-label="Use ${esc(s.name)}">Use</button>` : ''}
-        <button type="button" data-lvup="${esc(s.id)}"${max ? ' disabled' : ''} aria-label="Level up ${esc(s.name)}">Level up</button>
-        <button type="button" data-edit="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">Edit</button>
-        <button type="button" class="icon-btn danger" data-del="${esc(s.id)}" data-edit-del aria-label="Remove skill ${esc(s.name)}">&times;</button>
-      </div></li>`;
+      <div class="sk-acts">${acts}</div></li>`;
   };
   const cards = () => { const list = store.active().skills; return list.length ? list.map(card).join('') : '<li class="empty">No skills yet.</li>'; };
   const acquired = (k, names) => ui.system({ tag: '! Notification', title: 'Skill acquired', kind: 'info', body: k.name,
@@ -314,7 +355,7 @@ export function register(app) {
     view: 'status', id: 'skills', tab: 'skills', order: 42, title: 'Skills',
     mount(el) {
       el.innerHTML = `<ul class="plain" data-list></ul>
-        <div class="sk-bar"><button type="button" class="primary" data-new>Add skill</button><button type="button" data-seeds>Add from list</button>${editToggleHtml()}</div>`;
+        <div class="sk-bar"><button type="button" class="primary" data-new>Add skill</button><button type="button" data-seeds>Add from list</button></div>`;
       app.api.detail.wire(el, () => { el.querySelector('[data-list]').innerHTML = cards(); });
       el.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -346,21 +387,13 @@ export function register(app) {
           const k = seed ? skillOf(seed, app.rules()) : mine ? parseSkill(mine) : null;
           if (k) learn(k);
         }
-        else if (b.dataset.use) use(hid, b.dataset.use);
-        else if (b.dataset.lvup) {
-          const s = find(b.dataset.lvup);
-          if (s && ui.wrote('Skills', onSkills(hid, 'skill-lv', h => levelUpSkill(h, s.id)))) {
-            ui.toast('System', `${s.name} reached Lv.${s.level}${s.level >= SKILL_MAX_LEVEL ? ' (MAX)' : ''}.`);
-          }
-        } else if (b.dataset.edit) {
-          const s = find(b.dataset.edit); if (!s) return;
-          const k = await make({ initial: s, library: false });
-          if (k) ui.wrote('Skills', onSkills(hid, 'skill-edit', h => editSkill(h, s.id, k)), heldWords(k));
-        } else if (b.dataset.del) {
-          const s = find(b.dataset.del);
-          if (s && await ui.confirm({ title: 'Remove skill?', body: s.name, danger: true, confirmLabel: 'Remove skill' })) {
-            ui.wrote('Skills', onSkills(hid, 'skill-del', h => forgetSkill(h, s.id)));
-          }
+        else if (b.dataset.use) await runSkillAct(hid, b.dataset.use, 'use');
+        else if (b.dataset.act === 'more' && b.dataset.skillMore) {
+          const s = find(b.dataset.skillMore); if (!s) return;
+          const { more } = skillActions(s);
+          if (!more.length) return;
+          const picked = await ui.more(s.name, more.map(a => ({ label: a.label, value: a.act, ...(a.danger ? { danger: true } : {}) })), { tag: 'Skills' });
+          if (picked) await runSkillAct(hid, s.id, picked);
         }
       });
     },
@@ -405,7 +438,9 @@ export function register(app) {
 .sk-max{color:var(--gold)}
 .sk-meta{font-family:var(--font-mono);font-size:13px;color:var(--cyan)}
 .sk-desc{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-.sk-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.sk-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:auto}
+.sk-acts button{min-height:var(--ctl-h)}
+.sk-acts [data-act="more"]{margin-left:auto}
 .sk-bar{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .sk-fx{color:var(--ice)}
 .skm-win{max-width:540px;width:100%}
@@ -420,6 +455,6 @@ export function register(app) {
 .skm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px}
 .skm-chk{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 .skm-chk input{width:20px;height:20px;margin:0}
-@media (max-width:720px){.sk-acts button{flex:1}}
+@media (max-width:720px){.sk-acts button:not(.icon-btn){flex:1 1 auto}}
 `);
 }

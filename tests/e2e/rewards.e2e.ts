@@ -3,7 +3,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { titleLine } from '../../src/core/registry/item-budget.ts';
 import { REPLACES_WORDS, WORN_WORDS } from '../../src/core/rewards.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, activeHunter, answerWindow, startGoblinDenFight, chooseList, fightRow, enableEditMode, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, activeHunter, answerWindow, startGoblinDenFight, chooseList, fightRow, enableEditMode, rowMoreLabels, type Page } from './helpers.ts';
 
 /** A GM and a player in one room, the player's card on the GM's party board. Answers both pages and the player's sheet key. */
 async function room(device: (label: string) => Promise<{ page: Page }>): Promise<{ gm: Page; player: Page; key: string }> {
@@ -145,7 +145,8 @@ test('a player in a room gets no Edit, no Delete and no minus or plus on the Job
   await test.step('step 1 shows Complete and Fail, Reach Level 10 as a count with no buttons, and no Edit or Delete', async () => {
     await go(player, 'quests');
     const card = player.locator('#view-quests .qc.kind-job');
-    await expect(card.locator('.qa button')).toHaveText(['Complete', 'Fail']);
+    await expect(card.locator('.qa button')).toHaveText(['Complete', '⋯']);
+    expect(await rowMoreLabels(player, card)).toEqual(['Fail']);
     const goal = card.locator('.qo', { hasText: 'Reach Level 10' });
     await expect(goal.locator('.qo-v')).toHaveText('1/10');
     await expect(goal.locator('button')).toHaveCount(0);

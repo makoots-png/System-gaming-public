@@ -3,7 +3,7 @@
 // them and lists the stash in "Trades and stash" with Remove, held under Undo. Driven through the UI; the store sets up and reads.
 import type { Page } from '@playwright/test';
 import { STASH_WORDS } from '../../src/core/trade/stash.ts';
-import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, adhoc, enableEditMode } from './helpers.ts';
+import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, adhoc, enableEditMode, bagAct } from './helpers.ts';
 
 type Table = { gm: Page; mira: Page; eldrin: Page; gmCtx: import('@playwright/test').BrowserContext };
 const CUT = [/Failed to load resource: net::ERR_(FAILED|INTERNET_DISCONNECTED)/];
@@ -40,7 +40,7 @@ async function bag(page: Page, tab: 'Items' | 'Stash') {
 /** Give on the Healing Potion row, Party stash picked, `n` of them, and Put in the stash tapped. */
 async function putIn(page: Page, n: number): Promise<void> {
   const panel = await bag(page, 'Items');
-  await panel.getByRole('button', { name: 'Give Healing Potion' }).tap();
+  await bagAct(page, panel.locator('.inv-card', { hasText: 'Healing Potion' }), 'give');
   const win = page.locator('.sys-overlay.show', { hasText: 'Give Healing Potion' });
   await expect(win).toBeVisible();
   if (n > 1) await win.locator('[data-tr-n]').fill(String(n));

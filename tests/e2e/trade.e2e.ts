@@ -2,7 +2,7 @@
 // offers from the Bag's Give window, the other accepts or refuses on the Bag's Offers tab, the giver can take it back, the
 // GM can stop an offer and turn trading off. Driven through the UI; the store sets up and reads.
 import type { Page } from '@playwright/test';
-import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, answerWindow, gmRoomHeaders, adhoc } from './helpers.ts';
+import { test, expect, type DeviceOptions, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, answerWindow, gmRoomHeaders, adhoc, bagAct } from './helpers.ts';
 import { STATE_WORDS } from '../../src/core/trade/offer.ts';
 import { TRADE_WORDS } from '../../src/core/trade/words.ts';
 
@@ -54,7 +54,7 @@ async function bag(page: Page, tab: 'Items' | 'Offers'): Promise<ReturnType<Page
 /** Give on item `item`'s row, `to` picked, and the offer's action tapped; `ask` opens Ask in return first. */
 async function offer(page: Page, item: string, to: string, o: { n?: number; askGold?: number; ask?: string } = {}): Promise<void> {
   const panel = await bag(page, 'Items');
-  await panel.getByRole('button', { name: `Give ${item}` }).tap();
+  await bagAct(page, panel.locator('.inv-card', { hasText: item }), 'give');
   const win = page.locator('.sys-overlay.show', { hasText: `Give ${item}` });
   await expect(win).toBeVisible();
   if (o.n) await win.locator('[data-tr-n]').fill(String(o.n));
@@ -183,7 +183,7 @@ test('with trading off, Give offers no hunter in the room', async ({ device }) =
   await expect.poll(() => brakk.evaluate(() => hunterApp.rules().trade.on), { timeout: 20_000 }).toBe(false);
 
   const panel = await bag(brakk, 'Items');
-  await panel.getByRole('button', { name: 'Give Healing Potion' }).tap();
+  await bagAct(brakk, panel.locator('.inv-card', { hasText: 'Healing Potion' }), 'give');
   const win = brakk.locator('.sys-overlay.show', { hasText: 'Give Healing Potion' });
   await expect(win).toContainText('Trading is off for this table.');
   await expect(win.locator('[data-tr-to]', { hasText: 'In the room' })).toHaveCount(0);
@@ -242,7 +242,8 @@ test('Brakk gives Eldrin a potion on the same phone in one tap more', async ({ d
   const panel = await bag(brakk, 'Items');
 
   let taps = 0;
-  await panel.getByRole('button', { name: 'Give Healing Potion' }).tap(); taps++;
+  await panel.locator('.inv-card', { hasText: 'Healing Potion' }).locator('[data-act="more"]').tap(); taps++;
+  await brakk.locator('.sys-overlay.show .sys-actions button', { hasText: 'Give' }).tap(); taps++;
   const win = brakk.locator('.sys-overlay.show', { hasText: 'Give Healing Potion' });
   await expect(win.locator('.tr-have')).toHaveText('You have 3.');
   await win.locator('[data-tr-to]', { hasText: 'Eldrin' }).tap(); taps++;
@@ -250,7 +251,7 @@ test('Brakk gives Eldrin a potion on the same phone in one tap more', async ({ d
   await win.getByRole('button', { name: 'Give to Eldrin' }).tap(); taps++;
   await expect(win).toHaveCount(0);
 
-  expect(taps).toBe(3);
+  expect(taps).toBe(4);
   expect(await has(brakk, 'Healing Potion')).toBe(2);
   const eldrin = await brakk.evaluate(() => hunterApp.api.inventory.bag(hunterApp.store.get().hunters.find((h: any) => h.name === 'Eldrin')).map((i: any) => [i.name, i.qty]));
   expect(eldrin).toEqual([['Healing Potion', 1]]);

@@ -716,6 +716,30 @@ const GATE_ACT_LABELS = {
   delete: 'Delete',
 } as const;
 
+/** Opens a card's "⋯" overflow menu and taps the action matching `label`. */
+export async function rowMore(page: Page, card: Locator, label: string | RegExp, mouse = false): Promise<void> {
+  const press = (loc: Locator) => (mouse ? loc.click() : loc.tap());
+  await press(card.locator('[data-act="more"]'));
+  const menu = page.locator('.sys-overlay.show .sys-window');
+  await expect(menu).toBeVisible();
+  const btn = typeof label === 'string'
+    ? menu.locator('.sys-actions button').getByText(label, { exact: true })
+    : menu.locator('.sys-actions button', { hasText: label }).first();
+  await press(btn);
+}
+
+/** Opens a card's "⋯" overflow menu, returns all non-Cancel action labels, and closes it via Cancel. */
+export async function rowMoreLabels(page: Page, card: Locator, mouse = false): Promise<string[]> {
+  const press = (loc: Locator) => (mouse ? loc.click() : loc.tap());
+  await press(card.locator('[data-act="more"]'));
+  const menu = page.locator('.sys-overlay.show .sys-window');
+  await expect(menu).toBeVisible();
+  const labels = await menu.locator('.sys-actions button:not([data-cancel])').allInnerTexts();
+  await press(menu.locator('.sys-actions button[data-cancel]'));
+  await expect(menu).toHaveCount(0);
+  return labels.map(s => s.trim());
+}
+
 /** Triggers a gate card action: inline when shown on the card, otherwise via the card's "⋯" overflow menu. */
 export async function gateAct(page: Page, card: Locator, act: keyof typeof GATE_ACT_LABELS, mouse = false): Promise<void> {
   const press = (loc: Locator) => (mouse ? loc.click() : loc.tap());
@@ -724,8 +748,50 @@ export async function gateAct(page: Page, card: Locator, act: keyof typeof GATE_
     await press(inline);
     return;
   }
-  await press(card.locator('[data-act="more"]'));
-  const menu = page.locator('.sys-overlay.show .sys-window');
-  await expect(menu).toBeVisible();
-  await press(menu.locator('.sys-actions button').getByText(GATE_ACT_LABELS[act], { exact: true }));
+  await rowMore(page, card, GATE_ACT_LABELS[act], mouse);
+}
+
+const QUEST_ACT_LABELS = {
+  fail: 'Fail',
+  reopen: 'Reopen',
+  issue: 'Issue to…',
+  del: 'Delete',
+} as const;
+
+/** Triggers a quest card action: inline for Complete/Edit, otherwise via the card's "⋯" overflow menu. */
+export async function questAct(page: Page, card: Locator, act: 'done' | 'edit' | keyof typeof QUEST_ACT_LABELS, mouse = false): Promise<void> {
+  const press = (loc: Locator) => (mouse ? loc.click() : loc.tap());
+  if (act === 'done' || act === 'edit') {
+    await press(card.locator(`[data-${act}]`));
+    return;
+  }
+  await rowMore(page, card, QUEST_ACT_LABELS[act], mouse);
+}
+
+const BAG_ACT_LABELS = {
+  edit: 'Edit',
+  sell: /^Sell for /,
+  give: 'Give',
+  del: 'Remove',
+} as const;
+
+/** Triggers a secondary bag item action via the item card's "⋯" overflow menu. */
+export async function bagAct(page: Page, card: Locator, act: keyof typeof BAG_ACT_LABELS, mouse = false): Promise<void> {
+  await rowMore(page, card, BAG_ACT_LABELS[act], mouse);
+}
+
+const SKILL_ACT_LABELS = {
+  lvup: 'Level up',
+  edit: 'Edit',
+  del: 'Remove',
+} as const;
+
+/** Triggers a skill card action: inline for Use, otherwise via the card's "⋯" overflow menu. */
+export async function skillAct(page: Page, card: Locator, act: 'use' | keyof typeof SKILL_ACT_LABELS, mouse = false): Promise<void> {
+  const press = (loc: Locator) => (mouse ? loc.click() : loc.tap());
+  if (act === 'use') {
+    await press(card.locator('[data-use]'));
+    return;
+  }
+  await rowMore(page, card, SKILL_ACT_LABELS[act], mouse);
 }

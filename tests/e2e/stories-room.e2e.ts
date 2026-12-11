@@ -2,7 +2,7 @@
 // another phone, which shows the chapter's window once with its reward and its quest from the GM; the player's end of
 // that quest moves nothing; a player who joins late is caught up, ticked alone.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, createRoom, go, gmSection, answerWindow, dismissAll } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, go, gmSection, answerWindow, dismissAll, rowMoreLabels } from './helpers.ts';
 import { newRewards } from '../../src/core/rewards.ts';
 
 /** Taps through the UI and counts them: what the GM's thumb does. Typing is not a tap. */
@@ -102,8 +102,8 @@ test('the GM opens chapter 1 for a player\'s hunter; the player sees the window 
     await go(kai!, 'quests');
     const q = kai!.locator('#view-quests .qc', { hasText: 'Pay the deep' });
     await expect(q).toBeVisible();
-    await expect(q.locator('[data-del]')).toHaveCount(0);
     await expect(q.locator('[data-edit]')).toHaveCount(0);
+    expect(await rowMoreLabels(kai!, q)).toEqual(['Fail']);
     const h = await mine(kai!);
     expect([h.gold, h.quests.filter((x: any) => x.title === 'Pay the deep').map((x: any) => x.from), chapterFacts(h)]).toEqual([before.gold + 25, ['gm'], ['THE DEEP HAS NOTICED YOU']]);
   });

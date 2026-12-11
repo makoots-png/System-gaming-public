@@ -4,7 +4,7 @@
 import { mkdir } from 'node:fs/promises';
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, enableEditMode, gateAct, type Page } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, enableEditMode, gateAct, questAct, type Page } from './helpers.ts';
 
 const V4 = 'hunter-system-v5';
 const SHOT_DIR = process.env.E2E_SHOT_DIR || '';
@@ -215,7 +215,7 @@ test('calm return on reopen, penalty warn layout, quest failed without Rewards h
   await form.locator('[name=title]').fill('Hold the line');
   await form.locator('#qf-fail-gold').fill('-50');
   await form.locator('button[type=submit]').tap();
-  await gm.locator('#view-quests .qc', { hasText: 'Hold the line' }).locator('[data-fail]').tap();
+  await questAct(gm, gm.locator('#view-quests .qc', { hasText: 'Hold the line' }), 'fail');
   await answerWindow(gm, 'Fail quest?', 'Fail quest');
   await expectVariant1(gm, PHONE.width);
   const qfail = gm.locator('.sys-overlay.show .sys-window.sys-warn');

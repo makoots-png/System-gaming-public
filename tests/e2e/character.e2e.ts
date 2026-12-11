@@ -5,7 +5,7 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { dailyPointsLine, dailyRewardsLine, deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, openHpAdjust, openManaAdjust, openFatigueAdjust, openAddStatus, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, openHpAdjust, openManaAdjust, openFatigueAdjust, openAddStatus, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode, bagAct } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
@@ -855,10 +855,11 @@ test('removing a worn amulet that raised max HP brings HP down to the new maximu
   const hp = () => p.evaluate(() => { const h = hunterApp.store.active(); return { stored: h.life.hp, max: hunterApp.api.hunter.sheet(h).sheet.hpMax }; });
   const worn = await hp();
   await statusTab(p, 'gear');
-  const delItem = p.locator(`#view-status [data-del="${id}"]`);
-  await expect(delItem).toBeHidden();
-  await enableEditMode(p, p.locator('#view-status [data-panel="inventory"]'));
-  await delItem.tap();
+  const inv = p.locator('#view-status [data-panel="inventory"]');
+  await expect(inv.locator('button[data-edit-mode]')).toHaveCount(0);
+  const card = inv.locator(`[data-item="${id}"]`);
+  await expect(card.locator('[data-del]')).toHaveCount(0);
+  await bagAct(p, card, 'del');
   await answerWindow(p, 'Remove item?', 'Remove');
   await expect.poll(hp).toEqual({ stored: worn.max - 20, max: worn.max - 20 });
 });

@@ -1,7 +1,7 @@
 // Parametrized browser round-trip suite: open a worst-case saved value in every maker and editor, save it unchanged,
 // and assert nothing was lost or altered. Grouped into three sessions (Workshop makers, Non-Workshop GM editors,
 // Player-role editors) to keep browser boot cost low while verifying every E2E entry in ROUNDTRIP_REGISTRY.
-import { test, expect, onboardGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, inspectHunter, gateAct, type WorkshopTab } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, inspectHunter, gateAct, bagAct, type WorkshopTab } from './helpers.ts';
 import { giveTitle } from '../../src/core/hunter/record.ts';
 import { newHunter } from '../../src/core/hunter/hunter.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -518,9 +518,9 @@ test('Player-role editors: identity badge, self urgent quest, and bag item prese
 
   await test.step('a player\'s own bag item, edited, keeps the GM-only revive, rankCap and tell flags', async () => {
     await statusTab(page, 'gear');
-    const editBtn = page.locator(`#view-status [data-panel="inventory"] [data-edit-item="${WORST_ITEM_CONSUMABLE.id}"]`);
-    await editBtn.scrollIntoViewIfNeeded();
-    await editBtn.tap();
+    const card = page.locator(`#view-status [data-panel="inventory"] [data-item="${WORST_ITEM_CONSUMABLE.id}"]`);
+    await card.scrollIntoViewIfNeeded();
+    await bagAct(page, card, 'edit');
     const dlg = page.locator('.lf-overlay [role=dialog]');
     await expect(dlg).toBeVisible();
     await dlg.locator('[data-apply]').tap();
