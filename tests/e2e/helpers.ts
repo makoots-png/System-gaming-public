@@ -400,11 +400,32 @@ export async function statusTab(page: Page, tab: StatusTab): Promise<void> {
   await expect(btn).toHaveAttribute('aria-selected', 'true');
 }
 
-/** Open the Status Live `Adjust HP` panel if it is collapsed (reveals `-5/-1/+1/+5/Full` and manual amount). */
+/** Open the Status Live `Adjust` panel for HP if it is collapsed (reveals `-5/-1/+1/+5/Full` and manual amount). */
 export async function openHpAdjust(page: Page): Promise<void> {
   const tog = page.locator('#view-status [data-hp-toggle]');
   if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();
   await expect(page.locator('#view-status [data-hp-adjust]')).toBeVisible();
+}
+
+/** Open the Status Live `Adjust` panel for Mana if it is collapsed. */
+export async function openManaAdjust(page: Page): Promise<void> {
+  const tog = page.locator('#view-status [data-mana-toggle]');
+  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();
+  await expect(page.locator('#view-status [data-mana-adjust]')).toBeVisible();
+}
+
+/** Open the Status Live `Adjust` panel for Fatigue if it is collapsed. */
+export async function openFatigueAdjust(page: Page): Promise<void> {
+  const tog = page.locator('#view-status [data-ft-toggle]');
+  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();
+  await expect(page.locator('#view-status [data-ft-adjust]')).toBeVisible();
+}
+
+/** Open the Status Live `+ Status` picker if it is collapsed. */
+export async function openAddStatus(page: Page): Promise<void> {
+  const tog = page.locator('#view-status [data-cond-toggle]');
+  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();
+  await expect(page.locator('#view-status [data-cond-box]')).toBeVisible();
 }
 
 export type GmTab = 'live' | 'prep';

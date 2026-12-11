@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { STASH_WORDS } from '../../src/core/trade/stash.ts';
 import { restRefusalWords } from '../../src/core/hunter/rests.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, inspectHunter, chooseList, save, startGoblinDenFight, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, openManaAdjust, inspectHunter, chooseList, save, startGoblinDenFight, adhoc } from './helpers.ts';
 
 const KAI = 'Kai Test', MIRA = 'Mira Test', FALLEN = 'Brakk Ironhide', POTION = 'Healing Potion';
 
@@ -158,6 +158,7 @@ test('a whole session: a death and a raising in a fight, a rest, a fudged roll, 
     await dismissAll(mira, 4);
     await go(mira, 'status');
     await openHpAdjust(mira);
+    await openManaAdjust(mira);
     for (let i = 0; i < 2; i++) {
       await mira.locator('#view-status [data-hp="-5"]').first().tap();
       await mira.locator('#view-status [data-mana="-5"]').first().tap();

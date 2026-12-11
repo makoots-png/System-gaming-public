@@ -47,8 +47,9 @@ import { statusIcon } from '../core/registry/icon-defaults.ts';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const int = v => Math.trunc(Number(v)) || 0;
 const sgn = n => (n >= 0 ? '+' : '-') + Math.abs(n);
-/** The derived numbers the Derived panel shows, in its order (m2-plan section 4.4, W4). */
-const SHOWN = ['speed', 'armor', 'resist', 'react', 'aim', 'will', 'manaMax', 'fatigueMax', 'carry', 'weight', 'sight'];
+const shown = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 });
+/** The derived numbers the Derived panel shows, in its order (m2-plan section 4.4, W4). Max mana and fatigue capacity open from their bars on Status Window. */
+const SHOWN = ['speed', 'armor', 'resist', 'react', 'aim', 'will', 'carry', 'weight', 'sight'];
 /**
  * The derived numbers summarized in the Attributes pending delta preview, in display order.
  * @type {readonly import('../core/hunter/derive.ts').SheetNumber[]}
@@ -62,13 +63,17 @@ const CSS = `
 .id-read[hidden]{display:none}
 [data-panel="status-window"] .lv-block{margin:2px 0 8px}
 [data-panel="status-window"] .bar-row{margin:6px 0}
-[data-panel="status-window"] .bar-row[data-bar="hp"] .bar-head{align-items:center;margin-bottom:2px}
+[data-panel="status-window"] .bar-row .bar-head{align-items:center;margin-bottom:2px}
+.bar-info{display:inline-flex;align-items:center;justify-content:flex-start;min-height:var(--ctl-h);padding:0 8px 0 0;font-size:var(--fs-12);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim);text-decoration:underline dotted var(--border-2);text-underline-offset:4px}
+.bar-info[aria-expanded=true]{border-color:transparent;color:var(--cyan);text-decoration-color:var(--cyan)}
+.bar-dt:empty{display:none}
+.bar-dt .dt{margin:6px 0 2px}
 .id-read .emb-btn{min-height:var(--ctl-h)}
 .id-who{flex:1;min-width:0}
 .id-name{font-family:var(--font-display);font-weight:600;font-size:calc(20px*var(--ts));color:var(--ice);overflow-wrap:anywhere}
 .id-sub{font-size:calc(13px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere}
 .id-guild{font-size:calc(12px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere;margin-top:2px}
-.id-guild[hidden],.hp-adjust[hidden],.hp-amt[hidden]{display:none}
+.id-guild[hidden],.hp-adjust[hidden],.hp-amt[hidden],.cond-add[hidden]{display:none}
 .hp-adjust .bar-ctrl{margin-top:6px}
 .hp-head-r{display:inline-flex;align-items:center;gap:8px}
 .hp-adj-tog{min-height:var(--ctl-h);padding:0 8px;font-size:calc(12px*var(--ts))}
@@ -89,7 +94,7 @@ const CSS = `
 .chip .c-end{padding-right:10px}
 .chip .c-ic{display:inline-flex;margin-right:5px;vertical-align:-2px}
 .chip .c-ic .ic{--ic:var(--icon-chip)}
-.cond-add{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:4px}
+.cond-add{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:8px}
 .cond-add .field{flex:1 1 150px}
 .rest-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
 .rest-row [data-rests-left]{margin:0}
@@ -147,11 +152,6 @@ button.dv{display:block;width:100%;min-height:var(--ctl-h);color:inherit;font:in
 .derived .dt{grid-column:1/-1}
 .dv .lbl{display:block;letter-spacing:.08em}
 .dv b{font-family:var(--font-display);font-size:22px;color:var(--ice);font-variant-numeric:tabular-nums}
-.cb-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 2px;border-top:1px solid var(--line-hair);border-bottom:1px solid var(--line-hair);padding:6px 0}
-@media (min-width:721px){.cb-strip{grid-template-columns:repeat(8,minmax(0,1fr))}}
-.cb-cell{padding:4px 4px;text-align:center;min-width:0}
-.cb-cell .lbl{display:block;letter-spacing:.08em}
-.cb-cell b{font-family:var(--font-display);font-size:18px;color:var(--ice);font-variant-numeric:tabular-nums}
 .dv-note{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .dv-note.bad{color:#ff8a96}
 .dv-sub{margin:12px 0 6px}
@@ -630,9 +630,16 @@ export function register(app) {
   const bonusText = b => { const o = BONUS_KEYS.filter(k => b && Number(b[k])).map(k => `${sgn(Number(b[k]))} ${BONUS_LABELS[k]}`); return o.length ? o.join(', ') : 'No bonus'; };
   const stepBtns = (attr, vals) => vals.map(v => v === 'full' ? `<button type="button" data-${attr}="full">Full</button>` : v === 'none' ? `<button type="button" data-${attr}="none">None</button>`
     : `<button type="button" data-${attr}="${v}" aria-label="${v < 0 ? 'Decrease' : 'Increase'} by ${Math.abs(v)}">${v < 0 ? '&minus;' : '+'}${Math.abs(v)}</button>`).join('');
-  const bar = (key, label, ctl, extra = '', after = '') => `<div class="bar-row" data-bar="${key}">
-      <div class="bar-head"><span class="lbl">${label}</span><span class="hp-head-r"><span class="bar-nums"><span data-cur>0</span> / <span data-maxtxt>0</span>${key === 'ft' ? '' : `<button type="button" class="linkish" data-edit="${key}" aria-label="Edit max ${label}" hidden>0</button>`}</span>${extra}</span></div>
-      <div class="bar bar-${key}"><i></i></div>${ctl ? `<div class="bar-ctrl">${ctl}</div>` : ''}${after}</div>`;
+  const BAR_SHEET = /** @type {const} */ ({ hp: 'hpMax', mana: 'manaMax', ft: 'fatigueMax' });
+  const bar = (key, label, ctl, extra = '', after = '') => {
+    const sheetKey = BAR_SHEET[key];
+    const headLbl = sheetKey
+      ? `<button type="button" class="quiet bar-info" data-bar-info="${sheetKey}"${app.api.detail.control('sheet-bars', sheetKey)} aria-label="${esc(SHEET_LABELS[sheetKey])}">${label}</button>`
+      : `<span class="lbl">${label}</span>`;
+    return `<div class="bar-row" data-bar="${key}">
+      <div class="bar-head">${headLbl}<span class="hp-head-r"><span class="bar-nums"><span data-cur>0</span> / <span data-maxtxt>0</span>${key === 'ft' ? '' : `<button type="button" class="linkish" data-edit="${key}" aria-label="Edit max ${label}" hidden>0</button>`}</span>${extra}</span></div>
+      <div class="bar bar-${key}"><i></i></div>${ctl ? `<div class="bar-ctrl">${ctl}</div>` : ''}${after}${sheetKey ? `<div class="bar-dt" data-bar-dt="${key}"></div>` : ''}</div>`;
+  };
 
   // ═══ Panel: Status Window ═══
   app.registerPanel({
@@ -658,7 +665,7 @@ export function register(app) {
           </div>
           <div class="reeval-wrap"><div data-rank></div><div class="reeval" data-reeval hidden><span>Re-evaluation available</span><button type="button" class="primary" data-reeval-btn>Re-evaluate</button></div></div>
         </div>
-        ${bar('hp', 'HP', '', '<button type="button" class="quiet hp-adj-tog" data-hp-toggle aria-expanded="false" aria-controls="hp-adjust-box">Adjust HP</button>', `
+        ${bar('hp', 'HP', '', '<button type="button" class="quiet hp-adj-tog" data-hp-toggle aria-label="Adjust HP" aria-expanded="false" aria-controls="hp-adjust-box">Adjust</button>', `
           <div class="hp-adjust" id="hp-adjust-box" data-hp-adjust hidden>
             <div class="bar-ctrl">${stepBtns('hp', [-5, -1, 1, 5, 'full'])}</div>
             <div class="hp-amt" data-hpamt-row>
@@ -678,10 +685,20 @@ export function register(app) {
         <div class="chips" data-chips></div>
         <div class="qstats-head"><span class="lbl">Stats</span><button type="button" class="quiet qstats-spend" data-spend-pts hidden></button></div>
         <div class="qstats" data-qstats>${STAT_KEYS.map(k => `<button type="button" class="qstat" data-qroll="${k}" aria-label="Roll ${STAT_SHORT[k]} check (${STAT_LABELS[k]})"><span class="qs-name">${STAT_SHORT[k]}</span><span class="qs-val" data-qv>10</span><span class="qs-mod" data-qm>+0</span></button>`).join('')}</div>
-        <div class="cond-add">${ui.field('Add status', `<select data-cond-sel>${Object.entries(rules().conditions).filter(([k]) => !isStateChip(k)).map(([k, c]) => `<option value="${esc(k)}">${esc(c.label)}</option>`).join('')}</select>`)}<button type="button" data-cond-add>Add</button></div>
-        ${bar('mana', 'Mana', stepBtns('mana', [-5, -1, 1, 5, 'full']))}
-        ${bar('ft', 'Fatigue', stepBtns('ft', [-10, -5, 5, 10, 'none', 'full']))}
-        <div class="rest-row"><button type="button" data-rest>Rest</button><p class="note" data-rests-left></p></div>
+        ${bar('mana', 'Mana', '', '<button type="button" class="quiet hp-adj-tog" data-mana-toggle aria-label="Adjust Mana" aria-expanded="false" aria-controls="mana-adjust-box">Adjust</button>', `
+          <div class="hp-adjust" id="mana-adjust-box" data-mana-adjust hidden>
+            <div class="bar-ctrl">${stepBtns('mana', [-5, -1, 1, 5, 'full'])}</div>
+          </div>`)}
+        ${bar('ft', 'Fatigue', '', '<button type="button" class="quiet hp-adj-tog" data-ft-toggle aria-label="Adjust Fatigue" aria-expanded="false" aria-controls="ft-adjust-box">Adjust</button>', `
+          <div class="hp-adjust" id="ft-adjust-box" data-ft-adjust hidden>
+            <div class="bar-ctrl">${stepBtns('ft', [-10, -5, 5, 10, 'none', 'full'])}</div>
+          </div>`)}
+        <div class="rest-row">
+          <button type="button" data-rest>Rest</button>
+          <button type="button" data-cond-toggle aria-expanded="false" aria-controls="cond-add-box">+ Status</button>
+          <p class="note" data-rests-left></p>
+        </div>
+        <div class="cond-add" id="cond-add-box" data-cond-box hidden>${ui.field('Add status', `<select data-cond-sel>${Object.entries(rules().conditions).filter(([k]) => !isStateChip(k)).map(([k, c]) => `<option value="${esc(k)}">${esc(c.label)}</option>`).join('')}</select>`)}<button type="button" data-cond-add>Add</button></div>
 `;
 
       el.addEventListener('change', e => {
@@ -710,9 +727,19 @@ export function register(app) {
       };
       el.addEventListener('keydown', e => {
         if (e.key === 'Enter' && e.target.matches('[data-hpamt]')) { e.preventDefault(); if (api.amountFromKey(e, e.target.value)) applyHpAmt(e.shiftKey); return; }
-        if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('[data-hp-adjust]')) {
-          const box = el.querySelector('[data-hp-adjust]'), tog = el.querySelector('[data-hp-toggle]');
-          if (box && !box.hidden) { e.preventDefault(); box.hidden = true; tog?.setAttribute('aria-expanded', 'false'); tog?.focus(); }
+        if (e.key === 'Escape' && e.target instanceof Element) {
+          const box = e.target.closest('.hp-adjust');
+          if (box && !box.hidden) {
+            const barKey = 'hpAdjust' in box.dataset ? 'hp' : 'manaAdjust' in box.dataset ? 'mana' : 'ftAdjust' in box.dataset ? 'ft' : null;
+            const tog = barKey ? el.querySelector(`[data-${barKey}-toggle]`) : null;
+            e.preventDefault(); box.hidden = true; tog?.setAttribute('aria-expanded', 'false'); tog?.focus();
+            return;
+          }
+          const cbox = e.target.closest('[data-cond-box]');
+          if (cbox && !cbox.hidden) {
+            const tog = el.querySelector('[data-cond-toggle]');
+            e.preventDefault(); cbox.hidden = true; tog?.setAttribute('aria-expanded', 'false'); tog?.focus();
+          }
         }
       });
       el.querySelector('[data-hpdmg]').addEventListener('click', () => applyHpAmt(false));
@@ -725,12 +752,21 @@ export function register(app) {
         if ('reevalBtn' in d) return reevaluate(h.id);
         if ('emblem' in d) return app.api.identity.edit(h.id);
         if ('idedit' in d || 'iddone' in d) return showIdForm(el, 'idedit' in d);
-        if ('hpToggle' in d) {
-          const box = el.querySelector('[data-hp-adjust]');
+        if ('hpToggle' in d || 'manaToggle' in d || 'ftToggle' in d) {
+          const barKey = 'hpToggle' in d ? 'hp' : 'manaToggle' in d ? 'mana' : 'ft';
+          const box = el.querySelector(`[data-${barKey}-adjust]`);
           const open = box.hidden;
           box.hidden = !open;
           b.setAttribute('aria-expanded', String(open));
-          if (open) el.querySelector('[data-hpamt]')?.focus();
+          if (open) (barKey === 'hp' ? el.querySelector('[data-hpamt]') : box.querySelector('button'))?.focus();
+          return;
+        }
+        if ('condToggle' in d) {
+          const box = el.querySelector('[data-cond-box]');
+          const open = box.hidden;
+          box.hidden = !open;
+          b.setAttribute('aria-expanded', String(open));
+          if (open) el.querySelector('[data-cond-sel]')?.focus();
           return;
         }
         if (d.qroll) { rollStatCheck(h.id, d.qroll); return; }
@@ -766,7 +802,13 @@ export function register(app) {
         }
         if ('condAdd' in d) {
           const key = el.querySelector('[data-cond-sel]').value;
-          ui.wrote('System', api.addCondition(h.id, { key, def: rules().conditions[key], rounds: null, source: gmSource(h.rank) }), PUT_WORDS); return;
+          if (ui.wrote('System', api.addCondition(h.id, { key, def: rules().conditions[key], rounds: null, source: gmSource(h.rank) }), PUT_WORDS)) {
+            const box = el.querySelector('[data-cond-box]'), tog = el.querySelector('[data-cond-toggle]');
+            if (box) box.hidden = true;
+            tog?.setAttribute('aria-expanded', 'false');
+            tog?.focus();
+          }
+          return;
         }
         if (d.condDel) { ui.wrote('System', api.removeCondition(h.id, d.condDel)); return; }
         if ('raise' in d) { void offerRaise(h.id); return; }
@@ -824,6 +866,18 @@ export function register(app) {
       motion.fillTo(row.querySelector('.bar'), max ? cur / max : 0, sameHunter ? {} : { from: max ? cur / max : 0 });
     };
     setBar('hp', d.hp, d.sheet.hpMax); setBar('mana', d.mana, d.sheet.manaMax); setBar('ft', h.fatigue, d.sheet.fatigueMax);
+    const openBar = app.api.detail.openIn('sheet-bars');
+    for (const [bKey, sKey] of Object.entries(BAR_SHEET)) {
+      const row = q(`[data-bar="${bKey}"]`);
+      const infoBtn = row.querySelector('[data-bar-info]');
+      const dtBox = row.querySelector('[data-bar-dt]');
+      infoBtn.setAttribute('aria-expanded', String(openBar === sKey));
+      infoBtn.setAttribute('aria-label', `${SHEET_LABELS[sKey]} ${shown(d.sheet[sKey])}`);
+      setHTML(dtBox, app.api.detail.panel('sheet-bars', sKey, () => ({ kind: 'number', key: sKey, hunter: h }), true));
+      const panelEl = dtBox.querySelector('[data-dt-panel]');
+      if (panelEl) infoBtn.setAttribute('aria-controls', panelEl.id);
+      else infoBtn.removeAttribute('aria-controls');
+    }
     const held = fightOf({ hid: h.id }), gmHeld = !!held && held.at === 'gm';
     for (const sel of ['[data-bar="hp"]', '[data-hpamt-row]', '[data-bar="mana"]', '[data-bar="ft"]']) q(sel)?.classList.toggle('gm-held', gmHeld);
     q('[data-hp-held]').hidden = !gmHeld;
@@ -1135,11 +1189,10 @@ export function register(app) {
   });
 
   // ═══ Panel: Derived ═══
-  const shown = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 });
   app.registerPanel({
     view: 'status', id: 'derived', tab: 'live', order: 14, title: 'Combat stats',
     mount(el) {
-      el.innerHTML = `<div class="derived" data-dv></div><div class="lbl dv-sub">Check bonus</div><div class="cb-strip" data-cb></div><p class="dv-note" data-dnote></p>`;
+      el.innerHTML = `<div class="derived" data-dv></div><p class="dv-note" data-dnote></p>`;
       app.api.detail.wire(el, () => derived(el));
     },
     update: el => derived(el),
@@ -1154,7 +1207,6 @@ export function register(app) {
         ...SHOWN.map(number), ...FROM_BONUSES.filter(k => d.sheet[k] > 0).map(number),
         cell('Rank bonus', sgn(rankBonus), 'rank'), cell('Fatigue penalty', c.tired ? sgn(-c.tired) : '0', 'fatigue'),
       ].join(''));
-      setHTML(el.querySelector('[data-cb]'), STAT_KEYS.map(k => `<div class="cb-cell" data-cb-k="${k}"><span class="lbl">${STAT_SHORT[k]}</span><b>${esc(sgn(c.bonus[k]))}</b></div>`).join(''));
       const notes = [];
       if (c.tired) notes.push(`Fatigue ${h.fatigue}: ${sgn(-c.tired)} to all checks.`);
       if (c.dis) notes.push('Fatigue is high: disadvantage on checks.');

@@ -5,7 +5,7 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { dailyPointsLine, dailyRewardsLine, deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, openHpAdjust, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, openHpAdjust, openManaAdjust, openFatigueAdjust, openAddStatus, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
@@ -34,6 +34,7 @@ async function addToCombat(p: Page, key: string): Promise<void> {
 
 async function addCondition(p: Page, key: string): Promise<void> {
   await go(p, 'status');
+  await openAddStatus(p);
   await p.locator('#view-status [data-cond-sel]').selectOption(key);
   await p.locator('#view-status [data-cond-add]').tap();
   await expect(p.locator(`#view-status [data-chips] [data-chip="${key}"]`)).toHaveCount(1);
@@ -41,14 +42,15 @@ async function addCondition(p: Page, key: string): Promise<void> {
 
 async function strCheck(p: Page): Promise<number> {
   await go(p, 'status');
-  return +(await p.locator('#view-status [data-cb-k="str"] b').innerText()).replace('−', '-');
+  return +(await p.locator('#view-status [data-qroll="str"] [data-qm]').innerText()).replace('−', '-');
 }
 
-/** Accuracy and Will on the Derived panel, and the CTL and DIS checks, as the sheet shows them. */
+/** Accuracy and Will on the Derived panel, and the CTL and DIS checks on the sheet's Stats grid. */
 async function sheetCells(p: Page): Promise<Record<'aim' | 'will' | 'ctl' | 'dis', string>> {
   await go(p, 'status');
-  const text = (sel: string) => p.locator(`#view-status ${sel} b`).innerText();
-  return { aim: await text('[data-dv-k="aim"]'), will: await text('[data-dv-k="will"]'), ctl: await text('[data-cb-k="ctl"]'), dis: await text('[data-cb-k="dis"]') };
+  const dv = (sel: string) => p.locator(`#view-status ${sel} b`).innerText();
+  const qm = (k: string) => p.locator(`#view-status [data-qroll="${k}"] [data-qm]`).innerText();
+  return { aim: await dv('[data-dv-k="aim"]'), will: await dv('[data-dv-k="will"]'), ctl: await qm('ctl'), dis: await qm('dis') };
 }
 
 /** A running fight with the active hunter, another of the GM's hunters (a fight needs someone up on each side) and a rat. */
@@ -405,6 +407,7 @@ test('the sheet says what a step did: fatigue is "critically high" once, as it c
   const line = await p.evaluate(() => { const s = hunterApp.store, h = s.active(), max = hunterApp.api.hunter.sheet(h).sheet.fatigueMax, at = Math.ceil(max * 0.8) - 3; s.update(() => { s.active().fatigue = at; }, 'test-setup'); return at; });
 
   await test.step('a step of +5 past 80% of the capacity says so; another +5 while past, and -10 back under, say nothing more', async () => {
+    await openFatigueAdjust(p);
     await p.locator('#view-status [data-ft="5"]').tap();
     await expect(ft).toHaveText(String(line + 5));
     await p.locator('#view-status [data-ft="5"]').tap();
@@ -428,6 +431,7 @@ test('A hunter at 0 HP is dead, a heal and a rest do not raise them, and the GM 
   const panel = p.locator('#view-status [data-death]');
 
   await test.step('poisoned, then at 0 HP the hunter is Dead', async () => {
+    await openAddStatus(p);
     await p.locator('#view-status [data-cond-sel]').selectOption('poisoned');
     await p.locator('#view-status [data-cond-add]').tap();
     await expect(p.locator('#view-status [data-chips] [data-chip="poisoned"]')).toHaveCount(1);
@@ -474,6 +478,7 @@ test('A collapsed hunter stays Exhausted when fatigue drops by hand; a rest take
   // Brakk's Vitality is 18 and Iron Skin's 2, so 20: x(20) = 7.41 and the fatigue capacity is 100 + 50 * 7.41 / 47.41
   // = 107.8, 108 (`fatigueBase` 100, `fatigueCap` 50, `half` 40). Collapse is at 100 percent of it (`collapseAt`).
   await test.step('fatigue full, at the capacity of 108, collapses the hunter: Exhausted, with no remove button', async () => {
+    await openFatigueAdjust(p);
     await p.locator('#view-status [data-ft="full"]').tap();
     await expect(fatigue).toHaveText('108');
     await expect(p.locator('#view-status [data-bar="ft"] [data-maxtxt]')).toHaveText('108');
@@ -811,6 +816,7 @@ test('each control on the sheet and the one that undoes it leave the hunter as i
       await expect.poll(() => hunter(p), 'equip, then unequip').toEqual(before);
 
       await statusTab(p, 'live');
+      await openAddStatus(p);
       await p.locator('#view-status [data-cond-sel]').selectOption({ label: 'Hasted' });
       await p.locator('#view-status [data-cond-add]').tap();
       await p.locator('#view-status [aria-label="Remove status Hasted"]').tap();
@@ -855,27 +861,102 @@ test('removing a worn amulet that raised max HP brings HP down to the new maximu
   await expect.poll(hp).toEqual({ stored: worn.max - 20, max: worn.max - 20 });
 });
 
-test('Status Live tucks HP steppers and manual amount behind Adjust HP with one-tap reveal and Escape close', async ({ device }) => {
+test('Status Live folds HP, Mana and Fatigue steppers behind Adjust, tucks Add status behind + Status, and opens bar breakdowns without repeating them in Combat stats', async ({ device }) => {
   const p = (await device('hp-toggle')).page;
   await onboardPlayer(p, 'Sora Toggle');
   await dismissAll(p, 4);
   await go(p, 'status');
-  const tog = p.locator('#view-status [data-hp-toggle]');
-  const box = p.locator('#view-status [data-hp-adjust]');
-  await expect(tog).toHaveAttribute('aria-expanded', 'false');
-  await expect(tog).toHaveAttribute('aria-controls', 'hp-adjust-box');
-  await expect(box).toBeHidden();
-  await expect(p.locator('#view-status [data-hp="-5"]')).toBeHidden();
 
-  await tog.tap();
-  await expect(tog).toHaveAttribute('aria-expanded', 'true');
-  await expect(box).toBeVisible();
-  await expect(p.locator('#view-status [data-hp="-5"]')).toBeVisible();
-  await expect(p.locator('#view-status [data-hp="full"]')).toBeVisible();
-  await expect(p.locator('#view-status [data-hpamt]')).toBeFocused();
+  await test.step('HP, Mana, and Fatigue Adjust toggles open and close with Escape', async () => {
+    const hpTog = p.locator('#view-status [data-hp-toggle]'), hpBox = p.locator('#view-status [data-hp-adjust]');
+    await expect(hpTog).toHaveAttribute('aria-expanded', 'false');
+    await expect(hpTog).toHaveAttribute('aria-controls', 'hp-adjust-box');
+    await expect(hpBox).toBeHidden();
+    await expect(p.locator('#view-status [data-hp="-5"]')).toBeHidden();
+    await hpTog.tap();
+    await expect(hpTog).toHaveAttribute('aria-expanded', 'true');
+    await expect(hpBox).toBeVisible();
+    await expect(p.locator('#view-status [data-hpamt]')).toBeFocused();
+    await p.keyboard.press('Escape');
+    await expect(hpBox).toBeHidden();
+    await expect(hpTog).toHaveAttribute('aria-expanded', 'false');
+    await expect(hpTog).toBeFocused();
 
-  await p.keyboard.press('Escape');
-  await expect(box).toBeHidden();
-  await expect(tog).toHaveAttribute('aria-expanded', 'false');
-  await expect(tog).toBeFocused();
+    const mTog = p.locator('#view-status [data-mana-toggle]'), mBox = p.locator('#view-status [data-mana-adjust]');
+    await expect(mTog).toHaveAttribute('aria-expanded', 'false');
+    await expect(mBox).toBeHidden();
+    await openManaAdjust(p);
+    await expect(p.locator('#view-status [data-mana="-5"]')).toBeVisible();
+    await p.keyboard.press('Escape');
+    await expect(mBox).toBeHidden();
+    await expect(mTog).toBeFocused();
+
+    const ftTog = p.locator('#view-status [data-ft-toggle]'), ftBox = p.locator('#view-status [data-ft-adjust]');
+    await expect(ftTog).toHaveAttribute('aria-expanded', 'false');
+    await expect(ftBox).toBeHidden();
+    await openFatigueAdjust(p);
+    await expect(p.locator('#view-status [data-ft="full"]')).toBeVisible();
+    await p.keyboard.press('Escape');
+    await expect(ftBox).toBeHidden();
+    await expect(ftTog).toBeFocused();
+  });
+
+  await test.step('+ Status reveals the status picker, closes on Escape, and folds back after adding a status', async () => {
+    const tog = p.locator('#view-status [data-cond-toggle]'), box = p.locator('#view-status [data-cond-box]');
+    await expect(tog).toHaveAttribute('aria-expanded', 'false');
+    await expect(box).toBeHidden();
+    await tog.tap();
+    await expect(box).toBeVisible();
+    await expect(p.locator('#view-status [data-cond-sel]')).toBeFocused();
+    await p.keyboard.press('Escape');
+    await expect(box).toBeHidden();
+    await expect(tog).toBeFocused();
+
+    await tog.tap();
+    await p.locator('#view-status [data-cond-sel]').selectOption('poisoned');
+    await p.locator('#view-status [data-cond-add]').tap();
+    await expect(p.locator('#view-status [data-chips] [data-chip="poisoned"]')).toHaveCount(1);
+    await expect(box).toBeHidden();
+    await expect(tog).toHaveAttribute('aria-expanded', 'false');
+    await expect(tog).toBeFocused();
+  });
+
+  await test.step('Mana and Fatigue bars open their breakdowns, Close restores focus, Escape closes one layer at a time, and steppers sit directly under the bar', async () => {
+    await expect(p.locator('#view-status [data-dv-k="manaMax"]')).toHaveCount(0);
+    await expect(p.locator('#view-status [data-dv-k="fatigueMax"]')).toHaveCount(0);
+    await expect(p.locator('#view-status [data-cb]')).toHaveCount(0);
+
+    const manaInfo = p.locator('#view-status [data-bar-info="manaMax"]');
+    await manaInfo.tap();
+    const dt = p.locator('#view-status [data-bar="mana"] [data-dt-panel="sheet-bars"]');
+    await expect(dt).toBeVisible();
+    await expect(dt).toContainText('Max mana');
+    await expect(dt).toContainText('Base');
+
+    // Open Mana Adjust while breakdown is open: steppers sit directly under the bar above the breakdown,
+    // and Escape inside Adjust closes only Adjust (leaving the breakdown open until a second Escape).
+    await openManaAdjust(p);
+    const mBox = p.locator('#view-status [data-mana-adjust]');
+    const orderOk = await p.evaluate(() => {
+      const adj = document.querySelector('#view-status [data-mana-adjust]')!.getBoundingClientRect();
+      const det = document.querySelector('#view-status [data-bar="mana"] [data-dt-panel="sheet-bars"]')!.getBoundingClientRect();
+      return adj.bottom <= det.top + 2;
+    });
+    expect(orderOk, 'steppers sit directly under the bar above the breakdown').toBe(true);
+    await p.keyboard.press('Escape');
+    await expect(mBox).toBeHidden();
+    await expect(p.locator('#view-status [data-mana-toggle]')).toBeFocused();
+    await expect(dt).toBeVisible();
+    await dt.locator('[data-dt-close="sheet-bars"]').tap();
+    await expect(dt).toHaveCount(0);
+    await expect(manaInfo).toBeFocused();
+
+    await p.locator('#view-status [data-bar-info="fatigueMax"]').tap();
+    const ftDt = p.locator('#view-status [data-bar="ft"] [data-dt-panel="sheet-bars"]');
+    await expect(ftDt).toBeVisible();
+    await expect(ftDt).toContainText('Fatigue capacity');
+    await expect(ftDt).toContainText('Base');
+    await p.keyboard.press('Escape');
+    await expect(ftDt).toHaveCount(0);
+  });
 });

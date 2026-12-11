@@ -278,7 +278,7 @@ export function register(app) {
           `<b>Awarding XP:</b> use the monster XP column for each defeated monster. In a fight outside a gate, each hunter gets the full amount. In a fight inside a gate, hunters split the gate's XP (see Gates). A hunter levels up at ${esc(R.xpPerLevel)} × level.`,
           `<b>Random gate:</b> rank odds ${RANKS.map(r => `${esc(r)} ${pct(R.gateSpawn.rank, r)}%`).join(', ')}. Type odds: ${Object.keys(R.gateSpawn.type).map(k => `${esc(k)} ${pct(R.gateSpawn.type, k)}%`).join(', ')}.`,
           'Roll from the Dice tab or the Dice button. Every roll is logged with who rolled it.',
-          'Tap the PLAYER button at the top to switch to GM mode for XP grants, free stat edits, and gate and fight tools. In a room, the GM is the person who created it.',
+          'To switch this phone to GM mode, open More and tap Switch to GM. GM mode has XP grants, free stat edits, and gate and fight tools. In a room, the GM is the person who created it.',
           'The GM can change any number on this page in House rules, and updates appear here right away.']),
       ] },
     ];

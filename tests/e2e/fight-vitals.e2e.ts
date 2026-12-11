@@ -2,7 +2,7 @@
 // fight's `vitals`. These are the writers that wrote the sheet beside a running fight: a reward's status, a level-up's
 // refill and Revive. Each now reaches the row, so the next `vitals` keeps what the GM gave.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, go, openHpAdjust, gmAction, startGoblinDenFight, dismissAll, fightRow, chooseList } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, openHpAdjust, openAddStatus, gmAction, startGoblinDenFight, dismissAll, fightRow, chooseList } from './helpers.ts';
 
 const combat = (page: Page) => page.locator('#view-combat');
 const activeName = (page: Page) => page.evaluate(() => hunterApp.store.active().name as string);
@@ -92,6 +92,7 @@ test('a dead hunter in the fight whom the GM revives from the sheet stands at 1 
   });
 
   await test.step('a status the GM adds on the sheet goes to the row, and the hunter is still up at 1 HP', async () => {
+    await openAddStatus(page);
     await page.locator('#view-status [data-cond-sel]').selectOption({ label: 'Hasted' });
     await page.locator('#view-status [data-cond-add]').tap();
     await expect.poll(() => rowStatuses(page, name)).toContain('hasted');

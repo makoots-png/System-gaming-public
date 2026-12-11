@@ -519,6 +519,7 @@ html:has(> body > .overlay.show) > body > .toast-box,html:has(> body > .ob-overl
   .dlg-form .dlg-actions{bottom:-20px;margin:10px 0 -20px;padding:10px 0 20px}
   .sys-window:not(.dlg-plain):not(.sys-warn) .n-big{font-size:calc(26px*var(--ts))}
   .brand .sys-title{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} /* wordmark stays for screen readers */
+  #mode-pill:not(.gm){display:none}
   body #view-combat .panels:has([data-live]){bottom:calc(var(--nav-h) + var(--sab))}
   .view .dlg-actions{bottom:calc(var(--nav-h) + var(--sab))}
   .dlg-actions>button{flex:1 1 0}

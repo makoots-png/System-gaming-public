@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, PHONE, SMALL_PHONE, adhoc, enableEditMode } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, openAddStatus, PHONE, SMALL_PHONE, adhoc, enableEditMode } from './helpers.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WAYS_BACK } from '../../src/core/hunter/vitals.ts';
 import type { Locator } from '@playwright/test';
@@ -76,6 +76,7 @@ test('on a 360 px phone a Poisoned, Penalized hunter sees both condition chips o
     await go(player, 'status');
     await expect(player.locator('.sys-overlay.show')).toHaveCount(0);
     await expect(player.locator('#view-status [data-return-notice]')).toBeVisible();
+    await openAddStatus(player);
     await player.locator('#view-status [data-cond-sel]').selectOption('poisoned');
     await player.locator('#view-status [data-cond-add]').tap();
   });

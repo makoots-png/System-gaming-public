@@ -436,20 +436,23 @@ test('a GM room rule switch reaches players without writing their overrides, and
   });
 });
 
-test('alone, a player switches to GM mode and back from the header pill, adds a hunter from the picker and switches back to the first', async ({ device }) => {
+test('alone, a player switches to GM mode from More and back, adds a hunter from the picker and switches back to the first', async ({ device }) => {
   const page = (await device('phone')).page;
   await onboardPlayer(page, 'Kai Test');
   await dismissAll(page);
   const first = (await activeHunter(page)).id;
 
   await test.step('GM mode and back', async () => {
-    await page.locator('#mode-pill').tap();
+    await expect(page.locator('#mode-pill')).toBeHidden();
+    await openMore(page);
+    await page.locator('#more-sheet [data-more-action="mode"]').tap();
     await tapWin(page, 'Enter GM mode');
+    await expect(page.locator('#mode-pill')).toBeVisible();
     await expect(page.locator('#mode-pill')).toHaveText('GM');
     expect((await save(page)).settings.mode).toBe('gm');
     await page.locator('#mode-pill').tap();
     await tapWin(page, 'Enter Player mode');
-    await expect(page.locator('#mode-pill')).toHaveText('PLAYER');
+    await expect(page.locator('#mode-pill')).toBeHidden();
     expect((await save(page)).settings.mode).toBe('player');
   });
 

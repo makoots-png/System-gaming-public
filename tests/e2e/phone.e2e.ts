@@ -6,7 +6,7 @@
 // when it has the focus.
 import { mkdir } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, gmTab, gmSection, inspectHunter, openApp, ANDROID_UA, LANDSCAPE, ROOM_CODE, setupDoc, fightRow, type WorkshopTab } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, gmTab, gmSection, openMore, inspectHunter, openApp, ANDROID_UA, LANDSCAPE, SMALL_PHONE, ROOM_CODE, setupDoc, fightRow, type WorkshopTab } from './helpers.ts';
 
 const SHOTS = process.env.FS5_SHOTS ?? '';
 async function shot(page: Page, name: string): Promise<void> {
@@ -947,3 +947,42 @@ for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
     expect(report(found)).toEqual([]);
   });
 }
+
+test('at 360 px an alone player hides the mode pill so the hunter name has room, and switches mode from More (hidden in a room)', async ({ device }) => {
+  const player = (await device('player-360', { viewport: SMALL_PHONE, userAgent: ANDROID_UA })).page;
+  await onboardPlayer(player, 'Sera');
+  await dismissAll(player, 4);
+  await expect(player.locator('#mode-pill')).toBeHidden();
+  const chipW = await player.locator('#hunter-chip').evaluate(el => Math.round(el.getBoundingClientRect().width));
+  expect(chipW, 'hunter chip width at 360 px without PLAYER pill').toBeGreaterThanOrEqual(130);
+
+  await openMore(player);
+  const modeRow = player.locator('#more-sheet [data-more-action="mode"]');
+  await expect(modeRow).toHaveText(/Switch to GM/);
+  await modeRow.tap();
+  await player.locator('.sys-overlay.show button', { hasText: 'Enter GM mode' }).tap();
+  await expect(player.locator('#mode-pill')).toBeVisible();
+  await expect(player.locator('#mode-pill')).toHaveText('GM');
+
+  await openMore(player);
+  await expect(player.locator('#more-sheet [data-more-action="mode"]')).toHaveText(/Switch to Player/);
+  await player.keyboard.press('Escape');
+
+  // Switching GM -> Player via the header pill hides the pill at 360 px and moves focus to #more-btn (not body).
+  await player.locator('#mode-pill').focus();
+  await player.locator('#mode-pill').tap();
+  await player.locator('.sys-overlay.show button', { hasText: 'Enter Player mode' }).tap();
+  await expect(player.locator('#mode-pill')).toBeHidden();
+  await expect(player.locator('#more-btn')).toBeFocused();
+
+  // Switch back to GM via More, then create a room and verify the More mode row disappears.
+  await openMore(player);
+  await player.locator('#more-sheet [data-more-action="mode"]').tap();
+  await player.locator('.sys-overlay.show button', { hasText: 'Enter GM mode' }).tap();
+  await expect(player.locator('#mode-pill')).toBeVisible();
+  await expect(player.locator('#more-btn')).toBeFocused();
+
+  await createRoom(player);
+  await openMore(player);
+  await expect(player.locator('#more-sheet [data-more-action="mode"]')).toHaveCount(0);
+});

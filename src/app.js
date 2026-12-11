@@ -490,6 +490,7 @@ function moreGroups() {
       items: [
         routeItem('room'),
         routeItem('settings'),
+        ...(seat() === 'alone' ? [{ kind: 'action', action: 'mode', icon: gm ? '◈' : '♛', label: gm ? 'Switch to Player' : 'Switch to GM', wide: true }] : []),
         { kind: 'action', action: 'quickstart', icon: '?', label: 'Quick start guide', wide: true },
         ...(matchMedia('(hover:hover)').matches ? [{ kind: 'action', action: 'keys', icon: '⌨', label: 'Keyboard shortcuts', wide: true }] : []),
       ].filter(Boolean),
@@ -551,6 +552,11 @@ moreSheet.addEventListener('click', e => {
     const target = b.dataset.moreRoute;
     setMoreOpen(false);
     app.go(target);
+    return;
+  }
+  if (b.dataset.moreAction === 'mode') {
+    setMoreOpen(false);
+    void switchMode();
     return;
   }
   if (b.dataset.moreAction === 'quickstart') {
@@ -638,10 +644,12 @@ function renderNav() {
   const main = bottomIds().map(id => vs.find(v => v.id === id)).filter(Boolean);
   const moreActive = !main.some(v => bottomActive(v.id));
   const bottom = $('nav-bottom'), lit = () => bottom.querySelector('.tab[aria-current=page], .tab.on'), shown = bottom.offsetParent !== null;
+  const moreFocused = document.activeElement === $('more-btn');
   const was = shown && lit() ? lit().getBoundingClientRect() : null;
   const bottomLink = v => `<a class="tab" href="#/${ui.esc(v.id)}" ${bottomActive(v.id) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(navIcon(v))}</span><span class="nl">${ui.esc(navLabel(v))}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`;
   bottom.innerHTML = main.map(bottomLink).join('') +
     `<button type="button" class="tab more${moreActive ? ' on' : ''}" id="more-btn" aria-haspopup="dialog" aria-controls="more-sheet" aria-expanded="${moreOpen}"><span class="ni" aria-hidden="true">≡</span><span class="nl">More</span></button>`;
+  if (moreFocused) $('more-btn')?.focus({ preventScroll: true });
   renderNavBadges(true);
   const now = was && lit();
   if (now) motion.travel(was, now.getBoundingClientRect(), getComputedStyle(bottom).flexDirection === 'column' ? 'left' : 'top');
@@ -678,10 +686,15 @@ function renderHeader() {
     if (rankEl.className !== cls) rankEl.className = cls;
   }
   const pill = $('mode-pill');
+  const pillFocused = document.activeElement === pill;
   pill.hidden = at === 'player';
   if (pill.textContent !== (gm ? 'GM' : 'PLAYER')) pill.textContent = gm ? 'GM' : 'PLAYER'; // a write of the same text still lays the header out again
   pill.classList.toggle('gm', gm);
   pill.setAttribute('aria-label', inRoom ? `Role in this room: ${gm ? 'GM' : 'Player'}. Tap to see why` : `Mode: ${gm ? 'GM' : 'Player'}. Tap to switch to ${gm ? 'Player' : 'GM'} mode`);
+  if (pillFocused && pill.offsetParent === null) {
+    const fallback = $('more-btn')?.offsetParent !== null ? $('more-btn') : $('hunter-sel')?.offsetParent !== null ? $('hunter-sel') : $('main');
+    fallback?.focus({ preventScroll: true });
+  }
   document.body.dataset.mode = role();
   // banners (read-only causes are shown in the blocking takeover window instead)
   const notes = store.notices().filter(n => !isReadOnlyWhy(n.id)); const bs = JSON.stringify(notes);
@@ -704,7 +717,7 @@ $('hunter-sel').addEventListener('change', async e => {
 });
 
 const ROLE_IN_ROOM = { gm: 'You are the GM of this room.', player: 'You are a player in this room. Whoever created the room is the GM.' };
-$('mode-pill').addEventListener('click', async () => {
+async function switchMode() {
   // in a room the role comes from the room (core/role.ts): the pill explains it and changes nothing
   const at = seat();
   if (at !== 'alone') { ui.system({ tag: '! System', title: at === 'gm' ? 'GM' : 'Player', body: ROLE_IN_ROOM[at], actions: [{ label: 'Understood', value: null, primary: true }] }); return; }
@@ -712,7 +725,8 @@ $('mode-pill').addEventListener('click', async () => {
   const ok = await ui.confirm({ title: toGM ? 'Switch to GM mode?' : 'Switch to Player mode?',
     body: toGM ? 'In GM mode, you can grant XP, edit stats freely, and use GM tools on this device.' : 'In Player mode, GM tools and direct XP grants are hidden.', confirmLabel: toGM ? 'Enter GM mode' : 'Enter Player mode' });
   if (ok) ui.wrote('System', store.apply('mode', atSettings(x => chooseMode(x, toGM ? 'gm' : 'player')))); // alone, the phone chooses
-});
+}
+$('mode-pill').addEventListener('click', switchMode);
 
 document.querySelector('.skip-link').addEventListener('click', e => { e.preventDefault(); $('main').focus(); }); // a '#main' hash would trip the router
 

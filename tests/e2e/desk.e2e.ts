@@ -830,3 +830,14 @@ test('at 1280 and 1920 fine-pointer density, Rules, Bestiary, Chronicle, Onboard
     await gm.evaluate(() => { delete document.documentElement.dataset.ts; });
   });
 });
+
+test('at 1280 by 800 an alone player keeps the PLAYER header pill visible and also has Switch to GM in More', async ({ device }) => {
+  const player = (await device('desk-alone', { viewport: LAPTOP, mouse: true })).page;
+  await onboardDesktopPlayer(player, 'Sera Desk');
+  await expect(player.locator('#mode-pill')).toBeVisible();
+  await expect(player.locator('#mode-pill')).toHaveText('PLAYER');
+  await player.locator('#desk-more-btn').click();
+  await expect(player.locator('#more-sheet')).toBeVisible();
+  await expect(player.locator('#more-sheet [data-more-action="mode"]')).toHaveText(/Switch to GM/);
+  await player.keyboard.press('Escape');
+});

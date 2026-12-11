@@ -70,9 +70,14 @@ export function register(app) {
     const was = stateOf(list), now = detailStep(was, e);
     if (now === was) return;
     const leaving = was.at === 'open' ? document.getElementById(idOf(list, was.key)) : null;
+    const restore = now.at === 'closed' && !!leaving && leaving.contains(document.activeElement);
     if (leaving) void motion.fadeOff(leaving);
     if (now.at === 'open') open.set(list, { state: now, redraw }); else open.delete(list);
     redraw();
+    if (restore) {
+      const ctrl = [...document.querySelectorAll('[data-dt-key]')].find(el => el instanceof HTMLElement && el.dataset.dt === list && el.dataset.dtKey === was.key && el.offsetParent !== null);
+      if (ctrl instanceof HTMLElement) ctrl.focus({ preventScroll: true });
+    }
     const p = now.at === 'open' ? document.getElementById(idOf(list, now.key)) : null;
     if (p) void motion.enter(p);
   }

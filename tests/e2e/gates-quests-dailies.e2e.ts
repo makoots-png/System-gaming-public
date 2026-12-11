@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, gmAction, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -686,7 +686,7 @@ test('ability points and the HP refill cannot be farmed by gaining levels, spend
 
 const strCheck = async (page: Page): Promise<number> => {
   await go(page, 'status');
-  return +(await page.locator('#view-status [data-cb-k="str"] b').innerText()).replace('−', '-');
+  return +(await page.locator('#view-status [data-qroll="str"] [data-qm]').innerText()).replace('−', '-');
 };
 const penalizedChip = (page: Page) => page.locator('#view-status [data-chips] [data-chip="penalized"]');
 /** The Penalty Zone quest cards on one tab of the Quests view. */
@@ -1126,7 +1126,8 @@ test('a New quest form opened as a player closes when the phone switches to GM m
   await go(page, 'quests');
   await page.locator('#view-quests [data-new]').tap();
   await form.locator('[name=title]').fill('Half written');
-  await page.locator('#mode-pill').tap();
+  await openMore(page);
+  await page.locator('#more-sheet [data-more-action="mode"]').tap();
   await answerWindow(page, 'Switch to GM mode?', 'Enter GM mode');
   await expect(form).toBeHidden();
   await page.locator('#view-quests [data-new]').tap();
