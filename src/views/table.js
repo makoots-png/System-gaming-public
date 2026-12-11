@@ -25,6 +25,7 @@ import { bind, keyed } from './patch.ts';
 import { icon, sprite } from './icons.ts';
 import { statusIcon } from '../core/registry/icon-defaults.ts';
 import { statusTipAttrs } from './tooltip.ts';
+import { VITALS_ADJUST_CSS, amountRowHtml, vitalOutcomeLine, wireVitalsAdjust } from './vitals-adjust.js';
 
 const FEED_MAX = 20;
 const BANDS = { healthy: 100, wounded: 70, bloodied: 45, critical: 20, down: 0 };
@@ -54,6 +55,7 @@ export function register(app) {
   const isMine = r => !!r.key && myKeys().some(k => k.key === r.key);
 
   ui.css('mythic', MYTHIC_CSS);
+  ui.css('vitals-adjust', VITALS_ADJUST_CSS);
   ui.css('table', `
     #view-combat:not([hidden]){display:flex;flex-direction:column}
     #view-combat:has([data-panel="table-hud"]) .panels{order:-1}
@@ -278,10 +280,7 @@ export function register(app) {
       <div class="slot" data-part="death"></div>
       <div class="tb-me" data-attr="hidden:noMe"><div class="bar-row"><div class="bar-head"><span class="lbl">HP</span><span class="bar-nums" data-text="hp"></span></div><div class="bar bar-hp" role="img" data-attr="aria-label:hpLabel" data-fill="hpF">${motion.fillMarkup(0)}</div></div>
         <div class="bar-row"><div class="bar-head"><span class="lbl">Mana</span><span class="bar-nums" data-text="mana"></span></div><div class="bar bar-mana" role="img" data-attr="aria-label:manaLabel" data-fill="manaF">${motion.fillMarkup(0)}</div></div>
-        <div class="hp-amt" role="group" aria-label="Type an HP amount">
-          <label class="field"><span class="lbl">HP amount</span><input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 or +5" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." data-tbamt aria-label="HP amount"></label>
-          <button type="button" class="danger" data-tbdmg>Damage</button><button type="button" data-tbheal>Heal</button>
-          <p class="hp-amt-msg" data-tbmsg role="status" aria-live="polite"></p></div>
+        ${amountRowHtml('hp', { rowAttr: 'data-attr="hidden:noHpEdit"', inputAttr: 'data-tbamt', mainAttr: 'data-tbdmg', altAttr: 'data-tbheal', msgAttr: 'data-tbmsg' })}
         <div class="slot" data-part="chips"></div></div>`;
     return `<div class="slot">${kit ? `<div class="dk-grid tb-dk"><div class="tb-main">${main}</div><div class="slot" data-part="kit"></div></div>` : `${main}<div class="slot" data-part="acts"></div>`}</div>`;
   };
@@ -336,7 +335,7 @@ export function register(app) {
   /** Whether the current row has used its turn's free walk, so a second step would be refused (the doc's `turnMoved`). */
   const hasWalked = e => !!e && e.ended === false && (e.turnMoved ?? 0) > 0;
   function hudDesc(e, h, kit, onMap = false) {
-    const out = { mythic: mythicMarkup(e), seg: segHtml(), mine: dodgeMineHtml(e, onMap), round: `ROUND ${roundIn(e)}`, noMe: !h, death: '', hp: '', hpLabel: '', hpF: 0, mana: '', manaLabel: '', manaF: 0, chips: '' };
+    const out = { mythic: mythicMarkup(e), seg: segHtml(), mine: dodgeMineHtml(e, onMap), round: `ROUND ${roundIn(e)}`, noMe: !h, noHpEdit: !h || (!e.ended && !!meRow(e)), death: '', hp: '', hpLabel: '', hpF: 0, mana: '', manaLabel: '', manaF: 0, chips: '' };
     if (h) {
       const s = app.api.hunter.sheet(h), d = { hp: int(s.hp), hpMax: int(s.sheet.hpMax), mana: int(s.mana), manaMax: int(s.sheet.manaMax) };
       Object.assign(out, {
@@ -418,22 +417,22 @@ export function register(app) {
     id: 'table-hud', view: 'combat', order: 0, title: 'Fight',
     when: hudOn,
     mount(el) {
-      // numeric HP entry on the player's own sheet (never touches the GM's doc): Enter = damage, leading '+' = heal
-      const applyAmt = (heal, keep) => {
-        const inp = el.querySelector('[data-tbamt]'); if (!inp) return;
-        const a = app.api.hunter.parseAmount(inp.value), h = meHunter(encounter());
-        if (!h) return;
-        const note = t => { const m = el.querySelector('[data-tbmsg]'); if (m) m.textContent = t; hud.msg = t; };
-        if (!a) return note(app.api.hunter.amountMsg(inp.value));
-        const hpNow = () => { const cur = store.hunter(h.id); return cur ? app.api.hunter.sheet(cur).hp : null; };
-        const hl = heal || a.heal, before = hpNow(); if (before === null) return;
-        if (!ui.wrote('System', hl ? app.api.hunter.heal(h.id, a.n) : app.api.hunter.damage(h.id, a.n))) return;
-        const after = hpNow(); inp.value = '';
-        paintHud(el);
-        if (after !== null) note(`${hl ? 'Healed' : 'Took'} ${Math.abs(after - before)} HP (entered ${a.n}). Current HP: ${after}.`);
-        if (keep) { const i = el.querySelector('[data-tbamt]'); if (i) i.focus(); }
-      };
-      el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('[data-tbamt]')) { ev.preventDefault(); if (app.api.hunter.amountFromKey(ev, ev.target.value)) applyAmt(ev.shiftKey, true); } });
+      // numeric HP entry on the player's own sheet when not held by the GM's fight: Enter = damage, leading '+' = heal
+      const note = t => { const m = el.querySelector('[data-tbmsg]'); if (m) m.textContent = t; hud.msg = t; };
+      wireVitalsAdjust(el, {
+        onInvalid(_kind, msg) { note(msg); },
+        onAmount(_kind, { n, delta }, inp, fromKey) {
+          const e = encounter(), h = e ? meHunter(e) : null;
+          if (!h) return;
+          const hpNow = () => { const cur = store.hunter(h.id); return cur ? app.api.hunter.sheet(cur).hp : null; };
+          const before = hpNow(); if (before === null) return;
+          if (!ui.wrote('System', delta > 0 ? app.api.hunter.heal(h.id, n) : app.api.hunter.damage(h.id, n))) return;
+          const after = hpNow(); inp.value = '';
+          paintHud(el);
+          if (after !== null) note(vitalOutcomeLine('hp', before, after, n, delta));
+          if (fromKey) { const i = el.querySelector('[data-tbamt]'); if (i instanceof HTMLInputElement) i.focus(); }
+        },
+      });
       el.addEventListener('click', ev => {
         if (ev.target.closest('[data-mapbox]')) return;
         if (ev.target.closest('[data-dodge-map]')) { store.setPrefs({ fightView: 'map' }); cardId = null; paintHud(el); return; }
@@ -454,8 +453,6 @@ export function register(app) {
           else app.api.dice.roll('1d20', { label: 'd20', hid: h.id });
           paintHud(el); return;
         }
-        if (ev.target.closest('[data-tbdmg]')) return applyAmt(false, false);
-        if (ev.target.closest('[data-tbheal]')) return applyAmt(true, false);
       });
       D().wire(el, () => paintHud(el));
     },

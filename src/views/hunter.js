@@ -45,6 +45,10 @@ import { LIMITS, createHunter } from '../core/save.ts';
 import * as motion from './motion.ts';
 import { icon, sprite } from './icons.ts';
 import { statusIcon } from '../core/registry/icon-defaults.ts';
+import {
+  VITALS_ADJUST_CSS, VITAL_KINDS, adjustBoxHtml, adjustToggleHtml, parseVitalAmount,
+  vitalAmountMsg, vitalOutcomeLine, vitalStepDelta, wireVitalsAdjust,
+} from './vitals-adjust.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const int = v => Math.trunc(Number(v)) || 0;
@@ -75,17 +79,10 @@ const CSS = `
 .id-name{font-family:var(--font-display);font-weight:600;font-size:calc(20px*var(--ts));color:var(--ice);overflow-wrap:anywhere}
 .id-sub{font-size:calc(13px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere}
 .id-guild{font-size:calc(12px*var(--ts));color:var(--cyan-dim);overflow-wrap:anywhere;margin-top:2px}
-.id-guild[hidden],.hp-adjust[hidden],.hp-amt[hidden],.cond-add[hidden]{display:none}
-.hp-adjust .bar-ctrl{margin-top:6px}
-.hp-head-r{display:inline-flex;align-items:center;gap:8px}
-.hp-adj-tog{min-height:var(--ctl-h);padding:0 8px;font-size:calc(12px*var(--ts))}
+.id-guild[hidden],.cond-add[hidden]{display:none}
 .id-read [data-idedit]{min-height:var(--ctl-h)}
 .id-done{flex:1 1 100%;display:flex;justify-content:flex-end}
 .id-done button{min-height:var(--ctl-h)}
-.hp-amt{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:6px 0 10px}.hp-amt .field{flex:1 1 120px;min-width:0}.hp-amt input{width:100%;min-height:var(--ctl-h)}.hp-amt button{min-height:var(--ctl-h);min-width:76px}.hp-amt-msg{flex:1 1 100%;margin:0;font-size:13px;color:var(--cyan-dim);min-height:0}.hp-amt-msg:empty{display:none}
-.bar-row.gm-held .bar-ctrl button,.hp-amt.gm-held input,.hp-amt.gm-held button{opacity:.48;border-style:dashed}
-.hp-held-note{margin:4px 0 8px;font-size:13px;color:var(--cyan-dim)}
-.hp-held-note[hidden]{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 .chips:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border-2);border-radius:var(--radius-2);background:var(--surf-2);padding:0 0 0 10px;font-size:13px;color:var(--cyan)}
@@ -224,6 +221,7 @@ export function register(app) {
   const { store, ui } = app;
   const { esc } = ui;
   sprite();
+  ui.css('vitals-adjust', VITALS_ADJUST_CSS);
   ui.css('hunter', CSS);
 
   const seedTitle = key => rules().titles.find(t => t.key === key) || null;
@@ -522,17 +520,10 @@ export function register(app) {
     },
     // F04: NFKC-normalised (full-width digits ok), 1..999999 accepted and clamped to 99999
     parseAmount(text) {
-      const m = /^\s*([+-])?\s*(\d{1,6})\s*$/.exec(String(text ?? '').normalize('NFKC')); if (!m) return null;
-      const n = Number(m[2]); if (!n) return null;
-      return { n: Math.min(n, 99999), heal: m[1] === '+' };
+      const a = parseVitalAmount('hp', text);
+      return a ? { n: a.n, heal: a.heal } : null;
     },
-    amountMsg(text) { return api.parseAmount(text) ? '' : /^\s*[+-]?\s*0+\s*$/.test(String(text ?? '').normalize('NFKC')) ? 'Amount must be at least 1' : 'Type a whole number. Enter deals damage, and +5 or Shift+Enter heals.'; },
-    // one key contract for every HP box: Enter = damage, Shift+Enter or a leading '+' = heal; ignores IME composition. null = not a trigger key
-    amountFromKey(e, text) {
-      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return null;
-      const a = api.parseAmount(text);
-      return a ? { n: a.n, heal: a.heal || !!e.shiftKey, msg: '' } : { n: 0, heal: false, msg: api.amountMsg(text) };
-    },
+    amountMsg(text) { return vitalAmountMsg('hp', text); },
     sheet: sheetOf,
     gainXP(hid, n) {
       n = int(n);
@@ -565,6 +556,8 @@ export function register(app) {
     gmHolds,
     damage(hid, n) { return handEdit(hid, { hp: -Math.abs(int(n)) }, h => lifeEvent(h, { type: 'damage', amount: Math.abs(int(n)) }), 'damage'); },
     heal(hid, n) { return handEdit(hid, { hp: Math.abs(int(n)) }, h => lifeEvent(h, { type: 'heal', amount: Math.abs(int(n)) }), 'heal'); },
+    changeMana(hid, delta) { const d = int(delta); return handEdit(hid, { mana: d }, h => sheetEdit(h, { type: 'mana', delta: d }, rules()), 'mana'); },
+    changeFatigue(hid, delta) { const d = int(delta); return handEdit(hid, { fatigue: d }, h => sheetEdit(h, { type: 'fatigue', delta: d }, rules()), 'ft'); },
     /**
      * The GM's Revive (src/core/hunter/vitals.ts), from the sheet or the GM board: on the sheet it stands the dead hunter
      * up and takes off every status (grant.ts `sheetEdit`). In this phone's fight the row holds the life: it is the
@@ -800,8 +793,6 @@ export function register(app) {
     ui.toast('Check', `${label} check: ${res.total}${res.coin ? ` (natural ${res.natural})` : res.crit ? ' (critical)' : res.fumble ? ' (fumble)' : ''}`, { kind: res.fumble && !res.coin ? 'warning' : 'info' });
   };
   const bonusText = b => { const o = BONUS_KEYS.filter(k => b && Number(b[k])).map(k => `${sgn(Number(b[k]))} ${BONUS_LABELS[k]}`); return o.length ? o.join(', ') : 'No bonus'; };
-  const stepBtns = (attr, vals) => vals.map(v => v === 'full' ? `<button type="button" data-${attr}="full">Full</button>` : v === 'none' ? `<button type="button" data-${attr}="none">None</button>`
-    : `<button type="button" data-${attr}="${v}" aria-label="${v < 0 ? 'Decrease' : 'Increase'} by ${Math.abs(v)}">${v < 0 ? '&minus;' : '+'}${Math.abs(v)}</button>`).join('');
   const BAR_SHEET = /** @type {const} */ ({ hp: 'hpMax', mana: 'manaMax', ft: 'fatigueMax' });
   const bar = (key, label, ctl, extra = '', after = '') => {
     const sheetKey = BAR_SHEET[key];
@@ -837,15 +828,10 @@ export function register(app) {
           </div>
           <div class="reeval-wrap"><div data-rank></div><div class="reeval" data-reeval hidden><span>Re-evaluation available</span><button type="button" class="primary" data-reeval-btn>Re-evaluate</button></div></div>
         </div>
-        ${bar('hp', 'HP', '', '<button type="button" class="quiet hp-adj-tog" data-hp-toggle aria-label="Adjust HP" aria-expanded="false" aria-controls="hp-adjust-box">Adjust</button>', `
-          <div class="hp-adjust" id="hp-adjust-box" data-hp-adjust hidden>
-            <div class="bar-ctrl">${stepBtns('hp', [-5, -1, 1, 5, 'full'])}</div>
-            <div class="hp-amt" data-hpamt-row>
-              <label class="field"><span class="lbl">HP amount</span><input data-hpamt type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 or +5" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." aria-describedby="hp-amt-msg"></label>
-              <button type="button" class="danger" data-hpdmg>Damage</button><button type="button" data-hpheal>Heal</button>
-              <p class="hp-amt-msg" id="hp-amt-msg" data-hpmsg role="status" aria-live="polite"></p>
-            </div>
-          </div>`)}
+        ${bar('hp', 'HP', '', adjustToggleHtml('hp', { boxId: 'hp-adjust-box' }), adjustBoxHtml('hp', {
+          boxId: 'hp-adjust-box', rowAttr: 'data-hpamt-row', inputAttr: 'data-hpamt',
+          mainAttr: 'data-hpdmg', altAttr: 'data-hpheal', msgId: 'hp-amt-msg', msgAttr: 'data-hpmsg',
+        }))}
         <p class="hp-held-note" data-hp-held hidden>The GM changes your HP during this fight.</p>
         <div class="death" data-death hidden>
           <b data-life></b>
@@ -857,14 +843,12 @@ export function register(app) {
         <div class="chips" data-chips></div>
         <div class="qstats-head"><span class="lbl">Stats</span><button type="button" class="quiet qstats-spend" data-spend-pts hidden></button></div>
         <div class="qstats" data-qstats>${STAT_KEYS.map(k => `<button type="button" class="qstat" data-qroll="${k}" aria-label="Roll ${STAT_SHORT[k]} check (${STAT_LABELS[k]})"><span class="qs-name">${STAT_SHORT[k]}</span><span class="qs-val" data-qv>10</span><span class="qs-mod" data-qm>+0</span></button>`).join('')}</div>
-        ${bar('mana', 'Mana', '', '<button type="button" class="quiet hp-adj-tog" data-mana-toggle aria-label="Adjust Mana" aria-expanded="false" aria-controls="mana-adjust-box">Adjust</button>', `
-          <div class="hp-adjust" id="mana-adjust-box" data-mana-adjust hidden>
-            <div class="bar-ctrl">${stepBtns('mana', [-5, -1, 1, 5, 'full'])}</div>
-          </div>`)}
-        ${bar('ft', 'Fatigue', '', '<button type="button" class="quiet hp-adj-tog" data-ft-toggle aria-label="Adjust Fatigue" aria-expanded="false" aria-controls="ft-adjust-box">Adjust</button>', `
-          <div class="hp-adjust" id="ft-adjust-box" data-ft-adjust hidden>
-            <div class="bar-ctrl">${stepBtns('ft', [-10, -5, 5, 10, 'none', 'full'])}</div>
-          </div>`)}
+        ${bar('mana', 'Mana', '', adjustToggleHtml('mana', { boxId: 'mana-adjust-box' }), adjustBoxHtml('mana', {
+          boxId: 'mana-adjust-box', msgId: 'mana-amt-msg',
+        }))}
+        ${bar('ft', 'Fatigue', '', adjustToggleHtml('ft', { boxId: 'ft-adjust-box' }), adjustBoxHtml('ft', {
+          boxId: 'ft-adjust-box', msgId: 'ft-amt-msg',
+        }))}
         <div class="rest-row">
           <button type="button" data-rest>Rest</button>
           <button type="button" data-cond-toggle aria-expanded="false" aria-controls="cond-add-box">+ Status</button>
@@ -888,26 +872,46 @@ export function register(app) {
         update(el);
       });
       el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.f) e.target.blur(); });
-      const applyHpAmt = heal => {
-        const inp = el.querySelector('[data-hpamt]'), msg = el.querySelector('[data-hpmsg]'), a = api.parseAmount(inp.value), h = store.active();
-        if (!a) { msg.textContent = api.amountMsg(inp.value); return; }
-        const hl = heal || a.heal, before = sheetOf(h).hp;
-        const w = lifeWrite(h.id, () => (hl ? api.heal(h.id, a.n) : api.damage(h.id, a.n))); if (!ui.wrote('System', w)) return;
-        const hp = sheetOf(store.hunter(h.id)).hp;
-        msg.textContent = `${hl ? 'Healed' : 'Took'} ${Math.abs(hp - before)} HP (entered ${a.n}). Current HP: ${hp}.`;
-        diedToast(w);
-        inp.value = ''; inp.focus();
+      const applyVital = (kind, delta) => {
+        if (!delta) return false;
+        const h = store.active(), R = rules(), tired = { fatigue: h.fatigue, collapsed: h.collapsed };
+        if (kind === 'hp') {
+          const w = lifeWrite(h.id, () => (delta < 0 ? api.damage(h.id, -delta) : api.heal(h.id, delta)));
+          if (!ui.wrote('System', w)) return false;
+          diedToast(w);
+          return true;
+        }
+        if (kind === 'mana') return ui.wrote('System', api.changeMana(h.id, delta));
+        if (!ui.wrote('System', api.changeFatigue(h.id, delta))) return false;
+        const now = store.hunter(h.id), crossed = now ? fatigueNews(tired, now, maxima(now), R) : null;
+        if (crossed) ui.toast('Warning', crossed === 'collapsed' ? 'You have collapsed from exhaustion.' : 'Fatigue is critically high.', { kind: 'warning' });
+        return true;
       };
+      wireVitalsAdjust(el, {
+        closeOnEsc: true,
+        onStep(kind, rawVal) {
+          const h = store.active(), m = maxima(h);
+          const cap = kind === 'hp' ? m.hpMax : kind === 'mana' ? m.manaMax : m.fatigueMax;
+          applyVital(kind, vitalStepDelta(kind, rawVal, cap));
+        },
+        onAmount(kind, { n, delta }, inp) {
+          const h = store.active();
+          const readCur = () => {
+            const cur = store.hunter(h.id);
+            if (!cur) return 0;
+            const sh = sheetOf(cur);
+            return kind === 'hp' ? sh.hp : kind === 'mana' ? sh.mana : cur.fatigue;
+          };
+          const before = readCur();
+          if (!applyVital(kind, delta)) return;
+          const after = readCur(), msg = el.querySelector(`[data-va-msg="${kind}"]`);
+          if (msg) msg.textContent = vitalOutcomeLine(kind, before, after, n, delta);
+          inp.value = '';
+          inp.focus();
+        },
+      });
       el.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && e.target.matches('[data-hpamt]')) { e.preventDefault(); if (api.amountFromKey(e, e.target.value)) applyHpAmt(e.shiftKey); return; }
         if (e.key === 'Escape' && e.target instanceof Element) {
-          const box = e.target.closest('.hp-adjust');
-          if (box && !box.hidden) {
-            const barKey = 'hpAdjust' in box.dataset ? 'hp' : 'manaAdjust' in box.dataset ? 'mana' : 'ftAdjust' in box.dataset ? 'ft' : null;
-            const tog = barKey ? el.querySelector(`[data-${barKey}-toggle]`) : null;
-            e.preventDefault(); box.hidden = true; tog?.setAttribute('aria-expanded', 'false'); tog?.focus();
-            return;
-          }
           const cbox = e.target.closest('[data-cond-box]');
           if (cbox && !cbox.hidden) {
             const tog = el.querySelector('[data-cond-toggle]');
@@ -915,8 +919,6 @@ export function register(app) {
           }
         }
       });
-      el.querySelector('[data-hpdmg]').addEventListener('click', () => applyHpAmt(false));
-      el.querySelector('[data-hpheal]').addEventListener('click', () => applyHpAmt(true));
       app.api.detail.wire(el, () => update(el));
       el.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -925,15 +927,6 @@ export function register(app) {
         if ('reevalBtn' in d) return reevaluate(h.id);
         if ('emblem' in d) return app.api.identity.edit(h.id);
         if ('idedit' in d || 'iddone' in d) return showIdForm(el, 'idedit' in d);
-        if ('hpToggle' in d || 'manaToggle' in d || 'ftToggle' in d) {
-          const barKey = 'hpToggle' in d ? 'hp' : 'manaToggle' in d ? 'mana' : 'ft';
-          const box = el.querySelector(`[data-${barKey}-adjust]`);
-          const open = box.hidden;
-          box.hidden = !open;
-          b.setAttribute('aria-expanded', String(open));
-          if (open) (barKey === 'hp' ? el.querySelector('[data-hpamt]') : box.querySelector('button'))?.focus();
-          return;
-        }
         if ('condToggle' in d) {
           const box = el.querySelector('[data-cond-box]');
           const open = box.hidden;
@@ -951,20 +944,6 @@ export function register(app) {
         if ('rest' in d) {
           if (!ui.wrote('System', api.rest(h.id), restRefusalWords(rules()))) return;
           return ui.toast('System', `Rest complete. ${restsLeftLine(store.hunter(h.id).restsTaken, rules())}`);
-        }
-        if (d.hp || d.mana || d.ft) {
-          const key = d.hp ? 'hp' : d.mana ? 'mana' : 'ft', val = d[key], n = Number(val), m = maxima(h), R = rules(), tired = { fatigue: h.fatigue, collapsed: h.collapsed };
-          // 'full' and 'none' as amounts: the fight's adjust keeps each within 0 and its maximum
-          const delta = key === 'hp' ? { hp: val === 'full' ? m.hpMax : n } : key === 'mana' ? { mana: val === 'full' ? m.manaMax : n } : { fatigue: val === 'full' ? m.fatigueMax : val === 'none' ? -m.fatigueMax : n };
-          const w = lifeWrite(h.id, () => handEdit(h.id, delta, x => {
-            if (key === 'hp') return lifeEvent(x, val === 'full' ? { type: 'setHp', hp: m.hpMax } : n < 0 ? { type: 'damage', amount: -n } : { type: 'heal', amount: n });
-            return key === 'mana' ? sheetEdit(x, { type: 'mana', delta: delta.mana }, R) : sheetEdit(x, { type: 'fatigue', delta: delta.fatigue }, R);
-          }, key));
-          if (!ui.wrote('System', w)) return;
-          diedToast(w);
-          const now = store.hunter(h.id), crossed = key === 'ft' && now ? fatigueNews(tired, now, maxima(now), R) : null;
-          if (crossed) ui.toast('Warning', crossed === 'collapsed' ? 'You have collapsed from exhaustion.' : 'Fatigue is critically high.', { kind: 'warning' });
-          return;
         }
         if (d.edit) { // GM max HP/mana edit via prompt; adjusts hpAdj/manaAdj; current value clamps only on confirm (P1-4)
           const key = d.edit, m = maxima(h), cur = key === 'hp' ? m.hpMax : m.manaMax;
@@ -1055,6 +1034,11 @@ export function register(app) {
     }
     const held = fightOf({ hid: h.id }), gmHeld = !!held && held.at === 'gm';
     for (const sel of ['[data-bar="hp"]', '[data-hpamt-row]', '[data-bar="mana"]', '[data-bar="ft"]']) q(sel)?.classList.toggle('gm-held', gmHeld);
+    for (const k of VITAL_KINDS) {
+      const tog = q(`[data-${k}-toggle]`), box = q(`[data-${k}-adjust]`);
+      if (tog) tog.hidden = gmHeld;
+      if (gmHeld && box && !box.hidden) { box.hidden = true; tog?.setAttribute('aria-expanded', 'false'); }
+    }
     q('[data-hp-held]').hidden = !gmHeld;
     const life = h.life, dead = life.at === 'dead';
     q('[data-death]').hidden = !dead;

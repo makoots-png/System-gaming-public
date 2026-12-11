@@ -57,11 +57,18 @@ test('a GM and a player in one room see each other\'s changes', async ({ device 
     await dismissAll(player, 6);
   });
 
-  await test.step('GM damage from the party board lowers the player\'s HP', async () => {
+  await test.step('GM damage, mana and fatigue from the inspector update the player\'s sheet', async () => {
     const before = await activeHunter(player);
+    const beforeMana = await player.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).mana as number);
     const sheet = await inspectHunter(gm, 'Kai Test');
     await sheet.locator('[data-hp="-5"]').tap();
     await expect.poll(async () => (await activeHunter(player)).hp).toBe(before.hp - 5);
+    await sheet.locator('[data-mana-toggle]').tap();
+    await sheet.locator('[data-mana="-5"]').tap();
+    await expect.poll(() => player.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).mana as number)).toBe(beforeMana - 5);
+    await sheet.locator('[data-ft-toggle]').tap();
+    await sheet.locator('[data-ft="10"]').tap();
+    await expect.poll(() => player.evaluate(() => hunterApp.store.active().fatigue as number)).toBe(10);
   });
 
   await test.step('a reload on the player applies nothing twice', async () => {

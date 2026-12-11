@@ -306,8 +306,6 @@ export type HunterApi = {
   deleteHunter(hid: string): Promise<boolean>;
   parseAmount(text: string): { n: number; heal: boolean } | null;
   amountMsg(text: string): string;
-  /** Enter damages, Shift+Enter or a leading '+' heals; null when the key is not Enter. */
-  amountFromKey(e: KeyboardEvent, text: string): { n: number; heal: boolean; msg: string } | null;
   /** The hunter's numbers as the sheet shows them; a pushed sheet from another phone reads the same way. */
   sheet(h: Hunter): HunterSheet;
   /** Answers the level-up, or null when the level did not rise (or there is no such hunter). */
@@ -337,6 +335,8 @@ export type HunterApi = {
    */
   damage(hid: string, n: number): Applied;
   heal(hid: string, n: number): Applied;
+  changeMana(hid: string, delta: number): Applied;
+  changeFatigue(hid: string, delta: number): Applied;
   /**
    * The GM's Revive of a dead hunter: on the sheet through the life machine, every status taken off (grant.ts
    * `sheetEdit`; refused `cannot` when the hunter is not dead), or, while this phone's fight holds the hunter, the

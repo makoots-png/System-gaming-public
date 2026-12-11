@@ -56,6 +56,9 @@ import { loadStarterCampaign } from './starter.js';
 import { statusTipAttrs } from './tooltip.ts';
 import { placeIcon } from '../core/places.ts';
 import { matches, tokens } from '../core/find.ts';
+import {
+  VITALS_ADJUST_CSS, adjustBoxHtml, adjustToggleHtml, handleVitalClick, handleVitalKeydown, vitalStepDelta,
+} from './vitals-adjust.js';
 
 /** The Make row on the GM Prep view: derived from Workshop's kind table (src/views/workshop.js). */
 const MAKE = WORKSHOP_KINDS.map(k => [k.id, k.singular, k.makeLabel]);
@@ -123,7 +126,7 @@ export function register(app) {
   const pickers = { award: new Set(), bcast: new Set(), quest: new Set() };
   let root = null;       // Table (#/gm) view body, set on mount
   let prepRoot = null;   // Prep (#/prep) view body, set on mount
-  /** @type {null | { kind: 'inspect'; hid: string; remote: boolean; tab: 'gear' | 'skills'; fudgeOpen: boolean; trigger: HTMLElement | null } | { kind: 'award' | 'bcast' | 'quest' | 'gate'; trigger: HTMLElement | null }} */
+  /** @type {null | { kind: 'inspect'; hid: string; remote: boolean; tab: 'gear' | 'skills'; fudgeOpen: boolean; openVitals: { hp: boolean; mana: boolean; ft: boolean }; trigger: HTMLElement | null } | { kind: 'award' | 'bcast' | 'quest' | 'gate'; trigger: HTMLElement | null }} */
   let activeSheet = null;
   /** @type {Partial<Record<import('../core/api.ts').GmSectionId, boolean>>} */
   const open = { party: true };
@@ -164,6 +167,7 @@ export function register(app) {
   };
   const clock = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
+  ui.css('vitals-adjust', VITALS_ADJUST_CSS);
   ui.css('gm', `
 .gm-room-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
 .gm-room-strip .gm-room{margin:0;flex:1 1 200px;min-width:0}
@@ -256,6 +260,8 @@ export function register(app) {
 .gm-sh-body{display:flex;flex-direction:column;gap:12px;min-width:0;padding-bottom:calc(12px + var(--sab))}
 .gm-ins-fight{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0 6px 10px;border-left:2px solid var(--cyan);background:var(--surf-1);font-size:12px;color:var(--ice)}
 .gm-ins-ctrl{display:flex;flex-direction:column;gap:6px;padding:10px 0 0;border-top:1px solid var(--border-1);min-width:0}
+.gm-ins-ctrl .bar-row{margin:4px 0}
+.gm-ins-ctrl .bar-head{align-items:center;margin-bottom:2px}
 .gm-ins-ctrl input[type=text],.gm-ins-ctrl select{width:100%;box-sizing:border-box}
 .gm-ifudge{border-top:1px solid var(--line-hair);padding:4px 0 0;margin-top:4px}
 .gm-ifudge>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--cyan-dim)}
@@ -520,7 +526,29 @@ export function register(app) {
     });
     wireDifficultyLive(sheet, () => app.rules());
     ui.onBackdropDismiss(backdrop, () => closeSheet());
+    const inspectVitalHandlers = {
+      onToggle(kind, nextOpen) {
+        if (!activeSheet || activeSheet.kind !== 'inspect') return;
+        activeSheet = { ...activeSheet, openVitals: { ...activeSheet.openVitals, [kind]: nextOpen } };
+        renderSheet();
+        const targetEl = nextOpen
+          ? sheet.querySelector(`[data-va-amt="${kind}"]`) || sheet.querySelector(`[data-va-box="${kind}"] button`)
+          : sheet.querySelector(`[data-va-toggle="${kind}"]`);
+        if (targetEl instanceof HTMLElement) targetEl.focus({ preventScroll: true });
+      },
+      onStep(kind, rawVal) {
+        applyInspectorStep(kind, rawVal);
+      },
+      onAmount(kind, { n, delta }, inp, fromKey) {
+        inp.value = '';
+        applyInspectorAmount(kind, n, delta, fromKey);
+      },
+      onInvalid(_kind, msg) {
+        say('#gm-board-msg', msg, true);
+      },
+    };
     sheet.addEventListener('click', e => {
+      if (handleVitalClick(sheet, e.target, inspectVitalHandlers)) return;
       const b = /** @type {Element | null} */ (e.target)?.closest?.('button');
       if (!b) return;
       if ('gmShClose' in b.dataset) { closeSheet(); return; }
@@ -590,10 +618,7 @@ export function register(app) {
       if (id.startsWith('gm-b-')) renderPreview();
     });
     sheet.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.matches('[data-gmamt]')) {
-        e.preventDefault();
-        if (A().hunter.amountFromKey(e, e.target.value)) void typedHp(e.target.closest('[data-hid]'), e.shiftKey, true);
-      }
+      handleVitalKeydown(sheet, e, inspectVitalHandlers);
     });
     sheet.addEventListener('toggle', e => {
       if (e.target instanceof HTMLDetailsElement && 'insFudge' in e.target.dataset && activeSheet && activeSheet.kind === 'inspect') {
@@ -658,7 +683,10 @@ export function register(app) {
     if (activeSheet && activeSheet.kind === 'award') draft({ type: 'fold' });
     const prevTab = activeSheet && activeSheet.kind === 'inspect' && activeSheet.hid === hid ? activeSheet.tab : 'gear';
     const prevFudge = activeSheet && activeSheet.kind === 'inspect' && activeSheet.hid === hid ? activeSheet.fudgeOpen : false;
-    activeSheet = { kind: 'inspect', hid, remote, tab: prevTab, fudgeOpen: prevFudge, trigger };
+    const prevVitals = activeSheet && activeSheet.kind === 'inspect' && activeSheet.hid === hid
+      ? activeSheet.openVitals
+      : { hp: true, mana: false, ft: false };
+    activeSheet = { kind: 'inspect', hid, remote, tab: prevTab, fudgeOpen: prevFudge, openVitals: prevVitals, trigger };
     if (!wasOpen) ui.went();
     ui.sheet('gmSheet', true, () => closeSheet(true));
     showSheetPane(sheet, 'inspect');
@@ -731,7 +759,7 @@ export function register(app) {
     if (!activeSheet || activeSheet.kind !== 'inspect') return;
     const sheet = document.getElementById('gm-sheet');
     if (!sheet) return;
-    const { hid, remote, tab, fudgeOpen } = activeSheet;
+    const { hid, remote, tab, fudgeOpen, openVitals } = activeSheet;
     const rs = remote ? remotes().find(r => r.key === hid) || null : null;
     const h = remote ? rs?.data || null : store.hunter(hid);
     if (!h) { closeSheet(); return; }
@@ -793,19 +821,23 @@ export function register(app) {
     const prevMsg = prevMsgEl ? prevMsgEl.textContent : '';
     const prevBad = prevMsgEl ? prevMsgEl.classList.contains('bad') : false;
 
+    const inspectBar = (kind, label, val, max) => {
+      const f = max > 0 ? Math.min(1, Math.max(0, val / max)) : 0;
+      const boxId = `gm-ins-${kind}-adjust`;
+      const isOpen = !!openVitals[kind];
+      const extraOpts = kind === 'hp' ? { inputAttr: 'data-gmamt', mainAttr: 'data-gmdmg', altAttr: 'data-gmheal' } : {};
+      return `<div class="bar-row" data-bar="${kind}">
+        <div class="bar-head"><span class="lbl">${label}</span><span class="hp-head-r"><span class="bar-nums">${esc(ui.fmt(val))} / ${esc(ui.fmt(max))}</span>${adjustToggleHtml(kind, { boxId, open: isOpen, who: h.name })}</span></div>
+        <div class="bar bar-${kind}" data-gmbar="ins:${esc(hid)}:${kind}" data-f="${f}" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${esc(max)}" aria-valuenow="${esc(val)}">${motion.fillMarkup(f)}</div>
+        ${adjustBoxHtml(kind, { boxId, open: isOpen, who: h.name, showMsg: false, ...extraOpts })}
+      </div>`;
+    };
     const bodyHtml = `${fightHtml}
       <div class="gm-ins-ctrl${remote ? ' remote' : ''}" data-hid="${esc(hid)}">
-        ${barHtml('hp', 'HP', v.hp, v.hpMax, false, `ins:${hid}:hp`)}${barHtml('mana', 'Mana', v.mana, v.manaMax, false, `ins:${hid}:mana`)}${barHtml('ft', 'Fatigue', ft, v.fatigueMax, false, `ins:${hid}:ft`)}
+        ${inspectBar('hp', 'HP', v.hp, v.hpMax)}${inspectBar('mana', 'Mana', v.mana, v.manaMax)}${inspectBar('ft', 'Fatigue', ft, v.fatigueMax)}
         <div class="gm-chips">${capChip}${ladder}${debt}${guild}${dailyChip}${pen}${cond}</div>
-        <div class="gm-hp" role="group" aria-label="Quick HP for ${esc(h.name)}">
-          <span class="lbl gm-hp-lbl">Quick HP</span>
-          <button type="button" data-hp="-5" aria-label="Damage 5 to ${esc(h.name)}" title="Damage 5 to ${esc(h.name)}">−5</button><button type="button" data-hp="-1" aria-label="Damage 1 to ${esc(h.name)}" title="Damage 1 to ${esc(h.name)}">−1</button>
-          <button type="button" data-hp="1" aria-label="Heal 1 to ${esc(h.name)}" title="Heal 1 to ${esc(h.name)}">+1</button><button type="button" data-hp="5" aria-label="Heal 5 to ${esc(h.name)}" title="Heal 5 to ${esc(h.name)}">+5</button>
+        <div class="gm-hp" role="group" aria-label="Actions for ${esc(h.name)}">
           ${revive}${remote ? `<button type="button" data-rstatus aria-label="Add status to ${esc(h.name)}" title="Add status to ${esc(h.name)}">+ Status</button>` : ''}<button type="button" data-hguild aria-label="Guild for ${esc(h.name)}">${esc(GUILD_WORDS.button)}</button><button type="button" data-ggive aria-label="Give a bundle to ${esc(h.name)}">Give award…</button>
-        </div>
-        <div class="hp-amt" role="group" aria-label="Type an HP amount for ${esc(h.name)}">
-          <label class="field"><span class="lbl">HP amount</span><input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="7 (or +5 to heal)" title="Press Enter to deal damage. Type +5 or press Shift+Enter to heal." data-gmamt aria-label="HP amount for ${esc(h.name)}"></label>
-          <button type="button" class="danger" data-gmdmg aria-label="Damage ${esc(h.name)}">Damage</button><button type="button" data-gmheal aria-label="Heal ${esc(h.name)}">Heal</button>
         </div>
         <div class="gm-cap">${ui.field(CAP_DISPLAY_WORDS.label, `<select data-gmcap aria-label="${esc(CAP_DISPLAY_WORDS.label)} for ${esc(h.name)}">${capOpts}</select>`)}</div>
         ${h.chronicle ? `<button type="button" class="gm-chron" data-gchron aria-label="${esc(CHRONICLE_WORDS.title)} of ${esc(h.name)}">${esc(boardLine(h.chronicle))}</button>` : ''}
@@ -823,28 +855,56 @@ export function register(app) {
     const bodyEl = sheet.querySelector('[data-gm-sh-body]');
     if (bodyEl && bodyEl.dataset.sig !== bodyHtml) {
       const ae = document.activeElement;
-      const keep = ae instanceof HTMLInputElement && ae.matches('[data-gmamt]') && bodyEl.contains(ae) ? { v: ae.value, at: ae.selectionStart } : null;
+      const keep = ae instanceof HTMLInputElement && ae.dataset.vaAmt && bodyEl.contains(ae)
+        ? { kind: ae.dataset.vaAmt, v: ae.value, at: ae.selectionStart } : null;
       bodyEl.dataset.sig = bodyHtml;
       bodyEl.innerHTML = bodyHtml;
       paintBars(bodyEl);
-      if (keep) { const inp = bodyEl.querySelector('[data-gmamt]'); if (inp instanceof HTMLInputElement) { inp.value = keep.v; inp.focus(); inp.setSelectionRange(keep.at, keep.at); } }
+      if (keep) {
+        const inp = bodyEl.querySelector(`[data-va-amt="${CSS.escape(keep.kind)}"]`);
+        if (inp instanceof HTMLInputElement) { inp.value = keep.v; inp.focus(); inp.setSelectionRange(keep.at, keep.at); }
+      }
     }
   }
-  async function typedHp(card, heal, keepFocus) {
-    if (!card) return;
-    const inp = card.querySelector('[data-gmamt]'), a = A().hunter.parseAmount(inp.value), hid = card.dataset.hid;
-    if (!a) return say('#gm-board-msg', A().hunter.amountMsg(inp.value), true);
-    const n = heal || a.heal ? a.n : -a.n; inp.value = '';
-    if (card.classList.contains('remote')) sendHp(hid, n);
-    else if (ui.wrote('GM', n < 0 ? A().hunter.damage(hid, -n) : A().hunter.heal(hid, n))) say('#gm-board-msg', `${n < 0 ? 'Damaged' : 'Healed'} ${(S().hunters.find(x => x.id === hid) || {}).name || 'hunter'} by ${a.n}.`);
+  function applyInspectorVital(kind, delta, shownAmt, keepFocus) {
+    if (!activeSheet || activeSheet.kind !== 'inspect' || !delta) return;
+    const { hid, remote } = activeSheet;
+    if (remote) {
+      sendVital(hid, kind, delta);
+    } else {
+      const w = kind === 'hp'
+        ? (delta < 0 ? A().hunter.damage(hid, -delta) : A().hunter.heal(hid, delta))
+        : kind === 'mana' ? A().hunter.changeMana(hid, delta) : A().hunter.changeFatigue(hid, delta);
+      if (ui.wrote('GM', w)) {
+        const who = (S().hunters.find(x => x.id === hid) || {}).name || 'hunter';
+        const amt = shownAmt ?? Math.abs(delta);
+        const msg = kind === 'hp'
+          ? `${delta < 0 ? 'Damaged' : 'Healed'} ${who} by ${amt}.`
+          : kind === 'mana'
+            ? `${delta < 0 ? 'Spent' : 'Restored'} ${amt} mana for ${who}.`
+            : `${delta > 0 ? 'Added' : 'Cleared'} ${amt} fatigue for ${who}.`;
+        say('#gm-board-msg', msg);
+      }
+    }
     if (keepFocus) {
-      const host = document.getElementById('gm-sheet')?.contains(card) ? document.getElementById('gm-sheet') : $('#gm-board');
-      const i2 = host?.querySelector(`[data-hid="${CSS.escape(hid)}"] [data-gmamt]`);
+      const i2 = document.getElementById('gm-sheet')?.querySelector(`[data-va-amt="${CSS.escape(kind)}"]`);
       if (i2 instanceof HTMLInputElement) i2.focus();
     }
   }
+  function applyInspectorStep(kind, rawVal) {
+    if (!activeSheet || activeSheet.kind !== 'inspect') return;
+    const { hid, remote } = activeSheet;
+    const h = remote ? remotes().find(r => r.key === hid)?.data || null : store.hunter(hid);
+    if (!h) return;
+    const v = vitalsOf(h);
+    const cap = kind === 'hp' ? v.hpMax : kind === 'mana' ? v.manaMax : v.fatigueMax;
+    const delta = vitalStepDelta(kind, rawVal, cap);
+    applyInspectorVital(kind, delta, null, false);
+  }
+  function applyInspectorAmount(kind, n, delta, keepFocus) {
+    applyInspectorVital(kind, delta, n, keepFocus);
+  }
   function handleCardClick(t) {
-    if (t.hasAttribute('data-gmdmg') || t.hasAttribute('data-gmheal')) { void typedHp(t.closest('[data-hid]'), t.hasAttribute('data-gmheal'), false); return true; }
     if (t.dataset.weighScope) {
       const n = Number(t.dataset.weighTo), k = parseSheetKey(t.dataset.weighKey);
       if (Number.isInteger(n) && t.dataset.weighScope === 'hunters') weighTap({ kind: 'hunters', n });
@@ -868,13 +928,6 @@ export function register(app) {
       if (c && c.classList.contains('remote')) { sendRevive(c.dataset.hid); return true; }
       const hid = c.dataset.hid, was = (S().hunters.find(x => x.id === hid) || {}).level;
       if (ui.wrote('GM', A().hunter.revive(hid))) { const now = S().hunters.find(x => x.id === hid); say('#gm-board-msg', now ? `${now.name} is back up. ${raisedLine(was, now.level)}.` : 'Revived hunter.'); }
-      return true;
-    }
-    if (t.dataset.hp) {
-      const c = t.closest('[data-hid]');
-      if (c && c.classList.contains('remote')) { sendHp(c.dataset.hid, int(t.dataset.hp)); return true; }
-      const hid = c.dataset.hid, n = int(t.dataset.hp);
-      ui.wrote('GM', n < 0 ? A().hunter.damage(hid, -n) : A().hunter.heal(hid, n));
       return true;
     }
     return false;
@@ -1051,13 +1104,32 @@ export function register(app) {
   const fightRowOf = key => { const at = A().hunter.fightOf({ key }); return at && at.at === 'row' ? at.cid : null; };
   /** The row of this phone's fight that holds hunter `who` (this phone's by `hid`, a player's by `key`), or null. */
   const heldRow = who => { const at = A().hunter.fightOf(who), f = S().fight; return at && at.at === 'row' && f ? f.rows.find(r => r.id === at.cid) || null : null; };
-  function sendHp(key, n) {
+  function sendVital(key, kind, n) {
+    if (!n) return;
     const name = remoteName(key), cid = fightRowOf(key);
-    if (cid !== null) { if (ui.wrote('GM', A().combat.adjust(cid, { hp: n }))) say('#gm-board-msg', `${n < 0 ? 'Damaged' : 'Healed'} ${name} by ${Math.abs(n)} in the fight.`); return; }
-    const p = postable('hp', { to: [key], hp: n, reason: 'GM' }), hp = `${n < 0 ? '−' : '+'}${Math.abs(n)} HP`;
+    const delta = kind === 'hp' ? { hp: n } : kind === 'mana' ? { mana: n } : { fatigue: n };
+    if (cid !== null) {
+      if (ui.wrote('GM', A().combat.adjust(cid, delta))) {
+        const msg = kind === 'hp'
+          ? `${n < 0 ? 'Damaged' : 'Healed'} ${name} by ${Math.abs(n)} in the fight.`
+          : kind === 'mana'
+            ? `${n < 0 ? 'Spent' : 'Restored'} ${Math.abs(n)} mana for ${name} in the fight.`
+            : `${n > 0 ? 'Added' : 'Cleared'} ${Math.abs(n)} fatigue for ${name} in the fight.`;
+        say('#gm-board-msg', msg);
+      }
+      return;
+    }
+    const p = postable('hp', { to: [key], ...delta, reason: 'GM' });
+    const unit = kind === 'hp' ? 'HP' : kind === 'mana' ? 'mana' : 'fatigue';
+    const amt = `${n < 0 ? '−' : '+'}${Math.abs(n)} ${unit}`;
     if (!p.ev) return say('#gm-board-msg', notPosted(p, `Not sent to ${name}`), true);
-    if (!gmWrite('gm-hp', null, [p.ev], [line('system', `${n < 0 ? 'Damage' : 'Heal'} ${Math.abs(n)}`, name)])) return;
-    say('#gm-board-msg', goesNow() ? `Sent ${hp} to ${name}.` : `Saved. ${name} will get ${hp} once the room confirms it.`);
+    const title = kind === 'hp'
+      ? `${n < 0 ? 'Damage' : 'Heal'} ${Math.abs(n)}`
+      : kind === 'mana'
+        ? `${n < 0 ? 'Spend' : 'Restore'} ${Math.abs(n)} mana`
+        : `${n > 0 ? 'Add' : 'Clear'} ${Math.abs(n)} fatigue`;
+    if (!gmWrite('gm-hp', null, [p.ev], [line('system', title, name)])) return;
+    say('#gm-board-msg', goesNow() ? `Sent ${amt} to ${name}.` : `Saved. ${name} will get ${amt} once the room confirms it.`);
   }
   /**
    * Revive of a player's dead hunter. One this phone's fight holds is revived there (the fight's `life` command), and its
@@ -1857,9 +1929,6 @@ export function register(app) {
         if (root && root.isConnected && !root.closest('[hidden]')) paintLedger();
       });
 
-      el.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-gmamt]')) { e.preventDefault(); if (A().hunter.amountFromKey(e, e.target.value)) void typedHp(e.target.closest('[data-hid]'), e.shiftKey, true); }
-      });
       el.addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.gmAct) { openAction(oneOf(t.dataset.gmAct, ['award', 'bcast', 'quest', 'gate'], 'award'), t); return; }

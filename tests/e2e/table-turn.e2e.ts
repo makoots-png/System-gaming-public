@@ -302,16 +302,46 @@ test('a death and GM Revive posted while the GM\'s phone is offline both reach t
   expect(await player.evaluate(() => hunterApp.store.active().life)).toEqual({ at: 'up', hp: 1 });
 });
 
-test('a player\'s −5 on their own sheet during the GM\'s fight is turned down with a word, and their HP stays the fight\'s', async ({ device }) => {
+test('during the GM\'s fight, the player\'s sheet and HUD hide HP adjusters, and any direct HP edit is still turned down', async ({ device }) => {
   const { gm, player } = await room(device);
   await fight(gm, player, { x: 2, y: 10 });
   const kai = await fightRow(gm, HUNTER);
+
+  // Player Fight HUD hides the HP amount row while the GM holds this hunter in the fight
+  await expect(combat(player).locator('.tb-me .bar-nums').first()).toBeVisible();
+  await expect(combat(player).locator('.tb-me [data-tbamt]')).toBeHidden();
+
+  // Player sheet replaces HP Adjust with the GM-held note
   await go(player, 'status');
-  await openHpAdjust(player);
-  await player.locator('#view-status [data-hp="-5"]').first().tap();
+  await expect(player.locator('#view-status [data-hp-toggle]')).toBeHidden();
+  await expect(player.locator('#view-status [data-hp-adjust]')).toBeHidden();
+  await expect(player.locator('#view-status [data-hp-held]')).toHaveText('The GM changes your HP during this fight.');
+
+  // Core/API guard still turns down direct edits while held
+  await player.evaluate(() => hunterApp.api.hunter.damage(hunterApp.store.active().id, 5));
   await expect(player.locator('.toast', { hasText: 'During the GM\'s fight, the GM changes your HP' })).toBeVisible();
   expect(await player.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).hp)).toBe(kai.hp);
   expect((await fightRow(gm, HUNTER)).hp).toBe(kai.hp);
+});
+
+test('when a player is not in the GM\'s active fight, the Fight HUD still lets them adjust their own HP', async ({ device }) => {
+  const { gm, player } = await room(device);
+  // Start a fight with only the GM's local hunter and a rat (player's hunter Kai is not in the fight)
+  await go(gm, 'combat');
+  await chooseList(gm);
+  await combat(gm).locator('[data-addh]').tap();
+  await combat(gm).locator('[data-addm]').tap();
+  await combat(gm).locator('[data-start]').tap();
+
+  await go(player, 'combat');
+  await chooseList(player);
+  const amt = combat(player).locator('.tb-me [data-tbamt]');
+  await expect(amt).toBeVisible({ timeout: 15_000 });
+  const before = await player.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).hp as number);
+  await amt.fill('6');
+  await combat(player).locator('.tb-me [data-tbdmg]').tap();
+  expect(await player.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).hp)).toBe(before - 6);
+  await expect(combat(player).locator('.tb-me [data-tbmsg]')).toContainText(`Took 6 HP (entered 6). Current HP: ${before - 6}.`);
 });
 
 test('a potion a player drinks on their turn heals their row on both phones, and the healed HP stays after the next doc arrives', async ({ device }) => {

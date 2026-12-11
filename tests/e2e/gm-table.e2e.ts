@@ -82,10 +82,31 @@ test('slim Party cards open read-only Hunter Inspector with Quick HP, 8 stats, b
   await expect(sheet).toContainText('Sheet snapshot');
   await expect(sheet.locator('.gm-ins-stat')).toHaveCount(8);
 
+  // d22: HP opens expanded; Mana and Fatigue start folded behind Adjust
+  await expect(sheet.locator('[data-hp-adjust]')).toBeVisible();
+  await expect(sheet.locator('[data-hp-toggle]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(sheet.locator('[data-mana-adjust]')).toBeHidden();
+  await expect(sheet.locator('[data-mana-toggle]')).toHaveAttribute('aria-expanded', 'false');
+  await expect(sheet.locator('[data-ft-adjust]')).toBeHidden();
+  await expect(sheet.locator('[data-ft-toggle]')).toHaveAttribute('aria-expanded', 'false');
+
   const beforeHp = (await activeHunter(gm)).hp as number;
   await sheet.locator('[data-hp="-5"]').tap();
   await expect(sheet, 'Quick HP keeps Inspector open').toBeVisible();
   expect((await activeHunter(gm)).hp).toBe(beforeHp - 5);
+
+  const beforeMana = await gm.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).mana as number);
+  await sheet.locator('[data-mana-toggle]').tap();
+  await expect(sheet.locator('[data-mana-adjust]')).toBeVisible();
+  await sheet.locator('[data-mana="-5"]').tap();
+  expect(await gm.evaluate(() => hunterApp.api.hunter.sheet(hunterApp.store.active()).mana)).toBe(beforeMana - 5);
+  await expect(sheet.locator('[data-mana-adjust]'), 'Mana adjust stays open after stepping').toBeVisible();
+
+  await sheet.locator('[data-ft-toggle]').tap();
+  await expect(sheet.locator('[data-ft-adjust]')).toBeVisible();
+  await sheet.locator('[data-va-amt="ft"]').fill('10');
+  await sheet.locator('[data-va-main="ft"]').tap();
+  expect(await gm.evaluate(() => hunterApp.store.active().fatigue)).toBe(10);
 
   await sheet.locator('[data-ins-tab="skills"]').tap();
   await expect(sheet.locator('[data-ins-tab="skills"]')).toHaveAttribute('aria-selected', 'true');

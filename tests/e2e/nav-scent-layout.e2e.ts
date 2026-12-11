@@ -10,7 +10,6 @@ import {
   go,
   gmTab,
   statusTab,
-  openHpAdjust,
   SMALL_PHONE,
   LAPTOP,
   adhoc,
@@ -171,10 +170,8 @@ test('U4 live room at 360px: nav badges, Status fight jump + dimmed HP + emblem 
     await expect(jumpBtn).toBeVisible({ timeout: 15_000 });
     expect(Math.round((await jumpBtn.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
     await expect(player.locator('#view-status [data-bar="hp"]')).toHaveClass(/\bgm-held\b/);
+    await expect(player.locator('#view-status [data-hp-toggle]')).toBeHidden();
     await expect(player.locator('#view-status [data-hp-held]')).toBeVisible();
-    await openHpAdjust(player);
-    await player.locator('#view-status [data-hp="-5"]').tap();
-    await expect(player.locator('#toasts .toast', { hasText: 'During the GM\'s fight' })).toBeVisible();
 
     // Move player to Quests (off-screen from Fight), then pass turn to Kai -> FIGHT tab shows live turn badge
     await go(player, 'quests');
