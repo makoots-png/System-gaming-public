@@ -3,19 +3,25 @@ import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, createRo
 
 const DESK_SIZES = [LAPTOP, DESKTOP, WIDE] as const;
 
-/** Every route this device's desktop shell offers (workspaces + grouped More menu). */
+/** Every route this device's desktop shell offers (workspaces, sub-bars, header drawer/pill, paired Gates, and grouped More menu). */
 async function viewsOf(page: Page): Promise<string[]> {
   await page.locator('#desk-more-btn').click();
   await expect(page.locator('#more-sheet')).toBeVisible();
-  const routes = await page.evaluate(() => [
+  const base = await page.evaluate(() => [
     ...new Set([
-      ...[...document.querySelectorAll('#nav-top a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '')),
+      ...[...document.querySelectorAll('#nav-top a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '').split('/')[0] ?? ''),
       ...[...document.querySelectorAll('#more-sheet [data-more-route]')].map(b => (b as HTMLElement).dataset.moreRoute ?? ''),
+      'gates', 'room', 'dice', 'journal', 'rules',
     ].filter(Boolean)),
   ]);
   await page.keyboard.press('Escape');
   await expect(page.locator('#more-sheet')).toBeHidden();
-  return routes;
+  const subSeed = base.includes('prep') ? 'prep' : 'rules';
+  await go(page, subSeed);
+  const sub = await page.evaluate(() =>
+    [...document.querySelectorAll('#nav-sub a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '').split('/')[0] ?? '').filter(Boolean),
+  );
+  return [...new Set([...base, ...sub])];
 }
 
 /** A GM on a desktop viewport with a mouse, using the legacy Goblin Den fixture and a live room so all 13 tabs show. */
@@ -83,7 +89,7 @@ test('at 1280 by 800 the GM top nav holds five workspaces on one row and header 
   const gm = await deskGM(device, LAPTOP);
   const tabs = gm.locator('#nav-top .tab');
   await expect(tabs).toHaveCount(5);
-  await expect(tabs.locator('.nl')).toHaveText(['Table', 'Fight', 'Quests', 'Prep', 'Room']);
+  await expect(tabs.locator('.nl')).toHaveText(['Table', 'Fight', 'Quests', 'Prep', 'Sheet']);
   const rows = () => tabs.evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await expect(gm.locator('#dice-toggle')).toBeVisible();
@@ -392,9 +398,9 @@ test('at 1280 and 1920 GM board splits Live and Prep into desktop columns with c
 
   await test.step('at 1280 and 1920 Prep shows Make row above 2 then 3 columns, and Mission 1 stays height-capped', async () => {
     await gmTab(gm, 'prep');
-    await expect(gm.locator('#view-gm [data-gm-pane="prep"] .gm-cols')).toHaveClass(/gm-c2/);
+    await expect(gm.locator('#view-prep [data-gm-pane="prep"] .gm-cols')).toHaveClass(/gm-c2/);
     await gm.setViewportSize(WIDE);
-    await expect(gm.locator('#view-gm [data-gm-pane="prep"] .gm-cols')).toHaveClass(/gm-c3/);
+    await expect(gm.locator('#view-prep [data-gm-pane="prep"] .gm-cols')).toHaveClass(/gm-c3/);
     await gmTab(gm, 'live');
     await gmAction(gm, 'award');
     const metrics = await gm.evaluate(() => {
@@ -423,7 +429,7 @@ test('at 1280 and 1920 GM board splits Live and Prep into desktop columns with c
     expect(liveOrder[1]).toBe('ledger');
     await gmTab(gm, 'prep');
     const prepOrder = await gm.evaluate(() =>
-      [...document.querySelectorAll('#view-gm [data-gm-pane="prep"] > .gm-sec')].map(s => (s as HTMLElement).dataset.sec),
+      [...document.querySelectorAll('#view-prep [data-gm-pane="prep"] > .gm-sec')].map(s => (s as HTMLElement).dataset.sec),
     );
     expect(prepOrder[0]).toBe('stories');
   });

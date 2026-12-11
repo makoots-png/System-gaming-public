@@ -4,15 +4,16 @@ import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WORD_WORDS } from '../../src/core/sync/word.ts';
 import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmAction, gmSection, inspectHunter, activeHunter, answerWindow, LAPTOP, SMALL_PHONE, adhoc } from './helpers.ts';
 
-test('GM Table splits Live and Prep with keyboard nav, Story running pill, Prep jumps, and Roll table to Quest sheet', async ({ device }) => {
+test('GM Table is live play only and Prep is its own view with Make row, Story running pill, and Roll table to Quest sheet', async ({ device }) => {
   const gm = (await device('gm', { viewport: SMALL_PHONE })).page;
   await setupGoblinDenGM(gm);
   await go(gm, 'gm');
 
-  await test.step('Live is active by default and Prep sections are hidden', async () => {
-    await expect(gm.locator('[data-gm-tab="live"]')).toHaveAttribute('aria-selected', 'true');
-    await expect(gm.locator('[data-gm-pane="live"]')).toBeVisible();
-    await expect(gm.locator('[data-gm-pane="prep"]')).toBeHidden();
+  await test.step('Table shows live play only with no Prep sub-tab or Prep pane', async () => {
+    await expect(gm.locator('#view-gm')).toBeVisible();
+    await expect(gm.locator('#view-gm [data-gm-tab]')).toHaveCount(0);
+    await expect(gm.locator('#view-gm [data-gm-pane="live"]')).toBeVisible();
+    await expect(gm.locator('#view-gm [data-gm-pane="prep"]')).toHaveCount(0);
     await expect(gm.locator('#gm-waiting-queue')).toBeVisible();
     await expect(gm.locator('#gm-waiting-queue')).toHaveAttribute('data-wq-empty', '1');
     await expect(gm.locator('#gm-wq-empty')).toHaveText('Nothing waiting.');
@@ -20,28 +21,18 @@ test('GM Table splits Live and Prep with keyboard nav, Story running pill, Prep 
     await expect(gm.locator('#gm-s-go')).toBeVisible();
   });
 
-  await test.step('keyboard arrows switch between Live and Prep and keep focus', async () => {
-    const liveTab = gm.locator('[data-gm-tab="live"]');
-    const prepTab = gm.locator('[data-gm-tab="prep"]');
-    await liveTab.focus();
-    await gm.keyboard.press('ArrowRight');
-    await expect(prepTab).toHaveAttribute('aria-selected', 'true');
-    await expect(prepTab).toBeFocused();
-    await expect(gm.locator('[data-gm-pane="prep"]')).toBeVisible();
-    await expect(gm.locator('#gm-make')).toBeVisible();
-    await expect(gm.locator('#gm-prep-jumps')).toBeVisible();
-    await gm.keyboard.press('ArrowLeft');
-    await expect(liveTab).toHaveAttribute('aria-selected', 'true');
-    await expect(liveTab).toBeFocused();
+  await test.step('Prep view shows Make row and pointer rows with no duplicate jump strip, and setTab alias works', async () => {
+    await gm.evaluate(() => hunterApp.setTab('gm', 'prep'));
+    await expect(gm.locator('#view-prep')).toBeVisible();
+    await expect(gm.locator('#view-prep [data-gm-pane="prep"]')).toBeVisible();
+    await expect(gm.locator('#view-prep #gm-make')).toBeVisible();
+    await expect(gm.locator('#gm-prep-jumps')).toHaveCount(0);
+    await expect(gm.locator('#gm-prep-rules')).toBeVisible();
+    await gm.evaluate(() => hunterApp.setTab('gm', 'live'));
+    await expect(gm.locator('#view-gm')).toBeVisible();
   });
 
-  await test.step('Prep jump strip routes to Bestiary', async () => {
-    await gmTab(gm, 'prep');
-    await gm.locator('#gm-prep-jumps [data-prep-go="bestiary"]').tap();
-    await expect(gm.locator('#view-bestiary')).toBeVisible();
-  });
-
-  await test.step('Roll table Urgent quest Use in Issue quest opens Quest sheet on Live pre-filled', async () => {
+  await test.step('Roll table Urgent quest Use in Issue quest opens Quest sheet on Table pre-filled', async () => {
     await gmSection(gm, 'tables');
     await gm.locator('#gm-t-sel').selectOption('urgent');
     await gm.locator('#gm-t-go').tap();
@@ -50,13 +41,13 @@ test('GM Table splits Live and Prep with keyboard nav, Story running pill, Prep 
     await useBtn.tap();
     const sheet = gm.locator('#gm-sheet[data-gm-sheet="quest"]');
     await expect(sheet).toBeVisible();
-    await expect(gm.locator('[data-gm-tab="live"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-gm')).toBeVisible();
     await expect(sheet.locator('#gm-qf [name="title"]')).not.toHaveValue('');
     await gm.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
   });
 
-  await test.step('starting a story shows Story running pill on Live and Open jumps to Prep Stories', async () => {
+  await test.step('starting a story shows Story running pill on Table and Open jumps to Prep Stories', async () => {
     await gm.evaluate(story => hunterApp.store.update((d: any) => {
       d.library.stories = [{ ...story, id: 'st1' }];
     }, 'test-setup'), EXAMPLE_STORIES[0]!.story);
@@ -72,7 +63,7 @@ test('GM Table splits Live and Prep with keyboard nav, Story running pill, Prep 
     await expect(pill).toBeVisible();
     await expect(pill).toContainText('Story running');
     await pill.locator('[data-gm-open-stories]').tap();
-    await expect(gm.locator('[data-gm-tab="prep"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-prep')).toBeVisible();
     await expect(gm.locator('#gm-b-stories')).toBeVisible();
   });
 });
@@ -419,7 +410,7 @@ test('d5 Table Live: session strip, Prep GM quick card pointer, unified Waiting 
 
     // Prep has no GM cheat sheet fold; GM quick card pointer opens Rules at #rr-cheat (clearing any prior filter)
     await gmTab(gm, 'prep');
-    await expect(gm.locator('#view-gm .gm-sec[data-sec="cheat"]')).toHaveCount(0);
+    await expect(gm.locator('#view-prep .gm-sec[data-sec="cheat"]')).toHaveCount(0);
     await go(gm, 'rules');
     await gm.locator('#view-rules [data-rr-q]').fill('fatigue');
     await gmTab(gm, 'prep');
@@ -466,14 +457,14 @@ test('d5 Table Live: session strip, Prep GM quick card pointer, unified Waiting 
     await wordSec.getByRole('button', { name: 'Send to the GM' }).tap();
     await expect(gm.locator('#gm-wq-n')).toHaveText('2', { timeout: 20_000 });
 
-    // openSection('waiting') and openSection('words') both switch to Live and keep #gm-waiting-queue visible
+    // openSection('waiting') and openSection('words') both switch to Table and keep #gm-waiting-queue visible
     await gmTab(gm, 'prep');
     await gm.evaluate(() => hunterApp.api.gm.openSection('waiting'));
-    await expect(gm.locator('[data-gm-tab="live"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-gm')).toBeVisible();
     await expect(gm.locator('#gm-waiting-queue')).toBeVisible();
     await gmTab(gm, 'prep');
     await gm.evaluate(() => hunterApp.api.gm.openSection('words'));
-    await expect(gm.locator('[data-gm-tab="live"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#view-gm')).toBeVisible();
     await expect(gm.locator('#gm-waiting-queue')).toBeVisible();
   });
 });

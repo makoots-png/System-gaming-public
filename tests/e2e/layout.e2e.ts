@@ -125,7 +125,7 @@ test('at 1280 by 800 the GM\'s top nav is one row holding the five workspaces', 
   await createRoom(gm);
   const tabs = gm.locator('#nav-top .tab');
   await expect(tabs).toHaveCount(5);
-  await expect(tabs.locator('.nl')).toHaveText(['Table', 'Fight', 'Quests', 'Prep', 'Room']);
+  await expect(tabs.locator('.nl')).toHaveText(['Table', 'Fight', 'Quests', 'Prep', 'Sheet']);
   const rows = () => tabs.evaluateAll(els => new Set(els.map(el => Math.round(el.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await gm.evaluate(() => { document.documentElement.style.overflowY = 'scroll'; document.documentElement.style.scrollbarGutter = 'stable both-edges'; });

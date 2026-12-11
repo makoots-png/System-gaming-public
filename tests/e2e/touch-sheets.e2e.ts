@@ -51,10 +51,10 @@ test.describe('live motion: interruptible sheets, touch press, and swipe-to-dism
       await expect(sheet).toBeHidden();
       await expect(backdrop).toBeHidden();
 
-      const prepTab = page.locator('#view-gm [data-gm-tab="prep"]');
-      if (cfg.mouse) await prepTab.click();
-      else await prepTab.tap();
-      await expect(prepTab).toHaveAttribute('aria-selected', 'true');
+      const logTog = page.locator('#view-gm [data-tog="log"]');
+      if (cfg.mouse) await logTog.click();
+      else await logTog.tap();
+      await expect(logTog).toHaveAttribute('aria-expanded', 'true');
     });
   }
 

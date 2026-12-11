@@ -321,7 +321,7 @@ test('two-tab room uniqueness: GM grants, strips spoofed unique, enforces in-fig
     await expect.poll(() => p1.evaluate(() => hunterApp.api.sync.doc('fight')?.active ?? false), { timeout: 15_000 }).toBe(true);
 
     // GM registry marks Hemomancer as In fight and refuses Release + Reassign with HOLDER_REFUSAL_WORDS.held.
-    await go(gm, 'gm');
+    await gmSection(gm, 'classes');
     const hemoRow = regBox.locator('[data-cg-row="Hemomancer"]');
     await expect(hemoRow).toContainText(CLASS_UI_WORDS.inFightBadge);
 
@@ -355,7 +355,7 @@ test('two-tab room uniqueness: GM grants, strips spoofed unique, enforces in-fig
   });
 
   await test.step('after fight ends, GM reassigns Hemomancer from Mira to Kael in one step, and both players converge', async () => {
-    await go(gm, 'gm');
+    await gmSection(gm, 'classes');
     const hemoRow = regBox.locator('[data-cg-row="Hemomancer"]');
     await hemoRow.locator('[data-cg-reassign="Hemomancer"]').tap();
     const rdlg = modalWin(gm, CLASS_UI_WORDS.gmReassignTitle('Hemomancer'));

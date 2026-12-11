@@ -332,7 +332,6 @@ test('GM End the night sends fact-filled recap pinned in Journal, builds copyabl
 
   // Starting Session 2 and sending a Session 2 recap pins Session 2 at the top of Mira's Journal while Session 1 stays in Story.
   await go(gm, 'gm');
-  await gm.locator('[data-gm-tab="live"]').tap();
   await gm.locator('#gm-s-go').tap();
   await expect(gm.locator('#gm-s-msg')).toContainText('Session 2 began');
   while (await gm.locator('.sys-overlay.show').count()) {

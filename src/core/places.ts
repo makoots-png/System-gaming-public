@@ -16,6 +16,7 @@ import { TUTORIAL_WORDS } from './tutorial-gate.ts';
 export const VIEW_IDS = [
   'status',
   'gm',
+  'prep',
   'combat',
   'quests',
   'gates',
@@ -64,6 +65,8 @@ export type PlaceRow = {
   readonly label: string;
   /** Optional GM-facing label when the same place id serves a different role action (Shop vs Shop stock). */
   readonly gmLabel?: string;
+  /** Optional desktop sub-bar label when a view leads its own workspace (e.g. Prep -> Overview). */
+  readonly subLabel?: string;
   /** Monochrome nav glyph (guarded with `\uFE0E` by `navGlyph` when rendered). */
   readonly icon?: string;
   /** More menu group when shown in More (null when not in More). */
@@ -140,7 +143,7 @@ export function packDefaultView(role: Role): ViewId {
 
 /** The one place registry: every view, sub-tab, titled panel, and addressable GM/Rules fold. */
 export const PLACES: readonly PlaceRow[] = [
-  // ── top-level views (15) ──
+  // ── top-level views (16) and primary shop entry ──
   {
     id: 'status',
     label: 'Sheet',
@@ -188,42 +191,21 @@ export const PLACES: readonly PlaceRow[] = [
     id: 'dice',
     label: 'Dice',
     icon: '⚄',
-    group: 'play',
+    group: null,
     who: 'both',
     target: { view: 'dice' },
-    shows: ['bar', 'more'],
-    moreOn: 'desk',
+    shows: ['bar'],
     drawer: { fullLabel: 'Open Dice tab' },
     isView: true,
   },
   {
-    id: 'journal',
-    label: CARD_WORDS.journalTitle,
-    icon: '▤',
-    group: 'play',
-    who: 'both',
-    target: { view: 'journal' },
-    shows: ['more'],
-    drawer: { fullLabel: 'Full screen' },
-    isView: true,
-  },
-  {
-    id: 'gates',
-    label: 'Gates',
-    icon: '◎',
-    group: 'play',
-    who: 'both',
-    target: { view: 'gates' },
-    shows: ['more', 'inside'],
-    isView: true,
-  },
-  {
-    id: 'shadows',
-    label: 'Shadows',
-    icon: '☽',
-    group: 'play',
-    who: 'both',
-    target: { view: 'shadows' },
+    id: 'prep',
+    label: 'Prep',
+    subLabel: 'Overview',
+    icon: '⚒',
+    group: 'prep',
+    who: 'gm',
+    target: { view: 'prep' },
     shows: ['more'],
     isView: true,
   },
@@ -246,6 +228,18 @@ export const PLACES: readonly PlaceRow[] = [
     target: { view: 'house-rules' },
     shows: ['more'],
     isView: true,
+  },
+  {
+    id: 'shop',
+    label: 'Shop',
+    gmLabel: 'Shop stock',
+    icon: '¤',
+    group: 'play',
+    gmGroup: 'prep',
+    who: 'both',
+    target: { view: 'status', tab: 'gear', part: 'shop' },
+    shows: ['more', 'inside'],
+    gmAction: 'shop-editor',
   },
   {
     id: 'rules',
@@ -280,13 +274,44 @@ export const PLACES: readonly PlaceRow[] = [
     isView: true,
   },
   {
+    id: 'journal',
+    label: CARD_WORDS.journalTitle,
+    icon: '▤',
+    group: 'play',
+    who: 'both',
+    target: { view: 'journal' },
+    shows: ['more'],
+    drawer: { fullLabel: 'Full screen' },
+    isView: true,
+  },
+  {
+    id: 'gates',
+    label: 'Gates',
+    icon: '◎',
+    group: null,
+    who: 'both',
+    target: { view: 'gates' },
+    shows: ['inside'],
+    isView: true,
+  },
+  {
+    id: 'shadows',
+    label: 'Shadows',
+    icon: '☽',
+    group: 'play',
+    who: 'both',
+    target: { view: 'shadows' },
+    shows: ['more'],
+    isView: true,
+  },
+  {
     id: 'room',
     label: 'Room',
     icon: '◉',
-    group: 'phone',
+    group: null,
     who: 'both',
     target: { view: 'room' },
-    shows: ['more'],
+    shows: ['inside'],
     isView: true,
   },
   {
@@ -304,10 +329,6 @@ export const PLACES: readonly PlaceRow[] = [
   { id: 'status:live', label: 'Live', group: null, who: 'both', target: { view: 'status', tab: 'live' }, shows: ['inside'], isTab: true },
   { id: 'status:gear', label: 'Gear', group: null, who: 'both', target: { view: 'status', tab: 'gear' }, shows: ['inside'], isTab: true },
   { id: 'status:build', label: 'Build', group: null, who: 'both', target: { view: 'status', tab: 'build' }, shows: ['inside'], isTab: true },
-
-  // ── sub-tabs: Table (gm) ──
-  { id: 'gm:live', label: 'Live', group: null, who: 'gm', target: { view: 'gm', tab: 'live' }, shows: ['inside'], isTab: true },
-  { id: 'prep', label: 'Prep', icon: '⚒', group: null, who: 'gm', target: { view: 'gm', tab: 'prep' }, shows: ['inside'], isTab: true },
 
   // ── sub-tabs: Settings ──
   { id: 'settings:general', label: 'General', group: null, who: 'both', target: { view: 'settings', tab: 'general' }, shows: ['inside'], isTab: true },
@@ -370,32 +391,21 @@ export const PLACES: readonly PlaceRow[] = [
   { id: 'settings:settings-danger', label: 'Danger zone', group: null, who: 'both', target: { view: 'settings', tab: 'backup', part: 'settings-danger' }, shows: ['inside'], panel: 'settings-danger' },
 
   // ── in-view addressable parts & folds ──
-  {
-    id: 'shop',
-    label: 'Shop',
-    gmLabel: 'Shop stock',
-    group: 'play',
-    gmGroup: 'prep',
-    who: 'both',
-    target: { view: 'status', tab: 'gear', part: 'shop' },
-    shows: ['inside'],
-    gmAction: 'shop-editor',
-  },
   { id: 'rules:cheat', label: 'GM quick card', group: 'reference', who: 'gm', target: { view: 'rules', part: 'cheat' }, shows: ['inside'] },
-  { id: 'gm:party', label: 'Party board', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'party' }, shows: ['inside'] },
-  { id: 'gm:ledger', label: LEDGER_WORDS.gmSectionTitle, group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'ledger' }, shows: ['inside'] },
-  { id: 'gm:cards', label: 'Cards', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'cards' }, shows: ['inside'] },
-  { id: 'gm:log', label: 'Session log', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'log' }, shows: ['inside'] },
-  { id: 'gm:trade', label: 'Trades and stash', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'trade' }, shows: ['inside'] },
-  { id: 'gm:waiting', label: 'Waiting', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'waiting' }, shows: ['inside'] },
-  { id: 'gm:words', label: 'Words from players', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'words' }, shows: ['inside'] },
-  { id: 'gm:award', label: 'Award', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'award' }, shows: ['inside'] },
-  { id: 'gm:bcast', label: 'System broadcast', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'bcast' }, shows: ['inside'] },
-  { id: 'gm:quest', label: 'Issue quest', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'quest' }, shows: ['inside'] },
-  { id: 'gm:gate', label: 'Gates and world day', group: null, who: 'gm', target: { view: 'gm', tab: 'live', part: 'gate' }, shows: ['inside'] },
-  { id: 'gm:stories', label: 'Stories', group: null, who: 'gm', target: { view: 'gm', tab: 'prep', part: 'stories' }, shows: ['inside'] },
-  { id: 'gm:classes', label: 'Unique classes', group: null, who: 'gm', target: { view: 'gm', tab: 'prep', part: 'classes' }, shows: ['inside'] },
-  { id: 'gm:tables', label: 'Roll tables', group: null, who: 'gm', target: { view: 'gm', tab: 'prep', part: 'tables' }, shows: ['inside'] },
+  { id: 'gm:party', label: 'Party board', group: null, who: 'gm', target: { view: 'gm', part: 'party' }, shows: ['inside'] },
+  { id: 'gm:ledger', label: LEDGER_WORDS.gmSectionTitle, group: null, who: 'gm', target: { view: 'gm', part: 'ledger' }, shows: ['inside'] },
+  { id: 'gm:cards', label: 'Cards', group: null, who: 'gm', target: { view: 'gm', part: 'cards' }, shows: ['inside'] },
+  { id: 'gm:log', label: 'Session log', group: null, who: 'gm', target: { view: 'gm', part: 'log' }, shows: ['inside'] },
+  { id: 'gm:trade', label: 'Trades and stash', group: null, who: 'gm', target: { view: 'gm', part: 'trade' }, shows: ['inside'] },
+  { id: 'gm:waiting', label: 'Waiting', group: null, who: 'gm', target: { view: 'gm', part: 'waiting' }, shows: ['inside'] },
+  { id: 'gm:words', label: 'Words from players', group: null, who: 'gm', target: { view: 'gm', part: 'words' }, shows: ['inside'] },
+  { id: 'gm:award', label: 'Award', group: null, who: 'gm', target: { view: 'gm', part: 'award' }, shows: ['inside'] },
+  { id: 'gm:bcast', label: 'System broadcast', group: null, who: 'gm', target: { view: 'gm', part: 'bcast' }, shows: ['inside'] },
+  { id: 'gm:quest', label: 'Issue quest', group: null, who: 'gm', target: { view: 'gm', part: 'quest' }, shows: ['inside'] },
+  { id: 'gm:gate', label: 'Gates and world day', group: null, who: 'gm', target: { view: 'gm', part: 'gate' }, shows: ['inside'] },
+  { id: 'gm:stories', label: 'Stories', group: null, who: 'gm', target: { view: 'prep', part: 'stories' }, shows: ['inside'] },
+  { id: 'gm:classes', label: 'Unique classes', group: null, who: 'gm', target: { view: 'prep', part: 'classes' }, shows: ['inside'] },
+  { id: 'gm:tables', label: 'Roll tables', group: null, who: 'gm', target: { view: 'prep', part: 'tables' }, shows: ['inside'] },
 ];
 
 /** Old route ids, GM section ids, and shorthand aliases mapped to canonical place ids. */
@@ -403,10 +413,15 @@ export const PLACE_ALIASES: Readonly<Record<string, string>> = {
   device: 'settings:display',
   data: 'backup',
   'settings:backup': 'backup',
+  'gm:live': 'gm',
   'gm:prep': 'prep',
+  overview: 'prep',
   'gm:rules': 'house-rules',
   'gm:cheat': 'rules:cheat',
   cheat: 'rules:cheat',
+  'prep:stories': 'gm:stories',
+  'prep:classes': 'gm:classes',
+  'prep:tables': 'gm:tables',
   stories: 'gm:stories',
   'unique-classes': 'gm:classes',
   tables: 'gm:tables',
@@ -414,8 +429,16 @@ export const PLACE_ALIASES: Readonly<Record<string, string>> = {
   'shop-stock': 'shop',
 };
 
-/** Legacy multi-segment hash paths mapped to canonical place ids (e.g. House rules when it lived inside GM Prep). */
+/** Legacy multi-segment hash paths mapped to canonical place ids (e.g. Prep and House rules when they lived inside GM Table). */
 const HASH_ALIASES: Readonly<Record<string, string>> = {
+  'gm/live': 'gm',
+  'gm/prep': 'prep',
+  'gm/prep/stories': 'gm:stories',
+  'gm/prep/classes': 'gm:classes',
+  'gm/prep/tables': 'gm:tables',
+  'gm/stories': 'gm:stories',
+  'gm/classes': 'gm:classes',
+  'gm/tables': 'gm:tables',
   'gm/rules': 'house-rules',
   'gm/prep/rules': 'house-rules',
   'gm/cheat': 'rules:cheat',
@@ -423,10 +446,13 @@ const HASH_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Legacy `app.setTab(view, tab)` calls that should redirect to another place when a tab becomes its own view.
- * Empty in d6 while `gm` still hosts the `prep` tab; d8 adds `'gm:prep': 'prep'` when Prep becomes its own view.
+ * Legacy `app.setTab(view, tab)` calls that redirect to a place after a tab becomes its own view.
+ * `setTab('gm', 'prep')` and `setTab('gm', 'live')` keep working as aliases now that Prep is its own view.
  */
-export const TAB_ALIASES: Readonly<Record<string, string>> = {};
+export const TAB_ALIASES: Readonly<Record<string, string>> = {
+  'gm:live': 'gm',
+  'gm:prep': 'prep',
+};
 
 const BY_ID: ReadonlyMap<string, PlaceRow> = new Map(PLACES.map(p => [p.id, p]));
 const VIEW_ID_SET: ReadonlySet<string> = new Set<string>(VIEW_IDS);
@@ -580,53 +606,97 @@ export function barCovers(p: PlaceRow, current: string | null): boolean {
   return p.target.view === current;
 }
 
+/** Desktop workspace sub-bar item derived from `PLACES`. */
+export type DeskSubItem = {
+  readonly id: ViewId;
+  readonly label: string;
+};
+
 /** Desktop workspace definition derived from `PLACES`. */
 export type DeskWorkspace = {
-  readonly id: ViewId;
+  readonly id: string;
+  readonly view: ViewId;
+  readonly target: PlaceTarget;
   readonly label: string;
   readonly icon: string;
   readonly covers: readonly ViewId[];
-  readonly sub?: readonly ViewId[];
+  readonly sub?: readonly DeskSubItem[];
 };
 
-const DESK_GM_SPEC: readonly { readonly id: ViewId; readonly labelPlace?: string; readonly covers: readonly ViewId[]; readonly sub?: readonly ViewId[] }[] = [
+const DESK_GM_SPEC: readonly { readonly id: string; readonly covers: readonly ViewId[]; readonly sub?: readonly ViewId[] }[] = [
   { id: 'gm', covers: ['gm'] },
   { id: 'combat', covers: ['combat'] },
   { id: 'quests', covers: ['quests', 'gates'] },
-  { id: 'workshop', labelPlace: 'prep', covers: ['workshop', 'house-rules', 'bestiary', 'shadows', 'keystones'], sub: ['workshop', 'house-rules', 'bestiary', 'shadows', 'keystones'] },
-  { id: 'room', covers: ['room'] },
+  { id: 'prep', covers: ['prep', 'workshop', 'house-rules', 'bestiary'], sub: ['prep', 'workshop', 'house-rules', 'bestiary'] },
+  { id: 'status', covers: ['status'] },
 ];
 
-const DESK_PLAYER_SPEC: readonly { readonly id: ViewId; readonly labelGroup?: PlaceGroup; readonly iconPlace?: ViewId; readonly covers: readonly ViewId[]; readonly sub?: readonly ViewId[] }[] = [
+const DESK_PLAYER_SPEC: readonly { readonly id: string; readonly labelGroup?: PlaceGroup; readonly iconPlace?: ViewId; readonly covers: readonly ViewId[]; readonly sub?: readonly ViewId[] }[] = [
   { id: 'status', covers: ['status'] },
   { id: 'combat', covers: ['combat'] },
   { id: 'quests', covers: ['quests', 'gates'] },
-  { id: 'bestiary', labelGroup: 'reference', iconPlace: 'rules', covers: ['bestiary', 'rules', 'shadows', 'keystones'], sub: ['bestiary', 'rules', 'shadows', 'keystones'] },
-  { id: 'room', covers: ['room'] },
+  { id: 'rules', labelGroup: 'reference', iconPlace: 'rules', covers: ['rules', 'bestiary', 'keystones', 'shadows'], sub: ['rules', 'bestiary', 'keystones', 'shadows'] },
+  { id: 'shop', covers: ['status'] },
 ];
 
-/** Desktop top-bar workspaces for `role`, drawing labels and glyphs from `PLACES` and `MORE_GROUPS`. */
+const deskSubItems = (ids: readonly ViewId[], role: Role): readonly DeskSubItem[] =>
+  ids.map(id => {
+    const p = placeById(id);
+    return { id, label: p?.subLabel ?? placeLabel(id, role) };
+  });
+
+/** Desktop top-bar workspaces for `role`, drawing labels, targets, and glyphs from `PLACES` and `MORE_GROUPS`. */
 export function deskWorkspaces(role: Role): readonly DeskWorkspace[] {
   if (role === 'gm') {
-    return DESK_GM_SPEC.map(s => ({
-      id: s.id,
-      label: placeLabel(s.labelPlace ?? s.id, role),
-      icon: placeIcon(s.id),
-      covers: s.covers,
-      ...(s.sub ? { sub: s.sub } : {}),
-    }));
+    return DESK_GM_SPEC.map(s => {
+      const target = placeById(s.id)?.target ?? { view: s.covers[0]! };
+      return {
+        id: s.id,
+        view: target.view,
+        target,
+        label: placeLabel(s.id, role),
+        icon: placeIcon(s.id),
+        covers: s.covers,
+        ...(s.sub ? { sub: deskSubItems(s.sub, role) } : {}),
+      };
+    });
   }
-  return DESK_PLAYER_SPEC.map(s => ({
-    id: s.id,
-    label: s.labelGroup ? (MORE_GROUPS.find(g => g.id === s.labelGroup)?.label ?? placeLabel(s.id, role)) : placeLabel(s.id, role),
-    icon: placeIcon(s.iconPlace ?? s.id),
-    covers: s.covers,
-    ...(s.sub ? { sub: s.sub } : {}),
-  }));
+  return DESK_PLAYER_SPEC.map(s => {
+    const target = placeById(s.id)?.target ?? { view: s.covers[0]! };
+    return {
+      id: s.id,
+      view: target.view,
+      target,
+      label: s.labelGroup ? (MORE_GROUPS.find(g => g.id === s.labelGroup)?.label ?? placeLabel(s.id, role)) : placeLabel(s.id, role),
+      icon: placeIcon(s.iconPlace ?? s.id),
+      covers: s.covers,
+      ...(s.sub ? { sub: deskSubItems(s.sub, role) } : {}),
+    };
+  });
 }
 
-/** More menu groups and their place items for `role` and viewport (`desktop`). */
+/** Whether desktop workspace `w` in `ws` is active for `(currentView, currentPart)` (a part-specific workspace wins over a view-wide one). */
+export function deskWorkspaceActive(
+  ws: readonly DeskWorkspace[],
+  w: DeskWorkspace,
+  currentView: string | null,
+  currentPart: string | null,
+): boolean {
+  if (!currentView) return false;
+  const partMatch = ws.find(x => x.target.part && x.target.view === currentView && x.target.part === currentPart);
+  if (partMatch) return partMatch.id === w.id;
+  if (w.target.part) return false;
+  return (w.covers as readonly string[]).includes(currentView);
+}
+
+/** More menu groups and their place items for `role` and viewport (`desktop`). On desktop, places already in the top bar, its sub-bar, or the header drawer are omitted. */
 export function moreGroupsFor(role: Role, desktop: boolean): readonly { readonly id: PlaceGroup; readonly title: string; readonly places: readonly PlaceRow[] }[] {
+  const deskPinned = desktop
+    ? new Set<string>([
+        ...deskWorkspaces(role).flatMap(w => [w.id, ...(w.sub ? w.sub.map(s => s.id) : [])]),
+        ...Object.keys(drawerPlaces()),
+      ])
+    : null;
   const byGroup = new Map<PlaceGroup, PlaceRow[]>();
   for (const p of PLACES) {
     if (!p.shows.includes('more')) continue;
@@ -634,6 +704,7 @@ export function moreGroupsFor(role: Role, desktop: boolean): readonly { readonly
     const on = p.moreOn ?? 'both';
     if (on === 'desk' && !desktop) continue;
     if (on === 'phone' && desktop) continue;
+    if (deskPinned && (deskPinned.has(p.id) || (p.isView && deskPinned.has(p.target.view)))) continue;
     const grp = role === 'gm' && p.gmGroup !== undefined ? p.gmGroup : p.group;
     if (!grp) continue;
     let list = byGroup.get(grp);
@@ -661,6 +732,3 @@ export function drawerPlaces(): Readonly<Record<string, { readonly route: ViewId
   }
   return out;
 }
-
-/** GM Prep jump places (drawn by `gm.js` from the single registry). */
-export const PREP_JUMP_IDS: readonly string[] = ['shop', 'bestiary', 'shadows', 'keystones'];

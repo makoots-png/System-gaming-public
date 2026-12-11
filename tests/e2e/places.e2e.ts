@@ -26,8 +26,14 @@ test('place registry labels, More groups, sub-tab reload addresses, app.open jum
     await expect(player.locator('#nav-bottom .tab .nl')).toHaveText(['Sheet', 'Fight', 'Quests', 'Dice', 'More']);
     await openMore(player);
     await expect(player.locator('#more-sheet .more-grp > h3')).toHaveText(['Play', 'Reference', 'This phone']);
+    await expect(player.locator('#more-sheet [data-more-place="room"]')).toHaveCount(0);
+    await expect(player.locator('#more-sheet [data-more-place="shop"] .nl')).toHaveText('Shop');
     await expect(player.locator('#more-sheet [data-more-place="backup"] .nl')).toHaveText('Backup and restore');
     await expect(player.locator('#more-sheet [data-more-action="quickstart"] .nl')).toHaveText('Quick start');
+    // Room stays reachable in Find even after leaving More
+    await player.locator('#find-input').fill('Room');
+    await expect(player.locator('#find-results button.find-item', { hasText: 'Room' }).first()).toBeVisible();
+    await player.locator('#more-sheet [data-find-clear]').tap();
     await player.locator('#more-sheet [data-more-place="backup"]').tap();
     await expect(player).toHaveURL(/#\/settings\/backup$/);
     await expect(player.locator('#view-settings [data-settings-tab="backup"]')).toHaveAttribute('aria-selected', 'true');
@@ -58,19 +64,37 @@ test('place registry labels, More groups, sub-tab reload addresses, app.open jum
   const gm = (await device('gm-places-360', { viewport: SMALL_PHONE })).page;
   await setupGoblinDenGM(gm);
 
-  await test.step('GM phone bar, More groups, Prep/Workshop sub-tab reload, and app.open deep jumps work end to end', async () => {
+  await test.step('GM phone bar, More groups (Prep first, no Room, Keystones when on), Prep reload, and aliases work end to end', async () => {
     await expect(gm.locator('#nav-bottom .tab .nl')).toHaveText(['Table', 'Fight', 'Quests', 'Dice', 'More']);
     await openMore(gm);
     await expect(gm.locator('#more-sheet .more-grp > h3')).toHaveText(['Prep', 'Play', 'Reference', 'This phone']);
+    await expect(gm.locator('#more-sheet [data-more-group="prep"] .more-item').first().locator('.nl')).toHaveText('Prep');
+    await expect(gm.locator('#more-sheet [data-more-place="room"]')).toHaveCount(0);
     await expect(gm.locator('#more-sheet [data-more-place="status"] .nl')).toHaveText('Sheet');
+    // Enable Keystones and confirm GM has a Keystones door in More and Find
+    await gm.evaluate(() => hunterApp.store.update((d: any) => {
+      d.rulesOverrides = { ...d.rulesOverrides, fight: { ...(d.rulesOverrides?.fight || {}), keystone: { on: true } } };
+    }, 'test-keystones-on'));
     await gm.locator('#more-sheet [data-more-close]').tap();
+    await openMore(gm);
+    await expect(gm.locator('#more-sheet [data-more-place="keystones"] .nl')).toHaveText('Keystones');
+    await gm.locator('#find-input').fill('Keystones');
+    await expect(gm.locator('#find-results button.find-item', { hasText: 'Keystones' }).first()).toBeVisible();
+    await gm.locator('#more-sheet [data-find-clear]').tap();
+    await gm.locator('#more-sheet [data-more-place="prep"]').tap();
 
-    await gmTab(gm, 'prep');
-    await expect(gm).toHaveURL(/#\/gm\/prep$/);
+    await expect(gm).toHaveURL(/#\/prep$/);
+    await expect(gm.locator('#view-prep')).toBeVisible();
     await gm.reload({ waitUntil: 'networkidle' });
     await gm.waitForFunction(() => window.hunterApp && document.querySelectorAll('#nav-bottom a').length > 0);
+    await expect(gm.locator('#view-prep')).toBeVisible();
+
+    // Legacy setTab('gm', 'prep') and #/gm/prep hashes alias to #/prep
+    await gmTab(gm, 'live');
     await expect(gm.locator('#view-gm')).toBeVisible();
-    await expect(gm.locator('#view-gm [data-gm-tab="prep"]')).toHaveAttribute('aria-selected', 'true');
+    await gm.evaluate(() => hunterApp.setTab('gm', 'prep'));
+    await expect(gm).toHaveURL(/#\/prep$/);
+    await expect(gm.locator('#view-prep')).toBeVisible();
 
     await workshopTab(gm, 'monster');
     await expect(gm).toHaveURL(/#\/workshop\/monster$/);
@@ -81,8 +105,12 @@ test('place registry labels, More groups, sub-tab reload addresses, app.open jum
 
     // Deep jumps through app.open and legacy aliases
     await gm.evaluate(() => hunterApp.open('gm:stories'));
-    await expect(gm).toHaveURL(/#\/gm\/prep\/stories$/);
-    await expect(gm.locator('#view-gm [data-tog="stories"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(gm).toHaveURL(/#\/prep\/stories$/);
+    await expect(gm.locator('#view-prep [data-tog="stories"]')).toHaveAttribute('aria-expanded', 'true');
+
+    await gm.evaluate(() => { location.hash = '#/gm/prep/tables'; });
+    await expect(gm).toHaveURL(/#\/prep\/tables$/);
+    await expect(gm.locator('#view-prep [data-tog="tables"]')).toHaveAttribute('aria-expanded', 'true');
 
     await gm.evaluate(() => hunterApp.open('cheat'));
     await expect(gm).toHaveURL(/#\/rules\/cheat$/);
@@ -103,8 +131,31 @@ test('place registry labels, More groups, sub-tab reload addresses, app.open jum
   });
 });
 
-test('desktop 1280 player top bar uses Sheet from the place registry', async ({ device }) => {
+test('desktop 1280 top bars and pruned More lists work for both player and GM', async ({ device }) => {
   const player = (await device('pl-places-1280', { viewport: LAPTOP, mouse: true })).page;
   await onboardDesktopPlayer(player, 'Sera Desk');
-  await expect(player.locator('#nav-top .tab .nl')).toHaveText(['Sheet', 'Fight', 'Quests', 'Reference', 'Room']);
+  await expect(player.locator('#nav-top .tab .nl')).toHaveText(['Sheet', 'Fight', 'Quests', 'Reference', 'Shop']);
+  await openMore(player);
+  await expect(player.locator('#more-sheet .more-grp > h3')).toHaveText(['This phone']);
+  await expect(player.locator('#more-sheet [data-more-place="room"]')).toHaveCount(0);
+  await player.keyboard.press('Escape');
+  await player.locator('#nav-top .tab', { hasText: 'Shop' }).click();
+  await expect(player).toHaveURL(/#\/status\/gear\/shop$/);
+  await expect(player.locator('#nav-top .tab', { hasText: 'Shop' })).toHaveAttribute('aria-current', 'page');
+  await expect(player.locator('#nav-top .tab', { hasText: 'Sheet' })).not.toHaveAttribute('aria-current', 'page');
+
+  const gm = (await device('gm-places-1280', { viewport: LAPTOP, mouse: true })).page;
+  await setupGoblinDenGM(gm);
+  await expect(gm.locator('#nav-top .tab .nl')).toHaveText(['Table', 'Fight', 'Quests', 'Prep', 'Sheet']);
+  await gm.locator('#nav-top .tab', { hasText: 'Prep' }).click();
+  await expect(gm).toHaveURL(/#\/prep$/);
+  await expect(gm.locator('#view-prep')).toBeVisible();
+  await expect(gm.locator('#nav-sub a')).toHaveText(['Overview', 'Workshop', 'House rules', 'Bestiary']);
+  await expect(gm.locator('#nav-sub a[href="#/prep"]')).toHaveAttribute('aria-current', 'page');
+  await openMore(gm);
+  await expect(gm.locator('#more-sheet [data-more-place="shop"] .nl')).toHaveText('Shop stock');
+  await expect(gm.locator('#more-sheet [data-more-place="shadows"] .nl')).toHaveText('Shadows');
+  await expect(gm.locator('#more-sheet [data-more-place="room"]')).toHaveCount(0);
+  await expect(gm.locator('#more-sheet [data-more-place="workshop"]')).toHaveCount(0);
+  await gm.keyboard.press('Escape');
 });

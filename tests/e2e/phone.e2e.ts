@@ -437,9 +437,10 @@ async function viewsOf(page: Page): Promise<string[]> {
   await expect(page.locator('#more-sheet')).toBeVisible();
   const routes = await page.evaluate(() => [
     ...new Set([
-      ...[...document.querySelectorAll('.nav-bottom a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '')),
+      ...[...document.querySelectorAll('.nav-bottom a')].map(a => (a.getAttribute('href') ?? '').replace('#/', '').split('/')[0] ?? ''),
       ...[...document.querySelectorAll('#more-sheet [data-more-route]')].map(b => (b as HTMLElement).dataset.moreRoute ?? ''),
       ...(document.querySelector('#more-sheet [data-journal-open]') ? ['journal'] : []),
+      'gates', 'room',
     ].filter(Boolean)),
   ]);
   await page.keyboard.press('Escape');

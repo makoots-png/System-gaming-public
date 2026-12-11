@@ -473,7 +473,7 @@ test('House rules opens from More, Prep, and Rules header, filters switches and 
     // Flip one rule, then verify Prep has no House rules fold and shows one pointer row with live change count
     await gm.locator('[data-hr-sw-set="feats.on"][data-hr-sw-val="off"]').tap();
     await gmTab(gm, 'prep');
-    await expect(gm.locator('#view-gm .gm-sec[data-sec="rules"]')).toHaveCount(0);
+    await expect(gm.locator('#view-prep .gm-sec[data-sec="rules"]')).toHaveCount(0);
     await expect(gm.locator('#gm-prep-rules')).toBeVisible();
     await expect(gm.locator('#gm-hsum-rules')).toHaveText('1 changed');
     await gm.locator('#gm-prep-rules [data-prep-go="house-rules"]').tap();

@@ -4,7 +4,7 @@ import { DEFAULT_SHOP_IDS } from '../../src/core/registry/items.ts';
 import { SHOP_MAX, SHOP_STOCK_WORDS } from '../../src/core/hunter/inventory.ts';
 import {
   test, expect, setupGoblinDenGM, onboardGM, onboardPlayer, createRoom, dismissAll,
-  go, statusTab, gmTab, workshopTab, addLibraryItem, answerWindow, SMALL_PHONE, LAPTOP,
+  go, statusTab, openMore, workshopTab, addLibraryItem, answerWindow, SMALL_PHONE, LAPTOP,
 } from './helpers.ts';
 
 const shopDlg = (page: Page) => page.locator('.shoped-ov [role=dialog]');
@@ -18,9 +18,9 @@ test('GM Prep Shop opens the searchable shop editor to tick Workshop and built-i
     desc: 'Freezes foes.', weight: 0, armor: 0, resist: 0, effects: [],
   });
 
-  await gmTab(page, 'prep');
-  const shopBtn = page.locator('#gm-prep-jumps [data-prep-go="shop"]');
-  await expect(shopBtn).toHaveText('Shop stock');
+  await openMore(page);
+  const shopBtn = page.locator('#more-sheet [data-more-place="shop"]');
+  await expect(shopBtn.locator('.nl')).toHaveText('Shop stock');
   await shopBtn.tap();
 
   const dlg = shopDlg(page);
@@ -197,9 +197,9 @@ test('Stock shop editor fits 360 phone and 1280 desktop with zero sideways overf
       name: 'Frost Bomb', rar: 'rare', type: 'consumable', slot: null, dice: '', bonus: {}, value: 180,
       desc: 'Freezes foes.', weight: 0, armor: 0, resist: 0, effects: [],
     });
-    await gmTab(page, 'prep');
-    if (mouse) await page.locator('#gm-prep-jumps [data-prep-go="shop"]').click();
-    else await page.locator('#gm-prep-jumps [data-prep-go="shop"]').tap();
+    await openMore(page);
+    if (mouse) await page.locator('#more-sheet [data-more-place="shop"]').click();
+    else await page.locator('#more-sheet [data-more-place="shop"]').tap();
 
     const dlg = shopDlg(page);
     await expect(dlg).toBeVisible();

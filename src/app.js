@@ -18,7 +18,7 @@ import { gmWords } from './core/sync/word.ts';
 import { isPackHash } from './core/pack-link.ts';
 import {
   BADGE_VIEWS, FALLBACK_VIEW, MORE_ACTION_WORDS, addressOf, barCovers, barPlaces,
-  defaultViewFor, deskWorkspaces, drawerPlaces, moreGroupsFor, navGlyph, packDefaultView,
+  defaultViewFor, deskWorkspaceActive, deskWorkspaces, drawerPlaces, moreGroupsFor, navGlyph, packDefaultView,
   parseHash, placeIcon, placeLabel, resolvePlace, tabAliasOf,
 } from './core/places.ts';
 import { PANEL_DEFAULTS, VIEW_DEFAULTS } from './views/app.ts';
@@ -107,6 +107,7 @@ export const app = {
     const same = activeTab(id) === tabId;
     viewTabs.set(id, tabId);
     if (current === id) {
+      currentPart = null;
       const want = addressOf({ view: id, tab: tabId });
       if (location.hash !== want) history.replaceState(history.state, '', location.pathname + location.search + want);
       if (!same) {
@@ -114,6 +115,7 @@ export const app = {
         const when = said(v);
         if (when !== 'no') renderView(v, when);
       }
+      renderNav();
     }
   },
   open(placeId, opts) {
@@ -195,7 +197,7 @@ const avail = v => said(v) !== 'no'; // a failed one shows, drawn failed
 const sortedViews = () => [...views.values()].filter(avail).sort((a, b) => a.order - b.order);
 const navLabel = v => placeLabel(v.id, role());
 const navIcon = v => placeIcon(v.id);
-const desktopWorkspaces = () => deskWorkspaces(role()).filter(w => { const v = views.get(w.id); return v && avail(v); });
+const desktopWorkspaces = () => deskWorkspaces(role()).filter(w => { const v = views.get(w.view); return v && avail(v); });
 
 // ── desktop companion drawer (page region, >=1100px; not a WindowSheet so ui.went leaves it open across workspaces) ──
 const DRAWER_FULL = drawerPlaces();
@@ -298,7 +300,7 @@ $('rules-toggle')?.addEventListener('click', () => {
 });
 
 // ── routing / mounting ──
-let current = null; const sections = new Map();
+let current = null; let currentPart = null; const sections = new Map();
 
 /** Reads and strips a `#pack=` share link from `location.hash`, replacing it with a normal view route. */
 function takePackHash() {
@@ -447,6 +449,7 @@ function route() {
   if (from === id && prevTab !== activeTab(id) && editGuard.editModeOn()) editGuard.setEditMode(false);
   if (from && from !== id) { const o = sections.get(from); if (o) o.root.hidden = true; }
   current = id;
+  currentPart = part;
   // shown before it is drawn: a view that measures itself as it draws (the map's frame) measures nothing while hidden
   const s = ensureSection(v);
   s.root.hidden = false;
@@ -505,9 +508,13 @@ function moreGroups() {
         items.push({ kind: 'action', action: 'journal', icon: placeIcon(p.id), label: placeLabel(p.id, r), active: current === p.target.view });
         continue;
       }
-      const active = p.isTab
-        ? current === p.target.view && activeTab(p.target.view) === p.target.tab
-        : current === p.target.view;
+      const active = p.gmAction && gm
+        ? false
+        : p.isTab
+          ? current === p.target.view && activeTab(p.target.view) === p.target.tab
+          : p.target.part
+            ? current === p.target.view && currentPart === p.target.part
+            : current === p.target.view;
       items.push({
         kind: 'place',
         placeId: p.id,
@@ -645,7 +652,8 @@ function renderNavBadges(force = false) {
   for (const nav of [$('nav-top'), $('nav-bottom')]) {
     if (!nav) continue;
     for (const a of nav.querySelectorAll('a.tab[href^="#/"]')) {
-      const id = parseHash(a.getAttribute('href') || '')?.view || '';
+      const parsed = parseHash(a.getAttribute('href') || '');
+      const id = parsed && !parsed.part ? parsed.view : '';
       const info = b[id] || null;
       const badge = a.querySelector('[data-nav-badge]');
       const sr = a.querySelector('[data-nav-sr]');
@@ -662,17 +670,17 @@ function renderNavBadges(force = false) {
 function renderNav() {
   const vs = sortedViews();
   const ws = desktopWorkspaces();
-  const sig = vs.map(v => v.id).join() + '|' + ws.map(w => w.id).join() + '|' + current + '|' + role();
+  const sig = vs.map(v => v.id).join() + '|' + ws.map(w => w.id).join() + '|' + current + '|' + (currentPart || '') + '|' + role();
   if (sig === navSig) { renderNavBadges(); return; }
   navSig = sig;
-  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="#/${ui.esc(w.id)}" ${w.covers.includes(current) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(w.icon)}</span><span class="nl">${ui.esc(w.label)}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`).join('');
+  $('nav-top').innerHTML = ws.map((w, i) => `<a class="tab" title="${ui.esc(w.label)} (${i + 1})" href="${ui.esc(addressOf(w.target))}" ${deskWorkspaceActive(ws, w, current, currentPart) ? 'aria-current="page"' : ''}><span class="ni" aria-hidden="true">${ui.esc(w.icon)}</span><span class="nl">${ui.esc(w.label)}</span><span class="nav-badge" data-nav-badge hidden aria-hidden="true"></span><span class="sr-only" data-nav-sr></span></a>`).join('');
   const subEl = $('nav-sub');
   if (subEl) {
-    const activeWs = ws.find(w => w.sub && w.covers.includes(current));
-    const subViews = activeWs ? activeWs.sub.map(id => views.get(id)).filter(v => v && avail(v)) : [];
-    if (subViews.length > 1) {
+    const activeWs = ws.find(w => w.sub && deskWorkspaceActive(ws, w, current, currentPart));
+    const subItems = activeWs ? activeWs.sub.filter(s => { const v = views.get(s.id); return v && avail(v); }) : [];
+    if (subItems.length > 1) {
       subEl.hidden = false;
-      subEl.innerHTML = subViews.map(v => `<a href="#/${ui.esc(v.id)}" class="qg-link" ${v.id === current ? 'aria-current="page"' : ''}>${ui.esc(navLabel(v))}</a>`).join('');
+      subEl.innerHTML = subItems.map(s => `<a href="#/${ui.esc(s.id)}" class="qg-link" ${s.id === current ? 'aria-current="page"' : ''}>${ui.esc(s.label)}</a>`).join('');
     } else {
       subEl.hidden = true;
       subEl.innerHTML = '';
@@ -777,7 +785,7 @@ document.querySelector('.skip-link').addEventListener('click', e => { e.preventD
 
 // Global keys: ? overlay and 1-5 workspace switching
 app.keys.add({ key: '?', label: 'Show this keyboard list', group: 'Global', run: () => showKeys() });
-for (let n = 1; n <= 5; n++) app.keys.add({ key: String(n), label: 'Go to workspace ' + n, group: 'Global', when: () => !!desktopWorkspaces()[n - 1], run: () => app.go(desktopWorkspaces()[n - 1].id) });
+for (let n = 1; n <= 5; n++) app.keys.add({ key: String(n), label: 'Go to workspace ' + n, group: 'Global', when: () => !!desktopWorkspaces()[n - 1], run: () => app.open(desktopWorkspaces()[n - 1].id) });
 function showKeys() {
   const rows = app.keys.list();
   const digits = rows.filter(r => /^[1-9]$/.test(r.key));

@@ -786,7 +786,6 @@ test('a GM saves a campaign backup at session start and End the night, wipes sto
 
   // Start session -> saves room backup automatically ('session-start')
   await go(gm, 'gm');
-  await gm.locator('[data-gm-tab="live"]').tap();
   await gm.locator('#gm-s-go').tap();
   await expect(gm.locator('#gm-s-msg')).toContainText('Session 1 began');
   await expect(gm.locator('#gm-s-msg')).toContainText(BACKUP_WORDS.sessionSaved);
@@ -798,7 +797,6 @@ test('a GM saves a campaign backup at session start and End the night, wipes sto
 
   // End the night -> saves updated room backup automatically ('session-end')
   await go(gm, 'gm');
-  await gm.locator('[data-gm-tab="live"]').tap();
   await gm.locator('#gm-end-night').tap();
   const endDlg = gm.locator('[data-end-night-dialog]');
   await expect(endDlg).toBeVisible();

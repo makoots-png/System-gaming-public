@@ -433,14 +433,13 @@ export type GmActionKind = 'award' | 'bcast' | 'quest' | 'gate';
 const GM_PREP_SECS = new Set(['stories', 'classes', 'tables']);
 const GM_ACTION_SECS = new Set<string>(['award', 'bcast', 'quest', 'gate']);
 
-/** Open GM Table (if not already visible) and switch to the named sub-tab (`live` or `prep`). */
+/** Open GM Table (`live`) or Prep (`prep`) view and close any open GM sheet. */
 export async function gmTab(page: Page, tab: GmTab): Promise<void> {
-  if (!(await page.locator('#view-gm').isVisible())) await go(page, 'gm');
+  const view = tab === 'prep' ? 'prep' : 'gm';
   const openSheet = page.locator('#gm-sheet');
   if (await openSheet.isVisible()) await openSheet.locator('[data-gm-sh-close]').click();
-  const btn = page.locator(`#view-gm [data-gm-tab="${tab}"]`);
-  if ((await btn.getAttribute('aria-selected')) !== 'true') await btn.click();
-  await expect(btn).toHaveAttribute('aria-selected', 'true');
+  if (!(await page.locator(`#view-${view}`).isVisible())) await go(page, view);
+  await expect(page.locator(`#view-${view}`)).toBeVisible();
 }
 
 /** Open GM Table Live tab and open one of the self-contained action sheets (`award`, `bcast`, `quest`, `gate`). */
@@ -478,12 +477,14 @@ export async function gmSection(page: Page, sec: string): Promise<Locator> {
     await expect(inbox).toBeVisible();
     return inbox;
   }
-  await gmTab(page, GM_PREP_SECS.has(sec) ? 'prep' : 'live');
-  const tog = page.locator(`#view-gm [data-tog="${sec}"]`);
+  const isPrep = GM_PREP_SECS.has(sec);
+  await gmTab(page, isPrep ? 'prep' : 'live');
+  const host = isPrep ? '#view-prep' : '#view-gm';
+  const tog = page.locator(`${host} [data-tog="${sec}"]`);
   if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.click();
   const body = page.locator(`#gm-b-${sec}`);
   await expect(body).toBeVisible();
-  return page.locator(`#view-gm .gm-sec[data-sec="${sec}"]`);
+  return page.locator(`${host} .gm-sec[data-sec="${sec}"]`);
 }
 
 /** Open GM House rules and expand the folded Advanced (raw JSON) block. */
