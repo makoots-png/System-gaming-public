@@ -199,3 +199,117 @@ test('desktop 1280 top bars and pruned More lists work for both player and GM', 
   await gm.keyboard.press('Escape');
   await expect(gm.locator('.shoped-ov [role=dialog]')).toHaveCount(0);
 });
+
+test('d10 way back after cross-screen jumps shows at 360 and 1280 and clears on return or chrome nav', async ({ device }) => {
+  const player = (await device('pl-back-360', { viewport: SMALL_PHONE })).page;
+  await onboardPlayer(player, 'Sera Back');
+  await dismissAll(player, 4);
+
+  await test.step('player jump from Sheet > Build to Keystones shows Back to Sheet and returns to Build', async () => {
+    await expect(player.locator('#back-bar')).toBeHidden();
+    await player.evaluate(() => hunterApp.store.update((d: any) => {
+      d.rulesOverrides = { ...d.rulesOverrides, fight: { ...(d.rulesOverrides?.fight || {}), keystone: { on: true } } };
+    }, 'test-d10-ks-on'));
+    await statusTab(player, 'build');
+    await expect(player.locator('#view-status [data-ks-codex]')).toBeVisible();
+    await player.locator('#view-status [data-ks-codex]').tap();
+    await expect(player.locator('#view-keystones')).toBeVisible();
+    await expect(player.locator('#back-bar')).toBeVisible();
+    await expect(player.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Sheet');
+    const h = await player.locator('#back-bar [data-back-go]').evaluate(el => el.getBoundingClientRect().height);
+    expect(h, 'back button meets 44px phone tap target').toBeGreaterThanOrEqual(44);
+    await player.locator('#back-bar [data-back-go]').tap();
+    await expect(player).toHaveURL(/#\/status\/build$/);
+    await expect(player.locator('#view-status [data-status-tab="build"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(player.locator('#back-bar')).toBeHidden();
+  });
+
+  await test.step('player Quests to Gates sibling switch does not show a back bar', async () => {
+    await player.locator('#nav-bottom a[href="#/quests"]').tap();
+    await expect(player.locator('#view-quests')).toBeVisible();
+    await expect(player.locator('#back-bar')).toBeHidden();
+    await player.locator('#view-quests .qg-nav [data-qg="gates"]').tap();
+    await expect(player.locator('#view-gates')).toBeVisible();
+    await expect(player.locator('#back-bar')).toBeHidden();
+  });
+
+  const gm = (await device('gm-back-360', { viewport: SMALL_PHONE })).page;
+  await setupGoblinDenGM(gm);
+
+  await test.step('GM jumps from Rules Edit link and Workshop Bestiary/Gates show a quiet back bar and restore tab', async () => {
+    await expect(gm.locator('#back-bar')).toBeHidden();
+
+    // Opening House rules via More (primary chrome) shows no back bar
+    await openMore(gm);
+    await gm.locator('#more-sheet [data-more-place="house-rules"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await expect(gm.locator('#back-bar')).toBeHidden();
+
+    // Rules section Edit link -> House rules -> Back to Rules
+    await openMore(gm);
+    await gm.locator('#more-sheet [data-more-place="rules"]').tap();
+    await expect(gm.locator('#view-rules')).toBeVisible();
+    await expect(gm.locator('#back-bar')).toBeHidden();
+    await gm.locator('#view-rules [data-rr-edit]').first().tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await expect(gm.locator('#back-bar')).toBeVisible();
+    await expect(gm.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Rules');
+    await gm.locator('#back-bar [data-back-go]').tap();
+    await expect(gm.locator('#view-rules')).toBeVisible();
+    await expect(gm.locator('#back-bar')).toBeHidden();
+
+    // Workshop > Monsters -> Bestiary -> Back to Workshop (restores Monsters tab)
+    await workshopTab(gm, 'monster');
+    await expect(gm.locator('#view-workshop [data-bestiary]')).toBeVisible();
+    await gm.locator('#view-workshop [data-bestiary]').tap();
+    await expect(gm.locator('#view-bestiary')).toBeVisible();
+    await expect(gm.locator('#back-bar')).toBeVisible();
+    await expect(gm.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Workshop');
+    await gm.locator('#back-bar [data-back-go]').tap();
+    await expect(gm).toHaveURL(/#\/workshop\/monster$/);
+    await expect(gm.locator('#view-workshop [data-ws-tab="monster"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#back-bar')).toBeHidden();
+
+    // Workshop > Ready gates -> Gates -> Back to Workshop (restores Ready gates tab)
+    await workshopTab(gm, 'gate');
+    await gm.locator('#view-workshop [data-open-gates]').tap();
+    await expect(gm.locator('#view-gates')).toBeVisible();
+    await expect(gm.locator('#back-bar')).toBeVisible();
+    await expect(gm.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Workshop');
+    await gm.locator('#back-bar [data-back-go]').tap();
+    await expect(gm).toHaveURL(/#\/workshop\/gate$/);
+    await expect(gm.locator('#back-bar')).toBeHidden();
+
+    // Primary nav tap clears any active back bar
+    await gm.locator('#view-workshop [data-open-gates]').tap();
+    await expect(gm.locator('#view-gates')).toBeVisible();
+    await expect(gm.locator('#back-bar')).toBeVisible();
+    await gm.locator('#nav-bottom a[href="#/combat"]').tap();
+    await expect(gm.locator('#view-combat')).toBeVisible();
+    await expect(gm.locator('#back-bar')).toBeHidden();
+  });
+
+  const desk = (await device('gm-back-1280', { viewport: LAPTOP, mouse: true })).page;
+  await setupGoblinDenGM(desk);
+
+  await test.step('desktop 1280 Prep -> GM quick card and Rules -> House rules show Back and clear on sub-bar click', async () => {
+    await desk.locator('#nav-top .tab', { hasText: 'Prep' }).click();
+    await expect(desk.locator('#view-prep')).toBeVisible();
+    await expect(desk.locator('#back-bar')).toBeHidden();
+    await desk.locator('#view-prep [data-prep-go="cheat"]').click();
+    await expect(desk.locator('#view-rules')).toBeVisible();
+    await expect(desk.locator('#back-bar')).toBeVisible();
+    await expect(desk.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Prep');
+
+    // Rules header House rules button -> Back to Rules
+    await desk.locator('#view-rules [data-rr-hr]').click();
+    await expect(desk.locator('#view-house-rules')).toBeVisible();
+    await expect(desk.locator('#back-bar')).toBeVisible();
+    await expect(desk.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Rules');
+
+    // Clicking desktop sub-bar clears the back bar
+    await desk.locator('#nav-sub a[href="#/workshop"]').click();
+    await expect(desk.locator('#view-workshop')).toBeVisible();
+    await expect(desk.locator('#back-bar')).toBeHidden();
+  });
+});

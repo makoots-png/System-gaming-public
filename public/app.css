@@ -167,6 +167,16 @@ code{font-family:var(--font-mono);font-size:var(--fs-13);color:var(--cyan)}
 .view[hidden]{display:none}
 .panels{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));align-items:start}
 .view-main:not(:empty){margin-bottom:18px}
+html:has(> body > #main > #back-bar:not([hidden])){scroll-padding-top:calc(var(--sat) + var(--ctl-h) + 12px)}
+.back-bar{position:sticky;top:var(--sat);z-index:25;margin:0 0 8px;padding:2px 0;background:var(--ground)}
+#main:has(> #view-rules:not([hidden])) > .back-bar{max-width:74ch;margin-inline:auto}
+#main:has(> #back-bar:not([hidden])) nav.status-tabs,#main:has(> #back-bar:not([hidden])) nav.settings-tabs{top:calc(var(--sat) + var(--ctl-h) + 4px)}
+.back-btn{
+  display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-h);max-width:100%;
+  padding:4px 10px 4px 6px;font-size:var(--fs-13);font-weight:600;letter-spacing:.02em;color:var(--cyan-dim);
+}
+.back-btn .back-arr{font-size:calc(16px*var(--ts));line-height:1;flex:none;color:var(--cyan)}
+.back-btn .back-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ── Window panels (L1) & System window corner brackets (L3 only) ── */
 .win{
@@ -629,7 +639,7 @@ html:has(> body > .overlay.show) > body > .toast-box,html:has(> body > .ob-overl
   .sys-bang{width:32px;height:32px;font-size:calc(18px*var(--ts))}
   .brand{gap:10px}
   .toast-box{left:auto;bottom:calc(8px + var(--sab));right:calc(12px + var(--sar));width:min(340px,calc(100vw - var(--rail-w) - var(--sal) - var(--sar) - 24px));max-width:340px}
-  nav.status-tabs,nav.settings-tabs{position:static}
+  nav.status-tabs,nav.settings-tabs,.back-bar{position:static}
   .overlay{--ovp:8px}
   .sys-window{padding:16px 20px 14px}
   .overlay .sys-window,.overlay .sys-window.mk-win{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px - var(--sat) - var(--sab))}
@@ -662,6 +672,8 @@ html:has(> body > .overlay.show) > body > .toast-box,html:has(> body > .ob-overl
   .sys-bang{width:34px;height:34px;font-size:calc(20px*var(--ts))}
   .sys-title{font-size:calc(24px*var(--ts))}
   .nav-top{margin-bottom:12px;padding-bottom:6px}
+  #main:has(> #view-rules:not([hidden])) > .back-bar{max-width:min(calc(260px + 18px + 74ch),100%)}
+  #main:has(> #back-bar:not([hidden])) #view-rules > .view-main > section.win:first-child{top:calc(var(--ctl-h) + 16px)}
   .dk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
   .dk-grid>*{min-width:0}
   .dk-span{grid-column:1 / -1}
