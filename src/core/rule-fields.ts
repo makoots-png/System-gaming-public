@@ -11,6 +11,8 @@ import type { Refused } from './save-step.ts';
 import { told } from './session-log.ts';
 import type { Said } from './session-log.ts';
 import { FEATS_SWITCH_WORDS } from './hunter/chronicle-view.ts';
+import { DAMAGING_STATUS_KEYS, DEFAULT_ATTACK_ROWS } from './registry/damage-catalog.ts';
+import { BUILT_IN_STATUSES } from './registry/statuses.ts';
 
 /** Input kind for a House rules control. */
 export type RuleFieldKind = 'number' | 'switch' | 'rank' | 'range';
@@ -21,7 +23,11 @@ export type RuleGroupId = 'leveling' | 'rest' | 'gates' | 'shop' | 'shadows';
 /** Condition under which a field is visually muted and disabled because its parent switch is off. */
 export type RuleMuteWhen = 'keystoneOff' | 'soloPersonalOff';
 /** Jump target inside the House rules screen opened by a Rules page GM Edit button. */
-export type HouseRulesTarget = RuleGroupId | 'switches' | 'damage' | 'grievous';
+export type HouseRulesTarget = RuleGroupId | 'switches' | 'damage' | 'abilities' | 'grievous';
+/** Extra non-field section id on the House rules screen matched by `filterHouseRules`. */
+export type HouseRulesExtraSectionId = 'damage' | 'grievous' | 'advanced';
+/** Fold id inside the Damage types section of House rules opened by `filterHouseRules`. */
+export type DamageFoldId = 'statuses' | 'attacks' | 'abilities';
 
 /** One table switch at the top of the House rules screen (`kind: 'switch'`). */
 export interface RuleSwitch {
@@ -204,6 +210,8 @@ export const HOUSE_RULES_WORDS = {
   sectionTitle: 'House rules',
   switchesHeading: 'Table switches',
   fieldsHeading: 'Rule numbers',
+  damageHeading: 'Damage types',
+  grievousHeading: 'Grievous Wounds',
   advancedSummary: 'Advanced (raw JSON)',
   resetAll: 'Reset all rules',
   resetField: 'Reset',
@@ -212,7 +220,7 @@ export const HOUSE_RULES_WORDS = {
   filterLabel: 'Filter rules',
   filterPlaceholder: 'e.g. rest, fatigue, shop, shadow',
   filterClear: 'Clear',
-  filterEmpty: 'No switches or rule numbers match that search.',
+  filterEmpty: 'No house rules match that search.',
   filterCount: (n: number): string => (n === 1 ? '1 match' : `${n} matches`),
   damageStatusesSummary: 'Statuses',
   damageStatusesKeystoneSummary: 'Statuses and keystones',
@@ -237,7 +245,7 @@ const SECTION_TO_TARGET: Readonly<Partial<Record<RuleSectionId, HouseRulesTarget
   conditions: 'grievous',
   combat: 'switches',
   mythic: 'switches',
-  skills: 'damage',
+  skills: 'abilities',
   shadows: 'shadows',
   gates: 'gates',
   loot: 'shop',
@@ -284,11 +292,17 @@ export function isFieldChanged(f: RuleField, R: Rules): boolean {
   return !sameVal(ruleValueAt(R, f.path), ruleValueAt(RULES, f.path));
 }
 
+/** Controlling switch path for each `RuleMuteWhen` condition. */
+export const MUTE_SWITCH_PATH: Readonly<Record<RuleMuteWhen, string>> = {
+  keystoneOff: 'fight.keystone.on',
+  soloPersonalOff: 'solo.personal',
+};
+
 /** Whether field `f` is currently muted because its controlling switch is off. */
 export function isFieldMuted(f: RuleField, R: Rules): boolean {
-  if (f.mutedWhen === 'keystoneOff') return !R.fight.keystone.on;
-  if (f.mutedWhen === 'soloPersonalOff') return !R.solo.personal;
-  return false;
+  if (!f.mutedWhen) return false;
+  const sw = ruleSwitchByPath(MUTE_SWITCH_PATH[f.mutedWhen]);
+  return sw ? !isSwitchOn(sw, R) : false;
 }
 
 /** Converts a 0..1 share to a display percent with up to 1 decimal place (0.25 -> 25, 1/30 -> 3.3). */
@@ -457,19 +471,38 @@ export function withRuleLog<S extends Pick<Save, 'log' | 'seq'>, W extends strin
   return told(next, { at, cap }, said);
 }
 
-/** Result of filtering House rules switches and curated fields by a search query. */
+/** Result of filtering House rules switches, curated fields, and extra sections by a search query. */
 export interface HouseRulesFilterResult {
   readonly active: boolean;
   readonly switchPaths: ReadonlySet<string>;
   readonly fieldPaths: ReadonlySet<string>;
   readonly groupIds: ReadonlySet<RuleGroupId>;
+  readonly sectionIds: ReadonlySet<HouseRulesExtraSectionId>;
+  readonly damageFolds: ReadonlySet<DamageFoldId>;
   readonly total: number;
 }
 
-const MUTE_SWITCH_PATH: Readonly<Record<RuleMuteWhen, string>> = {
-  keystoneOff: 'fight.keystone.on',
-  soloPersonalOff: 'solo.personal',
+const DAMAGE_FOLD_TEXT: Readonly<Record<DamageFoldId, string>> = {
+  statuses: ['statuses', ...DAMAGING_STATUS_KEYS.map(k => BUILT_IN_STATUSES[k].label)].join(' '),
+  attacks: ['default attacks', ...DEFAULT_ATTACK_ROWS.map(r => r.label)].join(' '),
+  abilities: 'abilities ability',
 };
+
+const ALL_DAMAGE_FOLDS: readonly DamageFoldId[] = ['statuses', 'attacks', 'abilities'];
+
+const EXTRA_SECTION_TEXT: Readonly<Record<HouseRulesExtraSectionId, string>> = {
+  damage: [
+    HOUSE_RULES_WORDS.damageHeading,
+    'physical arcane true',
+    DAMAGE_FOLD_TEXT.statuses,
+    DAMAGE_FOLD_TEXT.attacks,
+    DAMAGE_FOLD_TEXT.abilities,
+  ].join(' '),
+  grievous: `${HOUSE_RULES_WORDS.grievousHeading} healing cut`,
+  advanced: `${HOUSE_RULES_WORDS.advancedSummary} overrides`,
+};
+
+const ALL_EXTRA_SECTIONS: readonly HouseRulesExtraSectionId[] = ['damage', 'grievous', 'advanced'];
 
 const filterTerms = (query: string): readonly string[] =>
   query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -495,7 +528,7 @@ export function fieldMatchesFilter(f: RuleField, query: string): boolean {
   return matchesTerms(text, terms);
 }
 
-/** Filters `RULE_SWITCHES` and `RULE_FIELDS` by `query` using their labels. */
+/** Filters `RULE_SWITCHES`, `RULE_FIELDS` (including group titles), and extra sections (Damage types, Grievous Wounds, Advanced) by `query`. */
 export function filterHouseRules(query: string): HouseRulesFilterResult {
   const terms = filterTerms(query);
   if (!terms.length) {
@@ -504,21 +537,35 @@ export function filterHouseRules(query: string): HouseRulesFilterResult {
       switchPaths: new Set(RULE_SWITCHES.map(s => s.path)),
       fieldPaths: new Set(RULE_FIELDS.map(f => f.path)),
       groupIds: new Set(RULE_FIELD_GROUPS.map(g => g.id)),
-      total: RULE_SWITCHES.length + RULE_FIELDS.length,
+      sectionIds: new Set(ALL_EXTRA_SECTIONS),
+      damageFolds: new Set<DamageFoldId>(),
+      total: RULE_SWITCHES.length + RULE_FIELDS.length + ALL_EXTRA_SECTIONS.length,
     };
   }
   const switchPaths = new Set<string>();
   for (const sw of RULE_SWITCHES) {
-    if (matchesTerms(`${sw.label} ${sw.line}`, terms)) switchPaths.add(sw.path);
+    if (switchMatchesFilter(sw, query)) switchPaths.add(sw.path);
+  }
+  const matchedGroupTitles = new Set<RuleGroupId>();
+  for (const g of RULE_FIELD_GROUPS) {
+    if (matchesTerms(g.title, terms)) matchedGroupTitles.add(g.id);
   }
   const fieldPaths = new Set<string>();
-  const groupIds = new Set<RuleGroupId>();
+  const groupIds = new Set<RuleGroupId>(matchedGroupTitles);
   for (const f of RULE_FIELDS) {
-    const ctrlSw = f.mutedWhen ? ruleSwitchByPath(MUTE_SWITCH_PATH[f.mutedWhen]) : null;
-    const text = ctrlSw ? `${fieldLabel(f)} ${ctrlSw.label}` : fieldLabel(f);
-    if (matchesTerms(text, terms)) {
+    if (matchedGroupTitles.has(f.group) || fieldMatchesFilter(f, query)) {
       fieldPaths.add(f.path);
       groupIds.add(f.group);
+    }
+  }
+  const sectionIds = new Set<HouseRulesExtraSectionId>();
+  for (const id of ALL_EXTRA_SECTIONS) {
+    if (matchesTerms(EXTRA_SECTION_TEXT[id], terms)) sectionIds.add(id);
+  }
+  const damageFolds = new Set<DamageFoldId>();
+  if (sectionIds.has('damage')) {
+    for (const fid of ALL_DAMAGE_FOLDS) {
+      if (matchesTerms(DAMAGE_FOLD_TEXT[fid], terms)) damageFolds.add(fid);
     }
   }
   return {
@@ -526,7 +573,9 @@ export function filterHouseRules(query: string): HouseRulesFilterResult {
     switchPaths,
     fieldPaths,
     groupIds,
-    total: switchPaths.size + fieldPaths.size,
+    sectionIds,
+    damageFolds,
+    total: switchPaths.size + fieldPaths.size + sectionIds.size,
   };
 }
 

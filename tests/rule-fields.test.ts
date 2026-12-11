@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { RULE_OWNER, RULES, domainOf, rulesOf } from '../src/core/rules.ts';
 import type { Rules } from '../src/core/rules.ts';
 import { parseOverrides } from '../src/core/overrides.ts';
-import { RULE_SECTION_IDS, sectionsForRulePath } from '../src/core/rule-sheet.ts';
+import { RULE_SECTION_IDS, ruleChangeChip, sectionsForRulePath } from '../src/core/rule-sheet.ts';
 import { ruleSet } from '../src/core/hunter/build.ts';
 import { isRefused } from '../src/core/save-step.ts';
 import { SCHEMA, loadSave, newSave } from '../src/core/save.ts';
@@ -213,6 +213,14 @@ describe('rule-fields: switches and curated fields contract', () => {
     expect(houseRulesTargetForSection('cheat')).toBeNull();
     expect(houseRulesTargetForSection('gm')).toBeNull();
     expect(houseRulesTargetForSection('ranks')).toBeNull();
+    expect(houseRulesTargetForSection('armor')).toBe('damage');
+    expect(houseRulesTargetForSection('skills')).toBe('abilities');
+  });
+
+  test('ruleChangeChip formats the shared GM override count chip for table, GM, and phone overrides', () => {
+    expect(ruleChangeChip(RULES)).toBe('');
+    expect(ruleChangeChip(rulesOf({ pointsPerLevel: 5 }))).toBe('1 changed');
+    expect(ruleChangeChip(rulesOf({ pointsPerLevel: 5, backupCap: 12 }))).toBe('2 changed');
   });
 
   test('an old save with rankColors in rulesOverrides loads cleanly with no error notice and drops rankColors silently', () => {
@@ -237,19 +245,61 @@ describe('rule-fields: switches and curated fields contract', () => {
     expect(loaded.save.rulesOverrides).toEqual({ pointsPerLevel: 5 });
   });
 
-  test('filterHouseRules filters switches and curated fields by label cleanly', () => {
+  test('filterHouseRules filters switches, curated fields, group titles, and extra sections cleanly', () => {
     const empty = filterHouseRules('   ');
     expect(empty.active).toBe(false);
     expect(empty.switchPaths.size).toBe(RULE_SWITCHES.length);
     expect(empty.fieldPaths.size).toBe(RULE_FIELDS.length);
     expect(empty.groupIds.size).toBe(RULE_FIELD_GROUPS.length);
+    expect(empty.sectionIds.size).toBe(3);
 
+    // Group title "Rest, fatigue, and death" matches "rest" (all 12 fields in rest group + levelUpRestore switch)
     const rest = filterHouseRules('rest');
     expect(rest.active).toBe(true);
     expect([...rest.switchPaths]).toEqual(['levelUpRestore']);
-    expect([...rest.fieldPaths]).toEqual(['rest.perGate', 'rest.hp', 'rest.mana', 'rest.fatigue']);
     expect([...rest.groupIds]).toEqual(['rest']);
-    expect(rest.total).toBe(5);
+    expect(rest.fieldPaths.size).toBe(12);
+    expect(rest.sectionIds.size).toBe(0);
+    expect(rest.total).toBe(13);
+
+    // Multi-word query narrows inside a group without matching the group title
+    const restHpOnly = filterHouseRules('rest hp');
+    expect([...restHpOnly.switchPaths]).toEqual(['levelUpRestore']);
+    expect([...restHpOnly.fieldPaths]).toEqual(['rest.hp']);
+    expect([...restHpOnly.groupIds]).toEqual(['rest']);
+    expect(restHpOnly.total).toBe(2);
+
+    // Group titles match "loot" and "death"
+    const loot = filterHouseRules('loot');
+    expect(loot.groupIds.has('shop')).toBe(true);
+    expect(loot.fieldPaths.has('saleShare')).toBe(true);
+    expect(loot.fieldPaths.has('solo.lootShare')).toBe(true);
+
+    const death = filterHouseRules('death');
+    expect([...death.groupIds]).toEqual(['rest']);
+    expect(death.fieldPaths.has('revivePrices')).toBe(true);
+
+    // Damage types, Grievous Wounds, and Advanced sections match with targeted damage folds
+    const poison = filterHouseRules('poison');
+    expect([...poison.sectionIds]).toEqual(['damage']);
+    expect([...poison.damageFolds]).toEqual(['statuses']);
+    expect(poison.total).toBe(1);
+
+    const abilities = filterHouseRules('abilities');
+    expect([...abilities.sectionIds]).toEqual(['damage']);
+    expect([...abilities.damageFolds]).toEqual(['abilities']);
+
+    const attacks = filterHouseRules('attacks');
+    expect([...attacks.sectionIds]).toEqual(['damage']);
+    expect([...attacks.damageFolds]).toEqual(['attacks']);
+
+    const grievous = filterHouseRules('grievous');
+    expect([...grievous.sectionIds]).toEqual(['grievous']);
+    expect(grievous.total).toBe(1);
+
+    const json = filterHouseRules('json');
+    expect([...json.sectionIds]).toEqual(['advanced']);
+    expect(json.total).toBe(1);
 
     const ks = filterHouseRules('KEYSTONE');
     expect([...ks.switchPaths]).toEqual(['fight.keystone.on']);
@@ -267,6 +317,7 @@ describe('rule-fields: switches and curated fields contract', () => {
     expect(none.switchPaths.size).toBe(0);
     expect(none.fieldPaths.size).toBe(0);
     expect(none.groupIds.size).toBe(0);
+    expect(none.sectionIds.size).toBe(0);
 
     const restHp = RULE_FIELDS.find(f => f.path === 'rest.hp')!;
     const ksSw = RULE_SWITCHES.find(s => s.path === 'fight.keystone.on')!;

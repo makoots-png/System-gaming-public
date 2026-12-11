@@ -1,7 +1,7 @@
 // Games UI Slice 8: compact visual grids (Bestiary, Inventory, Titles), Edit mode delete guard,
 // ghost HP bar & single-pulse active turn ring (honoring reduced motion), and desktop hover tooltips.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, onboardDesktopPlayer, dismissAll, go, statusTab, settingsTab, openHpAdjust, inspectHunter, gateByName, enableEditMode, adhoc, ROOM_CODE, SMALL_PHONE, DESKTOP } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, onboardDesktopPlayer, createRoom, dismissAll, go, statusTab, settingsTab, openHpAdjust, inspectHunter, gateByName, enableEditMode, adhoc, ROOM_CODE, SMALL_PHONE, DESKTOP } from './helpers.ts';
 
 async function startFightOnMap(page: Page): Promise<void> {
   const gate = await gateByName(page, 'Goblin Den');
@@ -206,10 +206,7 @@ test('desktop hover and keyboard tooltips work on status chips and map tokens wi
   const gm = (await device('gm-tip', { viewport: DESKTOP, mouse: true })).page;
   const player = (await device('player-tip', { viewport: DESKTOP, mouse: true })).page;
   await setupGoblinDenGM(gm);
-  await go(gm, 'gm');
-  await gm.locator('#gm-room [data-gmcreate]').click();
-  await expect(gm.locator('[data-gmroomcode]')).toHaveText(ROOM_CODE);
-  const code = ((await gm.locator('[data-gmroomcode]').textContent()) ?? '').trim();
+  const code = await createRoom(gm);
   await onboardDesktopPlayer(player, 'Mira Tip');
   await go(player, 'room');
   await player.locator('#view-room [data-code]').fill(code);

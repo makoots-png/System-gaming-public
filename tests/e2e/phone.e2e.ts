@@ -73,10 +73,7 @@ test('a GM on a laptop opens a room; an iPhone joins by the invite link and an A
     const b = gm.locator(`.ob-overlay ${step}`);
     if (await b.isVisible()) await b.click();
   }
-  await go(gm, 'gm');
-  await gm.locator('#gm-room [data-gmcreate]').click();
-  await expect(gm.locator('[data-gmroomcode]')).toHaveText(ROOM_CODE);
-  const code = ((await gm.locator('[data-gmroomcode]').textContent()) ?? '').trim();
+  const code = await createRoom(gm);
   await test.step('the iPhone opens the link, types a name and is in the room', async () => {
     await openApp(iphone, `/?room=${code}`);
     await expect(iphone.locator('.ob-overlay [data-roomchip]')).toHaveText(code);

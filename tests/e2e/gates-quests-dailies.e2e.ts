@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -924,7 +924,7 @@ test('Start session counts on from the campaign\'s last session after its log ha
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   await page.evaluate(() => hunterApp.store.update((d: any) => { d.world.session = 41; d.world.day = 7; d.log = []; d.gates = []; }, 'test-setup'));
-  await gmSection(page, 'cheat');
+  await gmTab(page, 'live');
   await page.locator('#gm-s-go').tap();
   await expect(page.locator('#gm-s-msg')).toHaveText('Session 42 began on day 8. A backup was saved on this device.');
   const after = await page.evaluate(() => { const s = hunterApp.store.get(); return { world: s.world, log: s.log.map((l: any) => [l.title, l.text]) }; });

@@ -98,7 +98,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const fmtN = n => Number(n).toLocaleString('en-US');
 
 // GM cheat-sheet card (U19): one compact block, every number from rules() so GM overrides show.
-export function cheatSheet() {
+function cheatSheet() {
   const R = current(), sg = n => (n >= 0 ? '+' : '') + n;
   const rows = RANKS.filter(r => R.rankTable[r]).map(r => { const t = R.rankTable[r];
     return `<tr><th scope="row">${esc(r)}</th>${t.dc.map(d => `<td>${esc(d)}</td>`).join('')}<td>${esc(fmtN(t.xp))}</td><td>${esc(sg(R.rankBonus[r]))}</td></tr>`; }).join('');
@@ -117,6 +117,7 @@ export function cheatSheet() {
 export function register(app) {
   const { store, ui } = app;
   const { esc, fmt } = ui;
+  let pendingSection = null;
   const st = document.createElement('style'); st.dataset.css = 'rulesref'; st.textContent = ui.themed(CSS); document.head.appendChild(st);
 
   const sg = n => (n >= 0 ? '+' : '') + n;
@@ -392,6 +393,34 @@ export function register(app) {
     }).join('');
     applyFilter(el);
   }
+
+  function applyPendingSection() {
+    if (!pendingSection) return;
+    const secId = pendingSection;
+    pendingSection = null;
+    const el = document.getElementById('view-rules');
+    if (!el) return;
+    const q = el.querySelector('[data-rr-q]');
+    if (q instanceof HTMLInputElement && q.value) q.value = '';
+    const only = el.querySelector('[data-rr-only]');
+    if (only instanceof HTMLInputElement && only.checked) only.checked = false;
+    applyFilter(el);
+    el.querySelector(`#rr-${secId}`)?.scrollIntoView({ block: 'start' });
+  }
+
+  app.on('view', ({ id }) => {
+    if (id === 'rules') applyPendingSection();
+    else pendingSection = null;
+  });
+
+  app.api.rules = {
+    open(sectionId) {
+      pendingSection = sectionId || null;
+      app.go('rules');
+      const el = document.getElementById('view-rules');
+      if (pendingSection && el && el.offsetParent !== null) applyPendingSection();
+    },
+  };
 
   app.drawer.register('rules', {
     mount: el => mountRules(el, true),

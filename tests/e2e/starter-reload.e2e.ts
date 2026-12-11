@@ -47,9 +47,10 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
   const player = (await device('player-blank', { viewport: PHONE })).page;
   const shotPath = process.env.STARTER_RELOAD_SHOT || '.lead-scratch/starter-reload-entry.png';
 
-  await test.step('GM finishes setup with Start blank, opens Stories, and sees the Load starter campaign entry point', async () => {
+  await test.step('GM finishes setup with Start blank, sees Load starter campaign on Live and in Stories', async () => {
     await onboardBlankGM(gm);
     await go(gm, 'gm');
+    await expect(gm.locator('#gm-room [data-gmstarter]')).toBeVisible();
     await openGmSection(gm, 'stories');
 
     const storiesBox = gm.locator('#gm-stories');
@@ -147,7 +148,7 @@ test('blank GM loads starter campaign from Stories, starts Chapter 1 in a room, 
     await expect(lobbyToast).toHaveCount(0);
 
     await gmTab(gm, 'live');
-    await expect(gm.locator('#gm-room [data-gmstarter]')).toBeVisible();
+    await expect(gm.locator('#gm-room [data-gmstarter]')).toHaveCount(0);
     await openGmSection(gm, 'stories');
     const storiesBtn = gm.locator('#gm-stories [data-st-starter]');
     await expect(storiesBtn).toBeVisible();
@@ -214,6 +215,8 @@ test('after clearing Tidewall Cannery Gate, Load starter campaign prompts to add
   let secondGateId = '';
   await test.step('tapping Load starter campaign opens the confirm dialog and adds a new detected Tidewall without removing the cleared one', async () => {
     await go(gm, 'gm');
+    await gmTab(gm, 'live');
+    await expect(gm.locator('#gm-room [data-gmstarter]')).toHaveCount(0);
     await openGmSection(gm, 'stories');
     await gm.locator('#gm-stories [data-st-starter]').tap();
 

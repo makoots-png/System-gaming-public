@@ -154,7 +154,7 @@ export function boardLine(c: Pick<Chronicle, 'feats'>): string {
 /** The GM's feats switch log line and Workshop off-state copy. */
 export const FEATS_SWITCH_WORDS = {
   logTitle: 'Feats', logLine: (on: boolean): string => `Feats turned ${on ? 'on' : 'off'} for the table.`,
-  workshopOff: 'Feats are turned off for the table. Turn them on in the GM view, under House rules.',
+  workshopOff: 'Feats are turned off for the table. Turn them on in House rules.',
 } as const;
 
 // ── the GM's news of a feat a player earned (feature 1's notes 10.2, 17.15) ──

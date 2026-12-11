@@ -481,25 +481,71 @@ test('House rules opens from More, Prep, and Rules header, filters switches and 
     await gm.locator('[data-hr-sw-set="feats.on"][data-hr-sw-val="on"]').tap();
   });
 
-  await test.step('typing in Filter rules filters switches and fields, auto-opens matching groups, and restores state on Clear', async () => {
+  await test.step('typing in Filter rules filters switches, fields, group titles, and sections, respects manual fold on repaint, and restores on Clear or Escape', async () => {
     const filter = gm.locator('#hr-filter');
     await expect(gm.locator('[data-hr-group="rest"]')).not.toHaveAttribute('open', '');
     await filter.fill('rest');
-    await expect(gm.locator('#hr-filter-count')).toHaveText('5 matches');
+    await expect(gm.locator('#hr-filter-count')).toHaveText('13 matches');
     await expect(gm.locator('#hr-styles-sec')).toBeHidden();
     await expect(gm.locator('#gm-dt')).toBeHidden();
     await expect(gm.locator('#hr-switches [data-hr-sw]:not([hidden])')).toHaveCount(1);
     await expect(gm.locator('[data-hr-sw="levelUpRestore"]')).toBeVisible();
     await expect(gm.locator('[data-hr-group="rest"]')).toHaveAttribute('open', '');
-    await expect(gm.locator('[data-hr-group="rest"] [data-hr-field]:not([hidden])')).toHaveCount(4);
+    await expect(gm.locator('[data-hr-group="rest"] [data-hr-field]:not([hidden])')).toHaveCount(12);
     await expect(gm.locator('[data-hr-group="shadows"]')).toBeHidden();
 
-    // No-match message
+    // Narrowing with two words keeps only matching field, and folding the group stays folded across a repaint
+    await filter.fill('rest hp');
+    await expect(gm.locator('#hr-filter-count')).toHaveText('2 matches');
+    await expect(gm.locator('[data-hr-group="rest"] [data-hr-field]:not([hidden])')).toHaveCount(1);
+    await gm.locator('[data-hr-group="rest"] > summary').tap();
+    await expect(gm.locator('[data-hr-group="rest"]')).not.toHaveAttribute('open', '');
+    await gm.evaluate(() => new Promise<void>(resolve => {
+      hunterApp.store.update(() => {}, 'test-repaint');
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    await expect(gm.locator('[data-hr-group="rest"]')).not.toHaveAttribute('open', '');
+
+    // Pressing Enter on an unchanged number field while filtered does not show the unrelated Keystones mute note
+    await filter.fill('xp per level');
+    await expect(gm.locator('[data-hr-mute-note="keystoneOff"]')).toBeHidden();
+    const xpInp = gm.locator('[data-hr-num="xpPerLevel"]');
+    await xpInp.focus();
+    await xpInp.press('Enter');
+    await expect(gm.locator('[data-hr-mute-note="keystoneOff"]')).toBeHidden();
+
+    // Group titles ("loot", "death") and extra sections ("poison", "grievous", "json") match
+    await filter.fill('loot');
+    await expect(gm.locator('[data-hr-group="shop"]')).toBeVisible();
+    await expect(gm.locator('[data-hr-group="shop"]')).toHaveAttribute('open', '');
+    await filter.fill('poison');
+    await expect(gm.locator('#gm-dt')).toBeVisible();
+    await expect(gm.locator('#gm-dt-statuses-fold')).toHaveAttribute('open', '');
+    await expect(gm.locator('#gm-dt-abilities-fold')).not.toHaveAttribute('open', '');
+    await filter.fill('abilities');
+    await expect(gm.locator('#gm-dt')).toBeVisible();
+    await expect(gm.locator('#gm-dt-abilities-fold')).toHaveAttribute('open', '');
+    await expect(gm.locator('#gm-dt-statuses-fold')).not.toHaveAttribute('open', '');
+    await filter.fill('grievous');
+    await expect(gm.locator('#gm-gw')).toBeVisible();
+    await filter.fill('json');
+    await expect(gm.locator('#gm-r-adv')).toBeVisible();
+    await expect(gm.locator('#gm-r-adv')).toHaveAttribute('open', '');
+
+    // Escape clears the filter and restores pre-filter closed state
+    await filter.focus();
+    await filter.press('Escape');
+    await expect(filter).toHaveValue('');
+    await expect(gm.locator('#hr-styles-sec')).toBeVisible();
+    await expect(gm.locator('[data-hr-group="rest"]')).not.toHaveAttribute('open', '');
+    await expect(gm.locator('#gm-r-adv')).not.toHaveAttribute('open', '');
+    await expect(gm.locator('#gm-dt-statuses-fold')).not.toHaveAttribute('open', '');
+    await expect(gm.locator('#gm-dt-abilities-fold')).not.toHaveAttribute('open', '');
+
+    // No-match message and Clear button
     await filter.fill('zzzznotarule');
     await expect(gm.locator('#hr-filter-count')).toHaveText('0 matches');
     await expect(gm.locator('#hr-filter-empty')).toBeVisible();
-
-    // Clear restores full view and pre-filter closed state of rest group
     await gm.locator('#hr-filter-clear').tap();
     await expect(filter).toHaveValue('');
     await expect(gm.locator('#hr-filter-empty')).toBeHidden();
@@ -536,7 +582,7 @@ test('House rules opens from More, Prep, and Rules header, filters switches and 
     await expect(gm.locator('#gm-dt-statuses [data-dt-row]').first()).toBeVisible();
   });
 
-  await test.step('desktop Prep workspace sub-bar includes House rules', async () => {
+  await test.step('desktop Prep workspace sub-bar includes House rules, and desk Rules drawer Edit opens target fold while already on House rules', async () => {
     await gm.setViewportSize(LAPTOP);
     await go(gm, 'workshop');
     const subLink = gm.locator('#nav-sub a[href="#/house-rules"]');
@@ -544,5 +590,15 @@ test('House rules opens from More, Prep, and Rules header, filters switches and 
     await subLink.click();
     await expect(gm.locator('#view-house-rules')).toBeVisible();
     await expect(subLink).toHaveAttribute('aria-current', 'page');
+
+    // Open the desk Rules drawer while already on House rules and tap Skills Edit -> closes drawer and opens Abilities fold
+    await gm.locator('#hr-filter').fill('rest');
+    await gm.locator('#rules-toggle').click();
+    await expect(gm.locator('#desk-drawer')).toBeVisible();
+    await gm.locator('#desk-drawer [data-rr-edit="skills"]').click();
+    await expect(gm.locator('#desk-drawer')).toBeHidden();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await expect(gm.locator('#hr-filter')).toHaveValue('');
+    await expect(gm.locator('#gm-dt-abilities-fold')).toHaveAttribute('open', '');
   });
 });

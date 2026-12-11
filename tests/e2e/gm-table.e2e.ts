@@ -13,8 +13,11 @@ test('GM Table splits Live and Prep with keyboard nav, Story running pill, Prep 
     await expect(gm.locator('[data-gm-tab="live"]')).toHaveAttribute('aria-selected', 'true');
     await expect(gm.locator('[data-gm-pane="live"]')).toBeVisible();
     await expect(gm.locator('[data-gm-pane="prep"]')).toBeHidden();
-    await expect(gm.locator('#gm-waiting-queue')).toBeHidden();
+    await expect(gm.locator('#gm-waiting-queue')).toBeVisible();
+    await expect(gm.locator('#gm-waiting-queue')).toHaveAttribute('data-wq-empty', '1');
+    await expect(gm.locator('#gm-wq-empty')).toHaveText('Nothing waiting.');
     await expect(gm.locator('#gm-live-day')).toHaveText('Day 1');
+    await expect(gm.locator('#gm-s-go')).toBeVisible();
   });
 
   await test.step('keyboard arrows switch between Live and Prep and keep focus', async () => {
@@ -377,5 +380,98 @@ test('GM launches a ready gate or active gate in 2 taps from GM Live -> Gate she
     await expect(dlg).toBeVisible();
     await expect(dlg).toContainText('Start fight: BART Line Nine Outage');
     await dlg.locator('button[data-cancel]').tap();
+  });
+});
+
+test('d5 Table Live: session strip, Prep GM quick card pointer, unified Waiting inbox, starter/Create room trim, and 3+2 quick actions at 360px', async ({ device }) => {
+  const gm = (await device('gm-d5', { viewport: SMALL_PHONE })).page;
+  const player = (await device('pl-d5', { viewport: SMALL_PHONE })).page;
+
+  await test.step('loaded starter campaign hides Load starter campaign and duplicate Create room, keeps Start session on Live, and arranges 5 actions in 3+2 rows with no orphan', async () => {
+    await onboardGM(gm);
+    await go(gm, 'gm');
+
+    await expect(gm.locator('#gm-room [data-gmstarter]')).toHaveCount(0);
+    await expect(gm.locator('#gm-room [data-gmcreate]')).toHaveCount(0);
+    await expect(gm.locator('#sync-pill [data-roompill]')).toHaveText('Create room');
+    await expect(gm.locator('#gm-s-go')).toBeVisible();
+    await expect(gm.locator('#gm-end-night')).toBeHidden();
+    await expect(gm.locator('#gm-s-end')).toHaveCount(0);
+
+    // 5 quick actions sit in 2 balanced rows (3 + 2), no orphan full-width row
+    const rows = await gm.locator('#gm-actions > button').evaluateAll(els => {
+      const byRow = new Map<number, number>();
+      for (const el of els) {
+        const y = Math.round(el.getBoundingClientRect().top);
+        const key = [...byRow.keys()].find(k => Math.abs(k - y) <= 4) ?? y;
+        byRow.set(key, (byRow.get(key) ?? 0) + 1);
+      }
+      return [...byRow.entries()].sort((a, b) => a[0] - b[0]).map(([, n]) => n);
+    });
+    expect(rows).toEqual([3, 2]);
+
+    // Waiting inbox is one quiet line when empty, and no separate Pending rewards fold exists
+    await expect(gm.locator('#view-gm .gm-sec[data-sec="waiting"]')).toHaveCount(0);
+    await expect(gm.locator('#gm-waiting-queue')).toBeVisible();
+    await expect(gm.locator('#gm-waiting-queue')).toHaveAttribute('data-wq-empty', '1');
+    await expect(gm.locator('#gm-wq-empty')).toHaveText('Nothing waiting.');
+
+    // Prep has no GM cheat sheet fold; GM quick card pointer opens Rules at #rr-cheat (clearing any prior filter)
+    await gmTab(gm, 'prep');
+    await expect(gm.locator('#view-gm .gm-sec[data-sec="cheat"]')).toHaveCount(0);
+    await go(gm, 'rules');
+    await gm.locator('#view-rules [data-rr-q]').fill('fatigue');
+    await gmTab(gm, 'prep');
+    await gm.locator('#gm-prep-rules [data-prep-go="cheat"]').tap();
+    await expect(gm.locator('#view-rules')).toBeVisible();
+    await expect(gm.locator('#view-rules [data-rr-q]')).toHaveValue('');
+    await expect(gm.locator('#rr-cheat')).toBeVisible();
+  });
+
+  await test.step('unified Waiting inbox merges pending rewards, reported uses, and player words, and aliases waiting/words open it', async () => {
+    const code = await createRoom(gm);
+    await onboardPlayer(player, 'Nori', code);
+    await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
+    await dismissAll(player, 4);
+    await gm.evaluate(() => hunterApp.store.update((d: any) => { d.rulesOverrides.feats = { on: false }; }, 'test-setup'));
+    await go(gm, 'gm');
+    await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Nori' })).toHaveCount(1, { timeout: 20_000 });
+
+    // Issue a counted rest quest so Nori creates a pending reward
+    await gmAction(gm, 'quest');
+    const form = gm.locator('#gm-qf');
+    await form.locator('[name=title]').fill('Quick breather');
+    await form.locator('[name=olabel]').fill('Rests');
+    await form.locator('[data-ocb]').selectOption('system');
+    await form.locator('[data-ocount] [data-ck]').selectOption('rest');
+    await form.locator('#gmq-gold').fill('25');
+    await gm.locator('#gm-q-targets label', { hasText: 'Nori' }).tap();
+    await gm.locator('#gm-q-go').tap();
+    await answerWindow(player, 'Quick breather');
+    await dismissAll(player, 4);
+
+    // Player rests -> pending reward arrives in unified Waiting inbox (#gm-wq-n = 1)
+    await go(player, 'status');
+    await player.locator('#view-status [data-rest]').tap();
+    await answerWindow(player, 'QUEST COMPLETE');
+    await expect(gm.locator('#gm-wq-n')).toHaveText('1', { timeout: 20_000 });
+    await expect(gm.locator('#gm-pw [data-pw]', { hasText: 'Quick breather' })).toBeVisible();
+
+    // Player sends a word -> #gm-wq-n rises to 2 in the same inbox
+    await go(player, 'room');
+    const wordSec = player.locator('#view-room [data-wordsec]');
+    await wordSec.getByLabel(WORD_WORDS.field).fill('Ready at the pier.');
+    await wordSec.getByRole('button', { name: 'Send to the GM' }).tap();
+    await expect(gm.locator('#gm-wq-n')).toHaveText('2', { timeout: 20_000 });
+
+    // openSection('waiting') and openSection('words') both switch to Live and keep #gm-waiting-queue visible
+    await gmTab(gm, 'prep');
+    await gm.evaluate(() => hunterApp.api.gm.openSection('waiting'));
+    await expect(gm.locator('[data-gm-tab="live"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#gm-waiting-queue')).toBeVisible();
+    await gmTab(gm, 'prep');
+    await gm.evaluate(() => hunterApp.api.gm.openSection('words'));
+    await expect(gm.locator('[data-gm-tab="live"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(gm.locator('#gm-waiting-queue')).toBeVisible();
   });
 });

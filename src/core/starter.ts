@@ -277,6 +277,15 @@ export function starterMissing(save: Save, options: StarterOptions = {}): Starte
   return { gate: !hasGate, legacyGate, pregens, npcs, replaceSeed };
 }
 
+/**
+ * Whether Table Live should offer the "Load starter campaign" shortcut: true when the starter gate is missing and has
+ * not already been cleared, or when any canon Ledger NPC is still missing (without requiring optional sample hunters).
+ */
+export function starterOffered(save: Save): boolean {
+  const missing = starterMissing(save, { includePregens: false });
+  return (missing.gate && clearedStarterGate(save) === null) || missing.npcs.length > 0;
+}
+
 const joinWords = (parts: readonly string[]): string =>
   parts.length <= 1 ? (parts[0] ?? '') : parts.length === 2 ? `${parts[0]} and ${parts[1]}` : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
 

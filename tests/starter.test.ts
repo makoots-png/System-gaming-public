@@ -15,6 +15,7 @@ import {
   starterGate,
   starterLoadedMessage,
   starterMissing,
+  starterOffered,
 } from '../src/core/starter.ts';
 import type { StarterMissing } from '../src/core/starter.ts';
 import { LEDGER_WORDS } from '../src/core/ledger-copy.ts';
@@ -571,6 +572,29 @@ describe('idempotent reload after setup', () => {
     expect(starterCampaign(upgraded, stamp, RULES, { includePregens: true })).toEqual({ ok: false, why: 'already' });
     expect(starterCampaign(upgraded, stamp, RULES, { includePregens: false })).toEqual({ ok: false, why: 'already' });
     expect(JSON.stringify(upgraded)).toBe(snap);
+  });
+
+  test('starterOffered reflects blank, loaded (with or without pregens), cleared gate, and missing Ledger NPCs', () => {
+    const blank = install();
+    expect(starterOffered(blank), 'blank save offers starter').toBe(true);
+
+    const withPregens = ok(starterCampaign(blank, stamp, RULES, { includePregens: true }));
+    expect(starterOffered(withPregens), 'loaded with sample hunters hides starter').toBe(false);
+
+    const withoutPregens = ok(starterCampaign(blank, stamp, RULES, { includePregens: false }));
+    expect(starterOffered(withoutPregens), 'loaded without sample hunters hides starter').toBe(false);
+
+    const clearedGate: Save = {
+      ...withoutPregens,
+      gates: withoutPregens.gates.map(g => (g.name === STARTER_GATE.name ? { ...g, status: 'cleared' as const, clearedDay: 1 } : g)),
+    };
+    expect(starterOffered(clearedGate), 'cleared starter gate stays hidden').toBe(false);
+
+    const missingNpcs: Save = {
+      ...withoutPregens,
+      library: { ...withoutPregens.library, npcs: [] },
+    };
+    expect(starterOffered(missingNpcs), 'uncleared gate with missing Ledger NPCs offers starter').toBe(true);
   });
 
   test('exports plain wording tables and Ledger next-step copy with only three refusal reasons', () => {

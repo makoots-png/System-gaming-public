@@ -14,7 +14,6 @@ import { parseSheetKey, sheetKeyOf } from '../core/ids.ts';
 import { oneOf } from '../core/one-of.ts';
 import { standsFor } from '../core/protocol.ts';
 import { weighed, weighsFor, weightOf, weightOn, weightStep, weightsJoined } from '../core/table-weight.ts';
-import { cheatSheet } from './rulesref.js';
 import { WORKSHOP_KINDS, newWorkshopEntry } from './workshop.js';
 import { UNFINISHED_ROWS, isEmptyReward, newRewards, rewardLines, stripRewardJob } from '../core/rewards.ts';
 import { canonicalRareClass, canonicalUniqueClass } from '../core/registry/jobs.ts';
@@ -29,7 +28,7 @@ import { tapWords } from '../core/sync/taps.ts';
 import { BACKUP_WORDS, backupSaveErrorWords } from '../core/room-backup.ts';
 import { RULE_SAVE_WORDS, primerRuleSet, rollTableReset, rollTableSaved } from '../core/hunter/build.ts';
 import { HOUSE_RULES_WORDS, ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
-import { RULE_CHANGE_WORDS, ruleChangesOf } from '../core/rule-sheet.ts';
+import { ruleChangeChip } from '../core/rule-sheet.ts';
 import { PRIMER_WORDS } from '../core/first-run.ts';
 import { atHunter } from '../core/save-step.ts';
 import { CHRONICLE_WORDS, boardLine } from '../core/hunter/chronicle-view.ts';
@@ -51,7 +50,7 @@ import { running } from '../core/story/run.ts';
 import { WORD_WORDS, gmWords } from '../core/sync/word.ts';
 import { raisedLine } from '../core/hunter/grant.ts';
 import { NPC_NAME_SEEDS } from '../core/registry/npcs.ts';
-import { STARTER_WORDS, starterGate } from '../core/starter.ts';
+import { STARTER_WORDS, starterGate, starterOffered } from '../core/starter.ts';
 import { LEDGER_WORDS } from '../core/ledger-copy.ts';
 import { ledgerOpenAtMount } from '../core/ledger.ts';
 import { loadStarterCampaign } from './starter.js';
@@ -61,7 +60,7 @@ import { statusTipAttrs } from './tooltip.ts';
 const MAKE = WORKSHOP_KINDS.map(k => [k.id, k.singular, k.makeLabel]);
 const GM_TABS = [{ id: 'live', label: 'Live' }, { id: 'prep', label: 'Prep' }];
 const GM_TAB_IDS = ['live', 'prep'];
-const PREP_SECS = ['cheat', 'stories', 'classes', 'tables'];
+const PREP_SECS = ['stories', 'classes', 'tables'];
 const ACTION_SHEETS = ['award', 'bcast', 'quest', 'gate'];
 const ACTION_TITLES = { award: 'Award', bcast: 'System broadcast', quest: 'Issue quest', gate: 'Gates and world day' };
 const PREP_JUMPS = [['shop', 'Shop'], ['bestiary', 'Bestiary'], ['shadows', 'Shadows'], ['keystones', 'Keystones']];
@@ -127,7 +126,7 @@ export function register(app) {
   /** @type {null | { kind: 'inspect'; hid: string; remote: boolean; tab: 'gear' | 'skills'; fudgeOpen: boolean; trigger: HTMLElement | null } | { kind: 'award' | 'bcast' | 'quest' | 'gate'; trigger: HTMLElement | null }} */
   let activeSheet = null;
   /** @type {Partial<Record<import('../core/api.ts').GmSectionId, boolean>>} */
-  const open = matchMedia('(max-width:720px)').matches ? { party: true } : matchMedia('(min-width:1100px)').matches ? { party: true } : { cheat: true, party: true };
+  const open = { party: true };
 
   const ov = () => (isObj(S().rulesOverrides) ? S().rulesOverrides : {});
   /** A line of the session log the GM view says (src/core/session-log.ts `Said`). */
@@ -170,8 +169,12 @@ export function register(app) {
 .gm-tabs>button{flex:1 1 0;min-height:var(--ctl-h);min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px}
 .gm-room-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
 .gm-room-strip .gm-room{margin:0;flex:1 1 200px;min-width:0}
+.gm-sess{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;flex:0 1 auto}
+.gm-room:not(:empty)+.gm-sess{margin-left:auto}
 .gm-live-day{font-family:var(--font-mono);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 9px;border:1px solid var(--border-2);border-radius:4px;background:var(--surf-2);color:var(--ice);white-space:nowrap;flex:0 0 auto}
-.gm-room-strip #gm-end-night{min-height:var(--ctl-h);padding:4px 10px;white-space:nowrap;flex:0 0 auto}
+.gm-room-strip #gm-s-go,.gm-room-strip #gm-end-night{min-height:var(--ctl-h);padding:4px 10px;white-space:nowrap;flex:0 0 auto}
+.gm-sess-msg{flex:1 1 100%;margin:0;min-height:0}
+.gm-sess-msg:empty{display:none}
 .gm-actions{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .gm-actions>button{flex:1 1 auto;min-height:var(--ctl-h);padding:6px 10px;white-space:nowrap}
 .gm-sh-pane{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -202,8 +205,8 @@ export function register(app) {
 .gm-prep-top{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1)}
 .gm-prep-jumps{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .gm-prep-jumps button{min-height:var(--ctl-h);padding:4px 10px;font-size:13px}
-.gm-prep-rules{display:flex;width:100%;flex:1 1 100%;border-top:1px solid var(--line-hair);padding-top:8px}
-.gm-prep-rules-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:var(--ctl-h);padding:6px 12px;text-align:left;background:var(--surf-2);border:1px solid var(--border-1);border-radius:var(--radius-2);color:var(--ice)}
+.gm-prep-rules{display:flex;flex-wrap:wrap;gap:8px;width:100%;flex:1 1 100%;border-top:1px solid var(--line-hair);padding-top:8px}
+.gm-prep-rules-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1 1 200px;min-width:0;min-height:var(--ctl-h);padding:6px 12px;text-align:left;background:var(--surf-2);border:1px solid var(--border-1);border-radius:var(--radius-2);color:var(--ice)}
 .gm-prep-rules-btn:hover{border-color:var(--border-2)}
 .gm-prep-rules-t{font-size:14px;font-weight:600;color:var(--ice)}
 .gm-prep-rules-meta{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
@@ -318,16 +321,17 @@ export function register(app) {
 .gm-make-h{display:flex;align-items:center;justify-content:space-between}.gm-make-h button{min-height:var(--ctl-h)}
 .gm-make-row{display:flex;flex-wrap:wrap;gap:6px}
 .gm-make-row button{flex:1 0 auto;min-height:var(--ctl-h);padding:6px 12px;font-size:14px;white-space:nowrap}
-@media (min-width:1100px){.gm-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.gm-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);padding:0 14px}.gm-prep-top{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 18px}.gm-prep-top .gm-make{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0}.gm-make-h{justify-content:flex-start;gap:8px}.gm-make-h button{min-height:var(--ctl-h)}.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}.gm-make-row button{flex:0 0 auto;min-height:var(--ctl-h);padding:4px 12px;font-size:inherit}.gm-wq[data-wq-empty="1"]{display:flex}.gm-notify-bar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px}.gm-notify-bar #gm-notify-state{margin:0;min-height:0}}
+@media (min-width:1100px){.gm-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px;margin:0 0 8px}.gm-tabs>button{flex:0 0 auto;min-width:108px;min-height:var(--ctl-h);padding:0 14px}.gm-prep-top{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 18px}.gm-prep-top .gm-make{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0}.gm-make-h{justify-content:flex-start;gap:8px}.gm-make-h button{min-height:var(--ctl-h)}.gm-make-row{display:flex;flex-wrap:wrap;gap:6px}.gm-make-row button{flex:0 0 auto;min-height:var(--ctl-h);padding:4px 12px;font-size:inherit}.gm-notify-bar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px}.gm-notify-bar #gm-notify-state{margin:0;min-height:0}}
 .gm-bar{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;min-width:0}
 .gm-wq{display:flex;flex-direction:column;gap:10px;padding:10px 12px;border:1px solid var(--border-1);border-radius:var(--radius-1);background:var(--surf-1);min-width:0}
-.gm-wq[data-wq-empty="1"]{display:none}
-@media (min-width:1100px){.gm-wq[data-wq-empty="1"]{display:flex}}
-.gm-wq-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gm-wq[data-wq-empty="1"]{gap:0;padding:6px 12px}
+.gm-wq-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .gm-wq-title{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ice)}
 .gm-wq-n{min-width:24px;padding:1px 8px;border-radius:12px;background:var(--gold);color:#000;font-family:var(--font-mono);font-size:12px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 .gm-wq-n[hidden]{display:none}
-.gm-wq-empty{margin:0}
+.gm-wq-empty{margin:0;font-size:13px}
+.gm-wq-msg{margin:4px 0 0;min-height:0}
+.gm-wq-msg:empty{display:none}
 .gm-wq-block{display:flex;flex-direction:column;gap:6px;min-width:0}
 .gm-wq-block[hidden]{display:none}
 .gm-wq-sub{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
@@ -361,14 +365,14 @@ export function register(app) {
 .gm-rm-code{display:flex;gap:.7em;font-family:var(--font-mono);font-size:24px;letter-spacing:.15em;color:var(--gold);line-height:1.1;font-variant-numeric:tabular-nums}
 .gm-rm-st{font-size:13px;color:var(--cyan-dim);white-space:nowrap}.gm-rm-st[data-conn=reconnecting]{color:#ffb02e}
 .gm-rm-n{flex:1 1 auto;min-width:0;font-size:13px;color:var(--cyan-dim)}
-.gm-rm-acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.gm-rm-acts button{min-height:var(--ctl-h)}
+.gm-rm-acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}.gm-rm-acts:only-child{margin-left:0}.gm-rm-acts button{min-height:var(--ctl-h)}
 .gm-rm-none{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.gm-rm-none p,.gm-rm-hint{margin:0;color:var(--cyan-dim);overflow-wrap:anywhere;flex:1 1 180px}.gm-rm-hint{margin-top:6px;font-size:13px}
 @media (min-width:1100px){.gm-sheet.ui-sheet{width:min(680px,calc(100vw - 48px));max-height:min(86dvh,780px)}.gm-sheet .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-actions{flex-wrap:nowrap}.gm-actions>button{flex:0 1 auto;padding:6px 14px}.gm-sec.gm-wide-top{margin-bottom:18px}.gm-wide-top .gm-cards{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.gm-cols{display:grid;gap:18px;align-items:start}.gm-cols.gm-live-cols{grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr)}.gm-cols.gm-c2{grid-template-columns:repeat(2,minmax(0,1fr))}.gm-col{display:flex;flex-direction:column;gap:18px;min-width:0}.gm-col>.gm-sec{margin:0}.gm-col .gm-cards{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
 @media (min-width:1100px){.gm-sec.gm-wide{margin-top:18px}.gm-wide .gm-targets{grid-template-columns:repeat(auto-fill,minmax(180px,220px));max-width:1040px}.gm-wide .rw{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:10px 18px;align-items:end;max-width:1040px}.gm-wide .rw-nums{grid-template-columns:repeat(4,minmax(0,150px));align-items:end}.gm-wide .rw > :not(.rw-bundle):not(.rw-nums){grid-column:1/-1}.gm-wide .rw-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;align-items:start}.gm-wide .rw-rows:empty{display:none}.gm-wide .rw-preview{max-width:680px}}
 @media (min-width:1500px){.gm-cols.gm-c3{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-room-strip #gm-end-night,.gm-tog,.gm-hp button,.gm-x,.gm-g-acts button,.gm-g-filter>button{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
+@media (pointer:coarse),(max-width:720px){.gm-tabs>button,.gm-actions>button,.gm-room-strip #gm-s-go,.gm-room-strip #gm-end-night,.gm-tog,.gm-hp button,.gm-x,.gm-g-acts button,.gm-g-filter>button{min-height:44px}.gm-x{min-width:44px}.gm-sec textarea,.gm-sheet textarea{font-size:16px}}
 @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.gm-tabs{position:static}}
-@media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-sheet.ui-sheet{padding-bottom:0}.gm-sheet .ui-sheet-foot{padding-bottom:12px}.gm-room-strip{padding:6px 10px;gap:6px 10px;margin-bottom:8px}.gm-actions{margin-bottom:8px}.gm-bar:has(.gm-wq[data-wq-empty="1"]):not(:has(.gm-notify-fold)){display:none}.gm-notify-fold{margin:0 0 10px}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;gap:10px;padding-bottom:4px;-webkit-overflow-scrolling:touch}.gm-cards>.gm-card{flex:0 0 min(292px,calc(100% - 24px));scroll-snap-align:start}.gm-cards>.gm-card:only-child,.gm-cards>.empty{flex:1 0 100%}}`);
+@media(max-width:720px){.gm-tabs{top:var(--sat)}.gm-sheet.ui-sheet{padding-bottom:0}.gm-sheet .ui-sheet-foot{padding-bottom:12px}.gm-room-strip{padding:6px 10px;gap:6px 10px;margin-bottom:8px}.gm-room:not(:empty)+.gm-sess{margin-left:0}.gm-actions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:8px}.gm-actions>button{min-width:0;padding:6px 8px}.gm-actions>button:nth-child(-n+3){grid-column:span 2}.gm-actions>button:nth-child(n+4){grid-column:span 3}.gm-notify-fold{margin:0 0 10px}.gm-uses-go{align-self:stretch}.gm-sec{padding:4px 14px}.gm-sec h2{margin:0;letter-spacing:.2em}.gm-sec>.gm-body{margin:6px 0 10px}.gm-chk{min-height:44px}.gm-cards{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;gap:10px;padding-bottom:4px;-webkit-overflow-scrolling:touch}.gm-cards>.gm-card{flex:0 0 min(292px,calc(100% - 24px));scroll-snap-align:start}.gm-cards>.gm-card:only-child,.gm-cards>.empty{flex:1 0 100%}}`);
 
   // ── section shell ──
   const section = (id, title, body, openDefault = false, hsum = false) => {
@@ -958,7 +962,14 @@ export function register(app) {
     else if (!code) {
       // the last room when this phone holds its key, else the newest key in the ring; a room that is gone took its key with it (link.ts)
       const lr = sy.lastRoom(), rc = lr && lr.gm ? lr.code : sy.gmRooms()[0]?.code || '';
-      html = `<div class="gm-rm-none"><p>${rc ? 'Not in a room.' : 'No room yet.'}</p><div class="gm-rm-acts">${rc ? `<button type="button" class="primary" data-gmrejoin="${esc(rc)}">Reopen ${esc(rc)} as GM</button><button type="button" data-gmcreate>New room</button>` : '<button type="button" class="primary" data-gmcreate>Create room</button>'}<button type="button" data-gmstarter>${esc(STARTER_WORDS.button)}</button></div></div>`;
+      const starterBtn = starterOffered(S()) ? `<button type="button" data-gmstarter>${esc(STARTER_WORDS.button)}</button>` : '';
+      if (rc) {
+        html = `<div class="gm-rm-none"><p>Not in a room.</p><div class="gm-rm-acts"><button type="button" class="primary" data-gmrejoin="${esc(rc)}">Reopen ${esc(rc)} as GM</button><button type="button" data-gmcreate>New room</button>${starterBtn}</div></div>`;
+      } else if (starterBtn) {
+        html = `<div class="gm-rm-none"><div class="gm-rm-acts">${starterBtn}</div></div>`;
+      } else {
+        html = '';
+      }
     } else {
       const rs = sy.roster();
       const on = rs.filter(r => r.state === 'online').length, away = rs.filter(r => r.state === 'away').length, unk = rs.some(r => r.state === 'unknown');
@@ -1153,6 +1164,7 @@ export function register(app) {
     /** @param {import('../core/api.ts').GmSectionId} id */
     openSection(id) {
       if (id === 'rules') { A().houseRules.open(); return; }
+      if (id === 'cheat') { A().rules.open('cheat'); return; }
       if (ACTION_SHEETS.includes(id)) {
         app.setTab('gm', 'live');
         app.go('gm');
@@ -1161,12 +1173,12 @@ export function register(app) {
         openAction(oneOf(id, ['award', 'bcast', 'quest', 'gate'], 'award'));
         return;
       }
-      if (id === 'words') {
+      if (id === 'words' || id === 'waiting') {
         app.setTab('gm', 'live');
         app.go('gm');
         if (!root) return;
         syncTabs();
-        A().words.seen();
+        if (id === 'words') A().words.seen();
         const wq = $('#gm-waiting-queue');
         if (wq instanceof HTMLElement) wq.scrollIntoView({ block: 'start' });
         return;
@@ -1343,11 +1355,11 @@ export function register(app) {
   // ── Waiting for you: the rewards the app would have paid by itself, until the GM answers each (hunter/pending.ts) ──
   /** The rewards waiting in this phone's room, oldest first; none out of a room. */
   const waitingHere = () => { const code = room(); return code ? waitingIn(S(), code) : []; };
-  /** Draws the list and its head summary ("2 waiting"). */
-  function renderWaiting() {
-    const list = waitingHere(), R = app.rules(), W = PENDING_WORDS, rs = remotes();
+  /** Draws the Pending rewards block inside the unified Waiting inbox (`#gm-wq-rewards`). */
+  function renderPendingRewards(list) {
+    const R = app.rules(), W = PENDING_WORDS, rs = remotes();
     const hunterOf = w => { const hid = localHunter(S(), w); return hid ? store.hunter(hid) : (rs.find(r => r.key === w.to)?.data ?? null); };
-    const html = list.length ? list.map(w => {
+    const html = list.map(w => {
       const targetH = hunterOf(w), owed = targetH?.debt ?? 0;
       const pay = paysDebt(w.from) && w.rewards.gold > 0 && owed > 0
         ? debtStep(owed, { type: 'clearGold', gold: w.rewards.gold }, R)
@@ -1367,15 +1379,15 @@ export function register(app) {
         + `<div class="gm-pw-lines">${esc(rewardLines(R, w.rewards).join(', '))}</div>`
         + (dline ? `<div class="gm-pw-lines" data-pw-debt>${esc(dline)}</div>` : '')
         + `<div class="gm-row"><button type="button" class="primary" data-pw-approve>${esc(W.approve)}</button><button type="button" data-pw-edit>${esc(W.edit)}</button><button type="button" class="danger" data-pw-refuse>${esc(W.refuse)}</button></div></li>`;
-    }).join('')
-      : `<li class="empty">${esc(W.none)}</li>`;
-    const ul = $('#gm-pw'); if (ul.dataset.sig !== html) { ul.dataset.sig = html; ul.innerHTML = html; }
+    }).join('');
+    const box = $('#gm-wq-rewards'); if (box) box.hidden = list.length === 0;
+    const ul = $('#gm-pw'); if (ul && ul.dataset.sig !== html) { ul.dataset.sig = html; ul.innerHTML = html; }
     const bar = $('#gm-pw-bar'), allBtn = $('#gm-pw-all');
     if (bar && allBtn) {
       bar.hidden = list.length < 2;
       allBtn.textContent = W.approveAllCount(list.length);
     }
-    $('#gm-hsum-waiting').textContent = W.summary(list.length);
+    const hsum = $('#gm-hsum-waiting'); if (hsum) hsum.textContent = W.summary(list.length);
   }
   /** Approves all waiting rewards in this room in one atomic core step (hunter/pending.ts `pendingApproveAll`). */
   function approveAllWaiting() {
@@ -1613,7 +1625,7 @@ export function register(app) {
   };
   async function askNotify() { await askToNotify(); renderNotify(); }
 
-  // ── Waiting queue: reported uses (oldest first) and unanswered player words (open trades stay out) ──
+  // ── Waiting inbox: pending rewards, reported uses (oldest first), and unanswered player words (open trades stay out) ──
   const unseenUseRows = () => {
     const seen = store.prefs().usesSeen;
     return S().log.filter(l => l.kind === 'use' && compareTimes(l.at, seen) > 0).reverse();
@@ -1625,14 +1637,17 @@ export function register(app) {
     app.redraw();
   }
   function renderWaitingQueue() {
+    const pending = waitingHere();
     const uses = unseenUseRows();
     const code = room();
     const words = code ? gmWords(S(), code) : [];
     const openWords = words.filter(w => w.state.is !== 'answered');
-    const total = uses.length + openWords.length;
+    const total = pending.length + uses.length + openWords.length;
 
     const wqN = $('#gm-wq-n');
     if (wqN) { wqN.textContent = String(total); wqN.hidden = !total; }
+
+    renderPendingRewards(pending);
 
     const e = $('#gm-uses-n'), b = $('#gm-uses-go');
     if (e) { e.textContent = String(uses.length); e.hidden = !uses.length; }
@@ -1659,10 +1674,11 @@ export function register(app) {
       wordsBox.dataset.wqNew = A().words.unseen() ? '1' : '0';
     }
 
+    const hasRows = total > 0 || words.length > 0;
     const empty = $('#gm-wq-empty');
-    if (empty) empty.hidden = total > 0 || words.length > 0;
+    if (empty) empty.hidden = hasRows;
     const panel = $('#gm-waiting-queue');
-    if (panel) panel.dataset.wqEmpty = total === 0 && words.length === 0 ? '1' : '0';
+    if (panel) panel.dataset.wqEmpty = hasRows ? '0' : '1';
   }
   /** One tap from Waiting: the Session log, unfolded and filtered to reward uses; they count as seen. */
   function openUses() {
@@ -1713,16 +1729,16 @@ export function register(app) {
   function arrange(el) {
     // Live and Prep panes each arrange independently for phone (<1100) vs desktop (>=1100) and wide (>=1500).
     // During a Ledger run (or while Tidewall Cannery Gate is uncleared), Mission 1 leads Live above the fold.
-    const LIVE_ORDER = ['party', 'ledger', 'waiting', 'cards', 'log', 'trade'];
-    const PREP_ORDER = ['cheat', 'stories', 'classes', 'tables'];
+    const LIVE_ORDER = ['party', 'ledger', 'cards', 'log', 'trade'];
+    const PREP_ORDER = ['stories', 'classes', 'tables'];
     const PREP_PLAN2 = [
       ['stories', 'classes'],
-      ['tables', 'cheat'],
+      ['tables'],
     ];
     const PREP_PLAN3 = [
-      ['stories', 'classes'],
+      ['stories'],
+      ['classes'],
       ['tables'],
-      ['cheat'],
     ];
     const L = app.layout || { desktop: () => false, wide: () => false };
     const desk = L.desktop(), wide = L.wide();
@@ -1764,7 +1780,7 @@ export function register(app) {
         for (const id of ['party', 'ledger']) if (!(ledgerLeads && id === 'ledger') && secs[id]) left.appendChild(secs[id]);
         const right = document.createElement('div'); right.className = 'gm-col';
         if (bar) right.appendChild(bar);
-        for (const id of ['waiting', 'cards', 'log', 'trade']) if (secs[id]) right.appendChild(secs[id]);
+        for (const id of ['cards', 'log', 'trade']) if (secs[id]) right.appendChild(secs[id]);
         wrap.append(left, right);
         livePane.appendChild(wrap);
       }
@@ -1793,8 +1809,6 @@ export function register(app) {
       root = el;
       // the Stories section opens with the page while a story runs; after that it keeps the GM's choice, as each section does
       if (!('stories' in open) && running(S().storyRuns).length) open.stories = true;
-      // Waiting for you opens with the page while a reward waits
-      if (!('waiting' in open) && waitingHere().length) open.waiting = true;
       // The Ledger Session 1 strip opens with the page while a run is active or Tidewall Cannery Gate is still to be cleared
       if (!('ledger' in open) && ledgerOpenAtMount(S().ledger, starterGate(S()))) open.ledger = true;
       const rankOpts = RANKS.map(r => opt(r, `${r}-rank`)).join('');
@@ -1802,7 +1816,7 @@ export function register(app) {
         `<button type="button" role="tab" data-gm-tab="${t.id}" aria-selected="${t.id === 'live'}" tabindex="${t.id === 'live' ? 0 : -1}">${esc(t.label)}</button>`).join('')}</nav>`;
       const liveHtml = `<div class="gm-pane" data-gm-pane="live">`
         + `<div class="gm-story-pill" id="gm-story-pill" hidden><span>Story running</span><button type="button" class="quiet" data-gm-open-stories>Open</button></div>`
-        + `<div class="gm-room-strip" id="gm-room-strip"><div class="gm-room" id="gm-room"></div><span class="gm-live-day" id="gm-live-day">Day 1</span><button type="button" class="quiet" id="gm-end-night" hidden>End the night</button></div>`
+        + `<div class="gm-room-strip" id="gm-room-strip"><div class="gm-room" id="gm-room"></div><div class="gm-sess" id="gm-sess"><span class="gm-live-day" id="gm-live-day">Day 1</span><button type="button" id="gm-s-go">Start session</button><button type="button" class="quiet" id="gm-end-night" hidden>End the night</button></div><div class="gm-msg gm-sess-msg" id="gm-s-msg" role="status"></div></div>`
         + `<div class="gm-actions" id="gm-actions" role="toolbar" aria-label="GM quick actions">`
         + `<button type="button" class="primary" data-gm-act="award">Award</button>`
         + `<button type="button" data-gm-act="bcast">Broadcast</button>`
@@ -1812,17 +1826,17 @@ export function register(app) {
         + `</div>`
         + `<div class="gm-bar" id="gm-bar">`
         + `<section class="gm-wq" id="gm-waiting-queue" aria-label="Waiting" data-wq-empty="1">`
-        + `<div class="gm-wq-head"><span class="gm-wq-title">Waiting <span class="gm-wq-n" id="gm-wq-n" hidden></span></span></div>`
-        + `<p class="empty gm-wq-empty" id="gm-wq-empty">Nothing waiting.</p>`
+        + `<div class="gm-wq-head"><span class="gm-wq-title">Waiting <span class="gm-wq-n" id="gm-wq-n" hidden></span></span><span class="empty gm-wq-empty" id="gm-wq-empty">Nothing waiting.</span></div>`
+        + `<div class="gm-wq-block" id="gm-wq-rewards" hidden><div class="gm-wq-sub"><span class="lbl">${esc(PENDING_WORDS.title)}</span><span class="gm-hsum" id="gm-hsum-waiting"></span></div><div class="gm-row gm-pw-bar" id="gm-pw-bar" hidden><button type="button" class="primary" id="gm-pw-all">${esc(PENDING_WORDS.approveAll)}</button></div><ol class="gm-pw" id="gm-pw"></ol></div>`
         + `<div class="gm-wq-block" id="gm-wq-uses" hidden><div class="gm-wq-sub"><span class="lbl">Reported uses</span><button type="button" class="gm-uses-go" id="gm-uses-go">View in log <span class="gm-uses-n" id="gm-uses-n" hidden></span></button></div><ol class="gm-wq-list" id="gm-wq-use-list"></ol></div>`
         + `<div class="gm-wq-block" id="gm-wq-words" hidden><div class="gm-wq-sub"><span class="lbl">${esc(WORD_WORDS.gm.title)}</span><span class="gm-hsum" id="gm-hsum-words"></span></div><div id="gm-words"></div></div>`
+        + `<div class="gm-msg gm-wq-msg" id="gm-pw-msg" role="status"></div>`
         + `</section>`
         + `<details class="gm-notify-fold" id="gm-notify-fold"><summary><span>Player notifications</span><span class="gm-notify-pill" id="gm-notify-pill">Off</span></summary><div class="gm-notify-bar"><button type="button" id="gm-notify">Turn on player notifications</button><span class="gm-msg" id="gm-notify-state" role="status"></span></div></details>`
         + `</div>`
         + [
           section('party', 'Party board', `<details class="gm-wfold" id="gm-wfold"><summary><span>Fudge on all hunters' rolls</span><span class="gm-wfold-sum" id="gm-wfold-sum"></span></summary><div class="gm-wtable" id="gm-weight" role="group" aria-label="Fudge on all hunters' rolls"></div></details><div class="gm-cards" id="gm-board" aria-live="polite"></div><div class="gm-msg" id="gm-board-msg" role="status"></div>`),
           section('ledger', LEDGER_WORDS.gmSectionTitle, '<div id="gm-ledger"></div>', false, true),
-          section('waiting', PENDING_WORDS.title, `<div class="gm-row gm-pw-bar" id="gm-pw-bar" hidden><button type="button" class="primary" id="gm-pw-all">${esc(PENDING_WORDS.approveAll)}</button></div><div class="gm-msg" id="gm-pw-msg" role="status"></div><ol class="gm-pw" id="gm-pw"></ol>`, false, true),
           section('cards', 'Cards', '<div id="gm-cards-list"></div>', false, true),
           section('log', 'Session log', `
           <div class="gm-grid">${sel_('gm-l-kind', 'Event type', '<option value="">All types</option>' + LOG_KINDS.map(k => opt(k, LOG_KIND_LABEL[k] || k[0].toUpperCase() + k.slice(1))).join(''))}${txt_('gm-l-q', 'Search', 'maxlength="60"')}</div>
@@ -1833,11 +1847,8 @@ export function register(app) {
         + `<div class="gm-prep-top" id="gm-prep-top"><nav class="gm-make" id="gm-make" aria-label="Make"><div class="gm-make-h"><span class="lbl">Make</span><button type="button" class="quiet" data-make="workshop">Open Workshop</button></div>
           <div class="gm-make-row">${MAKE.map(([k, l, aria]) => `<button type="button" data-make="${k}" aria-label="${esc(aria)}">${esc(l)}</button>`).join('')}</div></nav>
           <div class="gm-prep-jumps" id="gm-prep-jumps" role="navigation" aria-label="Prep screens">${PREP_JUMPS.map(([id, label]) => `<button type="button" class="quiet" data-prep-go="${id}">${esc(label)}</button>`).join('')}</div>
-          <div class="gm-prep-rules" id="gm-prep-rules"><button type="button" class="gm-prep-rules-btn" data-prep-go="house-rules"><span class="gm-prep-rules-t">${esc(HOUSE_RULES_WORDS.sectionTitle)}</span><span class="gm-prep-rules-meta"><span class="gm-hsum" id="gm-hsum-rules"></span><span class="gm-prep-rules-go" aria-hidden="true">›</span></span></button></div></div>`
+          <div class="gm-prep-rules" id="gm-prep-rules"><button type="button" class="gm-prep-rules-btn" data-prep-go="house-rules"><span class="gm-prep-rules-t">${esc(HOUSE_RULES_WORDS.sectionTitle)}</span><span class="gm-prep-rules-meta"><span class="gm-hsum" id="gm-hsum-rules"></span><span class="gm-prep-rules-go" aria-hidden="true">›</span></span></button><button type="button" class="gm-prep-rules-btn" data-prep-go="cheat"><span class="gm-prep-rules-t">GM quick card</span><span class="gm-prep-rules-meta"><span class="gm-hsum">In Rules</span><span class="gm-prep-rules-go" aria-hidden="true">›</span></span></button></div></div>`
         + [
-          section('cheat', 'GM cheat sheet', `
-          <div class="gm-row"><button type="button" class="primary" id="gm-s-go">Start session</button><button type="button" id="gm-s-end" hidden>End the night</button></div>
-          <div class="gm-msg" id="gm-s-msg" role="status"></div><div id="gm-cheat"></div>`),
           section('stories', 'Stories', '<div id="gm-stories"></div>', false, true),
           section('classes', 'Unique classes', '<div id="gm-classes"></div>', false, true),
           section('tables', 'Roll tables', `
@@ -1883,12 +1894,13 @@ export function register(app) {
         if (t.dataset.inspect) { openInspect(t.dataset.inspect, t.dataset.inspectRemote === '1', t); return; }
         if (t.hasAttribute('data-gm-open-stories')) { app.api.gm.openSection('stories'); return; }
         if (t.dataset.prepGo === 'house-rules') { app.go('house-rules'); return; }
+        if (t.dataset.prepGo === 'cheat') { A().rules.open('cheat'); return; }
         if (t.dataset.prepGo === 'shop') { void A().inventory.openShopEditor(); return; }
         if (t.dataset.prepGo === 'bestiary') { app.go('bestiary'); return; }
         if (t.dataset.prepGo === 'shadows') { app.go('shadows'); return; }
         if (t.dataset.prepGo === 'keystones') { app.go('keystones'); return; }
         if (t.id === 'gm-send-card') { void A().cards.compose(); return; }
-        if (t.id === 'gm-end-night' || t.id === 'gm-s-end') { void A().cards.endNight(); return; }
+        if (t.id === 'gm-end-night') { void A().cards.endNight(); return; }
         if (t.hasAttribute('data-gminvite')) { app.go('room'); return; }
         if (t.hasAttribute('data-gmstarter')) { void loadStarterCampaign(app); return; }
         if (t.hasAttribute('data-gmprimer')) {
@@ -1948,9 +1960,7 @@ export function register(app) {
         shelf: to => (parseSheetKey(to) ? remotes().some(r => r.key === to) : !!store.hunter(to)),
       })) draft({ type: 'gone' });
       showTie();
-      const csig = JSON.stringify([ov(), S().library.statuses]), cs = $('#gm-cheat'); if (cs.dataset.sig !== csig) { cs.dataset.sig = csig; cs.innerHTML = cheatSheet(); }
-      renderBoard(); renderTargets(); renderWaiting();
-      if (!('waiting' in open) && waitingHere().length) { open.waiting = true; applyOpen(); }
+      renderBoard(); renderTargets();
       $('#gm-hsum-trade').textContent = A().trade.paint($('#gm-trade'));
       $('#gm-hsum-stories').textContent = A().stories.paint($('#gm-stories'));
       $('#gm-hsum-classes').textContent = A().classUi.paint($('#gm-classes'));
@@ -1961,12 +1971,12 @@ export function register(app) {
       const dayEl = $('#gm-day'); if (dayEl) dayEl.textContent = dayText;
       const liveDayEl = $('#gm-live-day'); if (liveDayEl) liveDayEl.textContent = dayText;
       const noSession = S().world.session < 1;
+      const startLiveEl = $('#gm-s-go'); if (startLiveEl) startLiveEl.classList.toggle('quiet', !noSession);
       const endLiveEl = $('#gm-end-night'); if (endLiveEl) endLiveEl.hidden = noSession;
-      const endPrepEl = $('#gm-s-end'); if (endPrepEl) endPrepEl.hidden = noSession;
       if (activeSheet && activeSheet.kind === 'gate') renderGateSheet();
       syncTableUi(); renderLog(); renderNotify(); renderWaitingQueue();
       const hrSum = $('#gm-hsum-rules');
-      if (hrSum) hrSum.textContent = RULE_CHANGE_WORDS.summaryChip(ruleChangesOf(app.rules(), { includeGm: true, includePhone: true }).count);
+      if (hrSum) hrSum.textContent = ruleChangeChip(app.rules());
     },
   });
 

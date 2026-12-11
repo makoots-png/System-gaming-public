@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, go, statusTab, workshopTab, gmTab, gmAction, inspectHunter, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, createRoom, go, statusTab, workshopTab, gmTab, gmAction, inspectHunter, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
 
 const DESK_SIZES = [LAPTOP, DESKTOP, WIDE] as const;
 
@@ -25,9 +25,7 @@ async function deskGM(
 ): Promise<Page> {
   const gm = (await device('gm', { viewport, mouse: true })).page;
   await setupGoblinDenGM(gm);
-  await go(gm, 'gm');
-  await gm.locator('#gm-room [data-gmcreate]').click();
-  await expect(gm.locator('[data-gmroomcode]')).toHaveText(ROOM_CODE);
+  await createRoom(gm);
   return gm;
 }
 
@@ -427,7 +425,7 @@ test('at 1280 and 1920 GM board splits Live and Prep into desktop columns with c
     const prepOrder = await gm.evaluate(() =>
       [...document.querySelectorAll('#view-gm [data-gm-pane="prep"] > .gm-sec')].map(s => (s as HTMLElement).dataset.sec),
     );
-    expect(prepOrder[0]).toBe('cheat');
+    expect(prepOrder[0]).toBe('stories');
   });
 });
 

@@ -430,7 +430,7 @@ export async function openAddStatus(page: Page): Promise<void> {
 
 export type GmTab = 'live' | 'prep';
 export type GmActionKind = 'award' | 'bcast' | 'quest' | 'gate';
-const GM_PREP_SECS = new Set(['cheat', 'stories', 'classes', 'tables']);
+const GM_PREP_SECS = new Set(['stories', 'classes', 'tables']);
 const GM_ACTION_SECS = new Set<string>(['award', 'bcast', 'quest', 'gate']);
 
 /** Open GM Table (if not already visible) and switch to the named sub-tab (`live` or `prep`). */
@@ -462,6 +462,18 @@ export async function gmSection(page: Page, sec: string): Promise<Locator> {
     if (!(await page.locator('#view-house-rules').isVisible())) await go(page, 'house-rules');
     await expect(page.locator('#gm-rules')).toBeVisible();
     return page.locator('#view-house-rules');
+  }
+  if (sec === 'cheat') {
+    await go(page, 'rules');
+    const card = page.locator('#rr-cheat');
+    await expect(card).toBeVisible();
+    return card;
+  }
+  if (sec === 'waiting' || sec === 'words') {
+    await gmTab(page, 'live');
+    const inbox = page.locator('#gm-waiting-queue');
+    await expect(inbox).toBeVisible();
+    return inbox;
   }
   await gmTab(page, GM_PREP_SECS.has(sec) ? 'prep' : 'live');
   const tog = page.locator(`#view-gm [data-tog="${sec}"]`);
@@ -542,9 +554,6 @@ export async function workshopTab(page: Page, tab: WorkshopTab): Promise<void> {
 export async function waitingRow(gm: Page, name: string): Promise<Locator> {
   await gmTab(gm, 'live');
   const row = gm.locator('#gm-pw [data-pw]', { hasText: name }).first();
-  await expect(row).toHaveCount(1, { timeout: 30_000 });
-  const tog = gm.locator('[data-tog="waiting"]');
-  if ((await tog.getAttribute('aria-expanded')) !== 'true') await tog.tap();
   await expect(row).toBeVisible({ timeout: 30_000 });
   return row;
 }
@@ -600,13 +609,18 @@ export const addLibraryItem = (page: Page, def: Record<string, unknown>): Promis
   return id;
 }, def);
 
-/** The GM creates a room from the GM tab and gets its code. */
+/** The GM creates a room via the header Create room pill, then returns to GM Table Live with its code. */
 export async function createRoom(gm: Page): Promise<string> {
+  await gm.locator('#sync-pill [data-roompill]').click();
+  const createBtn = gm.locator('#view-room [data-create]');
+  await expect(createBtn).toBeVisible();
+  await createBtn.click();
+  const codeEl = gm.locator('#view-room [data-roomcode]');
+  await expect(codeEl).toHaveText(ROOM_CODE);
+  const code = ((await codeEl.textContent()) ?? '').trim();
   await gmTab(gm, 'live');
-  await gm.locator('#gm-room [data-gmcreate]').tap();
-  const shown = gm.locator('[data-gmroomcode]');
-  await expect(shown).toHaveText(ROOM_CODE);
-  return ((await shown.textContent()) ?? '').trim();
+  await expect(gm.locator('[data-gmroomcode]')).toHaveText(code);
+  return code;
 }
 
 /** A gate on the GM's Gates tab, by name: its id and the base gate XP its card shows. */

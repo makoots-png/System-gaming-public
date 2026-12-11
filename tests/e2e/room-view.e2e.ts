@@ -433,17 +433,17 @@ test('the GM tab room strip makes one room on a double tap and drops a room the 
       if (route.request().method() === 'POST') await new Promise(r => setTimeout(r, 800));
       await route.continue().catch(() => {});
     });
-    await go(gm, 'gm');
-    const create = gm.locator('#gm-room [data-gmcreate]');
+    await go(gm, 'room');
+    const create = gm.locator('#view-room [data-create]');
     await expect(create).toBeVisible();
     await create.tap();
-    await gm.evaluate(() => (document.querySelector('#gm-room [data-gmcreate]') as HTMLElement | null)?.click());
-    await expect(gm.locator('#gm-room [data-gmroomcode]')).toHaveText(ROOM_CODE);
+    await gm.evaluate(() => (document.querySelector('#view-room [data-create]') as HTMLElement | null)?.click());
+    await expect(gm.locator('#view-room [data-roomcode]')).toHaveText(ROOM_CODE);
     await gm.unroute(/\/api\/rooms$/);
     expect(posts).toBe(1);
   });
 
-  await test.step('a remembered room that the server lost is offered once, then Create room comes back', async () => {
+  await test.step('a remembered room that the server lost is offered once, then the header pill carries Create room without a duplicate', async () => {
     await gm.evaluate(() => hunterApp.api.sync.leave());
     await gm.evaluate(() => hunterApp.store.update((d: any) => { d.settings.sync.gmKeys = { ZZZZ22: 'nokey' }; d.settings.sync.lastRoom = null; }, 'test'));
     await go(gm, 'status');
@@ -452,7 +452,8 @@ test('the GM tab room strip makes one room on a double tap and drops a room the 
     await expect(rejoin).toBeVisible();
     await rejoin.tap();
     await expect(rejoin).toHaveCount(0);
-    await expect(gm.locator('#gm-room [data-gmcreate]')).toHaveCount(1);
+    await expect(gm.locator('#gm-room [data-gmcreate]')).toHaveCount(0);
+    await expect(gm.locator('#sync-pill [data-roompill]')).toHaveText('Create room');
   });
 
   await test.step('after a reload the lost room is still not offered: its key left the ring with it', async () => {
@@ -460,8 +461,9 @@ test('the GM tab room strip makes one room on a double tap and drops a room the 
     await openApp(gm);
     await dismissAll(gm);
     await go(gm, 'gm');
-    await expect(gm.locator('#gm-room [data-gmcreate]')).toHaveCount(1);
+    await expect(gm.locator('#gm-room [data-gmcreate]')).toHaveCount(0);
     await expect(gm.locator('#gm-room [data-gmrejoin]')).toHaveCount(0);
+    await expect(gm.locator('#sync-pill [data-roompill]')).toHaveText('Create room');
   });
 });
 
@@ -784,9 +786,7 @@ test('a GM saves a campaign backup at session start and End the night, wipes sto
 
   // Start session -> saves room backup automatically ('session-start')
   await go(gm, 'gm');
-  await gm.locator('[data-gm-tab="prep"]').tap();
-  const cheatTog = gm.locator('[data-tog="cheat"]');
-  if ((await cheatTog.getAttribute('aria-expanded')) !== 'true') await cheatTog.tap();
+  await gm.locator('[data-gm-tab="live"]').tap();
   await gm.locator('#gm-s-go').tap();
   await expect(gm.locator('#gm-s-msg')).toContainText('Session 1 began');
   await expect(gm.locator('#gm-s-msg')).toContainText(BACKUP_WORDS.sessionSaved);

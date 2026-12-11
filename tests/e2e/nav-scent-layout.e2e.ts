@@ -201,10 +201,7 @@ test('U4 desktop 1280x800: Quest +/- buttons are 34px, player combat map footer 
   const player = (await device('pl-u4-1280', { viewport: LAPTOP, mouse: true })).page;
 
   await setupGoblinDenGM(gm);
-  await gmTab(gm, 'live');
-  await gm.locator('#gm-room [data-gmcreate]').click();
-  await expect(gm.locator('[data-gmroomcode]')).toHaveText(/^[A-Z0-9]{6}$/);
-  const code = ((await gm.locator('[data-gmroomcode]').textContent()) ?? '').trim();
+  const code = await createRoom(gm);
   await player.goto('/');
   await player.waitForFunction(() => (window as any).hunterApp && document.querySelectorAll('#nav-top a').length > 0);
   await player.locator('.ob-overlay [data-player]').click();

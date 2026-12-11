@@ -462,3 +462,11 @@ export function ruleChangesOf(R: Rules, opts: RuleChangesOptions = {}): RuleChan
 
   return { count: changes.length, changes, bySection };
 }
+
+/** Standard options for the GM House rules screen and Prep pointer: includes table, GM, and phone overrides. */
+export const GM_RULE_CHANGES_OPTIONS: RuleChangesOptions = { includeGm: true, includePhone: true };
+
+/** Summary chip for the GM's House rules screen and Prep pointer (`"3 changed"` or `""`). */
+export function ruleChangeChip(R: Rules): string {
+  return RULE_CHANGE_WORDS.summaryChip(ruleChangesOf(R, GM_RULE_CHANGES_OPTIONS).count);
+}

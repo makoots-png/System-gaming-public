@@ -1087,10 +1087,16 @@ export type GmApi = {
 
 /** The GM House rules screen (src/views/house-rules.js, `#/house-rules`). */
 export type HouseRulesApi = {
-  /** Draws the GM House rules screen (filter, table styles, switches, curated rule fields, damage types, Grievous Wounds, and Advanced JSON) in `box`; answers its head summary chip. */
-  paint(box: HTMLElement): string;
+  /** Draws the GM House rules screen (filter, table styles, switches, curated rule fields, damage types, Grievous Wounds, and Advanced JSON) in `box`. */
+  paint(box: HTMLElement): void;
   /** Opens the GM House rules screen and opens/scrolls to the group or fold covering Rules page section `sectionId` (if any). */
   open(sectionId?: RuleSectionId): void;
+};
+
+/** The Rules reference screen (src/views/rulesref.js, `#/rules`). */
+export type RulesApi = {
+  /** Opens the Rules reference screen, clears any active filter, and scrolls to section `sectionId` (e.g. `'cheat'` for GM quick card). */
+  open(sectionId?: RuleSectionId | 'cheat' | 'gm'): void;
 };
 
 /** The Ledger first-mission GM controls and player view (src/views/ledger.js). */
@@ -1155,6 +1161,7 @@ export type AppApi = {
   odds: OddsApi;
   onboard: OnboardApi;
   quests: QuestsApi;
+  rules: RulesApi;
   shadows: ShadowsApi;
   share: ShareApi;
   skills: SkillsApi;

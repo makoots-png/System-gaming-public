@@ -207,20 +207,16 @@ test('GM End the night sends fact-filled recap pinned in Journal, builds copyabl
   await openApp(mira);
   await onboardPlayer(mira, 'Mira', code);
 
-  // Before Session 1 begins, End the night is hidden on both GM Live and GM Prep.
+  // Before Session 1 begins, End the night is hidden on GM Live, and Start session sits on the Live strip (no second End the night on Prep).
   await go(gm, 'gm');
   await expect(gm.locator('#gm-end-night')).toBeHidden();
-  await gm.locator('[data-gm-tab="prep"]').tap();
-  const cheatTog = gm.locator('[data-tog="cheat"]');
-  if ((await cheatTog.getAttribute('aria-expanded')) !== 'true') await cheatTog.tap();
-  await expect(gm.locator('#gm-s-end')).toBeHidden();
+  await expect(gm.locator('#gm-s-go')).toBeVisible();
+  await expect(gm.locator('#gm-s-end')).toHaveCount(0);
   await gm.locator('#gm-s-go').tap();
   await expect(gm.locator('#gm-s-msg')).toContainText('Session 1 began');
-  await expect(gm.locator('#gm-s-end')).toBeVisible();
   while (await gm.locator('.sys-overlay.show').count()) {
     await gm.keyboard.press('Escape');
   }
-  await gm.locator('[data-gm-tab="live"]').tap();
   await expect(gm.locator('#gm-end-night')).toBeVisible();
 
   // Wait until Mira's pushed sheet arrives on the GM phone, then seed Session 1 facts on Mira and push.
@@ -336,13 +332,13 @@ test('GM End the night sends fact-filled recap pinned in Journal, builds copyabl
 
   // Starting Session 2 and sending a Session 2 recap pins Session 2 at the top of Mira's Journal while Session 1 stays in Story.
   await go(gm, 'gm');
-  await gm.locator('[data-gm-tab="prep"]').tap();
+  await gm.locator('[data-gm-tab="live"]').tap();
   await gm.locator('#gm-s-go').tap();
   await expect(gm.locator('#gm-s-msg')).toContainText('Session 2 began');
   while (await gm.locator('.sys-overlay.show').count()) {
     await gm.keyboard.press('Escape');
   }
-  await gm.locator('#gm-s-end').tap();
+  await gm.locator('#gm-end-night').tap();
   const dlg2 = gm.locator('[data-end-night-dialog]');
   await expect(dlg2).toBeVisible();
   await dlg2.locator('[data-nt-send]').tap();

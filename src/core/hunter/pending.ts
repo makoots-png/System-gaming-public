@@ -377,7 +377,6 @@ const FROM_WORDS: { readonly [F in RewardFrom]: string } = { solo: 'Solo gate cl
 /** Every line the GM and the player read of a waiting reward. */
 export const PENDING_WORDS = {
   title: 'Pending rewards',
-  none: 'No pending rewards.',
   summary: (n: number): string => (n ? `${n} pending` : ''),
   /** In a window, in place of the reward's lines, on a phone where the reward waits. */
   waits: 'Waiting for GM approval',

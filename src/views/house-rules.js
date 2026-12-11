@@ -27,6 +27,7 @@ import {
 } from '../core/rule-presets.ts';
 import {
   HOUSE_RULES_WORDS as W,
+  MUTE_SWITCH_PATH,
   RULE_FIELDS,
   RULE_FIELD_GROUPS,
   RULE_SWITCHES,
@@ -51,7 +52,7 @@ import {
   ruleSwitchSaid,
   ruleValueAt,
 } from '../core/rule-fields.ts';
-import { RULE_CHANGE_WORDS, changedOverrideCount, ruleChangesOf } from '../core/rule-sheet.ts';
+import { GM_RULE_CHANGES_OPTIONS, RULE_CHANGE_WORDS, changedOverrideCount, ruleChangesOf } from '../core/rule-sheet.ts';
 import { DAMAGE_HELP_LINE, DAMAGE_SHORT, DAMAGE_TYPES, DAMAGE_WORD, damageTypeOf, isDamage } from '../core/combat/damage-type.ts';
 import { DEFAULT_GRIEVOUS_PCT, GRIEVOUS_MIN, grievousCapPct, grievousCutOf, hasTieredGrievousCut, parseGrievousCut, withGrievousCut } from '../core/combat/grievous.ts';
 import { BUILT_IN_ABILITY_DAMAGE_ROWS, DAMAGING_STATUS_KEYS, DEFAULT_ATTACK_ROWS, KEYSTONE_DAMAGE_ROWS, isShippedStatusDef, statusDamageTypeOf, statusWithDamageType } from '../core/registry/damage-catalog.ts';
@@ -610,10 +611,29 @@ export function register(app) {
     </details>`;
   }
 
+  const currentFilterQuery = () => {
+    const inp = $('#hr-filter');
+    return inp instanceof HTMLInputElement ? inp.value : '';
+  };
+
+  function syncMuteNotes(R, res = filterHouseRules(currentFilterQuery())) {
+    if (!root) return;
+    for (const key of Object.keys(MUTE_SWITCH_PATH)) {
+      const note = root.querySelector(`[data-hr-mute-note="${key}"]`);
+      if (!note) continue;
+      const sw = ruleSwitchByPath(MUTE_SWITCH_PATH[key]);
+      const swOn = sw ? isSwitchOn(sw, R) : true;
+      const hasField = !res.active || RULE_FIELDS.some(f => f.mutedWhen === key && res.fieldPaths.has(f.path));
+      note.hidden = swOn || !hasField;
+    }
+  }
+
   function applyFilter() {
     if (!root) return;
-    const inp = $('#hr-filter');
-    const q = inp instanceof HTMLInputElement ? inp.value : '';
+    const q = currentFilterQuery();
+    const prevQuery = root.dataset.hrLastQuery ?? '';
+    const queryChanged = q !== prevQuery;
+    root.dataset.hrLastQuery = q;
     const res = filterHouseRules(q);
     const R = app.rules();
     const clearBtn = $('#hr-filter-clear');
@@ -623,9 +643,14 @@ export function register(app) {
     if (countEl) countEl.textContent = res.active ? W.filterCount(res.total) : '';
     if (emptyEl) emptyEl.hidden = !res.active || res.total > 0;
 
-    for (const sel of ['#hr-styles-sec', '#gm-r-changed', '#gm-dt', '#gm-gw', '#gm-r-adv', '.hr-foot']) {
+    for (const sel of ['#hr-styles-sec', '#gm-r-changed', '.hr-foot']) {
       const el = $(sel);
       if (el) el.hidden = res.active;
+    }
+    const extraMap = /** @type {const} */ ([['#gm-dt', 'damage'], ['#gm-gw', 'grievous'], ['#gm-r-adv', 'advanced']]);
+    for (const [sel, id] of extraMap) {
+      const el = $(sel);
+      if (el) el.hidden = res.active && !res.sectionIds.has(id);
     }
 
     const swHead = $('[data-hr-switches-h]'), swBox = $('#hr-switches');
@@ -639,18 +664,19 @@ export function register(app) {
     if (fHead) fHead.hidden = res.active && res.fieldPaths.size === 0;
     if (grpBox) grpBox.hidden = res.active && res.fieldPaths.size === 0;
 
+    const trackedFolds = () => root.querySelectorAll('[data-hr-group], #gm-dt-statuses-fold, #gm-dt-attacks-fold, #gm-dt-abilities-fold, #gm-r-adv');
     const wasFiltering = root.dataset.hrFiltering === '1';
     if (res.active && !wasFiltering) {
       root.dataset.hrFiltering = '1';
-      root.querySelectorAll('[data-hr-group]').forEach(grp => {
-        if (grp instanceof HTMLDetailsElement) grp.dataset.hrWasOpen = grp.open ? '1' : '0';
+      trackedFolds().forEach(fold => {
+        if (fold instanceof HTMLDetailsElement) fold.dataset.hrWasOpen = fold.open ? '1' : '0';
       });
     } else if (!res.active && wasFiltering) {
       root.dataset.hrFiltering = '';
-      root.querySelectorAll('[data-hr-group]').forEach(grp => {
-        if (grp instanceof HTMLDetailsElement) {
-          grp.open = grp.dataset.hrWasOpen === '1';
-          delete grp.dataset.hrWasOpen;
+      trackedFolds().forEach(fold => {
+        if (fold instanceof HTMLDetailsElement) {
+          fold.open = fold.dataset.hrWasOpen === '1';
+          delete fold.dataset.hrWasOpen;
         }
       });
     }
@@ -660,22 +686,25 @@ export function register(app) {
       const gid = /** @type {import('../core/rule-fields.ts').RuleGroupId} */ (grp.dataset.hrGroup || '');
       const hasMatch = !res.active || res.groupIds.has(gid);
       grp.hidden = !hasMatch;
-      if (res.active && hasMatch) grp.open = true;
+      if (res.active && hasMatch && queryChanged) grp.open = true;
       grp.querySelectorAll('[data-hr-field]').forEach(row => {
         if (row instanceof HTMLElement) row.hidden = res.active && !res.fieldPaths.has(row.dataset.hrField || '');
       });
     });
 
-    const ksNote = $('[data-hr-mute-note="keystoneOff"]');
-    if (ksNote) {
-      const hasKsField = !res.active || RULE_FIELDS.some(f => f.mutedWhen === 'keystoneOff' && res.fieldPaths.has(f.path));
-      ksNote.hidden = Boolean(R.fight.keystone.on) || !hasKsField;
+    if (res.active && queryChanged) {
+      const damageFoldEls = /** @type {const} */ ([['#gm-dt-statuses-fold', 'statuses'], ['#gm-dt-attacks-fold', 'attacks'], ['#gm-dt-abilities-fold', 'abilities']]);
+      for (const [sel, fid] of damageFoldEls) {
+        const fold = $(sel);
+        if (fold instanceof HTMLDetailsElement) fold.open = res.damageFolds.has(fid);
+      }
+      if (res.sectionIds.has('advanced')) {
+        const advFold = $('#gm-r-adv');
+        if (advFold instanceof HTMLDetailsElement) advFold.open = true;
+      }
     }
-    const soloNote = $('[data-hr-mute-note="soloPersonalOff"]');
-    if (soloNote) {
-      const hasSoloField = !res.active || RULE_FIELDS.some(f => f.mutedWhen === 'soloPersonalOff' && res.fieldPaths.has(f.path));
-      soloNote.hidden = Boolean(R.solo.personal) || !hasSoloField;
-    }
+
+    syncMuteNotes(R, res);
   }
 
   function clearFilter(focusInput = false) {
@@ -709,7 +738,7 @@ export function register(app) {
       <h3 class="hr-sec-h" data-hr-fields-h>${esc(W.fieldsHeading)}</h3>
       <div class="hr-groups" id="hr-groups" data-hr-groups>${RULE_FIELD_GROUPS.map(groupHtml).join('')}</div>
       <div class="gm-dt" id="gm-dt">
-        <span class="lbl">Damage types</span>
+        <span class="lbl">${esc(W.damageHeading)}</span>
         <p class="empty">${esc(DAMAGE_HELP_LINE)}</p>
         <p class="empty">Fights already running and saved copies of skills or monsters keep their current damage type.</p>
         <details class="gm-dt-fold" id="gm-dt-statuses-fold"><summary>${esc(W.damageStatusesSummary)}</summary><div class="gm-dt-list" id="gm-dt-statuses"></div></details>
@@ -720,7 +749,7 @@ export function register(app) {
         <p class="empty">To change a weapon's damage type, edit the weapon in the Workshop or in a hunter's bag.</p>
       </div>
       <div class="gm-dt" id="gm-gw">
-        <span class="lbl">Grievous Wounds</span>
+        <span class="lbl">${esc(W.grievousHeading)}</span>
         <p class="empty">Default healing cut (%) for built-in Grievous Wounds. Items, skills, and monster statuses set to the default use this cut. Sources with a custom cut stay at their set value. When several sources hit one target, the strongest cut applies.</p>
         <div class="gm-dt-list" id="gm-gw-list"></div>
       </div>
@@ -873,8 +902,8 @@ export function register(app) {
     }
   }
 
-  function syncRuleChanges() {
-    const ch = ruleChangesOf(app.rules(), { includeGm: true, includePhone: true });
+  function syncRuleChanges(R) {
+    const ch = ruleChangesOf(R, GM_RULE_CHANGES_OPTIONS);
     const box = $('#gm-r-changed');
     if (box) {
       const sig = JSON.stringify(ch.changes);
@@ -894,7 +923,6 @@ export function register(app) {
         }
       }
     }
-    return RULE_CHANGE_WORDS.summaryChip(ch.count);
   }
 
   function syncSwitches(R) {
@@ -974,10 +1002,7 @@ export function register(app) {
         if (changedCount > 0) gMod.textContent = RULE_CHANGE_WORDS.summaryChip(changedCount);
       }
     }
-    const ksNote = root?.querySelector('[data-hr-mute-note="keystoneOff"]');
-    if (ksNote) ksNote.hidden = Boolean(R.fight.keystone.on);
-    const soloNote = root?.querySelector('[data-hr-mute-note="soloPersonalOff"]');
-    if (soloNote) soloNote.hidden = Boolean(R.solo.personal);
+    syncMuteNotes(R);
   }
 
   function syncJson() {
@@ -1014,6 +1039,12 @@ export function register(app) {
       $('#gm-dt')?.scrollIntoView({ block: 'start' });
       return;
     }
+    if (target === 'abilities') {
+      const fold = $('#gm-dt-abilities-fold');
+      if (fold instanceof HTMLDetailsElement) fold.open = true;
+      (fold || $('#gm-dt'))?.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (target === 'grievous') {
       $('#gm-gw')?.scrollIntoView({ block: 'start' });
       return;
@@ -1032,18 +1063,17 @@ export function register(app) {
 
   app.api.houseRules = {
     paint(box) {
-      if (!box) return '';
+      if (!box) return;
       if (box !== root || !box.querySelector('.hr-wrap')) mountInto(box);
       const R = app.rules();
       syncStyles();
-      const summary = syncRuleChanges();
+      syncRuleChanges(R);
       syncSwitches(R);
       syncFields(R);
       applyFilter();
       renderDamageTypes();
       renderGrievousCuts();
       syncJson();
-      return summary;
     },
     open(sectionId) {
       pendingTarget = sectionId ? houseRulesTargetForSection(sectionId) : null;
@@ -1055,7 +1085,7 @@ export function register(app) {
   app.registerView({
     id: 'house-rules',
     label: W.sectionTitle,
-    icon: '§',
+    icon: '¶',
     order: 63,
     gmOnly: true,
     mount(el) {
