@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { RAISE_CHIPS, RAISE_TITLE, debtChip, debtLine, debtPaidLine, debtPreviewLine, debtXpClearedLine, debtXpLine, raiseLine, raiseOffer, raiseOwes, raisedSaid } from '../../src/core/hunter/revive-standing.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, chooseList, gateByName, gateAct, statusTab } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, chooseList, gateByName, gateAct, statusTab, switchHunter } from './helpers.ts';
 
 const HUNTER = 'Kai Test', MONSTER = 'Cave Rat';
 const combat = (page: Page) => page.locator('#view-combat');
@@ -357,11 +357,11 @@ test('dying switches Status to Live on the alive-to-dead edge only, without trap
     await expect(buildBtn).toHaveAttribute('aria-selected', 'true');
 
     // Switch from alive Mina back to already-dead Kai: must stay on Build.
-    await player.locator('#view-status [data-hunter]', { hasText: HUNTER }).locator('[data-pset]').tap();
+    await switchHunter(player, HUNTER);
     await expect(buildBtn).toHaveAttribute('aria-selected', 'true');
 
     // Switch back to alive Mina on Build and kill her: must switch to Live and show death state.
-    await player.locator('#view-status [data-hunter]', { hasText: 'Mina Alive' }).locator('[data-pset]').tap();
+    await switchHunter(player, 'Mina Alive');
     await expect(buildBtn).toHaveAttribute('aria-selected', 'true');
     await dies(player);
     await expect(liveBtn).toHaveAttribute('aria-selected', 'true');

@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, openAddStatus, PHONE, SMALL_PHONE, adhoc, enableEditMode, bagAct, rowMoreLabels } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmAction, inspectHunter, dismissAll, startGoblinDenFight, chooseList, answerWindow, createRoom, openAddStatus, PHONE, SMALL_PHONE, adhoc, enableEditMode, bagAct, rowMoreLabels, openRoster, closeRoster, rosterMore } from './helpers.ts';
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WAYS_BACK } from '../../src/core/hunter/vitals.ts';
 import type { Locator } from '@playwright/test';
@@ -117,7 +117,7 @@ test('on a 360 px phone a Poisoned, Penalized hunter sees both condition chips o
     await statusTab(player, 'skills');
     expect(await shownIds()).toEqual(['skills']);
     await statusTab(player, 'build');
-    expect(await shownIds()).toEqual(['attributes', 'classes', 'titles', 'chronicle', 'party']);
+    expect(await shownIds()).toEqual(['attributes', 'classes', 'titles', 'chronicle']);
     await statusTab(player, 'live');
   });
 });
@@ -157,25 +157,22 @@ test('on the sheet, Edit opens the name, job and title inputs and a new name is 
   expect(await player.evaluate(() => hunterApp.store.active().name)).toBe('Mira Vale');
 });
 
-test('Delete hunter is in the Party panel, asks for the name and takes a backup first', async ({ device }) => {
+test('Delete hunter is in the header Roster window, asks for the name and takes a backup first', async ({ device }) => {
   const player = (await device('player', { viewport: SMALL_PHONE })).page;
   await onboardPlayer(player, 'Mira Test');
   await dismissAll(player, 4);
-  await statusTab(player, 'build');
   // setup: personal gates off, so the spare hunter's first gate window does not stand in front of the delete's
   await player.evaluate(() => hunterApp.store.update((s: any) => { s.rulesOverrides.solo = { personal: false }; s.hunters.push({ name: 'Spare Test', daily: { lastCheckedKey: s.world.lastDailyKey } }); }, 'test-setup'));
-  const row = player.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' });
   const backups0 = await player.evaluate(() => hunterApp.store.backups().length);
 
-  await expect(row.locator('[data-pdel]')).toBeHidden();
-  await enableEditMode(player, player.locator('#view-status [data-panel="party"]'));
-  await row.locator('[data-pdel]').tap();
+  await rosterMore(player, 'Spare Test', 'Delete');
   const win = player.locator('.sys-overlay.show');
   await expect(win).toContainText('Delete Spare Test?');
   await win.locator('input').fill('Spare Test');
   await win.locator('.sys-actions button.danger').tap();
 
-  await expect(player.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' })).toHaveCount(0);
+  await expect(player.locator('.roster-ov.show [data-plist] li', { hasText: 'Spare Test' })).toHaveCount(0);
+  await closeRoster(player);
   expect(await player.evaluate(() => hunterApp.store.backups().length)).toBe(backups0 + 1);
   expect(await player.evaluate(() => hunterApp.store.get().hunters.map((h: any) => h.name))).toEqual(['Mira Test']);
 });
@@ -184,18 +181,17 @@ test('Delete hunter with no room left for its backup says so and deletes only wh
   const player = (await device('player', { viewport: SMALL_PHONE })).page;
   await onboardPlayer(player, 'Mira Test');
   await dismissAll(player, 4);
-  await statusTab(player, 'build');
   // setup: personal gates off, so the spare hunter's first gate window does not stand in front of the delete's
   await player.evaluate(() => hunterApp.store.update((s: any) => { s.rulesOverrides.solo = { personal: false }; s.hunters.push({ name: 'Spare Test', daily: { lastCheckedKey: s.world.lastDailyKey } }); }, 'test-setup'));
   await player.evaluate(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (k: string, v: string) { if (k === 'hunter-system-backups') throw new DOMException('full', 'QuotaExceededError'); set.call(this, k, v); };
   });
-  const row = () => player.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' });
+  const roster = await openRoster(player);
+  const row = () => roster.locator('[data-plist] li', { hasText: 'Spare Test' });
   const win = player.locator('.sys-overlay.show');
   const askDelete = async () => {
-    await enableEditMode(player, player.locator('#view-status [data-panel="party"]'));
-    await row().locator('[data-pdel]').tap();
+    await rosterMore(player, 'Spare Test', 'Delete');
     await expect(win).toContainText('Delete Spare Test?');
     await win.locator('input').fill('Spare Test');
     await win.locator('.sys-actions button.danger').tap();
@@ -209,6 +205,7 @@ test('Delete hunter with no room left for its backup says so and deletes only wh
   await askDelete();
   await win.locator('.sys-actions button', { hasText: 'Delete' }).tap();
   await expect(row()).toHaveCount(0);
+  await closeRoster(player);
 });
 
 test('on a 360 px phone the quick dice sheet keeps the seven dice on one row and leaves one tab lit', async ({ device }) => {

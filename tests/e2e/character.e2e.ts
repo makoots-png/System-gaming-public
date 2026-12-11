@@ -5,7 +5,7 @@ import { restRefusalWords } from '../../src/core/hunter/rests.ts';
 import { RAISE_TITLE } from '../../src/core/hunter/revive-standing.ts';
 import { DIED_WORDS } from '../../src/core/hunter/vitals.ts';
 import { dailyPointsLine, dailyRewardsLine, deathLine, gateBreakLine, naturalLines, penetrationLine, pointsLine, shadowLines, soloLines, statBonusLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, openHpAdjust, openManaAdjust, openFatigueAdjust, openAddStatus, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode, bagAct } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, workshopTab, openHpAdjust, openManaAdjust, openFatigueAdjust, openAddStatus, gmSection, gmRulesAdvanced, inspectHunter, activeHunter, openApp, tapIfShown, switchToPlayerMode, answerWindow, startGoblinDenFight, chooseList, adhoc, addLibraryItem, enableEditMode, bagAct, openRoster, closeRoster, switchHunter, rosterMore, openMore } from './helpers.ts';
 
 const lifeWord = (p: Page) => p.locator('#view-status [data-death] [data-life]');
 
@@ -1052,5 +1052,72 @@ test('Sheet Build folds GM Edit hunter and Available titles by default, and Bag 
     await eq.locator('[data-unequip="weapon"]').tap();
     await expect(bladeCard).toBeVisible();
     await expect(tog).toBeHidden();
+  });
+});
+
+test('header hunter chip owns switch, add, rename, and delete in one Roster window while Sheet Build shows a one-line pointer', async ({ device }) => {
+  const p = (await device('d20-roster')).page;
+  await onboardPlayer(p, 'Sera Lin');
+  await dismissAll(p, 4);
+  await p.evaluate(() => hunterApp.store.update((s: any) => { s.rulesOverrides.solo = { personal: false }; }, 'test-setup'));
+
+  await test.step('Sheet Build omits the Party panel and shows a one-line pointer that opens the Roster window', async () => {
+    await statusTab(p, 'build');
+    await expect(p.locator('#view-status [data-panel="party"]')).toHaveCount(0);
+    const ptr = p.locator('#view-status [data-roster-ptr]');
+    await expect(ptr).toBeVisible();
+    await expect(ptr).toContainText('Switch, add, rename, or delete hunters from the header.');
+    await ptr.locator('[data-open-roster]').tap();
+    await expect(p.locator('.roster-ov.show .roster-win')).toBeVisible();
+    await closeRoster(p);
+    // Pointer hides on other Sheet tabs
+    await statusTab(p, 'live');
+    await expect(ptr).toBeHidden();
+  });
+
+  await test.step('header chip opens Roster to add, rename, switch, and delete hunters', async () => {
+    await expect(p.locator('#hunter-name')).toHaveText('Sera Lin');
+    const roster = await openRoster(p);
+    await expect(roster.locator('[data-roster-count]')).toHaveText(/^1 hunter$/);
+    await roster.locator('[data-padd]').tap();
+    const addWin = p.locator('.sys-overlay.show');
+    await addWin.locator('input').fill('Kael Voss');
+    await addWin.locator('.sys-actions button.primary').tap();
+    await expect(p.locator('.roster-ov.show')).toHaveCount(0);
+    await expect(p.locator('#hunter-name')).toHaveText('Kael Voss');
+    expect((await activeHunter(p)).name).toBe('Kael Voss');
+
+    // Rename Kael Voss via ⋯
+    await rosterMore(p, 'Kael Voss', 'Rename');
+    const renWin = p.locator('.sys-overlay.show');
+    await renWin.locator('input').fill('Kael Renamed');
+    await renWin.locator('.sys-actions button.primary').tap();
+    await expect(p.locator('#hunter-name')).toHaveText('Kael Renamed');
+    await expect(p.locator('.roster-ov.show [data-plist] .roster-nm')).toHaveText(['Sera Lin', 'Kael Renamed']);
+    await closeRoster(p);
+
+    // Switch back to Sera Lin via Roster
+    await switchHunter(p, 'Sera Lin');
+    await expect(p.locator('.roster-ov.show')).toHaveCount(0);
+    await expect(p.locator('#hunter-name')).toHaveText('Sera Lin');
+    expect((await activeHunter(p)).name).toBe('Sera Lin');
+
+    // Delete Kael Renamed via ⋯ and typed confirmation
+    await rosterMore(p, 'Kael Renamed', 'Delete');
+    const delWin = p.locator('.sys-overlay.show');
+    await delWin.locator('input').fill('Kael Renamed');
+    await delWin.locator('.sys-actions button.danger').tap();
+    await expect(p.locator('.roster-ov.show [data-plist] .roster-nm')).toHaveText(['Sera Lin']);
+    await closeRoster(p);
+  });
+
+  await test.step('Find opens the Roster window by Roster or legacy Party alias', async () => {
+    await openMore(p);
+    await p.locator('#find-input').fill('Party');
+    await expect(p.locator('#find-results button.find-item', { hasText: 'Roster' }).first()).toBeVisible();
+    await p.locator('#find-results button.find-item', { hasText: 'Roster' }).first().tap();
+    await expect(p.locator('.roster-ov.show .roster-win')).toBeVisible();
+    await p.keyboard.press('Escape');
+    await expect(p.locator('.roster-ov.show')).toHaveCount(0);
   });
 });

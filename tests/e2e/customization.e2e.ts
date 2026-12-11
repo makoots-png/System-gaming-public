@@ -1,5 +1,5 @@
 import { NOT_SAVED } from '../../src/core/store-life.ts';
-import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, settingsTab, openMore, activeHunter, save, roomHeaders, adhoc, type Page } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab, settingsTab, openMore, activeHunter, save, roomHeaders, adhoc, openRoster, closeRoster, switchHunter, type Page } from './helpers.ts';
 
 const status = '#view-status ';
 const win = '.sys-overlay.show';
@@ -111,10 +111,10 @@ test('Settings groups General, Display, Sound & Alerts, and Save & Backup across
     await hourInput.dispatchEvent('change');
     expect((await save(page)).settings.dailyResetHour).toBe(4);
 
-    // Pointer to the roster opens Sheet > Build > Party where renaming lives
+    // Pointer to the roster opens the header Roster window where renaming lives
     await page.locator('#view-settings [data-open-roster]').tap();
-    await expect(page).toHaveURL(/#\/status\/build\/party$/);
-    await expect(page.locator('#view-status [data-panel="party"]')).toBeVisible();
+    await expect(page.locator('.roster-ov.show .roster-win')).toBeVisible();
+    await closeRoster(page);
 
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.hunterApp && hunterApp.store);
@@ -224,8 +224,9 @@ test('a player picks an emblem and color for the hunter and sees the badge on th
 
   await page.evaluate(() => hunterApp.store.update((d: any) => { d.hunters.push({ name: 'Mira', emblem: 'moon', color: '#c79bff', daily: { lastCheckedKey: d.world.lastDailyKey } }); }, 'test-setup'));
   await dismissAll(page);
-  await statusTab(page, 'build');
-  await expect(page.locator(`${status}[data-plist] .hb`)).toHaveCount(2);
+  const roster = await openRoster(page);
+  await expect(roster.locator('[data-plist] .hb')).toHaveCount(2);
+  await closeRoster(page);
 });
 
 test('a player saves gear sets, swaps them in one tap, keeps them when the GM lowers the cap, and in a fight no gear changes', async ({ device }) => {
@@ -464,12 +465,14 @@ test('alone, a player switches to GM mode from More and back, adds a hunter from
   });
 
   await test.step('a new hunter is added and shown; picking the first shows it again', async () => {
-    await page.locator('#hunter-sel').selectOption('__new');
+    const roster = await openRoster(page);
+    await roster.locator('[data-padd]').tap();
     await page.locator(`${win} input`).fill('Second Hunter');
     await tapWin(page, 'Confirm');
     await expect.poll(async () => (await activeHunter(page)).name).toBe('Second Hunter');
+    await expect(page.locator('.roster-ov.show')).toHaveCount(0);
     expect((await save(page)).hunters.map((h: { name: string }) => h.name)).toContain('Kai Test');
-    await page.locator('#hunter-sel').selectOption(first);
+    await switchHunter(page, first);
     await expect.poll(async () => (await activeHunter(page)).id).toBe(first);
   });
 });

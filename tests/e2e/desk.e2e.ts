@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, createRoom, go, statusTab, workshopTab, gmTab, gmAction, inspectHunter, chooseList, gateAct, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, createRoom, go, statusTab, workshopTab, gmTab, gmAction, inspectHunter, chooseList, gateAct, switchHunter, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
 
 const DESK_SIZES = [LAPTOP, DESKTOP, WIDE] as const;
 
@@ -301,11 +301,11 @@ test('at 1280 and 1920 Status splits into Live, Gear, Skills, and Build with per
     const build = await colMetrics();
     expect(build.ordered).toBe(true);
     expect(build.ids[0]).toEqual(['attributes', 'classes']);
-    expect(build.ids[1]).toEqual(['titles', 'chronicle', 'party', 'gm-edit']);
+    expect(build.ids[1]).toEqual(['titles', 'chronicle', 'gm-edit']);
 
-    // Switching hunter via #hunter-sel keeps the active sub-tab
+    // Switching hunter via the header Roster window keeps the active sub-tab
     const miraId = await gm.evaluate(() => hunterApp.store.get().hunters.find((h: any) => h.name === 'Mira Vale').id as string);
-    await gm.locator('#hunter-sel').selectOption(miraId);
+    await switchHunter(gm, miraId, true);
     await expect(gm.locator('#view-status [data-status-tab="build"]')).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -349,7 +349,7 @@ test('at 1280 and 1920 Status splits into Live, Gear, Skills, and Build with per
     await expect(cols).toHaveClass(/panels-c3/);
     const buildW = await colMetrics();
     expect(buildW.ordered).toBe(true);
-    expect(buildW.ids).toEqual([['attributes'], ['classes', 'titles'], ['chronicle', 'party', 'gm-edit']]);
+    expect(buildW.ids).toEqual([['attributes'], ['classes', 'titles'], ['chronicle', 'gm-edit']]);
   });
 
   await test.step('below 1100 each Status tab unwraps to a flat phone stack in DOM order', async () => {
@@ -360,7 +360,7 @@ test('at 1280 and 1920 Status splits into Live, Gear, Skills, and Build with per
     const directIds = () => gm.evaluate(() =>
       [...document.querySelectorAll('#view-status .panels > [data-panel]')].map(p => (p as HTMLElement).dataset.panel),
     );
-    expect(await directIds()).toEqual(['attributes', 'classes', 'titles', 'chronicle', 'party', 'gm-edit']);
+    expect(await directIds()).toEqual(['attributes', 'classes', 'titles', 'chronicle', 'gm-edit']);
     await statusTab(gm, 'skills');
     expect(await directIds()).toEqual(['skills']);
     await statusTab(gm, 'gear');

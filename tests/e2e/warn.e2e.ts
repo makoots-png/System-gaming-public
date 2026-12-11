@@ -4,7 +4,7 @@
 import { mkdir } from 'node:fs/promises';
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, enableEditMode, gateAct, questAct, type Page } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, gateAct, questAct, rosterMore, closeRoster, type Page } from './helpers.ts';
 
 const V4 = 'hunter-system-v5';
 const SHOT_DIR = process.env.E2E_SHOT_DIR || '';
@@ -144,10 +144,7 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
     }, 'test-setup'));
     await statusTab(page, 'build');
 
-    const row = page.locator('#view-status [data-panel="party"] li', { hasText: 'Spare Test' });
-    await expect(row.locator('[data-pdel]')).toBeHidden();
-    await enableEditMode(page, page.locator('#view-status [data-panel="party"]'));
-    await row.locator('[data-pdel]').tap();
+    await rosterMore(page, 'Spare Test', 'Delete');
     await expectVariant1(page, viewport.width);
     const win = page.locator('.sys-overlay.show .sys-window.sys-warn');
     await expect(win.locator('.n-big')).toHaveText('Delete Spare Test?');
@@ -169,7 +166,8 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
     await expect(win.locator('.sys-err')).toHaveText('');
     await page.keyboard.press('Enter');
     await expect(win).toHaveCount(0);
-    await expect(row).toHaveCount(0);
+    await expect(page.locator('.roster-ov.show [data-plist] li', { hasText: 'Spare Test' })).toHaveCount(0);
+    await closeRoster(page);
 
     // Reset campaign accepts lowercase "reset"
     await go(page, 'data');

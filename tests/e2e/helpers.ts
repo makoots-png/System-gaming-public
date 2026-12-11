@@ -795,3 +795,53 @@ export async function skillAct(page: Page, card: Locator, act: 'use' | keyof typ
   }
   await rowMore(page, card, SKILL_ACT_LABELS[act], mouse);
 }
+
+/** Opens the header Roster window (`#hunter-chip` -> `.roster-ov.show .roster-win`) if not already open. */
+export async function openRoster(page: Page, mouse = false): Promise<Locator> {
+  const win = page.locator('.roster-ov.show .roster-win');
+  if (await win.count()) {
+    await expect(win).toBeVisible();
+    return win;
+  }
+  const chip = page.locator('#hunter-chip');
+  if (mouse) await chip.click(); else await chip.tap();
+  await expect(win).toBeVisible();
+  return win;
+}
+
+/** Closes the Roster window if open. */
+export async function closeRoster(page: Page, mouse = false): Promise<void> {
+  const done = page.locator('.roster-ov.show [data-roster-done]');
+  if (!(await done.count())) return;
+  if (mouse) await done.click(); else await done.tap();
+  await expect(page.locator('.roster-ov.show')).toHaveCount(0);
+}
+
+/** Finds a hunter row in the open Roster window by hunter id (`h...`) or visible name. */
+export function rosterRow(win: Locator, who: string): Locator {
+  return /^h\d+$/.test(who)
+    ? win.locator(`[data-plist] li[data-hunter="${who}"]`)
+    : win.locator('[data-plist] li', { hasText: who });
+}
+
+/** Opens the Roster window and switches to `who` (hunter id or name). Leaves any follow-up "PLAY AS ...?" window open. */
+export async function switchHunter(page: Page, who: string, mouse = false): Promise<void> {
+  const press = (loc: Locator) => (mouse ? loc.click() : loc.tap());
+  const win = await openRoster(page, mouse);
+  const row = rosterRow(win, who);
+  await expect(row).toBeVisible();
+  const btn = row.locator('[data-pset]');
+  if (await btn.count()) {
+    await press(btn);
+  } else {
+    await closeRoster(page, mouse);
+  }
+}
+
+/** Opens the Roster window, taps "⋯" on `who`'s row, and picks `Rename` or `Delete`. */
+export async function rosterMore(page: Page, who: string, label: 'Rename' | 'Delete', mouse = false): Promise<void> {
+  const win = await openRoster(page, mouse);
+  const row = rosterRow(win, who);
+  await expect(row).toBeVisible();
+  await rowMore(page, row, label, mouse);
+}

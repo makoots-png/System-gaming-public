@@ -542,7 +542,6 @@ export function register(app) {
     else { const rgb = hexRgb(colorOf(store.active())), m = f => rgb.map(v => Math.round(v * f)).join(','); st.setProperty('--acc-rgb', rgb.join(',')); st.setProperty('--acc2-rgb', m(0.85)); st.setProperty('--deep-rgb', m(0.3)); st.setProperty('--deep2-rgb', m(0.45)); }
     if (p.motion === 'os') delete root.dataset.motion; else root.dataset.motion = p.motion;
     root.dataset.haptics = p.haptics ? 'on' : 'off';
-    const sel = document.getElementById('hunter-sel'); if (sel) sel.style.borderColor = colorOf(store.active());
     const chip = document.getElementById('hunter-chip'); if (chip) chip.style.borderColor = colorOf(store.active());
   }
   const setPref = patch => { store.setPrefs(patch); applyPrefs(); app.emit('prefs'); };

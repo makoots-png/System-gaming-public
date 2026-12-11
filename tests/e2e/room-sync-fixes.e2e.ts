@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, openHpAdjust, gmAction, inspectHunter, activeHunter, chooseList, gmRoomHeaders, roomHeaders, enableEditMode, type Page } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, openApp, createRoom, dismissAll, answerWindow, go, statusTab, openHpAdjust, gmAction, inspectHunter, activeHunter, chooseList, gmRoomHeaders, roomHeaders, switchHunter, rosterMore, closeRoster, type Page } from './helpers.ts';
 
 const roomView = '#view-room';
 const removedWindow = (page: Page) => page.locator('.sys-overlay.show', { hasText: 'Removed from room' });
@@ -693,7 +693,7 @@ test('a player who plays as another hunter is told an award the GM sent just bef
   });
 
   await test.step('the player plays as Mia Test, then the phone reads the room again', async () => {
-    await player.locator('#hunter-sel').selectOption(mia);
+    await switchHunter(player, mia);
     await answerWindow(player, 'PLAY AS MIA TEST?', 'Play as Mia Test');
     await player.context().setOffline(false);
   });
@@ -722,16 +722,12 @@ test('a player whose hunter is locked to another device deletes it, and the GM s
   });
 
   await test.step('the player deletes Kai Test, and the GM sees Mia Test well before the locked sheet\'s 30 s retry', async () => {
-    await statusTab(player, 'build');
-    const partyPanel = player.locator('#view-status [data-panel="party"]');
-    const pdel = partyPanel.locator('li', { hasText: 'Kai Test' }).locator('[data-pdel]');
-    await expect(pdel).toBeHidden();
-    await enableEditMode(player, partyPanel);
-    await pdel.tap();
+    await rosterMore(player, 'Kai Test', 'Delete');
     const win = player.locator('.sys-overlay.show');
     await expect(win).toContainText('Delete Kai Test?');
     await win.locator('input').fill('Kai Test');
     await win.locator('.sys-actions button.danger').tap();
+    await closeRoster(player);
     await expect(gm.locator('#gm-board .gm-card.remote', { hasText: 'Mia Test' })).toHaveCount(1, { timeout: 10_000 });
     await expect(kaiCard(gm)).toHaveCount(0);
   });
@@ -740,7 +736,7 @@ test('a player whose hunter is locked to another device deletes it, and the GM s
 test('a "Play as" window answered after the player left the room shows that hunter and binds nothing', async ({ device }) => {
   const { code } = await gmWithRoom(device);
   const { player, kai, mia } = await playerWithTwo(device, code);
-  await player.locator('#hunter-sel').selectOption(mia);
+  await switchHunter(player, mia);
   const ask = player.locator('.sys-overlay.show', { hasText: 'PLAY AS MIA TEST?' });
   await expect(ask).toBeVisible();
   // setup: the phone leaves the room while the window is open (the window covers the Room view's Leave)

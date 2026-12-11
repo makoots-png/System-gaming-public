@@ -8,7 +8,6 @@ import { RULES, rules } from './edge/rules.ts';
 import * as sprites from './edge/sprites.ts';
 import { chooseMode, roleOf, seatOf } from './core/role.ts';
 import { atSettings } from './core/save-step.ts';
-import { createHunter } from './core/save.ts';
 import { visibleLocalHunters } from './core/party.ts';
 import { packPanels, panelDraw, panelDrawn, panelPlanFor } from './core/panel.ts';
 import { isReadOnlyWhy } from './core/store-life.ts';
@@ -132,6 +131,11 @@ export const app = {
     if (target.action === 'shop-editor') {
       ui.went();
       void app.api.inventory.openShopEditor();
+      return;
+    }
+    if (target.action === 'roster') {
+      ui.went();
+      void app.api.hunter.openRoster();
       return;
     }
     const want = addressOf(target);
@@ -787,29 +791,26 @@ document.addEventListener('click', e => {
   if (moreOpen && e.target.closest('#nav-bottom a[href="#/dice"], [data-journal-pill]')) setMoreOpen(false);
 });
 
-let hdrSig = '';
 function renderHeader() {
   const s = store.get(), hs = s.hunters, act = store.active();
   const at = seat(), gm = role() === 'gm', inRoom = at !== 'alone';
   const hasRemotes = at === 'gm' && app.api.sync.remoteSheets().length > 0;
   const shown = visibleLocalHunters(hs, { hasRemotes, R: rules() });
-  const chip = $('hunter-chip'), sel = $('hunter-sel');
+  const chip = $('hunter-chip'), nameEl = $('hunter-name'), rankEl = $('hunter-rank');
   if (chip) chip.hidden = hasRemotes && shown.length === 0;
-  const shownIds = new Set(shown.map(h => h.id));
-  const list = hs.filter(h => h.id === act.id || shownIds.has(h.id));
   const picked = act;
-  const sig = list.map(h => h.id + h.name).join('|');
-  if (sig !== hdrSig) {
-    hdrSig = sig;
-    sel.innerHTML = list.map(h => `<option value="${ui.esc(h.id)}">${ui.esc(h.name)}</option>`).join('') + '<option value="__new">+ New hunter</option>';
-  }
-  if (picked && sel.value !== picked.id) sel.value = picked.id;
-  const rankEl = $('hunter-rank');
-  if (rankEl && picked) {
+  if (picked) {
+    if (nameEl && nameEl.textContent !== picked.name) nameEl.textContent = picked.name;
     const rk = picked.rank || 'E';
-    if (rankEl.textContent !== rk) rankEl.textContent = rk;
-    const cls = `hc-rank rank-${rk}`;
-    if (rankEl.className !== cls) rankEl.className = cls;
+    if (rankEl) {
+      if (rankEl.textContent !== rk) rankEl.textContent = rk;
+      const cls = `hc-rank rank-${rk}`;
+      if (rankEl.className !== cls) rankEl.className = cls;
+    }
+    if (chip) {
+      const aria = `Active hunter: ${picked.name}, Rank ${rk}. Open roster`;
+      if (chip.getAttribute('aria-label') !== aria) chip.setAttribute('aria-label', aria);
+    }
   }
   const pill = $('mode-pill');
   const pillFocused = document.activeElement === pill;
@@ -819,9 +820,9 @@ function renderHeader() {
   pill.setAttribute('aria-label', inRoom ? `Role in this room: ${gm ? 'GM' : 'Player'}. Tap to see why` : `Mode: ${gm ? 'GM' : 'Player'}. Tap to switch to ${gm ? 'Player' : 'GM'} mode`);
   if (pillFocused && pill.offsetParent === null) {
     const moreBtn = $('more-btn');
-    const hunterSel = $('hunter-sel');
+    const hunterChip = $('hunter-chip');
     const fallback = (moreBtn && moreBtn.offsetParent !== null) ? moreBtn
-      : (hunterSel && hunterSel.offsetParent !== null) ? hunterSel
+      : (hunterChip && hunterChip.offsetParent !== null) ? hunterChip
         : $('main');
     if (fallback) fallback.focus({ preventScroll: true });
   }
@@ -834,16 +835,8 @@ function renderHeader() {
   }
 }
 
-$('hunter-sel').addEventListener('change', async e => {
-  const sel = e.target;
-  if (sel.value === '__new') {
-    const name = await ui.promptText({ title: 'New hunter', label: 'Hunter name', value: '' });
-    // a hunter not added leaves the select on the active one
-    if (!name || !ui.wrote('System', store.apply('new-hunter', d => createHunter(d, name, app.rules(), new Date()).save))) sel.value = store.active().id;
-    return;
-  }
-  // a hunter not switched to (a refusal sync.switchTo told, or a Cancel in a room) leaves the select on the active one
-  if (!(await app.api.sync.switchTo(sel.value))) sel.value = store.active().id;
+$('hunter-chip').addEventListener('click', () => {
+  void app.api.hunter.openRoster();
 });
 
 const ROLE_IN_ROOM = { gm: 'You are the GM of this room.', player: 'You are a player in this room. Whoever created the room is the GM.' };

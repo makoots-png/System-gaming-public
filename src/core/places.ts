@@ -44,8 +44,8 @@ export type PlaceGroup = 'prep' | 'play' | 'reference' | 'phone';
 /** Where a place is surfaced. */
 export type PlaceShow = 'bar' | 'more' | 'inside';
 
-/** Special non-route shell actions opened by `app.open` (role-specific modals such as the GM shop stock editor). */
-export type PlaceAction = 'shop-editor';
+/** Special non-route shell actions opened by `app.open` (such as the GM shop stock editor or the hunter roster window). */
+export type PlaceAction = 'shop-editor' | 'roster';
 
 /** Target screen, optional sub-tab, and optional in-view part (panel, fold, section, or action sheet). */
 export type PlaceTarget = {
@@ -90,6 +90,8 @@ export type PlaceRow = {
   readonly moreWide?: true;
   /** View ids that light this bottom-bar item when active (e.g. Quests covers Gates). */
   readonly barCovers?: readonly ViewId[];
+  /** Optional shell action taken by `app.open` instead of routing for every role (e.g. hunter roster window). */
+  readonly action?: PlaceAction;
   /** Optional GM-only shell action taken by `app.open` instead of routing (e.g. Shop stock editor). */
   readonly gmAction?: PlaceAction;
   /** Marks this row as the canonical place for a registered top-level view. */
@@ -372,7 +374,7 @@ export const PLACES: readonly PlaceRow[] = [
   { id: 'status:classes', label: CLASS_UI_WORDS.panelTitle, group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'classes' }, shows: ['inside'], panel: 'classes' },
   { id: 'status:titles', label: 'Titles', group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'titles' }, shows: ['inside'], panel: 'titles' },
   { id: 'status:chronicle', label: CHRONICLE_WORDS.title, group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'chronicle' }, shows: ['inside'], panel: 'chronicle' },
-  { id: 'status:party', label: 'Party', group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'party' }, shows: ['inside'], panel: 'party' },
+  { id: 'roster', label: 'Roster', icon: '◈', group: null, who: 'both', target: { view: 'status', tab: 'build' }, shows: ['inside'], action: 'roster' },
   { id: 'status:gm-edit', label: 'GM: Edit hunter', group: null, who: 'gm', target: { view: 'status', tab: 'build', part: 'gm-edit' }, shows: ['inside'], panel: 'gm-edit' },
 
   // ── titled panels: Fight (combat) ──
@@ -428,7 +430,9 @@ export const PLACE_ALIASES: Readonly<Record<string, string>> = {
   tables: 'gm:tables',
   'roll-tables': 'gm:tables',
   'shop-stock': 'shop',
-  roster: 'status:party',
+  party: 'roster',
+  'status:party': 'roster',
+  hunters: 'roster',
 };
 
 /** Legacy multi-segment hash paths mapped to canonical place ids (e.g. Prep and House rules when they lived inside GM Table). */
@@ -521,6 +525,9 @@ export function addressOf(target: { readonly view: string; readonly tab?: string
 export function resolvePlace(id: string, role: Role = 'player', partOverride?: string): ResolvedPlace | null {
   const p = placeById(id);
   if (!p) return null;
+  if (p.action && !partOverride) {
+    return { ...p.target, action: p.action };
+  }
   if (role === 'gm' && p.gmAction && !partOverride) {
     return { ...p.target, action: p.gmAction };
   }

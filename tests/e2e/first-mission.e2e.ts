@@ -23,6 +23,7 @@ import {
   onboardGM,
   onboardPlayer,
   statusTab,
+  switchHunter,
   test,
 } from './helpers.ts';
 
@@ -297,7 +298,7 @@ test('solo GM run of The Empty Seat spends Tessa Corbin\'s 12 points, clears bot
   await test.step('Tessa Corbin starts with 12 unspent creation points and Cap: 9, and spending them brings her to 0 unspent', async () => {
     await go(gm, 'status');
     const tessaId = await gm.evaluate(name => hunterApp.store.get().hunters.find((h: any) => h.name === name).id as string, STARTER_UNSPENT_HUNTER);
-    await gm.locator('#hunter-sel').selectOption(tessaId);
+    await switchHunter(gm, tessaId);
     await expect(gm.locator('#view-status [data-cap-chip]')).toHaveText('Cap: 9');
     await statusTab(gm, 'build');
     await expect(gm.locator('#view-status [data-ap]')).toHaveText('12');

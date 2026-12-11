@@ -2,7 +2,7 @@
 // Waiting queue for reported uses & player words excluding trades, and self-contained action sheets).
 import { EXAMPLE_STORIES } from '../../src/core/registry/stories.ts';
 import { WORD_WORDS } from '../../src/core/sync/word.ts';
-import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmAction, gmSection, inspectHunter, activeHunter, answerWindow, bagAct, LAPTOP, SMALL_PHONE, adhoc } from './helpers.ts';
+import { test, expect, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmTab, gmAction, gmSection, inspectHunter, activeHunter, answerWindow, bagAct, openRoster, closeRoster, switchHunter, LAPTOP, SMALL_PHONE, adhoc } from './helpers.ts';
 
 test('GM Table is live play only and Prep is its own view with Make row, Story running pill, and Roll table to Quest sheet', async ({ device }) => {
   const gm = (await device('gm', { viewport: SMALL_PHONE })).page;
@@ -213,16 +213,20 @@ test('live room: Inspector reads remoteSheets without extra sends, Waiting takes
   });
 });
 
-test('GM header dropdown keeps untouched Hunter when alone in a room, hides it when real players join, and keeps played local hunters', async ({ device }) => {
+test('GM header roster keeps untouched Hunter when alone in a room, hides it when real players join, and keeps played local hunters', async ({ device }) => {
   const gm = (await device('gm-hdr', { viewport: SMALL_PHONE })).page;
   const p1 = (await device('p1-hdr', { viewport: SMALL_PHONE })).page;
   await onboardGM(gm, '/', { includePregens: false });
   const code = await createRoom(gm);
   await go(gm, 'gm');
 
-  // No players yet: untouched Hunter stays in the header dropdown
+  // No players yet: untouched Hunter stays in the header chip and Roster window
   await expect(gm.locator('#hunter-chip')).toBeVisible();
-  await expect(gm.locator('#hunter-sel option')).toHaveText(['Hunter', '+ New hunter']);
+  await expect(gm.locator('#hunter-name')).toHaveText('Hunter');
+  let roster = await openRoster(gm);
+  await expect(roster.locator('[data-plist] .roster-nm')).toHaveText(['Hunter']);
+  await expect(roster.locator('[data-padd]')).toBeVisible();
+  await closeRoster(gm);
 
   // A real player joins: untouched Hunter disappears from the header without being deleted from the save
   await onboardPlayer(p1, 'Sora Header', code);
@@ -235,7 +239,7 @@ test('GM header dropdown keeps untouched Hunter when alone in a room, hides it w
     active: hunterApp.store.active().name,
   }))).toEqual({ saved: ['Hunter'], active: 'Hunter' });
 
-  // Adding a played local hunter brings the header dropdown back while keeping the active hunter selected until switched
+  // Adding a played local hunter brings the header chip back while keeping the active hunter shown until switched
   await gm.evaluate(() => {
     const s = hunterApp.store;
     const created = hunterApp.store.apply('new-local', (d: any) => {
@@ -245,28 +249,18 @@ test('GM header dropdown keeps untouched Hunter when alone in a room, hides it w
     if (!created.ok) throw new Error('failed to add local hunter');
   });
   await expect(gm.locator('#hunter-chip')).toBeVisible();
-  await expect(gm.locator('#hunter-sel option')).toHaveText(['Hunter', 'Dolan Local', '+ New hunter']);
-  const beforeSwitch = await gm.evaluate(() => ({
-    activeName: hunterApp.store.active().name,
-    activeId: hunterApp.store.active().id,
-    selValue: (document.getElementById('hunter-sel') as HTMLSelectElement).value,
-    checkedText: (document.getElementById('hunter-sel') as HTMLSelectElement).selectedOptions[0]?.textContent || '',
-  }));
-  expect(beforeSwitch.checkedText).toBe(beforeSwitch.activeName);
-  expect(beforeSwitch.selValue).toBe(beforeSwitch.activeId);
+  await expect(gm.locator('#hunter-name')).toHaveText('Hunter');
+  roster = await openRoster(gm);
+  await expect(roster.locator('[data-plist] .roster-nm')).toHaveText(['Hunter', 'Dolan Local']);
+  await closeRoster(gm);
 
-  // Switching the dropdown to Dolan Local makes Dolan active and hides the untouched placeholder
-  await gm.locator('#hunter-sel').selectOption({ label: 'Dolan Local' });
-  await expect(gm.locator('#hunter-sel option')).toHaveText(['Dolan Local', '+ New hunter']);
-  const afterSwitch = await gm.evaluate(() => ({
-    activeName: hunterApp.store.active().name,
-    activeId: hunterApp.store.active().id,
-    selValue: (document.getElementById('hunter-sel') as HTMLSelectElement).value,
-    checkedText: (document.getElementById('hunter-sel') as HTMLSelectElement).selectedOptions[0]?.textContent || '',
-  }));
-  expect(afterSwitch.activeName).toBe('Dolan Local');
-  expect(afterSwitch.checkedText).toBe(afterSwitch.activeName);
-  expect(afterSwitch.selValue).toBe(afterSwitch.activeId);
+  // Switching in the Roster window to Dolan Local makes Dolan active and hides the untouched placeholder
+  await switchHunter(gm, 'Dolan Local');
+  await expect(gm.locator('#hunter-name')).toHaveText('Dolan Local');
+  expect(await gm.evaluate(() => hunterApp.store.active().name)).toBe('Dolan Local');
+  roster = await openRoster(gm);
+  await expect(roster.locator('[data-plist] .roster-nm')).toHaveText(['Dolan Local']);
+  await closeRoster(gm);
 });
 
 test('GM launches a ready gate or active gate in 2 taps from GM Live -> Gate sheet, with Edit party and empty-party fallback', async ({ device }) => {

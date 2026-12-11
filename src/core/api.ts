@@ -301,6 +301,8 @@ export type GrantWritten = {
   readonly held: readonly { readonly who: { readonly hid: string } | { readonly key: string }; readonly statuses: readonly StatusIn[]; readonly refill: boolean }[];
 };
 export type HunterApi = {
+  /** Opens the single hunter roster window owned by `hunter.js` (switch, add, rename, delete hunters). */
+  openRoster(): Promise<void>;
   deleteHunter(hid: string): Promise<boolean>;
   parseAmount(text: string): { n: number; heal: boolean } | null;
   amountMsg(text: string): string;

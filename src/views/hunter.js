@@ -26,7 +26,7 @@ import { hallLocksRevive } from '../core/ledger-types.ts';
 import { setGold } from '../core/hunter/inventory.ts';
 import { setCrystal } from '../core/hunter/crystal.ts';
 import { GUILD_WORDS, guildSheetLine } from '../core/hunter/guild.ts';
-import { removeHunter } from '../core/party.ts';
+import { removeHunter, visibleLocalHunters } from '../core/party.ts';
 import { logLine, logged } from '../core/session-log.ts';
 import { editToggleHtml } from './edit-guard.ts';
 import { enhance, resetPick, searchable } from './pick.js';
@@ -190,6 +190,26 @@ ul.title-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1
 .af-pv{list-style:none;margin:0;padding:0;font-size:14px}
 .af-pv li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(27,74,110,.5)}
 .af-pv .up{color:var(--green)}
+.roster-win{display:flex;flex-direction:column;gap:12px;max-height:calc(100dvh - 32px - var(--sat) - var(--sab));overflow:hidden;padding:18px 20px 14px}
+.roster-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.roster-head-main{min-width:0}
+.roster-title{margin:0!important}
+.roster-sub{margin:2px 0 0;font-size:var(--fs-13);color:var(--cyan-dim);font-variant-numeric:tabular-nums}
+.roster-list-wrap{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.roster-list{margin:0;padding:0;list-style:none}
+.roster-row{flex-wrap:nowrap;align-items:center;gap:8px;padding:8px 10px}
+.roster-row>.hb{flex:0 0 auto;margin-right:0}
+.roster-row .r-main{flex:1 1 0;min-width:0}
+.roster-row .r-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.25}
+.roster-nm{overflow-wrap:anywhere}
+.roster-row .r-acts{flex:0 0 auto;flex-wrap:nowrap;align-items:center;gap:6px}
+.roster-row .r-acts button{flex:0 0 auto;min-height:var(--ctl-h)}
+.roster-tag{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan);border:1px solid var(--border-2);padding:1px 6px}
+.roster-acts{margin-top:0;padding-bottom:0}
+.roster-ptr{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:16px;padding:10px 2px 2px;border-top:1px solid var(--line-hair)}
+.roster-ptr[hidden]{display:none}
+.roster-ptr .rp-txt{flex:1 1 200px;min-width:0;font-size:var(--fs-13);color:var(--cyan-dim)}
+.roster-ptr .rp-btn{flex:0 0 auto;min-height:var(--ctl-h)}
 @media (max-width:720px){
   .row-li .r-acts button{flex:1 0 auto}
   ul.title-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -352,8 +372,124 @@ export function register(app) {
     return isStateChip(s.key) ? refuse('state-chip') : !def ? refuse('no-def') : app.api.combat.status(cid, { add: { key: s.key, def, rounds: s.rounds ?? null, tier: s.source.tier } });
   };
 
+  /** The one hunter roster window (switch, add, rename, delete); `sync.switchTo` stays the only switch path. */
+  function openRoster() {
+    if (document.querySelector('.roster-ov.show')) return Promise.resolve();
+    return new Promise(resolve => {
+      const trigger = document.activeElement;
+      const uid = 'rst' + Math.random().toString(36).slice(2, 7);
+      const state = { closed: false };
+      const el = ui.h(`<div class="overlay show roster-ov">
+        <div class="sys-window dlg-plain roster-win" role="dialog" aria-modal="true" aria-labelledby="${uid}-t">
+          <div class="roster-head">
+            <div class="roster-head-main">
+              <h2 class="n-big roster-title" id="${uid}-t">Roster</h2>
+              <p class="roster-sub" data-roster-count role="status" aria-live="polite"></p>
+            </div>
+            <button type="button" class="quiet" data-roster-done>Done</button>
+          </div>
+          <div class="roster-list-wrap">
+            <ul class="plain roster-list" data-plist></ul>
+          </div>
+          <div class="dlg-actions roster-acts">
+            <button type="button" class="primary" data-padd>Add hunter</button>
+          </div>
+        </div></div>`);
+      const win = el.firstElementChild;
+      const countEl = el.querySelector('[data-roster-count]');
+      const listEl = el.querySelector('[data-plist]');
+      const doneBtn = el.querySelector('[data-roster-done]');
+
+      const render = () => {
+        if (state.closed) return;
+        const s = store.get(), hs = s.hunters, act = store.active();
+        const at = app.seat(), hasRemotes = at === 'gm' && app.api.sync.remoteSheets().length > 0;
+        const shown = visibleLocalHunters(hs, { hasRemotes, R: rules() });
+        const shownIds = new Set(shown.map(h => h.id));
+        const list = hs.filter(h => h.id === act.id || shownIds.has(h.id));
+        const bound = at === 'player' ? app.api.sync.bound() : null;
+        const roomCode = at === 'player' ? app.api.sync.room() : null;
+        const baseCount = `${list.length} ${list.length === 1 ? 'hunter' : 'hunters'}`;
+        countEl.textContent = bound && roomCode && bound.id !== act.id
+          ? `${baseCount} \u00b7 ${bound.name} is in room ${roomCode}`
+          : baseCount;
+        setHTML(listEl, list.map(h => {
+          const isAct = h.id === act.id;
+          const isBoundOther = !!bound && bound.id === h.id && !isAct;
+          return `<li class="row-li roster-row${isAct ? ' on' : ''}" data-hunter="${esc(h.id)}">
+            ${app.api.identity.badge(h, 'sm')}
+            <div class="r-main">
+              <div class="r-name"><span class="roster-nm">${esc(h.name)}</span>${isAct ? ' <span class="tag-on">Active</span>' : ''}${isBoundOther ? ' <span class="roster-tag">In room</span>' : ''}</div>
+              <div class="r-sub">Lv. ${esc(h.level)} &middot; ${ui.rankBadge(h.rank)}${h.job ? ` &middot; ${esc(h.job)}` : ''}</div>
+            </div>
+            <div class="r-acts">
+              ${isAct ? '' : `<button type="button" data-pset="${esc(h.id)}" aria-label="Switch to ${esc(h.name)}">Switch</button>`}
+              <button type="button" class="icon-btn" data-act="more" data-pmore="${esc(h.id)}" aria-label="More for ${esc(h.name)}" aria-haspopup="dialog">⋯</button>
+            </div>
+          </li>`;
+        }).join(''));
+      };
+
+      const unsub = store.subscribe(() => render());
+      const done = () => {
+        if (state.closed) return;
+        state.closed = true;
+        unsub();
+        ui.closeWindow(me);
+        if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+        resolve(undefined);
+      };
+      const me = ui.openWindow('shelf', () => { document.body.appendChild(el); return { root: el, win }; }, e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); return; }
+        if (e.key === 'Tab') ui.trapTab(e, win);
+      });
+      ui.onBackdropDismiss(el, done);
+      el.addEventListener('roster-sync', () => render());
+      el.addEventListener('click', async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        const d = b.dataset;
+        if ('rosterDone' in d) { done(); return; }
+        if ('padd' in d) {
+          const name = await ui.promptText({ title: 'New hunter', label: 'Hunter name', value: '' });
+          if (name && ui.wrote('System', store.apply('new-hunter', s => createHunter(s, name, rules(), new Date()).save))) done();
+          return;
+        }
+        if (d.pset) {
+          const h = store.hunter(d.pset); if (!h) return;
+          if (await app.api.sync.switchTo(h.id)) done();
+          return;
+        }
+        if (d.pmore) {
+          const id = d.pmore, h = store.hunter(id); if (!h) return;
+          const pick = await ui.more(h.name, [
+            { label: 'Rename', value: 'rename' },
+            { label: 'Delete', value: 'delete', danger: true },
+          ]);
+          const cur = store.hunter(id);
+          if (!cur) return;
+          if (pick === 'rename') {
+            const name = await ui.promptText({ title: 'Rename hunter', label: 'Hunter name', value: cur.name });
+            if (name) ui.wrote('! Hunter', onHunter(cur.id, 'rename', x => rename(x, name)));
+          } else if (pick === 'delete') {
+            const deleted = await api.deleteHunter(cur.id);
+            if (deleted && !state.closed && !win.contains(document.activeElement)) doneBtn.focus({ preventScroll: true });
+          }
+        }
+      });
+
+      render();
+      void motion.enter(win);
+      void motion.enter(el, 'fade');
+      doneBtn.focus({ preventScroll: true });
+    });
+  }
+  const syncOpenRoster = () => document.querySelector('.roster-ov.show')?.dispatchEvent(new Event('roster-sync'));
+  app.on('sync:sheets', syncOpenRoster);
+  app.on('sync:status', syncOpenRoster);
+
   // ── app.api.hunter (§B5) ──
   const api = app.api.hunter = {
+    openRoster,
     // shared numeric HP entry (P01): '7' = damage 7, '+12' = heal 12, '-3' = damage 3; null when not a whole number 1..99999
     // R01: delete a local hunter. Typed-name confirm, backup first; deleting the last one makes a fresh hunter instead of refusing
     async deleteHunter(hid) {
@@ -569,8 +705,8 @@ export function register(app) {
     },
     build: {
       top: ['table-banner'],
-      desktop: [['attributes', 'keystones', 'classes'], ['titles', 'chronicle', 'party', 'gm-edit']],
-      wide: [['attributes', 'keystones'], ['classes', 'titles'], ['chronicle', 'party', 'gm-edit']],
+      desktop: [['attributes', 'keystones', 'classes'], ['titles', 'chronicle', 'gm-edit']],
+      wide: [['attributes', 'keystones'], ['classes', 'titles'], ['chronicle', 'gm-edit']],
     },
   };
   /** Syncs the Status sub-tab bar with the active tab, unspent points badge, and pending allocation mark. */
@@ -608,6 +744,11 @@ export function register(app) {
         app.api.inventory.openTab(part);
         return;
       }
+      if (part === 'party') {
+        const ptr = el.closest('#view-status')?.querySelector('[data-roster-ptr]');
+        if (ptr instanceof HTMLElement) ptr.scrollIntoView({ block: 'start' });
+        return;
+      }
       const panelEl = el.closest('#view-status')?.querySelector(`[data-panel="${globalThis.CSS.escape(part)}"]`);
       if (panelEl instanceof HTMLElement) {
         const fold = panelEl.querySelector('details[data-raw-fold]');
@@ -618,6 +759,15 @@ export function register(app) {
     mount(el) {
       el.insertAdjacentHTML('afterbegin', `<nav class="status-tabs seg" role="tablist" aria-label="Sheet sections">${STATUS_TABS.map(t =>
         `<button type="button" role="tab" data-status-tab="${t.id}" aria-selected="${t.id === 'live'}" tabindex="${t.id === 'live' ? 0 : -1}">${esc(t.label)}${t.id === 'build' ? '<span class="st-n" data-st-pts hidden></span>' : ''}</button>`).join('')}</nav>`);
+      const sec = el.closest('#view-status');
+      if (sec) {
+        const ptr = ui.h('<div class="roster-ptr" data-roster-ptr hidden><span class="rp-txt">Switch, add, rename, or delete hunters from the header.</span><button type="button" class="quiet rp-btn" data-open-roster>Open roster</button></div>');
+        ptr.hidden = app.tab('status') !== 'build';
+        ptr.addEventListener('click', e => {
+          if (e.target.closest('[data-open-roster]')) void api.openRoster();
+        });
+        sec.appendChild(ptr);
+      }
       drawStatusTabs(el);
       el.addEventListener('click', e => {
         const b = e.target.closest('[data-status-tab]'); if (!b) return;
@@ -637,7 +787,11 @@ export function register(app) {
         activateStatusTab(el, next, true);
       });
     },
-    update(el) { drawStatusTabs(el); } });
+    update(el) {
+      drawStatusTabs(el);
+      const ptr = el.closest('#view-status')?.querySelector('[data-roster-ptr]');
+      if (ptr instanceof HTMLElement) ptr.hidden = app.tab('status') !== 'build';
+    } });
   const setHTML = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } };
   const setVal = (i, v) => { if (i && document.activeElement !== i && i.value !== String(v)) i.value = v; };
   const rollStatCheck = (hid, rawKey) => {
@@ -1337,40 +1491,6 @@ export function register(app) {
           <div class="r-acts"><button type="button" data-grant-title="${esc(s.key)}" aria-label="Grant title ${esc(s.name)}">Grant</button></div></li>`).join(''));
       el.querySelector('[data-tgm]').hidden = !gm;
       if (!gm) { el.querySelector('[data-tform]').hidden = true; editingTitle = null; }
-    },
-  });
-
-  // ═══ Panel: Party ═══
-  app.registerPanel({
-    view: 'status', id: 'party', tab: 'build', order: 30, title: 'Party',
-    mount(el) {
-      el.innerHTML = `<ul class="plain" data-plist></ul><div class="bar-ctrl"><button type="button" class="primary" data-padd>Add hunter</button>${editToggleHtml()}</div>`;
-      el.addEventListener('click', async e => {
-        const b = e.target.closest('button'); if (!b) return;
-        const d = b.dataset, hs = store.get().hunters;
-        if ('padd' in d) {
-          const name = await ui.promptText({ title: 'New hunter', label: 'Hunter name', value: '' });
-          if (name) ui.wrote('System', store.apply('new-hunter', s => createHunter(s, name, rules(), new Date()).save));
-          return;
-        }
-        const h = d.pset || d.pren || d.pdel ? store.hunter(d.pset || d.pren || d.pdel) : null; if (!h) return;
-        if (d.pset) return app.api.sync.switchTo(h.id); // S03
-        if (d.pren) {
-          const name = await ui.promptText({ title: 'Rename hunter', label: 'Hunter name', value: h.name });
-          if (name) ui.wrote('! Hunter', onHunter(h.id, 'rename', x => rename(x, name)));
-          return;
-        }
-        if (d.pdel) { await api.deleteHunter(h.id); return; }
-      });
-    },
-    update(el) {
-      const hs = store.get().hunters, act = store.active().id;
-      setHTML(el.querySelector('[data-plist]'), hs.map(h => `<li class="row-li${h.id === act ? ' on' : ''}" data-hunter="${esc(h.id)}">
-        <div class="r-main"><div class="r-name">${app.api.identity.badge(h, 'sm')}${esc(h.name)} ${h.id === act ? '<span class="tag-on">Active</span>' : ''}</div>
-        <div class="r-sub">Lv. ${esc(h.level)} &middot; ${ui.rankBadge(h.rank)} ${h.job ? ` &middot; ${esc(h.job)}` : ''}</div></div>
-        <div class="r-acts">${h.id === act ? '' : `<button type="button" data-pset="${esc(h.id)}">Switch</button>`}
-        <button type="button" data-pren="${esc(h.id)}" aria-label="Rename ${esc(h.name)}">Rename</button>
-        <button type="button" class="danger" data-pdel="${esc(h.id)}" data-edit-del aria-label="Delete ${esc(h.name)}" title="Delete ${esc(h.name)}">Delete</button></div></li>`).join(''));
     },
   });
 

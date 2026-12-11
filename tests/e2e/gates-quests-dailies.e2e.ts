@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, gateAct, questAct, bagAct, skillAct, rowMoreLabels, adhoc, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, gateAct, questAct, bagAct, skillAct, rowMoreLabels, switchHunter, adhoc, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -1106,14 +1106,14 @@ test('a GM editing one hunter\'s quest who picks another hunter sees the form cl
   const titles = (i: number) => page.evaluate(n => hunterApp.store.get().hunters[n].quests.map((q: any) => q.title), i);
   const [first, second] = await page.evaluate(() => hunterApp.store.get().hunters.slice(0, 2).map((h: any) => h.id));
   await page.evaluate(h => hunterApp.api.quests.issue([h], { kind: 'side', title: 'Clear the den', objectives: [{ label: 'Goblins', target: 3 }] }), first);
-  await page.locator('#hunter-sel').selectOption(first);
+  await switchHunter(page, first);
   await go(page, 'quests');
   const before = await titles(1);
   const card = page.locator('#view-quests .qc', { hasText: 'Clear the den' });
   await card.locator('[data-edit]').tap();
   await expect(form).toBeVisible();
   await form.locator('[name=title]').fill('Copied over');
-  await page.locator('#hunter-sel').selectOption(second);
+  await switchHunter(page, second);
   await expect(form).toBeHidden();
   expect(await titles(1)).toEqual(before);
   expect((await titles(0)).includes('Copied over')).toBe(false);

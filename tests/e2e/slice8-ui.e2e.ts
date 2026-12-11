@@ -1,7 +1,7 @@
 // Games UI Slice 8: compact visual grids (Bestiary, Inventory, Titles), Edit mode delete guard,
 // ghost HP bar & single-pulse active turn ring (honoring reduced motion), and desktop hover tooltips.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, onboardDesktopPlayer, createRoom, dismissAll, go, statusTab, settingsTab, openHpAdjust, inspectHunter, gateByName, gateAct, enableEditMode, adhoc, ROOM_CODE, SMALL_PHONE, DESKTOP } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, onboardDesktopPlayer, createRoom, dismissAll, go, statusTab, settingsTab, openHpAdjust, inspectHunter, gateByName, gateAct, enableEditMode, openRoster, closeRoster, adhoc, ROOM_CODE, SMALL_PHONE, DESKTOP } from './helpers.ts';
 
 async function startFightOnMap(page: Page): Promise<void> {
   const gate = await gateByName(page, 'Goblin Den');
@@ -119,6 +119,9 @@ test('Edit mode guard hides deletes during live play, resets on route change and
   await gm.evaluate(g => {
     const h = hunterApp.store.active();
     hunterApp.api.inventory.addItem(h.id, g);
+    hunterApp.store.update(() => {
+      h.titles.push({ id: 't_guard', name: 'Guard Title', desc: '', bonus: {} });
+    }, 'test-setup');
   }, adhoc({ name: 'Guard Dagger', rar: 'common', type: 'weapon', slot: 'weapon' }));
 
   // Bag, Skills, and Quests retire page-level Edit toggles (secondary actions and Delete/Remove sit under ⋯)
@@ -135,17 +138,18 @@ test('Edit mode guard hides deletes during live play, resets on route change and
   await go(gm, 'quests');
   await expect(gm.locator('#view-quests button[data-edit-mode]')).toHaveCount(0);
 
-  // Screens with inline deletes (Party) still guard deletes behind Edit, reset on route change, and never persist across reload
+  // Party panel is gone (replaced by the header Roster window with ⋯); Titles still guards inline deletes behind Edit
   await statusTab(gm, 'build');
-  const party = gm.locator('[data-panel="party"]');
-  const delBtn = party.locator('li', { hasText: 'Brakk Ironhide' }).locator('[data-pdel]');
-  const renameBtn = party.locator('li', { hasText: 'Brakk Ironhide' }).locator('[data-pren]');
+  await expect(gm.locator('[data-panel="party"]')).toHaveCount(0);
+  const titles = gm.locator('[data-panel="titles"]');
+  const delBtn = titles.locator('li', { hasText: 'Guard Title' }).locator('[data-tdel]');
+  const editBtn = titles.locator('li', { hasText: 'Guard Title' }).locator('[data-tedit]');
   await expect(delBtn).toBeHidden();
-  await expect(renameBtn, 'non-destructive Rename button stays visible').toBeVisible();
+  await expect(editBtn, 'non-destructive Edit button stays visible').toBeVisible();
 
-  await enableEditMode(gm, party);
+  await enableEditMode(gm, titles);
   await expect(delBtn).toBeVisible();
-  await expect(party.locator('button[data-edit-mode]:visible').first()).toHaveText('Done');
+  await expect(titles.locator('button[data-edit-mode]:visible').first()).toHaveText('Done');
 
   // Auto-resets off on route change
   await go(gm, 'quests');
@@ -154,13 +158,13 @@ test('Edit mode guard hides deletes during live play, resets on route change and
   await expect(delBtn).toBeHidden();
 
   // Never persists across reload
-  await enableEditMode(gm, party);
+  await enableEditMode(gm, titles);
   await expect(delBtn).toBeVisible();
   await gm.reload();
   await statusTab(gm, 'build');
   await expect(delBtn).toBeHidden();
 
-  // Player sees no Edit toggle on GM-only delete screens (Bestiary, Gates, Titles) or retired screens (Quests, Bag, Skills)
+  // Player sees no Edit toggle on GM-only delete screens (Bestiary, Gates, Titles), retired screens (Quests, Bag, Skills), or the Roster window
   const player = (await device('player-guard')).page;
   await onboardPlayer(player, 'Mira Guard');
   await dismissAll(player, 4);
@@ -176,7 +180,11 @@ test('Edit mode guard hides deletes during live play, resets on route change and
   await expect(player.locator('[data-panel="skills"] button[data-edit-mode]:visible')).toHaveCount(0);
   await statusTab(player, 'build');
   await expect(player.locator('[data-panel="titles"] button[data-edit-mode]:visible')).toHaveCount(0);
-  await expect(player.locator('[data-panel="party"] button[data-edit-mode]:visible')).toHaveCount(1);
+  await expect(player.locator('[data-panel="party"]')).toHaveCount(0);
+  const roster = await openRoster(player);
+  await expect(roster.locator('button[data-edit-mode]')).toHaveCount(0);
+  await expect(roster.locator('[data-act="more"]')).toHaveCount(1);
+  await closeRoster(player);
 });
 
 test('ghost HP trail and single-pulse turn ring run in full motion and turn off under reduced motion', async ({ device }) => {

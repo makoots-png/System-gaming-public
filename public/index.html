@@ -35,11 +35,11 @@
     <div class="sys-title">System</div>
   </div>
   <div class="head-ctl">
-    <span class="hunter-chip" id="hunter-chip">
-      <label class="sr-only" for="hunter-sel">Active hunter</label>
-      <select id="hunter-sel" class="hunter-sel"></select>
+    <button type="button" class="hunter-chip" id="hunter-chip" aria-haspopup="dialog" aria-label="Roster">
+      <span class="hc-name" id="hunter-name"></span>
       <span class="hc-rank" id="hunter-rank" aria-hidden="true"></span>
-    </span>
+      <span class="hc-caret" aria-hidden="true">&#9662;</span>
+    </button>
     <button type="button" id="mode-pill" class="pill">PLAYER</button>
     <span id="journal-pill"></span>
     <button type="button" id="dice-toggle" class="pill desk-ctl" aria-label="Open dice roller" aria-expanded="false" aria-controls="dice-sheet">Dice</button>
