@@ -260,8 +260,10 @@ test('room player, mid-fight join, and joined wave lock sizedFor without resizin
   expect(wave1Start.sizedFor).toBe(1);
   expect(wave1Start.gobHp).toBe(expectedGobHp(1));
 
-  // Mid-fight join: GM taps "Add whole party" while Wave 1 is running -> late local hunters join, but sizedFor stays 1 and Goblin HP does NOT resize!
+  // Mid-fight join: GM opens Fight tools and taps "Add whole party" while Wave 1 is running -> late local hunters join, but sizedFor stays 1 and Goblin HP does NOT resize!
+  await gm.locator('#view-combat [data-tools-open]').tap();
   await gm.locator('#view-combat [data-addparty]').tap();
+  await gm.locator('#view-combat [data-toolsx]').tap();
   const afterMidJoin = await gm.evaluate(() => {
     const f = hunterApp.store.get().fight;
     const gob = f?.rows?.find((r: any) => r.name === 'Goblin');

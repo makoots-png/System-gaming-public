@@ -381,8 +381,10 @@ async function setupMap(device: DeviceFn): Promise<{ dev: Device; page: Page; ma
   await chooseList(page);
   await startGoblinDenFight(page);
   const combat = page.locator('#view-combat');
+  await combat.locator('[data-tools-open]').tap();
   await combat.locator('[data-qline]').fill('Cave Rat x15, E, brute');
   await combat.locator('[data-qadd]').tap();
+  await combat.locator('[data-toolsx]').tap();
   await combat.locator('[data-fview="map"]').tap();
   const map = combat.locator('[data-mapbox]');
   await expect(map.locator('.mp-tok')).toHaveCount(await page.evaluate(() => hunterApp.store.get().fight.rows.length));
