@@ -123,12 +123,16 @@ describe('the sentences a new person reads', () => {
     for (const [k, s] of Object.entries(AWAKENING_WORDS)) {
       if (k !== 'tag') expect(s).not.toMatch(/[—!;]/);
     }
+    expect(GM_SETUP_WORDS.sharedLabel).toBe('Use a shared table');
+    expect(GM_SETUP_WORDS.sharedLine).toBe('Paste a friend\'s pack code or pick a pack file.');
     const gmModalWords = [
       GM_SETUP_WORDS.title, GM_SETUP_WORDS.starterLabel, GM_SETUP_WORDS.starterLine,
-      GM_SETUP_WORDS.blankLabel, GM_SETUP_WORDS.blankLine, GM_SETUP_WORDS.pregensLabel,
+      GM_SETUP_WORDS.blankLabel, GM_SETUP_WORDS.blankLine,
+      GM_SETUP_WORDS.sharedLabel, GM_SETUP_WORDS.sharedLine,
+      GM_SETUP_WORDS.styleLabel, GM_SETUP_WORDS.pregensLabel,
       GM_SETUP_WORDS.createAndStart, GM_SETUP_WORDS.startOffline,
     ].join(' ').trim().split(/\s+/).length;
-    expect(gmModalWords).toBeLessThanOrEqual(35);
+    expect(gmModalWords).toBeLessThanOrEqual(50);
   });
 
   const oneSentence = { ROOM_IS, 'ROOM_PATH.gm': ROOM_PATH.gm, 'ROOM_PATH.player': ROOM_PATH.player };
@@ -208,8 +212,11 @@ describe('the sentences a new person reads', () => {
       { label: 'Close offer', referencedIn: notes, uiSource: classOfferSrc, uiFile: 'src/core/hunter/class-offer.ts' },
       { label: 'Clear gate', referencedIn: notes, uiSource: gatesSrc, uiFile: 'src/views/gates.js' },
       { label: GM_SETUP_WORDS.blankLabel, referencedIn: onboardSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
+      { label: GM_SETUP_WORDS.sharedLabel, referencedIn: firstRunSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
       { label: GM_SETUP_WORDS.createAndStart, referencedIn: firstRunSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
       { label: GM_SETUP_WORDS.startOffline, referencedIn: firstRunSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
+      { label: GM_SETUP_WORDS.createAndImport, referencedIn: firstRunSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
+      { label: GM_SETUP_WORDS.importOffline, referencedIn: firstRunSrc, uiSource: firstRunSrc, uiFile: 'src/core/first-run.ts' },
     ];
     for (const c of checks) {
       expect(c.referencedIn, `expected copy to reference "${c.label}"`).toContain(c.label);

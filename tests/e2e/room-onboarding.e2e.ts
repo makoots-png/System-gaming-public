@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openApp, openQuickstart, activeHunter, noonDate, ROOM_CODE } from './helpers.ts';
 import { ABOUT, AWAKENING_WORDS, BUILDER_WORDS, GM_SETUP_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
+import { RULE_PRESETS, activeRulePreset } from '../../src/core/rule-presets.ts';
 import { PREGENS, STARTER_GATE } from '../../src/core/starter.ts';
 import { TAKEOVER_WORDS } from '../../src/core/store-life.ts';
 import { freshSave } from '../../src/core/save.ts';
@@ -280,9 +281,11 @@ test('a new GM taps Run a Game, creates a room in one modal, lands on Room with 
 
   const win = await windowTitled(gm, GM_SETUP_WORDS.title);
   await expect(win.locator('[data-gm-kind="starter"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(win.locator('[data-gm-kind="shared"]')).toContainText(GM_SETUP_WORDS.sharedLabel);
+  await expect(win.locator('[data-gm-style="standard"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(win.locator('[data-pregens]')).not.toBeChecked();
   const modalWords = ((await win.locator('[role="dialog"]').innerText()).trim().split(/\s+/)).length;
-  expect(modalWords).toBeLessThanOrEqual(35);
+  expect(modalWords).toBeLessThanOrEqual(65);
   await win.locator('[data-obcreate]').tap();
 
   await expect(gm.locator(OB)).toHaveCount(0);
@@ -558,5 +561,169 @@ test('first-arrival A GATE HAS APPEARED personal-gate popup is deferred while tu
     await expect(gmPopup).toBeVisible({ timeout: 5_000 });
     await gmPopup.locator('.sys-actions button.primary').first().tap();
     await expect(gmPopup).toHaveCount(0);
+  });
+});
+
+test('GM setup offers three cards and a 4-chip Table Style row on Starter and Blank, applying the chosen style to the campaign and live room', async ({ device }) => {
+  await test.step('Blank campaign with Fast One-Shot applies its table rules and marks it Active on House rules', async () => {
+    const gm = (await device('gm-style-blank', { viewport: { width: 360, height: 640 } })).page;
+    await openApp(gm);
+    await gm.locator(`${OB} [data-gm]`).tap();
+    const win = await windowTitled(gm, GM_SETUP_WORDS.title);
+
+    await expect(win.locator('[data-gm-kind]')).toHaveCount(3);
+    await expect(win.locator('[data-gm-kind="shared"]')).toContainText(GM_SETUP_WORDS.sharedLabel);
+    await expect(win.locator('[data-gm-kind="shared"]')).toContainText(GM_SETUP_WORDS.sharedLine);
+    await expect(win.locator('[data-gm-style]')).toHaveCount(RULE_PRESETS.length);
+    await expect(win.locator('[data-gm-style="standard"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(win.locator('[data-gm-style-desc]')).toHaveText(RULE_PRESETS[0]!.line);
+    expect(await gm.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+    await win.locator('[data-gm-kind="blank"]').tap();
+    await expect(win.locator('[data-gm-styles-wrap]')).toBeVisible();
+    await expect(win.locator('[data-pregens-wrap]')).toBeHidden();
+
+    const oneshot = RULE_PRESETS.find(p => p.id === 'oneshot')!;
+    await win.locator('[data-gm-style="oneshot"]').tap();
+    await expect(win.locator('[data-gm-style="oneshot"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(win.locator('[data-gm-style-desc]')).toHaveText(oneshot.line);
+
+    await win.locator('[data-gmoffline]').tap();
+    await expect(gm.locator(OB)).toHaveCount(0);
+    await expect(gm).toHaveURL(/#\/gm$/);
+
+    const state = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      return {
+        mode: s.settings.mode,
+        onboarded: s.settings.onboarded,
+        gates: s.gates.length,
+        ov: s.rulesOverrides,
+        xpPerLevel: hunterApp.rules().xpPerLevel,
+        creationPoints: hunterApp.rules().fight.creationPoints,
+      };
+    });
+    expect(state.mode).toBe('gm');
+    expect(state.onboarded).toBe(true);
+    expect(state.gates).toBe(0);
+    expect(activeRulePreset(state.ov)).toBe('oneshot');
+    expect(state.xpPerLevel).toBe(50);
+    expect(state.creationPoints).toBe(18);
+
+    await go(gm, 'house-rules');
+    await expect(gm.locator('#hr-styles [data-hr-style="oneshot"] [data-hr-style-active]')).toBeVisible();
+  });
+
+  await test.step('Starter campaign with Gritty creates a live room whose rules sync to a joining player', async () => {
+    const gm = (await device('gm-style-room')).page;
+    await openApp(gm);
+    await gm.locator(`${OB} [data-gm]`).tap();
+    const win = await windowTitled(gm, GM_SETUP_WORDS.title);
+
+    await win.locator('[data-gm-style="gritty"]').tap();
+    await win.locator('[data-obcreate]').tap();
+    await expect(gm.locator(OB)).toHaveCount(0);
+    await expect(gm).toHaveURL(/#\/room$/);
+    await expect(gm.locator('#view-room [data-roomcode]')).toHaveText(ROOM_CODE);
+    const code = (await gm.evaluate(() => hunterApp.api.sync.room())) as string;
+
+    const gmSnap = await gm.evaluate(() => ({
+      gates: hunterApp.store.get().gates.map((g: any) => g.name),
+      ov: hunterApp.store.get().rulesOverrides,
+      restPerGate: hunterApp.rules().rest.perGate,
+    }));
+    expect(gmSnap.gates).toEqual([STARTER_GATE.name]);
+    expect(activeRulePreset(gmSnap.ov)).toBe('gritty');
+    expect(gmSnap.restPerGate).toBe(1);
+
+    const player = (await device('player-style-room')).page;
+    await onboardPlayer(player, 'Gritty Guest', code);
+    await expect.poll(() => player.evaluate(() => hunterApp.rules().rest.perGate), { timeout: 15_000 }).toBe(1);
+    expect(await player.evaluate(() => hunterApp.rules().levelUpRestore)).toBe(false);
+  });
+});
+
+test('GM setup Use a shared table starts a blank campaign and opens the Import window to bring in a friend\'s pack code', async ({ device }) => {
+  // Build a valid HS1 pack code on a friend's phone first.
+  const friend = (await device('friend-pack')).page;
+  await onboardGM(friend);
+  await friend.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.library.npcs = [];
+      d.library.statuses.ember = { label: 'Ember', desc: 'Slow burn.', ops: [{ op: 'damage', type: 'arcane', amount: { kind: 'number', value: 2 } }] };
+      d.monsters = [{
+        id: 'm991', name: 'Cinder Hound', rank: 'E', type: 'Beast', archetype: 'skirmisher', kind: 'normal',
+        tweak: {}, abilities: [], notes: [], xp: 80, extractable: true, desc: '', statuses: [], loot: { gold: 0, items: [] },
+      }];
+    }, 'test-setup');
+  });
+  await go(friend, 'workshop');
+  await friend.locator('#view-workshop [data-share-all]').tap();
+  await friend.locator('.sys-overlay.show .sys-actions button', { hasText: 'Everything' }).tap();
+  await friend.locator('.sys-overlay.show .sys-actions button', { hasText: 'Show a code' }).tap();
+  const codeBox = friend.locator('.sys-overlay.show [data-pack-code]');
+  await expect(codeBox).toHaveValue(/^HS1\./);
+  const code = await codeBox.inputValue();
+
+  await test.step('Use a shared table offline hides Table Style, opens Import custom content on a blank GM campaign, and imports the pasted code', async () => {
+    const gm = (await device('gm-shared-offline', { viewport: { width: 360, height: 640 } })).page;
+    await openApp(gm);
+    await gm.locator(`${OB} [data-gm]`).tap();
+    const win = await windowTitled(gm, GM_SETUP_WORDS.title);
+
+    await win.locator('[data-gm-kind="shared"]').tap();
+    await expect(win.locator('[data-gm-styles-wrap]')).toBeHidden();
+    await expect(win.locator('[data-pregens-wrap]')).toBeHidden();
+    await expect(win.locator('[data-obcreate]')).toHaveText(GM_SETUP_WORDS.createAndImport);
+    await expect(win.locator('[data-gmoffline]')).toHaveText(GM_SETUP_WORDS.importOffline);
+
+    await win.locator('[data-gmoffline]').tap();
+    await expect(gm.locator(OB)).toHaveCount(0);
+    await expect(gm).toHaveURL(/#\/gm$/);
+
+    const impWin = gm.locator('.sys-overlay.show', { hasText: 'Import custom content' });
+    await expect(impWin).toBeVisible();
+    await impWin.locator('[data-imp-code]').fill(code);
+    await expect(impWin.locator('[data-imp-preview]')).toBeVisible();
+    await expect(impWin.locator('[data-imp-lines] li')).toHaveText(['Statuses: 1', 'Monsters: 1']);
+    await impWin.locator('.sys-actions button', { hasText: 'Add alongside existing' }).tap();
+    await expect(impWin).toHaveCount(0);
+
+    const snap = await gm.evaluate(() => {
+      const s = hunterApp.store.get();
+      return {
+        mode: s.settings.mode,
+        onboarded: s.settings.onboarded,
+        gates: s.gates.length,
+        statuses: Object.keys(s.library.statuses),
+        monsters: s.monsters.map((m: any) => m.name),
+      };
+    });
+    expect(snap).toEqual({
+      mode: 'gm',
+      onboarded: true,
+      gates: 0,
+      statuses: ['ember'],
+      monsters: ['Cinder Hound'],
+    });
+  });
+
+  await test.step('Use a shared table with Create room and import lands on Room with the Import window open', async () => {
+    const gm = (await device('gm-shared-room')).page;
+    await openApp(gm);
+    await gm.locator(`${OB} [data-gm]`).tap();
+    const win = await windowTitled(gm, GM_SETUP_WORDS.title);
+
+    await win.locator('[data-gm-kind="shared"]').tap();
+    await win.locator('[data-obcreate]').tap();
+    await expect(gm.locator(OB)).toHaveCount(0);
+    await expect(gm).toHaveURL(/#\/room$/);
+    await expect(gm.locator('#view-room [data-roomcode]')).toHaveText(ROOM_CODE);
+
+    const impWin = gm.locator('.sys-overlay.show', { hasText: 'Import custom content' });
+    await expect(impWin).toBeVisible();
+    await impWin.locator('.sys-actions button[data-cancel]').tap();
+    await expect(impWin).toHaveCount(0);
+    await expect(gm.locator('#view-room [data-roomcode]')).toHaveText(ROOM_CODE);
   });
 });

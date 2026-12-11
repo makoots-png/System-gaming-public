@@ -30,10 +30,16 @@ export const GM_SETUP_WORDS = {
   starterLine: 'The Ledger gate and 4 allies.',
   blankLabel: 'Blank campaign',
   blankLine: 'Start empty with no gates.',
+  sharedLabel: 'Use a shared table',
+  sharedLine: 'Paste a friend\'s pack code or pick a pack file.',
+  styleLabel: 'Table style',
   pregensLabel: 'Add 4 sample hunters',
   createAndStart: 'Create room and start',
   startOffline: 'Start offline',
   startCampaign: 'Start campaign',
+  createAndImport: 'Create room and import',
+  importOffline: 'Import offline',
+  importCampaign: 'Import shared table',
 } as const;
 
 /** Unified Template and Scratch hunter builder copy (src/views/onboard.js). */

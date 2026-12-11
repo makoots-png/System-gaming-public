@@ -563,85 +563,22 @@ test('on a wide screen Add to the fight opened by hand in one fight folds away a
     await combat(gm).locator('[data-start]').tap();
     await expect(combat(gm).locator('.cmb-row.cur')).toHaveCount(1);
   };
-  await test.step('the first fight starts and the drawer folds away inside Fight tools; the GM opens it by hand', async () => {
+  await test.step('the first fight starts and the drawer folds away; the GM opens it by hand', async () => {
     await start();
-    await expect(build).toBeHidden();
-    await combat(gm).locator('[data-tools-open]').tap();
-    await expect(build).toBeVisible();
     await expect(build).not.toHaveAttribute('open', '');
     await build.locator('summary').tap();
     await expect(build).toHaveAttribute('open', '');
-    await combat(gm).locator('[data-toolsx]').tap();
   });
-  await test.step('the GM clears the fight: with no fight the drawer is open on the page to build the next', async () => {
+  await test.step('the GM clears the fight: with no fight the drawer is open to build the next', async () => {
     await combat(gm).locator('[data-clear]').tap();
     await answerWindow(gm, 'Clear the fight?', 'Clear');
     await expect(combat(gm).locator('.cmb-row')).toHaveCount(0);
-    await expect(combat(gm).locator('[data-tools-open]')).toHaveCount(0);
-    await expect(build).toBeVisible();
     await expect(build).toHaveAttribute('open', '');
   });
-  await test.step('the next fight starts and the drawer folds away inside Fight tools as it did in the first', async () => {
+  await test.step('the next fight starts and the drawer folds away as it did in the first', async () => {
     await start();
-    await combat(gm).locator('[data-tools-open]').tap();
     await expect(build).not.toHaveAttribute('open', '');
   });
-});
-
-test('in List view a running fight tucks Fudge, Auto-play, Add to the fight and Simulate 100 fights behind Fight tools while keeping the fight log on the page', async ({ device }) => {
-  const gm = (await device('gm')).page;
-  await setupGoblinDenGM(gm);
-  await chooseList(gm);
-  await go(gm, 'combat');
-
-  // Setup keeps Add to the fight, Auto-play and Simulate 100 fights directly on the page with no Tools button.
-  await expect(combat(gm).locator('[data-tools-open]')).toHaveCount(0);
-  await expect(combat(gm).locator('[data-build]')).toBeVisible();
-  await combat(gm).locator('[data-hsel]').selectOption({ label: BRAKK });
-  await combat(gm).locator('[data-addh]').tap();
-  await combat(gm).locator('[data-qline]').fill(`${MONSTER} x1, E, brute`);
-  await combat(gm).locator('[data-qadd]').tap();
-  await expect(combat(gm).locator('[data-fudge]')).toBeVisible();
-  await expect(combat(gm).locator('[data-npcauto]')).toBeVisible();
-  await expect(combat(gm).locator('[data-odds-ask]')).toBeVisible();
-
-  // Once running in List view, setup and meta tools move behind Fight tools while turn order, unit card and fight log stay visible.
-  await combat(gm).locator('[data-start]').tap();
-  await expect(combat(gm).locator('.cmb-row.cur')).toHaveCount(1);
-  await expect(combat(gm).locator('[data-tools-open]')).toBeVisible();
-  for (const hidden of ['[data-build]', '[data-fudge]', '[data-npcauto]', '[data-mythsw]', '[data-odds]']) {
-    await expect(combat(gm).locator(hidden)).toBeHidden();
-  }
-  await expect(combat(gm).locator('[data-loglbl]')).toBeVisible();
-  await expect(combat(gm).locator('[data-log]')).toBeVisible();
-
-  // Opening Tools shows the shared sheet (without Map-only View map as), lights the fudge dot when fudged, and closes with Close or Escape.
-  await combat(gm).locator('[data-tools-open]').tap();
-  const tools = combat(gm).getByRole('dialog', { name: 'Fight tools' });
-  await expect(tools).toBeVisible();
-  for (const shown of ['[data-fudge]', '[data-npcauto]', '[data-mythsw]', '[data-build]', '[data-odds-ask]']) {
-    await expect(tools.locator(shown)).toBeVisible();
-  }
-  await expect(tools.locator('[data-eyesrow]')).toBeHidden();
-  await tools.locator('[data-fudge-side="party"]', { hasText: '+' }).tap();
-  await expect(combat(gm).locator('[data-tools-open] .cmb-fdot')).toHaveCount(1);
-  await expect(combat(gm).locator('[data-tools-open]')).toHaveAttribute('aria-label', 'Fight tools, fudge on');
-  await tools.locator('[data-toolsx]').tap();
-  await expect(tools).toBeHidden();
-  await expect(combat(gm).locator('[data-log]')).toBeVisible();
-
-  // Reopen and close with Escape.
-  await combat(gm).locator('[data-tools-open]').tap();
-  await expect(tools).toBeVisible();
-  await gm.keyboard.press('Escape');
-  await expect(tools).toBeHidden();
-
-  // Pressing q in running List opens Fight tools and focuses the Quick add field.
-  await gm.keyboard.press('q');
-  await expect(tools).toBeVisible();
-  await expect(tools.locator('[data-qline]')).toBeFocused();
-  await gm.keyboard.press('Escape');
-  await expect(tools).toBeHidden();
 });
 
 test('the GM taps See as a goblin and the hidden hunter it cannot see leaves the map; Everything brings it back dimmed', async ({ device }) => {

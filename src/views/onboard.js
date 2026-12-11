@@ -3,7 +3,9 @@
 import { CODE_LEN, parseRoomCode } from '../core/ids.ts';
 import { tapWords } from '../core/sync/taps.ts';
 import { starterStep } from './starter.js';
-import { atSettings, both } from '../core/save-step.ts';
+import { atSettings, both, isRefused } from '../core/save-step.ts';
+import { RULE_PRESETS, applyTableOverrides, rulePresetById, rulePresetSaid } from '../core/rule-presets.ts';
+import { told } from '../core/session-log.ts';
 import { createShows, joinShows, onboardStep } from '../core/onboarding.ts';
 import { ownSeed } from '../core/starter.ts';
 import { onboarded } from '../core/settings.ts';
@@ -89,12 +91,19 @@ export function register(app) {
     .ob-roles strong{display:block;font-size:calc(15px*var(--ts));letter-spacing:.06em;text-transform:uppercase;color:var(--gold);margin-bottom:2px}
     .ob-role-btn.primary strong{color:var(--cyan)}
     .ob-roles span{display:block;color:var(--ice);font-size:calc(14px*var(--ts));line-height:1.35;font-weight:400}
-    .ob-gm-cards{display:grid;gap:10px;margin:0 0 12px}
-    .ob-gm-card{width:100%;min-height:64px;padding:12px 14px;text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;border:1px solid var(--line);background:rgba(10,26,46,.52);color:var(--ice);cursor:pointer;text-transform:none;letter-spacing:0}
+    .ob-gm-cards{display:grid;gap:8px;margin:0 0 12px}
+    .ob-gm-card{width:100%;min-height:58px;padding:10px 14px;text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;border:1px solid var(--line);background:rgba(10,26,46,.52);color:var(--ice);cursor:pointer;text-transform:none;letter-spacing:0}
     .ob-gm-card[aria-pressed="true"]{border-color:var(--cyan);background:rgba(20,76,120,.38)}
     .ob-gm-card strong{display:block;font-size:calc(14px*var(--ts));letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
     .ob-gm-card[aria-pressed="true"] strong{color:var(--cyan)}
     .ob-gm-card span{display:block;font-size:calc(13px*var(--ts));line-height:1.35;color:var(--ice);font-weight:400}
+    .ob-gm-styles-wrap{text-align:left;margin:0 0 12px}
+    .ob-gm-styles-wrap[hidden]{display:none}
+    .ob-gm-style-lbl{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan-dim);margin:0 0 6px}
+    .ob-gm-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+    .ob-gm-style-chip{min-height:44px;padding:6px 8px;font-size:13px;font-weight:600;border:1px solid var(--line);background:rgba(10,26,46,.5);color:var(--ice);text-transform:none;letter-spacing:0;white-space:normal;line-height:1.2}
+    .ob-gm-style-chip[aria-pressed="true"]{border-color:var(--cyan);background:rgba(20,76,120,.42);color:var(--cyan)}
+    .ob-win .ob-gm-style-desc{margin:6px 0 0;font-size:12px;line-height:1.35;color:var(--cyan-dim)}
     .ob-gm-foot{display:flex;justify-content:center;gap:16px;margin-top:6px}
     .ob-welcome-act{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 18px;margin-top:0}
     .ob-welcome-act .primary{width:100%;min-height:48px;font-size:calc(16px*var(--ts))}
@@ -158,8 +167,8 @@ export function register(app) {
     .ob-qs-practice p{margin:0;font-size:13px;color:var(--gold)}
     .ob-qs-practice button{min-height:44px;width:100%}
     @media (max-height:500px){.ob-chip{font-size:24px;margin-bottom:4px}}
-    @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.ob-overlay{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}.ob-win{padding:14px 20px 12px}.ob-win.ob-welcome{padding:16px 20px 12px}.ob-win h2{font-size:20px;margin-bottom:8px}.ob-win p{margin-bottom:8px}.ob-roles,.ob-gm-cards{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px}.ob-role-btn{min-height:60px;padding:10px 12px}.ob-act{margin-top:8px}.ob-tpl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-    @media (min-width:1100px){.ob-win.ob-welcome{width:min(640px,100%);padding:32px 30px 24px}.ob-win.ob-builder{width:min(760px,100%);padding:24px 26px 20px}.ob-roles,.ob-gm-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.ob-tpl-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ob-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}`);
+    @media (min-width:721px) and (max-width:1099px) and (max-height:500px){.ob-overlay{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}.ob-win{padding:14px 20px 12px}.ob-win.ob-welcome{padding:16px 20px 12px}.ob-win h2{font-size:20px;margin-bottom:8px}.ob-win p{margin-bottom:8px}.ob-roles{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px}.ob-gm-cards{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px}.ob-gm-styles{grid-template-columns:repeat(4,minmax(0,1fr))}.ob-role-btn{min-height:60px;padding:10px 12px}.ob-act{margin-top:8px}.ob-tpl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media (min-width:1100px){.ob-win.ob-welcome{width:min(640px,100%);padding:32px 30px 24px}.ob-win.ob-gm{width:min(680px,100%);padding:26px 26px 22px}.ob-win.ob-builder{width:min(760px,100%);padding:24px 26px 20px}.ob-roles{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.ob-gm-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ob-gm-card{justify-content:flex-start}.ob-gm-styles{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.ob-tpl-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ob-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}`);
 
   /** The first-run window: one overlay on the window stack (ui.js), its content swapped per step. */
   let root = null, me = null;
@@ -176,7 +185,7 @@ export function register(app) {
   }
   // one overlay, content swapped per step; focus goes to [data-focus] or the first button. `plain`: uses the calm
   // front-door card style without System-window corner brackets. `opaque`: hides the seed app behind setup steps.
-  function step(html, { plain = false, opaque = true, wide = false, system = false, qs = false } = {}) {
+  function step(html, { plain = false, opaque = true, wide = false, gm = false, system = false, qs = false } = {}) {
     const fresh = !root;
     if (fresh) me = openWindow('onboard', () => {
       root = h('<div class="ob-overlay" role="presentation"></div>');
@@ -197,7 +206,7 @@ export function register(app) {
       return { root, win: null };
     }, key);
     const id = 'ob' + Math.random().toString(36).slice(2, 7);
-    const winClass = plain ? 'ob-win ob-welcome' : wide ? 'ob-win ob-builder' : system ? 'ob-win ob-system' : qs ? 'ob-win ob-qs' : 'ob-win';
+    const winClass = plain ? 'ob-win ob-welcome' : wide ? 'ob-win ob-builder' : gm ? 'ob-win ob-gm' : system ? 'ob-win ob-system' : qs ? 'ob-win ob-qs' : 'ob-win';
     const corners = system ? '<span class="cb"></span>' : '';
     root.innerHTML = `<div class="${winClass}" role="dialog" aria-modal="true" aria-labelledby="${id}">${corners}${html.replace('{id}', id)}</div>`;
     root.classList.toggle('ob-welcome-bg', opaque);
@@ -257,6 +266,7 @@ export function register(app) {
       const v = createShows(at.create), b = root.querySelector('[data-obcreate]');
       if (b) busy(b, v.busy);
       for (const c of root.querySelectorAll('[data-gm-kind]')) c.disabled = v.busy;
+      for (const s of root.querySelectorAll('[data-gm-style]')) s.disabled = v.busy;
       const pg = root.querySelector('[data-pregens]');
       if (pg) pg.disabled = v.busy;
       root.querySelector('[data-msg]').textContent = v.why ? why(v.why) : '';
@@ -738,10 +748,18 @@ export function register(app) {
 
   function gm() {
     const G = GM_SETUP_WORDS, sy = app.api.sync, offer = sy.conn() !== 'off' && !invited();
+    const stylesHtml = RULE_PRESETS.map(p =>
+      `<button type="button" class="ob-gm-style-chip" data-gm-style="${esc(p.id)}" aria-pressed="${p.id === 'standard'}">${esc(p.name)}</button>`).join('');
     const w = step(`<h2 id="{id}">${esc(G.title)}</h2>
       <div class="ob-gm-cards">
         <button type="button" class="ob-gm-card" data-gm-kind="starter" aria-pressed="true"><strong>${esc(G.starterLabel)}</strong><span>${esc(G.starterLine)}</span></button>
         <button type="button" class="ob-gm-card" data-gm-kind="blank" aria-pressed="false"><strong>${esc(G.blankLabel)}</strong><span>${esc(G.blankLine)}</span></button>
+        <button type="button" class="ob-gm-card" data-gm-kind="shared" aria-pressed="false"><strong>${esc(G.sharedLabel)}</strong><span>${esc(G.sharedLine)}</span></button>
+      </div>
+      <div class="ob-gm-styles-wrap" data-gm-styles-wrap>
+        <span class="ob-gm-style-lbl" id="ob-gm-style-lbl">${esc(G.styleLabel)}</span>
+        <div class="ob-gm-styles" role="group" aria-labelledby="ob-gm-style-lbl">${stylesHtml}</div>
+        <p class="ob-gm-style-desc" data-gm-style-desc>${esc(RULE_PRESETS[0].line)}</p>
       </div>
       <div class="ob-opt" data-pregens-wrap>
         <label class="ob-check"><input type="checkbox" data-pregens><span>${esc(G.pregensLabel)}</span></label>
@@ -750,37 +768,77 @@ export function register(app) {
       <div class="ob-act">${offer
         ? `<button type="button" class="primary" data-focus data-obcreate>${esc(G.createAndStart)}</button><button type="button" data-gmoffline>${esc(G.startOffline)}</button>`
         : `<button type="button" class="primary" data-focus data-gmoffline>${esc(G.startCampaign)}</button>`}</div>
-      <div class="ob-gm-foot"><button type="button" class="ob-skip" data-back>Back</button><button type="button" class="ob-skip" data-skip>Skip</button></div>`, { opaque: true });
+      <div class="ob-gm-foot"><button type="button" class="ob-skip" data-back>Back</button><button type="button" class="ob-skip" data-skip>Skip</button></div>`, { opaque: true, gm: true });
     const q = s => w.querySelector(s);
     const kindBtns = [...w.querySelectorAll('[data-gm-kind]')];
-    const pickedKind = () => kindBtns.find(b => b.getAttribute('aria-pressed') === 'true')?.dataset.gmKind === 'blank' ? 'blank' : 'starter';
+    const styleBtns = [...w.querySelectorAll('[data-gm-style]')];
+    const createBtn = q('[data-obcreate]');
+    const offlineBtn = q('[data-gmoffline]');
+    const pickedKind = () => {
+      const k = kindBtns.find(b => b.getAttribute('aria-pressed') === 'true')?.dataset.gmKind;
+      return k === 'blank' || k === 'shared' ? k : 'starter';
+    };
+    const pickedStyle = () => {
+      const id = styleBtns.find(b => b.getAttribute('aria-pressed') === 'true')?.dataset.gmStyle;
+      return rulePresetById(id || '') || RULE_PRESETS[0];
+    };
+    const syncGmChoice = () => {
+      const k = pickedKind();
+      q('[data-pregens-wrap]').hidden = k !== 'starter';
+      q('[data-gm-styles-wrap]').hidden = k === 'shared';
+      if (createBtn) createBtn.textContent = k === 'shared' ? G.createAndImport : G.createAndStart;
+      if (offlineBtn) offlineBtn.textContent = offer ? (k === 'shared' ? G.importOffline : G.startOffline) : (k === 'shared' ? G.importCampaign : G.startCampaign);
+    };
     for (const b of kindBtns) {
       b.addEventListener('click', () => {
         for (const other of kindBtns) other.setAttribute('aria-pressed', String(other === b));
-        q('[data-pregens-wrap]').hidden = b.dataset.gmKind !== 'starter';
+        syncGmChoice();
       });
     }
-    const campaignStep = () => pickedKind() === 'starter'
-      ? starterStep(app, { includePregens: !!q('[data-pregens]').checked })
-      : both(owned('Hunter'), atSettings(st => chooseMode(st, 'gm')));
-    const createBtn = q('[data-obcreate]');
+    for (const b of styleBtns) {
+      b.addEventListener('click', () => {
+        for (const other of styleBtns) other.setAttribute('aria-pressed', String(other === b));
+        const p = pickedStyle();
+        q('[data-gm-style-desc]').textContent = p ? p.line : '';
+      });
+    }
+    const styleStep = () => {
+      const preset = pickedStyle();
+      if (!preset || preset.id === 'standard') return s => s;
+      const R = app.rules();
+      return s => {
+        const next = applyTableOverrides(s, preset.ov);
+        if (isRefused(next) || next === s) return next;
+        return told(next, { at: new Date().toISOString(), cap: R.logCap }, rulePresetSaid(preset));
+      };
+    };
+    const campaignStep = () => {
+      const k = pickedKind();
+      if (k === 'starter') return both(starterStep(app, { includePregens: !!q('[data-pregens]').checked }), styleStep());
+      const blank = both(owned('Hunter'), atSettings(st => chooseMode(st, 'gm')));
+      return k === 'blank' ? both(blank, styleStep()) : blank;
+    };
     if (createBtn) createBtn.addEventListener('click', async () => {
+      const k = pickedKind();
       if (!go({ type: 'create' }).ok) return;
       try { await sy.create(); }
       catch (e) { go({ type: 'createFailed', why: e && e.kind ? e.kind : 'net' }); return; }
       const g = go({ type: 'created' }, campaignStep());
-      if (g.ok) app.go('room');
-      else if ('why' in g && g.why !== READ_ONLY && root) {
+      if (g.ok) {
+        app.go('room');
+        if (k === 'shared' && !ui.modalOpen()) void app.api.share.openImport();
+      } else if ('why' in g && g.why !== READ_ONLY && root) {
         const msg = root.querySelector('[data-msg]');
         if (msg) msg.textContent = 'Could not load the starter campaign. Choose Blank campaign instead.';
       }
     });
-    q('[data-gmoffline]').addEventListener('click', () => {
+    offlineBtn.addEventListener('click', () => {
       const k = pickedKind();
-      const g = go({ type: k }, campaignStep());
+      const g = go({ type: k === 'starter' ? 'starter' : 'blank' }, campaignStep());
       if (g.ok) {
         if (invited() && sy.conn() !== 'off') offerJoin();
         else app.go('gm');
+        if (k === 'shared' && !ui.modalOpen()) void app.api.share.openImport();
       } else if ('why' in g && g.why !== READ_ONLY) {
         q('[data-msg]').textContent = 'Could not load the starter campaign. Choose Blank campaign instead.';
       }

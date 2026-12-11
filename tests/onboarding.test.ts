@@ -198,6 +198,11 @@ describe('first-run setup and the quick start', () => {
     expect(viewSrc).toContain('applyScratchHunter');
     expect(viewSrc).not.toContain('[SYSTEM]');
     expect(viewSrc).toContain('starterStep(app, { includePregens: !!q(\'[data-pregens]\').checked })');
+    expect(viewSrc).toContain('RULE_PRESETS');
+    expect(viewSrc).toContain('applyTableOverrides');
+    expect(viewSrc).toContain('data-gm-kind="shared"');
+    expect(viewSrc).toContain('data-gm-style=');
+    expect(viewSrc).toContain('app.api.share.openImport()');
 
     expect(viewSrc).toContain('Read aloud: World primer');
     expect(viewSrc).toContain('WORLD_PRIMER');
