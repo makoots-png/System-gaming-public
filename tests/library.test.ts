@@ -255,7 +255,15 @@ describe('saved ready gates in the library (library.gates)', () => {
     const full = { ...lib(), gates: Array.from({ length: LIMITS.libraryGates }, (_, i) => bp(i + 1)) };
     expect(saveEntry(full, 'gates', bp(99, 'One Too Many'))).toEqual({ ok: false, why: 'full' });
     expect(savedWords('gate', 'Iron Vault').full).toContain('50 ready gates');
-    expect(savedWords('item', 'Sun Charm', { gm: false }).taken).toBe('You already have an item named "Sun Charm". Use a different name.');
-    expect(savedWords('item', 'Sun Charm', { gm: false }).taken).not.toContain('Workshop');
+  });
+});
+
+describe('savedWords', () => {
+  test('non-GM item refusal copy omits Workshop and includes a clear next step for both taken and full', () => {
+    const w = savedWords('item', 'Sun Charm', { gm: false });
+    expect(w.taken).toBe('You already have an item named "Sun Charm". Use a different name.');
+    expect(w.taken).not.toContain('Workshop');
+    expect(w.full).toBe(`You already saved the maximum of ${LIMITS.libraryItems} custom items. Edit an existing item, or switch to GM to delete one.`);
+    expect(w.full).not.toContain('Workshop');
   });
 });

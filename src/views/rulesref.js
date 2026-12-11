@@ -9,6 +9,8 @@ import { GUILD_TABLE_PERKS, guildDisplayName, guildSheetLine } from '../core/hun
 import { describeStatus } from '../core/combat/effect-ops.ts';
 import { RULE_CHANGE_WORDS, ruleChangesOf } from '../core/rule-sheet.ts';
 import { HOUSE_RULES_WORDS, houseRulesTargetForSection } from '../core/rule-fields.ts';
+import { matches, tokens } from '../core/find.ts';
+import { placeIcon } from '../core/places.ts';
 
 const STAT_USE = {
   str: 'Physical power, carry, tenacity (with Discipline)',
@@ -327,9 +329,10 @@ export function register(app) {
   }
 
   function applyFilter(root) {
-    const q = root.querySelector('[data-rr-q]').value.trim().toLowerCase();
+    const q = root.querySelector('[data-rr-q]').value.trim();
+    const ts = tokens(q);
     const only = Boolean(root.querySelector('[data-rr-only]')?.checked);
-    const filtering = Boolean(q || only);
+    const filtering = Boolean(ts.length || only);
     const wasFiltered = root.dataset.rrFiltered === '1';
     if (filtering && !wasFiltered) {
       root.querySelectorAll('.rr-sec').forEach(sec => {
@@ -341,7 +344,7 @@ export function register(app) {
     root.querySelectorAll('.rr-sec').forEach(sec => {
       const rows = sec.querySelectorAll('.rr');
       if (only && sec.dataset.rrMod !== '1') { sec.hidden = true; return; }
-      if (!q) {
+      if (!ts.length) {
         sec.hidden = false;
         rows.forEach(r => { r.hidden = false; });
         sec.querySelectorAll('.rr-tw').forEach(t => { t.hidden = false; });
@@ -349,9 +352,9 @@ export function register(app) {
         shown++;
         return;
       }
-      const headHit = sec.dataset.sec.toLowerCase().includes(q);
+      const headHit = matches(ts, sec.dataset.sec || '');
       let hit = 0;
-      rows.forEach(r => { const m = headHit || r.textContent.toLowerCase().includes(q); r.hidden = !m; if (m) hit++; });
+      rows.forEach(r => { const m = headHit || matches(ts, r.textContent || ''); r.hidden = !m; if (m) hit++; });
       sec.querySelectorAll('.rr-tw').forEach(t => { t.hidden = !t.querySelector('tr.rr:not([hidden])'); });
       sec.hidden = !headHit && !hit;
       if (!sec.hidden) { openSection(sec); shown++; }
@@ -501,5 +504,19 @@ export function register(app) {
     id: 'rules', label: 'Rules', icon: '§', order: 80, openPart,
     mount: el => mountRules(el, false),
     update: el => updateRules(el, false),
+  });
+
+  app.find.provide({
+    id: 'rules',
+    who: 'both',
+    rows: () => sections().filter(s => s.id !== 'cheat').map(s => ({
+      label: s.title,
+      who: 'both',
+      meta: 'Rule',
+      group: 'Rules',
+      icon: placeIcon('rules'),
+      keywords: [s.id, 'rule', 'rules'],
+      open: () => app.open('rules', { part: s.id }),
+    })),
   });
 }

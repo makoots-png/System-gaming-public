@@ -33,6 +33,8 @@ import { storyMaker } from './story-maker.js';
 import { readyGateMaker } from './gate-fields.js';
 import { storyMeta } from '../core/story/story.ts';
 import { STORY_WORDS, isRunning } from '../core/story/run.ts';
+import { matches, tokens } from '../core/find.ts';
+import { placeIcon } from '../core/places.ts';
 
 /**
  * The ten Workshop content kinds, in display order: single source of truth for Workshop tabs, sections,
@@ -223,21 +225,15 @@ export function register(app) {
     const a = await ui.more(name, acts.map(x => ({ label: ACTS[x], value: x, danger: x === 'del' || x === 'reset' })), { tag: 'Workshop' });
     if (a) await act(kind, a, li.dataset.id);
   }
-  /** Whether every whitespace-separated search token appears in the joined entry text. */
-  const matchesTokens = (tokens, parts) => {
-    if (!tokens.length) return true;
-    const hay = parts.filter(Boolean).join(' ').toLowerCase();
-    return tokens.every(t => hay.includes(t));
-  };
-  function builtRowsOf(kind, tokens) {
-    const searching = tokens.length > 0;
+  function builtRowsOf(kind, ts) {
+    const searching = ts.length > 0;
     if (kind === 'status') {
       const list = Object.keys(BUILT_IN_STATUSES).filter(k => !Object.hasOwn(lib().statuses, k));
       return list.flatMap(k => {
         const d = BUILT_IN_STATUSES[k];
         const label = String(d.label);
         const desc = searching ? (A().effects.describe(d, null, k).join(' · ') || d.desc || '') : '';
-        if (searching && !matchesTokens(tokens, [k, label, desc, d.desc || ''])) return [];
+        if (searching && !matches(ts, [k, label, desc, d.desc || ''])) return [];
         return [[k, label, '', desc, ['edit']]];
       });
     }
@@ -247,24 +243,24 @@ export function register(app) {
         const stocked = inShop(s, i.defId);
         const tag = [i.rar, stocked ? 'in shop' : ''].filter(Boolean).join(', ');
         const meta = [i.type, ...A().effects.describeItem(i)].filter(Boolean).join(' · ');
-        if (searching && !matchesTokens(tokens, [i.name, tag, meta])) return [];
+        if (searching && !matches(ts, [i.name, tag, meta])) return [];
         return [[i.defId, i.name, tag, meta, ['edit', stocked ? 'shopDel' : 'shopAdd']]];
       });
     }
     if (kind === 'feat') {
       return BUILT_IN_FEATS.filter(([k]) => !Object.hasOwn(lib().feats, k)).flatMap(([k, d]) => {
-        if (searching && !matchesTokens(tokens, [d.name, d.desc || ''])) return [];
+        if (searching && !matches(ts, [d.name, d.desc || ''])) return [];
         return [[k, d.name, '', d.desc, ['edit', 'off']]];
       });
     }
     return [];
   }
   const BUILT_LABEL = { status: 'Built-in statuses', item: 'Built-in items', feat: 'Built-in feats' };
-  function sectionData(spec, catLeft, tokens) {
-    const searching = tokens.length > 0;
+  function sectionData(spec, catLeft, ts) {
+    const searching = ts.length > 0;
     const allRows = rowsOf(spec.id, catLeft);
-    const rows = searching ? allRows.filter(([, name, tag, meta]) => matchesTokens(tokens, [name, tag, meta])) : allRows;
-    const built = builtRowsOf(spec.id, tokens);
+    const rows = searching ? allRows.filter(([, name, tag, meta]) => matches(ts, [name, tag, meta])) : allRows;
+    const built = builtRowsOf(spec.id, ts);
     const count = searching ? rows.length + built.length : allRows.length;
     return { spec, rows, built, count };
   }
@@ -464,8 +460,8 @@ export function register(app) {
     const active = oneOf(app.tab('workshop'), WORKSHOP_TAB_IDS, 'status');
     const qInput = el.querySelector('[data-ws-q]');
     const qRaw = qInput ? qInput.value.trim() : '';
-    const tokens = qRaw ? qRaw.toLowerCase().split(/\s+/).filter(Boolean) : [];
-    const searching = tokens.length > 0;
+    const ts = tokens(qRaw);
+    const searching = ts.length > 0;
     const catLeft = catalogDoc(store.get(), CATALOG_MAX).left;
     const conflictHtml = A().sync.catalogConflict()
       ? `<section class="win ws-warn" role="alert" data-ws-cat-conflict><span class="cb"></span><h3>${esc(CATALOG_CONFLICT_WORDS.title)}</h3><p>${esc(CATALOG_CONFLICT_WORDS.body)}</p><div class="ws-warn-acts"><button type="button" class="primary" data-cat-resolve="mine">${esc(CATALOG_CONFLICT_WORDS.keepMine)}</button><button type="button" data-cat-resolve="theirs">${esc(CATALOG_CONFLICT_WORDS.useTheirs)}</button></div></section>`
@@ -480,7 +476,7 @@ export function register(app) {
       warnsEl.innerHTML = warnsHtml;
     }
 
-    const allData = WORKSHOP_KINDS.map(spec => sectionData(spec, catLeft, tokens));
+    const allData = WORKSHOP_KINDS.map(spec => sectionData(spec, catLeft, ts));
     const clearBtn = el.querySelector('[data-ws-clear]');
     if (clearBtn) clearBtn.hidden = !searching;
 
@@ -630,4 +626,33 @@ export function register(app) {
   });
   const savedTab = oneOf(tabMemory.read(), WORKSHOP_TAB_IDS, '');
   if (savedTab) app.setTab('workshop', savedTab);
+
+  app.find.provide({
+    id: 'workshop',
+    who: 'gm',
+    rows: () => {
+      const ic = placeIcon('workshop');
+      const entries = WORKSHOP_KINDS.flatMap(k =>
+        rowsOf(k.id, []).map(([id, name, tag, meta]) => ({
+          label: name,
+          who: /** @type {const} */ ('gm'),
+          meta: tag ? `Workshop · ${k.singular} · ${tag}` : `Workshop · ${k.singular}`,
+          group: 'Workshop',
+          icon: ic,
+          keywords: ['workshop', k.id, k.title, k.singular, tag, meta],
+          open: () => { app.open(`workshop:${k.id}`); void act(k.id, 'edit', id); },
+        })),
+      );
+      const makers = WORKSHOP_KINDS.map(k => ({
+        label: k.newLabel,
+        who: /** @type {const} */ ('gm'),
+        meta: 'Workshop maker',
+        group: 'Workshop',
+        icon: ic,
+        keywords: ['make', 'create', 'new', 'workshop', k.id, k.title],
+        open: () => { void newWorkshopEntry(app, k.id); },
+      }));
+      return [...entries, ...makers];
+    },
+  });
 }

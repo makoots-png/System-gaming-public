@@ -41,6 +41,7 @@ import { questGateNavCss, questGateNavHtml } from './quest-gate-nav.ts';
 import { DOC_MAX } from '../core/protocol.ts';
 import { RULE_SAVE_WORDS } from '../core/hunter/build.ts';
 import { ruleFieldByPath, ruleFieldSaid, ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
+import { placeIcon } from '../core/places.ts';
 const STATUS_LABEL = GATE_STATUS_LABEL;
 const TYPE_LABEL = GATE_TYPE_LABEL;
 const typeChip = t => (t === 'break' ? 'Dungeon break' : `${TYPE_LABEL[t] || t} gate`);
@@ -1092,8 +1093,33 @@ export function register(app) {
           if (hours.value !== String(S.hours)) { if (![...hours.options].some(o => o.value === String(S.hours))) hours.append(new Option(`${S.hours} hours`, String(S.hours))); hours.value = String(S.hours); }
         }
         const soloShown = renderSolo();
+        const focusAsk = mounted.asked && mounted.asked.mode === 'focus' ? mounted.asked : null;
+        if (focusAsk) mounted.asked = null;
+        const applyFocusAsk = () => {
+          if (!focusAsk) return;
+          if (focusAsk.gateId) {
+            const doneList = q('#gt-done-list');
+            const doneFold = q('#gt-done');
+            if (doneList?.querySelector(`[data-id="${CSS.escape(focusAsk.gateId)}"]`) && doneFold instanceof HTMLDetailsElement) doneFold.open = true;
+            const c = el.querySelector(`[data-id="${CSS.escape(focusAsk.gateId)}"]`);
+            if (c instanceof HTMLElement) { c.scrollIntoView({ block: 'nearest' }); motion.flash(c); }
+          } else if (focusAsk.soloKey) {
+            const c = el.querySelector(`[data-solo="${CSS.escape(focusAsk.soloKey)}"]`);
+            if (c instanceof HTMLElement) { c.scrollIntoView({ block: 'nearest' }); motion.flash(c); }
+          } else if (focusAsk.tplSlug) {
+            const fold = q('#gt-tpls');
+            if (fold instanceof HTMLDetailsElement) fold.open = true;
+            const allBtn = el.querySelector('#gt-tpls [data-tpl-rank="all"]');
+            if (allBtn instanceof HTMLElement && allBtn.getAttribute('aria-pressed') !== 'true') {
+              el.querySelectorAll('#gt-tpls [data-tpl-rank]').forEach(b => b.setAttribute('aria-pressed', String(b === allBtn)));
+              renderTemplates();
+            }
+            const c = el.querySelector(`[data-tpl-card="${CSS.escape(focusAsk.tplSlug)}"]`);
+            if (c instanceof HTMLElement) { c.scrollIntoView({ block: 'nearest' }); motion.flash(c); }
+          }
+        };
         const w = sharedWorld();
-        if (w) { cards.clear(); renderShared(w, soloShown); return; }
+        if (w) { cards.clear(); renderShared(w, soloShown); applyFocusAsk(); return; }
         for (const k of ['#gt-list', '#gt-done-list']) { const b = q(k); if (b.dataset.sig) { delete b.dataset.sig; b.replaceChildren(); } }
         q('#gt-day').textContent = `World day ${day()}`;
         const gates = store.get().gates;
@@ -1131,6 +1157,7 @@ export function register(app) {
         q('#gt-done-n').textContent = fin.length;
         q('#gt-done').hidden = !fin.length;
         for (const id of [...cards.keys()]) if (!gates.some(g => g.id === id)) { cards.delete(id); openPanel.delete(id); clearDrafts.delete(id); }
+        applyFocusAsk();
       }
       const refresh = id => { const g = gate(id); if (!g) return; const n = build(g); cards.set(id, n); reopen(n, id); render(); };
       mounted.render = render;
@@ -1509,4 +1536,51 @@ export function register(app) {
   }
 
   app.api.gates = { spawn, roll, advanceDay, startSession, tick, useKey, startFight, addTemplate, startTemplate, openGateForMonster };
+
+  app.find.provide({
+    id: 'gates',
+    who: 'both',
+    rows: () => {
+      const ic = placeIcon('gates'), h = store.active();
+      const seat = app.seat(), w = sharedWorld();
+      const worldGates = seat === 'player' ? (w ? w.gates : []) : store.get().gates;
+      const rows = worldGates.map(g => ({
+        label: g.name,
+        who: /** @type {const} */ ('both'),
+        meta: `Gate · Rank ${g.rank} · ${STATUS_LABEL[g.status] || g.status}`,
+        group: 'Gates',
+        icon: ic,
+        keywords: ['gate', `rank ${g.rank}`, g.type, g.status],
+        open: () => { mounted.asked = { mode: 'focus', gateId: g.id }; app.open('gates'); },
+      }));
+      const personalRows = h ? h.solo.gates.map(g => ({
+        label: g.name,
+        who: /** @type {const} */ ('both'),
+        meta: `Personal gate · Rank ${g.rank}`,
+        group: 'Gates',
+        icon: ic,
+        keywords: ['gate', 'personal', 'solo', `rank ${g.rank}`],
+        open: () => { mounted.asked = { mode: 'focus', soloKey: `personal:${g.id}` }; app.open('gates'); },
+      })) : [];
+      const roomSoloRows = seat === 'player' ? roomTargets().map(t => ({
+        label: t.name,
+        who: /** @type {const} */ ('both'),
+        meta: `Solo gate · Rank ${t.rank}`,
+        group: 'Gates',
+        icon: ic,
+        keywords: ['gate', 'solo', `rank ${t.rank}`],
+        open: () => { mounted.asked = { mode: 'focus', soloKey: `${t.gate.kind}:${t.gate.id}` }; app.open('gates'); },
+      })) : [];
+      const readyRows = app.isGM() ? templateRows(app.rules(), 'all', store.get()).map(r => ({
+        label: r.name,
+        who: /** @type {const} */ ('gm'),
+        meta: `Ready gate · Rank ${r.rank}`,
+        group: 'Gates',
+        icon: ic,
+        keywords: ['gate', 'ready', 'template', `rank ${r.rank}`, r.type],
+        open: () => { mounted.asked = { mode: 'focus', tplSlug: r.slug }; app.open('gates'); },
+      })) : [];
+      return [...rows, ...personalRows, ...roomSoloRows, ...readyRows];
+    },
+  });
 }

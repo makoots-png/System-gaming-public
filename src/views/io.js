@@ -25,7 +25,7 @@ import {
 import { makePackLink, parsePackLink } from '../core/pack-link.ts';
 import { canCode, makeCode, readCode } from '../edge/pack-code.ts';
 import { oneOf } from '../core/one-of.ts';
-import { tabsOfView } from '../core/places.ts';
+import { placeIcon, tabsOfView } from '../core/places.ts';
 import * as motion from './motion.ts';
 const MAX_IMPORT = 5 * 1024 * 1024; // refuse files over 5 MB
 const QUOTA = 5 * 1024 * 1024;      // typical storage budget of a site (bytes), used for the indicator only
@@ -882,6 +882,23 @@ export function register(app) {
         if (v === null) return;
         if (await replaceAsking(anyway => store.reset(anyway), 'Reset') === 'replaced') ui.toast('System', 'Campaign has been reset.');
       });
+    },
+  });
+
+  app.find.provide({
+    id: 'io',
+    who: 'both',
+    rows: () => {
+      const ic = placeIcon('backup');
+      return [
+        { label: 'Export campaign', who: 'both', meta: 'Backup and restore', group: 'This phone', icon: ic, keywords: ['save', 'download', 'json', 'backup'], open: () => app.open('settings:settings-export') },
+        { label: 'Export active hunter', who: 'both', meta: 'Backup and restore', group: 'This phone', icon: ic, keywords: ['save', 'download', 'hunter', 'backup'], open: () => app.open('settings:settings-export') },
+        { label: 'Import save or pack file', who: 'both', meta: 'Backup and restore', group: 'This phone', icon: ic, keywords: ['import', 'restore', 'file', 'pack'], open: () => app.open('settings:settings-export') },
+        { label: 'Back up now', who: 'both', meta: 'Backup and restore', group: 'This phone', icon: ic, keywords: ['backup', 'snapshot', 'save'], open: () => app.open('settings:settings-backups') },
+        { label: 'Share custom content', who: 'both', meta: 'Custom content pack', group: 'This phone', icon: ic, keywords: ['pack', 'code', 'link', 'share', 'homebrew'], open: () => { void shareOpen(); } },
+        { label: 'Import custom content', who: 'both', meta: 'Custom content pack', group: 'This phone', icon: ic, keywords: ['pack', 'code', 'link', 'import', 'homebrew'], open: () => { void openImportWindow(); } },
+        { label: 'Reset campaign', who: 'both', meta: 'Danger zone', group: 'This phone', icon: placeIcon('settings'), keywords: ['reset', 'wipe', 'fresh'], open: () => app.open('settings:settings-danger') },
+      ];
     },
   });
 }

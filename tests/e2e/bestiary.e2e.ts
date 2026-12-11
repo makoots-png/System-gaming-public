@@ -1,6 +1,7 @@
 // Bestiary declutter (d4): folded Generate stat block form, single Add to fight button with count prompt,
 // and runsFight(seat) gating (shown to GMs and solo players, hidden from room players).
 import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, SMALL_PHONE } from './helpers.ts';
+import { MONSTER_BOUNDS } from '../../src/core/registry/monsters.ts';
 
 test('GM Generate stat block starts folded, opens to generate a monster, and stays hidden for players', async ({ device }) => {
   const gm = (await device('gm-gen', { viewport: SMALL_PHONE })).page;
@@ -32,8 +33,10 @@ test('Bestiary cards omit per-card count inputs and Add to fight prompts for a c
 
   await expect(gm.locator('#view-bestiary [data-count]')).toHaveCount(0);
   const goblinCard = gm.locator('#view-bestiary .bst-card', { hasText: 'Goblin' }).first();
+  const cardName = (await goblinCard.locator('.nm').textContent())!.trim();
   const addBtn = goblinCard.locator('[data-addc]');
   await expect(addBtn).toHaveText('Add to fight');
+  await expect(addBtn).toHaveAttribute('aria-label', `Add to fight: ${cardName}`);
 
   // Cancel leaves fight untouched
   await addBtn.tap();
@@ -44,9 +47,23 @@ test('Bestiary cards omit per-card count inputs and Add to fight prompts for a c
   await expect(promptWin).toHaveCount(0);
   expect(await gm.evaluate(() => (hunterApp.store.get().fight?.rows ?? []).length)).toBe(0);
 
-  // Confirm with 2 adds two copies
+  // Out-of-range counts (0 and copies + 1) stay open with a clear error and add nothing
   await addBtn.tap();
   await expect(promptWin).toBeVisible();
+  const rangeErr = `Enter a value from 1 to ${MONSTER_BOUNDS.copies}.`;
+  await promptWin.locator('input.sys-input').fill('0');
+  await promptWin.locator('.sys-actions button', { hasText: 'Add to fight' }).tap();
+  await expect(promptWin).toBeVisible();
+  await expect(promptWin.locator('.sys-err')).toHaveText(rangeErr);
+  expect(await gm.evaluate(() => (hunterApp.store.get().fight?.rows ?? []).length)).toBe(0);
+
+  await promptWin.locator('input.sys-input').fill(String(MONSTER_BOUNDS.copies + 1));
+  await promptWin.locator('.sys-actions button', { hasText: 'Add to fight' }).tap();
+  await expect(promptWin).toBeVisible();
+  await expect(promptWin.locator('.sys-err')).toHaveText(rangeErr);
+  expect(await gm.evaluate(() => (hunterApp.store.get().fight?.rows ?? []).length)).toBe(0);
+
+  // Confirm with 2 adds two copies
   await promptWin.locator('input.sys-input').fill('2');
   await promptWin.locator('.sys-actions button', { hasText: 'Add to fight' }).tap();
   await expect(promptWin).toHaveCount(0);

@@ -1555,6 +1555,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/table.js': { count: 6, why: 'a player\'s fight HUD: the tab\'s title, the open card, the doc drawn last, the bursts to draw, the GM\'s Table feed and its handle' },
     'src/views/dice.js': { count: 4, why: 'the last typed rolls, the quick check\'s DC (src/core/dc-pick.ts, moved only by dcPickStep), the view\'s handle, whether the tray is open' },
     'src/views/edit-guard.ts': { count: 1, why: 'whether destructive delete controls are currently revealed in this tab (ephemeral, resets off on route change)' },
+    'src/views/find.js': { count: 1, why: 'handles and ephemeral open Find index while More is open (uiState, cleared on close and never stored)' },
     'src/views/ui.js': { count: 5, why: 'the audio context, a style element and the toast box (locals of two functions), the windows (src/core/windows.ts, moved only by `move`), the count of windows made, for their ids' },
     'src/views/reward-editor.js': { count: 4, why: 'the reward editor\'s rows, the numbers typed and the line it says, and a draw\'s locals (body, head)' },
     'src/views/hunter.js': { count: 6, why: 'the hunter and level the sheet drew last, the title being edited and the hunter it was for, the hunter the System raise window last opened for, the active hunter\'s last life state for the alive-to-dead Status tab switch, and locals of two functions (grantWrite\'s out, confirmAllocation\'s done)' },
@@ -1571,7 +1572,8 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/custom.js': { count: 1, why: 'the HP last felt, so a buzz follows only a change' },
     'src/views/intro.js': { count: 2, why: 'the intro player state (src/core/intro.ts) and its open overlay / focus-restore refs' },
     'src/views/tutorial-gate.js': { count: 1, why: 'active ephemeral Practice Gate UI session (src/core/tutorial-gate.ts state plus open coach bar or mini-arena window refs)' },
-    'src/views/inventory.js': { count: 2, why: 'the bag\'s tab and shop rank filter on screen' },
+    'src/views/inventory.js': { count: 3, why: 'the bag\'s tab, shop rank filter, and one-shot Find reveal target on screen' },
+    'src/views/skills.js': { count: 1, why: 'one-shot skill id requested by global Find to scroll into view on next render' },
     'src/views/journal.js': { count: 1, why: 'the Journal view\'s active shelf, open card id, root handle, and last drawn markup (view)' },
     'src/views/ledger.js': { count: 8, why: 'ephemeral touch-clause ink feedback (inkPage, inkNotice), GM reading method toggle (gmMethod), immediate player completion state before next poll (localDone), active press-and-hold controller (hold), strip rail auto-center step (lastStep), primer disclosure open state (primerOpen), and mounted DOM/timer/markup handles (viewHandles)' },
     'src/views/words.js': { count: 2, why: 'the word whose answer\'s window is on screen (the save owes the window, src/core/sync/word.ts `owedAnswer`; this keeps a change of the save from opening it twice) and the GM\'s word whose answer field is open, a choice on screen' },
@@ -1760,6 +1762,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'dice.js recent': 'the last typed rolls, kept with store.device',
     'dice.js viewInst': what.handle, 'dice.js sheetInst': what.handle, 'dice.js drawerInst': what.handle, 'dice.js isOpen': what.shown,
     'edit-guard.ts on': 'whether destructive delete controls are revealed on screen: ' + what.shown,
+    'find.js uiState': 'handles and ephemeral open Find index while More is open (cleared on close, never stored): ' + what.handle,
     'forge.js A': 'the app, set by register for the module\'s helpers',
     'gates.js merged': 'the room\'s world doc this GM phone merged last',
     'gates.js soloSig': 'the room\'s solo rules this player phone last ticked on, so a doc ticks the solo clock only when they change',
@@ -1775,6 +1778,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'intro.js refs': what.handle,
     'inventory.js tab': what.shown,
     'inventory.js shopRank': what.shown,
+    'inventory.js reveal': 'one-shot Bag or Shop item requested by global Find to scroll into view on next render: ' + what.shown,
     'journal.js view': what.handle,
     'ledger.js inkPage': what.shown,
     'ledger.js inkNotice': what.shown,
@@ -1797,6 +1801,7 @@ test('every let a view keeps for the page is named here with what it holds, and 
     'room.js el': what.handle, 'room.js root': what.handle, 'room.js q': what.handle, 'room.js raf': 'the frame a redraw waits for',
     'room.js lobbyNow': 'the Room view\'s two code checks and the GM\'s seat actions out (src/core/sync/lobby.ts, one value, moved only by lobbyDo)',
     'room.js pause': 'the typed code\'s pause timer, set and cleared only by the lobby\'s setTimer and clearTimer effects', 'room.js picked': what.shown,
+    'skills.js revealSkill': 'one-shot skill id requested by global Find to scroll into view on next render: ' + what.shown,
     'words.js open': 'the word whose answer\'s window is on screen, so each change of the save does not open it again; the save owes the window until it closes (src/core/sync/word.ts `owedAnswer`)',
     'words.js answering': what.shown,
     'uses.js hold': 'the turn held from a command\'s tap on any screen until the room answers, refuses or drops it, or the phone leaves the room (src/core/combat/hold.ts, moved only by turnHoldStep; `command`)',
@@ -1856,6 +1861,7 @@ test('every Map, Set, list or object a view keeps for the page is named here wit
     'dice.js shown': 'the faces of the latest 20 rolls with their fates, by roll id (the log keeps the faces): ' + what.drawn,
     'gates.js asking': 'the gate news windows asked for and not answered yet, by room, kind and gate (told when answered): ' + what.shown,
     'feats.js asking': 'the feat windows asked for and not answered yet, by hunter and key (told when answered): ' + what.shown,
+    'find.js providers': 'global Find providers registered by modules (`id -> FindProvider`), queried on open and never stored: ' + what.handle,
     'figure.ts mounted': 'mounted figure strip state per token element (loaded key, clip, facing, down, generation): ' + what.drawn,
     'quests.js telling': 'the windows of quests the System completed, asked for and not answered yet, by hunter and quest (told when answered): ' + what.shown,
     'quests.js returned': 'the calm return notices shown on Status after a missed-daily rollover, by hunter id (cleared on Dismiss or when the penalty ends): ' + what.shown,
@@ -5064,4 +5070,27 @@ test('src/app.js holds no SHELL_LABELS and no separate list of view ids (all nav
   const appSrc = await Bun.file(`${ROOT}/src/app.js`).text();
   expect(bannedDecls.test(appSrc), 'SHELL_LABELS, SHELL_ICONS, ROUTE_ALIASES, BOTTOM_PLAYER, and BOTTOM_GM must stay deleted from src/app.js').toBe(false);
   expect(findViewLists(appSrc), 'src/app.js must draw every view list from src/core/places.ts, not declare another list of view ids').toEqual([]);
+});
+
+// Fable d3/d7 ruling: list filters in src/views use `tokens` and `matches` from src/core/find.ts rather than hand-rolled
+// `.toLowerCase().includes(...)` or `.toLowerCase().split(/\s+/)` matchers. Every view's count is 0.
+const HAND_ROLLED_FILTERS: Readonly<Record<string, number>> = {};
+test('views use tokens and matches from src/core/find.ts instead of hand-rolled text filters', async () => {
+  const handRolled = /\.toLowerCase\(\)\s*\.\s*(?:includes\s*\(|split\s*\(\s*\/\\s\+\/\s*\))|\bmatchesTokens\b/;
+  expect(handRolled.test('wordsOf(m).some(t => t.toLowerCase().includes(q))'), 'catches bestiary-style filter').toBe(true);
+  expect(handRolled.test('`${l.title} ${l.text}`.toLowerCase().includes(q)'), 'catches gm log-style filter').toBe(true);
+  expect(handRolled.test('r.label.toLowerCase().includes(q)'), 'catches house-rules-style filter').toBe(true);
+  expect(handRolled.test('r.textContent.toLowerCase().includes(q)'), 'catches rulesref-style filter').toBe(true);
+  expect(handRolled.test('qRaw.toLowerCase().split(/\\s+/).filter(Boolean)'), 'catches workshop-style token split').toBe(true);
+  expect(handRolled.test('matches(ts, [l.title, l.text])'), 'allows shared find.ts matcher').toBe(false);
+  const counts: Record<string, number> = {};
+  for (const line of await sourceLines('src/views')) {
+    if (isComment(line.text)) continue;
+    const n = (line.text.match(new RegExp(handRolled.source, 'g')) ?? []).length;
+    if (n) counts[line.file] = (counts[line.file] ?? 0) + n;
+  }
+  const over = Object.entries(counts)
+    .filter(([file, n]) => n > (HAND_ROLLED_FILTERS[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} hand-rolled filter match(es), ${HAND_ROLLED_FILTERS[file] ?? 0} listed. Use tokens and matches from src/core/find.ts.`);
+  expect(over).toEqual([]);
 });

@@ -55,7 +55,8 @@ import { LEDGER_WORDS } from '../core/ledger-copy.ts';
 import { ledgerOpenAtMount } from '../core/ledger.ts';
 import { loadStarterCampaign } from './starter.js';
 import { statusTipAttrs } from './tooltip.ts';
-import { PREP_JUMP_IDS, placeLabel, tabsOfView } from '../core/places.ts';
+import { PREP_JUMP_IDS, placeIcon, placeLabel, tabsOfView } from '../core/places.ts';
+import { matches, tokens } from '../core/find.ts';
 
 /** The Make row on the GM Prep tab: derived from Workshop's kind table (src/views/workshop.js). */
 const MAKE = WORKSHOP_KINDS.map(k => [k.id, k.singular, k.makeLabel]);
@@ -1170,6 +1171,26 @@ export function register(app) {
   };
   function openPart(part) {
     if (!root) return;
+    if (part === 'session') {
+      syncTabs();
+      const go = $('#gm-s-go');
+      if (go instanceof HTMLElement) { go.scrollIntoView({ block: 'nearest' }); go.focus({ preventScroll: true }); }
+      return;
+    }
+    if (part.startsWith('table-')) {
+      const tid = part.slice(6);
+      open.tables = true;
+      syncTabs();
+      applyOpen();
+      const sel = $('#gm-t-sel');
+      if (sel instanceof HTMLSelectElement && TABLES.some(t => t.id === tid)) {
+        sel.value = tid;
+        sel.dispatchEvent(new Event('change'));
+      }
+      const sec = root.querySelector('.gm-sec[data-sec="tables"]');
+      if (sec instanceof HTMLElement) sec.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (ACTION_SHEETS.includes(part)) {
       syncTabs();
       openAction(oneOf(part, ['award', 'bcast', 'quest', 'gate'], 'award'));
@@ -1688,8 +1709,8 @@ export function register(app) {
 
   // ── session log ──
   function renderLog() {
-    const kind = $('#gm-l-kind').value, q = $('#gm-l-q').value.trim().toLowerCase();
-    const rows = S().log.filter(l => (!kind || l.kind === kind) && (!q || `${l.title} ${l.text}`.toLowerCase().includes(q)));
+    const kind = $('#gm-l-kind').value, ts = tokens($('#gm-l-q').value);
+    const rows = S().log.filter(l => (!kind || l.kind === kind) && matches(ts, [l.title, l.text]));
     $('#gm-l-count').textContent = `${rows.length} of ${S().log.length} entries`;
     const html = rows.slice(0, 120).map(l => {
       const t = new Date(l.at), hn = l.hunterId && store.hunter(l.hunterId);
@@ -1998,5 +2019,27 @@ export function register(app) {
   app.on('sync:event', ({ event }) => {
     if (event.type !== 'roll' || app.seat() !== 'gm') return;
     weigh({ kind: 'rolled', key: event.payload.by, expr: event.payload.expr, rolls: event.payload.rolls }, false);
+  });
+
+  app.find.provide({
+    id: 'gm',
+    who: 'gm',
+    rows: () => {
+      const ic = placeIcon('gm');
+      return [
+        { label: 'Start session', who: 'gm', meta: 'Table action', group: 'Table', icon: ic, keywords: ['session', 'day', 'start'], open: () => app.open('gm:live', { part: 'session' }) },
+        { label: 'Send a card', who: 'gm', meta: 'Table action', group: 'Table', icon: ic, keywords: ['card', 'rumor', 'recap', 'journal'], open: () => { void A().cards.compose(); } },
+        { label: 'End the night', who: 'gm', meta: 'Table action', group: 'Table', icon: ic, keywords: ['recap', 'session', 'night'], open: () => { void A().cards.endNight(); } },
+        ...TABLES.map(t => ({
+          label: t.label,
+          who: /** @type {const} */ ('gm'),
+          meta: 'Roll table',
+          group: 'Table',
+          icon: ic,
+          keywords: ['roll', 'table', 'random', t.id],
+          open: () => app.open('gm:tables', { part: `table-${t.id}` }),
+        })),
+      ];
+    },
   });
 }

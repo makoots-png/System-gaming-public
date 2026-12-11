@@ -11,7 +11,8 @@ import { catalogOfItemDefId, isBuiltInItemId, isCustomItemDefId, parseItemDefId 
 import { itemAbilityId } from '../core/registry/abilities.ts';
 import { itemIcon } from '../core/registry/icon-defaults.ts';
 import { icon, sprite } from './icons.ts';
-import { enter } from './motion.ts';
+import { enter, flash } from './motion.ts';
+import { placeIcon } from '../core/places.ts';
 import { editToggleHtml } from './edit-guard.ts';
 import { BAG_EDIT_WORDS, BORROW_WORDS, GEAR_WORDS, SHOP_CLOSED, SHOP_STOCK_WORDS, addGold, bagEdit, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, handLockedBy, heldItem, inShop, putItem, removeItem, sell, sellable, sellPrice as sellPriceOf, sellTotal, shopCreditLine, shopOpen, shopToggled, stackOf, unequip, wearMove, wearPlan, withShop, wornCount, wornOf, writeShopItem } from '../core/hunter/inventory.ts';
 import { CRYSTAL_BUYERS, CRYSTAL_WORDS, addCrystal, buyerRate, buyerStatus, defaultBuyer, sellCrystalStep, sellPlan } from '../core/hunter/crystal.ts';
@@ -550,6 +551,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
   // Inventory panel (Items | Offers | Stash | Shop)
   let tab = 'items';
   let shopRank = 'all';
+  let reveal = null;
   app.registerPanel({
     view: 'status', id: 'inventory', tab: 'gear', order: 41, title: 'Bag',
     mount(el) {
@@ -797,6 +799,21 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
     update(el) { renderInvBody(el); },
   });
   function renderInvBody(el) {
+      const wantReveal = reveal;
+      if (wantReveal) {
+        reveal = null;
+        tab = wantReveal.tab;
+        if (tab === 'shop') {
+          shopRank = 'all';
+          const sq = el.querySelector('[name="shop-q"]'); if (sq instanceof HTMLInputElement) sq.value = '';
+          const sk = el.querySelector('[name="shop-kind"]'); if (sk instanceof HTMLSelectElement) sk.value = 'all';
+        } else if (tab === 'items') {
+          const bq = el.querySelector('[name="bag-q"]'); if (bq instanceof HTMLInputElement) bq.value = '';
+          const bf = el.querySelector('[name="filter"]'); if (bf instanceof HTMLSelectElement) bf.value = 'all';
+        }
+      }
+      el.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+      el.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== tab; });
       const h = store.active(), gm = app.isGM(), open = shopOpen(h);
       el.querySelector('[data-gold]').textContent = fmt(h.gold);
       el.querySelector('[data-give-gold]').hidden = h.gold <= 0;
@@ -873,5 +890,41 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
               ${gm ? `<button type="button" data-shop-edit="${n}" aria-label="Edit shop item ${esc(t.name)}">Edit</button>` : ''}</div></li>`;
         }).join('') || `<li class="empty">${emptyHtml}</li>`;
       }
+      if (wantReveal) {
+        const targetEl = wantReveal.tab === 'items'
+          ? el.querySelector(`[data-item="${CSS.escape(wantReveal.key)}"]`)
+          : el.querySelector(`[data-shopitem="${CSS.escape(wantReveal.key)}"]`);
+        if (targetEl instanceof HTMLElement) {
+          targetEl.scrollIntoView({ block: 'nearest' });
+          flash(targetEl);
+        }
+      }
   }
+
+  app.find.provide({
+    id: 'inventory',
+    who: 'both',
+    rows: () => {
+      const h = store.active(), R = rules(), ic = placeIcon('status');
+      const bagRows = h ? bagOf(h, R).map(it => ({
+        label: it.name,
+        who: /** @type {const} */ ('both'),
+        meta: `Bag · ${it.rar}${it.qty > 1 ? ` ×${it.qty}` : ''}`,
+        group: 'Items',
+        icon: ic,
+        keywords: ['bag', 'item', itemHay(it, R)],
+        open: () => { reveal = { tab: 'items', key: it.id }; app.open('status:inventory'); },
+      })) : [];
+      const shopRows = shopItems().map(t => ({
+        label: t.name,
+        who: /** @type {const} */ ('both'),
+        meta: `Shop · ${t.rar} · ${fmt(valueOf(t, R))} g`,
+        group: 'Items',
+        icon: ic,
+        keywords: ['shop', 'buy', 'item', itemHay(t, R)],
+        open: () => { reveal = { tab: 'shop', key: t.name }; app.open('status:inventory'); },
+      }));
+      return [...bagRows, ...shopRows];
+    },
+  });
 }

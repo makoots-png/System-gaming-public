@@ -59,6 +59,7 @@ import { BUILT_IN_ABILITY_DAMAGE_ROWS, DAMAGING_STATUS_KEYS, DEFAULT_ATTACK_ROWS
 import { BUILT_IN_STATUSES } from '../core/registry/statuses.ts';
 import { removeStatus, saveStatus } from '../core/library.ts';
 import { atLibrary, isRefused } from '../core/save-step.ts';
+import { matches, tokens } from '../core/find.ts';
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const domId = (prefix, path) => `${prefix}-${path.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
@@ -447,13 +448,13 @@ export function register(app) {
     const atkHtml = DEFAULT_ATTACK_ROWS.map(r => dtRowHtml({ kind: 'rule', key: r.key, label: r.label, current: damageTypeOf(r.key, r.shipped, R), shipped: r.shipped })).join('');
     if (atkBox.dataset.sig !== atkHtml) { atkBox.dataset.sig = atkHtml; atkBox.innerHTML = atkHtml; }
 
-    const q = ($('#gm-dt-q')?.value || '').trim().toLowerCase();
+    const ts = tokens($('#gm-dt-q')?.value || '');
     const customSkills = S().library.skills.flatMap(k =>
       k.type === 'active' && k.ability?.effect && isDamage(k.ability.effect.type)
         ? [{ id: k.ability.id, label: k.name, group: 'Custom', shipped: k.ability.effect.type }]
         : []);
     const allAbilities = [...BUILT_IN_ABILITY_DAMAGE_ROWS.filter(r => keystoneOn || r.group !== 'Keystone'), ...customSkills]
-      .filter(r => !q || r.label.toLowerCase().includes(q) || r.group.toLowerCase().includes(q));
+      .filter(r => matches(ts, [r.label, r.group]));
     const abHtml = allAbilities.length
       ? allAbilities.map(r => dtRowHtml({ kind: 'rule', key: r.id, label: r.label, sub: r.group, current: damageTypeOf(r.id, r.shipped, R), shipped: r.shipped })).join('')
       : '<p class="empty">No matching abilities.</p>';

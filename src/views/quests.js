@@ -14,7 +14,9 @@ import { PENDING_WORDS, rewardWaits } from '../core/hunter/pending.ts';
 import { atHunter } from '../core/save-step.ts';
 import { objectivesSum, questUpdateSaid, told } from '../core/session-log.ts';
 import { chained, completeQuest, dailiesFollow, deleteQuest as questDeleted, editQuest, issueQuest, mayFollowDailies, nextWake, overdue, questNews, questOffer, questTold, reopenQuest, rolloverDue, rolloverRetry, setProgress as progressSet, tracked as penalizable, withTold } from '../core/hunter/quests.ts';
-import { fillTo } from './motion.ts';
+import { fillTo, flash } from './motion.ts';
+import { questFindRows } from '../core/find.ts';
+import { placeIcon } from '../core/places.ts';
 import { QUEST_FORM_CLOSED, questFormStep } from '../core/hunter/quest-form.ts';
 import { compareTimes, stepTime } from '../core/day.ts';
 import { STREAK_BONUS_POINTS, chainStep, finishQuest, questFailed, rolledOver } from '../core/hunter/grant.ts';
@@ -602,8 +604,30 @@ export function register(app) {
   let viewEl = null;
   app.on('sync:sheets', () => renderParty(viewEl));
 
+  function openPart(qid, el) {
+    if (!qid || !el) return;
+    const h = store.active();
+    const q = h?.quests.find(x => x.id === qid);
+    if (!q) return;
+    const nextTab = oneOf(q.status, TAB_KEYS, 'active');
+    if (tab !== nextTab) {
+      tab = nextTab;
+      app.redraw();
+    }
+    const drawNow = () => {
+      const card = el.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      if (card instanceof HTMLElement) {
+        card.scrollIntoView({ block: 'nearest' });
+        flash(card);
+      }
+    };
+    const found = el.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+    if (found) drawNow();
+    else requestAnimationFrame(drawNow);
+  }
+
   app.registerView({
-    id: 'quests', label: 'Quests', icon: '✦', order: 20,
+    id: 'quests', label: 'Quests', icon: '✦', order: 20, openPart,
     mount(el) {
       viewEl = el;
       el.innerHTML = `<section class="win"><span class="cb"></span>${questGateNavHtml('quests')}<h2>Quest Log</h2>
@@ -799,4 +823,14 @@ export function register(app) {
   // the first check waits for every module: the rollover asks who the GM is, which the room link answers (sync, listed later)
   app.on('ready', checkDaily);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDaily(); });
+
+  app.find.provide({
+    id: 'quests',
+    who: 'both',
+    rows: () => {
+      const h = store.active();
+      if (!h) return [];
+      return questFindRows(h.quests, qid => app.open('quests', { part: qid }), placeIcon('quests'));
+    },
+  });
 }

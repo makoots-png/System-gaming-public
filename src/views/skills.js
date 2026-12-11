@@ -27,6 +27,8 @@ import { useWords } from '../core/hunter/use.ts';
 import { reportWords } from '../core/sync/connection.ts';
 import { tooLarge } from '../core/size.ts';
 import { editToggleHtml } from './edit-guard.ts';
+import { flash } from './motion.ts';
+import { placeIcon } from '../core/places.ts';
 
 const BONUS_LABEL = { ...BONUS_LABELS, hpMax: 'Max HP', manaMax: 'Max mana' };
 const KINDS = /** @type {const} */ (['strike', 'shot', 'blast', 'curse', 'support']);
@@ -306,6 +308,7 @@ export function register(app) {
   /** A change to the skills of hunter `hid`: a passive's bonus is on the sheet, so its maxima are fitted after it. */
   const onSkills = (hid, why, step) => store.apply(why, atHunter(hid, both(step, h => fitted(h, app.rules()))));
 
+  let revealSkill = null;
   app.registerPanel({
     view: 'status', id: 'skills', tab: 'gear', order: 42, title: 'Skills',
     mount(el) {
@@ -350,6 +353,33 @@ export function register(app) {
     },
     update(el) {
       el.querySelector('[data-list]').innerHTML = cards();
+      if (revealSkill) {
+        const sid = revealSkill;
+        revealSkill = null;
+        const targetEl = el.querySelector(`[data-skill="${CSS.escape(sid)}"]`);
+        if (targetEl instanceof HTMLElement) {
+          targetEl.scrollIntoView({ block: 'nearest' });
+          flash(targetEl);
+        }
+      }
+    },
+  });
+
+  app.find.provide({
+    id: 'skills',
+    who: 'both',
+    rows: () => {
+      const h = store.active(), ic = placeIcon('status');
+      if (!h) return [];
+      return h.skills.map(s => ({
+        label: s.name,
+        who: /** @type {const} */ ('both'),
+        meta: `Skill · ${s.type === 'active' ? 'Active' : 'Passive'} · ${s.label || 'Lv.' + s.level}`,
+        group: 'Skills',
+        icon: ic,
+        keywords: ['skill', s.type, s.desc || ''],
+        open: () => { revealSkill = s.id; app.open('status:skills'); },
+      }));
     },
   });
 

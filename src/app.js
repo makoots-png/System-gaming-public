@@ -26,6 +26,7 @@ import * as ui from './views/ui.js';
 import * as editGuard from './views/edit-guard.ts';
 import * as tooltip from './views/tooltip.ts';
 import * as pick from './views/pick.js';
+import * as find from './views/find.js';
 import * as takeover from './views/takeover.js';
 import * as motion from './views/motion.ts';
 import * as effects from './views/effects.js';
@@ -149,6 +150,14 @@ export const app = {
   keys: {
     add(def) { const d = { group: 'Global', ...def }; keyDefs.push(d); return () => { const i = keyDefs.indexOf(d); if (i >= 0) keyDefs.splice(i, 1); }; },
     list() { return live().map(({ key, label, group }) => ({ key, label, group })); },
+  },
+  // global Find (d7): providers are queried fresh whenever More opens, never stored or synced
+  find: {
+    provide: provider => find.provide(provider),
+    open: (opts = {}) => {
+      const ae = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+      setMoreOpen(true, ae || (mqD.matches ? $('desk-more-btn') : $('more-btn')), { focusFind: Boolean(opts.focus) });
+    },
   },
 };
 
@@ -467,9 +476,16 @@ let navBadgeSig = '';
 let moreOpen = false;
 let moreTrigger = null;
 const moreBackdrop = ui.h('<div class="ui-sheet-backdrop" id="more-backdrop" hidden></div>');
-const moreSheet = ui.h('<div class="ui-sheet" id="more-sheet" role="dialog" aria-label="More" hidden><header class="ui-sheet-head"><h2>More</h2><button type="button" class="quiet" data-more-close aria-label="Close More menu">&times;</button></header><div class="more-groups" data-more-body></div></div>');
+const moreSheet = ui.h('<div class="ui-sheet" id="more-sheet" role="dialog" aria-label="More" hidden><header class="ui-sheet-head"><h2>More</h2><button type="button" class="quiet" data-more-close aria-label="Close More menu">&times;</button></header><div class="find-bar" role="search" data-find-bar><label class="sr-only" for="find-input">Find</label><input type="search" id="find-input" class="find-input" data-find-input maxlength="60" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="find-results"><button type="button" class="quiet find-clear" data-find-clear hidden>Clear</button></div><div class="more-scroll" data-more-scroll><p class="find-status" data-find-status role="status" aria-live="polite" hidden></p><ul class="plain find-results" id="find-results" data-find-results role="listbox" hidden></ul><div class="more-groups" data-more-body></div></div></div>');
 moreSheet.inert = true;
 document.body.append(moreBackdrop, moreSheet);
+find.mountFind(moreSheet, {
+  esc: ui.esc,
+  role,
+  openPlace: id => app.open(id),
+  isViewAvail: id => { const v = views.get(id); return !!v && avail(v); },
+  closeMore: () => setMoreOpen(false),
+});
 motion.installTouchPress();
 motion.bindSheetDrag(moreSheet, {
   handle: '.ui-sheet-head',
@@ -528,7 +544,7 @@ function syncMoreExpanded() {
   }
 }
 
-function setMoreOpen(open, trigger = null) {
+function setMoreOpen(open, trigger = null, opts = {}) {
   if (!open && !moreOpen) return;
   if (open) {
     ui.went();
@@ -549,11 +565,19 @@ function setMoreOpen(open, trigger = null) {
   }
   syncMoreExpanded();
   if (open) {
-    const first = moreSheet.querySelector('button.more-item') || moreSheet.querySelector('[data-more-close]') || moreSheet;
-    if (first && first.focus) first.focus({ preventScroll: true });
-  } else if (wasInside) {
-    const back = (moreTrigger && moreTrigger.isConnected ? moreTrigger : null) || $('more-btn');
-    if (back && back.focus) back.focus({ preventScroll: true });
+    const isTouch = matchMedia('(pointer:coarse)').matches || !matchMedia('(hover:hover)').matches;
+    const focusFind = Boolean(opts.focusFind) || (mqD.matches && !isTouch);
+    find.onMoreOpen({ focus: focusFind });
+    if (!focusFind) {
+      const first = moreSheet.querySelector('button.more-item') || moreSheet.querySelector('[data-more-close]') || moreSheet;
+      if (first && first.focus) first.focus({ preventScroll: true });
+    }
+  } else {
+    find.onMoreClose();
+    if (wasInside) {
+      const back = (moreTrigger && moreTrigger.isConnected ? moreTrigger : null) || $('more-btn');
+      if (back && back.focus) back.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -802,7 +826,7 @@ app.on('layout', () => {
 // ── boot ──
 // Registration order is load order: a module's register may read the api of a module listed before it (a read of one
 // listed after it throws, src/edge/api-table.ts). A register that throws is logged and the rest still register.
-const MODULES = { takeover, editGuard, tooltip, pick, effects, detail, odds, maker, guild, hunter, quests, skills, inventory, trade, dice, rulesref, keystones, sync, roomPill, bestiary, gates, map, combat, shadows, stories, classes, cardsGm, journal, ledger, houseRules, gm, io, room, intro, tutorialGate, onboard, table, uses, coin, forge, loot, mapMaker, npcMaker, workshop, custom, chronicle, feats, words };
+const MODULES = { takeover, editGuard, tooltip, pick, find, effects, detail, odds, maker, guild, hunter, quests, skills, inventory, trade, dice, rulesref, keystones, sync, roomPill, bestiary, gates, map, combat, shadows, stories, classes, cardsGm, journal, ledger, houseRules, gm, io, room, intro, tutorialGate, onboard, table, uses, coin, forge, loot, mapMaker, npcMaker, workshop, custom, chronicle, feats, words };
 for (const [name, mod] of Object.entries(MODULES)) {
   ran('register:' + name, () => mod.register(app));
 }

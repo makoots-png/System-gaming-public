@@ -57,7 +57,7 @@ export const savedWords = (kind: keyof typeof KEPT, name: string, o?: { readonly
   return {
     full: gm
       ? `Your library can store at most ${KEPT[kind].cap} ${KEPT[kind].many}. Delete one in the Workshop first.`
-      : `You already saved the maximum of ${KEPT[kind].cap} custom ${KEPT[kind].many}.`,
+      : `You already saved the maximum of ${KEPT[kind].cap} custom ${KEPT[kind].many}. Edit an existing ${KEPT[kind].one}, or switch to GM to delete one.`,
     taken: gm
       ? `You already have ${art} ${KEPT[kind].one} named "${name}" in your library. Rename this one, or edit the existing one in the Workshop.`
       : `You already have ${art} ${KEPT[kind].one} named "${name}". Use a different name.`,

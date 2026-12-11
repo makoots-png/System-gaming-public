@@ -5,6 +5,7 @@
 // the edge imports nothing from the views.
 
 import type { AppApi } from '../core/api.ts';
+import type { FindProvider } from '../core/find.ts';
 import type { PanelPlans } from '../core/panel.ts';
 import type { Rules } from '../core/rules.ts';
 import type { Seat } from '../core/role.ts';
@@ -87,6 +88,11 @@ export type App = Bus & {
     active(): DrawerTabId | null;
   };
   keys: { add(def: KeyDef): () => void; list(): { key: string; label: string; group: string }[] };
+  /** Global Find service (`src/views/find.js`): modules register `provide({ id, who, rows() })`, built fresh when More opens. */
+  find: {
+    provide(provider: FindProvider): void;
+    open(opts?: { readonly focus?: boolean }): void;
+  };
   /** The build id, set by src/edge/sync.ts. */
   build?: string;
 };

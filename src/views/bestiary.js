@@ -38,6 +38,8 @@ import { icon, sprite } from './icons.ts';
 import { iconField } from './maker.js';
 import { startsOf } from '../core/starts.ts';
 import { editToggleHtml } from './edit-guard.ts';
+import { matches, tokens } from '../core/find.ts';
+import { placeIcon } from '../core/places.ts';
 
 /** @param {import('./app.ts').App} app */
 export function register(app) {
@@ -227,7 +229,7 @@ export function register(app) {
 }
 `);
 
-  const f = { rank: '', type: '', q: '', enc: false }; let lastHtml = '';
+  const f = { rank: '', type: '', q: '', enc: false, reveal: '' }; let lastHtml = '';
   const typeOptions = () => [...new Set(list().map(m => m.type).filter(Boolean))].sort();
 
   const KIND_LABEL = { normal: 'Normal', elite: 'Elite', boss: 'Boss', mythic: 'Mythic' };
@@ -269,7 +271,7 @@ export function register(app) {
       <div class="bst-h">${pic ? icon(pic, 'bst-ic') : ''}${ui.rankBadge(m.rank)}<span class="nm">${esc(m.name)}</span>${kind !== 'normal' ? `<span class="bst-tag ${kind}">${KIND_LABEL[kind]}</span>` : ''}${m.auto ? '<span class="bst-tag">Auto-added</span>' : m.custom ? '<span class="bst-tag">Custom</span>' : ''}${badge}</div>
       ${m.type || !m.synthetic ? `<div class="lbl">${esc([m.type, m.synthetic ? '' : ARCH_LABEL[m.archetype], m.synthetic ? '' : traitWords(m)].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="bst-vit"><div><span>HP</span><b>${ui.fmt(i.hpMax)}</b></div><div><span>Armor</span><b>${esc(i.armor)}</b></div><div><span>Resist</span><b>${esc(i.resist)}</b></div><div><span>Speed</span><b>${esc(i.speed)}</b></div>${m.synthetic ? '' : `<div><span>XP</span><b>${ui.fmt(monsterXp(m, app.rules()))}</b></div>`}</div>
-      ${m.synthetic || !canAdd ? '' : `<div class="bst-acts"><button type="button" data-addc="${id}" aria-label="Add ${esc(m.name)} to fight">Add to fight</button></div>`}
+      ${m.synthetic || !canAdd ? '' : `<div class="bst-acts"><button type="button" data-addc="${id}" aria-label="Add to fight: ${esc(m.name)}">Add to fight</button></div>`}
       ${moreParts ? `<details class="bst-more"><summary>Details</summary><div class="bst-more-body">${moreParts}</div></details>` : ''}</article>`;
   };
 
@@ -614,10 +616,11 @@ export function register(app) {
             confirmLabel: 'Add to fight',
           });
           if (raw === null) return;
-          const n = copiesOf(raw), cs = toCombatant(m, n);
+          const n = copiesOf(raw);
           if (app.api.combat.okToReplace && !(await app.api.combat.okToReplace())) return;
-          app.api.combat.add(cs);
-          ui.toast('! Combat', `${n} × ${m.name} added to the fight.`);
+          const cs = toCombatant(m, n);
+          const added = app.api.combat.add(cs);
+          if (added > 0) ui.toast('! Combat', `${added} × ${m.name} added to the fight.`);
         } else if (b.dataset.edit) {
           const m = get(b.dataset.edit); if (m) edited(m);
         } else if (b.dataset.dup) {
@@ -654,6 +657,20 @@ export function register(app) {
     update(el) { render(el); },
   });
 
+  /** The monsters visible to the current phone: room codex shelf for room players, full bestiary otherwise. */
+  function visiblePool() {
+    let pool = list(), unknown = 0;
+    const seat = app.seat(), codexOnly = seat === 'player'; // a player in a room sees what the room's codex records
+    if (codexOnly) {
+      const shelf = playerShelf(codexOf(), pool);
+      unknown = shelf.unknown;
+      // a card of the room's codex alone: no monster of the save holds its id, which keys only the card
+      pool = shelf.known.concat(shelf.roomOnly.map(([k, r]) => ({ ...newMonster(), id: /** @type {import('../core/ids.ts').MonsterId} */ ('codex:' + k), name: r.name, rank: r.rank, type: '',
+        info: r.info, xp: 0, extractable: false, desc: '', synthetic: true })));
+    }
+    return { pool, unknown, seat, codexOnly };
+  }
+
   /** What the search reads of a card: its name, type, notes and abilities' names. */
   const wordsOf = m => [m.name, m.type || '', ...(m.notes || []), ...(m.synthetic ? m.info.abilities : (m.abilities || []).map(a => a.name))];
   function render(el) {
@@ -665,21 +682,51 @@ export function register(app) {
     const sel = el.querySelector('[data-type]'), types = typeOptions(), sig = types.join('|');
     if (sel.dataset.sig !== sig) { sel.dataset.sig = sig; sel.innerHTML = '<option value="">All</option>' + types.map(t => `<option${t === f.type ? ' selected' : ''}>${esc(t)}</option>`).join(''); }
     if (f.type && !types.includes(f.type)) { f.type = ''; sel.value = ''; }
-    const q = f.q.trim().toLowerCase();
-    let pool = list(), unknown = 0;
-    const seat = app.seat(), codexOnly = seat === 'player'; // a player in a room sees what the room's codex records
-    if (codexOnly) {
-      const shelf = playerShelf(codexOf(), pool);
-      unknown = shelf.unknown;
-      // a card of the room's codex alone: no monster of the save holds its id, which keys only the card
-      pool = shelf.known.concat(shelf.roomOnly.map(([k, r]) => ({ ...newMonster(), id: /** @type {import('../core/ids.ts').MonsterId} */ ('codex:' + k), name: r.name, rank: r.rank, type: '',
-        info: r.info, xp: 0, extractable: false, desc: '', synthetic: true })));
-    } else if (gm && f.enc) pool = pool.filter(m => recFor(m));
-    const items = pool.filter(m => (!f.rank || m.rank === f.rank) && (!f.type || m.type === f.type) &&
-      (!q || wordsOf(m).some(t => t.toLowerCase().includes(q))))
+    const vp = visiblePool();
+    const { unknown, seat, codexOnly } = vp;
+    const revealId = f.reveal;
+    if (revealId) {
+      f.reveal = '';
+      if (f.q || f.rank || f.type || f.enc) {
+        f.q = ''; f.rank = ''; f.type = ''; f.enc = false;
+        const qIn = el.querySelector('[data-q]'); if (qIn instanceof HTMLInputElement) qIn.value = '';
+        const rIn = el.querySelector('[data-rank]'); if (rIn instanceof HTMLSelectElement) rIn.value = '';
+        sel.value = '';
+        const eIn = el.querySelector('[data-enc]'); if (eIn instanceof HTMLInputElement) eIn.checked = false;
+      }
+    }
+    const pool = !codexOnly && gm && f.enc ? vp.pool.filter(m => recFor(m)) : vp.pool;
+    const ts = tokens(f.q);
+    const items = pool.filter(m => (!f.rank || m.rank === f.rank) && (!f.type || m.type === f.type) && matches(ts, wordsOf(m)))
       .sort((a, b) => RANKS.indexOf(a.rank) - RANKS.indexOf(b.rank) || ((a.kind === 'boss') === (b.kind === 'boss') ? a.name.localeCompare(b.name) : a.kind === 'boss' ? 1 : -1));
     el.querySelector('[data-count-line]').textContent = `${items.length} monster${items.length === 1 ? '' : 's'}${codexOnly && unknown ? ` · ${unknown} monster${unknown === 1 ? '' : 's'} still unknown` : ''}`;
     const html = (items.length ? items.map(m => card(m, gm, runsFight(seat))).join('') : `<p class="empty">${codexOnly && !f.q && !f.rank && !f.type ? 'No monsters recorded yet. Defeat monsters to record their info.' : 'No monsters match this filter.'}</p>`) + (gm ? '|gm' : '');
     if (html !== lastHtml) { lastHtml = html; el.querySelector('[data-grid]').innerHTML = html.replace(/\|gm$/, ''); }
+    if (revealId) {
+      const c = el.querySelector(`[data-mid="${CSS.escape(revealId)}"]`);
+      if (c instanceof HTMLElement) {
+        const more = c.querySelector('details.bst-more');
+        if (more instanceof HTMLDetailsElement) more.open = true;
+        c.scrollIntoView({ block: 'nearest' });
+        motion.flash(c);
+      }
+    }
   }
+
+  app.find.provide({
+    id: 'bestiary',
+    who: 'both',
+    rows: () => {
+      const ic = placeIcon('bestiary');
+      return visiblePool().pool.map(m => ({
+        label: m.name,
+        who: /** @type {const} */ ('both'),
+        meta: `Bestiary · Rank ${m.rank}${m.type ? ` · ${m.type}` : ''}`,
+        group: 'Monsters',
+        icon: ic,
+        keywords: ['monster', 'bestiary', `rank ${m.rank}`, ...wordsOf(m)],
+        open: () => { f.reveal = m.id; app.open('bestiary'); },
+      }));
+    },
+  });
 }
