@@ -1246,9 +1246,10 @@ export function register(app) {
 .cmb-tools{display:contents}
 .cmb-toolshead{display:none}
 .win.cmb-mapmode .cmb-tools:not(.open){display:none}
-.win.cmb-mapmode .cmb-tools.open{display:flex;flex-direction:column;gap:10px;position:fixed;left:0;right:0;bottom:var(--nav-h,0px);max-height:78vh;overflow:auto;z-index:31;background:var(--ground);border-top:1px solid var(--line-bright);padding:10px 12px 14px;box-shadow:0 -8px 24px rgba(0,0,0,.5)}
-.win.cmb-mapmode .cmb-tools.open > *{flex:0 0 auto}
-.win.cmb-mapmode .cmb-tools.open .cmb-toolshead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.win.cmb-toolmode:not(.cmb-mapmode) .cmb-tools:not(.open) > :not([data-loglbl]):not([data-log]){display:none}
+.win.cmb-toolmode .cmb-tools.open{display:flex;flex-direction:column;gap:10px;position:fixed;left:0;right:0;bottom:var(--nav-h,0px);max-height:78vh;overflow:auto;z-index:31;background:var(--ground);border-top:1px solid var(--line-bright);padding:10px 12px 14px;box-shadow:0 -8px 24px rgba(0,0,0,.5)}
+.win.cmb-toolmode .cmb-tools.open > *{flex:0 0 auto}
+.win.cmb-toolmode .cmb-tools.open .cmb-toolshead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cmb-toolshead b{font-family:var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);margin-right:auto}
 .cmb-size,.cmb-fgroup{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.cmb-step{display:flex;flex-wrap:nowrap;gap:6px;align-items:center}.cmb-size b,.cmb-fgroup b{font-family:inherit;letter-spacing:0;color:inherit;margin:0;min-width:2.2em;text-align:center}
 .cmb-size .icon-btn,.cmb-fgroup .icon-btn{min-width:var(--control-h);min-height:var(--control-h)}
@@ -1263,7 +1264,7 @@ export function register(app) {
 .cmbd-win .cmb-hint,.cmb-autopick .cmb-hint,.cmb-npcauto .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-adj{display:flex;flex-direction:column;gap:4px}.cmb-adj-box{display:flex;flex-direction:column;gap:6px}.cmb-adj .cmb-step{flex-wrap:wrap;justify-content:space-between;width:100%}.cmb-adj .cmb-step .lbl{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}.cmb-adj .cmb-step-btns{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}.cmb-adj-in{width:4.5em;min-height:var(--control-h);padding:4px 6px;text-align:center;font-family:var(--font-mono);color:var(--ice)}.cmb-adj .seg>button{min-width:0}.cmb-adj .cmb-hint{margin:0;font-size:12px;color:var(--muted)}
 .cmb-eyes{display:flex;flex-direction:column;gap:4px}.cmb-eyes .seg>button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.win.cmb-mapmode .cmb-log{max-height:none}
+.win.cmb-mapmode .cmb-log,.win.cmb-toolmode .cmb-tools.open .cmb-log{max-height:none}
 @media (max-width:720px){
   .win.cmb-mapmode .cmb-bar{gap:4px;margin-bottom:4px;align-items:center}
   .win.cmb-mapmode .cmb-head{flex:1 1 76px;min-width:76px;margin-right:0;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1274,7 +1275,7 @@ export function register(app) {
   .win.cmb-mapmode .cmb-view>button{min-width:44px;padding:0 7px}
   .win.cmb-mapmode [data-tools-open],.win.cmb-mapmode [data-next],.win.cmb-mapmode [data-auto]{padding:0 8px;white-space:nowrap}
 }
-@media (min-width:1100px){.win.cmb-mapmode .cmb-tools.open{left:auto;top:0;bottom:0;width:min(520px,100vw);max-height:none;border-top:none;border-left:1px solid var(--line-bright)}}
+@media (min-width:1100px){.win.cmb-toolmode .cmb-tools.open{left:auto;top:0;bottom:0;width:min(520px,100vw);max-height:none;border-top:none;border-left:1px solid var(--line-bright)}}
 .cmb-sheetbar,.cmb-rail-head,.cmb-rail-foot,.cmb-rail-r-head,.cmb-ret,.cmb-gmbar{display:none}
 @media (max-width:1099px){
   .win.cmb-mapmode .cmb-gmbar:not(:empty){display:flex;gap:8px;align-items:center}
@@ -1301,8 +1302,8 @@ export function register(app) {
 @media (min-width:1100px){
   .cmb-main.map{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
   .cmb-main.map > [data-mapbox]{grid-row:1 / span 2}
-  .win:not(.cmb-mapmode) .cmb-npcauto:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,340px));gap:8px 18px;align-items:start}
-  .win:not(.cmb-mapmode) .cmb-npcauto:not([hidden]) > .cmb-hint{grid-column:1/-1}
+  .win:not(.cmb-toolmode) .cmb-npcauto:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,340px));gap:8px 18px;align-items:start}
+  .win:not(.cmb-toolmode) .cmb-npcauto:not([hidden]) > .cmb-hint{grid-column:1/-1}
   /* Setup mode on map (!cmb-mapmode): keep 2-column setup layout with Add to the fight below */
   .win.cmb-ck:not(.cmb-mapmode):has(> [data-main] > .cmb-main.map){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto}
   .win.cmb-ck:not(.cmb-mapmode) .cmb-main.map > [data-mapbox]{grid-column:1;grid-row:4 / span 4}
@@ -1443,11 +1444,12 @@ export function register(app) {
     }
   };
   /**
-   * What is open over the GM's map (audit row 44): nothing, the focused row's card (a phone's sheet), or the Fight tools
-   * of fight `of` (Add to the fight, the log, End and Clear), which show while that fight runs in Map view. One writer,
-   * `overTo`. Over the page they are the sheets `fightTools` and `rowCard` of src/core/windows.ts, which Escape on top or
-   * a tab takes down (`shutOver`). And who opens and closes the Build drawer (map-mount.ts `BuildDrawer`): the screen
-   * (`buildWanted`), or the GM's hand for the fight it was moved in. One writer, `drawerTo`.
+   * What is open over the GM's fight (audit row 44): nothing, the focused row's card (a phone's map sheet), or the Fight
+   * tools of fight `of` (Add to the fight, global Fudge, Auto-play, Mythic switch, Simulate 100 fights, and in Map view
+   * the log, map size, End and Clear), which show while that fight runs in Map or List view. One writer, `overTo`. Over
+   * the page they are the sheets `fightTools` and `rowCard` of src/core/windows.ts, which Escape on top or a tab takes
+   * down (`shutOver`). And who opens and closes the Build drawer (map-mount.ts `BuildDrawer`): the screen (`buildWanted`),
+   * or the GM's hand for the fight it was moved in. One writer, `drawerTo`.
    * @type {{ at: 'none' } | { at: 'card'; full?: boolean } | { at: 'tools'; of: string }}
    */
   let over = { at: 'none' }, build = SCREEN;
@@ -1455,10 +1457,10 @@ export function register(app) {
   /** The fight the Build drawer's hand is for: the one on screen, null when none or it has ended. */
   const drawerFight = f => (f && f.phase !== 'ended' ? f.id : null);
   const overTo = next => { over = next; render(); };
-  /** A sheet over the map is taken down by Escape or a tab (src/core/windows.ts `shut`): nothing is open over it after. */
+  /** A sheet over the fight is taken down by Escape or a tab (src/core/windows.ts `shut`): nothing is open over it after. */
   const shutOver = () => overTo({ at: 'none' });
-  /** The Fight tools show over the fight they were opened on, while it runs in Map view. */
-  const toolsShown = (f, mapMode) => mapMode && over.at === 'tools' && !!f && over.of === f.id;
+  /** The Fight tools show over the fight they were opened on, while it runs (Map or List view). */
+  const toolsShown = (f, toolMode) => toolMode && over.at === 'tools' && !!f && over.of === f.id;
   /** The screen's Build drawer: open, but on a desktop once a fight is under way (D02). */
   const buildWanted = f => !(f && f.phase !== 'setup' && f.rows.length && app.layout && app.layout.desktop());
   const FIGHT_VIEWS = /** @type {const} */ (['map', 'list']);
@@ -2332,6 +2334,9 @@ export function register(app) {
     if (!gm) return n ? { tools: '', railRound: '', railFoot: '', gmBar: '', head: `${elsewhere}<div class="cmb-head">${head}<small>View only: the GM runs the fight.</small></div>`, acts: '<button type="button" data-dismiss data-localdismiss>Dismiss this fight</button>' }
       : { tools: '', railRound: '', railFoot: '', gmBar: '', head: `${elsewhere}<p class="empty" data-idle>The GM is not running a fight.</p>`, acts: '' };
     const seg = n && f.phase !== 'ended' ? `<div class="seg cmb-view" role="group" aria-label="Fight view">${FIGHT_VIEWS.map(v => `<button type="button" data-fk="fv-${v}" data-fview="${v}" aria-pressed="${fightView() === v}">${v === 'map' ? 'Map' : 'List'}</button>`).join('')}</div>` : '';
+    const toolsBtn = act
+      ? `<button type="button" data-fk="tools" data-tools-open aria-expanded="${tools}" aria-label="${fudgeShown(f) ? 'Fight tools, fudge on' : 'Fight tools'}">Tools${fudgeShown(f) ? '<i class="cmb-fdot" aria-hidden="true"></i>' : ''}</button>`
+      : '';
     if (mapMode) {
       const c = act ? rowOf(f, f.currentId) : null;
       const group = c && isUp(c) ? autoGroupOf(c) : null;
@@ -2350,7 +2355,7 @@ export function register(app) {
       const nextBtn = `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next</button>`;
       return {
         head: `${elsewhere}${expandL}<div class="cmb-head">${leftRailOpen ? '' : `Round ${firstTurn ? firstTurn.round : 1}`}${firstTurn ? `<small>▶ ${esc(firstTurn.row.name)}</small>` : ''}</div>`,
-        acts: `${seg}<button type="button" data-fk="tools" data-tools-open aria-expanded="${tools}" aria-label="${fudgeShown(f) ? 'Fight tools, fudge on' : 'Fight tools'}">Tools${fudgeShown(f) ? '<i class="cmb-fdot" aria-hidden="true"></i>' : ''}</button>
+        acts: `${seg}${toolsBtn}
         ${leftRailOpen ? '' : `${autoBtn}${nextBtn}`}${retBtn}${expandR}`,
         tools: `${sizeSteps(f)}<button type="button" data-fk="end" data-end>End fight</button><button type="button" class="danger" data-fk="clear" data-clear aria-label="Clear the fight">Clear fight</button>`,
         railRound: `Round ${firstTurn ? firstTurn.round : 1}`,
@@ -2366,7 +2371,7 @@ export function register(app) {
       railFoot: '',
       gmBar: '',
       head: `${elsewhere}<div class="cmb-head">${head}</div>`,
-      acts: `${seg}${f && f.phase === 'setup' && n ? `<div class="seg cmb-surp" role="group" aria-label="Surprised">${[['', 'No surprise'], ['party', 'Party surprised'], ['foe', 'Foes surprised']].map(([v, l]) => `<button type="button" data-fk="surp-${v || 'none'}" data-surp="${v}" aria-pressed="${(surprised || '') === v}">${l}</button>`).join('')}</div>` : ''}${f && f.phase === 'setup' ? `<button type="button" class="primary" data-fk="start" data-start${n ? '' : ' disabled'}>Start fight</button>` : ''}
+      acts: `${seg}${toolsBtn}${f && f.phase === 'setup' && n ? `<div class="seg cmb-surp" role="group" aria-label="Surprised">${[['', 'No surprise'], ['party', 'Party surprised'], ['foe', 'Foes surprised']].map(([v, l]) => `<button type="button" data-fk="surp-${v || 'none'}" data-surp="${v}" aria-pressed="${(surprised || '') === v}">${l}</button>`).join('')}</div>` : ''}${f && f.phase === 'setup' ? `<button type="button" class="primary" data-fk="start" data-start${n ? '' : ' disabled'}>Start fight</button>` : ''}
       ${act ? `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next</button>` : ''}
       <button type="button" data-fk="end" data-end${n ? '' : ' disabled'}>End fight</button>
       <button type="button" class="danger" data-fk="clear" data-clear aria-label="Clear the fight"${f ? '' : ' disabled'}>Clear fight</button>`,
@@ -2476,9 +2481,9 @@ export function register(app) {
     // a focused control that a redraw replaced or moved (a part, a row, the card of another row) gets its focus back
     const ae = document.activeElement, fk = ae && el.contains(ae) ? ae.dataset.fk : null;
     const caret = fk && ae && ae.selectionStart !== undefined && ae.type !== 'number' ? ae.selectionStart : null;
-    const mapMode = gm && !!f && running(f) && fightView() === 'map', tools = toolsShown(f, mapMode);
-    // the builder's lists, while it shows (in Map view it is in the Fight tools sheet, which draws them when it opens)
-    if (gm && (!mapMode || tools)) {
+    const toolMode = gm && !!f && running(f), mapMode = toolMode && fightView() === 'map', tools = toolsShown(f, toolMode);
+    // the builder's lists, while it shows (in a running fight it is in the Fight tools sheet, which draws them when it opens)
+    if (gm && (!toolMode || tools)) {
       const hsel = $q('[data-hsel]'), msel = $q('[data-msel]'), nsel = $q('[data-nsel]'), ssel = $q('[data-ssel]');
       if (hsel) fillSelect(hsel, pickables(s.hunters, remoteList()).map(p => [p.id, p.ref.kind === 'remote' ? `${p.name} (player phone)` : p.name]), 'No hunters');
       if (msel) fillSelect(msel, A().bestiary.list().map(m => [m.id, `${m.name} (${m.rank}${m.kind === 'normal' ? '' : ` ${m.kind}`})`]), 'No monsters');
@@ -2525,6 +2530,7 @@ export function register(app) {
     er.hidden = !mapMode; if (es.dataset.sig !== eh) { es.dataset.sig = eh; es.innerHTML = eh; }
     const deskMap = mapMode && !!(app.layout && app.layout.desktop());
     const rails = deskMap ? readRails() : { left: false, right: false, tab: 'unit' };
+    win.classList.toggle('cmb-toolmode', toolMode);
     win.classList.toggle('cmb-mapmode', mapMode);
     win.classList.toggle('cmb-no-l', deskMap && rails.left);
     win.classList.toggle('cmb-no-r', deskMap && rails.right);
@@ -2685,6 +2691,11 @@ export function register(app) {
         click('.cmb-card.turn [data-ab]');
       } });
     app.keys.add({ key: 'q', label: 'Quick add: add combatants', group: G, view: 'combat', gmOnly: true, when: inView,
-      run: () => { const b = $r('[data-build]'); if (b && !b.open) b.open = true; const i = $r('[data-qline]'); if (i) { i.focus(); i.scrollIntoView({ block: 'nearest' }); } } });
+      run: () => {
+        const f = fight();
+        if (f && running(f)) overTo({ at: 'tools', of: f.id });
+        const b = $r('[data-build]'); if (b && !b.open) b.open = true;
+        const i = $r('[data-qline]'); if (i) { i.focus(); i.scrollIntoView({ block: 'nearest' }); }
+      } });
   }
 }
