@@ -354,7 +354,7 @@ function confirmable() {
  * @typedef {{ tag?: string; title?: string; kind?: SystemKind; chrome?: 'system' | 'dialog'; body?: string | readonly string[]; html?: string; size?: string; layout?: string;
  *   lines?: readonly string[]; rewards?: readonly (string | { label?: string; text?: string })[]; actions?: readonly SystemAction[];
  *   form?: { label?: string; value?: string | number; type: 'text' | 'number'; min?: number; max?: number; maxlength?: number; match?: import('../core/warning.ts').WarningMatch; validate?: (value: string) => string | null };
- *   drawn?: (win: HTMLElement) => void; warn?: boolean }} SystemWindow
+ *   drawn?: (win: HTMLElement) => void; warn?: boolean; focus?: 'window' }} SystemWindow
  * `drawn` runs once, as the window is put on the page (the machine's `draw`: at once, or when a waiting window's turn
  * comes), with the window: what in it takes its size from the window measures it then, never as `system` is asked.
  */
@@ -497,7 +497,10 @@ function show(/** @type {SystemWin} */ w) {
   if (o.drawn) o.drawn(win);
   enter(win); enter(el, 'fade');
   // a window taller than the screen opens at its title: the focus on its button must not scroll it to its end
-  if (input) { input.focus(); input.select(); }
+  if (o.focus === 'window') {
+    if (!win.hasAttribute('tabindex')) win.tabIndex = -1;
+    win.focus({ preventScroll: true });
+  } else if (input) { input.focus(); input.select(); }
   else {
     const idx = pickInitialFocus(actions);
     const focusEl = (idx >= 0 ? buttons[idx] : null) || win;

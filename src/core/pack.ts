@@ -13,16 +13,22 @@ import { isRefused } from './save-step.ts';
 import { parseFeatKey } from './ids.ts';
 import { freeStatusKey, isStatusKey } from './combat/effect-ops.ts';
 import type { StatusDef, StatusKey } from './combat/effect-ops.ts';
-import { battleMap, bundle, feat, item, monster, namedIn, npc, packGate, rekeyed, skill, statusDef, story } from './status-refs.ts';
+import { battleMap, bundle, feat, item, monster, namedIn, npc, packGate, rekeyed, rewards as statusRewards, skill, statusDef, story } from './status-refs.ts';
 import type { Walk } from './status-refs.ts';
 import { parseStatusDef } from './combat/fight-parse.ts';
 import { isStateChip } from './hunter/chips.ts';
 import { parseItemDef } from './registry/item-book.ts';
 import type { ItemDefData } from './registry/item-book.ts';
-import { ITEM_BOUNDS } from './registry/items.ts';
+import { DEFAULT_SHOP_IDS, ITEM_BOUNDS } from './registry/items.ts';
 import { catalogOfItemDefId, customItemDefId, isBuiltInItemId, isCustomItemDefId, parseItemDefId, saveId, seedId, seedSlugOf } from './ids.ts';
 import type { ItemDefId, MapId, MonsterId, NpcId } from './ids.ts';
 import * as ITEM_REFS from './item-refs.ts';
+import { SHOP_MAX, withShop } from './hunter/inventory.ts';
+import { roomRulesFits } from './hunter/build.ts';
+import { dailiesFollow } from './hunter/quests.ts';
+import { canonicalOverrides, eachChange, parseOverrides, sameVal } from './overrides.ts';
+import { ruleChangesOf } from './rule-sheet.ts';
+import type { RuleChange } from './rule-sheet.ts';
 import { parsePackGate } from './gates/templates.ts';
 import type { GateBlueprint, GateBlueprintData, PackGate, PackGateMonster, PackGateNpc, PackPlaces, PackSeedOrIdxRef } from './gates/templates.ts';
 import { stripPresetState } from './gates/preset.ts';
@@ -38,8 +44,9 @@ import { BUILT_IN_STATUSES } from './registry/statuses.ts';
 import { mapId, parseBattleMap } from './registry/maps.ts';
 import type { BattleMap } from './registry/maps.ts';
 import { parseBundle } from './rewards.ts';
-import type { RewardBundle } from './rewards.ts';
-import { RULES } from './rules.ts';
+import type { RewardBundle, Rewards } from './rewards.ts';
+import { RULE_OWNER, RULES, rulesOf } from './rules.ts';
+import type { Rules } from './rules.ts';
 import { LIMITS, SCHEMA } from './save.ts';
 import type { Library, Monster, Save, Skill } from './save.ts';
 import { STORY_BOUNDS, parseStory } from './story/story.ts';
@@ -56,6 +63,67 @@ export const PACK_WORDS: { readonly [K in PackKind]: readonly [one: string, many
 };
 export type BundleTemplate = Omit<RewardBundle, 'id'>;
 export type MapTemplate = Omit<BattleMap, 'id'>;
+/** Roll tables carried in a table pack: custom `gmTables` lists and optional custom `gateNames`. */
+export type PackRollTables = {
+  readonly gmTables?: Readonly<Record<string, unknown>>;
+  readonly gateNames?: readonly string[];
+};
+/** Optional table-level settings bundled in a pack (`PackDoc.table?`): house rules, shop stock, and roll tables. */
+export type PackTable = {
+  /** Validated house-rule overrides (table and GM rules, excluding `gateNames` and phone rules). */
+  readonly rules?: Readonly<Record<string, unknown>>;
+  /** Stocked shop item def ids (at most `SHOP_MAX`). Custom ids travel in `library.items` and rekey on merge. */
+  readonly shop?: readonly ItemDefId[];
+  /** Custom roll tables (`gmTables` and/or `gateNames`). */
+  readonly tables?: PackRollTables;
+};
+/** Which table settings `packOf` bundles into `PackDoc.table`. */
+export type PackTableOptions = {
+  readonly rules?: boolean;
+  readonly shop?: boolean;
+  readonly tables?: boolean;
+};
+/** Which optional table parts from `pack.table` to apply on merge (all default false — opt-in only). */
+export type PackTableApply = {
+  readonly rules?: boolean;
+  readonly shop?: boolean;
+  readonly tables?: boolean;
+};
+/** What `mergePack` applied from `pack.table`. */
+export type TableMergeReport = {
+  readonly rules: boolean;
+  readonly shop: boolean;
+  readonly tables: boolean;
+};
+/** Shared player- and GM-facing copy for table-pack export and import controls (`src/views/io.js` and tests). */
+export const PACK_TABLE_WORDS = {
+  exportHeading: 'Also include',
+  exportOnlyHeading: 'Include in pack',
+  exportRules: 'Include house rules',
+  exportShop: 'Include shop stock',
+  exportTables: 'Include roll tables',
+  exportOnlyBtn: 'Table settings only',
+  importHeading: 'Table settings',
+  importRules: (n: number): string => `Replace house rules (${n} ${n === 1 ? 'change' : 'changes'})`,
+  importShop: (n: number): string => `Replace shop stock (${n} ${n === 1 ? 'item' : 'items'})`,
+  importTables: 'Replace roll tables',
+  viewChanges: 'View changes',
+  resetToDefaultNote: 'Resets all house rules to shipped defaults.',
+  roomWarning: 'Applying house rules or shop stock updates everyone in your room right away. A backup is saved first.',
+  selectAtLeastOne: 'Check at least one option above to import.',
+  importSelected: 'Import selected',
+  rulesUnreadable: 'Refused: house rules could not be read',
+  rulesTooLarge: 'Skipped: house rules are too large for a room',
+} as const;
+/** Plain display labels for roll-table keys shown in table-pack previews. */
+const ROLL_TABLE_LABELS: Readonly<Record<string, string>> = {
+  encounter: 'Random fight',
+  urgent: 'Urgent quests',
+  gateNames: 'Gate names',
+  npc: 'NPC names',
+  whisper: 'System whispers',
+};
+
 /** The content of a pack, each entry as its kind's parser gave it back, without ids. Statuses keep their keys. */
 export type Pack = {
   /** Item defs by id: a built-in's edit (`b:*`), or a custom item (`c:*`) under the catalog it was made in, rekeyed at merge. */
@@ -67,6 +135,8 @@ export type Pack = {
   stories: StoryTemplate[];
   /** Gate designs referencing built-ins by seed slug and custom monsters, NPCs and maps by index in this pack. */
   gates: PackGate[];
+  /** Optional table settings (house rules, shop stock, roll tables). Absent on packs exported without table options or from older builds. */
+  table?: PackTable;
 };
 /** A pack as it is written to a file or a code. A part with nothing in it is left out. */
 export type PackDoc = {
@@ -76,6 +146,7 @@ export type PackDoc = {
     stories?: StoryTemplate[]; npcs?: NpcTemplate[]; gates?: PackGate[];
   };
   monsters?: MonsterTemplate[];
+  table?: PackTable;
 };
 /**
  * The most of each kind a pack holds and a save keeps after a merge: the library's limits. A save does not bound its
@@ -152,13 +223,262 @@ function toPackGate(
   };
 }
 
+// ── table settings (house rules, shop stock, roll tables) ──
+
+/** Prunes a validated overrides object down to table-owned and GM-owned house rules (no phone rules, rarity colors, `gmTables`, or `gateNames`) differing from shipped `RULES`. */
+function prunePackRules(ov: Readonly<Rec>): Rec {
+  const out: Rec = {};
+  for (const k of Object.keys(ov).sort()) {
+    if (!Object.hasOwn(RULE_OWNER, k)) continue;
+    const owner = RULE_OWNER[k as keyof Rules];
+    if (owner === 'phone' || k === 'gateNames') continue;
+    if (k === 'rarities') {
+      const raw = ov.rarities;
+      if (!isObj(raw)) continue;
+      const rars: Rec = {};
+      for (const r of Object.keys(raw).sort()) {
+        if (!Object.hasOwn(RULES.rarities, r)) continue;
+        const entry = raw[r];
+        if (!isObj(entry) || typeof entry.rank !== 'string') continue;
+        const shipped = RULES.rarities[r as keyof typeof RULES.rarities];
+        if (entry.rank !== shipped.rank) rars[r] = { rank: entry.rank };
+      }
+      if (Object.keys(rars).length > 0) out.rarities = rars;
+      continue;
+    }
+    const base = RULES[k as keyof Rules];
+    if (isObj(ov[k]) && isObj(base)) {
+      let branch: Rec | null = null;
+      eachChange(ov[k], base, (keys, value) => {
+        if (!keys.length) return;
+        if (!branch) branch = {};
+        let at = branch;
+        for (const seg of keys.slice(0, -1)) {
+          const next = Object.hasOwn(at, seg) ? at[seg] : undefined;
+          at = isObj(next) ? next : (at[seg] = {}) as Rec;
+        }
+        at[keys.at(-1)!] = value;
+      });
+      if (branch) out[k] = branch;
+    } else if (!sameVal(ov[k], base)) {
+      out[k] = ov[k];
+    }
+  }
+  return canonicalOverrides(out);
+}
+
+/** Validated house-rule overrides extracted from raw `rulesOverrides` for a table pack (table + GM rules, never phone rules or roll tables). */
+export function packRulesOf(rawOverrides: unknown): Rec {
+  const { overrides } = parseOverrides(isObj(rawOverrides) ? rawOverrides : {});
+  return prunePackRules(overrides);
+}
+
+/** Cleans a `gmTables` object through `parseOverrides`, dropping empty `encounter` maps. */
+function cleanGmTables(raw: unknown): Rec | null {
+  if (!isObj(raw)) return null;
+  const parsed = parseOverrides({ gmTables: raw }).overrides.gmTables;
+  if (!isObj(parsed)) return null;
+  const out: Rec = {};
+  for (const [k, v] of Object.entries(parsed)) {
+    if (k === 'encounter') {
+      if (isObj(v) && Object.keys(v).length > 0) out.encounter = v;
+    } else if (Array.isArray(v)) {
+      out[k] = v;
+    }
+  }
+  return Object.keys(out).length > 0 ? canonicalOverrides(out) : null;
+}
+
+/** Custom roll tables (`gmTables` and/or `gateNames`) extracted from raw `rulesOverrides`, or null when all roll tables are default. */
+export function packRollTablesOf(rawOverrides: unknown): PackRollTables | null {
+  if (!isObj(rawOverrides)) return null;
+  const { overrides } = parseOverrides(rawOverrides);
+  const gmTables = cleanGmTables(overrides.gmTables);
+  const gateNames = Array.isArray(overrides.gateNames) && !sameVal(overrides.gateNames, RULES.gateNames)
+    ? [...(overrides.gateNames as string[])]
+    : null;
+  if (!gmTables && !gateNames) return null;
+  return { ...(gmTables ? { gmTables } : {}), ...(gateNames ? { gateNames } : {}) };
+}
+
+/** How many custom roll tables are present in `tables`. */
+export function packRollTablesCount(tables: PackRollTables | null | undefined): number {
+  if (!tables) return 0;
+  let n = 0;
+  if (tables.gmTables) {
+    for (const [k, v] of Object.entries(tables.gmTables)) {
+      if (k === 'encounter') {
+        if (isObj(v) && Object.keys(v).length > 0) n++;
+      } else if (Array.isArray(v)) {
+        n++;
+      }
+    }
+  }
+  if (tables.gateNames) n++;
+  return n;
+}
+
+/** Plain names of the roll tables included in `tables`, in stable order. */
+export function packRollTableNames(tables: PackRollTables | null | undefined): string[] {
+  if (!tables) return [];
+  const names: string[] = [];
+  if (tables.gmTables) {
+    for (const k of Object.keys(tables.gmTables).sort()) {
+      const v = tables.gmTables[k];
+      if (k === 'encounter' ? isObj(v) && Object.keys(v).length > 0 : Array.isArray(v)) {
+        names.push(ROLL_TABLE_LABELS[k] ?? k);
+      }
+    }
+  }
+  if (tables.gateNames) names.push(ROLL_TABLE_LABELS.gateNames!);
+  return names;
+}
+
+/** Plain-language diff rows of a pack's house rules against shipped `RULES` (table and GM rules, excluding phone caps). */
+export function packRuleChanges(rules: Readonly<Rec>): readonly RuleChange[] {
+  return ruleChangesOf(rulesOf(rules), { includeGm: true }).changes;
+}
+
+/** Whether `pack` carries at least one optional table part (`rules`, `shop`, or `tables`). */
+export const hasPackTable = (pack: Pick<Pack, 'table'>): boolean =>
+  !!(pack.table && (pack.table.rules !== undefined || pack.table.shop !== undefined || pack.table.tables !== undefined));
+
+/** Summary of a save's current house rules, shop stock, and custom roll tables for the Share window. */
+export function packTableStatus(save: Pick<Save, 'rulesOverrides' | 'shop'>): {
+  readonly rulesCount: number;
+  readonly shopCount: number;
+  readonly shopCustom: boolean;
+  readonly tablesCount: number;
+} {
+  const rulesCount = packRuleChanges(packRulesOf(save.rulesOverrides)).length;
+  const shopCustom = save.shop !== null;
+  const shopCount = (save.shop ?? DEFAULT_SHOP_IDS).length;
+  const tablesCount = packRollTablesCount(packRollTablesOf(save.rulesOverrides));
+  return { rulesCount, shopCount, shopCustom, tablesCount };
+}
+
+/** Walks status keys inside `rulesOverrides.dailyTemplate.rewards`, returning updated overrides. */
+function walkDailyStatuses(ov: Rec, fn: (k: StatusKey) => StatusKey): Rec {
+  const d = ov.dailyTemplate;
+  if (!isObj(d) || !isObj(d.rewards)) return ov;
+  const nextR = statusRewards(d.rewards as unknown as Rewards, fn);
+  return { ...ov, dailyTemplate: { ...d, rewards: nextR } };
+}
+
+/** Parses optional `PackDoc.table` through `parseOverrides` and `parseItemDefId`; returns `{ table, notes }` where `notes` explains any dropped house rules. */
+function parsePackTable(raw: unknown): { readonly table?: PackTable; readonly notes: readonly string[] } {
+  if (!isObj(raw)) return { notes: [] };
+  const notes: string[] = [];
+  let rules: Rec | undefined;
+  if (raw.rules !== undefined) {
+    if (!isObj(raw.rules)) {
+      notes.push(PACK_TABLE_WORDS.rulesUnreadable);
+    } else {
+      const { overrides, refused } = parseOverrides(raw.rules);
+      const cleaned = prunePackRules(overrides);
+      const allBad = Object.keys(raw.rules).length > 0 && Object.keys(cleaned).length === 0 && refused.length > 0;
+      if (allBad) notes.push(PACK_TABLE_WORDS.rulesUnreadable);
+      else if (!roomRulesFits(cleaned)) notes.push(PACK_TABLE_WORDS.rulesTooLarge);
+      else rules = cleaned;
+    }
+  }
+  let shop: ItemDefId[] | undefined;
+  if (Array.isArray(raw.shop)) {
+    const valid = [...new Set(raw.shop.flatMap(v => parseItemDefId(v) ?? []))].slice(0, SHOP_MAX);
+    const allBad = raw.shop.length > 0 && valid.length === 0;
+    if (!allBad) shop = valid;
+  }
+  let tables: PackRollTables | undefined;
+  if (isObj(raw.tables)) {
+    const gmTables = cleanGmTables(raw.tables.gmTables);
+    const parsedGates = raw.tables.gateNames !== undefined ? parseOverrides({ gateNames: raw.tables.gateNames }).overrides.gateNames : undefined;
+    const gateNames = Array.isArray(parsedGates) && parsedGates.length > 0 ? [...(parsedGates as string[])] : null;
+    if (gmTables || gateNames) {
+      tables = { ...(gmTables ? { gmTables } : {}), ...(gateNames ? { gateNames } : {}) };
+    }
+  }
+  if (rules === undefined && shop === undefined && tables === undefined) return { notes };
+  return {
+    table: {
+      ...(rules !== undefined ? { rules } : {}),
+      ...(shop !== undefined ? { shop } : {}),
+      ...(tables !== undefined ? { tables } : {}),
+    },
+    notes,
+  };
+}
+
 /**
- * A pack of `save`'s custom content: everything, one kind, or (with `id`) one entry of that kind (a status by its key).
- * It also holds every library status, custom item, custom monster, custom NPC and custom map its entries name (and the
- * statuses those name), so it stands alone on another phone.
- * It holds no hunter, no room, no setting: only the library and the GM's monsters.
+ * Replaces table-owned and GM-owned house rules (excluding `gateNames`) on `currentOv` with `nextRules`, preserving
+ * phone-owned caps (`logCap`, `rollCap`, `backupCap`), phone-owned rarity colors, non-shipped custom rarities whole,
+ * and existing roll tables (`gmTables`, `gateNames`).
  */
-export function packOf(save: Pick<Save, 'library' | 'monsters'>, savedAt: string, kind: PackKind | 'all' = 'all', id: string | null = null): PackDoc {
+function replaceHouseRules(currentOv: unknown, nextRules: Readonly<Rec>): Rec {
+  const cur = isObj(currentOv) ? parseOverrides(currentOv).overrides : {};
+  const out: Rec = {};
+  for (const [k, v] of Object.entries(cur)) {
+    if (k === 'gmTables' || k === 'gateNames') { out[k] = copy(v); continue; }
+    if (Object.hasOwn(RULE_OWNER, k) && RULE_OWNER[k as keyof Rules] === 'phone') { out[k] = copy(v); continue; }
+  }
+  // Preserve non-shipped custom rarities whole and shipped rarities' phone-owned colors while taking shipped rank overrides from nextRules.
+  const curRars = isObj(cur.rarities) ? cur.rarities : null;
+  const nextRars = isObj(nextRules.rarities) ? nextRules.rarities : null;
+  const mergedRars: Rec = {};
+  if (curRars) {
+    for (const [rk, entry] of Object.entries(curRars)) {
+      if (!isObj(entry)) continue;
+      if (!Object.hasOwn(RULES.rarities, rk)) mergedRars[rk] = copy(entry);
+      else if (typeof entry.color === 'string') mergedRars[rk] = { color: entry.color };
+    }
+  }
+  if (nextRars) {
+    for (const [rk, entry] of Object.entries(nextRars)) {
+      if (!Object.hasOwn(RULES.rarities, rk) || !isObj(entry) || typeof entry.rank !== 'string') continue;
+      const prev = isObj(mergedRars[rk]) ? mergedRars[rk] : null;
+      mergedRars[rk] = prev && typeof prev.color === 'string'
+        ? { color: prev.color, rank: entry.rank }
+        : { rank: entry.rank };
+    }
+  }
+  for (const [k, v] of Object.entries(nextRules)) {
+    if (k === 'rarities' || k === 'gmTables' || k === 'gateNames') continue;
+    if (!Object.hasOwn(RULE_OWNER, k) || RULE_OWNER[k as keyof Rules] === 'phone') continue;
+    out[k] = copy(v);
+  }
+  if (Object.keys(mergedRars).length > 0) out.rarities = mergedRars;
+  return parseOverrides(out).overrides;
+}
+
+/** Replaces custom roll tables (`gmTables` and `gateNames`) on `currentOv` whole while preserving all other overrides. */
+function replaceRollTables(currentOv: unknown, nextTables: PackRollTables): Rec {
+  const cur = isObj(currentOv) ? parseOverrides(currentOv).overrides : {};
+  const out: Rec = {};
+  for (const [k, v] of Object.entries(cur)) {
+    if (k === 'gmTables' || k === 'gateNames') continue;
+    out[k] = copy(v);
+  }
+  if (nextTables.gmTables) out.gmTables = copy(nextTables.gmTables);
+  if (nextTables.gateNames) out.gateNames = [...nextTables.gateNames];
+  return parseOverrides(out).overrides;
+}
+
+/** Save slice accepted by `packOf`: library and monsters, plus optional `rulesOverrides` and `shop` for table packs. */
+export type PackSource = Pick<Save, 'library' | 'monsters'> & Partial<Pick<Save, 'rulesOverrides' | 'shop'>>;
+
+/**
+ * A pack of `save`'s custom content: everything, one kind, `none` (table settings only), or (with `id`) one entry of
+ * that kind (a status by its key). It also holds every library status, custom item, custom monster, custom NPC and
+ * custom map its entries (or included shop stock / daily quest rewards) name, so it stands alone on another phone.
+ * Optional `tableOpts` bundles house rules, shop stock, and/or roll tables into `PackDoc.table`.
+ * It holds no hunter, no room, no room key, and no phone-only rule caps.
+ */
+export function packOf(
+  save: PackSource,
+  savedAt: string,
+  kind: PackKind | 'all' | 'none' = 'all',
+  id: string | null = null,
+  tableOpts?: PackTableOptions,
+): PackDoc {
   const L = save.library, wants = (k: PackKind): boolean => kind === 'all' || kind === k;
   const pick = <T extends { id: string }>(k: PackKind, list: readonly T[]): T[] => (!wants(k) ? [] : id === null ? [...list] : list.filter(x => x.id === id));
   const itemIds = new Set<ItemDefId>(!wants('items') ? [] : id === null ? Object.keys(L.items) as ItemDefId[] : Object.hasOwn(L.items, id) ? [id as ItemDefId] : []);
@@ -183,13 +503,34 @@ export function packOf(save: Pick<Save, 'library' | 'monsters'>, savedAt: string
   const npcIdx = new Map(npcs.map((n, i) => [n.id, i]));
   const mapIdx = new Map(maps.map((m, i) => [m.id, i]));
   const packedGates = selectedGates.map(g => toPackGate(g, monsterIdx, npcIdx, mapIdx));
+  // optional table settings (house rules, shop stock, roll tables)
+  let tableDoc: PackTable | undefined;
+  const tableRules = tableOpts?.rules ? packRulesOf(save.rulesOverrides) : undefined;
+  const tableShop = tableOpts?.shop
+    ? [...new Set(save.shop === undefined || save.shop === null ? DEFAULT_SHOP_IDS : save.shop)].slice(0, SHOP_MAX)
+    : undefined;
+  const tableRollTables = tableOpts?.tables ? packRollTablesOf(save.rulesOverrides) ?? undefined : undefined;
+  if (tableRules !== undefined || tableShop !== undefined || tableRollTables !== undefined) {
+    tableDoc = {
+      ...(tableRules !== undefined ? { rules: copy(tableRules) } : {}),
+      ...(tableShop !== undefined ? { shop: [...tableShop] } : {}),
+      ...(tableRollTables !== undefined ? { tables: copy(tableRollTables) } : {}),
+    };
+  }
   const named = new Set<StatusKey>(), R = STATUS_REFS;
   for (const k of featKeys) namedIn(R.feats, L.feats[k]!, named);
-  // a custom item an entry gives travels with it, so the pack stands alone (item-refs.ts names where an id sits)
+  // a custom item an entry, shop stock, or daily reward gives travels with it, so the pack stands alone
   const givenIds = new Set<ItemDefId>(), I = ITEM_REFS;
   for (const k of featKeys) I.namedIn(I.feat, L.feats[k]!, givenIds);
   rewards.forEach(b => I.namedIn(I.bundle, b, givenIds)); monsters.forEach(m => I.namedIn(I.monster, m, givenIds)); stories.forEach(st => I.namedIn(I.story, st, givenIds));
   selectedGates.forEach(g => I.namedIn(I.gateBlueprint, g, givenIds));
+  if (tableRules) {
+    I.namedIn(I.rulesOverridesItems, tableRules, givenIds);
+    walkDailyStatuses(tableRules, k => { named.add(k); return k; });
+  }
+  if (tableShop) {
+    for (const sid of tableShop) if (Object.hasOwn(L.items, sid)) itemIds.add(sid);
+  }
   for (const g of givenIds) if (isCustomItemDefId(g) && Object.hasOwn(L.items, g)) itemIds.add(g);
   const items = [...itemIds].map(k => L.items[k]!);
   items.forEach(i => namedIn(R.items, i, named)); skills.forEach(k => namedIn(R.skills, k, named));
@@ -217,6 +558,7 @@ export function packOf(save: Pick<Save, 'library' | 'monsters'>, savedAt: string
   if (packedGates.length) library.gates = packedGates.map(copy);
   const doc: PackDoc = { schema: SCHEMA, kind: 'library', savedAt, library };
   if (monsters.length) doc.monsters = monsters.map(noId);
+  if (tableDoc) doc.table = tableDoc;
   return doc;
 }
 
@@ -224,7 +566,7 @@ export function packOf(save: Pick<Save, 'library' | 'monsters'>, savedAt: string
 /** Of a kind's entries in the data: kept, refused by the parser (`unreadable`), and past the pack's cap (`over`). */
 export type KindCount = { kept: number; unreadable: number; over: number };
 export type PackRead =
-  | { ok: true; pack: Pack; counts: Record<PackKind, KindCount> }
+  | { ok: true; pack: Pack; counts: Record<PackKind, KindCount>; tableNotes?: readonly string[] }
   | { ok: false; why: 'not-a-pack' | 'newer' | 'older' };
 
 /**
@@ -286,17 +628,24 @@ export function parsePack(v: unknown): PackRead {
   pack.stories = readList(lib.stories, PACK_CAP.stories, parseStory, counts.stories).list;
   const places: PackPlaces = { monsters: monsters.places, npcs: npcs.places, maps: maps.places };
   pack.gates = readList(lib.gates, PACK_CAP.gates, x => parsePackGate(x, places), counts.gates).list;
-  return { ok: true, pack, counts };
+  const parsedTable = parsePackTable(v.table);
+  if (parsedTable.table) pack.table = parsedTable.table;
+  return parsedTable.notes.length ? { ok: true, pack, counts, tableNotes: parsedTable.notes } : { ok: true, pack, counts };
 }
 
 // ── merging a pack ──
 export type MergeMode = 'add' | 'replace';
 /** What a merge did with each kind: entries added (`renamed` of them under a number suffix), replaced, and left out because the list was full. */
 export type KindMerge = { added: number; renamed: number; replaced: number; full: number };
-export type MergeTarget = Pick<Save, 'library' | 'monsters' | 'seq'>;
+export type MergeTarget = Pick<Save, 'library' | 'monsters' | 'seq'> & Partial<Pick<Save, 'rulesOverrides' | 'shop' | 'hunters'>>;
 /** What a merge mints: the stamp of a custom item's new id (16 random characters at the edge, ids.ts `ITEM_STAMP_LEN`). */
 export type MintStamp = () => string;
-export type Merged<S extends MergeTarget = Save> = { save: S; report: Record<PackKind, KindMerge>; trimmedGates: readonly string[] };
+export type Merged<S extends MergeTarget = Save> = {
+  save: S;
+  report: Record<PackKind, KindMerge>;
+  trimmedGates: readonly string[];
+  table: TableMergeReport;
+};
 
 /** `name` with the first number suffix from 2 that `taken` does not hold, cut to `max` characters: "Frostbite 2". */
 function suffixed(name: string, max: number, taken: (n: string) => boolean): string {
@@ -417,7 +766,13 @@ function mergeItems(have: Record<ItemDefId, ItemDefData>, incoming: Record<ItemD
  * `PACK_CAP` hold: what does not fit is counted in `full`. Replace run twice with the same pack changes nothing the
  * second time. `target` is not changed.
  */
-export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: MergeMode, mint: MintStamp): Merged<S> {
+export function mergePack<S extends MergeTarget>(
+  target: S,
+  pack: Pack,
+  mode: MergeMode,
+  mint: MintStamp,
+  tableApply: PackTableApply = {},
+): Merged<S> {
   const report = each((): KindMerge => ({ added: 0, renamed: 0, replaced: 0, full: 0 }));
   let seq = target.seq;
   const id = (prefix: string) => () => `${prefix}${++seq}`;
@@ -498,9 +853,45 @@ export function mergePack<S extends MergeTarget>(target: S, pack: Pack, mode: Me
     gates: mergedGates.list,
   };
   const monsters = mergedMonsters.list;
-  const out = { ...target, library, monsters, seq };
+  let out: MergeTarget = { ...target, library, monsters, seq };
+  let appliedRules = false, appliedShop = false, appliedTables = false;
+  if (p.table) {
+    if (tableApply.rules && p.table.rules !== undefined && 'rulesOverrides' in out) {
+      let rulesIn = I.rulesOverridesItems(copy(p.table.rules), moved);
+      rulesIn = walkDailyStatuses(rulesIn, k => map.get(k) ?? k);
+      const nextOv = replaceHouseRules(out.rulesOverrides, rulesIn);
+      if (roomRulesFits(nextOv)) {
+        out = { ...out, rulesOverrides: nextOv };
+        if (Array.isArray(out.hunters)) {
+          out = dailiesFollow(out as S & Pick<Save, 'rulesOverrides' | 'hunters'>, rulesOf(nextOv));
+        }
+        appliedRules = true;
+      }
+    }
+    if (tableApply.tables && p.table.tables !== undefined && 'rulesOverrides' in out) {
+      const nextOv = replaceRollTables(out.rulesOverrides, p.table.tables);
+      out = { ...out, rulesOverrides: nextOv };
+      appliedTables = true;
+    }
+    if (tableApply.shop && p.table.shop !== undefined && 'shop' in out) {
+      const nextShop = [...new Set(
+        p.table.shop
+          .map(moved)
+          .filter(id => isBuiltInItemId(id) || Object.hasOwn(merged.items, id)),
+      )].slice(0, SHOP_MAX);
+      const isDefault = nextShop.length === DEFAULT_SHOP_IDS.length
+        && nextShop.every((id, i) => id === DEFAULT_SHOP_IDS[i]);
+      out = withShop(out as MergeTarget & { shop: ItemDefId[] | null }, isDefault ? null : nextShop);
+      appliedShop = true;
+    }
+  }
   const isFullSave = (s: MergeTarget): s is Save => 'heardItems' in s && 'hunters' in s && 'settings' in s;
-  return { save: (isFullSave(out) ? I.heardStep(out) : out) as S, report, trimmedGates };
+  return {
+    save: (isFullSave(out) ? I.heardStep(out) : out) as S,
+    report,
+    trimmedGates,
+    table: { rules: appliedRules, shop: appliedShop, tables: appliedTables },
+  };
 }
 
 /** Warning body and bullet lines for the Library full window after a pack merge, or null when everything fit cleanly. */

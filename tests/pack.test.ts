@@ -2,8 +2,29 @@
 import { parseFeat } from '../src/core/hunter/feats.ts';
 import { BUILT_IN_FEATS } from '../src/core/registry/feats.ts';
 import { describe, expect, test } from 'bun:test';
-import { PACK_CAP, PACK_WORDS, libraryFullWarning, mergePack, packCounts, packOf, parsePack } from '../src/core/pack.ts';
+import {
+  PACK_CAP,
+  PACK_KINDS,
+  PACK_TABLE_WORDS,
+  PACK_WORDS,
+  hasPackTable,
+  libraryFullWarning,
+  mergePack,
+  packCounts,
+  packOf,
+  packRollTableNames,
+  packRollTablesCount,
+  packRollTablesOf,
+  packRuleChanges,
+  packRulesOf,
+  packTableStatus,
+  parsePack,
+} from '../src/core/pack.ts';
 import type { MergeMode, MergeTarget, Pack, PackKind, PackRead } from '../src/core/pack.ts';
+import { DEFAULT_SHOP_IDS } from '../src/core/registry/items.ts';
+import { SHOP_MAX } from '../src/core/hunter/inventory.ts';
+import { DOC_MAX } from '../src/core/protocol.ts';
+import { newHunter, newQuest } from '../src/core/hunter/hunter.ts';
 import { SCHEMA, newSave } from '../src/core/save.ts';
 import type { Save } from '../src/core/save.ts';
 import { writeInto } from '../src/core/save-step.ts';
@@ -788,5 +809,309 @@ describe('ready gates in a pack (R4)', () => {
     }));
     const merged = merge(target(full), { ...r.pack, gates: r.pack.gates.slice(0, 2) }, 'add');
     expect([merged.save.library.gates.length, merged.report.gates.full]).toEqual([PACK_CAP.gates, 2]);
+  });
+});
+
+describe('table packs (house rules, shop stock, roll tables)', () => {
+  test('an old build pack without table still imports, and a new pack without table options loads in the old shape', () => {
+    const oldWire = {
+      schema: 6,
+      kind: 'library',
+      savedAt: AT,
+      library: { statuses: { frostbite: copy(FROSTBITE) } },
+    };
+    const rOld = read(oldWire);
+    expect(rOld.pack.table).toBeUndefined();
+    expect(hasPackTable(rOld.pack)).toBe(false);
+    const dst = phone('d-old');
+    dst.rulesOverrides = { xpPerLevel: 80 };
+    dst.shop = [DAGGER_DEF_ID];
+    const mOld = mergePack(dst, rOld.pack, 'add', stampSeq('o'));
+    expect(mOld.table).toEqual({ rules: false, shop: false, tables: false });
+    expect(mOld.save.rulesOverrides).toEqual({ xpPerLevel: 80 });
+    expect(mOld.save.shop).toEqual([DAGGER_DEF_ID]);
+
+    const from = gmSave();
+    from.rulesOverrides = { xpPerLevel: 50, gmTables: { urgent: ['Save the town | Move fast | 200'] } };
+    from.shop = [DAGGER_DEF_ID, SHARD_ID];
+    const docNoTable = packOf(from, AT);
+    expect(docNoTable.schema).toBe(6);
+    expect(docNoTable).not.toHaveProperty('table');
+    expect(Object.keys(docNoTable).sort()).toEqual(['kind', 'library', 'monsters', 'savedAt', 'schema']);
+    const rNew = read(docNoTable);
+    expect(rNew.pack.table).toBeUndefined();
+    expect(hasPackTable(rNew.pack)).toBe(false);
+    expect(PACK_KINDS).not.toContain('table');
+  });
+
+  test('exporting house rules strips phone caps, rarity colors, and roll tables, keeps table and GM rules, and bundles daily reward items and statuses', () => {
+    const from = gmSave();
+    from.rulesOverrides = {
+      xpPerLevel: 50,
+      pointsPerLevel: 4,
+      logCap: 999,
+      rollCap: 888,
+      backupCap: 15,
+      rarities: { rare: { color: '#ff00ff', rank: 'B' } },
+      titles: [{ key: 'iron-vanguard', name: 'Iron Vanguard', desc: 'Stands first.', bonus: { vit: 2 }, band: 'D' }],
+      dailyTemplate: {
+        title: 'Winter Drill',
+        rewards: {
+          xp: 120,
+          items: [grantRef(SHARD_ID)],
+          statuses: [{ key: 'frostbite', rounds: 2 }],
+        },
+      },
+      gateNames: ['Glass Spire', 'Ashen Vault'],
+      gmTables: { urgent: ['Hold the breach | Keep the line | 250'] },
+    };
+
+    // Export rules only (`kind: 'none'`) -> custom item and status named by dailyTemplate travel automatically!
+    const doc = packOf(from, AT, 'none', null, { rules: true });
+    expect(doc.schema).toBe(6);
+    expect(doc.table?.rules).toBeDefined();
+    expect(doc.table?.shop).toBeUndefined();
+    expect(doc.table?.tables).toBeUndefined();
+    expect(doc.table?.rules).not.toHaveProperty('logCap');
+    expect(doc.table?.rules).not.toHaveProperty('rollCap');
+    expect(doc.table?.rules).not.toHaveProperty('backupCap');
+    expect(doc.table?.rules).not.toHaveProperty('gmTables');
+    expect(doc.table?.rules).not.toHaveProperty('gateNames');
+    expect((doc.table?.rules?.rarities as Record<string, Record<string, unknown>>)?.rare).toEqual({ rank: 'B' });
+    expect(Object.keys(doc.library.items ?? {})).toEqual([SHARD_ID]);
+    expect(Object.keys(doc.library.statuses ?? {})).toEqual(['frostbite']);
+
+    const r = read(doc);
+    expect(hasPackTable(r.pack)).toBe(true);
+    const changes = packRuleChanges(r.pack.table!.rules!);
+    const paths = changes.map(c => c.path);
+    for (const p of ['xpPerLevel', 'pointsPerLevel', 'rarities.rare.rank', 'titles', 'dailyTemplate.title', 'dailyTemplate.rewards.xp']) {
+      expect(paths).toContain(p);
+    }
+
+    // Target has existing rules, phone caps, rarity color, roll tables, an existing Frostbite status, and an unfinished daily quest.
+    const dst = phone('d-rules');
+    dst.library.statuses = { frostbite: { label: 'Frostbite', desc: 'Old local one.', ops: [] } };
+    dst.rulesOverrides = {
+      gateParty: 6,
+      backupCap: 12,
+      logCap: 300,
+      rarities: { rare: { color: '#112233', rank: 'A' } },
+      gateNames: ['My Gate'],
+      gmTables: { whisper: ['Stay quiet.'] },
+    };
+    const h = {
+      ...newHunter(RULES),
+      name: 'Aria',
+      quests: [{
+        ...newQuest(),
+        kind: 'daily' as const,
+        from: 'system' as const,
+        title: 'Winter Drill',
+        objectives: RULES.dailyTemplate.objectives.map(o => ({ ...o })),
+        rewards: copy(RULES.dailyTemplate.rewards),
+      }],
+    };
+    dst.hunters = [h];
+
+    // Leaving tableApply.rules off does not touch rulesOverrides.
+    const untouched = mergePack(dst, r.pack, 'add', stampSeq('u'));
+    expect(untouched.table).toEqual({ rules: false, shop: false, tables: false });
+    expect(untouched.save.rulesOverrides).toEqual(dst.rulesOverrides);
+
+    // Applying tableApply.rules replaces table/GM rules whole (dropping gateParty: 6), preserves phone caps, rarity color, and roll tables,
+    // rekeys dailyTemplate's custom item id and renames its status key to frostbite-2, and updates today's unfinished daily reward.
+    const applied = mergePack(dst, r.pack, 'add', stampSeq('r'), { rules: true });
+    expect(applied.table).toEqual({ rules: true, shop: false, tables: false });
+    const ov = applied.save.rulesOverrides;
+    expect(ov.xpPerLevel).toBe(50);
+    expect(ov.pointsPerLevel).toBe(4);
+    expect(ov.gateParty).toBeUndefined();
+    expect(ov.backupCap).toBe(12);
+    expect(ov.logCap).toBe(300);
+    expect((ov.rarities as Record<string, Record<string, unknown>>).rare).toEqual({ color: '#112233', rank: 'B' });
+    expect(ov.gateNames).toEqual(['My Gate']);
+    expect(ov.gmTables).toEqual({ whisper: ['Stay quiet.'] });
+
+    const newItemId = Object.keys(applied.save.library.items)[0]!;
+    expect(newItemId).not.toBe(SHARD_ID);
+    const dailyOv = ov.dailyTemplate as { rewards: { items: { kind: string; defId: string }[]; statuses: { key: string }[] } };
+    expect(dailyOv.rewards.items[0]!.defId).toBe(newItemId);
+    expect(dailyOv.rewards.statuses[0]!.key).toBe('frostbite-2');
+    expect(applied.save.hunters[0]!.quests[0]!.rewards.xp).toBe(120);
+  });
+
+  test('exporting shop stock bundles stocked custom items and their statuses, and import rekeys shop ids to the target catalog', () => {
+    const from = gmSave();
+    from.shop = [DAGGER_DEF_ID, SHARD_ID];
+    const doc = packOf(from, AT, 'none', null, { shop: true });
+    expect(doc.table?.shop).toEqual([DAGGER_DEF_ID, SHARD_ID]);
+    expect(Object.keys(doc.library.items ?? {})).toEqual([SHARD_ID]);
+    expect(Object.keys(doc.library.statuses ?? {})).toEqual(['frostbite']);
+
+    const r = read(doc);
+    const dst = phone('d-shop');
+    dst.shop = [DAGGER_DEF_ID];
+    const applied = mergePack(dst, r.pack, 'add', stampSeq('sh'), { shop: true });
+    expect(applied.table).toEqual({ rules: false, shop: true, tables: false });
+    const newItemId = Object.keys(applied.save.library.items)[0]!;
+    expect(applied.save.shop).toEqual([DAGGER_DEF_ID, newItemId]);
+
+    // Default shop (save.shop === null) exports DEFAULT_SHOP_IDS when shop is requested, and importing it writes null so the target keeps following future builds.
+    const defSave = phone('d-defshop');
+    defSave.shop = null;
+    const defDoc = packOf(defSave, AT, 'none', null, { shop: true });
+    expect(defDoc.table?.shop).toEqual([...DEFAULT_SHOP_IDS]);
+    const customDst = phone('d-custom-to-def');
+    customDst.shop = [DAGGER_DEF_ID];
+    const restoredDef = mergePack(customDst, read(defDoc).pack, 'add', stampSeq('ds'), { shop: true });
+    expect(restoredDef.table.shop).toBe(true);
+    expect(restoredDef.save.shop).toBeNull();
+
+    // When target's item library is already full, unmerged custom shop ids are dropped while built-ins still land.
+    const fullDst = phone('d-fullshop');
+    fullDst.library.items = Object.fromEntries(
+      Object.entries(items(PACK_CAP.items, OTHER_CATALOG_ID)).map(([k, d]) => [k, parseItemDef(d)!]),
+    ) as Record<ItemDefId, ItemDefData>;
+    const fullMerged = mergePack(fullDst, r.pack, 'add', stampSeq('fs'), { shop: true });
+    expect(fullMerged.report.items.full).toBe(1);
+    expect(fullMerged.save.shop).toEqual([DAGGER_DEF_ID]);
+  });
+
+  test('exporting and importing roll tables replaces gmTables and gateNames whole while keeping house rules and phone caps', () => {
+    const from = gmSave();
+    from.rulesOverrides = {
+      xpPerLevel: 60,
+      gateNames: ['Obsidian Gate', 'Ivory Vault'],
+      gmTables: {
+        encounter: { E: ['3 frost goblins'] },
+        urgent: ['Seal the rift | Close it before dusk | 220'],
+      },
+    };
+    const doc = packOf(from, AT, 'none', null, { tables: true });
+    expect(doc.table?.rules).toBeUndefined();
+    expect(doc.table?.tables?.gateNames).toEqual(['Obsidian Gate', 'Ivory Vault']);
+    expect(doc.table?.tables?.gmTables).toEqual({
+      encounter: { E: ['3 frost goblins'] },
+      urgent: ['Seal the rift | Close it before dusk | 220'],
+    });
+    expect(packRollTablesCount(doc.table?.tables)).toBe(3);
+    expect(packRollTableNames(doc.table?.tables)).toEqual(['Random fight', 'Urgent quests', 'Gate names']);
+
+    const r = read(doc);
+    const dst = phone('d-tables');
+    dst.rulesOverrides = {
+      xpPerLevel: 200,
+      backupCap: 10,
+      gmTables: { whisper: ['Old whisper.'] },
+    };
+    const applied = mergePack(dst, r.pack, 'add', stampSeq('tb'), { tables: true });
+    expect(applied.table).toEqual({ rules: false, shop: false, tables: true });
+    expect(applied.save.rulesOverrides.xpPerLevel).toBe(200);
+    expect(applied.save.rulesOverrides.backupCap).toBe(10);
+    expect(applied.save.rulesOverrides.gateNames).toEqual(['Obsidian Gate', 'Ivory Vault']);
+    expect(applied.save.rulesOverrides.gmTables).toEqual({
+      encounter: { E: ['3 frost goblins'] },
+      urgent: ['Seal the rift | Close it before dusk | 220'],
+    });
+  });
+
+  test('parsePack sanitizes invalid table fields, caps shop at SHOP_MAX, and drops oversized or all-invalid table.rules', () => {
+    const hugeList = Array.from({ length: 800 }, (_, i) => `Custom Job Name ${i} ${'x'.repeat(80)}`);
+    const overDoc = read({
+      schema: SCHEMA,
+      kind: 'library',
+      library: {},
+      table: {
+        rules: { jobs: hugeList },
+        shop: [DAGGER_DEF_ID, 'not-an-id', 42, ...Array.from({ length: SHOP_MAX + 10 }, (_, i) => customId(`item${String(i).padStart(4, '0')}`))],
+        tables: { gmTables: { encounter: {} }, gateNames: [123] },
+      },
+    });
+    expect(JSON.stringify({ ov: { jobs: hugeList } }).length).toBeGreaterThan(DOC_MAX);
+    expect(overDoc.pack.table?.rules).toBeUndefined();
+    expect(overDoc.tableNotes).toEqual([PACK_TABLE_WORDS.rulesTooLarge]);
+    expect(overDoc.pack.table?.shop).toHaveLength(SHOP_MAX);
+    expect(overDoc.pack.table?.tables).toBeUndefined();
+
+    const allBad = read({
+      schema: SCHEMA,
+      kind: 'library',
+      library: {},
+      table: {
+        rules: { totallyUnknownRule: 999 },
+        shop: ['bad-id', 99],
+        tables: 'nope',
+      },
+    });
+    expect(allBad.pack.table).toBeUndefined();
+    expect(allBad.tableNotes).toEqual([PACK_TABLE_WORDS.rulesUnreadable]);
+    expect(hasPackTable(allBad.pack)).toBe(false);
+
+    // Explicit empty rules ({}) is valid (resets to Standard defaults).
+    const std = read({ schema: SCHEMA, kind: 'library', library: {}, table: { rules: {} } });
+    expect(std.pack.table?.rules).toEqual({});
+    expect(std.tableNotes).toBeUndefined();
+    expect(hasPackTable(std.pack)).toBe(true);
+    expect(PACK_TABLE_WORDS.importRules(1)).toBe('Replace house rules (1 change)');
+    expect(PACK_TABLE_WORDS.importRules(3)).toBe('Replace house rules (3 changes)');
+    expect(PACK_TABLE_WORDS.importShop(1)).toBe('Replace shop stock (1 item)');
+    expect(PACK_TABLE_WORDS.importShop(5)).toBe('Replace shop stock (5 items)');
+
+    const st = packTableStatus(phone('d-status'));
+    expect(st).toEqual({ rulesCount: 0, shopCount: DEFAULT_SHOP_IDS.length, shopCustom: false, tablesCount: 0 });
+    expect(packRulesOf({ backupCap: 14, xpPerLevel: 75 })).toEqual({ xpPerLevel: 75 });
+    expect(packRollTablesOf({ gmTables: { encounter: {} } })).toBeNull();
+  });
+
+  test('non-shipped custom rarity stays whole, rules+tables tick together, Replace is idempotent, and unknown rule keys apply in part', () => {
+    const from = gmSave();
+    from.rulesOverrides = {
+      xpPerLevel: 55,
+      rarities: { rare: { color: '#ff00ff', rank: 'B' } },
+      gateNames: ['Obsidian Gate'],
+      gmTables: { urgent: ['Hold the bridge | Do not retreat | 200'] },
+    };
+    from.shop = [DAGGER_DEF_ID, SHARD_ID];
+    const doc = packOf(from, AT, 'all', null, { rules: true, shop: true, tables: true });
+    // Inject an unknown future key beside valid rules in the wire doc.
+    const wire = copy(doc) as unknown as { table: { rules: Record<string, unknown> } };
+    wire.table.rules.futureToggle = true;
+    const r = read(wire);
+    expect(r.tableNotes).toBeUndefined();
+    expect(r.pack.table?.rules).toMatchObject({ xpPerLevel: 55, rarities: { rare: { rank: 'B' } } });
+    expect(r.pack.table?.rules).not.toHaveProperty('futureToggle');
+
+    // Target has a non-shipped custom rarity (kept whole) plus a shipped rarity color (color kept, rank updated) and phone backupCap.
+    const dst = phone('d-combo');
+    dst.rulesOverrides = {
+      gateParty: 6,
+      backupCap: 14,
+      rarities: {
+        rare: { color: '#112233', rank: 'A' },
+        relic: { color: '#ff8800', rank: 'S' },
+      },
+      gmTables: { whisper: ['Old whisper.'] },
+    };
+
+    // Rules + tables + shop ticked together under Replace.
+    const once = mergePack(dst, r.pack, 'replace', stampSeq('c1'), { rules: true, shop: true, tables: true });
+    expect(once.table).toEqual({ rules: true, shop: true, tables: true });
+    expect(once.save.rulesOverrides).toEqual({
+      xpPerLevel: 55,
+      backupCap: 14,
+      rarities: {
+        rare: { color: '#112233', rank: 'B' },
+        relic: { color: '#ff8800', rank: 'S' },
+      },
+      gateNames: ['Obsidian Gate'],
+      gmTables: { urgent: ['Hold the bridge | Do not retreat | 200'] },
+    });
+
+    // Running Replace a second time with the same table pack is idempotent.
+    const twice = mergePack(once.save, r.pack, 'replace', stampSeq('c2'), { rules: true, shop: true, tables: true });
+    expect(twice.save.rulesOverrides).toEqual(once.save.rulesOverrides);
+    expect(twice.save.shop).toEqual(once.save.shop);
+    expect(Object.keys(twice.save.library.items)).toEqual(Object.keys(once.save.library.items));
   });
 });

@@ -100,6 +100,13 @@ function dailyOverride(ov: Record<string, unknown>): { readonly whole: Record<st
   return { whole: d as Record<string, unknown>, rewards: r as Rewards };
 }
 
+/** Walks item def ids inside `rulesOverrides.dailyTemplate.rewards`, returning updated overrides (or the input unchanged). */
+export function rulesOverridesItems(ov: Record<string, unknown>, f: DefFn): Record<string, unknown> {
+  const daily = dailyOverride(ov);
+  if (!daily) return ov;
+  return { ...ov, dailyTemplate: { ...daily.whole, rewards: rewards(daily.rewards, f) } };
+}
+
 /** The item def ids `x` names by `walk`, added to `out`. */
 export function namedIn<T>(walk: DefWalk<T>, x: T, out: Set<ItemDefId>): Set<ItemDefId> {
   walk(x, id => { out.add(id); return id; });

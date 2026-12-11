@@ -7,7 +7,21 @@ import { atHunter, atSettings } from '../core/save-step.ts';
 import { withResetHour, withSound } from '../core/settings.ts';
 import { rename } from '../core/hunter/record.ts';
 import { withImportedHunters } from '../core/hunter/imported.ts';
-import { PACK_CAP, PACK_KINDS, PACK_WORDS, libraryFullWarning, mergePack, packCounts, packOf, parsePack } from '../core/pack.ts';
+import {
+  PACK_CAP,
+  PACK_KINDS,
+  PACK_TABLE_WORDS as TW,
+  PACK_WORDS,
+  hasPackTable,
+  libraryFullWarning,
+  mergePack,
+  packCounts,
+  packOf,
+  packRollTableNames,
+  packRuleChanges,
+  packTableStatus,
+  parsePack,
+} from '../core/pack.ts';
 import { makePackLink, parsePackLink } from '../core/pack-link.ts';
 import { canCode, makeCode, readCode } from '../edge/pack-code.ts';
 import { oneOf } from '../core/one-of.ts';
@@ -31,10 +45,10 @@ const kb = b => (b >= 1048576 ? (b / 1048576).toFixed(2) + ' MB' : Math.max(1, M
 const BACKUP_REASON = { manual: 'Manual', daily: 'Daily', session: 'Session start', 'session-end': 'Session end', 'pre-import': 'Before import', 'pre-restore': 'Before restore', 'pre-reset': 'Before reset', 'pre-delete-hunter': 'Before deleting hunter', unreadable: 'Unreadable save' };
 const backupLabel = r => BACKUP_REASON[r] || r;
 
+const joinList = parts => (parts.length ? (parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`) : 'nothing');
 /** "1 status, 2 items and 1 monster" for the kinds that have any, or "nothing". */
 function summary(counts) {
-  const parts = PACK_KINDS.filter(k => counts[k]).map(k => `${counts[k]} ${PACK_WORDS[k][counts[k] === 1 ? 0 : 1]}`);
-  return parts.length ? parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : 'nothing';
+  return joinList(PACK_KINDS.filter(k => counts[k]).map(k => `${counts[k]} ${PACK_WORDS[k][counts[k] === 1 ? 0 : 1]}`));
 }
 const total = counts => PACK_KINDS.reduce((n, k) => n + counts[k], 0);
 const CODE_ERROR = {
@@ -66,17 +80,29 @@ export function register(app) {
 
   // ── sharing custom content ──
   const libraryCounts = () => { const s = store.get(); return packCounts({ ...s.library, monsters: s.monsters }); };
-  const docCounts = doc => { const r = parsePack(doc); return r.ok ? packCounts(r.pack) : libraryCounts(); };
+  /** Plain summary of a pack doc's contents, including any bundled house rules, shop stock, or roll tables. */
+  function docSummary(doc) {
+    const r = parsePack(doc);
+    const counts = r.ok ? packCounts(r.pack) : libraryCounts();
+    const parts = PACK_KINDS.filter(k => counts[k]).map(k => `${counts[k]} ${PACK_WORDS[k][counts[k] === 1 ? 0 : 1]}`);
+    const t = r.ok ? r.pack.table : doc.table;
+    if (t) {
+      if (t.rules !== undefined) parts.push('house rules');
+      if (t.shop !== undefined) parts.push('shop stock');
+      if (t.tables !== undefined) parts.push('roll tables');
+    }
+    return joinList(parts);
+  }
   function savePackFile(doc) {
     download(`hunter-library-${localDate(new Date())}.json`, JSON.stringify(doc, null, 2));
-    ui.toast('System', `Saved a file with ${summary(docCounts(doc))}.`);
+    ui.toast('System', `Saved a file with ${docSummary(doc)}.`);
   }
   /** The window with a pack's code, optional #pack= link (within PACK_LINK_MAX), and Copy / Save file controls. */
   async function showCode(doc) {
     if (!canCode()) return void ui.warn({ tag: 'Share error', title: 'Share codes unavailable', body: 'Share codes are unavailable on this device. Save a file instead.' });
     const code = await makeCode(doc);
     const link = makePackLink(`${location.origin}${location.pathname}`, code);
-    const countsText = summary(docCounts(doc));
+    const countsText = docSummary(doc);
     const body = 'url' in link
       ? `This code contains ${countsText}. Copy the link for one-tap import on another device, or paste the code under Import in the Workshop.`
       : link.why === 'too-long'
@@ -126,17 +152,68 @@ export function register(app) {
     });
   }
   async function shareOpen() {
-    const c = libraryCounts(), total = PACK_KINDS.reduce((n, k) => n + c[k], 0);
-    if (!total) return void ui.toast('System', 'Nothing to share yet. Create custom content (a status, item, skill, monster, NPC, bundle, map, feat, story, or ready gate) in the Workshop first.', { kind: 'warning' });
+    const s = store.get();
+    const c = libraryCounts(), libTotal = total(c);
+    const status = packTableStatus(s);
+    const hasTable = status.rulesCount > 0 || status.shopCustom || status.tablesCount > 0;
+    if (!libTotal && !hasTable) {
+      return void ui.toast('System', 'Nothing to share yet. Create custom content (a status, item, skill, monster, NPC, bundle, map, feat, story, or ready gate) in the Workshop first.', { kind: 'warning' });
+    }
+    const rulesMeta = status.rulesCount === 0
+      ? 'Standard defaults'
+      : `${status.rulesCount} ${status.rulesCount === 1 ? 'change' : 'changes'}`;
+    const shopMeta = `${status.shopCount} ${status.shopCount === 1 ? 'item' : 'items'}${status.shopCustom ? '' : ', default'}`;
+    const tablesMeta = status.tablesCount === 0 ? 'none customized' : `${status.tablesCount} custom`;
+    const tableOnly = libTotal === 0;
+    const shareTableHtml = `<div class="io-share-table" data-share-table-box>
+      <div class="lbl">${ui.esc(tableOnly ? TW.exportOnlyHeading : TW.exportHeading)}</div>
+      <label class="io-check"><input type="checkbox" data-share-table="rules"${tableOnly && status.rulesCount > 0 ? ' checked' : ''}><span>${ui.esc(TW.exportRules)} <span class="io-opt-meta">(${ui.esc(rulesMeta)})</span></span></label>
+      <label class="io-check"><input type="checkbox" data-share-table="shop"${tableOnly && status.shopCustom ? ' checked' : ''}><span>${ui.esc(TW.exportShop)} <span class="io-opt-meta">(${ui.esc(shopMeta)})</span></span></label>
+      <label class="io-check${status.tablesCount ? '' : ' is-disabled'}"><input type="checkbox" data-share-table="tables"${status.tablesCount ? '' : ' disabled'}${tableOnly && status.tablesCount > 0 ? ' checked' : ''}><span>${ui.esc(TW.exportTables)} <span class="io-opt-meta">(${ui.esc(tablesMeta)})</span></span></label>
+    </div>`;
     /** @type {import('./ui.js').SystemAction[]} */
-    const kinds = [{ label: 'Cancel', value: null, cancel: true }, { label: `Everything (${total})`, value: 'all', primary: true },
-      ...PACK_KINDS.filter(k => c[k]).map(k => ({ label: `${PACK_WORDS[k][2]} (${c[k]})`, value: k }))];
-    const kind = await ui.system({ tag: 'Share', title: 'Share custom content', chrome: 'dialog', body: 'Choose what to share. Shared content never includes hunters or room keys.', layout: 'list', actions: kinds });
+    const kinds = tableOnly
+      ? [{ label: 'Cancel', value: null, cancel: true }, { label: TW.exportOnlyBtn, value: 'none', primary: true }]
+      : [
+        { label: 'Cancel', value: null, cancel: true },
+        { label: `Everything (${libTotal})`, value: 'all', primary: true },
+        ...PACK_KINDS.filter(k => c[k]).map(k => ({ label: `${PACK_WORDS[k][2]} (${c[k]})`, value: k })),
+        { label: TW.exportOnlyBtn, value: 'none' },
+      ];
+    const tableOpts = {
+      rules: tableOnly && status.rulesCount > 0,
+      shop: tableOnly && status.shopCustom,
+      tables: tableOnly && status.tablesCount > 0,
+    };
+    const kind = await ui.system({
+      tag: 'Share',
+      title: 'Share custom content',
+      chrome: 'dialog',
+      body: 'Choose what to share. Shared content never includes hunters or room keys.',
+      html: shareTableHtml,
+      layout: 'list',
+      actions: kinds,
+      drawn(win) {
+        const boxes = [...win.querySelectorAll('[data-share-table]')];
+        const onlyBtn = [...win.querySelectorAll('.sys-actions button')].find(b => b.textContent === TW.exportOnlyBtn);
+        const syncOnly = () => {
+          for (const b of boxes) {
+            if (b instanceof HTMLInputElement && b.dataset.shareTable) tableOpts[b.dataset.shareTable] = b.checked;
+          }
+          const any = tableOpts.rules || tableOpts.shop || tableOpts.tables;
+          if (!onlyBtn) return;
+          if (tableOnly) onlyBtn.disabled = !any;
+          else onlyBtn.hidden = !any;
+        };
+        for (const b of boxes) b.addEventListener('change', syncOnly);
+        syncOnly();
+      },
+    });
     if (!kind) return;
     const how = await ui.system({ tag: 'Share', title: 'Share as', chrome: 'dialog', body: 'A code or link can be pasted in a message. A file works better for large amounts of content.',
       actions: [{ label: 'Cancel', value: null, cancel: true }, { label: 'Save a file', value: 'file' }, { label: 'Show a code', value: 'code', primary: true }] });
     if (!how) return;
-    const doc = packOf(store.get(), new Date().toISOString(), kind);
+    const doc = packOf(store.get(), new Date().toISOString(), kind, null, tableOpts);
     if (how === 'code') return void await showCode(doc);
     savePackFile(doc);
   }
@@ -153,27 +230,75 @@ export function register(app) {
 
   /** Builds preview counts and bullet lines for a parsed pack. */
   function packPreview(r) {
-    const kept = packCounts(r.pack), n = total(kept);
+    const allowTable = app.seat() !== 'player';
+    const kept = packCounts(r.pack), n = total(kept), hasTable = allowTable && hasPackTable(r.pack);
     const lines = PACK_KINDS.filter(k => kept[k]).map(k => `${PACK_WORDS[k][2]}: ${kept[k]}`);
     for (const k of PACK_KINDS) {
       const { unreadable, over } = r.counts[k], w = c => PACK_WORDS[k][c === 1 ? 0 : 1];
       if (unreadable) lines.push(`Refused: ${unreadable} ${w(unreadable)} that could not be read`);
       if (over) lines.push(`Skipped: ${over} ${w(over)} over the ${PACK_CAP[k]} share limit`);
     }
-    return { kept, n, lines };
+    if (allowTable && r.tableNotes) lines.push(...r.tableNotes);
+    return { kept, n, hasTable, hasAny: n > 0 || hasTable, lines };
   }
-  /** Backs up the save and merges a parsed pack under `mode`, then shows the toast and any Library full warning. */
-  async function applyPackMerge(r, mode) {
+  /** Renders optional Table settings checkboxes (all unchecked by default) for the Import preview window. Never offered to a seated player. */
+  function tableImportHtml(pack) {
+    if (app.seat() === 'player') return '';
+    const t = pack.table;
+    if (!t || (t.rules === undefined && t.shop === undefined && t.tables === undefined)) return '';
+    const showRoomWarn = app.seat() === 'gm' && (t.rules !== undefined || t.shop !== undefined);
+    const parts = [`<div class="lbl">${ui.esc(TW.importHeading)}</div>`];
+    if (showRoomWarn) {
+      parts.push(`<p class="io-table-warn" data-imp-room-warn>${ui.esc(TW.roomWarning)}</p>`);
+    }
+    if (t.rules !== undefined) {
+      const changes = packRuleChanges(t.rules);
+      const diffInner = changes.length
+        ? `<ul class="io-diff-list">${changes.map(ch =>
+          `<li><strong>${ui.esc(ch.label)}</strong>: ${ui.esc(ch.current)} <span class="io-diff-def">(default ${ui.esc(ch.shipped)})</span></li>`).join('')}</ul>`
+        : `<p class="io-help">${ui.esc(TW.resetToDefaultNote)}</p>`;
+      parts.push(`<div class="io-table-opt" data-imp-table-row="rules">
+        <label class="io-check"><input type="checkbox" data-imp-table-opt="rules"><span>${ui.esc(TW.importRules(changes.length))}</span></label>
+        <details class="io-table-fold" data-imp-rules-diff><summary>${ui.esc(TW.viewChanges)}</summary>${diffInner}</details>
+      </div>`);
+    }
+    if (t.shop !== undefined) {
+      parts.push(`<div class="io-table-opt" data-imp-table-row="shop">
+        <label class="io-check"><input type="checkbox" data-imp-table-opt="shop"><span>${ui.esc(TW.importShop(t.shop.length))}</span></label>
+      </div>`);
+    }
+    if (t.tables !== undefined) {
+      const names = packRollTableNames(t.tables);
+      const sub = names.length ? `<p class="io-help io-table-sub">Includes: ${ui.esc(names.join(', '))}</p>` : '';
+      parts.push(`<div class="io-table-opt" data-imp-table-row="tables">
+        <label class="io-check"><input type="checkbox" data-imp-table-opt="tables"><span>${ui.esc(TW.importTables)}</span></label>${sub}
+      </div>`);
+    }
+    return parts.join('');
+  }
+  /** Backs up the save and merges a parsed pack under `mode` and optional `tableApply`, then shows the toast and any Library full warning. */
+  async function applyPackMerge(r, mode, tableApply = {}) {
     const backedUp = store.backupNow('pre-import');
     if (!backedUp && !(await goOnUnbacked('Import'))) return false;
     let merged = null;
     // a custom item in the pack becomes one of this campaign's catalog (pack.ts `mergeItems`), minted here if it has none
     if (Object.keys(r.pack.items).some(k => k.startsWith('c:')) && !store.catalog()) return false;
-    if (!ui.wrote('System', store.apply('import-library', s => { const m = mergePack(s, r.pack, mode, store.stamp); merged = { report: m.report, trimmedGates: m.trimmedGates }; return m.save; }))) return false;
-    const { report, trimmedGates } = merged;
+    const applyTable = app.seat() === 'player' ? {} : tableApply;
+    if (!ui.wrote('System', store.apply('import-library', s => { const m = mergePack(s, r.pack, mode, store.stamp, applyTable); merged = { report: m.report, trimmedGates: m.trimmedGates, table: m.table }; return m.save; }))) return false;
+    const { report, trimmedGates, table: tApplied } = merged;
     const sum = f => PACK_KINDS.reduce((x, k) => x + report[k][f], 0);
     const added = sum('added'), replaced = sum('replaced');
-    ui.toast('System', `Custom content imported: ${added} added${replaced ? `, ${replaced} replaced` : ''}.${backedUp ? ' Previous save kept in backups.' : ''}`);
+    const tParts = [];
+    if (tApplied.rules) tParts.push('house rules');
+    if (tApplied.shop) tParts.push('shop stock');
+    if (tApplied.tables) tParts.push('roll tables');
+    const bkNote = backedUp ? ' Previous save kept in backups.' : '';
+    const msg = added + replaced > 0
+      ? `Custom content imported: ${added} added${replaced ? `, ${replaced} replaced` : ''}.${tParts.length ? ` Replaced ${joinList(tParts)}.` : ''}${bkNote}`
+      : tParts.length
+        ? `Imported ${joinList(tParts)}.${bkNote}`
+        : `Custom content imported: 0 added.${bkNote}`;
+    ui.toast('System', msg);
     const full = libraryFullWarning(report, trimmedGates);
     if (full) await ui.warn({ tag: 'Library full', title: 'Some did not fit', body: full.body, lines: full.lines });
     return true;
@@ -198,6 +323,7 @@ export function register(app) {
     return { ok: false, error: FILE_ERROR['not-a-pack'] };
   }
   const MERGE_HELP = 'Tap Add alongside existing to keep your entries and add these (duplicates get numbered, like "Frostbite 2"). Tap Replace matching entries to overwrite entries with the same name. Your save is backed up first.';
+  const TABLE_ONLY_HELP = 'Choose which table settings to replace. Your save is backed up first.';
   /**
    * The one Import custom content window: takes a pre-parsed pack (`loaded`, from Settings or a campaign file),
    * a `#pack=` link (`link`), or opens blank for Workshop Import (paste a code/link or pick a pack file with live preview).
@@ -207,7 +333,7 @@ export function register(app) {
     const initial = { loaded: null, error: '', extraLines: [], sourceHidden: false };
     if (opts.loaded) {
       const p = packPreview(opts.loaded);
-      if (!p.n) { await ui.warn({ tag: 'Import error', title: 'Nothing to import', body: 'No readable custom content was found in this file or code.', lines: p.lines }); return false; }
+      if (!p.hasAny) { await ui.warn({ tag: 'Import error', title: 'Nothing to import', body: 'No readable custom content was found in this file or code.', lines: p.lines }); return false; }
       initial.loaded = opts.loaded;
       initial.sourceHidden = true;
     } else if (opts.link !== undefined) {
@@ -216,7 +342,7 @@ export function register(app) {
         initial.error = CODE_ERROR[r.why];
       } else {
         const p = packPreview(r);
-        if (!p.n) {
+        if (!p.hasAny) {
           initial.error = 'No readable custom content was found in this file or code.';
           initial.extraLines = p.lines;
         } else {
@@ -227,11 +353,22 @@ export function register(app) {
     }
     let loaded = initial.loaded;
     let seq = 0;
+    const tableApply = { rules: false, shop: false, tables: false };
+    const resetTableApply = () => { tableApply.rules = false; tableApply.shop = false; tableApply.tables = false; };
+    const syncTableTicks = box => {
+      tableApply.rules = Boolean(box?.querySelector('[data-imp-table-opt="rules"]')?.checked);
+      tableApply.shop = Boolean(box?.querySelector('[data-imp-table-opt="shop"]')?.checked);
+      tableApply.tables = Boolean(box?.querySelector('[data-imp-table-opt="tables"]')?.checked);
+    };
     const pre = loaded ? packPreview(loaded) : null;
+    const preTableHtml = loaded ? tableImportHtml(loaded.pack) : '';
+    const preTableOnly = Boolean(pre && pre.n === 0 && pre.hasTable);
     const bodyText = initial.sourceHidden
-      ? (opts.body ? opts.body + ' ' : '') + MERGE_HELP
+      ? (opts.body ? opts.body + ' ' : '') + (preTableOnly ? TABLE_ONLY_HELP : MERGE_HELP)
       : 'Paste a share code or link, or pick a pack file. You see a preview before anything changes.';
-    const html = initial.sourceHidden ? '' : `
+    const html = initial.sourceHidden
+      ? (preTableHtml ? `<div class="io-imp-table" data-imp-table>${preTableHtml}${preTableOnly ? `<p class="io-help" data-imp-table-need>${ui.esc(TW.selectAtLeastOne)}</p>` : ''}</div>` : '')
+      : `
       <div class="io-imp-src" data-imp-source>
         ${ui.field('Paste a code or link', '<textarea class="io-code io-imp-code" rows="2" spellcheck="false" autocomplete="off" placeholder="HS1.… or #pack=…" data-imp-code></textarea>')}
         <div class="data-actions"><button type="button" data-imp-read>Read code</button></div>
@@ -241,22 +378,49 @@ export function register(app) {
       <div class="io-imp-prev" data-imp-preview hidden>
         <div class="lbl" data-imp-prev-lbl>Preview</div>
         <ul class="sys-lines" data-imp-lines></ul>
+        <div class="io-imp-table" data-imp-table hidden></div>
         <p class="io-help" data-imp-note>${MERGE_HELP}</p>
       </div>`;
+    /** @type {import('./ui.js').SystemAction[]} */
+    const actions = initial.sourceHidden && preTableOnly
+      ? [
+        { label: opts.skip || 'Cancel', value: null, cancel: true },
+        { label: TW.importSelected, value: 'add', primary: true },
+      ]
+      : [
+        { label: opts.skip || 'Cancel', value: null, cancel: true },
+        { label: 'Replace matching entries', value: 'replace', danger: true },
+        { label: 'Add alongside existing', value: 'add', primary: true },
+      ];
     const mode = await ui.system({
       tag: 'Import',
       title: opts.title || 'Import custom content',
       chrome: 'dialog',
       body: bodyText,
-      ...(pre ? { lines: pre.lines } : {}),
+      ...(pre && pre.lines.length ? { lines: pre.lines } : {}),
       ...(html ? { html } : {}),
-      actions: [
-        { label: opts.skip || 'Cancel', value: null, cancel: true },
-        { label: 'Replace matching entries', value: 'replace', danger: true },
-        { label: 'Add alongside existing', value: 'add', primary: true },
-      ],
+      ...(!initial.sourceHidden || preTableOnly ? { focus: 'window' } : {}),
+      actions,
       drawn(win) {
-        if (initial.sourceHidden) return;
+        const tableBox = win.querySelector('[data-imp-table]');
+        const anyTableChecked = () => tableApply.rules || tableApply.shop || tableApply.tables;
+        const actBtns = [...win.querySelectorAll('.sys-actions button:not([data-cancel])')];
+        if (initial.sourceHidden) {
+          if (tableBox) {
+            const needEl = win.querySelector('[data-imp-table-need]');
+            const syncPre = () => {
+              syncTableTicks(tableBox);
+              if (preTableOnly) {
+                const any = anyTableChecked();
+                for (const b of actBtns) b.disabled = !any;
+                if (needEl) needEl.hidden = any;
+              }
+            };
+            tableBox.addEventListener('change', syncPre);
+            syncPre();
+          }
+          return;
+        }
         const codeBox = win.querySelector('[data-imp-code]');
         const readBtn = win.querySelector('[data-imp-read]');
         const fileIn = win.querySelector('[data-imp-file]');
@@ -264,39 +428,77 @@ export function register(app) {
         const prevBox = win.querySelector('[data-imp-preview]');
         const prevLbl = win.querySelector('[data-imp-prev-lbl]');
         const linesEl = win.querySelector('[data-imp-lines]');
+        const tableEl = tableBox;
         const noteEl = win.querySelector('[data-imp-note]');
-        const actBtns = [...win.querySelectorAll('.sys-actions button:not([data-cancel])')];
+        const replaceBtn = actBtns.find(b => b.classList.contains('danger')) || null;
+        const addBtn = actBtns.find(b => b.classList.contains('primary')) || null;
 
-        const setReady = ready => { for (const b of actBtns) b.disabled = !ready; };
+        const syncActions = () => {
+          syncTableTicks(tableEl);
+          if (!loaded) {
+            if (replaceBtn) { replaceBtn.hidden = false; replaceBtn.disabled = true; }
+            if (addBtn) { addBtn.textContent = 'Add alongside existing'; addBtn.disabled = true; }
+            return;
+          }
+          const p = packPreview(loaded);
+          if (p.n === 0 && p.hasTable) {
+            const any = anyTableChecked();
+            if (replaceBtn) { replaceBtn.hidden = true; replaceBtn.disabled = true; }
+            if (addBtn) { addBtn.textContent = TW.importSelected; addBtn.disabled = !any; }
+            if (noteEl) { noteEl.textContent = any ? TABLE_ONLY_HELP : TW.selectAtLeastOne; noteEl.hidden = false; }
+          } else {
+            if (replaceBtn) { replaceBtn.hidden = false; replaceBtn.disabled = false; }
+            if (addBtn) { addBtn.textContent = 'Add alongside existing'; addBtn.disabled = false; }
+            if (noteEl) { noteEl.textContent = MERGE_HELP; noteEl.hidden = false; }
+          }
+        };
+        const clearTable = () => {
+          resetTableApply();
+          if (tableEl) { tableEl.innerHTML = ''; tableEl.hidden = true; }
+        };
         const showError = (msg, extraLines = []) => {
           loaded = null;
-          setReady(false);
+          clearTable();
+          syncActions();
           if (errEl) errEl.textContent = msg;
           if (prevBox) prevBox.hidden = extraLines.length === 0;
           if (prevLbl) prevLbl.textContent = extraLines.length ? 'Details' : 'Preview';
-          if (linesEl) linesEl.innerHTML = extraLines.map(l => `<li>${ui.esc(l)}</li>`).join('');
+          if (linesEl) {
+            linesEl.innerHTML = extraLines.map(l => `<li>${ui.esc(l)}</li>`).join('');
+            linesEl.hidden = extraLines.length === 0;
+          }
           if (noteEl) noteEl.hidden = true;
         };
         const showPack = (r, label = 'Preview') => {
           const p = packPreview(r);
-          if (!p.n) { showError('No readable custom content was found in this file or code.', p.lines); return; }
+          if (!p.hasAny) { showError('No readable custom content was found in this file or code.', p.lines); return; }
           loaded = r;
+          resetTableApply();
           if (errEl) errEl.textContent = '';
           if (prevLbl) prevLbl.textContent = label;
-          if (linesEl) linesEl.innerHTML = p.lines.map(l => `<li>${ui.esc(l)}</li>`).join('');
-          if (noteEl) noteEl.hidden = false;
+          if (linesEl) {
+            linesEl.innerHTML = p.lines.map(l => `<li>${ui.esc(l)}</li>`).join('');
+            linesEl.hidden = p.lines.length === 0;
+          }
+          const th = tableImportHtml(r.pack);
+          if (tableEl) {
+            tableEl.innerHTML = th;
+            tableEl.hidden = !th;
+          }
           if (prevBox) prevBox.hidden = false;
-          setReady(true);
+          syncActions();
         };
 
-        setReady(false);
+        if (tableEl) tableEl.addEventListener('change', syncActions);
+        syncActions();
         if (initial.extraLines.length) showError(initial.error, initial.extraLines);
 
         const loadText = async strict => {
           const raw = codeBox ? codeBox.value.trim() : '';
           const ticket = ++seq;
           loaded = null;
-          setReady(false);
+          clearTable();
+          syncActions();
           if (!raw) {
             if (prevBox) prevBox.hidden = true;
             if (errEl) errEl.textContent = strict ? CODE_ERROR['no-code'] : '';
@@ -320,7 +522,8 @@ export function register(app) {
             const f = e.target.files && e.target.files[0]; if (!f) return;
             const ticket = ++seq;
             loaded = null;
-            setReady(false);
+            clearTable();
+            syncActions();
             try {
               const r = await decodePackFile(f);
               if (ticket !== seq) return;
@@ -331,12 +534,10 @@ export function register(app) {
             }
           });
         }
-        win.tabIndex = -1;
-        queueMicrotask(() => { if (win.isConnected && !win.contains(document.activeElement)) win.focus({ preventScroll: true }); });
       },
     });
     if ((mode !== 'add' && mode !== 'replace') || !loaded) return false;
-    return applyPackMerge(loaded, mode);
+    return applyPackMerge(loaded, mode, tableApply);
   }
   const importPack = (r, o = {}) => openImportWindow({ loaded: r, ...o });
   async function readPasted(box) {
@@ -383,6 +584,21 @@ export function register(app) {
     .io-imp-src button,.io-imp-src input[type=file]{max-width:100%;min-height:var(--ctl-h)}
     .io-imp-prev{margin-top:8px;padding-top:10px;border-top:1px solid var(--border-1)}
     .io-imp-prev .sys-lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin:6px 0 8px}
+    .io-imp-prev .sys-lines[hidden]{display:none}
+    .io-share-table,.io-imp-table{display:flex;flex-direction:column;gap:4px;margin:8px 0 10px;padding-top:8px;border-top:1px solid var(--border-1);min-width:0}
+    .io-imp-table[hidden]{display:none}
+    .io-share-table .io-check,.io-imp-table .io-check{min-height:var(--ctl-h);font-size:13px;overflow-wrap:anywhere}
+    .io-share-table .io-check.is-disabled{opacity:.6;cursor:default}
+    .io-opt-meta{color:var(--muted);font-size:12px}
+    .io-table-opt{display:flex;flex-direction:column;gap:4px;min-width:0}
+    .io-table-warn{margin:4px 0 6px;padding:8px 10px;border-left:2px solid var(--amber,var(--xp));background:var(--surf-1);font-size:13px;color:var(--ice);overflow-wrap:anywhere}
+    .io-table-fold{margin:0 0 4px 32px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-2);padding:0 10px;min-width:0}
+    .io-table-fold>summary{cursor:pointer;min-height:var(--ctl-h);display:flex;align-items:center;font-size:13px;color:var(--cyan);list-style:none}
+    .io-table-fold>summary::-webkit-details-marker{display:none}
+    .io-diff-list{margin:0 0 8px;padding:6px 0 0 18px;border-top:1px solid var(--line-hair);font-size:13px;max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+    .io-diff-list li{overflow-wrap:anywhere}
+    .io-diff-def{color:var(--muted);font-size:12px}
+    .io-table-sub{margin:0 0 4px 32px;font-size:12px}
 @media (max-width:720px){
   .settings-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -639,7 +855,7 @@ export function register(app) {
       const box = el.closest('.panel');
       if (box) { box.setAttribute('data-set-block', 'save-backup'); box.setAttribute('data-io-share', ''); }
       el.innerHTML = `<div class="data-actions"><button type="button" class="primary" data-share>Share custom content</button></div>
-        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, and ready gates to another device or campaign as a code, link, or file. It never includes hunters or room keys.</p>
+        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, and ready gates to another device or campaign as a code, link, or file. You can also include house rules, shop stock, and roll tables. It never includes hunters or room keys.</p>
         ${ui.field('Paste a code or link', '<textarea data-paste rows="3" spellcheck="false" autocomplete="off" placeholder="HS1.… or #pack=…"></textarea>')}
         <div class="data-actions"><button type="button" data-read-code>Read code</button></div>
         <p class="io-help">Use Import above for a shared file. You see a preview before anything changes.</p>`;

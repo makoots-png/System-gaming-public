@@ -307,7 +307,29 @@ $('rules-toggle')?.addEventListener('click', () => {
 
 // ── routing / mounting ──
 let current = null; const sections = new Map();
-let pendingPackHash = null;
+
+/** Reads and strips a `#pack=` share link from `location.hash`, replacing it with a normal view route. */
+function takePackHash() {
+  if (!isPackHash(location.hash)) return null;
+  const packHash = location.hash;
+  const target = current || (role() === 'gm' ? 'workshop' : 'status');
+  history.replaceState(history.state, '', location.pathname + location.search + '#/' + target);
+  return packHash;
+}
+
+/** Opens a stripped `#pack=` share link, or shows a short toast when the tab is read-only or stuck updating. */
+function openPackLink(packHash) {
+  if (updateNow().at === 'stuck') {
+    ui.toast('Import', 'Reload to finish updating before opening a pack link.', { kind: 'warning' });
+    return;
+  }
+  if (store.readOnly) {
+    ui.toast('Import', 'This tab is read-only, so the pack link was not opened.', { kind: 'warning' });
+    return;
+  }
+  ui.went();
+  void app.api.share.openLink(packHash);
+}
 
 /** The active sub-tab id for view `id`, or null when `id` declares no sub-tabs. */
 function activeTab(id) {
@@ -409,18 +431,6 @@ function renderView(v, when) {
 
 function route() {
   if ((store.readOnly || updateNow().at === 'stuck') && current !== null) return;
-  if (isPackHash(location.hash)) {
-    const packHash = location.hash;
-    const target = current || (role() === 'gm' ? 'workshop' : 'status');
-    history.replaceState(history.state, '', location.pathname + location.search + '#/' + target);
-    if (current === null) {
-      pendingPackHash = packHash;
-    } else {
-      ui.went();
-      void app.api.share.openLink(packHash);
-      return;
-    }
-  }
   ui.went();
   const m = /^#\/([\w-]+)/.exec(location.hash);
   let id = m ? m[1] : role() === 'gm' ? 'gm' : 'status'; // with no view in the address a GM opens on the GM view, a player on Status
@@ -443,7 +453,11 @@ function route() {
   renderNav();
   syncDrawerToggles();
 }
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => {
+  const packHash = takePackHash();
+  if (packHash) { openPackLink(packHash); return; }
+  route();
+});
 
 // ── chrome: nav, header, banners ──
 let navSig = '';
@@ -800,11 +814,8 @@ for (const [name, mod] of Object.entries(MODULES)) {
   ran('register:' + name, () => mod.register(app));
 }
 apis.booted();
+const bootPackHash = takePackHash();
 renderHeader();
 route();
 app.emit('ready');
-if (pendingPackHash) {
-  const packHash = pendingPackHash;
-  pendingPackHash = null;
-  if (!store.readOnly && updateNow().at !== 'stuck') void app.api.share.openLink(packHash);
-}
+if (bootPackHash) openPackLink(bootPackHash);

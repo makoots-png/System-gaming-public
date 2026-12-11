@@ -1,6 +1,6 @@
 // Unit tests for `#pack=` share links and pure `parsePackLink` / `makePackLink` / `isPackHash` (src/core/pack-link.ts).
 import { describe, expect, test } from 'bun:test';
-import { PACK_HASH_PREFIX, PACK_LINK_MAX, isPackHash, makePackLink, parsePackLink } from '../src/core/pack-link.ts';
+import { PACK_CODE_RE, PACK_HASH_PREFIX, PACK_LINK_MAX, isPackHash, makePackLink, parsePackLink } from '../src/core/pack-link.ts';
 import { makeCode, readCode } from '../src/edge/pack-code.ts';
 
 const SAMPLE_CODE = 'HS1.eJzLSM3JyQcAA_sBvw.1a2b3c4d';
@@ -82,6 +82,7 @@ describe('parsePackLink', () => {
   test('round-trips a real compressed pack through makeCode -> makePackLink -> parsePackLink -> readCode', async () => {
     const doc = { schema: 6, kind: 'library', savedAt: '2026-12-10T00:00:00.000Z', library: { statuses: { frost: { label: 'Frost', desc: 'Cold.', ops: [] } } } };
     const code = await makeCode(doc);
+    expect(PACK_CODE_RE.exec(code)?.[0]).toBe(code);
     const link = makePackLink(SAMPLE_BASE, code);
     expect(link.ok).toBe(true);
     if (!link.ok) return;

@@ -375,12 +375,10 @@ test('on a 390 px phone a pack of rats and a boss on the map each show their pic
   await chooseList(gm);
   await startGoblinDenFight(gm);
   const combat = gm.locator('#view-combat');
-  await combat.locator('[data-tools-open]').tap();
   for (const line of ['Cave Rat x3, E, brute', 'Ash Drake, C, caster, boss']) {
     await combat.locator('[data-qline]').fill(line);
     await combat.locator('[data-qadd]').tap();
   }
-  await combat.locator('[data-toolsx]').tap();
   const ids = await gm.evaluate(() => {
     let out = { rats: [] as string[], boss: '', brakk: '', mira: '' };
     hunterApp.store.update((d: any) => {

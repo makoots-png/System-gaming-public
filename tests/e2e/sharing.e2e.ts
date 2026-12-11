@@ -1,7 +1,7 @@
 // Sharing custom content (src/core/pack.ts, src/edge/pack-code.ts, the Data view and the Workshop): a code or a file
 // made on one phone, read on another, merged with Add or Replace.
-import { PACK_CAP } from '../../src/core/pack.ts';
-import { test, expect, setupGoblinDenGM, go, workshopTab, answerWindow, save, addLibraryItem, type Page } from './helpers.ts';
+import { PACK_CAP, PACK_TABLE_WORDS } from '../../src/core/pack.ts';
+import { test, expect, setupGoblinDenGM, createRoom, onboardPlayer, go, workshopTab, answerWindow, save, addLibraryItem, type Page } from './helpers.ts';
 
 const FROSTBITE = { label: 'Frostbite', desc: 'Cold eats at you.', ops: [{ op: 'damage', type: 'arcane', amount: { kind: 'number', value: 3 } }] };
 /** Frostbite for 2 rounds: a round is 1000 ticks of fight time (RULES.fight.round). */
@@ -522,5 +522,211 @@ test('a pack past the link length limit offers Save a file instead of Copy link,
     await expect(note).toContainText('The newest 12 backups are kept.');
     await gm.evaluate(() => hunterApp.store.update((d: any) => { d.rulesOverrides = { ...(d.rulesOverrides || {}), backupCap: 1 }; }, 'test-setup'));
     await expect(note).toContainText('The newest backup is kept.');
+  });
+});
+
+test('Table pack: house rules, shop stock, and roll tables export with checkboxes and import opt-in with View changes and backup', async ({ device }) => {
+  const gm = await gmWithContent(device, 'gm-table-src');
+  await gm.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      const customId = Object.keys(d.library.items)[0];
+      d.rulesOverrides = {
+        xpPerLevel: 50,
+        pointsPerLevel: 4,
+        backupCap: 15,
+        gateNames: ['Glass Spire', 'Ashen Vault'],
+        gmTables: { urgent: ['Hold the breach | Keep the line | 250'] },
+      };
+      d.shop = ['b:dagger', customId];
+    }, 'test-setup');
+  });
+
+  let code = '';
+  await test.step('GM ticks all three export options and generates a table pack code', async () => {
+    await go(gm, 'workshop');
+    await gm.locator('#view-workshop [data-share-all]').tap();
+    const shareWin = win(gm, 'Share custom content');
+    await expect(shareWin.locator('[data-share-table="rules"]')).not.toBeChecked();
+    await expect(shareWin.locator('[data-share-table="shop"]')).not.toBeChecked();
+    await expect(shareWin.locator('[data-share-table="tables"]')).not.toBeChecked();
+    await shareWin.locator('[data-share-table="rules"]').check();
+    await shareWin.locator('[data-share-table="shop"]').check();
+    await shareWin.locator('[data-share-table="tables"]').check();
+    await answerWindow(gm, 'Share custom content', 'Everything (5)');
+    await answerWindow(gm, 'Share as', 'Show a code');
+    const codeWin = win(gm, 'Share code');
+    await expect(codeWin).toContainText('house rules');
+    await expect(codeWin).toContainText('shop stock');
+    await expect(codeWin).toContainText('roll tables');
+    code = await readCodeWindow(gm);
+  });
+
+  const other = await freshGM(device, 'gm-table-dst');
+  await other.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.rulesOverrides = {
+        gateParty: 6,
+        backupCap: 12,
+        gmTables: { whisper: ['Old whisper.'] },
+      };
+      d.shop = ['b:dagger'];
+    }, 'test-setup');
+  });
+
+  await test.step('import options start unchecked, View changes expands the rule diff, and leaving them unchecked leaves table settings untouched', async () => {
+    await paste(other, code);
+    const w = win(other, 'Import custom content');
+    await expect(w).toBeVisible();
+    await expect(w.locator('[data-imp-room-warn]')).toHaveCount(0);
+    await expect(w.locator('[data-imp-table-row="rules"]')).toContainText(PACK_TABLE_WORDS.importRules(2));
+    await expect(w.locator('[data-imp-table-row="shop"]')).toContainText(PACK_TABLE_WORDS.importShop(2));
+    await expect(w.locator('[data-imp-table-row="tables"]')).toContainText(PACK_TABLE_WORDS.importTables);
+    await expect(w.locator('[data-imp-table-opt="rules"]')).not.toBeChecked();
+    await expect(w.locator('[data-imp-table-opt="shop"]')).not.toBeChecked();
+    await expect(w.locator('[data-imp-table-opt="tables"]')).not.toBeChecked();
+
+    await w.locator('[data-imp-rules-diff] summary').tap();
+    await expect(w.locator('[data-imp-rules-diff]')).toContainText('XP per level');
+    await expect(w.locator('[data-imp-rules-diff]')).toContainText('Ability points per level');
+
+    await answerWindow(other, 'Import custom content', 'Add alongside existing');
+    const afterKeep = await save(other);
+    expect(afterKeep.rulesOverrides.gateParty).toBe(6);
+    expect(afterKeep.rulesOverrides.xpPerLevel).toBeUndefined();
+    expect(afterKeep.shop).toEqual(['b:dagger']);
+    expect(afterKeep.rulesOverrides.gmTables).toEqual({ whisper: ['Old whisper.'] });
+  });
+
+  await test.step('checking all three replaces rules whole (preserving phone backupCap), rekeys custom shop stock, replaces roll tables, and saves a backup', async () => {
+    await paste(other, code);
+    const w = win(other, 'Import custom content');
+    await w.locator('[data-imp-table-opt="rules"]').check();
+    await w.locator('[data-imp-table-opt="shop"]').check();
+    await w.locator('[data-imp-table-opt="tables"]').check();
+    await answerWindow(other, 'Import custom content', 'Replace matching entries');
+
+    const after = await save(other);
+    expect(after.rulesOverrides.xpPerLevel).toBe(50);
+    expect(after.rulesOverrides.pointsPerLevel).toBe(4);
+    expect(after.rulesOverrides.gateParty).toBeUndefined();
+    expect(after.rulesOverrides.backupCap).toBe(12);
+    expect(after.rulesOverrides.gateNames).toEqual(['Glass Spire', 'Ashen Vault']);
+    expect(after.rulesOverrides.gmTables).toEqual({ urgent: ['Hold the breach | Keep the line | 250'] });
+    const frostId = Object.entries(after.library.items).find(([, def]: any) => def.name === 'Frost Bomb')?.[0];
+    expect(frostId).toBeTruthy();
+    expect(after.shop).toEqual(['b:dagger', frostId]);
+    expect(await other.evaluate(() => hunterApp.store.backups()[0].reason)).toBe('pre-import');
+  });
+});
+
+test('Table pack in a live room warns before apply and syncs house rules and shop stock to players right away', async ({ device }) => {
+  const src = await gmWithContent(device, 'gm-room-src');
+  await src.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      const customId = Object.keys(d.library.items)[0];
+      d.rulesOverrides = { xpPerLevel: 60 };
+      d.shop = ['b:dagger', customId];
+    }, 'test-setup');
+  });
+  await go(src, 'workshop');
+  await src.locator('#view-workshop [data-share-all]').tap();
+  const shareWin = win(src, 'Share custom content');
+  await shareWin.locator('[data-share-table="rules"]').check();
+  await shareWin.locator('[data-share-table="shop"]').check();
+  await answerWindow(src, 'Share custom content', PACK_TABLE_WORDS.exportOnlyBtn);
+  await answerWindow(src, 'Share as', 'Show a code');
+  const code = await readCodeWindow(src);
+
+  const gm = await freshGM(device, 'gm-room-live');
+  const roomCode = await createRoom(gm);
+  const { page: player } = await device('player-room-live');
+  await onboardPlayer(player, 'Sera', roomCode);
+
+  await paste(gm, code);
+  const w = win(gm, 'Import custom content');
+  await expect(w.locator('[data-imp-room-warn]')).toHaveText(PACK_TABLE_WORDS.roomWarning);
+  await w.locator('[data-imp-table-opt="rules"]').check();
+  await w.locator('[data-imp-table-opt="shop"]').check();
+  await answerWindow(gm, 'Import custom content', 'Add alongside existing');
+
+  await expect.poll(() => player.evaluate(() => hunterApp.rules().xpPerLevel)).toBe(60);
+  await expect.poll(() => player.evaluate(() => hunterApp.api.sync.catalogShop()?.length ?? 0)).toBe(2);
+  const playerShop = await player.evaluate(() => hunterApp.api.sync.catalogShop());
+  expect(playerShop?.[0]).toBe('b:dagger');
+
+  await test.step('on a seated player phone, table options are never offered while library entries still import', async () => {
+    await paste(player, code);
+    const pw = win(player, 'Import custom content');
+    await expect(pw).toBeVisible();
+    await expect(pw.locator('[data-imp-table-opt]')).toHaveCount(0);
+    await expect(pw.locator('[data-imp-room-warn]')).toHaveCount(0);
+    expect(await previewLines(player)).toEqual(['Statuses: 1', 'Items: 1']);
+    await answerWindow(player, 'Import custom content', 'Add alongside existing');
+    const pSave = await save(player);
+    expect(Object.keys(pSave.library.statuses)).toContain('frostbite');
+    expect(pSave.rulesOverrides.xpPerLevel).toBeUndefined();
+    expect(pSave.shop).toBeNull();
+  });
+});
+
+test('Workshop Import focuses the window without raising a keyboard, supports table-only packs, and toasts on a dropped #pack= link when read-only', async ({ device }) => {
+  const src = await freshGM(device, 'gm-table-only-src');
+  await src.evaluate(() => {
+    hunterApp.store.update((d: any) => {
+      d.gates = [];
+      d.monsters = [];
+      d.rulesOverrides = { xpPerLevel: 75 };
+    }, 'test-setup');
+  });
+  await go(src, 'workshop');
+  await src.locator('#view-workshop [data-share-all]').tap();
+  const shareWin = win(src, 'Share custom content');
+  await expect(shareWin.locator('[data-share-table="rules"]')).toBeChecked();
+  await answerWindow(src, 'Share custom content', PACK_TABLE_WORDS.exportOnlyBtn);
+  await answerWindow(src, 'Share as', 'Show a code');
+  const code = await readCodeWindow(src);
+
+  const dst = await freshGM(device, 'gm-table-only-dst');
+  await go(dst, 'workshop');
+  await dst.locator('#view-workshop [data-import-pack]').tap();
+  const w = win(dst, 'Import custom content');
+  await expect(w).toBeVisible();
+  // focus: 'window' keeps initial focus on the dialog window rather than raising the phone keyboard on the textarea
+  const activeTag = await dst.evaluate(() => ({
+    isWin: document.activeElement?.classList.contains('sys-window') ?? false,
+    tag: document.activeElement?.tagName ?? '',
+  }));
+  expect(activeTag.isWin).toBe(true);
+  expect(activeTag.tag).not.toBe('TEXTAREA');
+
+  await w.locator('[data-imp-code]').fill(code);
+  await expect(w.locator('[data-imp-table-row="rules"]')).toContainText(PACK_TABLE_WORDS.importRules(1));
+  const importBtn = w.locator('.sys-actions button.primary');
+  await expect(importBtn).toHaveText(PACK_TABLE_WORDS.importSelected);
+  await expect(importBtn).toBeDisabled();
+  await w.locator('[data-imp-table-opt="rules"]').check();
+  await expect(importBtn).toBeEnabled();
+  await importBtn.tap();
+  await expect(w).toHaveCount(0);
+  expect((await save(dst)).rulesOverrides.xpPerLevel).toBe(75);
+
+  await test.step('a preloaded table-only pack focuses the window instead of the disabled Import selected button', async () => {
+    await paste(dst, code);
+    const pw = win(dst, 'Import custom content');
+    await expect(pw).toBeVisible();
+    await expect(pw.locator('.sys-actions button.primary')).toBeDisabled();
+    const preFocus = await dst.evaluate(() => document.activeElement?.classList.contains('sys-window') ?? false);
+    expect(preFocus).toBe(true);
+    await answerWindow(dst, 'Import custom content', 'Cancel');
+  });
+
+  await test.step('read-only tab strips a #pack= link and shows a short warning toast instead of opening the preview', async () => {
+    await dst.evaluate(() => {
+      Object.defineProperty(hunterApp.store, 'readOnly', { value: true, configurable: true });
+      location.hash = '#pack=HS1.cutshort';
+    });
+    await expect(dst.locator('#toasts')).toContainText('This tab is read-only, so the pack link was not opened.');
+    expect(await dst.evaluate(() => location.hash)).toBe('#/settings');
+    await expect(win(dst, 'Import custom content')).toHaveCount(0);
   });
 });

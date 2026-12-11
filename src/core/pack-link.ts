@@ -12,8 +12,8 @@ export const PACK_HASH_PREFIX = '#pack=';
  */
 export const PACK_LINK_MAX = 4000;
 
-const EXACT_CODE_RE = /^HS1\.[A-Za-z0-9_-]+\.[0-9a-f]{8}$/;
-const EMBEDDED_CODE_RE = /HS1\.[A-Za-z0-9_-]+\.[0-9a-f]{8}/;
+/** Single HS1 share-code grammar (`HS1.<base64url>.<8-hex-crc32>`), shared by `pack-link.ts` and `pack-code.ts`. */
+export const PACK_CODE_RE = /HS1\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})/;
 const PACK_HASH_RE = /^#pack=/i;
 const PACK_FRAGMENT_RE = /#pack=/i;
 
@@ -49,7 +49,7 @@ export function parsePackLink(input: string): string | null {
     }
   }
   const flat = text.replace(/\s+/g, '');
-  const full = EMBEDDED_CODE_RE.exec(flat);
+  const full = PACK_CODE_RE.exec(flat);
   if (full) return full[0];
   const at = flat.indexOf(PACK_CODE_PREFIX);
   return at >= 0 ? flat.slice(at) : null;
@@ -62,7 +62,8 @@ export function parsePackLink(input: string): string | null {
 export function makePackLink(baseUrl: string, code: string, max: number = PACK_LINK_MAX): PackLinkResult {
   const base = String(baseUrl ?? '').trim().split('#')[0]!.split('?')[0]!;
   const clean = String(code ?? '').trim();
-  if (!base || !EXACT_CODE_RE.test(clean)) {
+  const matched = PACK_CODE_RE.exec(clean);
+  if (!base || !matched || matched[0] !== clean) {
     return { ok: false, why: 'invalid', length: 0, max };
   }
   const url = `${base}${PACK_HASH_PREFIX}${clean}`;

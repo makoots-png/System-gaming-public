@@ -16,7 +16,7 @@ export type WindowId = Brand<number, 'WindowId'>;
 export const windowId = (n: number): WindowId => n as WindowId;
 export type WindowKind = 'system' | 'maker' | 'onboard' | 'shelf' | 'story' | 'sheet' | 'takeover' | 'intro';
 /**
- * Every sheet over the page, by its owner: the dice roller (`quickRoll`, dice.js), the GM's Fight tools
+ * Every sheet over the page, by its owner: the dice roller (`quickRoll`, dice.js), the GM's Fight tools over a map
  * (`fightTools`) and the card of the row picked on a phone's map (`rowCard`, both combat.js), a player's card of a
  * token on its map (`tokenCard`, table.js), a maker's icon picker over the maker (`iconPick`, maker.js), the grouped
  * More sheet (`more`, app.js), the phone Journal sheet (`journal`, journal.js), and the GM table sheet (`gmSheet`, gm.js). One of each at most.
