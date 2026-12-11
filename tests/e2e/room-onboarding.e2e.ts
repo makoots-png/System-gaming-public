@@ -509,7 +509,9 @@ test('Read aloud: World primer is collapsible inside the ? Quick Start guide', a
 test('first-arrival A GATE HAS APPEARED personal-gate popup is deferred while tutorial is new when timed personal gates are enabled, and returns when GM turns Practice Gate off', async ({ device }) => {
   const { gm, code } = await gmWithRoom(device);
   await go(gm, 'gates');
-  await gm.locator('#view-gates [data-act=solo-on]').tap();
+  await gm.locator('#view-gates [data-hr-sw-go="solo.personal"]').tap();
+  await expect(gm.locator('#view-house-rules')).toBeVisible();
+  await gm.locator('#view-house-rules [data-hr-sw-set="solo.personal"][data-hr-sw-val="on"]').tap();
   const solo = (await device('solo')).page;
   const player = (await device('room-player')).page;
 
@@ -532,7 +534,9 @@ test('first-arrival A GATE HAS APPEARED personal-gate popup is deferred while tu
 
     // GM turns Practice Gate off -> old personal-gate popup behavior returns live.
     await go(gm, 'room');
-    await gm.locator('#view-room [data-tutorialtoggle]').tap();
+    await gm.locator('#view-room [data-hr-sw-go="tutorial.on"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await gm.locator('#view-house-rules [data-hr-sw-set="tutorial.on"][data-hr-sw-val="off"]').tap();
     const popup = player.locator('.sys-overlay.show', { hasText: 'A GATE HAS APPEARED' });
     await expect(popup).toBeVisible({ timeout: 20_000 });
     await popup.locator('.sys-actions button.primary').first().tap();
@@ -541,7 +545,9 @@ test('first-arrival A GATE HAS APPEARED personal-gate popup is deferred while tu
 
   await test.step('GM phone never defers A GATE HAS APPEARED for its tracked hunters even when tutorial is new and Practice Gate is on', async () => {
     await go(gm, 'room');
-    await gm.locator('#view-room [data-tutorialtoggle]').tap();
+    await gm.locator('#view-room [data-hr-sw-go="tutorial.on"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await gm.locator('#view-house-rules [data-hr-sw-set="tutorial.on"][data-hr-sw-val="on"]').tap();
     await gm.evaluate(() => {
       hunterApp.store.update((d: any) => {
         const h = d.hunters[0];

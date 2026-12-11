@@ -27,12 +27,8 @@ import { WAIT_WORDS, aims, answersBy, bodyCantAfford, cardOf, channelView, fudge
 import { omenMove, omenNeeds } from '../core/combat/fight-turn.ts';
 import { runningState } from '../core/combat/fight.ts';
 import { mythicScriptOf } from '../core/registry/mythics.ts';
-import { mythicSwitched } from '../core/mythic-switch.ts';
-import { RULE_SAVE_WORDS } from '../core/hunter/build.ts';
-import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { statusTipAttrs } from './tooltip.ts';
 import { searchable } from './pick.js';
-import { MYTHIC_SWITCH_WORDS } from '../core/rules-text.ts';
 import { MYTHIC_CSS, mythicBox } from './mythic-html.js';
 import { EVERYTHING, eyesChoices, fightBodies, fightDodge, fightGround, pinKeyOf, saidOfFight, viewAsOf } from '../core/combat/map-view.ts';
 import { SCREEN, buildDrawer, mapSlot } from '../core/combat/map-mount.ts';
@@ -2015,11 +2011,6 @@ export function register(app) {
         if (target) send({ type: 'adjustRoll', id: target.id, force: mode === '20' ? 20 : mode === '1' ? 1 : null });
         return;
       }
-      if (b.hasAttribute('data-mythsw-btn')) {
-        const on = !rules().fight.mythic.scripts;
-        ui.wrote('GM', store.apply('gm-rules', st => withRuleLog(st, mythicSwitched(st, on), ruleSwitchSaid('fight.mythic.scripts', on), new Date().toISOString(), rules().logCap)), RULE_SAVE_WORDS);
-        return;
-      }
       if (b.dataset.npcAuto) { setAutoPlay('npc', b.dataset.npcAuto === 'on'); return; }
       if (b.dataset.monsterAuto) { setAutoPlay('monster', b.dataset.monsterAuto === 'on'); return; }
       if (b.dataset.cardAuto || b.dataset.barAuto) {
@@ -2411,11 +2402,6 @@ export function register(app) {
     const fx = send({ type: 'act', by: u.id, ability: m.ability.id, aim: m.aim, rolls: drawnFor(g, u.id, n) });
     for (const x of fx) if (x.type === 'used') { const said = x.line; afterFrame(() => toast(said)); }
   }
-  /** The GM's switch for mythic scripts, drawn in the Fight tools. */
-  function mythicSwitchMarkup() {
-    const on = rules().fight.mythic.scripts, W = MYTHIC_SWITCH_WORDS;
-    return `<span class="lbl">${esc(W.label)}</span><button type="button" data-mythsw-btn aria-pressed="${on}">${on ? W.on : W.off}</button><p class="cmb-hint">${esc(W.hint)}</p>`;
-  }
   /**
    * Renders one GM autoplay switch (`NPC turns` or `Monster turns`: `Auto-play` / `Play by hand`) with consistent
    * labels across `Start fight` dialog (`dlg`), `Fight tools` (`tools`), and the active card (`card`). The Map top bar keeps
@@ -2524,8 +2510,8 @@ export function register(app) {
     fz.hidden = !fh; if (fz.innerHTML !== fh) fz.innerHTML = fh;
     const nah = gm ? autoPlayMarkup() : '';
     na.hidden = !nah; if (na.innerHTML !== nah) na.innerHTML = nah;
-    const swh = gm ? mythicSwitchMarkup() : '';
-    sw.hidden = !swh; if (sw.innerHTML !== swh) sw.innerHTML = swh;
+    sw.hidden = !gm;
+    if (gm) A().houseRules.paintSwitchChip(sw, 'fight.mythic.scripts');
     const mh = mythicMarkup(f, gm);
     if (my.dataset.sig !== mh) {
       const omens = (html => [...html.querySelectorAll('[data-omen]')].map(x => x.dataset.omen).join('|'))(ui.h(`<div>${mh}</div>`));

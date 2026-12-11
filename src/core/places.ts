@@ -9,7 +9,7 @@ import { CLASS_UI_WORDS } from './hunter/class-view.ts';
 import { CHRONICLE_WORDS } from './hunter/chronicle-view.ts';
 import { LEDGER_WORDS } from './ledger-copy.ts';
 import { HOUSE_RULES_WORDS } from './rule-fields.ts';
-import { KEYSTONE_SWITCH_WORDS, KEYSTONE_WORDS } from './rules-text.ts';
+import { KEYSTONE_WORDS } from './rules-text.ts';
 import { TUTORIAL_WORDS } from './tutorial-gate.ts';
 
 /** Every registered top-level view id (route ids never change). */
@@ -368,7 +368,6 @@ export const PLACES: readonly PlaceRow[] = [
   { id: 'status:loadouts', label: 'Loadouts', group: null, who: 'both', target: { view: 'status', tab: 'gear', part: 'loadouts' }, shows: ['inside'], panel: 'loadouts' },
   { id: 'status:attributes', label: 'Attributes', group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'attributes' }, shows: ['inside'], panel: 'attributes' },
   { id: 'status:keystones', label: KEYSTONE_WORDS.panelTitle, group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'keystones' }, shows: ['inside'], panel: 'keystones' },
-  { id: 'status:build-keystones', label: KEYSTONE_SWITCH_WORDS.label, group: null, who: 'gm', target: { view: 'status', tab: 'build', part: 'build' }, shows: ['inside'], panel: 'build' },
   { id: 'status:classes', label: CLASS_UI_WORDS.panelTitle, group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'classes' }, shows: ['inside'], panel: 'classes' },
   { id: 'status:titles', label: 'Titles', group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'titles' }, shows: ['inside'], panel: 'titles' },
   { id: 'status:chronicle', label: CHRONICLE_WORDS.title, group: null, who: 'both', target: { view: 'status', tab: 'build', part: 'chronicle' }, shows: ['inside'], panel: 'chronicle' },

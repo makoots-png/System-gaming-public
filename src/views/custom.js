@@ -1,6 +1,6 @@
 // custom.js: player customization. Device prefs (own localStorage key, never in a save/sheet/event; written by
 // store.setPrefs), hunter identity (figure + emblem + color on the sheet, hunter/identity.ts), equipment loadouts
-// (hunter/loadouts.ts), and GM room-rule switches (hunter/build.ts). This file draws and taps.
+// (hunter/loadouts.ts), and room rules publishing (hunter/build.ts). This file draws and taps.
 import { iconDef, iconsOf, isIconKey } from '../core/registry/icons.ts';
 import { SLOTS, SLOT_LABELS } from '../core/registry/items.ts';
 import { HUNTER_COLORS, ACCENTS, TEXT_SCALES, RANKS } from '../edge/rules.ts';
@@ -30,9 +30,8 @@ import { DEFAULT_SPRITE_LOOK, MONSTER_FIGURE_COLORS, isMonsterFigureColor } from
 import { PNG_HUNTER_WARDROBE } from '../core/registry/sprites/figures.ts';
 import { HUNTER_LOOK_PRESETS, randomHunterLook, randomMonsterLook } from '../core/registry/sprites/presets.ts';
 import { LOADOUT_WORDS, fits, loadoutCap, overwriteLoadout, removeLoadout, renameLoadout, saveLoadout, swapLoadout } from '../core/hunter/loadouts.ts';
-import { RULE_SAVE_WORDS, keystoneSwitched, roomRulesOf } from '../core/hunter/build.ts';
-import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
-import { KEYSTONE_SWITCH_WORDS, SPRITE_CREDIT, spriteCreditLine } from '../core/rules-text.ts';
+import { roomRulesOf } from '../core/hunter/build.ts';
+import { SPRITE_CREDIT, spriteCreditLine } from '../core/rules-text.ts';
 
 const { esc } = ui;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
@@ -680,31 +679,8 @@ export function register(app) {
     },
   });
 
-  // ── room rules & GM Keystones switch ─────────────────────────────────────
+  // ── room rules ───────────────────────────────────────────────────────────
   // the room's rules doc carries the GM's sparse table-owned overrides (build.ts `roomRulesOf`); a player's phone in
   // the room plays by shipped RULES plus those overrides through rules() (src/edge/rules.ts), and nothing is written to its save
   A().sync.publish('rules', () => roomRulesOf(store.get().rulesOverrides));
-
-  app.registerPanel({
-    view: 'status', id: 'build', tab: 'build', order: 13, title: KEYSTONE_SWITCH_WORDS.label, gmOnly: true,
-    mount(el) {
-      el.innerHTML = '<div class="lo-acts" data-bdgm></div><p class="cz-note" data-ksgm-hint hidden></p>';
-      el.addEventListener('click', e => {
-        const b = e.target.closest('button'); if (!b || !app.isGM()) return;
-        if ('kstoggle' in b.dataset) {
-          const on = !rules().fight.keystone.on;
-          ui.wrote('GM', store.apply('gm-rules', s => withRuleLog(s, keystoneSwitched(s, on), ruleSwitchSaid('fight.keystone.on', on), new Date().toISOString(), rules().logCap)), RULE_SAVE_WORDS);
-        }
-      });
-    },
-    update(el) {
-      const gm = app.isGM(), ksOn = rules().fight.keystone.on, KW = KEYSTONE_SWITCH_WORDS;
-      el.querySelector('[data-bdgm]').innerHTML = gm
-        ? `<button type="button" data-kstoggle aria-pressed="${ksOn}">${esc(KW.label)}: ${ksOn ? KW.on : KW.off}</button>`
-        : '';
-      const kh = el.querySelector('[data-ksgm-hint]');
-      kh.hidden = !gm;
-      kh.textContent = gm ? KW.hint : '';
-    },
-  });
 }

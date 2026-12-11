@@ -178,8 +178,8 @@ test('with trading off, Give offers no hunter in the room', async ({ device }) =
   await go(gm, 'gm');
   const toggle = gm.locator('[data-tog="trade"]');
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.tap();
-  await gm.locator('#gm-trade [data-tr-on="off"]').tap();
-  await expect(gm.locator('#gm-trade [data-tr-on="off"]')).toHaveAttribute('aria-pressed', 'true');
+  await gm.locator('#gm-trade [data-hr-sw-ctl="trade.on"] [data-hr-sw-set="trade.on"][data-hr-sw-val="off"]').tap();
+  await expect(gm.locator('#gm-trade [data-hr-sw-ctl="trade.on"] [data-hr-sw-set="trade.on"][data-hr-sw-val="off"]')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => brakk.evaluate(() => hunterApp.rules().trade.on), { timeout: 20_000 }).toBe(false);
 
   const panel = await bag(brakk, 'Items');

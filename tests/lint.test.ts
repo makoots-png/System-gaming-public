@@ -5104,3 +5104,66 @@ test('pick.js uses no MutationObserver and does not hide options with option.hid
   expect(/\bMutationObserver\b/.test(code), 'pick.js must not observe document.body with a MutationObserver').toBe(false);
   expect(/\.\s*hidden\s*=/.test(code.replace(/\b(?:st\.empty|empty|clear|b)\.hidden\s*=/g, '')), 'pick.js must detach/re-attach option and optgroup nodes instead of setting .hidden on them').toBe(false);
 });
+
+// Fable d17 ruling: House rules (`src/views/house-rules.js`) is the one writer (`ruleSet`) and one control drawer
+// (`houseRules.switchControl(path)`) for table switches. Only `trade.js` mounts an in-context `switchControl`
+// (`trade.on`); every other screen shows a read-only chip linking to House rules (`paintSwitchChip`).
+const TABLE_SWITCH_CONTROLS: Readonly<Record<string, number>> = {
+  'src/views/trade.js': 1,
+};
+const RULE_SET_VIEW_WRITERS: Readonly<Record<string, number>> = {
+  'src/views/house-rules.js': 7,
+};
+test('House rules owns every table switch writer (ruleSet) and in-context switchControl (count lint)', async () => {
+  const controlPat = /\bswitchControl\s*\(|data-(?:kstoggle|gmprimer|primertoggle|tutorialtoggle|tr-on|mythsw-btn|solohours)\b|data-act=["']solo-(?:on|off)["']/g;
+  const writerPat = /\b(?:ruleSet|keystoneSwitched|featsRuleSet|tradeRuleSet|primerRuleSet|tutorialRuleSet|mythicSwitched|soloRuleSet|ruleSwitchSaid)\s*\(/g;
+
+  const oldControls = [
+    "  if (swHost) swHost.replaceChildren(A().houseRules.switchControl('trade.on'));",
+    '  <button type="button" data-kstoggle>Keystones</button>',
+    '  <button type="button" data-gmprimer>Show primer</button>',
+    '  <button type="button" data-primertoggle>Show primer</button>',
+    '  <button type="button" data-tutorialtoggle>Turn off</button>',
+    '  <button type="button" data-tr-on="off">Off</button>',
+    '  <button type="button" data-mythsw-btn>On</button>',
+    '  <button type="button" data-act="solo-on">On</button>',
+    '  <select name="solohours" data-solohours></select>',
+  ];
+  expect(oldControls.every(s => new RegExp(controlPat.source).test(s)), 'catches switchControl and all retired duplicate switch controls').toBe(true);
+  expect(new RegExp(controlPat.source).test("  A().houseRules.paintSwitchChip(sw, 'fight.mythic.scripts');"), 'allows read-only paintSwitchChip').toBe(false);
+
+  const oldWriters = [
+    "  store.apply('gm-rules', s => ruleSet(s, 'primer.on', true));",
+    "  store.apply('gm-rules', s => primerRuleSet(s, on));",
+    "  store.apply('gm-rules', s => tutorialRuleSet(s, on));",
+    "  store.apply('gm-rules', s => tradeRuleSet(s, on));",
+    "  store.apply('gm-rules', s => keystoneSwitched(s, on));",
+    "  store.apply('gm-rules', s => mythicSwitched(s, on));",
+    "  store.apply('gm-rules', s => soloRuleSet(s, { personal: on }));",
+    "  ruleSwitchSaid('trade.on', on);",
+  ];
+  expect(oldWriters.every(s => new RegExp(writerPat.source).test(s)), 'catches ruleSet and every switch writer step').toBe(true);
+
+  const controlCounts: Record<string, number> = {};
+  const writerCounts: Record<string, number> = {};
+  for (const line of await sourceLines('src/views')) {
+    if (isComment(line.text)) continue;
+    const code = line.text.replace(/\/\/.*$/, '');
+    if (line.file !== 'src/views/house-rules.js') {
+      const nc = (code.match(controlPat) ?? []).length;
+      if (nc) controlCounts[line.file] = (controlCounts[line.file] ?? 0) + nc;
+    }
+    const nw = (code.match(writerPat) ?? []).length;
+    if (nw) writerCounts[line.file] = (writerCounts[line.file] ?? 0) + nw;
+  }
+
+  const overControls = Object.entries(controlCounts)
+    .filter(([file, n]) => n > (TABLE_SWITCH_CONTROLS[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} table switch control(s), ${TABLE_SWITCH_CONTROLS[file] ?? 0} allowed. Use houseRules.paintSwitchChip(box, path) to link to House rules instead of adding another control.`);
+  const overWriters = Object.entries(writerCounts)
+    .filter(([file, n]) => n > (RULE_SET_VIEW_WRITERS[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} ruleSet/switch-writer call(s), ${RULE_SET_VIEW_WRITERS[file] ?? 0} allowed. Only src/views/house-rules.js may write table switches through ruleSet.`);
+
+  expect(overControls).toEqual([]);
+  expect(overWriters).toEqual([]);
+});

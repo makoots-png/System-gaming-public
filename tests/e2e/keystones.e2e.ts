@@ -9,7 +9,7 @@ import type { StatKey } from '../../src/core/stats.ts';
 import { keystoneDiff, keystoneReach, nearestKeystone } from '../../src/core/hunter/keystones.ts';
 import { keystoneOf } from '../../src/core/registry/keystones.ts';
 import {
-  KEYSTONE_SWITCH_WORDS, KEYSTONE_WORDS, keystoneConfirmLine, keystoneCountLine,
+  KEYSTONE_WORDS, keystoneConfirmLine, keystoneCountLine,
   keystoneLines, keystoneNextLine, keystoneShareAria, keystoneShareText, keystoneTierLabel,
 } from '../../src/core/rules-text.ts';
 import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, statusTab } from './helpers.ts';
@@ -127,8 +127,8 @@ test('with keystones off, a player sees no keystone words anywhere', async ({ de
   await expect(page.locator('#view-status [data-panel="keystones"]')).toHaveCount(0);
   await expect(page.locator('#view-status [data-share]:visible')).toHaveCount(0);
   await expect(page.locator('#view-status [data-confirm-ks]')).toBeHidden();
-  await expect(page.locator('#view-status [data-kstoggle]')).toHaveCount(0);
-  await expect(page.locator('#view-status [data-ksgm-hint]')).toBeHidden();
+  await expect(page.locator('#view-status [data-panel="build"]')).toHaveCount(0);
+  await expect(page.locator('#view-status [data-ks-gm-chip]')).toBeHidden();
 
   await page.locator('#more-btn').tap();
   await expect(page.locator('#more-sheet')).toBeVisible();
@@ -151,17 +151,20 @@ test('a GM turns keystones on for a room, and a player sees shares, sheet reach,
   await expect.poll(() => player.evaluate(() => hunterApp.api.sync.room())).toBe(code);
   await dismissAll(player, 4);
 
-  await test.step('GM toggles Keystones on in the Build panel and pushes room rules', async () => {
+  await test.step('GM opens House rules from the Build Keystones chip and pushes room rules', async () => {
     await statusTab(gm, 'build');
-    const sw = gm.locator('#view-status [data-kstoggle]');
-    await sw.scrollIntoViewIfNeeded();
-    await expect(sw).toHaveAttribute('aria-pressed', 'false');
-    await expect(sw).toHaveText(`${KEYSTONE_SWITCH_WORDS.label}: ${KEYSTONE_SWITCH_WORDS.off}`);
-    await sw.tap();
-    await expect(sw).toHaveAttribute('aria-pressed', 'true');
-    await expect(sw).toHaveText(`${KEYSTONE_SWITCH_WORDS.label}: ${KEYSTONE_SWITCH_WORDS.on}`);
-    await expect(gm.locator('#view-status [data-ksgm-hint]')).toHaveText(KEYSTONE_SWITCH_WORDS.hint);
-    await shot(gm, 'gm-build-switch', '#view-status [data-panel="build"]');
+    const chip = gm.locator('#view-status [data-ks-gm-chip] [data-hr-chip="fight.keystone.on"]');
+    await chip.scrollIntoViewIfNeeded();
+    await expect(chip).toHaveAttribute('data-hr-state', 'off');
+    await expect(chip.locator('[data-hr-chip-val]')).toHaveText('Off');
+    await chip.locator('[data-hr-sw-go="fight.keystone.on"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    const swOn = gm.locator('#view-house-rules [data-hr-sw-set="fight.keystone.on"][data-hr-sw-val="on"]');
+    await swOn.tap();
+    await expect(swOn).toHaveAttribute('aria-pressed', 'true');
+    await statusTab(gm, 'build');
+    await expect(gm.locator('#view-status [data-ks-gm-chip] [data-hr-chip="fight.keystone.on"]')).toHaveAttribute('data-hr-state', 'on');
+    await shot(gm, 'gm-build-switch', '#view-status [data-panel="attributes"]');
   });
 
   await test.step('Player phone follows the room switch and shows sheet earned + confluence reach', async () => {

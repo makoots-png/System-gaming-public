@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { keystoneSwitched, primerRuleSet, ruleSet, rulesReset, withRoomRules, roomRulesOf, rulesSaved, tutorialRuleSet } from '../src/core/hunter/build.ts';
+import { ruleSet, rulesReset, withRoomRules, roomRulesOf, rulesSaved } from '../src/core/hunter/build.ts';
 import { fits, loadoutCap, overwriteLoadout, removeLoadout, renameLoadout, saveLoadout, swapLoadout } from '../src/core/hunter/loadouts.ts';
 import { LIMITS, newHunter, newSave } from '../src/core/save.ts';
 import type { Hunter, Save } from '../src/core/save.ts';
@@ -22,11 +22,11 @@ const R = RULES as Rules;
 const hunter = (o: Partial<Hunter> = {}): Hunter => ({ ...newHunter(R), rank: 'C', level: 3, gold: 100, ...o });
 
 describe('the GM\'s room switches', () => {
-  test('keystoneSwitched flips only fight.keystone.on via ruleSet and keeps other overrides sparse', () => {
+  test('ruleSet flips only fight.keystone.on and keeps other overrides sparse', () => {
     const save = { rulesOverrides: { logCap: 50, fight: { armorK: 55 } }, hunters: [], other: 1 };
-    const on = ok(keystoneSwitched(save, true));
+    const on = ok(ruleSet(save, 'fight.keystone.on', true));
     expect(on).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55, keystone: { on: true } } }, hunters: [], other: 1 });
-    expect(ok(keystoneSwitched(on, false))).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55 } }, hunters: [], other: 1 });
+    expect(ok(ruleSet(on, 'fight.keystone.on', false))).toEqual({ rulesOverrides: { logCap: 50, fight: { armorK: 55 } }, hunters: [], other: 1 });
   });
   test('in a room a player\'s personal gates follow the room\'s overrides, and their own overrides are ignored until they leave', () => {
     const own = rulesOf({ solo: { hours: 12, held: 5 }, pointsPerLevel: 7 });
@@ -50,11 +50,11 @@ describe('the GM\'s room switches', () => {
     expect(withRoomRules(own, roomRulesOf({})).trade.on, 'the GM\'s on over a player\'s own off').toBe(true);
     expect(withRoomRules(own, null).trade.on, 'out of the room: the player\'s own').toBe(false);
   });
-  test('primerRuleSet flips only primer.on via ruleSet, keeps other overrides, and players follow the GM\'s room switch', () => {
+  test('ruleSet flips only primer.on, keeps other overrides, and players follow the GM\'s room switch', () => {
     const save = { rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 };
-    const on = ok(primerRuleSet(save, true));
+    const on = ok(ruleSet(save, 'primer.on', true));
     expect(on).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, primer: { on: true } }, hunters: [], other: 1 });
-    expect(ok(primerRuleSet(on, false))).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 });
+    expect(ok(ruleSet(on, 'primer.on', false))).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 });
     expect(RULES.primer.on, 'default is locked').toBe(false);
     expect(roomRulesOf({ primer: { on: true } })).toEqual({ ov: { primer: { on: true } } });
     expect(withRoomRules(rulesOf({}), roomRulesOf({ primer: { on: true } })).primer.on).toBe(true);
@@ -62,11 +62,11 @@ describe('the GM\'s room switches', () => {
     expect(withRoomRules(ownOn, roomRulesOf({})).primer.on, 'locked room overrides own true').toBe(false);
     expect(withRoomRules(ownOn, null).primer.on, 'out of the room: own rules').toBe(true);
   });
-  test('tutorialRuleSet flips only tutorial.on via ruleSet, keeps other overrides, and players follow the GM\'s room switch', () => {
+  test('ruleSet flips only tutorial.on, keeps other overrides, and players follow the GM\'s room switch', () => {
     const save = { rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 };
-    const off = ok(tutorialRuleSet(save, false));
+    const off = ok(ruleSet(save, 'tutorial.on', false));
     expect(off).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false }, tutorial: { on: false } }, hunters: [], other: 1 });
-    expect(ok(tutorialRuleSet(off, true))).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 });
+    expect(ok(ruleSet(off, 'tutorial.on', true))).toEqual({ rulesOverrides: { logCap: 50, trade: { on: false } }, hunters: [], other: 1 });
     expect(RULES.tutorial.on, 'default is on').toBe(true);
     expect(roomRulesOf({ tutorial: { on: false } })).toEqual({ ov: { tutorial: { on: false } } });
     expect(withRoomRules(rulesOf({}), roomRulesOf({ tutorial: { on: false } })).tutorial.on).toBe(false);

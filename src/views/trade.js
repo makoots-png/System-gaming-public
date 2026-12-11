@@ -13,8 +13,6 @@ import { askedOf, shownOf } from '../core/sync/asked.ts';
 import { TRADE_WORDS } from '../core/trade/words.ts';
 import { GIVER, STATE_WORDS, TAKER, WATCH, asideOf, offerAnswered, offerPosted, offerStopped, offerTakenBack, offersOf, recordOf } from '../core/trade/offer.ts';
 import { GIVE_HOLD_MS } from '../core/registry/bundles.ts';
-import { RULE_SAVE_WORDS, tradeRuleSet } from '../core/hunter/build.ts';
-import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { deviceOf, parseEventId, parseOfferId, parseSaveId } from '../core/ids.ts';
 import { oneOf } from '../core/one-of.ts';
 import { bagOf, heldItem } from '../core/hunter/inventory.ts';
@@ -303,12 +301,10 @@ export function register(app) {
 
   // ── the GM view's "Trades and stash" section ──
   function gmHtml() {
-    const on = app.rules().trade.on, watched = offersOf(store.get()).filter(r => r.side === 'gm');
+    const watched = offersOf(store.get()).filter(r => r.side === 'gm');
     const lines = watched.map(r => `<li class="tr-offer" data-offer="${esc(r.offer.id)}"><span>${esc(W.gmLine(r.offer))}</span>${WATCH[r.state].stop !== null
       ? `<button type="button" class="danger" data-tr-stop="${esc(r.offer.id)}" aria-label="${esc(`${W.stop}: ${W.gmLine(r.offer)}`)}">${esc(W.stop)}</button>` : `<span class="tr-state">${esc(W.stopping)}</span>`}</li>`).join('');
-    return `<div class="gm-switch"><span class="lbl" id="tr-sw-l">${esc(W.trading)}</span>
-        <div class="seg" role="group" aria-labelledby="tr-sw-l"><button type="button" data-tr-on="on" aria-pressed="${on}">${esc(W.on)}</button><button type="button" data-tr-on="off" aria-pressed="${!on}">${esc(W.off)}</button></div></div>
-      <div class="lbl">${esc(W.open)}</div><ul class="plain tr-offers">${lines || `<li class="empty">${esc(W.noOpen)}</li>`}</ul>
+    return `<div class="lbl">${esc(W.open)}</div><ul class="plain tr-offers">${lines || `<li class="empty">${esc(W.noOpen)}</li>`}</ul>
       ${gmStashHtml()}`;
   }
   /** The GM's party stash: its gold and lines, each with Remove (the GM's hand edit). */
@@ -336,14 +332,6 @@ export function register(app) {
   function wireGm(box) {
     box.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || !box.contains(b)) return;
-      const turn = oneOf(b.dataset.trOn, ['on', 'off'], null);
-      if (turn) {
-        const on = turn === 'on';
-        if (app.rules().trade.on !== on) {
-          ui.wrote(W.tag, store.apply('gm-rules', s => withRuleLog(s, tradeRuleSet(s, on), ruleSwitchSaid('trade.on', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
-        }
-        return;
-      }
       if (b.dataset.trRemove !== undefined) { const it = parseSaveId(b.dataset.trRemove); if (it) removeLine(it); return; }
       const id = parseOfferId(b.dataset.trStop);
       if (id) stop(id);
@@ -383,9 +371,17 @@ export function register(app) {
     },
     waiting: hid => offersOf(store.get()).filter(r => r.side === 'taker' && r.hid === hid && r.state === 'offered').length,
     paint(box) {
-      if (!box.dataset.tr) { box.dataset.tr = '1'; box.classList.add('tr-gm'); wireGm(box); }
+      if (!box.dataset.tr) {
+        box.dataset.tr = '1';
+        box.classList.add('tr-gm');
+        box.innerHTML = '<div data-tr-sw></div><div data-tr-body></div>';
+        const swHost = box.querySelector('[data-tr-sw]');
+        if (swHost) swHost.replaceChildren(A().houseRules.switchControl('trade.on'));
+        wireGm(box);
+      }
+      const body = box.querySelector('[data-tr-body]');
       const html = gmHtml();
-      if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+      if (body instanceof HTMLElement && body.dataset.sig !== html) { body.dataset.sig = html; body.innerHTML = html; }
       return [W.summary(offersOf(store.get()).filter(r => r.side === 'gm').length), SW.summary(store.get().stash.items.length)].filter(Boolean).join(' · ');
     },
     removeLine: (key, name) => (offersOf(store.get()).some(r => r.side === 'gm' && r.offer.by === key) ? W.removeLine(name) : ''),

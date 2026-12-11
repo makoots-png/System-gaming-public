@@ -1,5 +1,4 @@
 import { test, expect, onboardGM, onboardPlayer, openApp, go, dismissAll, answerWindow, roomHeaders, ROOM_CODE, type Device } from './helpers.ts';
-import { TUTORIAL_RULE_WORDS } from '../../src/core/rules.ts';
 import { BACKUP_WORDS } from '../../src/core/room-backup.ts';
 import { NIGHT_WORDS } from '../../src/core/night.ts';
 import type { Page } from '@playwright/test';
@@ -573,19 +572,24 @@ test('GM sees live sprite Arrival Cards, Show QR full-screen, Start with N playe
     await expect(jaeCard.locator('.rm-chip')).toHaveText('Practice done', { timeout: 20_000 });
   });
 
-  await test.step('GM toggles the Practice Gate room rule and players receive it live', async () => {
-    const toggle = gm.locator(V + '[data-tutorialtoggle]');
-    await expect(gm.locator(V + '[data-tutorialstate]')).toHaveText(TUTORIAL_RULE_WORDS.onState);
-    await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOff);
+  await test.step('GM toggles the Practice Gate room rule via Room link to House rules and players receive it live', async () => {
+    const chip = gm.locator(V + '[data-rmtutorial] [data-hr-chip="tutorial.on"]');
+    await expect(chip).toHaveAttribute('data-hr-state', 'on');
+    await expect(chip.locator('[data-hr-chip-val]')).toHaveText('On');
     await expect.poll(() => p1.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().tutorial.on : null)), { timeout: 20_000 }).toBe(true);
 
-    await toggle.tap();
-    await expect(gm.locator(V + '[data-tutorialstate]')).toHaveText(TUTORIAL_RULE_WORDS.offState);
-    await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOn);
+    await chip.locator('[data-hr-sw-go="tutorial.on"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await gm.locator('#view-house-rules [data-hr-sw-set="tutorial.on"][data-hr-sw-val="off"]').tap();
+    await openRoomView(gm);
+    await expect(gm.locator(V + '[data-rmtutorial] [data-hr-chip="tutorial.on"]')).toHaveAttribute('data-hr-state', 'off');
     await expect.poll(() => p1.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().tutorial.on : null)), { timeout: 20_000 }).toBe(false);
 
-    await toggle.tap();
-    await expect(toggle).toHaveText(TUTORIAL_RULE_WORDS.turnOff);
+    await gm.locator(V + '[data-rmtutorial] [data-hr-sw-go="tutorial.on"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await gm.locator('#view-house-rules [data-hr-sw-set="tutorial.on"][data-hr-sw-val="on"]').tap();
+    await openRoomView(gm);
+    await expect(gm.locator(V + '[data-rmtutorial] [data-hr-chip="tutorial.on"]')).toHaveAttribute('data-hr-state', 'on');
     await expect.poll(() => p1.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().tutorial.on : null)), { timeout: 20_000 }).toBe(true);
   });
 
@@ -593,7 +597,7 @@ test('GM sees live sprite Arrival Cards, Show QR full-screen, Start with N playe
     await dismissAll(p1, 4);
     await openRoomView(p1);
     await expect(p1.locator(V + '[data-roomcode]')).toBeVisible();
-    for (const sel of ['[data-gmtablebar]', '[data-opentable]', '[data-who]', '[data-tutorialbox]', '[data-primerbox]', '[data-tools]', '[data-gmkey]', '[data-qrfull]']) {
+    for (const sel of ['[data-gmtablebar]', '[data-opentable]', '[data-who]', '[data-rmrules]', '[data-tools]', '[data-gmkey]', '[data-qrfull]']) {
       await expect(p1.locator(V + sel), `${sel} hidden on player screen`).toBeHidden();
     }
     await p1.locator(V + '[data-invitedet] summary').tap();

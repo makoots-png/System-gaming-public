@@ -73,11 +73,12 @@ test('screenshots at 390x844: bestiary entry, omen banner, Stars Fall, mythic st
   await gmOnly.evaluate(() => window.scrollBy(0, -70));
   await saveShot(gmOnly, 'bestiary-zaratan');
 
-  // Check GM switch at 390px
+  // Check GM switch chip at 390px
   await go(gmOnly, 'combat');
   const sw = combat(gmOnly).locator('[data-mythsw]');
   await sw.scrollIntoViewIfNeeded();
-  await expect(combat(gmOnly).locator('[data-mythsw-btn]')).toHaveText('On');
+  await expect(combat(gmOnly).locator('[data-mythsw] [data-hr-chip="fight.mythic.scripts"]')).toHaveAttribute('data-hr-state', 'on');
+  await expect(combat(gmOnly).locator('[data-mythsw] [data-hr-chip-val]')).toHaveText('On');
   await saveShot(gmOnly, 'gm-switch-on');
 
   // Measure horizontal overflow on bestiary and combat
@@ -130,14 +131,18 @@ test('probe: player who viewed Rules before joining a room with phases off keeps
   await onboardGM(gm);
   await chooseList(gm);
   const code = await createRoom(gm);
-  // GM turns mythic phases off
+  // GM turns mythic phases off via the Fight chip -> House rules
   await go(gm, 'combat');
-  const sw = combat(gm).locator('[data-mythsw-btn]');
-  await expect(sw).toHaveAttribute('aria-pressed', 'true');
-  await expect(sw).toHaveText('On');
-  await sw.tap();
-  await expect(sw).toHaveAttribute('aria-pressed', 'false');
-  await expect(sw).toHaveText('Off');
+  const chip = combat(gm).locator('[data-mythsw] [data-hr-chip="fight.mythic.scripts"]');
+  await expect(chip).toHaveAttribute('data-hr-state', 'on');
+  await expect(chip.locator('[data-hr-chip-val]')).toHaveText('On');
+  await chip.locator('[data-hr-sw-go="fight.mythic.scripts"]').tap();
+  await expect(gm.locator('#view-house-rules')).toBeVisible();
+  const swOff = gm.locator('#view-house-rules [data-hr-sw-set="fight.mythic.scripts"][data-hr-sw-val="off"]');
+  await swOff.tap();
+  await expect(swOff).toHaveAttribute('aria-pressed', 'true');
+  await go(gm, 'combat');
+  await expect(combat(gm).locator('[data-mythsw] [data-hr-chip-val]')).toHaveText('Off');
 
   // Player onboards alone first, opens Rules (sees "How a mythic fights" since default is on)
   await onboardPlayer(player, HUNTER);
@@ -173,17 +178,18 @@ test('probe: at 390px, mythic bestiary XP stays on one line without wrapping mid
   expect(xpLines, `XP "${mythicXp}" should stay on one line, not break mid-number`).toEqual({ text: mythicXp, rects: 1 });
 });
 
-test('probe: at 390px, GM switch label touches button with 0px gap and has no pressed styling', async ({ device }) => {
+test('probe: at 390px, GM mythic chip keeps clean spacing and 44px tap target', async ({ device }) => {
   const gm = (await device('gm-layout-sw', { viewport: PHONE })).page;
   await onboardGM(gm);
   await chooseList(gm);
   await go(gm, 'combat');
   const swMetrics = await combat(gm).locator('[data-mythsw]').evaluate((el: HTMLElement) => {
-    const lbl = el.querySelector('.lbl')!.getBoundingClientRect();
-    const btn = el.querySelector('[data-mythsw-btn]')!.getBoundingClientRect();
-    return { gapPx: Math.round((btn.left - lbl.right) * 10) / 10, hintFontSize: getComputedStyle(el.querySelector('.cmb-hint')!).fontSize };
+    const lbl = el.querySelector('.hr-chip-txt')!.getBoundingClientRect();
+    const btn = el.querySelector('[data-hr-sw-go="fight.mythic.scripts"]')!.getBoundingClientRect();
+    return { gapPx: Math.round((btn.left - lbl.right) * 10) / 10, btnHeight: btn.height };
   });
-  expect(swMetrics.gapPx, 'GM switch label and button should have visible spacing').toBeGreaterThanOrEqual(6);
+  expect(swMetrics.gapPx, 'GM chip label and House rules button should have visible spacing').toBeGreaterThanOrEqual(6);
+  expect(swMetrics.btnHeight, 'House rules button keeps 44px touch height').toBeGreaterThanOrEqual(44);
 });
 
 test('probe: player in room viewing Rules does not update when GM flips mythic switch off', async ({ device }) => {
@@ -200,10 +206,13 @@ test('probe: player in room viewing Rules does not update when GM flips mythic s
   await go(player, 'rules');
   await expect(player.locator('#rr-mythic')).toHaveCount(1);
 
-  // GM turns mythic phases OFF
+  // GM turns mythic phases OFF via House rules link in Fight
   await go(gm, 'combat');
-  await combat(gm).locator('[data-mythsw-btn]').tap();
-  await expect(combat(gm).locator('[data-mythsw-btn]')).toHaveAttribute('aria-pressed', 'false');
+  await combat(gm).locator('[data-mythsw] [data-hr-sw-go="fight.mythic.scripts"]').tap();
+  await expect(gm.locator('#view-house-rules')).toBeVisible();
+  const swOff = gm.locator('#view-house-rules [data-hr-sw-set="fight.mythic.scripts"][data-hr-sw-val="off"]');
+  await swOff.tap();
+  await expect(swOff).toHaveAttribute('aria-pressed', 'true');
 
   // Player's live rules follow the room's switch
   await expect.poll(() => player.evaluate(() => hunterApp.rules().fight.mythic.scripts)).toBe(false);
@@ -244,9 +253,14 @@ test('probe: GM flipping mythic switch off during setup (not yet running) still 
   const label = await combat(gm).locator('[data-msel] option', { hasText: script.name }).first().textContent();
   await combat(gm).locator('[data-msel]').selectOption({ label: label ?? '' });
   await combat(gm).locator('[data-addm]').tap();
-  // Fight is still in setup ("Ready to fight"), NOT running; GM flips switch off
-  await combat(gm).locator('[data-mythsw-btn]').tap();
-  await expect(combat(gm).locator('[data-mythsw-btn]')).toHaveAttribute('aria-pressed', 'false');
+  // Fight is still in setup ("Ready to fight"), NOT running; GM flips switch off in House rules
+  await combat(gm).locator('[data-mythsw] [data-hr-sw-go="fight.mythic.scripts"]').tap();
+  await expect(gm.locator('#view-house-rules')).toBeVisible();
+  const swOff = gm.locator('#view-house-rules [data-hr-sw-set="fight.mythic.scripts"][data-hr-sw-val="off"]');
+  await swOff.tap();
+  await expect(swOff).toHaveAttribute('aria-pressed', 'true');
+  await go(gm, 'combat');
+  await expect(combat(gm).locator('[data-mythsw] [data-hr-chip="fight.mythic.scripts"]')).toHaveAttribute('data-hr-state', 'off');
   await combat(gm).locator('[data-start]').tap();
   await expect(combat(gm).locator('.cmb-row.cur')).toHaveCount(1);
   // Hint says "A fight already running keeps the way it began." This fight had NOT begun yet!

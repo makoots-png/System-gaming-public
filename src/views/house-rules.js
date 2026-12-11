@@ -163,6 +163,16 @@ const STYLE = `
 .hr-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px;border-top:1px solid var(--line-hair)}
 .hr-msg{min-height:20px;font-size:13px;color:var(--green);overflow-wrap:anywhere}
 .hr-msg.bad{color:#ff8a96}
+.hr-sw-ctl{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 10px;min-width:0}
+.hr-sw-ctl .seg{flex:0 0 auto;display:inline-flex;gap:4px}
+.hr-sw-ctl .seg button{min-height:var(--ctl-h);min-width:56px;padding:4px 10px;font-size:13px}
+.hr-chip{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0;width:100%}
+.hr-chip-txt{font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere;min-width:0;flex:1 1 160px}
+.hr-chip-txt b{color:var(--ice);font-weight:600}
+.hr-chip-det{color:var(--muted)}
+.hr-chip-link{flex:0 0 auto;min-height:var(--ctl-h);padding:4px 10px;font-size:13px}
+.hr-chip-wrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line-hair)}
+.hr-chip-wrap[hidden]{display:none}
 `;
 
 /** @param {import('./app.ts').App} app */
@@ -318,12 +328,84 @@ export function register(app) {
     if (isSwitchOn(sw, R) === on) return;
     const nextVal = on ? sw.onValue : sw.offValue;
     if (hrWrite('gm-rules', s => ruleSet(s, sw.path, nextVal), [ruleSwitchSaid(sw.path, on)])) {
+      const nextR = app.rules();
       setFieldError(sw.path, '');
-      syncFields(app.rules());
+      syncSwitches(nextR);
+      syncExternalSwitches(nextR);
+      syncFields(nextR);
       applyFilter();
       say(`${sw.label}: ${on ? 'On' : 'Off'}.`);
     }
   }
+
+  function syncExternalSwitches(R) {
+    document.querySelectorAll('[data-hr-sw-ctl]').forEach(el => {
+      if (!(el instanceof HTMLElement)) return;
+      const sw = ruleSwitchByPath(el.dataset.hrSwCtl || '');
+      if (!sw) return;
+      const on = isSwitchOn(sw, R);
+      const onBtn = el.querySelector('[data-hr-sw-val="on"]');
+      const offBtn = el.querySelector('[data-hr-sw-val="off"]');
+      if (onBtn) onBtn.setAttribute('aria-pressed', String(on));
+      if (offBtn) offBtn.setAttribute('aria-pressed', String(!on));
+    });
+  }
+
+  function switchControl(path) {
+    const sw = ruleSwitchByPath(path);
+    if (!sw) {
+      const empty = document.createElement('div');
+      empty.hidden = true;
+      return empty;
+    }
+    const on = isSwitchOn(sw, app.rules());
+    const lid = domId('hr-ctl', sw.path);
+    const el = ui.h(`<div class="gm-switch hr-sw-ctl" data-hr-sw-ctl="${esc(sw.path)}">
+      <span class="lbl" id="${lid}">${esc(sw.label)}</span>
+      <div class="seg" role="group" aria-labelledby="${lid}">
+        <button type="button" data-hr-sw-set="${esc(sw.path)}" data-hr-sw-val="on" aria-pressed="${on}">On</button>
+        <button type="button" data-hr-sw-set="${esc(sw.path)}" data-hr-sw-val="off" aria-pressed="${!on}">Off</button>
+      </div>
+    </div>`);
+    el.addEventListener('click', e => {
+      const b = e.target instanceof Element ? e.target.closest('button[data-hr-sw-set]') : null;
+      if (!(b instanceof HTMLElement) || !el.contains(b)) return;
+      toggleSwitch(b.dataset.hrSwSet || '', b.dataset.hrSwVal === 'on');
+    });
+    return el;
+  }
+
+  function openSwitch(path) {
+    const sw = ruleSwitchByPath(path);
+    const part = sw ? `sw-${sw.path.replace(/\./g, '-')}` : 'switches';
+    app.open('house-rules', { part });
+  }
+
+  function paintSwitchChip(box, path, opts) {
+    const sw = ruleSwitchByPath(path);
+    if (!box || !sw) return;
+    if (!box.dataset.hrChipWired) {
+      box.dataset.hrChipWired = '1';
+      box.addEventListener('click', e => {
+        const b = e.target instanceof Element ? e.target.closest('button[data-hr-sw-go]') : null;
+        if (b instanceof HTMLElement && box.contains(b) && app.isGM()) openSwitch(b.dataset.hrSwGo || '');
+      });
+    }
+    const on = isSwitchOn(sw, app.rules());
+    const gm = app.isGM();
+    const detail = opts && opts.detail ? String(opts.detail) : '';
+    const html = `<div class="hr-chip" data-hr-chip="${esc(sw.path)}" data-hr-state="${on ? 'on' : 'off'}">
+      <span class="hr-chip-txt">${esc(sw.label)}: <b data-hr-chip-val>${on ? 'On' : 'Off'}</b>${detail ? ` <span class="hr-chip-det">(${esc(detail)})</span>` : ''}</span>
+      ${gm ? `<button type="button" class="quiet hr-chip-link" data-hr-sw-go="${esc(sw.path)}" aria-label="${esc(`Change ${sw.label} in ${W.sectionTitle}`)}">${esc(W.sectionTitle)}</button>` : ''}
+    </div>`;
+    if (box.dataset.hrChipSig !== html) {
+      box.dataset.hrChipSig = html;
+      box.innerHTML = html;
+    }
+  }
+
+  app.on('change', () => syncExternalSwitches(app.rules()));
+  app.on('sync:docs', () => syncExternalSwitches(app.rules()));
 
   function setFieldError(path, msg) {
     const row = root?.querySelector(`[data-hr-field="${path}"]`);
@@ -1031,6 +1113,13 @@ export function register(app) {
       $('#hr-switches')?.scrollIntoView({ block: 'start' });
       return;
     }
+    if (target.startsWith('sw-')) {
+      const slug = target.slice(3);
+      const sw = RULE_SWITCHES.find(s => s.path.replace(/\./g, '-') === slug);
+      const row = sw ? root.querySelector(`[data-hr-sw="${sw.path}"]`) : null;
+      (row || $('#hr-switches'))?.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (target === 'damage') {
       const fold = $('#gm-dt-statuses-fold');
       if (fold instanceof HTMLDetailsElement) fold.open = true;
@@ -1072,6 +1161,8 @@ export function register(app) {
       const target = sectionId ? houseRulesTargetForSection(sectionId) : null;
       app.open('house-rules', target ? { part: target } : undefined);
     },
+    switchControl,
+    paintSwitchChip,
   };
 
   app.registerView({

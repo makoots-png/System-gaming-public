@@ -1,5 +1,4 @@
-// build.ts: the one rule writer (`ruleSet`), the GM's table switches (`keystoneSwitched`, `tradeRuleSet`,
-// `primerRuleSet`, `tutorialRuleSet`, `featsRuleSet`), roll-table steps (`rollTableSaved`, `rollTableReset`), bulk
+// build.ts: the one rule writer (`ruleSet`), roll-table steps (`rollTableSaved`, `rollTableReset`), bulk
 // rule save/reset (`rulesSaved`, `rulesReset`), the room's `rules` doc (`roomRulesOf`, `withRoomRules`), and the
 // rule-edit `DOC_MAX` guard and daily-reward sync (`roomRulesFits`, `rulesWritten`). Pure.
 import {
@@ -125,36 +124,6 @@ export function ruleSet<S extends Pick<Save, 'rulesOverrides' | 'hunters'>>(
   if (getAtPath(sparse, keys).found && !roomRulesFits(sparse, max)) return refuse('too-big');
   return dailiesFollow({ ...save, rulesOverrides: sparse }, rulesOf(sparse));
 }
-
-/** The save with the GM's keystone switch (`fight.keystone.on`) set to `on`, keeping all other overrides. */
-export const keystoneSwitched = <S extends Pick<Save, 'rulesOverrides' | 'hunters'>>(
-  save: S,
-  on: boolean,
-): S | Refused<'invalid' | 'too-big'> => ruleSet(save, 'fight.keystone.on', on);
-
-/** The save with the GM's feats switch (`feats.on`) set to `on`, keeping all other overrides. */
-export const featsRuleSet = <S extends Pick<Save, 'rulesOverrides' | 'hunters'>>(
-  save: S,
-  on: boolean,
-): S | Refused<'invalid' | 'too-big'> => ruleSet(save, 'feats.on', on);
-
-/** The save with the GM's trading switch (`trade.on`) set to `on`, keeping all other overrides. */
-export const tradeRuleSet = <S extends Pick<Save, 'rulesOverrides' | 'hunters'>>(
-  save: S,
-  on: boolean,
-): S | Refused<'invalid' | 'too-big'> => ruleSet(save, 'trade.on', on);
-
-/** The save with the GM's world primer switch (`primer.on`) set to `on`, keeping all other overrides. */
-export const primerRuleSet = <S extends Pick<Save, 'rulesOverrides' | 'hunters'>>(
-  save: S,
-  on: boolean,
-): S | Refused<'invalid' | 'too-big'> => ruleSet(save, 'primer.on', on);
-
-/** The save with the GM's Practice Gate switch (`tutorial.on`) set to `on`, keeping all other overrides. */
-export const tutorialRuleSet = <S extends Pick<Save, 'rulesOverrides' | 'hunters'>>(
-  save: S,
-  on: boolean,
-): S | Refused<'invalid' | 'too-big'> => ruleSet(save, 'tutorial.on', on);
 
 /**
  * Applies validated rule overrides `parsed` to `save` (keeping `gmTables`), refusing `'too-big'` when the resulting

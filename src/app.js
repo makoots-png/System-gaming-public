@@ -309,19 +309,6 @@ $('rules-toggle')?.addEventListener('click', () => {
 
 // ── routing / mounting ──
 let current = null; let currentPart = null; const sections = new Map();
-/** Return target after a cross-screen jump (`{ view, hash }`), drawn by the shell back bar. */
-let jumpBack = null;
-/** Whether the user has seen `current` (false on cold boot under the first-run onboarding overlay). */
-let currentSeen = false;
-/** Target hash of a pending primary-chrome navigation so a tap on the active tab never leaks onto a later jump. */
-let chromeTarget = null;
-
-/** Opens a place from primary shell chrome (#nav-top, More grid, workspace keys) so no jump-back bar shows. */
-function openPlaceFromChrome(placeId) {
-  const target = resolvePlace(placeId, role());
-  if (target && !target.action) chromeTarget = addressOf(target);
-  app.open(placeId);
-}
 
 /** Reads and strips a `#pack=` share link from `location.hash`, replacing it with a normal view route. */
 function takePackHash() {
@@ -467,36 +454,16 @@ function route() {
   const prevTab = activeTab(id);
   if (tab && v.tabs && v.tabs.some(t => t.id === tab)) viewTabs.set(id, tab);
   const from = current;
-  const fromTab = from ? activeTab(from) : null;
-  const viaChrome = chromeTarget !== null && location.hash === chromeTarget;
-  chromeTarget = null;
   if (from === id && prevTab !== activeTab(id) && editGuard.editModeOn()) editGuard.setEditMode(false);
-  if (from && from !== id) {
-    const o = sections.get(from);
-    if (o) o.root.hidden = true;
-    const r = role();
-    const bar = barPlaces(r);
-    const toBar = bar.some(p => p.target.view === id);
-    const sameBarSlot = bar.some(p => barCovers(p, from) && barCovers(p, id));
-    const returned = jumpBack !== null && jumpBack.view === id;
-    if (viaChrome || !currentSeen || toBar || sameBarSlot || returned) {
-      jumpBack = null;
-    } else {
-      jumpBack = { view: from, hash: addressOf({ view: from, ...(fromTab ? { tab: fromTab } : {}) }) };
-    }
-  } else if (viaChrome) {
-    jumpBack = null;
-  }
+  if (from && from !== id) { const o = sections.get(from); if (o) o.root.hidden = true; }
   current = id;
   currentPart = part;
-  currentSeen = store.get().settings.onboarded;
   // shown before it is drawn: a view that measures itself as it draws (the map's frame) measures nothing while hidden
   const s = ensureSection(v);
   s.root.hidden = false;
   renderView(v, when);
   if (from !== id) { window.scrollTo(0, 0); app.emit('view', { id, from }); }
   if (drawerTab !== null && DRAWER_FULL[drawerTab]?.route === id) closeDrawer(false);
-  renderBackBar();
   renderNav();
   syncDrawerToggles();
   if (part) {
@@ -514,37 +481,7 @@ addEventListener('hashchange', () => {
   route();
 });
 
-// ── chrome: nav, header, banners, jump back bar ──
-const backBar = ui.h('<nav id="back-bar" class="back-bar" aria-label="Back" hidden><button type="button" class="quiet back-btn" data-back-go><span class="back-arr" aria-hidden="true">\u2190</span><span class="back-lbl" data-back-lbl></span></button></nav>');
-$('main').prepend(backBar);
-backBar.addEventListener('click', e => {
-  const btn = e.target.closest('[data-back-go]');
-  if (!btn || !jumpBack) return;
-  const target = jumpBack;
-  jumpBack = null;
-  chromeTarget = target.hash;
-  if (location.hash !== target.hash) location.hash = target.hash;
-  else route();
-});
-
-function renderBackBar() {
-  const r = role();
-  if (jumpBack) {
-    const bv = views.get(jumpBack.view);
-    if (!bv || !avail(bv) || jumpBack.view === current || barPlaces(r).some(p => p.target.view === current)) {
-      jumpBack = null;
-    }
-  }
-  if (!jumpBack) {
-    backBar.hidden = true;
-    return;
-  }
-  const label = `Back to ${placeLabel(jumpBack.view, r)}`;
-  const lblEl = backBar.querySelector('[data-back-lbl]');
-  if (lblEl && lblEl.textContent !== label) lblEl.textContent = label;
-  backBar.hidden = false;
-}
-
+// ── chrome: nav, header, banners ──
 let navSig = '';
 let navBadgeSig = '';
 let moreOpen = false;
@@ -666,7 +603,7 @@ moreSheet.addEventListener('click', e => {
   if (b.dataset.morePlace) {
     const target = b.dataset.morePlace;
     setMoreOpen(false);
-    openPlaceFromChrome(target);
+    app.open(target);
     return;
   }
   if (b.dataset.moreAction === 'mode') {
@@ -779,11 +716,6 @@ document.addEventListener('click', e => {
   const b = e.target.closest('#more-btn, #desk-more-btn');
   if (b) { setMoreOpen(!moreOpen, b); return; }
   if (moreOpen && e.target.closest('#nav-bottom a[href="#/dice"], [data-journal-pill]')) setMoreOpen(false);
-  const navLink = !e.defaultPrevented && e.target.closest('#nav-top a[href], #nav-bottom a[href], #nav-sub a[href], .qg-nav a[href]');
-  if (navLink) {
-    const href = navLink.getAttribute('href');
-    if (href && href.startsWith('#/') && href !== location.hash) chromeTarget = href;
-  }
 });
 
 let hdrSig = '';
@@ -861,7 +793,7 @@ document.querySelector('.skip-link').addEventListener('click', e => { e.preventD
 
 // Global keys: ? overlay and 1-5 workspace switching
 app.keys.add({ key: '?', label: 'Show this keyboard list', group: 'Global', run: () => showKeys() });
-for (let n = 1; n <= 5; n++) app.keys.add({ key: String(n), label: 'Go to workspace ' + n, group: 'Global', when: () => !!desktopWorkspaces()[n - 1], run: () => openPlaceFromChrome(desktopWorkspaces()[n - 1].id) });
+for (let n = 1; n <= 5; n++) app.keys.add({ key: String(n), label: 'Go to workspace ' + n, group: 'Global', when: () => !!desktopWorkspaces()[n - 1], run: () => app.open(desktopWorkspaces()[n - 1].id) });
 function showKeys() {
   const rows = app.keys.list();
   const digits = rows.filter(r => /^[1-9]$/.test(r.key));
@@ -882,11 +814,9 @@ function scheduleUpdate() {
   if (pending) return; pending = true;
   requestAnimationFrame(() => {
     pending = false;
-    if (!currentSeen && store.get().settings.onboarded) currentSeen = true;
     renderHeader();
     const v = views.get(current), when = v ? said(v) : 'no';
     if (when === 'no') return route();
-    renderBackBar();
     renderView(v, when); renderNav(); updateDrawer(); syncDrawerToggles();
   });
 }

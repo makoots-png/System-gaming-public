@@ -564,8 +564,8 @@ export function register(app) {
     },
     build: {
       top: ['table-banner'],
-      desktop: [['attributes', 'keystones', 'build', 'classes'], ['titles', 'chronicle', 'party', 'gm-edit']],
-      wide: [['attributes', 'keystones', 'build'], ['classes', 'titles'], ['chronicle', 'party', 'gm-edit']],
+      desktop: [['attributes', 'keystones', 'classes'], ['titles', 'chronicle', 'party', 'gm-edit']],
+      wide: [['attributes', 'keystones'], ['classes', 'titles'], ['chronicle', 'party', 'gm-edit']],
     },
   };
   /** Syncs the Status sub-tab bar with the active tab, unspent points badge, and pending allocation mark. */
@@ -1073,7 +1073,8 @@ export function register(app) {
         </div>
         <p class="ap-cost" data-confirm-cost hidden aria-live="polite"></p>
         <p class="ap-ks" data-confirm-ks hidden aria-live="polite"></p>
-        <p class="dv-note">${esc(RESPEC_WORDS.note)}</p>`;
+        <p class="dv-note">${esc(RESPEC_WORDS.note)}</p>
+        <div class="hr-chip-wrap" data-ks-gm-chip hidden></div>`;
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         const d = b.dataset, h = store.active(), role = app.isGM() ? 'gm' : 'player';
@@ -1167,6 +1168,11 @@ export function register(app) {
       const ksEl = el.querySelector('[data-confirm-ks]');
       ksEl.hidden = !ksLine;
       ksEl.textContent = ksLine;
+      const ksChip = el.querySelector('[data-ks-gm-chip]');
+      if (ksChip instanceof HTMLElement) {
+        ksChip.hidden = !gm;
+        if (gm) app.api.houseRules.paintSwitchChip(ksChip, 'fight.keystone.on');
+      }
     },
   });
 

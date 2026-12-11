@@ -218,9 +218,14 @@ test('RULES.tutorial.on off hides all Practice Gate entry points, real GM fight 
   const gm = (await device('gm-ctrl', { viewport: SMALL_PHONE })).page;
   const code = await createGmRoom(gm, false);
 
-  await test.step('GM turns Practice Gate off: Awakening, Status, Fight, and ? Quick start hide all entry points', async () => {
-    await gm.locator('#view-room [data-tutorialtoggle]').tap();
-    await expect(gm.locator('#view-room [data-tutorialtoggle]')).toHaveText('Turn on Practice Gate');
+  await test.step('GM turns Practice Gate off via Room link to House rules: Awakening, Status, Fight, and ? Quick start hide all entry points', async () => {
+    const chip = gm.locator('#view-room [data-rmtutorial] [data-hr-chip="tutorial.on"]');
+    await expect(chip).toHaveAttribute('data-hr-state', 'on');
+    await chip.locator('[data-hr-sw-go="tutorial.on"]').tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    const swOff = gm.locator('#view-house-rules [data-hr-sw-set="tutorial.on"][data-hr-sw-val="off"]');
+    await swOff.tap();
+    await expect(swOff).toHaveAttribute('aria-pressed', 'true');
 
     const pOff = (await device('player-off', { viewport: SMALL_PHONE })).page;
     await openApp(pOff, `/?room=${code}`);
@@ -242,8 +247,9 @@ test('RULES.tutorial.on off hides all Practice Gate entry points, real GM fight 
   });
 
   await test.step('real GM fight auto-closes an in-progress Practice Gate and leaks nothing GM-only', async () => {
-    await gm.locator('#view-room [data-tutorialtoggle]').tap();
-    await expect(gm.locator('#view-room [data-tutorialtoggle]')).toHaveText('Turn off Practice Gate');
+    const swOn = gm.locator('#view-house-rules [data-hr-sw-set="tutorial.on"][data-hr-sw-val="on"]');
+    await swOn.tap();
+    await expect(swOn).toHaveAttribute('aria-pressed', 'true');
 
     const pLive = (await device('player-live', { viewport: SMALL_PHONE })).page;
     await pLive.emulateMedia({ reducedMotion: 'reduce' });

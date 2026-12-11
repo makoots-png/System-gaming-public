@@ -41,7 +41,6 @@ async function openDevice(p: Page): Promise<void> {
 
 async function openBuild(p: Page): Promise<void> {
   await statusTab(p, 'build');
-  await p.locator(`${status}[data-panel=build]`).scrollIntoViewIfNeeded();
 }
 
 test('a player picks an accent and text size on the Device view, keeps them after a reload, and they never travel with a campaign file', async ({ device }) => {
@@ -338,8 +337,9 @@ test('a player has no Build panel and uses Auto-allocate with a stat-focus picke
   await dismissAll(page);
   await statusTab(page, 'build');
 
-  await test.step('players see no Build panel or Build jump chip, and Auto-allocate shows when points are free', async () => {
-    await expect(page.locator(`${status}[data-panel=build]`)).toBeHidden();
+  await test.step('players see no Build panel or Keystones GM chip, and Auto-allocate shows when points are free', async () => {
+    await expect(page.locator(`${status}[data-panel=build]`)).toHaveCount(0);
+    await expect(page.locator(`${status}[data-ks-gm-chip]`)).toBeHidden();
     await expect(page.locator(`${status}[data-jump=build]`)).toHaveCount(0);
     await expect(page.locator(`${status}[data-auto-alloc]`)).toBeVisible();
   });
@@ -419,9 +419,11 @@ test('a GM room rule switch reaches players without writing their overrides, and
   const own = { logCap: 50 };
   await setRules(player, own);
 
-  await test.step('the GM turns Keystones on in the room, the player sees them, and leaving restores the player\'s own rules', async () => {
+  await test.step('the GM turns Keystones on in House rules from the Build link, the player sees them, and leaving restores the player\'s own rules', async () => {
     await openBuild(gm);
-    await gm.locator(`${status}[data-kstoggle]`).tap();
+    await gm.locator(`${status}[data-ks-gm-chip] [data-hr-sw-go="fight.keystone.on"]`).tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    await gm.locator('#view-house-rules [data-hr-sw-set="fight.keystone.on"][data-hr-sw-val="on"]').tap();
     await expect.poll(roomKeystone).toBe(true);
     await statusTab(player, 'build');
     await expect(player.locator(`${status}[data-panel=keystones]`)).toBeVisible();

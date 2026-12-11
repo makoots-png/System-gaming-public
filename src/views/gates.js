@@ -28,7 +28,7 @@ import { npcRows } from '../core/combat/rows.ts';
 import { advanceDay as advanceWorld, closeGate, deleteGate, editGate, enterGate, mergeWorld as mergeDoc, sessionStarted, spawnGate, worldDoc as worldDocOf, worldDocUnmerged, worldEmptyWords } from '../core/gates/world.ts';
 import { gateNews, gateTold, hunterNews } from '../core/told.ts';
 import { stepTime } from '../core/day.ts';
-import { OUTCOME_WORDS, SOLO_REFUSAL_WORDS, SOLO_WORDS, closesIn, keyUseWords, keyUsed, personalNews, runCostLines, soloAnswerBody, soloConfirmLines, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRuleSet, soloRunBody, soloTaken, soloTargets, soloTick, takenLine } from '../core/gates/solo.ts';
+import { OUTCOME_WORDS, SOLO_REFUSAL_WORDS, SOLO_WORDS, closesIn, keyUseWords, keyUsed, personalNews, runCostLines, soloAnswerBody, soloConfirmLines, soloDoc, soloFight, soloKey, soloPlan, soloRan, soloReady, soloRoute, soloRunBody, soloTaken, soloTargets, soloTick, takenLine } from '../core/gates/solo.ts';
 import { defersPersonalGatePopup } from '../core/tutorial-gate.ts';
 import { PENDING_WORDS, rewardWaits } from '../core/hunter/pending.ts';
 import { byClosing } from '../core/gates/personal.ts';
@@ -39,8 +39,6 @@ import { oddsSeed } from '../edge/roll.ts';
 import * as motion from './motion.ts';
 import { questGateNavCss, questGateNavHtml } from './quest-gate-nav.ts';
 import { DOC_MAX } from '../core/protocol.ts';
-import { RULE_SAVE_WORDS } from '../core/hunter/build.ts';
-import { ruleFieldByPath, ruleFieldSaid, ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
 import { placeIcon } from '../core/places.ts';
 const STATUS_LABEL = GATE_STATUS_LABEL;
 const TYPE_LABEL = GATE_TYPE_LABEL;
@@ -697,9 +695,7 @@ export function register(app) {
           <div class="gt-gm" data-gm><button type="button" data-act="day" data-n="-1" aria-label="Go back one day">−1 day</button>
             <button type="button" data-act="day" data-n="1" aria-label="Advance one day">+1 day</button>
             <button type="button" data-act="day-n">Advance days…</button></div></div>
-        <div class="gt-switch" data-gm><span class="lbl">${esc(SOLO_WORDS.switch)}</span>
-          <div class="seg" role="group" aria-label="${esc(SOLO_WORDS.switch)}"><button type="button" data-act="solo-on">On</button><button type="button" data-act="solo-off">Off</button></div>
-          ${ui.field(SOLO_WORDS.every, `<select name="solohours" data-solohours>${opts([2, 4, 6, 8, 12, 24].map(n => [String(n), `${n} hours`]))}</select>`)}</div>
+        <div class="gt-switch" data-gm data-gt-solosw></div>
         <form class="gt-spawn" data-gm>${ui.field('Gate rank', `<select name="rank">${opts([['', 'Random'], ...RANKS.map(r => [r, r + '-rank'])])}</select>`)}
           ${ui.field('Gate type', `<select name="type">${opts([['', 'Random'], ...SPAWN_TYPES.map(t => [t, t[0].toUpperCase() + t.slice(1)])])}</select>`)}
           ${difficultySliderHtml({ idPrefix: 'gt-sp', name: 'difficulty', label: DIFFICULTY_WORDS.gateLabel, level: app.rules().fight.difficulty.default, R: app.rules() })}
@@ -1085,12 +1081,9 @@ export function register(app) {
         el.querySelectorAll('[data-gm]').forEach(n => { n.hidden = !gm; });
         renderTemplates();
         const S = app.rules().solo;
-        el.querySelectorAll('[data-act=solo-on],[data-act=solo-off]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.act === 'solo-on') === S.personal)));
-        const hours = q('[data-solohours]');
-        if (hours) {
-          const field = hours.closest('.field');
-          if (field) field.hidden = !S.personal;
-          if (hours.value !== String(S.hours)) { if (![...hours.options].some(o => o.value === String(S.hours))) hours.append(new Option(`${S.hours} hours`, String(S.hours))); hours.value = String(S.hours); }
+        const soloSw = q('[data-gt-solosw]');
+        if (soloSw && gm) {
+          api.houseRules.paintSwitchChip(soloSw, 'solo.personal', { detail: S.personal ? `every ${S.hours} hours` : '' });
         }
         const soloShown = renderSolo();
         const focusAsk = mounted.asked && mounted.asked.mode === 'focus' ? mounted.asked : null;
@@ -1272,11 +1265,6 @@ export function register(app) {
           }
           return;
         }
-        if (act === 'solo-on' || act === 'solo-off') {
-          const on = act === 'solo-on';
-          ui.wrote('Gates', store.apply('gm-rules', s => withRuleLog(s, soloRuleSet(s, { personal: on }), ruleSwitchSaid('solo.personal', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
-          return;
-        }
         if (act === 'day') ui.wrote('Gates', advanceDay(Number(b.dataset.n)));
         else if (act === 'day-n') { const n = await ui.promptNum({ title: 'Advance world day', label: 'Days to advance (use a negative number to go back)', value: 5, min: -30, max: 365 }); if (n) ui.wrote('Gates', advanceDay(n)); }
         else if (act === 'more') {
@@ -1373,15 +1361,6 @@ export function register(app) {
         syncClearSummary(f, g);
       });
       el.addEventListener('change', e => {
-        // a refused change draws the select back from the rules (render)
-        if (e.target.matches('[data-solohours]') && app.isGM()) {
-          const hrs = Number(e.target.value), f = ruleFieldByPath('solo.hours');
-          if (!ui.wrote('Gates', store.apply('gm-rules', s => {
-            const next = soloRuleSet(s, { hours: hrs });
-            return f ? withRuleLog(s, next, ruleFieldSaid(f, hrs), new Date().toISOString(), app.rules().logCap) : next;
-          }), RULE_SAVE_WORDS)) render();
-          return;
-        }
         const pf = e.target.closest('form[data-form=preset],form[data-form=clear]');
         if (pf && app.isGM()) {
           const id = pf.closest('.gate').dataset.id, g = gate(id), t = e.target; if (!g) return;

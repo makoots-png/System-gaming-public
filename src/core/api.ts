@@ -1093,6 +1093,10 @@ export type HouseRulesApi = {
   paint(box: HTMLElement): void;
   /** Opens the GM House rules screen and opens/scrolls to the group or fold covering Rules page section `sectionId` (if any). */
   open(sectionId?: RuleSectionId): void;
+  /** Returns the one in-context On/Off switch control for table switch `path`, writing through `ruleSet` and staying synced with `app.rules()`. */
+  switchControl(path: string): HTMLElement;
+  /** Draws a compact read-only state line ("<Label>: On/Off") plus a link button to House rules for table switch `path` inside `box`. */
+  paintSwitchChip(box: HTMLElement, path: string, opts?: { readonly detail?: string }): void;
 };
 
 /** The Ledger first-mission GM controls and player view (src/views/ledger.js). */

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parseOverrides } from '../src/core/overrides.ts';
 import { canExtract, rewardJobs, BONUS_HUNDREDTHS, BONUS_KEYS, BONUS_LABELS, RANKS, RULES, rulesOf, TIERS, resetRuleNumbers, resetTable, saveRuleNumbers, writeTable, xpToNext } from '../src/core/rules.ts';
-import { featsRuleSet, tradeRuleSet, tutorialRuleSet } from '../src/core/hunter/build.ts';
+import { ruleSet } from '../src/core/hunter/build.ts';
 import { isRefused } from '../src/core/save-step.ts';
 import type { Refused } from '../src/core/save-step.ts';
 import { packRange, rollGate } from '../src/core/gates/spawn.ts';
@@ -373,28 +373,28 @@ describe('the GM\'s edits of the overrides', () => {
   });
   test('the GM\'s switch for feats turns them all off and on via ruleSet, and keeps every other override', () => {
     const save = { rulesOverrides: { gmTables: { loot: ['x'] }, xpPerLevel: 120 }, hunters: [], other: 1 };
-    const off = ok(featsRuleSet(save, false));
+    const off = ok(ruleSet(save, 'feats.on', false));
     expect(off).toEqual({ rulesOverrides: { gmTables: { loot: ['x'] }, xpPerLevel: 120, feats: { on: false } }, hunters: [], other: 1 });
     expect(rulesOf(off.rulesOverrides).feats.on, 'the rules read the switch off').toBe(false);
-    expect(rulesOf(ok(featsRuleSet(off, true)).rulesOverrides).feats.on).toBe(true);
+    expect(rulesOf(ok(ruleSet(off, 'feats.on', true)).rulesOverrides).feats.on).toBe(true);
     expect(RULES.feats.on, 'feats are on until the GM turns them off').toBe(true);
     expect(parseOverrides(off.rulesOverrides).refused, 'the rules editor reads what the switch wrote').toEqual([]);
   });
   test('the GM\'s switch for trading turns it off and on via ruleSet, and keeps every other override', () => {
     const save = { rulesOverrides: { gmTables: { loot: ['x'] }, xpPerLevel: 120 }, hunters: [], other: 1 };
-    const off = ok(tradeRuleSet(save, false));
+    const off = ok(ruleSet(save, 'trade.on', false));
     expect(off).toEqual({ rulesOverrides: { gmTables: { loot: ['x'] }, xpPerLevel: 120, trade: { on: false } }, hunters: [], other: 1 });
     expect(rulesOf(off.rulesOverrides).trade.on, 'the rules read the switch off').toBe(false);
-    expect(rulesOf(ok(tradeRuleSet(off, true)).rulesOverrides).trade.on).toBe(true);
+    expect(rulesOf(ok(ruleSet(off, 'trade.on', true)).rulesOverrides).trade.on).toBe(true);
     expect(RULES.trade.on, 'trading is on until the GM turns it off').toBe(true);
     expect(parseOverrides(off.rulesOverrides).refused, 'the rules editor reads what the switch wrote').toEqual([]);
   });
   test('the GM\'s switch for Practice Gate turns it off and on via ruleSet, and keeps every other override', () => {
     const save = { rulesOverrides: { gmTables: { loot: ['x'] }, xpPerLevel: 120 }, hunters: [], other: 1 };
-    const off = ok(tutorialRuleSet(save, false));
+    const off = ok(ruleSet(save, 'tutorial.on', false));
     expect(off).toEqual({ rulesOverrides: { gmTables: { loot: ['x'] }, xpPerLevel: 120, tutorial: { on: false } }, hunters: [], other: 1 });
     expect(rulesOf(off.rulesOverrides).tutorial.on, 'the rules read the switch off').toBe(false);
-    expect(rulesOf(ok(tutorialRuleSet(off, true)).rulesOverrides).tutorial.on).toBe(true);
+    expect(rulesOf(ok(ruleSet(off, 'tutorial.on', true)).rulesOverrides).tutorial.on).toBe(true);
     expect(RULES.tutorial.on, 'Practice Gate is on until the GM turns it off').toBe(true);
     expect(parseOverrides(off.rulesOverrides).refused, 'the rules editor reads what the switch wrote').toEqual([]);
   });

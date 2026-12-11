@@ -401,12 +401,21 @@ test('the GM turns timed personal gates on and off for the room: held personal g
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(0);
   await expect(kai!.page.locator('#view-gates .gt-solo')).not.toContainText('Personal gates');
   await go(gm.page, 'gates');
-  await expect(gm.page.locator('#view-gates [data-act=solo-off]')).toHaveAttribute('aria-pressed', 'true');
-  await gm.page.locator('#view-gates [data-act=solo-on]').tap();
-  await expect(gm.page.locator('#view-gates [data-act=solo-on]')).toHaveAttribute('aria-pressed', 'true');
+  const chip = gm.page.locator('#view-gates [data-gt-solosw] [data-hr-chip="solo.personal"]');
+  await expect(chip).toHaveAttribute('data-hr-state', 'off');
+  await chip.locator('[data-hr-sw-go="solo.personal"]').tap();
+  await expect(gm.page.locator('#view-house-rules')).toBeVisible();
+  await gm.page.locator('#view-house-rules [data-hr-sw-set="solo.personal"][data-hr-sw-val="on"]').tap();
+  await expect(gm.page.locator('#view-house-rules [data-hr-sw-set="solo.personal"][data-hr-sw-val="on"]')).toHaveAttribute('aria-pressed', 'true');
+  await go(gm.page, 'gates');
+  await expect(gm.page.locator('#view-gates [data-gt-solosw] [data-hr-chip="solo.personal"]')).toHaveAttribute('data-hr-state', 'on');
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1, { timeout: 30_000 });
-  await gm.page.locator('#view-gates [data-act=solo-off]').tap();
-  await expect(gm.page.locator('#view-gates [data-act=solo-off]')).toHaveAttribute('aria-pressed', 'true');
+  await gm.page.locator('#view-gates [data-gt-solosw] [data-hr-sw-go="solo.personal"]').tap();
+  await expect(gm.page.locator('#view-house-rules')).toBeVisible();
+  await gm.page.locator('#view-house-rules [data-hr-sw-set="solo.personal"][data-hr-sw-val="off"]').tap();
+  await expect(gm.page.locator('#view-house-rules [data-hr-sw-set="solo.personal"][data-hr-sw-val="off"]')).toHaveAttribute('aria-pressed', 'true');
+  await go(gm.page, 'gates');
+  await expect(gm.page.locator('#view-gates [data-gt-solosw] [data-hr-chip="solo.personal"]')).toHaveAttribute('data-hr-state', 'off');
   // F7: solo.personal controls timed spawns only; Kai's clock turns off while the already-held personal gate stays visible and enterable.
   await expect.poll(async () => hunterOf(await save(kai!.page)).solo.clock.at, { timeout: 30_000 }).toBe('off');
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1);
@@ -456,7 +465,9 @@ const granted = (page: Page, grants: any[]): Promise<any[]> => page.evaluate(gs 
 test('in a room, a player\'s personal-gate clear waits for the GM, and approving it pays exactly what the run earned', async ({ device }) => {
   const { gm, players: [kai] } = await roomWithSoloDen(device, ['Kai']);
   await go(gm.page, 'gates');
-  await gm.page.locator('#view-gates [data-act=solo-on]').tap();
+  await gm.page.locator('#view-gates [data-gt-solosw] [data-hr-sw-go="solo.personal"]').tap();
+  await expect(gm.page.locator('#view-house-rules')).toBeVisible();
+  await gm.page.locator('#view-house-rules [data-hr-sw-set="solo.personal"][data-hr-sw-val="on"]').tap();
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1, { timeout: 30_000 });
   const before = hunterOf(await save(kai!.page)), xp0 = lifetime(before), gold0 = before.gold, bagBefore = await bagOf(kai!.page), bag0 = bagCounts(bagBefore);
   const gateName = await clearPersonalInRoom(kai!.page);
@@ -491,7 +502,9 @@ test('in a room, a player\'s personal-gate clear waits for the GM, and approving
 test('in a room, refusing a player\'s personal-gate clear tells the player and pays nothing', async ({ device }) => {
   const { gm, players: [kai] } = await roomWithSoloDen(device, ['Kai']);
   await go(gm.page, 'gates');
-  await gm.page.locator('#view-gates [data-act=solo-on]').tap();
+  await gm.page.locator('#view-gates [data-gt-solosw] [data-hr-sw-go="solo.personal"]').tap();
+  await expect(gm.page.locator('#view-house-rules')).toBeVisible();
+  await gm.page.locator('#view-house-rules [data-hr-sw-set="solo.personal"][data-hr-sw-val="on"]').tap();
   await expect(kai!.page.locator('#view-gates .gate.solo[data-solo^="personal:"]')).toHaveCount(1, { timeout: 30_000 });
   const before = hunterOf(await save(kai!.page)), xp0 = lifetime(before), gold0 = before.gold, bag0 = bagCounts(await bagOf(kai!.page));
   const gateName = await clearPersonalInRoom(kai!.page);

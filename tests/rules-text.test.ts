@@ -7,7 +7,7 @@ import { SHADOW_KINDS } from '../src/core/combat/rows.ts';
 import { extractDc } from '../src/core/hunter/shadows.ts';
 import { BONUS_LABELS, canExtract } from '../src/core/rules.ts';
 import { keystoneDiff, keystoneReach, nearestKeystone } from '../src/core/hunter/keystones.ts';
-import { keystoneSwitched } from '../src/core/hunter/build.ts';
+import { ruleSet } from '../src/core/hunter/build.ts';
 import { BUILT_IN_JOBS, JOB_NAMES } from '../src/core/registry/jobs.ts';
 import { statsBy } from '../src/core/stats.ts';
 import type { StatKey } from '../src/core/stats.ts';
@@ -557,15 +557,15 @@ describe('keystones words and rules (unit K6)', () => {
     }
   });
 
-  test('keystoneSwitched writes fight.keystone.on via ruleSet and keeps the other overrides sparse', async () => {
+  test('ruleSet writes fight.keystone.on and keeps the other overrides sparse', async () => {
     const { parseOverrides } = await import('../src/core/overrides.ts');
     const { isRefused } = await import('../src/core/save-step.ts');
-    const onRes = keystoneSwitched({ rulesOverrides: { trade: { on: false }, fight: { keystone: { markShare: 0.35 } } }, hunters: [] }, true);
+    const onRes = ruleSet({ rulesOverrides: { trade: { on: false }, fight: { keystone: { markShare: 0.35 } } }, hunters: [] }, 'fight.keystone.on', true);
     if (isRefused(onRes)) throw new Error('unexpected refusal');
     const on = onRes.rulesOverrides;
     expect(parseOverrides(on).refused).toEqual([]);
     expect(on).toEqual({ trade: { on: false }, fight: { keystone: { markShare: 0.35, on: true } } });
-    const offRes = keystoneSwitched({ rulesOverrides: on, hunters: [] }, false);
+    const offRes = ruleSet({ rulesOverrides: on, hunters: [] }, 'fight.keystone.on', false);
     if (isRefused(offRes)) throw new Error('unexpected refusal');
     const off = offRes.rulesOverrides;
     expect(parseOverrides(off).refused).toEqual([]);

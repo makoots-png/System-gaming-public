@@ -300,7 +300,7 @@ test('at 1280 and 1920 Status splits into Live, Gear, Skills, and Build with per
     await statusTab(gm, 'build');
     const build = await colMetrics();
     expect(build.ordered).toBe(true);
-    expect(build.ids[0]).toEqual(['attributes', 'build', 'classes']);
+    expect(build.ids[0]).toEqual(['attributes', 'classes']);
     expect(build.ids[1]).toEqual(['titles', 'chronicle', 'party', 'gm-edit']);
 
     // Switching hunter via #hunter-sel keeps the active sub-tab
@@ -349,7 +349,7 @@ test('at 1280 and 1920 Status splits into Live, Gear, Skills, and Build with per
     await expect(cols).toHaveClass(/panels-c3/);
     const buildW = await colMetrics();
     expect(buildW.ordered).toBe(true);
-    expect(buildW.ids).toEqual([['attributes', 'build'], ['classes', 'titles'], ['chronicle', 'party', 'gm-edit']]);
+    expect(buildW.ids).toEqual([['attributes'], ['classes', 'titles'], ['chronicle', 'party', 'gm-edit']]);
   });
 
   await test.step('below 1100 each Status tab unwraps to a flat phone stack in DOM order', async () => {
@@ -360,7 +360,7 @@ test('at 1280 and 1920 Status splits into Live, Gear, Skills, and Build with per
     const directIds = () => gm.evaluate(() =>
       [...document.querySelectorAll('#view-status .panels > [data-panel]')].map(p => (p as HTMLElement).dataset.panel),
     );
-    expect(await directIds()).toEqual(['attributes', 'build', 'classes', 'titles', 'chronicle', 'party', 'gm-edit']);
+    expect(await directIds()).toEqual(['attributes', 'classes', 'titles', 'chronicle', 'party', 'gm-edit']);
     await statusTab(gm, 'skills');
     expect(await directIds()).toEqual(['skills']);
     await statusTab(gm, 'gear');

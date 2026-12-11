@@ -7,10 +7,7 @@ import { claimWords, tapWords } from '../core/sync/taps.ts';
 import { BACKUP_WORDS, backupFetchErrorWords, backupSaveErrorWords, preparedRestoreSave, restoreComparison, restoreConfirmCopy } from '../core/room-backup.ts';
 import * as motion from './motion.ts';
 import { qrSvg } from '../core/qr.js';
-import { PRIMER_WORDS, ROOM_IS, ROOM_PATH } from '../core/first-run.ts';
-import { TUTORIAL_RULE_WORDS } from '../core/rules.ts';
-import { RULE_SAVE_WORDS, primerRuleSet, tutorialRuleSet } from '../core/hunter/build.ts';
-import { ruleSwitchSaid, withRuleLog } from '../core/rule-fields.ts';
+import { ROOM_IS, ROOM_PATH } from '../core/first-run.ts';
 import { hunterFigure } from '../core/combat/row-figure.ts';
 import { FIGURE_SHEETS, FIGURE_THUMB_SIZE, figureThumbOffset } from '../core/registry/sprites/figure-sheet.ts';
 import { loadSpriteStrip, peekSpriteStrip } from '../edge/sprites.ts';
@@ -72,6 +69,7 @@ const STYLE = `
 #view-room .sys-err:empty{min-height:0;margin:0}
 .rm-fields{display:flex;flex-direction:column;gap:10px}.rm-fields .rm-row{align-items:flex-end}
 .rm-sec h3{margin:0 0 6px;font-size:13px;letter-spacing:.14em;color:var(--cyan-dim);text-transform:uppercase}
+.rm-rules{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-hair)}
 #view-room input[type=password]{font-family:var(--font-body);font-size:16px;color:var(--ice);background:rgba(6,14,26,.9);border:1px solid var(--edge);padding:6px 9px;min-width:0}
 #view-room input[type=password]:focus{outline:none;border-color:var(--cyan)}
 .rm-sys-qr{display:flex;justify-content:center}
@@ -192,6 +190,7 @@ export function register(app) {
         <div class="rm-codeline"><div class="rm-code" data-roomcode></div><button type="button" data-copycode>Copy code</button></div>
         <div data-pahost="c"></div>
         <div class="rm-sec" data-invitebox><h3>Invite players</h3><p class="rm-sub">Share the code, link, or QR code.</p><div data-sharehost="g"></div></div>
+        <div class="rm-sec rm-rules" data-rmrules hidden><div data-rmprimer></div><div data-rmtutorial></div></div>
       </section>
     </div>
     <div class="rm-r">
@@ -202,14 +201,6 @@ export function register(app) {
       <section class="win" data-ledgerbox hidden><span class="cb"></span><h2>${esc(LEDGER_WORDS.gmSectionTitle)}</h2>
         <p class="rm-sub" data-ledgerstate></p>
         <button type="button" class="primary rm-wide" data-roomledger></button>
-      </section>
-      <section class="win" data-primerbox hidden><span class="cb"></span><h2>${esc(PRIMER_WORDS.title)}</h2>
-        <p class="rm-sub" data-primerstate></p>
-        <button type="button" class="rm-wide" data-primertoggle></button>
-      </section>
-      <section class="win" data-tutorialbox hidden><span class="cb"></span><h2>${esc(TUTORIAL_RULE_WORDS.title)}</h2>
-        <p class="rm-sub" data-tutorialstate></p>
-        <button type="button" class="rm-wide" data-tutorialtoggle></button>
       </section>
       <section class="win" data-wordsec hidden><span class="cb"></span><h2>Word to the GM</h2><div data-words></div></section>
       <section class="win" data-conncard><span class="cb"></span><h2>Connection</h2>
@@ -449,16 +440,6 @@ export function register(app) {
       if (app.seat() !== 'gm') return;
       app.api.ledger.start({ focus: true });
     });
-    q.primertoggle.addEventListener('click', () => {
-      if (app.seat() !== 'gm') return;
-      const on = !app.rules().primer.on;
-      ui.wrote('Room', store.apply('gm-rules', s => withRuleLog(s, primerRuleSet(s, on), ruleSwitchSaid('primer.on', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
-    });
-    q.tutorialtoggle.addEventListener('click', () => {
-      if (app.seat() !== 'gm') return;
-      const on = !app.rules().tutorial.on;
-      ui.wrote('Room', store.apply('gm-rules', s => withRuleLog(s, tutorialRuleSet(s, on), ruleSwitchSaid('tutorial.on', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
-    });
     q.backupnow.addEventListener('click', async () => {
       if (app.seat() !== 'gm' || q.backupnow.disabled) return;
       q.bkerr.textContent = '';
@@ -640,7 +621,7 @@ export function register(app) {
     setCode(q.roomcode, code);
     q.gmtablebar.hidden = !gm;
     if (!gm) q.claimbox.hidden = true;
-    q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.primerbox.hidden = !gm; q.tutorialbox.hidden = !gm; q.backupbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
+    q.who.hidden = !gm; q.ledgerbox.hidden = !gm; q.rmrules.hidden = !gm; q.backupbox.hidden = !gm; q.tools.hidden = !gm; q.invitedet.hidden = gm; q.invitebox.hidden = !gm;
     place(q.sharebox, gm ? q.sharehost_g : q.sharehost_p);
     place(q.roomsbox, q.roomshost_c);
     // connection
@@ -713,14 +694,9 @@ export function register(app) {
     const ledgerSummary = app.api.ledger.summary();
     set(q.ledgerstate, ledgerSummary ? LEDGER_LOAD_WORDS.runningLine(ledgerSummary) : LEDGER_LOAD_WORDS.roomReadyNote);
     set(q.roomledger, ledgerSummary ? LEDGER_LOAD_WORDS.openLedgerButton : LEDGER_WORDS.gmStartButton);
-    // primer unlock
-    const primerOn = app.rules().primer.on;
-    set(q.primerstate, primerOn ? PRIMER_WORDS.shown : PRIMER_WORDS.hidden);
-    set(q.primertoggle, primerOn ? PRIMER_WORDS.hide : PRIMER_WORDS.show);
-    // Practice Gate room rule
-    const tutorialOn = app.rules().tutorial.on;
-    set(q.tutorialstate, tutorialOn ? TUTORIAL_RULE_WORDS.onState : TUTORIAL_RULE_WORDS.offState);
-    set(q.tutorialtoggle, tutorialOn ? TUTORIAL_RULE_WORDS.turnOff : TUTORIAL_RULE_WORDS.turnOn);
+    // Room table switches: read-only state lines linking to House rules
+    app.api.houseRules.paintSwitchChip(q.rmprimer, 'primer.on');
+    app.api.houseRules.paintSwitchChip(q.rmtutorial, 'tutorial.on');
     // Campaign backup in the room store (F28)
     const bk = A.roomBackup();
     set(q.backupstate, bk ? BACKUP_WORDS.summary(bk, iso => new Date(iso).toLocaleString()) : BACKUP_WORDS.noneYet);

@@ -1,5 +1,5 @@
 import { test, expect, onboardGM, onboardPlayer, createRoom, dismissAll, go, openQuickstart } from './helpers.ts';
-import { PRIMER_WORDS, WORLD_PRIMER } from '../../src/core/first-run.ts';
+import { WORLD_PRIMER } from '../../src/core/first-run.ts';
 
 const OB = '.ob-overlay';
 
@@ -39,17 +39,22 @@ test('the world primer is hidden from room players until the GM unlocks it, sync
     await expect(guide.locator('[data-primer]')).toHaveCount(0);
   });
 
-  await test.step('GM unlocks the primer from the Room view and the player sees it live', async () => {
+  await test.step('GM unlocks the primer from the Room link to House rules and the player sees it live', async () => {
     await go(gm, 'room');
-    const toggle = gm.locator('#view-room [data-primertoggle]');
-    await expect(toggle).toHaveText(PRIMER_WORDS.show);
-    await expect(gm.locator('#view-room [data-primerstate]')).toHaveText(PRIMER_WORDS.hidden);
-    const box = await toggle.boundingBox();
+    const chip = gm.locator('#view-room [data-rmprimer] [data-hr-chip="primer.on"]');
+    await expect(chip).toHaveAttribute('data-hr-state', 'off');
+    await expect(chip.locator('[data-hr-chip-val]')).toHaveText('Off');
+    const link = chip.locator('[data-hr-sw-go="primer.on"]');
+    const box = await link.boundingBox();
     expect(box && box.height >= 44 && box.width >= 44).toBe(true);
 
-    await toggle.tap();
-    await expect(toggle).toHaveText(PRIMER_WORDS.hide);
-    await expect(gm.locator('#view-room [data-primerstate]')).toHaveText(PRIMER_WORDS.shown);
+    await link.tap();
+    await expect(gm.locator('#view-house-rules')).toBeVisible();
+    const swOn = gm.locator('#view-house-rules [data-hr-sw-set="primer.on"][data-hr-sw-val="on"]');
+    await swOn.tap();
+    await expect(swOn).toHaveAttribute('aria-pressed', 'true');
+    await go(gm, 'room');
+    await expect(gm.locator('#view-room [data-rmprimer] [data-hr-chip="primer.on"]')).toHaveAttribute('data-hr-state', 'on');
 
     const guide = player.locator(OB, { has: player.locator('h2', { hasText: 'How it works' }) });
     const drawer = guide.locator('[data-primer]');
@@ -72,15 +77,13 @@ test('the world primer is hidden from room players until the GM unlocks it, sync
     await guide.locator('[data-ok]').tap();
   });
 
-  await test.step('GM hides the primer from the GM tab and the player no longer sees it while the GM still does', async () => {
+  await test.step('Table Live has no World primer button; GM hides the primer in House rules and the player no longer sees it while the GM still does', async () => {
     await go(gm, 'gm');
-    const gmBtn = gm.locator('#gm-room [data-gmprimer]');
-    await expect(gmBtn).toHaveText(PRIMER_WORDS.hide);
-    const box = await gmBtn.boundingBox();
-    expect(box && box.height >= 44 && box.width >= 44).toBe(true);
-
-    await gmBtn.tap();
-    await expect(gmBtn).toHaveText(PRIMER_WORDS.show);
+    await expect(gm.locator('#gm-room [data-gmprimer]')).toHaveCount(0);
+    await go(gm, 'house-rules');
+    const swOff = gm.locator('#view-house-rules [data-hr-sw-set="primer.on"][data-hr-sw-val="off"]');
+    await swOff.tap();
+    await expect(swOff).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => player.evaluate(() => (hunterApp.api.sync.doc('rules') ? hunterApp.rules().primer.on : true)), { timeout: 20_000 }).toBe(false);
 
     await openQuickstart(player);
