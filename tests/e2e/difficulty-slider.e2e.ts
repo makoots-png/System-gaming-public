@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import { test, expect, openApp, onboardGM, onboardPlayer, createRoom, dismissAll, go, gmAction, gateByName, chooseList, ROOM_CODE, type Page } from './helpers.ts';
+import { test, expect, openApp, onboardGM, onboardPlayer, createRoom, dismissAll, go, gmAction, gateByName, gateAct, chooseList, ROOM_CODE, type Page } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { DIFFICULTY_WORDS, difficultyFactor } from '../../src/core/gates/difficulty.ts';
 import type { DifficultyLevel, GateDifficulty } from '../../src/core/gates/difficulty.ts';
@@ -175,7 +175,7 @@ test('GM spawns a gate at custom difficulty, overrides and clears boss difficult
   const expectedFactor = gateFoeScale('boss', 'C', 8, partyCount, RULES, cerberus.archetype);
   await expect(cardAfter.locator('.gt-mons li.boss')).toContainText(`HP ${expectedEditedHp.toLocaleString('en-US')}`);
 
-  await cardAfter.locator('[data-act="encounter"]').tap();
+  await gateAct(gm, cardAfter, 'encounter');
   await gm.locator('[aria-modal="true"] [data-apply]').tap();
   await expect(gm.locator('#view-combat [data-end]').first()).toBeVisible();
 

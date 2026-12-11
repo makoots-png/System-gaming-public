@@ -220,8 +220,7 @@ export function register(app) {
   async function more(kind, li) {
     const name = li.querySelector('.nm') ? li.querySelector('.nm').textContent : '';
     const acts = (li.dataset.more || '').split(' ').filter(Boolean);
-    const a = await ui.system({ tag: 'Workshop', title: name, layout: 'list',
-      actions: [...acts.map(x => ({ label: ACTS[x], value: x, danger: x === 'del' || x === 'reset' })), { label: 'Cancel', value: null, cancel: true }] });
+    const a = await ui.more(name, acts.map(x => ({ label: ACTS[x], value: x, danger: x === 'del' || x === 'reset' })), { tag: 'Workshop' });
     if (a) await act(kind, a, li.dataset.id);
   }
   /** Whether every whitespace-separated search token appears in the joined entry text. */

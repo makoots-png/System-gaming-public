@@ -541,6 +541,27 @@ export const promptText = ({ title = 'Enter text', label = 'Value', value = '', 
     })
 ).then(v => (typeof v === 'string' ? v : null));
 
+/**
+ * One item in a row "⋯" overflow menu (`more`).
+ * @template [T=string]
+ * @typedef {{ readonly label: string; readonly value: T; readonly danger?: boolean }} MoreAction
+ */
+/**
+ * Opens a plain list window of secondary row actions for `title`, with Cancel appended.
+ * Answers the chosen action's `value`, or null when canceled or dismissed.
+ * @template T
+ * @param {string} title
+ * @param {readonly MoreAction<T>[]} actions
+ * @param {{ readonly tag?: string; readonly cancelLabel?: string }} [opts]
+ * @returns {Promise<T | null>}
+ */
+export function more(title, actions, { tag = 'Actions', cancelLabel = 'Cancel' } = {}) {
+  /** @type {SystemAction[]} */
+  const list = actions.map(a => (a.danger ? { label: a.label, value: a.value, danger: true } : { label: a.label, value: a.value }));
+  list.push({ label: cancelLabel, value: null, cancel: true });
+  return system({ tag, title, chrome: 'dialog', layout: 'list', actions: list });
+}
+
 // ── hover hints (B5): mouse-only; icon-ish buttons with an aria-label that differs from their text get it as a title ──
 document.addEventListener('pointerover', e => {
   if (e.pointerType !== 'mouse' || !e.target.closest) return;

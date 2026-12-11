@@ -7,7 +7,7 @@ import { RULES } from '../../src/core/rules.ts';
 import { BORROW_WORDS, BUY_WORDS, borrowConfirm, shopCreditLine } from '../../src/core/hunter/inventory.ts';
 import { RAISE_TITLE, debtChip, debtLine, debtPaidLine, debtXpClearedLine, debtXpLine, raiseOffer, raiseOwes } from '../../src/core/hunter/revive-standing.ts';
 import { borrowLine } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, gateByName, gateAct } from './helpers.ts';
 
 const HUNTER = 'Mira Loan';
 const confirmWin = (page: Page) => page.locator('.sys-overlay.show', { hasText: BORROW_WORDS.title });
@@ -116,14 +116,14 @@ test('a hunter can borrow in the shop up to the rank cap with plain confirmation
       const gate = await gateByName(gm, gateName);
       await go(gm, 'gates');
       const gcard = gm.locator(`#view-gates .gate[data-id="${gate.id}"]`);
-      await gcard.locator('[data-act=preset]').tap();
+      await gateAct(gm, gcard, 'preset');
       const pform = gcard.locator('form[data-form=preset]');
       await pform.locator('input[name=gold]').fill(String(goldAmt));
       await pform.locator('input[name=gold]').dispatchEvent('change');
       await pform.locator('input[name=xp]').fill(String(xpAmt));
       await pform.locator('input[name=xp]').dispatchEvent('change');
       await pform.locator('[data-act=cancel-panel]').tap();
-      await gcard.locator('[data-act=clear]').tap();
+      await gateAct(gm, gcard, 'clear');
       const cform = gcard.locator('form[data-form=clear]');
       for (const box of await cform.locator('input[name=hid]').all()) {
         const label = (await box.locator('..').textContent()) || '';

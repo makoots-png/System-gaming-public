@@ -4,7 +4,7 @@
 import { mkdir } from 'node:fs/promises';
 import { freshSave } from '../../src/core/save.ts';
 import { parseDeviceId } from '../../src/core/ids.ts';
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, enableEditMode, type Page } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, activeHunter, noonDate, PHONE, SMALL_PHONE, enableEditMode, gateAct, type Page } from './helpers.ts';
 
 const V4 = 'hunter-system-v5';
 const SHOT_DIR = process.env.E2E_SHOT_DIR || '';
@@ -97,9 +97,9 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
     const card = page.locator('#view-gates .gate[data-id]', { hasText: 'Goblin Den' });
     await expect(card).toBeVisible();
 
-    await expect(card.locator('[data-act="delete"]')).toBeHidden();
-    await enableEditMode(page, page.locator('#view-gates'));
-    await card.locator('[data-act="delete"]').tap();
+    await expect(page.locator('#view-gates button[data-edit-mode]')).toHaveCount(0);
+    await expect(card.locator('[data-act="delete"]')).toHaveCount(0);
+    await gateAct(page, card, 'delete');
     await expectVariant1(page, viewport.width);
     const win = page.locator('.sys-overlay.show .sys-window.sys-warn');
     await expect(win.locator('.n-big')).toHaveText('Delete this gate?');
@@ -114,21 +114,21 @@ for (const viewport of [PHONE, SMALL_PHONE]) {
     await expect(card).toBeVisible();
 
     // Escape cancels
-    await card.locator('[data-act="delete"]').tap();
+    await gateAct(page, card, 'delete');
     await expect(win).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(win).toHaveCount(0);
     await expect(card).toBeVisible();
 
     // Backdrop tap cancels
-    await card.locator('[data-act="delete"]').tap();
+    await gateAct(page, card, 'delete');
     await expect(win).toBeVisible();
     await page.touchscreen.tap(8, 8);
     await expect(win).toHaveCount(0);
     await expect(card).toBeVisible();
 
     // Danger action deletes the gate
-    await card.locator('[data-act="delete"]').tap();
+    await gateAct(page, card, 'delete');
     await win.locator('.sys-actions button.danger').tap();
     await expect(win).toHaveCount(0);
     await expect(card).toHaveCount(0);

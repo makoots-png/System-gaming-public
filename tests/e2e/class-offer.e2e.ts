@@ -5,7 +5,7 @@ import { DEFAULT_OFFER_POOL, EPIC_OFFER_POOL, MYTHIC_OFFER_POOL, OFFER_WORDS, cl
 import { CLASS_UI_WORDS } from '../../src/core/hunter/class-view.ts';
 import { uniqueJobRefusalText } from '../../src/core/hunter/grant.ts';
 import { STARTER_GATE } from '../../src/core/starter.ts';
-import { test, expect, openApp, tapIfShown, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, gmRulesAdvanced, inspectHunter, chooseList, SMALL_PHONE } from './helpers.ts';
+import { test, expect, openApp, tapIfShown, onboardGM, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmSection, gmRulesAdvanced, inspectHunter, chooseList, gateAct, SMALL_PHONE } from './helpers.ts';
 
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
 
@@ -31,7 +31,7 @@ test('starter Goblin Den first fight prompts Offer classes, local hunters claim 
     await go(gm, 'gates');
     const den = gm.locator('#view-gates .gate', { hasText: 'Goblin Den' });
     await expect(den).toBeVisible();
-    await den.locator('[data-act="encounter"]').tap();
+    await gateAct(gm, den, 'encounter');
     await gm.locator('[aria-modal="true"] [data-apply]').tap();
     const endBtn = gm.locator('#view-combat [data-end]').first();
     await expect(endBtn).toBeVisible();
@@ -415,7 +415,7 @@ test('two-wave offer gate: Fight 1 preselects Wave 1 with neither Clear modal no
   await expect(card.locator('[data-act="class-offer"]')).toHaveCount(0);
 
   await test.step('Fight 1 preselects Wave 1 (no Ushers) and settling it triggers neither Gate cleared? nor Lift cap and offer classes', async () => {
-    await card.locator('[data-act="encounter"]').tap();
+    await gateAct(gm, card, 'encounter');
     const dlg = gm.locator('[aria-modal="true"]');
     await expect(dlg.locator('[data-wave-pick] input[name="wave"][value="1"]')).toBeChecked();
     await dlg.locator('[data-apply]').tap();
@@ -442,7 +442,7 @@ test('two-wave offer gate: Fight 1 preselects Wave 1 with neither Clear modal no
   });
 
   await test.step('Fight 2 preselects Wave 2 (Ushers + Head Usher), triggers Gate cleared? + Lift cap and offer classes, and clearing first keeps the card button active', async () => {
-    await card.locator('[data-act="encounter"]').tap();
+    await gateAct(gm, card, 'encounter');
     const dlg = gm.locator('[aria-modal="true"]');
     await expect(dlg.locator('[data-wave-pick] input[name="wave"][value="2"]')).toBeChecked();
     await dlg.locator('[data-apply]').tap();
@@ -575,7 +575,7 @@ test('starter Tidewall Cannery Gate fights the Ledger card and opens no class of
   await expect(card.locator('[data-act="class-offer"]')).toHaveCount(0);
 
   // Wave 1 (Brine Dock Skirmish): no Gate cleared? modal and no class offer button.
-  await card.locator('[data-act="encounter"]').tap();
+  await gateAct(gm, card, 'encounter');
   await expect(gm.locator('[aria-modal="true"] [data-wave-pick] input[name="wave"][value="1"]')).toBeChecked();
   await gm.locator('[aria-modal="true"] [data-apply]').tap();
   await expect(gm.locator('#view-combat [data-end]').first()).toBeVisible();
@@ -591,7 +591,7 @@ test('starter Tidewall Cannery Gate fights the Ledger card and opens no class of
   // Wave 2 (Packing Floor, Goblin Chief boss): the boss falls, and no class offer opens before the pier.
   await go(gm, 'gates');
   await expect(card.locator('[data-act="class-offer"]')).toHaveCount(0);
-  await card.locator('[data-act="encounter"]').tap();
+  await gateAct(gm, card, 'encounter');
   await expect(gm.locator('[aria-modal="true"] [data-wave-pick] input[name="wave"][value="2"]')).toBeChecked();
   await gm.locator('[aria-modal="true"] [data-apply]').tap();
   await expect(gm.locator('#view-combat [data-end]').first()).toBeVisible();

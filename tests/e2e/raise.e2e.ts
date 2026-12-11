@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { RAISE_CHIPS, RAISE_TITLE, debtChip, debtLine, debtPaidLine, debtPreviewLine, debtXpClearedLine, debtXpLine, raiseLine, raiseOffer, raiseOwes, raisedSaid } from '../../src/core/hunter/revive-standing.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, chooseList, gateByName, statusTab } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, chooseList, gateByName, gateAct, statusTab } from './helpers.ts';
 
 const HUNTER = 'Kai Test', MONSTER = 'Cave Rat';
 const combat = (page: Page) => page.locator('#view-combat');
@@ -191,14 +191,14 @@ test('gate clear gold splits three ways for System revive debt, XP is cut while 
   const gate = await gateByName(gm, 'Goblin Den');
   await go(gm, 'gates');
   const gcard = gm.locator(`#view-gates .gate[data-id="${gate.id}"]`);
-  await gcard.locator('[data-act=preset]').tap();
+  await gateAct(gm, gcard, 'preset');
   const pform = gcard.locator('form[data-form=preset]');
   await pform.locator('input[name=gold]').fill('400');
   await pform.locator('input[name=gold]').dispatchEvent('change');
   await pform.locator('input[name=xp]').fill('40');
   await pform.locator('input[name=xp]').dispatchEvent('change');
   await pform.locator('[data-act=cancel-panel]').tap();
-  await gcard.locator('[data-act=clear]').tap();
+  await gateAct(gm, gcard, 'clear');
   const cform = gcard.locator('form[data-form=clear]');
   for (const box of await cform.locator('input[name=hid]').all()) {
     const label = (await box.locator('..').textContent()) || '';
@@ -235,14 +235,14 @@ test('gate clear gold splits three ways for System revive debt, XP is cut while 
   await answerWindow(player, 'A GATE HAS APPEARED');
   await go(gm, 'gates');
   const gcard2 = gm.locator(`#view-gates .gate[data-id="${g2}"]`);
-  await gcard2.locator('[data-act=preset]').tap();
+  await gateAct(gm, gcard2, 'preset');
   const pform2 = gcard2.locator('form[data-form=preset]');
   await pform2.locator('input[name=gold]').fill('2000');
   await pform2.locator('input[name=gold]').dispatchEvent('change');
   await pform2.locator('input[name=xp]').fill('60');
   await pform2.locator('input[name=xp]').dispatchEvent('change');
   await pform2.locator('[data-act=cancel-panel]').tap();
-  await gcard2.locator('[data-act=clear]').tap();
+  await gateAct(gm, gcard2, 'clear');
   const cform2 = gcard2.locator('form[data-form=clear]');
   for (const box of await cform2.locator('input[name=hid]').all()) {
     const label = (await box.locator('..').textContent()) || '';

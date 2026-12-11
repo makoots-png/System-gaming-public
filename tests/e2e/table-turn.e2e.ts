@@ -8,7 +8,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { OUTBOX_MAX, OUTBOX_WORDS } from '../../src/core/sync/outbox.ts';
 import { TABLE_REFUSAL_WORDS } from '../../src/core/combat/refusal-words.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, inspectHunter, answerWindow, fightRow, openFeed, chooseList, openApp, type DeviceOptions, setupDoc, adhoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, openHpAdjust, inspectHunter, answerWindow, fightRow, openFeed, chooseList, openApp, gateAct, type DeviceOptions, setupDoc, adhoc } from './helpers.ts';
 import type { ItemGrant } from '../../src/core/registry/item-book.ts';
 
 const HUNTER = 'Kai Test', MONSTER = 'Cave Rat';
@@ -694,7 +694,7 @@ test('an S-rank Necromancer summons an S-rank shadow with the new mana cost, GM 
   await test.step('GM clearing Goblin Den for the player heals the fallen resting shadow on the player phone and leaves the summoned shadow at 5 HP', async () => {
     await go(gm, 'gates');
     const card = gm.locator('#view-gates .gate', { hasText: 'Goblin Den' });
-    await card.locator('[data-act="clear"]').tap();
+    await gateAct(gm, card, 'clear');
     const form = card.locator('.gt-panel[data-form="clear"]');
     await expect(form).toBeVisible();
     const playerBox = form.locator('label', { hasText: HUNTER }).locator('input[type="checkbox"]');

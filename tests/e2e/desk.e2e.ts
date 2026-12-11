@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, createRoom, go, statusTab, workshopTab, gmTab, gmAction, inspectHunter, chooseList, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardDesktopPlayer, openApp, createRoom, go, statusTab, workshopTab, gmTab, gmAction, inspectHunter, chooseList, gateAct, LAPTOP, DESKTOP, WIDE, PHONE, SMALL_PHONE, ROOM_CODE, type DeviceOptions } from './helpers.ts';
 
 const DESK_SIZES = [LAPTOP, DESKTOP, WIDE] as const;
 
@@ -128,7 +128,7 @@ test('at 1280 by 800 wide windows and two-column makers fit without sideways scr
 
   await test.step('Status apply uses the wide tier with wrapping row and swatches and no horizontal scroll', async () => {
     await go(gm, 'gates');
-    await gm.locator('#view-gates .gate [data-act="encounter"]').first().click();
+    await gateAct(gm, gm.locator('#view-gates .gate').first(), 'encounter', true);
     await gm.locator('[aria-modal="true"] [data-apply]').click();
     await expect(gm.locator('#view-combat .cmb-card [data-cforge]').first()).toBeVisible();
     await gm.locator('#view-combat .cmb-card [data-cforge]').first().click();
@@ -569,7 +569,7 @@ test('at 1280 and 1920 Quests, Gates, Dice, Shadows, Device, Data, Room and Comb
     expect(autoBeside).toBe(true);
 
     await go(gm, 'gates');
-    await gm.locator('#view-gates .gate [data-act="encounter"]').first().click();
+    await gateAct(gm, gm.locator('#view-gates .gate').first(), 'encounter', true);
     await gm.locator('[aria-modal="true"] [data-apply]').click();
     const brakkRow = gm.locator('#view-combat .cmb-row', { hasText: 'Brakk Ironhide' });
     await expect(brakkRow).toBeVisible();

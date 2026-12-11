@@ -1,7 +1,7 @@
 // Feats in a room (feature 1's notes sections 2.3 and 3.2): the GM's own feats reach the players' phones in the room's
 // feats doc, and what the GM's phone saw of a player's hunter (a gate's Clear it was paid in) reaches its phone as the
 // room's `noted`, where the player's phone counts it and opens the feat's window once.
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, inspectHunter, activeHunter, answerWindow, approveWaiting } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, inspectHunter, activeHunter, answerWindow, approveWaiting, gateAct } from './helpers.ts';
 import { PENDING_WORDS } from '../../src/core/hunter/pending.ts';
 import { CHRONICLE_WORDS } from '../../src/core/hunter/chronicle-view.ts';
 
@@ -31,7 +31,7 @@ test('the GM\'s own feat reaches a player\'s phone, and the gate the GM clears f
   await test.step('the GM clears the Goblin Den for the player alone', async () => {
     await go(gm, 'gates');
     const card = gm.locator('#view-gates .gate', { hasText: 'Goblin Den' });
-    await card.locator('[data-act="clear"]').tap();
+    await gateAct(gm, card, 'clear');
     const form = card.locator('.gt-panel[data-form=clear]');
     await expect(form).toBeVisible();
     for (const box of await form.locator('input[name=hid]').all()) {

@@ -1,4 +1,4 @@
-import { test, expect, onboardGM, onboardPlayer, createRoom, go, chooseList, dismissAll, ROOM_CODE } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, createRoom, go, chooseList, dismissAll, gateAct, ROOM_CODE } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { PARTY_SCALE_WORDS, scaleMonsterForParty, scaleNpcForParty } from '../../src/core/gates/party-scale.ts';
 import { STALE_PARTY_WORDS } from '../../src/core/combat/refusal-words.ts';
@@ -73,7 +73,7 @@ test('GM gate fights scale boss HP at fight start (1 hunter vs hunter + weighted
   const supWeight = RULES.fight.partyScale.allyWeight.support;
 
   // 1. Open Start fight dialog: verify Ally NPCs lists Vanguard Ally and NEVER Rival Foe.
-  await card.locator('[data-act="encounter"]').tap();
+  await gateAct(gm, card, 'encounter');
   const modal = gm.locator('[aria-modal="true"]');
   await expect(modal).toBeVisible();
   await expect(modal.locator('[data-party-scale]')).toHaveText(PARTY_SCALE_WORDS.dialogSize(partyCount));
@@ -114,7 +114,7 @@ test('GM gate fights scale boss HP at fight start (1 hunter vs hunter + weighted
   await dismissAll(gm);
 
   await go(gm, 'gates');
-  await gateCard(gm, gateId).locator('[data-act="encounter"]').tap();
+  await gateAct(gm, gateCard(gm, gateId), 'encounter');
   const modal2 = gm.locator('[aria-modal="true"]');
   const hBoxes2 = modal2.locator('input[name="hid"]');
   for (let i = 1; i < (await hBoxes2.count()); i++) await hBoxes2.nth(i).uncheck();
@@ -182,7 +182,7 @@ test('GM gate fights scale boss HP at fight start (1 hunter vs hunter + weighted
   await expect(soloWorldCard).toContainText('Rival Foe');
 
   // Open Start fight with 1 hunter checked -> dialog counts 1 hunter + 1 gate Support ally NPC = 1.2 weighted people.
-  await card3.locator('[data-act="encounter"]').tap();
+  await gateAct(gm, card3, 'encounter');
   const modal3 = gm.locator('[aria-modal="true"]');
   await expect(modal3.locator('[data-party-scale]')).toHaveText(PARTY_SCALE_WORDS.dialogSize(expectedPreviewHead));
   const hBoxes3 = modal3.locator('input[name="hid"]');
@@ -243,7 +243,7 @@ test('room player, mid-fight join, and joined wave lock sizedFor without resizin
 
   // Open Start fight for Wave 1: Kai Room (remote) is checked by default; uncheck all local hunters so only Kai Room fights (sizedFor = 1).
   const card = gateCard(gm, gateId);
-  await card.locator('[data-act="encounter"]').tap();
+  await gateAct(gm, card, 'encounter');
   const modal = gm.locator('[aria-modal="true"]');
   await expect(modal.locator('input[name="rkey"]')).toBeChecked();
   const localBoxes = modal.locator('input[name="hid"]');
@@ -279,7 +279,7 @@ test('room player, mid-fight join, and joined wave lock sizedFor without resizin
   await expect(gateCard(gm, gateId).locator('[data-party-size]')).toHaveText(PARTY_SCALE_WORDS.cardLocked(1));
 
   // Joined wave: start Wave 2 into the running fight -> dialog says locked at 1, Wave 2 Cerberus enters scaled for 1, Wave 1 Goblin stays unchanged.
-  await gateCard(gm, gateId).locator('[data-act="encounter"]').tap();
+  await gateAct(gm, gateCard(gm, gateId), 'encounter');
   const modalW2 = gm.locator('[aria-modal="true"]');
   await modalW2.locator('input[name="wave"][value="2"]').check();
   await expect(modalW2.locator('[data-party-scale]')).toHaveText(PARTY_SCALE_WORDS.dialogLocked(1));
@@ -327,7 +327,7 @@ test('a GM clock 10 minutes fast still keeps a live room player in defaultParty 
   await spawnForm.locator('button[type="submit"]').tap();
   const gateId = await gm.evaluate(() => hunterApp.store.get().gates[0].id as string);
 
-  await gateCard(gm, gateId).locator('[data-act="encounter"]').tap();
+  await gateAct(gm, gateCard(gm, gateId), 'encounter');
   const modal = gm.locator('[aria-modal="true"]');
   await expect(modal.locator('input[name="rkey"]')).toBeChecked();
   await modal.locator('[data-apply]').tap();
@@ -390,7 +390,7 @@ test('Start fight shows "(updating)" when GM clock jumps 20 s, repaints enabled 
 
   holdPolls = true;
   await gm.evaluate(() => { (window as any).__clockShift += 20_000; });
-  await gateCard(gm, gateId).locator('[data-act="encounter"]').tap();
+  await gateAct(gm, gateCard(gm, gateId), 'encounter');
   const modal = gm.locator('[aria-modal="true"]');
   const partyFs = modal.locator('[data-party-dlg]');
   const kaiInput = partyFs.locator('input[name="rkey"]');

@@ -1,4 +1,4 @@
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, answerWindow, go, statusTab, workshopTab, gmTab, gmSection, gmRulesAdvanced, gmAction, openMore, activeHunter, gateByName, gateAct, ROOM_CODE, chooseList, PHONE, SMALL_PHONE, LAPTOP, enableEditMode, type DeviceOptions } from './helpers.ts';
 import type { Page } from '@playwright/test';
 import { RULES } from '../../src/core/rules.ts';
 import { CHAIN_WORDS } from '../../src/core/hunter/job-chain.ts';
@@ -43,7 +43,7 @@ async function sys(page: Page, label: string): Promise<void> {
 async function startGate(page: Page, id: string): Promise<void> {
   await chooseList(page);
   await go(page, 'gates');
-  await gateCard(page, id).locator('[data-act=encounter]').tap();
+  await gateAct(page, gateCard(page, id), 'encounter');
   await page.locator('[aria-modal="true"] [data-apply]').tap();
   await expect(page.locator('#view-combat [data-end]').first()).toBeVisible();
 }
@@ -139,7 +139,7 @@ test('a gate cleared from its card after End fight with XP and a reload pays eac
   await openApp(page);
   await dismissAll(page);
   await go(page, 'gates');
-  await gateCard(page, gate.id).locator('[data-act=clear]').tap();
+  await gateAct(page, gateCard(page, gate.id), 'clear');
   const form = await openClearPanel(page, gate.id);
   const says = await promisedXp(form), beforeClear = await lifetimeXp(page);
   const after = await submitClear(page, form);
@@ -152,7 +152,7 @@ test('clearing a gate that never had an encounter pays each hunter the share of 
   await setupGoblinDenGM(page);
   const gate = await gateByName(page, 'Goblin Den'), start = await lifetimeXp(page), n = Object.keys(start).length;
   await go(page, 'gates');
-  await gateCard(page, gate.id).locator('[data-act=clear]').tap();
+  await gateAct(page, gateCard(page, gate.id), 'clear');
   const form = await openClearPanel(page, gate.id);
   const says = await promisedXp(form);
   // with no hunter picked the panel promises what the shares pay nobody: 0 (pay.ts `shareEach`)
@@ -168,7 +168,7 @@ test('a Clear panel open on a gate that is cleared elsewhere closes, and nothing
   const page = (await device('gm')).page;
   await setupGoblinDenGM(page);
   const gate = await gateByName(page, 'Goblin Den'), start = await lifetimeXp(page);
-  await gateCard(page, gate.id).locator('[data-act=clear]').tap();
+  await gateAct(page, gateCard(page, gate.id), 'clear');
   const form = await openClearPanel(page, gate.id);
   // the gate cleared and paid from outside this card, as a player's solo run taken on this phone or another GM phone's world would leave it
   await page.evaluate(id => hunterApp.store.update((d: any) => {
@@ -243,7 +243,7 @@ test('the clear panel says the XP and gold each for the hunters ticked, more eac
   expect(Object.keys(start).length, 'three hunters on the GM\'s phone').toBe(3);
   const goldBefore: number[] = await page.evaluate(() => hunterApp.store.get().hunters.map((h: any) => h.gold));
   await go(page, 'gates');
-  await gateCard(page, gate.id).locator('[data-act=clear]').tap();
+  await gateAct(page, gateCard(page, gate.id), 'clear');
   const form = await openClearPanel(page, gate.id);
   const gold = form.locator('[data-cleargold]'), boxes = form.locator('input[name=hid]');
   const [low = 0, high = 0] = RULES.loot.E.gold;
@@ -309,7 +309,7 @@ test('a gate cleared with no hunters selected still lets its running fight award
 
   await test.step('the GM clears the gate with every hunter unticked', async () => {
     await go(page, 'gates');
-    await gateCard(page, gate.id).locator('[data-act=clear]').tap();
+    await gateAct(page, gateCard(page, gate.id), 'clear');
     const form = await openClearPanel(page, gate.id, false);
     for (const box of await form.locator('input[name=hid]').all()) if (await box.isChecked()) await box.tap();
     await form.locator('button[type=submit]').tap();
@@ -893,7 +893,7 @@ test('the Job Change\'s last step tapped during a fight is refused in words, and
   await test.step('in the Goblin Den fight, Complete on step 3 says the job cannot change, and nothing changes', async () => {
     await go(page, 'gates');
     const den = page.locator('#view-gates .gate', { hasText: 'Goblin Den' });
-    await den.locator('[data-act="encounter"]').tap();
+    await gateAct(page, den, 'encounter');
     await page.locator('[aria-modal="true"] [data-apply]').tap();
     await expect(page.locator('#view-combat [data-end]').first()).toBeVisible();
     expect(await page.evaluate(n => hunterApp.store.get().fight.rows.some((r: any) => r.name === n), hunterName)).toBe(true);
@@ -1266,7 +1266,7 @@ test('gate NPC raid roster: Add NPC to raid places NPCs into the right waves, sc
 
   await test.step('starting Wave 1 brings the all-waves ally NPC (unscaled) and excludes the Wave 2 foe NPC', async () => {
     await go(gm, 'gates');
-    await gateCard(gm, gate.id).locator('[data-act="encounter"]').tap();
+    await gateAct(gm, gateCard(gm, gate.id), 'encounter');
     const dlg = gm.locator('[aria-modal="true"]');
     await expect(dlg.locator('[data-wave-pick]')).toBeVisible();
     await expect(dlg.locator('[data-wave-pick]')).toContainText('Mira Scout (ally)');
@@ -1285,7 +1285,7 @@ test('gate NPC raid roster: Add NPC to raid places NPCs into the right waves, sc
 
   await test.step('starting Wave 2 into the running Wave 1 fight joins Rival Vance without duplicating All-waves Mira Scout', async () => {
     await go(gm, 'gates');
-    await gateCard(gm, gate.id).locator('[data-act="encounter"]').tap();
+    await gateAct(gm, gateCard(gm, gate.id), 'encounter');
     const dlg = gm.locator('[aria-modal="true"]');
     await dlg.locator('input[name="wave"][value="2"]').check();
     await dlg.locator('[data-apply]').tap();
@@ -1304,7 +1304,7 @@ test('gate NPC raid roster: Add NPC to raid places NPCs into the right waves, sc
 
   await test.step('starting Wave 2 brings the unscaled ally NPC plus 2 difficulty-scaled foe NPCs', async () => {
     await go(gm, 'gates');
-    await gateCard(gm, gate.id).locator('[data-act="encounter"]').tap();
+    await gateAct(gm, gateCard(gm, gate.id), 'encounter');
     const dlg = gm.locator('[aria-modal="true"]');
     await dlg.locator('input[name="wave"][value="2"]').check();
     await dlg.locator('[data-apply]').tap();
@@ -1463,7 +1463,7 @@ test('GM launches a ready gate via Start and an active gate via Quick start on G
 
     const card = gateCard(gm, cryptGateId);
     await expect(card.locator('[data-act="quick-start"]')).toHaveText('Quick start');
-    await expect(card.locator('[data-act="encounter"]')).toHaveText('Start fight');
+    await expect(card.locator('[data-act="encounter"]')).toHaveCount(0);
 
     // Tap Quick start -> launches Wave 2 (Crypt Warden) directly into live Combat
     await card.locator('[data-act="quick-start"]').tap();
@@ -1487,7 +1487,7 @@ test('GM launches a ready gate via Start and an active gate via Quick start on G
     await dismissAll(gm, 6);
     await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight)).toBeNull();
     await go(gm, 'gates');
-    await gateCard(gm, cryptGateId).locator('[data-act="encounter"]').tap();
+    await gateAct(gm, gateCard(gm, cryptGateId), 'encounter');
     const dlg = gm.locator('.sys-overlay.show');
     await expect(dlg).toBeVisible();
     await dlg.locator('[data-apply]').tap();
@@ -1821,7 +1821,7 @@ test('GM saves a gate as a ready gate, launches it from GM Gate sheet, deletes t
   await go(gm, 'gates');
   const firstGateId = await gm.evaluate(() => hunterApp.store.get().gates[0].id);
   const card = gateCard(gm, firstGateId);
-  await card.locator('[data-act="save-ready"]').tap();
+  await gateAct(gm, card, 'save-ready');
   const promptDlg = gm.locator('.sys-overlay.show .sys-window');
   await expect(promptDlg).toBeVisible();
   await promptDlg.locator('input').fill('Friday Goblin Vault');
@@ -2150,10 +2150,72 @@ test('Ready gates can be created and edited in place from Workshop and Gates, wi
     await expect(card).toContainText('Goblin Shaman');
 
     // Live gate starts and enters combat cleanly
-    await card.locator('[data-act="encounter"]').tap();
+    await gateAct(page, card, 'encounter');
     const startDlg = page.locator('.sys-overlay.show [role=dialog], .mk-overlay [role=dialog]').first();
     await expect(startDlg).toBeVisible();
     await startDlg.locator('[data-apply], button.primary').first().tap();
     await expect(page.locator('#view-combat')).toBeVisible();
+  });
+});
+
+test('Gate cards show Quick start (or Clear gate) and Edit inline, move secondary actions and Delete into ⋯, and retire the page Edit toggle (d12)', async ({ device }) => {
+  const gm = (await device('gm-d12', { viewport: SMALL_PHONE })).page;
+  await setupGoblinDenGM(gm);
+  await go(gm, 'gates');
+
+  await expect(gm.locator('#view-gates button[data-edit-mode]')).toHaveCount(0);
+
+  const gate = await gateByName(gm, 'Goblin Den');
+  const card = gateCard(gm, gate.id);
+  await expect(card.locator('.gt-acts > button')).toHaveCount(3);
+  await expect(card.locator('[data-act="quick-start"]')).toHaveText('Quick start');
+  await expect(card.locator('[data-act="edit"]')).toHaveText('Edit');
+  await expect(card.locator('[data-act="more"]')).toHaveAttribute('aria-label', 'More for Goblin Den');
+  await expect(card.locator('[data-act="encounter"], [data-act="enter"], [data-act="preset"], [data-act="clear"], [data-act="save-ready"], [data-act="close"], [data-act="delete"]')).toHaveCount(0);
+
+  await test.step('opening ⋯ lists secondary actions with danger Delete and safe Cancel focus, and Mark as raiding updates status', async () => {
+    await card.locator('[data-act="more"]').tap();
+    const menu = gm.locator('.sys-overlay.show .sys-window');
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('.sys-title')).toHaveText('Goblin Den');
+    const labels = await menu.locator('.sys-actions button').allTextContents();
+    expect(labels).toEqual(['Start fight', 'Clear gate', 'Mark as raiding', 'Set clear rewards', 'Save as ready gate', 'Close gate', 'Delete', 'Cancel']);
+    await expect(menu.locator('.sys-actions button.danger')).toHaveText('Delete');
+    await expect.poll(() => gm.evaluate(() => (document.activeElement as HTMLElement | null)?.textContent?.trim() ?? '')).toBe('Cancel');
+    await menu.locator('.sys-actions button', { hasText: 'Mark as raiding' }).tap();
+    await expect(menu).toHaveCount(0);
+    await expect(card.locator('.gt-chip.st-raiding')).toHaveText('Raiding');
+  });
+
+  await test.step('once the boss has fallen, Clear gate promotes to primary inline and Quick start moves into ⋯', async () => {
+    await gm.evaluate(id => hunterApp.store.update((d: any) => {
+      const g = d.gates.find((x: any) => x.id === id);
+      if (g) { g.bossFell = true; g.classOffer = false; }
+    }, 'test-boss-fell'), gate.id);
+    await expect(card.locator('.gt-acts > button')).toHaveCount(3);
+    await expect(card.locator('[data-act="clear"]')).toHaveText('Clear gate');
+    await expect(card.locator('[data-act="quick-start"]')).toHaveCount(0);
+    await card.locator('[data-act="more"]').tap();
+    const menu = gm.locator('.sys-overlay.show .sys-window');
+    await expect(menu).toBeVisible();
+    const labels = await menu.locator('.sys-actions button').allTextContents();
+    expect(labels).toEqual(['Quick start', 'Start fight', 'Set clear rewards', 'Save as ready gate', 'Close gate', 'Delete', 'Cancel']);
+    await menu.locator('.sys-actions button', { hasText: 'Close gate' }).tap();
+    await answerWindow(gm, 'Close this gate?', 'Close gate');
+  });
+
+  await test.step('a finished gate keeps Edit and ⋯ (Save as ready gate, Delete) and Delete confirms inside ⋯', async () => {
+    const done = gm.locator('#gt-done');
+    if (!(await done.evaluate((el: any) => el.open))) await done.locator('summary').tap();
+    const closedCard = gm.locator(`#gt-done-list .gate[data-id="${gate.id}"]`);
+    await expect(closedCard.locator('.gt-acts > button')).toHaveCount(2);
+    await expect(closedCard.locator('[data-act="edit"]')).toHaveText('Edit');
+    await closedCard.locator('[data-act="more"]').tap();
+    const menu = gm.locator('.sys-overlay.show .sys-window');
+    await expect(menu).toBeVisible();
+    expect(await menu.locator('.sys-actions button').allTextContents()).toEqual(['Save as ready gate', 'Delete', 'Cancel']);
+    await menu.locator('.sys-actions button', { hasText: 'Delete' }).tap();
+    await answerWindow(gm, 'Delete this gate?', 'Delete gate');
+    await expect(closedCard).toHaveCount(0);
   });
 });

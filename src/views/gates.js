@@ -10,7 +10,6 @@ import { PARTY_SCALE_WORDS, gateNpcHeadcountRows, partyHeadcount, scaleMonsterFo
 import { defaultParty } from '../core/party.ts';
 import { difficultySliderHtml, wireDifficultyLive } from './difficulty-control.js';
 import { GATE_STATUS_LABEL, GATE_TYPE_LABEL, gateFieldsCss, mountGateFields, readLiveGate, readyGateMaker } from './gate-fields.js';
-import { editToggleHtml } from './edit-guard.ts';
 import { RANKS } from '../core/save.ts';
 import { GATE_TEMPLATES, GATE_TEMPLATE_WORDS, TEMPLATE_RANKS, blueprintFromGate, cloneGateTemplate, droppedNotice, templateRows } from '../core/gates/templates.ts';
 import { copyName, namedLike, removeEntry, saveEntry, savedWords } from '../core/library.ts';
@@ -620,7 +619,9 @@ export function register(app) {
 .gt-mons .gt-wave-h:first-child{margin-top:0}
 .gt-mons .mx{font-family:var(--font-mono);font-size:12px;color:var(--muted)}
 .gt-notes{margin:8px 0 0;font-size:13px;color:var(--cyan-dim);overflow-wrap:anywhere}
-.gt-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.gt-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.gt-acts button{min-height:var(--ctl-h)}
+.gt-acts [data-act="more"]{margin-left:auto}
 .gt-panel{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:10px}
 .gt-panel .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .gt-chk{display:flex;align-items:center;gap:10px;min-height:var(--ctl-h);min-width:0;overflow-wrap:anywhere;padding:0 10px;border:1px solid var(--border-1);border-radius:var(--radius-2);background:var(--surf-1);cursor:pointer}
@@ -694,7 +695,7 @@ export function register(app) {
         <div class="gt-top"><div class="gt-day" id="gt-day" aria-live="polite"></div>
           <div class="gt-gm" data-gm><button type="button" data-act="day" data-n="-1" aria-label="Go back one day">−1 day</button>
             <button type="button" data-act="day" data-n="1" aria-label="Advance one day">+1 day</button>
-            <button type="button" data-act="day-n">Advance days…</button>${editToggleHtml()}</div></div>
+            <button type="button" data-act="day-n">Advance days…</button></div></div>
         <div class="gt-switch" data-gm><span class="lbl">${esc(SOLO_WORDS.switch)}</span>
           <div class="seg" role="group" aria-label="${esc(SOLO_WORDS.switch)}"><button type="button" data-act="solo-on">On</button><button type="button" data-act="solo-off">Off</button></div>
           ${ui.field(SOLO_WORDS.every, `<select name="solohours" data-solohours>${opts([2, 4, 6, 8, 12, 24].map(n => [String(n), `${n} hours`]))}</select>`)}</div>
@@ -742,6 +743,38 @@ export function register(app) {
       const timer = g => { const c = countdown(g, day()); return g.type === 'red' && active(g) && g.status !== 'broken' ? `${c.words} · time inside runs 10x faster` : c.words; };
       const timerCls = g => countdown(g, day()).tone ?? '';
 
+      /**
+       * Primary (inline) and overflow ("⋯") actions for a GM gate card.
+       * Shows Quick start (or Clear gate once the boss has fallen or when there is no default party) and Edit inline,
+       * keeping any active class-offer milestone visible too. Secondary actions and Delete sit under "⋯".
+       * @returns {{ primary: readonly { act: string; label: string; primary?: boolean }[]; more: readonly { act: string; label: string; danger?: boolean }[] }}
+       */
+      function gateActions(g) {
+        if (!app.isGM()) return { primary: [], more: [] };
+        const canQuick = hasDefaultParty();
+        const canFight = can(g, 'fightStarted');
+        const canClear = can(g, 'clear');
+        const quickPrimary = canFight && canQuick && !g.bossFell;
+        const clearPrimary = canClear && !quickPrimary;
+        const primary = [
+          ...(quickPrimary ? [{ act: 'quick-start', label: GATE_TEMPLATE_WORDS.quickStartButton, primary: true }] : []),
+          ...(clearPrimary ? [{ act: 'clear', label: 'Clear gate', primary: true }] : []),
+          ...(g.classOffer && g.bossFell && !store.get().classOffer ? [{ act: 'class-offer', label: OFFER_WORDS.gmLiftAndOfferButton }] : []),
+          { act: 'edit', label: 'Edit' },
+        ];
+        const more = [
+          ...(canFight && canQuick && !quickPrimary ? [{ act: 'quick-start', label: GATE_TEMPLATE_WORDS.quickStartButton }] : []),
+          ...(canFight ? [{ act: 'encounter', label: GATE_TEMPLATE_WORDS.startFightButton }] : []),
+          ...(canClear && !clearPrimary ? [{ act: 'clear', label: 'Clear gate' }] : []),
+          ...(can(g, 'enter') ? [{ act: 'enter', label: 'Mark as raiding' }] : []),
+          ...(canClear && g.preset.at !== 'paid' ? [{ act: 'preset', label: PRESET_WORDS.button }] : []),
+          { act: 'save-ready', label: GATE_TEMPLATE_WORDS.saveAsReadyButton },
+          ...(can(g, 'close') ? [{ act: 'close', label: 'Close gate' }] : []),
+          { act: 'delete', label: 'Delete', danger: true },
+        ];
+        return { primary, more };
+      }
+
       function cardHtml(g) {
         const gm = app.isGM(), R = app.rules(), { head, locked, showNote } = previewSize(g);
         const monLi = m => { const mo = monsterOf(m.monsterId); return `<li><span class="cnt">×${esc(m.count)}</span><span>${esc(mo ? mo.name : 'Unknown monster')}</span>${mo ? `<span class="mx">${ui.fmt(monsterXp(mo, R))} XP · HP ${ui.fmt(monsterSheetOf(scaleMonsterForParty(mo, g, 'pack', head, R), R).hpMax)}</span>` : ''}</li>`; };
@@ -760,18 +793,10 @@ export function register(app) {
                 + `<li class="gt-wave-h" data-wave-head="2">Wave 2</li>${w2.monsters.map(monLi).join('')}${bossLi}${w2.npcs.map(npcLi).join('')}`;
             })()
           : `${[...g.monsters.map(monLi), ...(g.npcs || []).map(npcLi)].join('') || '<li class="empty">No regular monsters.</li>'}${bossLi}`;
-        const canQuick = hasDefaultParty();
-        const acts = !gm ? '' : [
-          can(g, 'fightStarted') && canQuick ? `<button type="button" data-act="quick-start" class="primary">${esc(GATE_TEMPLATE_WORDS.quickStartButton)}</button>` : '',
-          can(g, 'fightStarted') ? `<button type="button" data-act="encounter">${esc(GATE_TEMPLATE_WORDS.startFightButton)}</button>` : '',
-          can(g, 'enter') ? '<button type="button" data-act="enter">Mark as raiding</button>' : '',
-          g.classOffer && g.bossFell && !store.get().classOffer ? `<button type="button" data-act="class-offer">${esc(OFFER_WORDS.gmLiftAndOfferButton)}</button>` : '',
-          can(g, 'clear') && g.preset.at !== 'paid' ? `<button type="button" data-act="preset">${esc(PRESET_WORDS.button)}</button>` : '',
-          can(g, 'clear') ? '<button type="button" data-act="clear" class="primary">Clear gate</button>' : '',
-          '<button type="button" data-act="edit">Edit</button>',
-          `<button type="button" data-act="save-ready">${esc(GATE_TEMPLATE_WORDS.saveAsReadyButton)}</button>`,
-          can(g, 'close') ? '<button type="button" data-act="close">Close gate</button>' : '',
-          '<button type="button" data-act="delete" class="danger" data-edit-del>Delete</button>',
+        const { primary, more } = gateActions(g);
+        const acts = !primary.length && !more.length ? '' : [
+          ...primary.map(a => `<button type="button" data-act="${esc(a.act)}"${a.primary ? ' class="primary"' : ''}>${esc(a.label)}</button>`),
+          ...(more.length ? [`<button type="button" class="icon-btn" data-act="more" aria-label="More for ${esc(g.name)}" aria-haspopup="dialog">⋯</button>`] : []),
         ].join('');
         const pLine = gm && g.preset.at !== 'none' ? `<div class="gt-notes" data-preset-summary>${esc(PRESET_WORDS.summary(g.preset, g.preset.at === 'paid', ui.fmt))}</div>` : '';
         const paidList = gm && g.preset.at === 'paid' && g.preset.items.some(i => i.checked)
@@ -1119,6 +1144,65 @@ export function register(app) {
         if (ui.wrote('! Gate', store.apply('solo-dismiss', s => askDismissed(s, id)))) render();
       }
 
+      /** Runs a single gate-card action `act` on gate `id` (from an inline primary button or from the "⋯" menu). */
+      async function runGateAct(act, id) {
+        if (act === 'save-ready') {
+          const g = gate(id); if (!g) return;
+          const existing = store.get().library.gates;
+          const baseName = (g.name || '').trim() || `${g.rank}-Rank Gate`;
+          const suggested = namedLike(existing, baseName, null) ? copyName(baseName, existing.map(x => x.name), GATE_BOUNDS.name) : baseName;
+          const picked = await ui.promptText({
+            tag: 'Gates',
+            title: GATE_TEMPLATE_WORDS.savePromptTitle,
+            body: GATE_TEMPLATE_WORDS.savePromptBody,
+            label: GATE_TEMPLATE_WORDS.savePromptLabel,
+            value: suggested,
+            maxlength: GATE_BOUNDS.name,
+            confirmLabel: GATE_TEMPLATE_WORDS.savePromptConfirm,
+            validate: v => {
+              const trimmed = v.trim();
+              if (!trimmed) return savedWords('gate', trimmed).blank;
+              if (namedLike(store.get().library.gates, trimmed, null)) return savedWords('gate', trimmed).taken;
+              return null;
+            },
+          });
+          if (picked === null) return;
+          const bp = blueprintFromGate(g, picked);
+          if (!bp) { ui.toast('Gates', savedWords('gate', picked).blank, { kind: 'warning' }); return; }
+          const newId = store.id('gt');
+          if (ui.wrote('Gates', store.apply('library-gate-save', atLibrary(l => saveEntry(l, 'gates', { ...bp, id: newId }))), savedWords('gate', bp.name))) {
+            ui.toast('Gates', GATE_TEMPLATE_WORDS.savedToast(bp.name));
+          }
+          return;
+        }
+        if (act === 'enter') enter(id);
+        else if (act === 'quick-start') void startFight(id, { directStart: true });
+        else if (act === 'encounter') startEncounter(id);
+        else if (act === 'class-offer') { const g = gate(id); if (g) api.classUi.openOffer(g.id); }
+        else if (act === 'clear' || act === 'edit') {
+          const g = gate(id); if (!g || (act === 'clear' && !can(g, 'clear'))) return;
+          if (act === 'clear') clearDrafts.delete(id);
+          openPanel.set(id, { mode: act }); refresh(id); cards.get(id)?.querySelector('.gt-panel input,.gt-panel select')?.focus();
+        }
+        else if (act === 'preset') {
+          const g = gate(id); if (!g || !can(g, 'clear') || g.preset.at === 'paid') return;
+          if (g.preset.at === 'none') {
+            const rec = recommendPreset(g, partySizeOf(g), xpOf, app.rules(), lootPool(app.rules()), cryptoRandom);
+            if (!ui.wrote('! Gate', store.apply('gate-preset', s => gatePreset(s, g.id, rec)), PRESET_WORDS.refusals)) return;
+          }
+          clearDrafts.delete(id);
+          openPanel.set(id, { mode: 'preset' }); refresh(id); cards.get(id)?.querySelector('.gt-panel input')?.focus();
+        }
+        else if (act === 'close') {
+          const g = gate(id); if (!g || !can(g, 'close')) return;
+          if (await ui.confirm({ title: 'Close this gate?', body: 'A closed gate can no longer break.', confirmLabel: 'Close gate' })) ui.wrote('! Gate', store.apply('gate-close', s => closeGate(s, id, stamp())));
+        }
+        else if (act === 'delete') {
+          const g = gate(id); if (!g) return;
+          if (await ui.confirm({ title: 'Delete this gate?', body: `You cannot undo deleting ${g.name}.`, danger: true, confirmLabel: 'Delete gate' })) ui.wrote('! Gate', store.apply('gate-delete', s => deleteGate(s, id)));
+        }
+      }
+
       el.addEventListener('click', async e => {
         const solo = e.target.closest('[data-solo-enter],[data-solo-dismiss]');
         if (solo) {
@@ -1161,35 +1245,6 @@ export function register(app) {
           }
           return;
         }
-        if (act === 'save-ready') {
-          const g = gate(id); if (!g) return;
-          const existing = store.get().library.gates;
-          const baseName = (g.name || '').trim() || `${g.rank}-Rank Gate`;
-          const suggested = namedLike(existing, baseName, null) ? copyName(baseName, existing.map(x => x.name), GATE_BOUNDS.name) : baseName;
-          const picked = await ui.promptText({
-            tag: 'Gates',
-            title: GATE_TEMPLATE_WORDS.savePromptTitle,
-            body: GATE_TEMPLATE_WORDS.savePromptBody,
-            label: GATE_TEMPLATE_WORDS.savePromptLabel,
-            value: suggested,
-            maxlength: GATE_BOUNDS.name,
-            confirmLabel: GATE_TEMPLATE_WORDS.savePromptConfirm,
-            validate: v => {
-              const trimmed = v.trim();
-              if (!trimmed) return savedWords('gate', trimmed).blank;
-              if (namedLike(store.get().library.gates, trimmed, null)) return savedWords('gate', trimmed).taken;
-              return null;
-            },
-          });
-          if (picked === null) return;
-          const bp = blueprintFromGate(g, picked);
-          if (!bp) { ui.toast('Gates', savedWords('gate', picked).blank, { kind: 'warning' }); return; }
-          const newId = store.id('gt');
-          if (ui.wrote('Gates', store.apply('library-gate-save', atLibrary(l => saveEntry(l, 'gates', { ...bp, id: newId }))), savedWords('gate', bp.name))) {
-            ui.toast('Gates', GATE_TEMPLATE_WORDS.savedToast(bp.name));
-          }
-          return;
-        }
         if (act === 'solo-on' || act === 'solo-off') {
           const on = act === 'solo-on';
           ui.wrote('Gates', store.apply('gm-rules', s => withRuleLog(s, soloRuleSet(s, { personal: on }), ruleSwitchSaid('solo.personal', on), new Date().toISOString(), app.rules().logCap)), RULE_SAVE_WORDS);
@@ -1197,19 +1252,12 @@ export function register(app) {
         }
         if (act === 'day') ui.wrote('Gates', advanceDay(Number(b.dataset.n)));
         else if (act === 'day-n') { const n = await ui.promptNum({ title: 'Advance world day', label: 'Days to advance (use a negative number to go back)', value: 5, min: -30, max: 365 }); if (n) ui.wrote('Gates', advanceDay(n)); }
-        else if (act === 'enter') enter(id);
-        else if (act === 'quick-start') void startFight(id, { directStart: true });
-        else if (act === 'encounter') startEncounter(id);
-        else if (act === 'class-offer') { const g = gate(id); if (g) api.classUi.openOffer(g.id); }
-        else if (act === 'clear' || act === 'edit') { if (act === 'clear') clearDrafts.delete(id); openPanel.set(id, { mode: act }); refresh(id); cards.get(id)?.querySelector('.gt-panel input,.gt-panel select')?.focus(); }
-        else if (act === 'preset') {
-          const g = gate(id); if (!g || !can(g, 'clear') || g.preset.at === 'paid') return;
-          if (g.preset.at === 'none') {
-            const rec = recommendPreset(g, partySizeOf(g), xpOf, app.rules(), lootPool(app.rules()), cryptoRandom);
-            if (!ui.wrote('! Gate', store.apply('gate-preset', s => gatePreset(s, g.id, rec)), PRESET_WORDS.refusals)) return;
-          }
-          clearDrafts.delete(id);
-          openPanel.set(id, { mode: 'preset' }); refresh(id); cards.get(id)?.querySelector('.gt-panel input')?.focus();
+        else if (act === 'more') {
+          const g = gate(id); if (!g) return;
+          const { more } = gateActions(g);
+          if (!more.length) return;
+          const picked = await ui.more(g.name, more.map(a => ({ label: a.label, value: a.act, ...(a.danger ? { danger: true } : {}) })), { tag: 'Gates' });
+          if (picked) await runGateAct(picked, id);
         }
         else if (act === 'preset-reset') {
           const g = gate(id); if (!g) return;
@@ -1248,8 +1296,7 @@ export function register(app) {
           }
         }
         else if (act === 'cancel-panel') { openPanel.delete(id); clearDrafts.delete(id); refresh(id); }
-        else if (act === 'close') { if (await ui.confirm({ title: 'Close this gate?', body: 'A closed gate can no longer break.', confirmLabel: 'Close gate' })) ui.wrote('! Gate', store.apply('gate-close', s => closeGate(s, id, stamp()))); }
-        else if (act === 'delete') { const g = gate(id); if (await ui.confirm({ title: 'Delete this gate?', body: g ? `You cannot undo deleting ${g.name}.` : 'You cannot undo deleting this gate.', danger: true, confirmLabel: 'Delete gate' })) ui.wrote('! Gate', store.apply('gate-delete', s => deleteGate(s, id))); }
+        else await runGateAct(act, id);
       });
 
       const syncClearSummary = (f, g) => {

@@ -9,7 +9,7 @@ import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
 import { newNpc } from '../../src/core/registry/npcs.ts';
 import {
   test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll,
-  go, fightRow, chooseList, PHONE, SMALL_PHONE,
+  go, fightRow, gateAct, chooseList, PHONE, SMALL_PHONE,
 } from './helpers.ts';
 
 const PLAYER = 'Aria Solo';
@@ -55,7 +55,7 @@ test('solo fight: GM sets NPC and monster autoplay before fight and switches mid
   // 1. Pre-fight Start fight dialog shows both switches with defaults preserving today's behavior (NPCs on, monsters off).
   await go(gm, 'gates');
   const gateId = await gm.evaluate(() => hunterApp.store.get().gates[0].id as string);
-  await gm.locator(`#view-gates .gate[data-id="${gateId}"] [data-act="encounter"]`).tap();
+  await gateAct(gm, gm.locator(`#view-gates .gate[data-id="${gateId}"]`), 'encounter');
 
   const dlg = gm.locator('[aria-modal="true"]');
   await expect(dlg).toBeVisible();

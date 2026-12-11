@@ -3,7 +3,7 @@
 // a walk goes round, a fire that burns who stands in it, a foe behind a wall the player's phone does not hold, a wall
 // the GM paints mid-fight, and a map shared to another phone. Two phones where a player is in it.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, workshopTab, gmTab, answerWindow, fightRow, gateByName, setupDoc } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, workshopTab, gmTab, answerWindow, fightRow, gateByName, gateAct, setupDoc } from './helpers.ts';
 
 const HUNTER = 'Kai Map', MONSTER = 'Cave Rat';
 const combat = (page: Page) => page.locator('#view-combat');
@@ -118,7 +118,7 @@ test('a GM paints walls and a fire in the Workshop, saves the map, names it on a
     await card.locator('select[name=map]').selectOption({ label: 'Ash Crypt' });
     await card.locator('.gt-panel [type=submit]').tap();
     await expect(card.locator('.gt-notes', { hasText: 'Map: Ash Crypt' })).toBeVisible();
-    await card.locator('[data-act=encounter]').tap();
+    await gateAct(gm, card, 'encounter');
     const dlg = gm.locator('[aria-modal="true"]');
     for (const box of await dlg.locator('input[name=hid]').all()) await box.uncheck();
     await dlg.locator('input[name=roll]').uncheck();

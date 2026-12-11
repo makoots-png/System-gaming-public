@@ -11,6 +11,7 @@ import {
   dismissAll,
   expect,
   fightRow,
+  gateAct,
   go,
   gmSection,
   onboardPlayer,
@@ -321,7 +322,7 @@ test('cleared Tidewall gate shows done state with non-primary Load Ledger fights
   await go(gm, 'gates');
   const card = gm.locator(`#view-gates .gate[data-id="${firstGateId}"]`);
   await expect(card).toBeVisible();
-  await card.locator('[data-act=clear]').tap();
+  await gateAct(gm, card, 'clear');
   const cform = card.locator('form[data-form=clear]');
   await expect(cform).toBeVisible();
   await cform.locator('button[type=submit]').tap();

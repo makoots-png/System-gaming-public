@@ -1,7 +1,7 @@
 // Sharing custom content (src/core/pack.ts, src/edge/pack-code.ts, the Data view and the Workshop): a code or a file
 // made on one phone, read on another, merged with Add or Replace.
 import { PACK_CAP, PACK_TABLE_WORDS } from '../../src/core/pack.ts';
-import { test, expect, setupGoblinDenGM, createRoom, onboardPlayer, go, workshopTab, answerWindow, save, addLibraryItem, type Page } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, createRoom, onboardPlayer, go, workshopTab, answerWindow, save, addLibraryItem, gateAct, type Page } from './helpers.ts';
 
 const FROSTBITE = { label: 'Frostbite', desc: 'Cold eats at you.', ops: [{ op: 'damage', type: 'arcane', amount: { kind: 'number', value: 3 } }] };
 /** Frostbite for 2 rounds: a round is 1000 ticks of fight time (RULES.fight.round). */
@@ -286,7 +286,7 @@ test('a GM saves a custom gate as a ready gate, shares its HS1 code with its mon
 
   await go(gm, 'gates');
   const card = gm.locator('#view-gates .gate[data-id="g910"]');
-  await card.locator('[data-act="save-ready"]').tap();
+  await gateAct(gm, card, 'save-ready');
   await answerWindow(gm, 'Save as ready gate', 'Save ready gate');
 
   const fold = gm.locator('#view-gates #gt-tpls');

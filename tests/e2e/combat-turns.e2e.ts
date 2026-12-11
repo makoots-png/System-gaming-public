@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { shareEach } from '../../src/core/gates/pay.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { NO_PEN, afterDefence } from '../../src/core/combat/land.ts';
-import { test, expect, setupGoblinDenGM, go, openHpAdjust, startGoblinDenFight, answerWindow, openApp, fightRow, PHONE, SMALL_PHONE, LANDSCAPE, chooseList, addLibraryItem } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, go, openHpAdjust, startGoblinDenFight, answerWindow, openApp, fightRow, gateAct, PHONE, SMALL_PHONE, LANDSCAPE, chooseList, addLibraryItem } from './helpers.ts';
 
 const combat = (page: Page) => page.locator('#view-combat');
 const currentRow = (page: Page) => combat(page).locator('.cmb-row.cur .cmb-nm');
@@ -435,7 +435,7 @@ test('a removed defeated monster keeps its XP and a removed live one gives none'
   await chooseInWindow(page, 'Close');
   // The gate's boss is still alive, so Gate cleared? is skipped; open Clear directly from the gate card.
   await go(page, 'gates');
-  await page.locator(`#view-gates .gate[data-id="${gate.id}"] [data-act=clear]`).tap();
+  await gateAct(page, page.locator(`#view-gates .gate[data-id="${gate.id}"]`), 'clear');
 
   const panel = page.locator(`#view-gates .gate[data-id="${gate.id}"] .gt-panel[data-form=clear]`);
   const promise = panel.locator('[data-clearxp]').first();

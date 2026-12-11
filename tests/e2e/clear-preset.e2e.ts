@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, gateByName, ROOM_CODE, type Page } from './helpers.ts';
+import { test, expect, openApp, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, activeHunter, gateByName, gateAct, ROOM_CODE, type Page } from './helpers.ts';
 import { RULES } from '../../src/core/rules.ts';
 import { PRESET_WORDS } from '../../src/core/gates/preset.ts';
 import { shareEach } from '../../src/core/gates/spawn.ts';
@@ -36,7 +36,7 @@ test('GM pre-sets a room gate clear, players never see it early, and clearing pa
   // 1. GM opens Set clear rewards
   await go(gm, 'gates');
   const card = gateCard(gm, gate.id);
-  await card.locator('[data-act=preset]').tap();
+  await gateAct(gm, card, 'preset');
   const pform = card.locator('form[data-form=preset]');
   await expect(pform).toBeVisible();
 
@@ -108,7 +108,7 @@ test('GM pre-sets a room gate clear, players never see it early, and clearing pa
   expect(leaked, 'world doc never exposes preset to players').toBe(false);
 
   // 4. GM opens unified Clear panel -> sees editable preset values and item rows directly
-  await gateCard(gm, gate.id).locator('[data-act=clear]').tap();
+  await gateAct(gm, gateCard(gm, gate.id), 'clear');
   const cform = gateCard(gm, gate.id).locator('form[data-form=clear]');
   await expect(cform).toBeVisible();
   for (const box of await cform.locator('input[name=hid]').all()) if (!(await box.isChecked())) await box.tap();
@@ -167,7 +167,7 @@ test('non-preset gate opens the unified editable Clear panel with rolled boss lo
 
   await go(gm, 'gates');
   const card = gateCard(gm, gate.id);
-  await card.locator('[data-act=clear]').tap();
+  await gateAct(gm, card, 'clear');
   const cform = card.locator('form[data-form=clear]');
   await expect(cform).toBeVisible();
   await expect(cform.locator('[data-clearitems] [data-prow]')).toHaveCount(2);
@@ -178,7 +178,7 @@ test('non-preset gate opens the unified editable Clear panel with rolled boss lo
   expect(await gm.evaluate((id: string) => hunterApp.store.get().gates.find((g: any) => g.id === id).preset.at, gate.id)).toBe('none');
 
   // Reopen unified Clear panel, edit gold directly (without blur before submit), assign first rolled item to Sera, confirm
-  await card.locator('[data-act=clear]').tap();
+  await gateAct(gm, card, 'clear');
   await expect(cform).toBeVisible();
   for (const box of await cform.locator('input[name=hid]').all()) {
     const label = (await box.locator('..').textContent()) || '';
@@ -209,7 +209,7 @@ test('playing alone: clearing a gate with a preset pays exact amounts immediatel
 
   await go(gm, 'gates');
   const card = gateCard(gm, gate.id);
-  await card.locator('[data-act=preset]').tap();
+  await gateAct(gm, card, 'preset');
   const pform = card.locator('form[data-form=preset]');
   const [minGold = 0] = RULES.loot.E.gold;
   const xpSet = gate.xp + 20, goldSet = minGold + 10;
@@ -224,7 +224,7 @@ test('playing alone: clearing a gate with a preset pays exact amounts immediatel
   await rows.nth(0).locator('select[data-pto]').selectOption(firstHunter.id);
   await pform.locator('[data-act=cancel-panel]').tap();
 
-  await card.locator('[data-act=clear]').tap();
+  await gateAct(gm, card, 'clear');
   const cform = card.locator('form[data-form=clear]');
   for (const box of await cform.locator('input[name=hid]').all()) if (!(await box.isChecked())) await box.tap();
   await cform.locator('button[type=submit]').tap();

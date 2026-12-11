@@ -4,7 +4,7 @@ import { CRYSTAL_WORDS, clearCrystalFor } from '../../src/core/hunter/crystal.ts
 import { GUILD_TABLE_PERKS, GUILD_WORDS, guildSheetLine } from '../../src/core/hunter/guild.ts';
 import { RULES, rulesOf } from '../../src/core/rules.ts';
 import { guildLines } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, inspectHunter, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, inspectHunter, activeHunter, gateByName, gateAct } from './helpers.ts';
 
 const HUNTER = 'Jin Guild';
 const modalWin = (page: Page, title: string) => page.locator('.sys-overlay.show', { hasText: title });
@@ -96,7 +96,7 @@ test('GM refuses Ninth Hour Rookie, assigns Ironwake Core, player uses Helix 90%
 
     await go(gm, 'gates');
     const card = gm.locator(`.gate[data-id="${gate.id}"]`);
-    await card.locator('[data-act="clear"]').tap();
+    await gateAct(gm, card, 'clear');
     const form = card.locator('form[data-form="clear"]');
     const boxes = form.locator('input[name="hid"]');
     const count = await boxes.count();

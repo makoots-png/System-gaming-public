@@ -1,11 +1,11 @@
 // Games UI Slice 8: compact visual grids (Bestiary, Inventory, Titles), Edit mode delete guard,
 // ghost HP bar & single-pulse active turn ring (honoring reduced motion), and desktop hover tooltips.
 import type { Page } from '@playwright/test';
-import { test, expect, setupGoblinDenGM, onboardPlayer, onboardDesktopPlayer, createRoom, dismissAll, go, statusTab, settingsTab, openHpAdjust, inspectHunter, gateByName, enableEditMode, adhoc, ROOM_CODE, SMALL_PHONE, DESKTOP } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, onboardDesktopPlayer, createRoom, dismissAll, go, statusTab, settingsTab, openHpAdjust, inspectHunter, gateByName, gateAct, enableEditMode, adhoc, ROOM_CODE, SMALL_PHONE, DESKTOP } from './helpers.ts';
 
 async function startFightOnMap(page: Page): Promise<void> {
   const gate = await gateByName(page, 'Goblin Den');
-  await page.locator(`#view-gates .gate[data-id="${gate.id}"] [data-act=encounter]`).click();
+  await gateAct(page, page.locator(`#view-gates .gate[data-id="${gate.id}"]`), 'encounter', true);
   await page.locator('[aria-modal="true"] [data-apply]').click();
   await expect(page.locator('#view-combat .mp-tok.now')).toHaveCount(1);
 }

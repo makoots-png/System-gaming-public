@@ -16,6 +16,7 @@ import {
   createRoom,
   dismissAll,
   expect,
+  gateAct,
   go,
   gmSection,
   inspectHunter,
@@ -164,7 +165,7 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
     const card = gm.locator('#view-gates .gate', { hasText: STARTER_GATE.name });
     await expect(card.locator('[data-wave-head="1"]')).toHaveText('Wave 1');
     await expect(card.locator('[data-wave-head="2"]')).toHaveText('Wave 2');
-    await card.locator('[data-act="enter"]').tap();
+    await gateAct(gm, card, 'enter');
     await expect(card.locator('.gt-chip.st-raiding')).toHaveText('Raiding');
 
     await go(gm, 'gm');
@@ -176,7 +177,7 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
     await answerWindow(p1, 'GATE ENTERED');
 
     await go(gm, 'gates');
-    await card.locator('[data-act="encounter"]').tap();
+    await gateAct(gm, card, 'encounter');
     const dlg = gm.locator('[aria-modal="true"]');
     await expect(dlg.locator('[data-wave-pick] input[name="wave"][value="1"]')).toBeChecked();
     await dlg.locator('[data-apply]').tap();
@@ -213,7 +214,7 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
     // Wave 2 fight
     await go(gm, 'gates');
     const card = gm.locator('#view-gates .gate', { hasText: STARTER_GATE.name });
-    await card.locator('[data-act="encounter"]').tap();
+    await gateAct(gm, card, 'encounter');
     const dlg = gm.locator('[aria-modal="true"]');
     await expect(dlg.locator('[data-wave-pick] input[name="wave"][value="2"]')).toBeChecked();
     await dlg.locator('[data-apply]').tap();
@@ -262,7 +263,7 @@ test('full GM + remote player room run of The Empty Seat reaches unique-class pi
     // Clear Tidewall Cannery Gate.
     await go(gm, 'gates');
     const card = gm.locator('#view-gates .gate', { hasText: STARTER_GATE.name });
-    await card.locator('[data-act="clear"]').tap();
+    await gateAct(gm, card, 'clear');
     await card.locator('.gt-panel[data-form="clear"] button[type="submit"]').tap();
     await dismissAll(gm);
     await dismissAll(p1);
@@ -312,10 +313,10 @@ test('solo GM run of The Empty Seat spends Tessa Corbin\'s 12 points, clears bot
   await test.step('running Wave 1 then Wave 2 on Tidewall Cannery Gate lets all 4 sample hunters claim 3 Mythics + 1 Epic and reach Cap: none', async () => {
     await go(gm, 'gates');
     const card = gm.locator('#view-gates .gate', { hasText: STARTER_GATE.name });
-    await card.locator('[data-act="enter"]').tap();
+    await gateAct(gm, card, 'enter');
 
     // Wave 1: no Gate cleared? modal
-    await card.locator('[data-act="encounter"]').tap();
+    await gateAct(gm, card, 'encounter');
     await gm.locator('[aria-modal="true"] [data-apply]').tap();
     await finishCurrentFight(gm);
     await dismissAll(gm);
@@ -323,7 +324,7 @@ test('solo GM run of The Empty Seat spends Tessa Corbin\'s 12 points, clears bot
 
     // Wave 2: triggers Gate cleared? + Lift cap and offer classes
     await go(gm, 'gates');
-    await card.locator('[data-act="encounter"]').tap();
+    await gateAct(gm, card, 'encounter');
     await expect(gm.locator('[aria-modal="true"] [data-wave-pick] input[name="wave"][value="2"]')).toBeChecked();
     await gm.locator('[aria-modal="true"] [data-apply]').tap();
     await finishCurrentFight(gm);
@@ -342,7 +343,7 @@ test('solo GM run of The Empty Seat spends Tessa Corbin\'s 12 points, clears bot
 
     // Clear gate and verify every sample hunter shows Cap: none and reached at least Level 3.
     await go(gm, 'gates');
-    await card.locator('[data-act="clear"]').tap();
+    await gateAct(gm, card, 'clear');
     await card.locator('.gt-panel[data-form="clear"] button[type="submit"]').tap();
     await dismissAll(gm);
 
@@ -365,17 +366,17 @@ test('clear-before-offer recovery on Tidewall Cannery Gate keeps Lift cap and of
 
   await go(gm, 'gates');
   const card = gm.locator('#view-gates .gate', { hasText: STARTER_GATE.name });
-  await card.locator('[data-act="enter"]').tap();
+  await gateAct(gm, card, 'enter');
 
   // Wave 1 settles without triggering clear or offer.
-  await card.locator('[data-act="encounter"]').tap();
+  await gateAct(gm, card, 'encounter');
   await gm.locator('[aria-modal="true"] [data-apply]').tap();
   await finishCurrentFight(gm);
   await dismissAll(gm);
 
   // Wave 2 settles with Head Usher down -> GM taps Mark gate cleared BEFORE offering classes.
   await go(gm, 'gates');
-  await card.locator('[data-act="encounter"]').tap();
+  await gateAct(gm, card, 'encounter');
   await gm.locator('[aria-modal="true"] [data-apply]').tap();
   await finishCurrentFight(gm);
   const clearedDlg = await waitForGateClearedModal(gm);

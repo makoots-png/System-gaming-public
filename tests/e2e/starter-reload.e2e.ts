@@ -9,6 +9,7 @@ import {
   createRoom,
   dismissAll,
   expect,
+  gateAct,
   go,
   gmTab,
   gmSection,
@@ -199,7 +200,7 @@ test('after clearing Tidewall Cannery Gate, Load starter campaign prompts to add
     await go(gm, 'gates');
     const card = gm.locator(`#view-gates .gate[data-id="${firstGateId}"]`);
     await expect(card).toBeVisible();
-    await card.locator('[data-act=clear]').tap();
+    await gateAct(gm, card, 'clear');
     const cform = card.locator('form[data-form=clear]');
     await expect(cform).toBeVisible();
     await cform.locator('button[type=submit]').tap();

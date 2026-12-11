@@ -1,7 +1,7 @@
 // Parametrized browser round-trip suite: open a worst-case saved value in every maker and editor, save it unchanged,
 // and assert nothing was lost or altered. Grouped into three sessions (Workshop makers, Non-Workshop GM editors,
 // Player-role editors) to keep browser boot cost low while verifying every E2E entry in ROUNDTRIP_REGISTRY.
-import { test, expect, onboardGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, inspectHunter, type WorkshopTab } from './helpers.ts';
+import { test, expect, onboardGM, onboardPlayer, go, statusTab, workshopTab, gmSection, gmRulesAdvanced, inspectHunter, gateAct, type WorkshopTab } from './helpers.ts';
 import { giveTitle } from '../../src/core/hunter/record.ts';
 import { newHunter } from '../../src/core/hunter/hunter.ts';
 import { RULES } from '../../src/core/rules.ts';
@@ -383,7 +383,7 @@ test('Non-Workshop GM editors: quest, gate, clear preset, title, guild, rules ov
 
   await test.step('gate clear preset editor (xp, gold, crystal, checked/unchecked item destinations)', async () => {
     const card = page.locator(`#view-gates .gate[data-id="${gate.id}"]`);
-    await card.locator('[data-act="preset"]').tap();
+    await gateAct(page, card, 'preset');
     const form = card.locator('form[data-form="preset"]');
     await expect(form).toBeVisible();
     await form.locator('input[name="xp"]').dispatchEvent('change');
@@ -397,7 +397,7 @@ test('Non-Workshop GM editors: quest, gate, clear preset, title, guild, rules ov
 
   await test.step('save as ready gate blueprint (preserves map, monsters, boss, difficulty, solo, notes, preset items; strips live state and hunter assignments)', async () => {
     const card = page.locator(`#view-gates .gate[data-id="${gate.id}"]`);
-    await card.locator('[data-act="save-ready"]').tap();
+    await gateAct(page, card, 'save-ready');
     const dlg = page.locator('.sys-overlay.show .sys-window');
     await expect(dlg).toBeVisible();
     await dlg.locator('.sys-actions button.primary').tap();

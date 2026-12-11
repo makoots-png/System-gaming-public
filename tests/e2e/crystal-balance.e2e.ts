@@ -4,7 +4,7 @@ import { CRYSTAL_WORDS, clearCrystalEach } from '../../src/core/hunter/crystal.t
 import { PRESET_WORDS } from '../../src/core/gates/preset.ts';
 import { RULES, rulesOf } from '../../src/core/rules.ts';
 import { crystalLines } from '../../src/core/rules-text.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, activeHunter, gateByName } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, statusTab, gmAction, activeHunter, gateByName, gateAct } from './helpers.ts';
 
 const HUNTER = 'Kira Crystal';
 const exchangeWin = (page: Page) => page.locator('.sys-overlay.show', { hasText: CRYSTAL_WORDS.modalTitle });
@@ -27,7 +27,7 @@ test('player earns mana crystal from a clear, sells at Bureau when debt-free and
   await test.step('GM clears world gate and player receives mana crystal alongside gold', async () => {
     await go(gm, 'gates');
     const card = gm.locator(`.gate[data-id="${gate.id}"]`);
-    await card.locator('[data-act="clear"]').tap();
+    await gateAct(gm, card, 'clear');
     const form = card.locator('form[data-form="clear"]');
     // Select only the remote player hunter
     const boxes = form.locator('input[name="hid"]');
@@ -172,7 +172,7 @@ test('GM can adjust, edit, award, and pre-set mana crystal per hunter', async ({
   const gate = await gateByName(gm, 'Goblin Den');
   await go(gm, 'gates');
   const card = gm.locator(`.gate[data-id="${gate.id}"]`);
-  await card.locator('[data-act="preset"]').tap();
+  await gateAct(gm, card, 'preset');
   const pForm = card.locator('form[data-form="preset"]');
   const crInput = pForm.locator('input[name="crystal"]');
   await crInput.fill('35');
@@ -180,7 +180,7 @@ test('GM can adjust, edit, award, and pre-set mana crystal per hunter', async ({
   await expect(card.locator('[data-preset-summary]')).toContainText('35 mana crystal');
   await pForm.locator('[data-act="cancel-panel"]').tap();
 
-  await card.locator('[data-act="clear"]').tap();
+  await gateAct(gm, card, 'clear');
   const cForm = card.locator('form[data-form="clear"]');
   await expect(cForm).toContainText('35 mana crystal');
   await cForm.locator('button[type="submit"]').tap();

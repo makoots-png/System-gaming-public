@@ -642,7 +642,7 @@ export async function gateByName(page: Page, name: string): Promise<{ id: string
  */
 export async function startGoblinDenFight(page: Page, hunters: string[] = ['Brakk Ironhide', 'Mira Vale']): Promise<{ id: string; xp: number }> {
   const gate = await gateByName(page, 'Goblin Den');
-  await page.locator(`#view-gates .gate[data-id="${gate.id}"] [data-act=encounter]`).tap();
+  await gateAct(page, page.locator(`#view-gates .gate[data-id="${gate.id}"]`), 'encounter');
   await page.locator('[aria-modal="true"] [data-apply]').tap();
   await expect(page.locator('#view-combat .cmb-row.cur')).toHaveCount(1);
   await page.evaluate(names => hunterApp.store.update((d: any) => {
@@ -701,4 +701,30 @@ export async function enableEditMode(page: Page, scope?: Locator): Promise<void>
   await expect(btn).toBeVisible();
   if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.tap();
   await expect(btn).toHaveAttribute('aria-pressed', 'true');
+}
+
+const GATE_ACT_LABELS = {
+  'quick-start': 'Quick start',
+  encounter: 'Start fight',
+  clear: 'Clear gate',
+  enter: 'Mark as raiding',
+  preset: 'Set clear rewards',
+  edit: 'Edit',
+  'save-ready': 'Save as ready gate',
+  close: 'Close gate',
+  delete: 'Delete',
+} as const;
+
+/** Triggers a gate card action: inline when shown on the card, otherwise via the card's "⋯" overflow menu. */
+export async function gateAct(page: Page, card: Locator, act: keyof typeof GATE_ACT_LABELS, mouse = false): Promise<void> {
+  const press = (loc: Locator) => (mouse ? loc.click() : loc.tap());
+  const inline = card.locator(`[data-act="${act}"]`);
+  if (await inline.count()) {
+    await press(inline);
+    return;
+  }
+  await press(card.locator('[data-act="more"]'));
+  const menu = page.locator('.sys-overlay.show .sys-window');
+  await expect(menu).toBeVisible();
+  await press(menu.locator('.sys-actions button').getByText(GATE_ACT_LABELS[act], { exact: true }));
 }
