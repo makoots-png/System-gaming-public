@@ -1557,7 +1557,7 @@ test('a view keeps no machine in flags: its closure state is counted per file, a
     'src/views/ui.js': { count: 5, why: 'the audio context, a style element and the toast box (locals of two functions), the windows (src/core/windows.ts, moved only by `move`), the count of windows made, for their ids' },
     'src/views/reward-editor.js': { count: 4, why: 'the reward editor\'s rows, the numbers typed and the line it says, and a draw\'s locals (body, head)' },
     'src/views/hunter.js': { count: 6, why: 'the hunter and level the sheet drew last, the title being edited and the hunter it was for, the hunter the System raise window last opened for, the active hunter\'s last life state for the alive-to-dead Status tab switch, and locals of two functions (grantWrite\'s out, confirmAllocation\'s done)' },
-    'src/views/io.js': { count: 2, why: 'locals of two functions (report, raw)' },
+    'src/views/io.js': { count: 3, why: "locals of two functions: the merge's report (merged), the import window's loaded pack and its read ticket (loaded, seq)" },
     'src/views/bestiary.js': { count: 1, why: 'a draw\'s locals (pool, unknown)' },
     'src/views/forge.js': { count: 1, why: 'the app, set by register for the module\'s helpers' },
     'src/views/gates.js': { count: 4, why: 'the room\'s solo rules this player phone last ticked on (soloSig), the room\'s world doc this GM phone merged last, the solo run machine\'s value (runPhase, its states are core gates/solo-run.ts), and a function\'s local (moved)' },

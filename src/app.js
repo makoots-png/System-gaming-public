@@ -15,6 +15,7 @@ import { isReadOnlyWhy } from './core/store-life.ts';
 import { available } from './core/hunter/progress.ts';
 import { compareTimes } from './core/day.ts';
 import { gmWords } from './core/sync/word.ts';
+import { isPackHash } from './core/pack-link.ts';
 import { PANEL_DEFAULTS, VIEW_DEFAULTS } from './views/app.ts';
 import * as ui from './views/ui.js';
 import * as editGuard from './views/edit-guard.ts';
@@ -306,6 +307,7 @@ $('rules-toggle')?.addEventListener('click', () => {
 
 // ── routing / mounting ──
 let current = null; const sections = new Map();
+let pendingPackHash = null;
 
 /** The active sub-tab id for view `id`, or null when `id` declares no sub-tabs. */
 function activeTab(id) {
@@ -407,6 +409,18 @@ function renderView(v, when) {
 
 function route() {
   if ((store.readOnly || updateNow().at === 'stuck') && current !== null) return;
+  if (isPackHash(location.hash)) {
+    const packHash = location.hash;
+    const target = current || (role() === 'gm' ? 'workshop' : 'status');
+    history.replaceState(history.state, '', location.pathname + location.search + '#/' + target);
+    if (current === null) {
+      pendingPackHash = packHash;
+    } else {
+      ui.went();
+      void app.api.share.openLink(packHash);
+      return;
+    }
+  }
   ui.went();
   const m = /^#\/([\w-]+)/.exec(location.hash);
   let id = m ? m[1] : role() === 'gm' ? 'gm' : 'status'; // with no view in the address a GM opens on the GM view, a player on Status
@@ -789,3 +803,8 @@ apis.booted();
 renderHeader();
 route();
 app.emit('ready');
+if (pendingPackHash) {
+  const packHash = pendingPackHash;
+  pendingPackHash = null;
+  if (!store.readOnly && updateNow().at !== 'stuck') void app.api.share.openLink(packHash);
+}

@@ -5,7 +5,7 @@
 // Edit open the kind's maker (forge.js, loot.js, skills.js, bestiary.js, npc-maker.js, map-maker.js, feat-maker.js,
 // story-maker.js, and for a bundle `bundleMaker` in reward-editor.js), which saves through the kind's parser; Duplicate
 // and Delete write the library here. `WORKSHOP_KINDS` is the single source of truth shared with GM Prep's Make row
-// (gm.js). Share shows one entry's code, and Share custom content at the top shares many (app.api.share, io.js). The
+// (gm.js). Share shows one entry's code or link, Share at the top shares many, and Import opens the unified import window (app.api.share, io.js). The
 // Bestiary keeps the full monster list.
 import { oneOf } from '../core/one-of.ts';
 import { BUILT_IN_STATUSES } from '../core/registry/statuses.ts';
@@ -102,7 +102,7 @@ export function register(app) {
   const isBuiltInFeat = key => BUILT_IN_FEATS.some(([k]) => k === key);
 
   ui.css('workshop', `
-.ws-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-top h2{flex:1 1 auto;margin:0}.ws-top button{min-height:var(--ctl-h)}
+.ws-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-top h2{flex:1 1 auto;margin:0}.ws-top-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ws-top button{min-height:var(--ctl-h)}
 .ws-bar{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .ws-search{display:flex;flex-direction:column;gap:4px}
 .ws-search-row{display:flex;align-items:center;gap:6px}
@@ -555,7 +555,7 @@ export function register(app) {
   app.registerView({
     id: 'workshop', label: 'Workshop', icon: '⚒', order: 62, gmOnly: true, tabs: WORKSHOP_TABS,
     mount(el) {
-      el.innerHTML = `<div class="ws-top"><h2>Workshop</h2><button type="button" data-share-all>Share custom content</button></div>
+      el.innerHTML = `<div class="ws-top"><h2>Workshop</h2><div class="ws-top-acts"><button type="button" data-import-pack>Import</button><button type="button" data-share-all>Share</button></div></div>
         <div data-ws-warns></div>
         <div class="ws-bar">
           <div class="ws-search" role="search">
@@ -618,6 +618,7 @@ export function register(app) {
         if (b.hasAttribute('data-bestiary')) { app.go('bestiary'); return; }
         if (b.hasAttribute('data-open-gates')) { app.go('gates'); return; }
         if (b.hasAttribute('data-open-shop')) { void A().inventory.openShopEditor(); return; }
+        if (b.hasAttribute('data-import-pack')) { void A().share.openImport(); return; }
         if (b.hasAttribute('data-share-all')) { void A().share.open(); return; }
         if (b.dataset.catResolve) { A().sync.resolveCatalog(b.dataset.catResolve === 'theirs' ? 'theirs' : 'mine'); return; }
         const kind = b.closest('[data-ws]') && b.closest('[data-ws]').dataset.ws; if (!kind) return;

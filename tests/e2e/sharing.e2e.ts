@@ -367,3 +367,160 @@ test('Library full window gives trimmed ready gates their own sentence beside sk
   await expect(fullWin.locator('.sys-lines')).toContainText('Ready gate "Ash Fang Lair": imported without linked monsters, NPCs, or map because their lists were full');
   await answerWindow(fullPhone, 'Some did not fit', 'Close');
 });
+
+test('Workshop Import accepts a pasted code or a pack file in one window with live preview', async ({ device }) => {
+  const gm = await gmWithContent(device, 'gm-ws-imp-src');
+  const code = await codeFor(gm, 'Everything (5)');
+  await go(gm, 'workshop');
+  await gm.locator('#view-workshop [data-share-all]').tap();
+  await answerWindow(gm, 'Share custom content', 'Everything (5)');
+  const dl = gm.waitForEvent('download');
+  await answerWindow(gm, 'Share as', 'Save a file');
+  const filePath = (await (await dl).path()) ?? '';
+
+  const other = await freshGM(device, 'gm-ws-imp-dst');
+  const before = await content(other);
+  await go(other, 'workshop');
+
+  await test.step('Import sits beside Share; damaged text shows inline error and keeps Add disabled', async () => {
+    await expect(other.locator('#view-workshop [data-import-pack]')).toHaveText('Import');
+    await expect(other.locator('#view-workshop [data-share-all]')).toHaveText('Share');
+    await other.locator('#view-workshop [data-import-pack]').tap();
+    const w = win(other, 'Import custom content');
+    await expect(w).toBeVisible();
+    await expect(w.locator('.sys-actions button', { hasText: 'Add alongside existing' })).toBeDisabled();
+    await w.locator('[data-imp-code]').fill('HS1.cutshort');
+    await w.locator('[data-imp-read]').tap();
+    await expect(w.locator('[data-imp-err]')).toContainText('This code is damaged or cut short. Copy the whole code again.');
+    await expect(w.locator('.sys-actions button', { hasText: 'Add alongside existing' })).toBeDisabled();
+  });
+
+  await test.step('pasting a valid code reveals the live preview and enables one-tap Add', async () => {
+    const w = win(other, 'Import custom content');
+    await w.locator('[data-imp-code]').fill(code);
+    await expect(w.locator('[data-imp-preview]')).toBeVisible();
+    await expect(w.locator('[data-imp-lines] li')).toHaveText(['Statuses: 1', 'Items: 1', 'Skills: 1', 'Monsters: 1', 'Bundles: 1']);
+    await expect(w.locator('.sys-actions button', { hasText: 'Add alongside existing' })).toBeEnabled();
+    await answerWindow(other, 'Import custom content', 'Add alongside existing');
+    expect(added(before, await content(other))).toEqual(ALL_FIVE);
+  });
+
+  await test.step('picking a pack file in the same Workshop Import window previews and imports it', async () => {
+    const third = await freshGM(device, 'gm-ws-imp-file');
+    const beforeFile = await content(third);
+    await go(third, 'workshop');
+    await third.locator('#view-workshop [data-import-pack]').tap();
+    const w = win(third, 'Import custom content');
+    await w.locator('[data-imp-file]').setInputFiles(filePath);
+    await expect(w.locator('[data-imp-preview]')).toBeVisible();
+    await expect(w.locator('[data-imp-lines] li')).toHaveText(['Statuses: 1', 'Items: 1', 'Skills: 1', 'Monsters: 1', 'Bundles: 1']);
+    await answerWindow(third, 'Import custom content', 'Add alongside existing');
+    expect(added(beforeFile, await content(third))).toEqual(ALL_FIVE);
+  });
+});
+
+test('a #pack= share link opens the import preview on one tap, strips the hash, and handles damaged links safely', async ({ device }) => {
+  const gm = await gmWithContent(device, 'gm-link-src');
+  await gm.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await go(gm, 'workshop');
+  await gm.locator('#view-workshop [data-share-all]').tap();
+  await answerWindow(gm, 'Share custom content', 'Everything (5)');
+  await answerWindow(gm, 'Share as', 'Show a code');
+  const shareWin = win(gm, 'Share code');
+  await expect(shareWin.locator('[data-pack-copy-link]')).toBeVisible();
+  await shareWin.locator('[data-pack-copy-link]').tap();
+  await expect(shareWin.locator('[data-pack-copy-link]')).toHaveText('Link copied');
+  const link = await gm.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/#pack=HS1\.[A-Za-z0-9_-]+\.[0-9a-f]{8}$/);
+  await answerWindow(gm, 'Share code', 'Close');
+
+  const friend = await freshGM(device, 'gm-link-dst');
+  const before = await content(friend);
+  await test.step('opening the #pack= link on a cold load lands on #/workshop with the preview open, backs up, and imports on Add', async () => {
+    await friend.goto('about:blank');
+    await friend.goto(link);
+    const w = win(friend, 'Import custom content');
+    await expect(w).toBeVisible();
+    expect(await friend.evaluate(() => location.hash)).toBe('#/workshop');
+    expect(await previewLines(friend)).toEqual(['Statuses: 1', 'Items: 1', 'Skills: 1', 'Monsters: 1', 'Bundles: 1']);
+    await answerWindow(friend, 'Import custom content', 'Add alongside existing');
+    expect(added(before, await content(friend))).toEqual(ALL_FIVE);
+    expect(await friend.evaluate(() => hunterApp.store.backups()[0].reason)).toBe('pre-import');
+  });
+
+  await test.step('a phone that is not onboarded finishes setup first, then opens the pack preview automatically', async () => {
+    const fresh = (await device('unboarded-link-dst')).page;
+    await fresh.goto(link);
+    await expect(fresh.locator('.ob-overlay')).toBeVisible();
+    await expect(win(fresh, 'Import custom content')).toHaveCount(0);
+    await fresh.locator('.ob-overlay [data-gm]').tap();
+    await fresh.locator('.ob-overlay [data-gmoffline]').tap();
+    await expect(fresh.locator('.ob-overlay')).toHaveCount(0);
+    const w = win(fresh, 'Import custom content');
+    await expect(w).toBeVisible();
+    expect(await previewLines(fresh)).toEqual(['Statuses: 1', 'Items: 1', 'Skills: 1', 'Monsters: 1', 'Bundles: 1']);
+    await answerWindow(fresh, 'Import custom content', 'Add alongside existing');
+    const lib = await content(fresh);
+    expect(lib.labels).toContain('Frostbite');
+    expect(lib.items).toContain('Frost Bomb');
+    expect(lib.skills).toContain('Ice Spike');
+    expect(lib.monsters).toContain('Ice Warden');
+    expect(lib.rewards).toContain('Wolf hunt');
+  });
+
+  await test.step('opening a damaged #pack= link opens the Import window with an inline error and changes nothing', async () => {
+    const beforeLib = JSON.stringify((await save(friend)).library);
+    await friend.evaluate(() => { location.hash = '#pack=HS1.cutshort'; });
+    const w = win(friend, 'Import custom content');
+    await expect(w).toBeVisible();
+    await expect(w.locator('[data-imp-err]')).toContainText('This code is damaged or cut short. Copy the whole code again.');
+    await expect(w.locator('[data-imp-code]')).toBeVisible();
+    await answerWindow(friend, 'Import custom content', 'Cancel');
+    expect(JSON.stringify((await save(friend)).library)).toBe(beforeLib);
+  });
+});
+
+test('a pack past the link length limit offers Save a file instead of Copy link, and Backups prints the live backupCap', async ({ device }) => {
+  const gm = await freshGM(device, 'gm-big-pack');
+  await gm.evaluate(() => {
+    let seed = 1337;
+    const rand = (n: number) => {
+      let out = '';
+      for (let k = 0; k < n; k++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; out += String.fromCharCode(65 + (seed % 26)); }
+      return out;
+    };
+    hunterApp.store.update((d: any) => {
+      d.gates = [];
+      d.monsters = Array.from({ length: 40 }, (_, i) => ({
+        id: `m95${i}`, name: `Rift Behemoth ${i + 1} ${rand(8)}`, rank: 'B', type: 'Beast',
+        archetype: 'brute', kind: 'normal', tweak: {}, abilities: [], notes: [rand(80)],
+        xp: 400 + i, extractable: true, desc: rand(140),
+        statuses: [], loot: { gold: 0, items: [] },
+      }));
+    }, 'test-setup');
+  });
+
+  await go(gm, 'workshop');
+  await gm.locator('#view-workshop [data-share-all]').tap();
+  await answerWindow(gm, 'Share custom content', 'Everything');
+  await answerWindow(gm, 'Share as', 'Show a code');
+  const w = win(gm, 'Share code');
+  await expect(w).toContainText('link limit');
+  await expect(w.locator('[data-pack-copy-link]')).toHaveCount(0);
+  await expect(w.locator('[data-pack-save-file]')).toBeVisible();
+  const dl = gm.waitForEvent('download');
+  await w.locator('[data-pack-save-file]').tap();
+  const file = await dl;
+  expect(file.suggestedFilename()).toMatch(/^hunter-library-\d{4}-\d{2}-\d{2}\.json$/);
+  await answerWindow(gm, 'Share code', 'Close');
+
+  await test.step('Settings > Save & Backup prints the live backupCap instead of hardcoded 8', async () => {
+    await go(gm, 'data');
+    const note = gm.locator('#view-settings [data-backup-cap-note]');
+    await expect(note).toContainText('The newest 8 backups are kept.');
+    await gm.evaluate(() => hunterApp.store.update((d: any) => { d.rulesOverrides = { ...(d.rulesOverrides || {}), backupCap: 12 }; }, 'test-setup'));
+    await expect(note).toContainText('The newest 12 backups are kept.');
+    await gm.evaluate(() => hunterApp.store.update((d: any) => { d.rulesOverrides = { ...(d.rulesOverrides || {}), backupCap: 1 }; }, 'test-setup'));
+    await expect(note).toContainText('The newest backup is kept.');
+  });
+});

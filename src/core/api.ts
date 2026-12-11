@@ -870,12 +870,16 @@ export type SyncApi = {
   fetchRoomBackup(): Promise<BackupFetchResult>;
 };
 
-/** Sharing the GM's custom content (src/views/io.js): a pack as a code or a file (src/core/pack.ts). */
+/** Sharing and importing the GM's custom content (src/views/io.js): a pack as a code, a #pack= link, or a file (src/core/pack.ts). */
 export type ShareApi = {
-  /** Asks what to share (everything or one kind) and how (a code or a file), then shows the code or saves the file. */
+  /** Asks what to share (everything or one kind) and how (a code or a file), then shows the code/link or saves the file. */
   open(): Promise<void>;
-  /** Shows the code of a pack that holds one library entry (a status by its key, a monster by its id) and the statuses it names. */
+  /** Shows the code and optional #pack= link of a pack that holds one library entry (a status by its key, a monster by its id) and the statuses it names. */
   entry(kind: PackKind, id: string): Promise<void>;
+  /** Opens the unified Import custom content window (pasted HS1 code/#pack= link or pack file with live preview). Answers whether a pack was imported. */
+  openImport(): Promise<boolean>;
+  /** Reads a #pack= link or hash and opens the Import custom content window on its preview (or inline error). Answers whether a pack was imported. */
+  openLink(hash: string): Promise<boolean>;
 };
 
 /** The coin call (src/views/coin.js, src/core/coin.ts). */

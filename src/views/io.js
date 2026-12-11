@@ -8,6 +8,7 @@ import { withResetHour, withSound } from '../core/settings.ts';
 import { rename } from '../core/hunter/record.ts';
 import { withImportedHunters } from '../core/hunter/imported.ts';
 import { PACK_CAP, PACK_KINDS, PACK_WORDS, libraryFullWarning, mergePack, packCounts, packOf, parsePack } from '../core/pack.ts';
+import { makePackLink, parsePackLink } from '../core/pack-link.ts';
 import { canCode, makeCode, readCode } from '../edge/pack-code.ts';
 import { oneOf } from '../core/one-of.ts';
 import * as motion from './motion.ts';
@@ -44,6 +45,17 @@ const CODE_ERROR = {
   newer: 'This code is from a newer version of the app. Update the app, then try again.',
   older: 'This code is from an older version and cannot be imported. Ask for a new share code from the current version, or create it fresh in the Workshop.',
 };
+const FILE_ERROR = {
+  newer: 'This file is from a newer version of the app.',
+  older: 'This file is from an older version and cannot be imported. Export it again from the current version, or create it fresh in the Workshop.',
+  'not-a-pack': 'This file does not contain custom content.',
+};
+/** Plain note showing the live `backupCap` rule on the Backups panel. */
+const backupCapNote = cap => `${cap === 1 ? 'The newest backup is kept.' : `The newest ${cap} backups are kept.`} One is taken automatically on the first load of each day.`;
+const parseJson = text => {
+  try { return JSON.parse(text); }
+  catch { return null; } // malformed JSON is handled by the caller's import error
+};
 /** The custom content of a campaign file, read as a pack: its library (with gate designs packed by index) and its monsters. */
 const campaignPack = save => parsePack(packOf(save, save.savedAt || ''));
 const flash = (b, t) => { if (!b.dataset.lbl) b.dataset.lbl = b.textContent; b.textContent = t; clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = b.dataset.lbl; }, 2000); };
@@ -55,14 +67,63 @@ export function register(app) {
   // ── sharing custom content ──
   const libraryCounts = () => { const s = store.get(); return packCounts({ ...s.library, monsters: s.monsters }); };
   const docCounts = doc => { const r = parsePack(doc); return r.ok ? packCounts(r.pack) : libraryCounts(); };
-  /** The window with a pack's code in a text box and Copy. */
+  function savePackFile(doc) {
+    download(`hunter-library-${localDate(new Date())}.json`, JSON.stringify(doc, null, 2));
+    ui.toast('System', `Saved a file with ${summary(docCounts(doc))}.`);
+  }
+  /** The window with a pack's code, optional #pack= link (within PACK_LINK_MAX), and Copy / Save file controls. */
   async function showCode(doc) {
     if (!canCode()) return void ui.warn({ tag: 'Share error', title: 'Share codes unavailable', body: 'Share codes are unavailable on this device. Save a file instead.' });
     const code = await makeCode(doc);
-    await ui.system({ tag: '! Share', title: 'Share code', body: `This code contains ${summary(docCounts(doc))}. On the other device, open Settings > Save & Backup, paste it under "Paste a code", and tap Read code.`,
-      html: `<textarea class="io-code" readonly rows="${Math.min(12, Math.max(4, Math.ceil(code.length / 36)))}" spellcheck="false" aria-label="Share code" data-pack-code>${ui.esc(code)}</textarea>
-        <div class="data-actions"><button type="button" class="primary" data-pack-copy>Copy code</button></div>`,
-      actions: [{ label: 'Close', value: null, cancel: true }] });
+    const link = makePackLink(`${location.origin}${location.pathname}`, code);
+    const countsText = summary(docCounts(doc));
+    const body = 'url' in link
+      ? `This code contains ${countsText}. Copy the link for one-tap import on another device, or paste the code under Import in the Workshop.`
+      : link.why === 'too-long'
+        ? `This code contains ${countsText}. It is ${ui.fmt(link.length)} characters long, above the ${ui.fmt(link.max)}-character link limit. Save a file instead, or copy the code.`
+        : `This code contains ${countsText}. Copy the code and paste it under Import in the Workshop.`;
+    const actionsHtml = 'url' in link
+      ? `<div class="data-actions"><button type="button" class="primary" data-pack-copy-link>Copy link</button><button type="button" data-pack-copy>Copy code</button></div>
+         <div class="io-link-box" data-pack-link-box hidden>${ui.field('Share link', `<input type="text" class="io-link-in" readonly spellcheck="false" aria-label="Share link" value="${ui.esc(link.url)}" data-pack-link-in>`)}</div>
+         <p class="io-help">Open the link on another device to see a preview before anything changes.</p>`
+      : link.why === 'too-long'
+        ? `<div class="data-actions"><button type="button" class="primary" data-pack-save-file>Save a file</button><button type="button" data-pack-copy>Copy code</button></div>`
+        : `<div class="data-actions"><button type="button" class="primary" data-pack-copy>Copy code</button></div>`;
+    await ui.system({
+      tag: 'Share',
+      title: 'Share code',
+      chrome: 'dialog',
+      body,
+      html: `<textarea class="io-code" readonly rows="${Math.min(12, Math.max(4, Math.ceil(code.length / 36)))}" spellcheck="false" aria-label="Share code" data-pack-code>${ui.esc(code)}</textarea>${actionsHtml}`,
+      actions: [{ label: 'Close', value: null, cancel: true }],
+      drawn(win) {
+        const box = win.querySelector('[data-pack-code]');
+        const copyCodeBtn = win.querySelector('[data-pack-copy]');
+        const copyLinkBtn = win.querySelector('[data-pack-copy-link]');
+        const saveFileBtn = win.querySelector('[data-pack-save-file]');
+        if (copyCodeBtn && box) {
+          copyCodeBtn.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(box.value); flash(copyCodeBtn, 'Copied'); }
+            catch { box.focus(); box.select(); flash(copyCodeBtn, 'Select and copy'); } // the browser refused the clipboard: the code is selected for the GM to copy
+          });
+        }
+        if (copyLinkBtn && 'url' in link) {
+          const shareUrl = link.url;
+          copyLinkBtn.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(shareUrl); flash(copyLinkBtn, 'Link copied'); }
+            catch {
+              // the browser refused the clipboard: reveal and select the share link input for the GM to copy
+              const lb = win.querySelector('[data-pack-link-box]');
+              const inp = win.querySelector('[data-pack-link-in]');
+              if (lb) lb.hidden = false;
+              if (inp) { inp.focus(); inp.select(); }
+              flash(copyLinkBtn, 'Select and copy');
+            }
+          });
+        }
+        if (saveFileBtn) saveFileBtn.addEventListener('click', () => { savePackFile(doc); });
+      },
+    });
   }
   async function shareOpen() {
     const c = libraryCounts(), total = PACK_KINDS.reduce((n, k) => n + c[k], 0);
@@ -70,15 +131,14 @@ export function register(app) {
     /** @type {import('./ui.js').SystemAction[]} */
     const kinds = [{ label: 'Cancel', value: null, cancel: true }, { label: `Everything (${total})`, value: 'all', primary: true },
       ...PACK_KINDS.filter(k => c[k]).map(k => ({ label: `${PACK_WORDS[k][2]} (${c[k]})`, value: k }))];
-    const kind = await ui.system({ tag: '! Share', title: 'Share custom content', body: 'Choose what to share. Shared content never includes hunters or room keys.', layout: 'list', actions: kinds });
+    const kind = await ui.system({ tag: 'Share', title: 'Share custom content', chrome: 'dialog', body: 'Choose what to share. Shared content never includes hunters or room keys.', layout: 'list', actions: kinds });
     if (!kind) return;
-    const how = await ui.system({ tag: '! Share', title: 'Share as', body: 'A code is text you can paste in a message. A file works better for large amounts of content.',
+    const how = await ui.system({ tag: 'Share', title: 'Share as', chrome: 'dialog', body: 'A code or link can be pasted in a message. A file works better for large amounts of content.',
       actions: [{ label: 'Cancel', value: null, cancel: true }, { label: 'Save a file', value: 'file' }, { label: 'Show a code', value: 'code', primary: true }] });
     if (!how) return;
     const doc = packOf(store.get(), new Date().toISOString(), kind);
     if (how === 'code') return void await showCode(doc);
-    download(`hunter-library-${localDate(new Date())}.json`, JSON.stringify(doc, null, 2));
-    ui.toast('System', `Saved a file with ${summary(docCounts(doc))}.`);
+    savePackFile(doc);
   }
   /**
    * Whether to go on although storage was too full to back up the current save first (`store.backupNow` answered false,
@@ -91,11 +151,8 @@ export function register(app) {
     return r === 'unkept' && await goOnUnbacked(what) ? go(true) : r;
   }
 
-  /**
-   * The preview of a pack read by `parsePack` (what it holds, what was refused and why), then Add or Replace: a backup,
-   * and one store update that merges it through `mergePack`. Answers whether it was merged.
-   */
-  async function importPack(r, o = {}) {
+  /** Builds preview counts and bullet lines for a parsed pack. */
+  function packPreview(r) {
     const kept = packCounts(r.pack), n = total(kept);
     const lines = PACK_KINDS.filter(k => kept[k]).map(k => `${PACK_WORDS[k][2]}: ${kept[k]}`);
     for (const k of PACK_KINDS) {
@@ -103,11 +160,10 @@ export function register(app) {
       if (unreadable) lines.push(`Refused: ${unreadable} ${w(unreadable)} that could not be read`);
       if (over) lines.push(`Skipped: ${over} ${w(over)} over the ${PACK_CAP[k]} share limit`);
     }
-    if (!n) { await ui.warn({ tag: 'Import error', title: 'Nothing to import', body: 'No readable custom content was found in this file or code.', lines }); return false; }
-    const mode = await ui.system({ tag: '! Import', title: o.title || 'Import custom content',
-      body: (o.body ? o.body + ' ' : '') + 'Tap Add alongside existing to keep your entries and add these (duplicates get numbered, like "Frostbite 2"). Tap Replace matching entries to overwrite entries with the same name. Your save is backed up first.',
-      lines, actions: [{ label: o.skip || 'Cancel', value: null, cancel: true }, { label: 'Replace matching entries', value: 'replace', danger: true }, { label: 'Add alongside existing', value: 'add', primary: true }] });
-    if (mode !== 'add' && mode !== 'replace') return false;
+    return { kept, n, lines };
+  }
+  /** Backs up the save and merges a parsed pack under `mode`, then shows the toast and any Library full warning. */
+  async function applyPackMerge(r, mode) {
     const backedUp = store.backupNow('pre-import');
     if (!backedUp && !(await goOnUnbacked('Import'))) return false;
     let merged = null;
@@ -122,9 +178,169 @@ export function register(app) {
     if (full) await ui.warn({ tag: 'Library full', title: 'Some did not fit', body: full.body, lines: full.lines });
     return true;
   }
+  /** Reads a pasted HS1 code or #pack= link through `parsePackLink`, `readCode`, and `parsePack`. */
+  async function decodePackText(text) {
+    const code = parsePackLink(text);
+    if (!code) return { ok: false, why: 'no-code' };
+    const c = await readCode(code);
+    return c.ok ? parsePack(c.value) : c;
+  }
+  /** Reads a picked pack JSON file through `parsePack`. */
+  async function decodePackFile(file) {
+    if (file.size > MAX_IMPORT) return { ok: false, error: 'Files over 5 MB are not accepted.' };
+    const text = await readFile(file);
+    const raw = parseJson(text);
+    if (isObj(raw) && raw.kind === 'library') {
+      const r = parsePack(raw);
+      return 'why' in r ? { ok: false, error: FILE_ERROR[r.why] } : r;
+    }
+    if (store.read(text).ok) return { ok: false, error: 'This is a campaign or hunter file, not a custom content pack. Open Settings > Save & Backup to import it.' };
+    return { ok: false, error: FILE_ERROR['not-a-pack'] };
+  }
+  const MERGE_HELP = 'Tap Add alongside existing to keep your entries and add these (duplicates get numbered, like "Frostbite 2"). Tap Replace matching entries to overwrite entries with the same name. Your save is backed up first.';
+  /**
+   * The one Import custom content window: takes a pre-parsed pack (`loaded`, from Settings or a campaign file),
+   * a `#pack=` link (`link`), or opens blank for Workshop Import (paste a code/link or pick a pack file with live preview).
+   * Answers whether a pack was merged.
+   */
+  async function openImportWindow(opts = {}) {
+    const initial = { loaded: null, error: '', extraLines: [], sourceHidden: false };
+    if (opts.loaded) {
+      const p = packPreview(opts.loaded);
+      if (!p.n) { await ui.warn({ tag: 'Import error', title: 'Nothing to import', body: 'No readable custom content was found in this file or code.', lines: p.lines }); return false; }
+      initial.loaded = opts.loaded;
+      initial.sourceHidden = true;
+    } else if (opts.link !== undefined) {
+      const r = await decodePackText(opts.link);
+      if ('why' in r) {
+        initial.error = CODE_ERROR[r.why];
+      } else {
+        const p = packPreview(r);
+        if (!p.n) {
+          initial.error = 'No readable custom content was found in this file or code.';
+          initial.extraLines = p.lines;
+        } else {
+          initial.loaded = r;
+          initial.sourceHidden = true;
+        }
+      }
+    }
+    let loaded = initial.loaded;
+    let seq = 0;
+    const pre = loaded ? packPreview(loaded) : null;
+    const bodyText = initial.sourceHidden
+      ? (opts.body ? opts.body + ' ' : '') + MERGE_HELP
+      : 'Paste a share code or link, or pick a pack file. You see a preview before anything changes.';
+    const html = initial.sourceHidden ? '' : `
+      <div class="io-imp-src" data-imp-source>
+        ${ui.field('Paste a code or link', '<textarea class="io-code io-imp-code" rows="2" spellcheck="false" autocomplete="off" placeholder="HS1.… or #pack=…" data-imp-code></textarea>')}
+        <div class="data-actions"><button type="button" data-imp-read>Read code</button></div>
+        ${ui.field('Or pick a pack file', '<input type="file" accept="application/json,.json" data-imp-file>')}
+      </div>
+      <div class="sys-err io-imp-err" role="alert" data-imp-err>${ui.esc(initial.error)}</div>
+      <div class="io-imp-prev" data-imp-preview hidden>
+        <div class="lbl" data-imp-prev-lbl>Preview</div>
+        <ul class="sys-lines" data-imp-lines></ul>
+        <p class="io-help" data-imp-note>${MERGE_HELP}</p>
+      </div>`;
+    const mode = await ui.system({
+      tag: 'Import',
+      title: opts.title || 'Import custom content',
+      chrome: 'dialog',
+      body: bodyText,
+      ...(pre ? { lines: pre.lines } : {}),
+      ...(html ? { html } : {}),
+      actions: [
+        { label: opts.skip || 'Cancel', value: null, cancel: true },
+        { label: 'Replace matching entries', value: 'replace', danger: true },
+        { label: 'Add alongside existing', value: 'add', primary: true },
+      ],
+      drawn(win) {
+        if (initial.sourceHidden) return;
+        const codeBox = win.querySelector('[data-imp-code]');
+        const readBtn = win.querySelector('[data-imp-read]');
+        const fileIn = win.querySelector('[data-imp-file]');
+        const errEl = win.querySelector('[data-imp-err]');
+        const prevBox = win.querySelector('[data-imp-preview]');
+        const prevLbl = win.querySelector('[data-imp-prev-lbl]');
+        const linesEl = win.querySelector('[data-imp-lines]');
+        const noteEl = win.querySelector('[data-imp-note]');
+        const actBtns = [...win.querySelectorAll('.sys-actions button:not([data-cancel])')];
+
+        const setReady = ready => { for (const b of actBtns) b.disabled = !ready; };
+        const showError = (msg, extraLines = []) => {
+          loaded = null;
+          setReady(false);
+          if (errEl) errEl.textContent = msg;
+          if (prevBox) prevBox.hidden = extraLines.length === 0;
+          if (prevLbl) prevLbl.textContent = extraLines.length ? 'Details' : 'Preview';
+          if (linesEl) linesEl.innerHTML = extraLines.map(l => `<li>${ui.esc(l)}</li>`).join('');
+          if (noteEl) noteEl.hidden = true;
+        };
+        const showPack = (r, label = 'Preview') => {
+          const p = packPreview(r);
+          if (!p.n) { showError('No readable custom content was found in this file or code.', p.lines); return; }
+          loaded = r;
+          if (errEl) errEl.textContent = '';
+          if (prevLbl) prevLbl.textContent = label;
+          if (linesEl) linesEl.innerHTML = p.lines.map(l => `<li>${ui.esc(l)}</li>`).join('');
+          if (noteEl) noteEl.hidden = false;
+          if (prevBox) prevBox.hidden = false;
+          setReady(true);
+        };
+
+        setReady(false);
+        if (initial.extraLines.length) showError(initial.error, initial.extraLines);
+
+        const loadText = async strict => {
+          const raw = codeBox ? codeBox.value.trim() : '';
+          const ticket = ++seq;
+          loaded = null;
+          setReady(false);
+          if (!raw) {
+            if (prevBox) prevBox.hidden = true;
+            if (errEl) errEl.textContent = strict ? CODE_ERROR['no-code'] : '';
+            return;
+          }
+          const r = await decodePackText(raw);
+          if (ticket !== seq) return;
+          if ('why' in r) {
+            if (strict) showError(CODE_ERROR[r.why]);
+            else { if (prevBox) prevBox.hidden = true; if (errEl) errEl.textContent = ''; }
+            return;
+          }
+          showPack(r, 'Preview');
+        };
+
+        if (readBtn) readBtn.addEventListener('click', () => { void loadText(true); });
+        if (codeBox) codeBox.addEventListener('input', () => { void loadText(false); });
+        if (fileIn) {
+          fileIn.addEventListener('change', async e => {
+            if (!(e.target instanceof HTMLInputElement)) return;
+            const f = e.target.files && e.target.files[0]; if (!f) return;
+            const ticket = ++seq;
+            loaded = null;
+            setReady(false);
+            try {
+              const r = await decodePackFile(f);
+              if (ticket !== seq) return;
+              if ('error' in r) showError(r.error);
+              else showPack(r, `Preview (${f.name})`);
+            } finally {
+              e.target.value = '';
+            }
+          });
+        }
+        win.tabIndex = -1;
+        queueMicrotask(() => { if (win.isConnected && !win.contains(document.activeElement)) win.focus({ preventScroll: true }); });
+      },
+    });
+    if ((mode !== 'add' && mode !== 'replace') || !loaded) return false;
+    return applyPackMerge(loaded, mode);
+  }
+  const importPack = (r, o = {}) => openImportWindow({ loaded: r, ...o });
   async function readPasted(box) {
-    const c = await readCode(box.value);
-    const r = c.ok ? parsePack(c.value) : c;
+    const r = await decodePackText(box.value);
     if ('why' in r) return void ui.warn({ tag: 'Import error', title: 'Code not read', body: CODE_ERROR[r.why] });
     if (await importPack(r)) box.value = '';
   }
@@ -132,12 +348,9 @@ export function register(app) {
   app.api.share = {
     open: shareOpen,
     entry: (kind, id) => showCode(packOf(store.get(), new Date().toISOString(), kind, id)),
+    openImport: () => openImportWindow(),
+    openLink: hash => openImportWindow({ link: hash }),
   };
-  document.addEventListener('click', async e => {
-    const b = e.target instanceof Element ? e.target.closest('[data-pack-copy]') : null; if (!b) return;
-    const box = b.closest('.sys-window').querySelector('[data-pack-code]');
-    try { await navigator.clipboard.writeText(box.value); flash(b, 'Copied'); } catch { box.focus(); box.select(); flash(b, 'Select and copy'); } // the browser refused the clipboard: the code is selected for the GM to copy
-  });
 
   ui.css('io', `
     #view-settings > .view-main{margin-bottom:14px}
@@ -161,6 +374,15 @@ export function register(app) {
     #view-settings .danger-zone{border-color:rgba(255,77,94,.5)}
     #view-settings input[type=file]{max-width:100%;min-height:40px}
     .io-code{width:100%;font-family:var(--font-mono);font-size:12px;word-break:break-all;resize:vertical;min-height:88px;max-height:45vh;overflow-y:auto}  /* rows fit the code up to 12 lines; a longer one scrolls */
+    .io-link-box{margin-top:10px}
+    .io-link-in{width:100%;font-family:var(--font-mono);font-size:12px;min-height:var(--ctl-h)}
+    .io-imp-src{display:flex;flex-direction:column;gap:10px;margin-bottom:8px}
+    .io-imp-src .data-actions{margin-top:0}
+    .io-imp-code{min-height:60px}
+    .io-imp-err:empty{display:none}
+    .io-imp-src button,.io-imp-src input[type=file]{max-width:100%;min-height:var(--ctl-h)}
+    .io-imp-prev{margin-top:8px;padding-top:10px;border-top:1px solid var(--border-1)}
+    .io-imp-prev .sys-lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;margin:6px 0 8px}
 @media (max-width:720px){
   .settings-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -193,15 +415,10 @@ export function register(app) {
   async function doImport(file) {
     if (file.size > MAX_IMPORT) return ui.warn({ tag: 'Import error', title: 'File too large', body: 'Save files over 5 MB are not accepted.' });
     const text = await readFile(file);
-    let raw = null; try { raw = JSON.parse(text); } catch { /* not JSON: store.read below refuses it and the Import failed window says why */ }
+    const raw = parseJson(text);
     if (isObj(raw) && raw.kind === 'library') {
       const r = parsePack(raw);
-      if ('why' in r) {
-        const body = r.why === 'newer' ? 'This file is from a newer version of the app.'
-          : r.why === 'older' ? 'This file is from an older version and cannot be imported. Export it again from the current version, or create it fresh in the Workshop.'
-            : 'This file does not contain custom content.';
-        return ui.warn({ tag: 'Import error', title: 'Import failed', body });
-      }
+      if ('why' in r) return ui.warn({ tag: 'Import error', title: 'Import failed', body: FILE_ERROR[r.why] });
       return void await importPack(r);
     }
     const r = store.read(text);
@@ -216,7 +433,7 @@ export function register(app) {
     const actions = [{ label: 'Cancel', value: null, cancel: true },
       { label: hunterFile ? 'Add to party' : 'Add hunters to party', value: 'add', primary: hunterFile },
       { label: 'Replace campaign', value: 'replace', danger: true }];
-    const choice = await ui.system({ tag: '! Import', title: 'Import preview', body: hunterFile
+    const choice = await ui.system({ tag: 'Import', title: 'Import preview', chrome: 'dialog', body: hunterFile
       ? 'This file contains one hunter. Add them to your party, or replace the whole campaign. Your current save is backed up first.'
       : 'Replace your campaign with this file, or add its hunters to your party. Your current save is backed up first.', lines, actions });
     if (choice === 'replace') {
@@ -297,6 +514,11 @@ export function register(app) {
 
   function fillBackups(el) {
     const q = x => el.querySelector(x);
+    const capNote = q('[data-backup-cap-note]');
+    if (capNote) {
+      const want = backupCapNote(app.rules().backupCap);
+      if (capNote.textContent !== want) capNote.textContent = want;
+    }
     const bks = store.backups(), list = q('[data-backups]');
     const sig = JSON.stringify(bks);
     if (list.dataset.sig !== sig) {
@@ -385,7 +607,7 @@ export function register(app) {
       el.closest('.panel')?.setAttribute('data-set-block', 'save-backup');
       el.innerHTML = `<div class="data-actions"><button type="button" class="primary" data-backup-now>Back up now</button></div>
         <ul class="io-bk" data-backups></ul>
-        <p class="io-help">The newest 8 backups are kept. One is taken automatically on the first load of each day.</p>
+        <p class="io-help" data-backup-cap-note>${ui.esc(backupCapNote(app.rules().backupCap))}</p>
         <div class="io-sub"><h3>Storage</h3>
           <div data-usage-text></div>
           <div class="io-meter" data-meter role="img" aria-label="Storage used"><i></i></div>
@@ -417,8 +639,8 @@ export function register(app) {
       const box = el.closest('.panel');
       if (box) { box.setAttribute('data-set-block', 'save-backup'); box.setAttribute('data-io-share', ''); }
       el.innerHTML = `<div class="data-actions"><button type="button" class="primary" data-share>Share custom content</button></div>
-        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, and ready gates to another device or campaign as a code or file. It never includes hunters or room keys.</p>
-        ${ui.field('Paste a code', '<textarea data-paste rows="3" spellcheck="false" autocomplete="off" placeholder="HS1.…"></textarea>')}
+        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, and ready gates to another device or campaign as a code, link, or file. It never includes hunters or room keys.</p>
+        ${ui.field('Paste a code or link', '<textarea data-paste rows="3" spellcheck="false" autocomplete="off" placeholder="HS1.… or #pack=…"></textarea>')}
         <div class="data-actions"><button type="button" data-read-code>Read code</button></div>
         <p class="io-help">Use Import above for a shared file. You see a preview before anything changes.</p>`;
       el.querySelector('[data-share]').addEventListener('click', () => { void shareOpen(); });

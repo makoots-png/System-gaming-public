@@ -3,7 +3,9 @@
 // digits, so a code with one character changed is refused rather than read as something else (deflate-raw has no check
 // of its own). What a code holds is read by `parsePack` (src/core/pack.ts); this file only packs and unpacks the text.
 
-export const CODE_PREFIX = 'HS1.';
+import { PACK_CODE_PREFIX } from '../core/pack-link.ts';
+
+export const CODE_PREFIX = PACK_CODE_PREFIX;
 /** A code longer than this, or one that unpacks to more than this many bytes, is refused: a save file's own limit. */
 const MAX_BYTES = 5 * 1024 * 1024;
 const CODE_RE = /HS1\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})/;
