@@ -420,6 +420,8 @@ export function register(app) {
 .inv-bar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
 .inv-add-bar{margin:10px 0 0}
 .inv-add-bar button{min-height:var(--ctl-h)}
+button.inv-eq-tog{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:var(--ctl-h);margin:8px 0 0;border:1px dashed var(--border-2);color:var(--cyan-dim)}
+button.inv-eq-tog[hidden]{display:none}
 .inv-empty-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .inv-empty-acts button{min-height:var(--ctl-h);min-width:var(--ctl-h)}
 ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;align-items:stretch}
@@ -571,6 +573,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
   app.registerPanel({
     view: 'status', id: 'inventory', tab: 'gear', order: 41, title: 'Bag',
     mount(el) {
+      el.dataset.showEquipped = '0';
       el.innerHTML = `
         <div class="inv-gold"><span class="lbl">Gold</span><span class="g" data-gold>0</span><span class="inv-gold-acts"><button type="button" data-give-gold>Give gold</button><button type="button" class="gm-only" data-gold-adj hidden>Adjust gold</button></span></div>
         <div class="inv-gold inv-crystal"><span class="lbl">${esc(CRYSTAL_WORDS.label)}</span><span class="c" data-crystal>0</span><span class="inv-gold-acts"><button type="button" data-sell-crystal hidden>${esc(CRYSTAL_WORDS.sellButton)}</button><button type="button" class="gm-only" data-crystal-adj hidden>${esc(CRYSTAL_WORDS.adjustButton)}</button></span></div>
@@ -588,6 +591,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
           </div>
           <div class="inv-bar">${ui.field('Filter by type', `<select name="filter"><option value="all">All types</option>${ITEM_TYPES.map(t => `<option value="${t}">${cap(t)}</option>`).join('')}</select>`)}</div>
           <ul class="plain inv-grid" data-list></ul>
+          <button type="button" class="inv-eq-tog quiet" data-bag-eq-tog aria-expanded="false" hidden></button>
           <div class="inv-bar inv-add-bar"><button type="button" class="primary" data-additem>New item</button></div>
         </div>
         <div data-pane="offers" hidden><div data-offers></div></div>
@@ -836,6 +840,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
         else if (d.shopRank !== undefined) { shopRank = oneOf(d.shopRank, SHOP_RANKS, 'all'); renderInvBody(el); }
         else if (b.hasAttribute('data-shop-show-all')) { shopRank = 'all'; renderInvBody(el); }
         else if (b.hasAttribute('data-bag-clear')) { bagQEl.value = ''; if (b.closest('.inv-search')) bagQEl.focus({ preventScroll: true }); renderInvBody(el); }
+        else if (b.hasAttribute('data-bag-eq-tog')) { el.dataset.showEquipped = el.dataset.showEquipped === '1' ? '0' : '1'; renderInvBody(el); }
         else if (b.hasAttribute('data-shop-clear')) { shopQEl.value = ''; if (b.closest('.inv-search')) shopQEl.focus({ preventScroll: true }); renderInvBody(el); }
         else if (b.hasAttribute('data-shop-add')) await api.openShopEditor();
         else if (b.hasAttribute('data-additem')) await newBagItem();
@@ -898,12 +903,35 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
       el.querySelector('[data-tab="offers"]').textContent = waiting ? `Offers (${waiting})` : 'Offers';
       el.querySelectorAll('.gm-only').forEach(b => { b.hidden = !gm || (b.hasAttribute('data-shop-add') ? tab !== 'shop' : false); });
       const R = rules(), bag = bagOf(h, R), equippedIds = new Set(Object.values(wornOf(h, R)).filter(Boolean)), own = store.get().library.catalogId;
+      if (wantReveal && wantReveal.tab === 'items' && equippedIds.has(wantReveal.key)) el.dataset.showEquipped = '1';
       const filter = el.querySelector('[name=filter]').value;
       const bagQRaw = el.querySelector('[name="bag-q"]').value.trim();
       el.querySelector('[data-bag-clear]').hidden = !bagQRaw;
       if (tab === 'items') {
+        const showEquipped = el.dataset.showEquipped === '1';
+        const equippedInBag = bag.filter(i => equippedIds.has(i.id)).length;
+        const eqTog = el.querySelector('[data-bag-eq-tog]');
+        eqTog.hidden = equippedInBag === 0;
+        eqTog.setAttribute('aria-expanded', String(showEquipped));
+        eqTog.textContent = `${showEquipped ? 'Hide' : 'Show'} equipped (${equippedInBag})`;
         const ts = tokens(bagQRaw);
-        const list = bag.filter(i => (filter === 'all' || i.type === filter) && matches(ts, itemHay(i, R)));
+        const matched = bag.filter(i => (filter === 'all' || i.type === filter) && matches(ts, itemHay(i, R)));
+        const list = showEquipped ? matched : matched.filter(i => !equippedIds.has(i.id));
+        const hiddenEquippedMatched = showEquipped ? 0 : matched.length - list.length;
+        let emptyBag = 'Your bag is empty.';
+        if (bag.length) {
+          if (bagQRaw && hiddenEquippedMatched > 0) {
+            emptyBag = `No unequipped items match "${esc(bagQRaw)}". ${hiddenEquippedMatched === 1 ? '1 equipped item matches.' : `${hiddenEquippedMatched} equipped items match.`}<div class="inv-empty-acts"><button type="button" data-bag-clear>Clear search</button></div>`;
+          } else if (bagQRaw) {
+            emptyBag = `No bag items match "${esc(bagQRaw)}".<div class="inv-empty-acts"><button type="button" data-bag-clear>Clear search</button></div>`;
+          } else if (filter !== 'all' && hiddenEquippedMatched > 0) {
+            emptyBag = hiddenEquippedMatched === 1 ? '1 equipped item matches this filter.' : `${hiddenEquippedMatched} equipped items match this filter.`;
+          } else if (filter !== 'all') {
+            emptyBag = 'No items of that type.';
+          } else {
+            emptyBag = 'No unequipped items in your bag.';
+          }
+        }
         el.querySelector('[data-list]').innerHTML = list.length ? list.map(i => {
           const eq = equippedIds.has(i.id), line = h.items.find(x => x.id === i.id);
           const edits = !!line && bagEdit(line, app.seat(), own) !== 'none';
@@ -915,7 +943,7 @@ ul.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr
           return `<li class="inv-card${eq ? ' eq' : ''}" data-item="${esc(i.id)}"><div class="top">${pic(i)}${nameBtn('inv-items', i.id, i)}${i.twoHanded ? '<span class="inv-qty">2H</span>' : ''}${chip(i.rar)}${i.qty > 1 ? `<span class="inv-qty">×${esc(i.qty)}</span>` : ''}${eq ? '<span class="inv-qty">equipped</span>' : ''}</div>
             ${itemDetail('inv-items', i.id, i, h)}${metaLine(i) ? `<div class="meta">${metaLine(i)}</div>` : ''}
             <div class="acts">${acts}</div></li>`;
-        }).join('') : `<li class="empty">${bag.length ? (bagQRaw ? `No bag items match "${esc(bagQRaw)}".<div class="inv-empty-acts"><button type="button" data-bag-clear>Clear search</button></div>` : 'No items of that type.') : 'Your bag is empty.'}</li>`;
+        }).join('') : `<li class="empty">${emptyBag}</li>`;
       } else if (tab === 'offers') app.api.trade.offers(el.querySelector('[data-offers]'), h.id);
       else if (tab === 'stash') app.api.trade.stash(el.querySelector('[data-stash]'), h.id);
       else {

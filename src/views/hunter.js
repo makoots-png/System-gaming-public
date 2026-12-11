@@ -174,6 +174,11 @@ ul.title-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1
 .t-form{border:1px solid var(--line);padding:10px;margin-top:10px;display:grid;gap:8px}
 .t-form[hidden]{display:none}
 .raw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.raw-fold>summary,.seed-fold>summary{min-height:var(--ctl-h);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--cyan)}
+.seed-fold{margin:10px 0 8px;border-top:1px solid var(--line-hair);border-bottom:1px solid var(--line-hair)}
+.seed-fold[hidden]{display:none}
+.seed-fold[open]{padding-bottom:10px}
+.raw-fold[open]>summary,.seed-fold[open]>summary{margin-bottom:8px}
 .af-pick{text-align:left;display:grid;gap:10px}
 .af-presets{display:flex;flex-wrap:wrap;gap:6px}
 .af-presets button{min-height:var(--ctl-h);padding:6px 10px;font-size:13px}
@@ -604,7 +609,11 @@ export function register(app) {
         return;
       }
       const panelEl = el.closest('#view-status')?.querySelector(`[data-panel="${globalThis.CSS.escape(part)}"]`);
-      if (panelEl instanceof HTMLElement) panelEl.scrollIntoView({ block: 'start' });
+      if (panelEl instanceof HTMLElement) {
+        const fold = panelEl.querySelector('details[data-raw-fold]');
+        if (fold instanceof HTMLDetailsElement) fold.open = true;
+        panelEl.scrollIntoView({ block: 'start' });
+      }
     },
     mount(el) {
       el.insertAdjacentHTML('afterbegin', `<nav class="status-tabs seg" role="tablist" aria-label="Sheet sections">${STATUS_TABS.map(t =>
@@ -1257,7 +1266,7 @@ export function register(app) {
     mount(el) {
       el.innerHTML = `<ul class="plain title-grid" data-tlist></ul>
         <div data-boonwrap hidden><div class="lbl dv-sub">Boons</div><ul class="plain title-grid" data-boons aria-label="Boons"></ul></div>
-        <div data-seedwrap><div class="lbl dv-sub">Available titles</div><ul class="plain title-grid" data-tseed></ul></div>
+        <details class="ui-fold seed-fold" data-seedwrap hidden><summary><span data-seed-summary>Available titles</span></summary><ul class="plain title-grid" data-tseed></ul></details>
         <div class="bar-ctrl" data-tgm hidden><button type="button" data-tadd>Add title</button>${editToggleHtml()}</div>
         <form class="t-form" data-tform hidden>
           ${ui.field('Title name', `<input type="text" name="tname" maxlength="${REWARD_BOUNDS.title}" autocomplete="off" required>`)}
@@ -1322,6 +1331,7 @@ export function register(app) {
           <div class="r-acts"><button type="button" data-redeem="${esc(b.id)}" aria-label="Redeem ${esc(b.name)}">Redeem</button>${gm ? `<button type="button" class="danger" data-boondel="${esc(b.id)}" data-edit-del aria-label="Remove boon ${esc(b.name)}">&times;</button>` : ''}</div></li>`).join(''));
       const seeds = rules().titles.filter(s => !h.titles.some(t => t.seedKey === s.key) && (gm || !s.gmOnly));
       el.querySelector('[data-seedwrap]').hidden = !gm || !seeds.length;
+      el.querySelector('[data-seed-summary]').textContent = `Available titles (${seeds.length})`;
       setHTML(el.querySelector('[data-tseed]'), seeds.map(s => `<li class="row-li"><div class="r-main"><div class="r-name">${esc(s.name)}${s.gmOnly ? ' <span class="tag-on">GM award</span>' : ''}</div>
           <div class="r-sub">${esc(bonusText(s.bonus))}${s.desc ? ` &middot; ${esc(s.desc)}` : ''}</div></div>
           <div class="r-acts"><button type="button" data-grant-title="${esc(s.key)}" aria-label="Grant title ${esc(s.name)}">Grant</button></div></li>`).join(''));
@@ -1382,12 +1392,12 @@ export function register(app) {
   app.registerPanel({
     view: 'status', id: 'gm-edit', tab: 'build', order: 35, title: 'GM: Edit hunter', gmOnly: true,
     mount(el) {
-      el.innerHTML = `<div class="raw-grid">
+      el.innerHTML = `<details class="ui-fold raw-fold" data-raw-fold><summary>Edit level, stats, gold, rank, and guild</summary><div class="raw-grid">
         ${RAW.map(([k, l]) => ui.field(l, `<input type="number" step="1" inputmode="numeric" data-raw="${k}">`)).join('')}
         ${STAT_KEYS.map(k => ui.field(`${STAT_SHORT[k]} (base)`, `<input type="number" step="1" min="1" inputmode="numeric" data-rawstat="${k}">`)).join('')}
         ${ui.field('Rank', `<select data-rawrank>${rules().rankLevels ? Object.keys(rules().rankLevels).map(r => `<option value="${r}">${r}</option>`).join('') : ''}</select>`)}
         ${ui.field(CAP_DISPLAY_WORDS.label, `<select data-rawcap>${capOptions(rules())}</select>`)}
-      </div><div class="bar-ctrl"><button type="button" data-raw-guild>${esc(GUILD_WORDS.button)}</button></div><p class="dv-note">Changes save immediately. Stat edits lock in right away and cannot be undone with the minus button.</p>`;
+      </div><div class="bar-ctrl"><button type="button" data-raw-guild>${esc(GUILD_WORDS.button)}</button></div><p class="dv-note">Changes save immediately. Stat edits lock in right away and cannot be undone with the minus button.</p></details>`;
       el.addEventListener('click', e => {
         if (e.target.closest('[data-raw-guild]')) void app.api.guild.edit({ kind: 'local', hunterId: store.active().id }, null);
       });

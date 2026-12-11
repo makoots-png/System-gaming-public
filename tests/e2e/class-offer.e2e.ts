@@ -514,6 +514,7 @@ test('capDisplay chip stays hidden on blank saves, updates via GM picker and ran
 
   await test.step('GM hunter editor picker sets Cap: 9 and a rankLevels edit updates the displayed number live', async () => {
     await statusTab(gm, 'build');
+    await gm.locator('#view-status [data-raw-fold] summary').tap();
     const picker = gm.locator('#view-status [data-rawcap]');
     await expect(picker).toBeVisible();
     await picker.selectOption('E');

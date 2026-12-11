@@ -813,8 +813,8 @@ test('each control on the sheet and the one that undoes it leave the hunter as i
 
       await statusTab(p, 'gear');
       await p.locator('#view-status [aria-label="Equip Test Ring"]').tap();
-      await expect(p.locator('#view-status [aria-label="Unequip Test Ring"]').first()).toBeVisible();
-      await p.locator('#view-status [data-unequip-item][aria-label="Unequip Test Ring"]').tap();
+      await expect(p.locator('#view-status [data-panel="equipment"] [aria-label="Unequip Test Ring"]')).toBeVisible();
+      await p.locator('#view-status [data-panel="equipment"] [aria-label="Unequip Test Ring"]').tap();
       await expect.poll(() => hunter(p), 'equip, then unequip').toEqual(before);
 
       await statusTab(p, 'live');
@@ -826,6 +826,7 @@ test('each control on the sheet and the one that undoes it leave the hunter as i
 
       if (who === 'gm') {
         await statusTab(p, 'build');
+        await p.locator('#view-status [data-seedwrap] summary').tap();
         const grant = p.locator('#view-status [data-grant-title]').first(), name = (await grant.getAttribute('aria-label'))!.replace(/^Grant title /, '');
         await grant.tap();
         const delTitle = p.locator(`#view-status [aria-label="Delete title ${name}"]`);
@@ -857,6 +858,7 @@ test('removing a worn amulet that raised max HP brings HP down to the new maximu
   await statusTab(p, 'gear');
   const inv = p.locator('#view-status [data-panel="inventory"]');
   await expect(inv.locator('button[data-edit-mode]')).toHaveCount(0);
+  await inv.locator('[data-bag-eq-tog]').tap();
   const card = inv.locator(`[data-item="${id}"]`);
   await expect(card.locator('[data-del]')).toHaveCount(0);
   await bagAct(p, card, 'del');
@@ -961,5 +963,94 @@ test('Status Live folds HP, Mana and Fatigue steppers behind Adjust, tucks Add s
     await expect(ftDt).toContainText('Base');
     await p.keyboard.press('Escape');
     await expect(ftDt).toHaveCount(0);
+  });
+});
+
+test('Sheet Build folds GM Edit hunter and Available titles by default, and Bag Items hides equipped gear behind Show equipped (N)', async ({ device }) => {
+  const p = (await device('d19-folds')).page;
+  await setupGoblinDenGM(p);
+  await p.evaluate(gs => {
+    const id = hunterApp.store.active().id;
+    for (const g of gs) hunterApp.api.inventory.addItem(id, g);
+  }, [
+    adhoc({ name: 'Frostblade', rar: 'rare', type: 'weapon', slot: 'weapon', dice: '1d8' }),
+    adhoc({ name: 'Camp Ration', rar: 'common', type: 'consumable' }),
+  ]);
+
+  await test.step('Sheet Build folds GM Edit hunter and Available titles until tapped, and Find auto-opens GM Edit hunter', async () => {
+    await statusTab(p, 'build');
+    const rawFold = p.locator('#view-status [data-raw-fold]');
+    const seedFold = p.locator('#view-status [data-seedwrap]');
+    await expect(rawFold).not.toHaveAttribute('open', '');
+    await expect(p.locator('#view-status [data-raw="level"]')).toBeHidden();
+    await expect(seedFold).not.toHaveAttribute('open', '');
+    await expect(seedFold.locator('[data-seed-summary]')).toHaveText(/^Available titles \(\d+\)$/);
+    await expect(seedFold.locator('[data-grant-title]').first()).toBeHidden();
+
+    await seedFold.locator('summary').tap();
+    await expect(seedFold).toHaveAttribute('open', '');
+    await expect(seedFold.locator('[data-grant-title]').first()).toBeVisible();
+
+    await rawFold.locator('summary').tap();
+    await expect(rawFold).toHaveAttribute('open', '');
+    await expect(p.locator('#view-status [data-raw="level"]')).toBeVisible();
+    await rawFold.locator('summary').tap();
+    await expect(rawFold).not.toHaveAttribute('open', '');
+
+    // Opening via app.open('status:gm-edit') (the Find jump path) expands the fold automatically
+    await p.evaluate(() => hunterApp.open('status:gm-edit'));
+    await expect(rawFold).toHaveAttribute('open', '');
+    await expect(p.locator('#view-status [data-raw="level"]')).toBeVisible();
+  });
+
+  await test.step('Bag Items hides equipped gear behind Show equipped (N), searches clearly, and Find reveals equipped items', async () => {
+    await statusTab(p, 'gear');
+    const eq = p.locator('#view-status [data-panel="equipment"]');
+    const inv = p.locator('#view-status [data-panel="inventory"]');
+    const tog = inv.locator('[data-bag-eq-tog]');
+
+    // Dolan starts with his starter shield equipped; unequipping it verifies Show equipped hides at 0 equipped
+    await expect(tog).toBeVisible();
+    await expect(tog).toHaveText('Show equipped (1)');
+    await eq.locator('[data-unequip="offhand"]').tap();
+    await expect(tog).toBeHidden();
+
+    const bladeCard = inv.locator('.inv-card', { hasText: 'Frostblade' });
+    await expect(bladeCard).toBeVisible();
+    await bladeCard.locator('[data-equip]').tap();
+
+    // Sword now shows once (in Gear) and is hidden in Bag behind Show equipped (1)
+    await expect(eq.locator('[data-slot="weapon"]')).toContainText('Frostblade');
+    await expect(bladeCard).toHaveCount(0);
+    await expect(tog).toBeVisible();
+    await expect(tog).toHaveText('Show equipped (1)');
+    await expect(tog).toHaveAttribute('aria-expanded', 'false');
+
+    // Searching for the equipped sword tells the player an equipped item matches
+    await inv.locator('[name="bag-q"]').fill('Frostblade');
+    await expect(inv.locator('[data-list] .empty')).toContainText('1 equipped item matches.');
+    await inv.locator('[data-bag-clear]').first().tap();
+
+    // Tapping Show equipped (1) reveals the equipped sword card in Bag; Hide equipped (1) tucks it back away
+    await tog.tap();
+    await expect(tog).toHaveText('Hide equipped (1)');
+    await expect(tog).toHaveAttribute('aria-expanded', 'true');
+    await expect(bladeCard).toBeVisible();
+    await expect(bladeCard.locator('[data-unequip-item]')).toBeVisible();
+    await tog.tap();
+    await expect(tog).toHaveText('Show equipped (1)');
+    await expect(bladeCard).toHaveCount(0);
+
+    // Jumping to an equipped item via Find opens Show equipped so the item is revealed
+    await p.locator('#more-btn').tap();
+    await p.locator('#find-input').fill('Frostblade');
+    await p.locator('#find-results button', { hasText: 'Frostblade' }).first().tap();
+    await expect(tog).toHaveText('Hide equipped (1)');
+    await expect(bladeCard).toBeVisible();
+
+    // Unequipping from Gear returns Frostblade to Bag Items and hides the Show equipped toggle
+    await eq.locator('[data-unequip="weapon"]').tap();
+    await expect(bladeCard).toBeVisible();
+    await expect(tog).toBeHidden();
   });
 });

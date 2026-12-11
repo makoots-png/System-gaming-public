@@ -150,6 +150,7 @@ test('GM can adjust, edit, award, and pre-set mana crystal per hunter', async ({
 
   // 2. GM: Edit hunter raw field
   await statusTab(gm, 'build');
+  await gm.locator('#view-status [data-raw-fold] summary').tap();
   const rawInput = gm.locator('#view-status [data-raw="crystal"]');
   await rawInput.fill('80');
   await rawInput.dispatchEvent('change');

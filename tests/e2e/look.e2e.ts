@@ -983,6 +983,11 @@ test('on 360 and 390 px phones the Bag\'s four tabs keep one line, items render 
     }, [adhoc({ name: 'Greater Health Potion', rar: 'rare', type: 'consumable' }, 2), adhoc({ name: 'Iron Shield', rar: 'uncommon', type: 'armor', slot: 'offhand' })]);
     await statusTab(player, 'gear');
     const bag = player.locator('[data-panel="inventory"]');
+    const eqTog = bag.locator('[data-bag-eq-tog]');
+    await expect(eqTog).toBeVisible();
+    await expect(eqTog).toHaveText('Show equipped (1)');
+    expect((await eqTog.boundingBox())!.height, `${viewport.width}: Show equipped toggle >= 44 px`).toBeGreaterThanOrEqual(44);
+    await eqTog.tap();
     const shield = bag.locator('.inv-card', { hasText: 'Iron Shield' });
     await expect(shield.locator('[data-equip]')).toBeVisible();
     await expect(shield.locator('[data-act="more"]')).toBeVisible();

@@ -134,6 +134,8 @@ async function expectSheetShows(page: Page, h: { name: string; level: number; xp
   await expect(sheet.locator('[data-xpnums]')).toHaveText(new RegExp(`^${h.xp} / `));
   await statusTab(page, 'gear');
   await expect(sheet.locator('[data-panel="inventory"] [data-gold]')).toHaveText(String(h.gold));
+  const eqTog = sheet.locator('[data-panel="inventory"] [data-bag-eq-tog]');
+  if (await eqTog.isVisible() && await eqTog.getAttribute('aria-expanded') === 'false') await eqTog.tap();
   await expect.poll(() => sheet.locator('[data-panel="inventory"] .inv-card').evaluateAll(cards => cards.map(c => {
     const qty = /×(\d+)/.exec(c.textContent ?? '');
     return [c.querySelector('.i-name')?.textContent ?? '', qty ? Number(qty[1]) : 1];
