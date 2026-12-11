@@ -98,26 +98,28 @@ test('Settings groups General, Display, Sound & Alerts, and Save & Backup across
   await onboardPlayer(page, 'Kai Test');
   await dismissAll(page);
 
-  await test.step('Settings opens on General with Hunter & Day (Active hunter name and Daily reset hour) and persists across reload', async () => {
+  await test.step('Settings opens on General with Hunter & Day (roster pointer and Daily reset hour) and persists across reload', async () => {
     await go(page, 'settings');
     await expect(page.locator('#view-settings [data-settings-tab="general"]')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#view-settings [data-set-block] > h2')).toHaveText(['Hunter & Day']);
-    await expect(page.locator('#view-settings [data-set-block="hunter-day"] [data-set="hunterName"]')).toHaveValue('Kai Test');
+    await expect(page.locator('#view-settings [data-set="hunterName"]')).toHaveCount(0);
+    await expect(page.locator('#view-settings [data-set-block="hunter-day"] [data-active-hunter]')).toHaveText('Kai Test');
     await expect(page.locator('#view-settings [data-set-block="hunter-day"] [data-set="resetHour"]')).toHaveValue('0');
 
-    const nameInput = page.locator('#view-settings [data-set="hunterName"]');
     const hourInput = page.locator('#view-settings [data-set="resetHour"]');
-    await nameInput.fill('Kai Renamed');
-    await nameInput.dispatchEvent('change');
     await hourInput.fill('4');
     await hourInput.dispatchEvent('change');
-    expect((await activeHunter(page)).name).toBe('Kai Renamed');
     expect((await save(page)).settings.dailyResetHour).toBe(4);
+
+    // Pointer to the roster opens Sheet > Build > Party where renaming lives
+    await page.locator('#view-settings [data-open-roster]').tap();
+    await expect(page).toHaveURL(/#\/status\/build\/party$/);
+    await expect(page.locator('#view-status [data-panel="party"]')).toBeVisible();
 
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.hunterApp && hunterApp.store);
     await settingsTab(page, 'general');
-    await expect(nameInput).toHaveValue('Kai Renamed');
+    await expect(page.locator('#view-settings [data-active-hunter]')).toHaveText('Kai Test');
     await expect(hourInput).toHaveValue('4');
 
     // A refused write puts the focused input back to the saved value.
@@ -200,6 +202,9 @@ test('Settings groups General, Display, Sound & Alerts, and Save & Backup across
     await expect(page.locator('#view-settings [data-settings-tab="backup"]')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#view-settings [data-set-block="save-backup"] > h2')).toHaveText(['Export / Import', 'Backups', 'Custom content', 'Danger zone']);
     await expect(page.locator('#view-settings [data-set-block="save-backup"] h3')).toHaveText(['Storage']);
+    await expect(page.locator('#view-settings [data-room-backup]')).toBeHidden();
+    await expect(page.locator('#view-settings [data-io-share] [data-open-workshop]')).toBeHidden();
+    await expect(page.locator('#view-settings [data-io-share] [data-import-pack]')).toBeVisible();
   });
 });
 

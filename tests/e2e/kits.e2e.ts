@@ -372,9 +372,9 @@ test('a GM shares a kit as a pack code and another GM\'s Add brings the passive 
     await expect(dlg).toHaveCount(0);
   });
   let code = '';
-  await test.step('Data, Share custom content, Everything, Show a code', async () => {
-    await go(gm, 'data');
-    await gm.locator('#view-settings [data-share]').tap();
+  await test.step('Workshop, Share, Everything, Show a code', async () => {
+    await go(gm, 'workshop');
+    await gm.locator('#view-workshop [data-share-all]').tap();
     await answerWindow(gm, 'Share custom content', 'Everything');
     await answerWindow(gm, 'Share as', 'Show a code');
     const box = gm.locator('.sys-overlay.show [data-pack-code]');
@@ -385,9 +385,11 @@ test('a GM shares a kit as a pack code and another GM\'s Add brings the passive 
   await test.step('on another GM\'s phone, Add brings Pain is Power with its trigger, Violence with its price, and Pain', async () => {
     const other = (await device('other')).page;
     await onboardGM(other);
-    await go(other, 'data');
-    await other.locator('#view-settings [data-paste]').fill(code);
-    await other.locator('#view-settings [data-read-code]').tap();
+    await go(other, 'workshop');
+    await other.locator('#view-workshop [data-import-pack]').tap();
+    const w = other.locator('.sys-overlay.show', { hasText: 'Import custom content' });
+    await w.locator('[data-imp-code]').fill(code);
+    await expect(w.locator('[data-imp-preview]')).toBeVisible();
     await answerWindow(other, 'Import custom content', 'Add');
     const mine = await gm.evaluate(() => hunterApp.store.get().library);
     const theirs = await other.evaluate(() => hunterApp.store.get().library);

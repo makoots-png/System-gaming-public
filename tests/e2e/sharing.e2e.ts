@@ -52,10 +52,10 @@ async function freshGM(device: (label: string) => Promise<{ page: Page }>, label
   return page;
 }
 
-/** Data, Share custom content, `what`, Show a code: answers the code the window shows. */
+/** Workshop, Share, `what`, Show a code: answers the code the window shows. */
 async function codeFor(page: Page, what: string | RegExp): Promise<string> {
-  await go(page, 'data');
-  await page.locator('#view-settings [data-share]').tap();
+  await go(page, 'workshop');
+  await page.locator('#view-workshop [data-share-all]').tap();
   await answerWindow(page, 'Share custom content', typeof what === 'string' ? what : undefined);
   await answerWindow(page, 'Share as', 'Show a code');
   return readCodeWindow(page);
@@ -67,11 +67,20 @@ async function readCodeWindow(page: Page): Promise<string> {
   await answerWindow(page, 'Share code', 'Close');
   return code;
 }
-/** Data, the code in "Paste a code", Read code: answers the preview window. */
-async function paste(page: Page, code: string) {
-  await go(page, 'data');
-  await page.locator('#view-settings [data-paste]').fill(code);
-  await page.locator('#view-settings [data-read-code]').tap();
+/** Workshop Import (or Settings Import custom content for a player), paste `code`, wait for preview or Read code. */
+async function paste(page: Page, code: string, o: { asPlayer?: boolean; raw?: boolean } = {}) {
+  if (o.asPlayer) {
+    await go(page, 'data');
+    await page.locator('#view-settings [data-import-pack]').tap();
+  } else {
+    await go(page, 'workshop');
+    await page.locator('#view-workshop [data-import-pack]').tap();
+  }
+  const w = win(page, 'Import custom content');
+  await expect(w).toBeVisible();
+  await w.locator('[data-imp-code]').fill(code);
+  if (o.raw) await w.locator('[data-imp-read]').tap();
+  else await expect(w.locator('[data-imp-preview]')).toBeVisible();
 }
 async function previewLines(page: Page): Promise<string[]> {
   const w = win(page, 'Import custom content');
@@ -84,8 +93,8 @@ test('a GM copies the code for everything; on a second phone it shows what it ho
   let code = '';
   await test.step('the GM copies the code for everything', async () => {
     await gm.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    await go(gm, 'data');
-    await gm.locator('#view-settings [data-share]').tap();
+    await go(gm, 'workshop');
+    await gm.locator('#view-workshop [data-share-all]').tap();
     await answerWindow(gm, 'Share custom content', 'Everything (5)');
     await answerWindow(gm, 'Share as', 'Show a code');
     const w = win(gm, 'Share code');
@@ -104,7 +113,6 @@ test('a GM copies the code for everything; on a second phone it shows what it ho
     await paste(other, code);
     expect(await previewLines(other)).toEqual(['Statuses: 1', 'Items: 1', 'Skills: 1', 'Monsters: 1', 'Bundles: 1']);
     await answerWindow(other, 'Import custom content', 'Add');
-    await expect(other.locator('#view-settings [data-paste]')).toHaveValue('');
     expect(await other.evaluate(() => hunterApp.store.backups()[0].reason)).toBe('pre-import');
   });
 
@@ -155,13 +163,14 @@ test('a code with one damaged character is refused with a message, and nothing c
   const code = await codeFor(gm, 'Everything (5)');
   const at = Math.floor(code.length / 2), bad = code.slice(0, at) + (code[at] === 'A' ? 'B' : 'A') + code.slice(at + 1);
   const before = JSON.stringify((await save(gm)).library), backups = await gm.evaluate(() => hunterApp.store.backups().length);
-  await paste(gm, bad);
-  const w = win(gm, 'Code not read');
-  await expect(w).toContainText('This code is damaged or cut short. Copy the whole code again.');
-  await answerWindow(gm, 'Code not read');
+  await paste(gm, bad, { raw: true });
+  const w = win(gm, 'Import custom content');
+  await expect(w.locator('[data-imp-err]')).toContainText('This code is damaged or cut short. Copy the whole code again.');
+  await expect(w.locator('[data-imp-code]')).toHaveValue(bad);
+  await expect(w.locator('.sys-actions button', { hasText: 'Add alongside existing' })).toBeDisabled();
+  await answerWindow(gm, 'Import custom content', 'Cancel');
   expect(JSON.stringify((await save(gm)).library)).toBe(before);
   expect(await gm.evaluate(() => hunterApp.store.backups().length)).toBe(backups);
-  await expect(gm.locator('#view-settings [data-paste]')).toHaveValue(bad);
 });
 
 test('one item shared from the Workshop arrives alone with the status it applies', async ({ device }) => {
@@ -228,8 +237,8 @@ test('a GM with a feat of their own and a story shares everything: the list name
   }, 'test-setup'));
 
   const code = await test.step('Share custom content lists Feats (1) and Stories (1); Everything makes a code', async () => {
-    await go(gm, 'data');
-    await gm.locator('#view-settings [data-share]').tap();
+    await go(gm, 'workshop');
+    await gm.locator('#view-workshop [data-share-all]').tap();
     const list = win(gm, 'Share custom content');
     for (const label of ['Feats (1)', 'Stories (1)']) await expect(list.locator('.sys-actions button', { hasText: label })).toHaveCount(1);
     await answerWindow(gm, 'Share custom content');
@@ -247,12 +256,17 @@ test('a GM with a feat of their own and a story shares everything: the list name
   });
 });
 
-test('Data screen custom content help and empty share toast both name NPCs and ready gates', async ({ device }) => {
+test('Settings Custom content points GMs to the Workshop and names NPCs and ready gates alongside the empty share toast', async ({ device }) => {
   const gm = await freshGM(device, 'gm-empty-share');
   await gm.evaluate(() => hunterApp.store.update((d: any) => { d.monsters = []; d.gates = []; }, 'test-setup'));
   await go(gm, 'data');
-  await expect(gm.locator('#view-settings [data-io-share]')).toContainText('Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, and ready gates');
-  await gm.locator('#view-settings [data-share]').tap();
+  await expect(gm.locator('#view-settings [data-io-share]')).toContainText('Share or import custom statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, ready gates, and table settings in the Workshop.');
+  await expect(gm.locator('#view-settings [data-share]')).toHaveCount(0);
+  await expect(gm.locator('#view-settings [data-paste]')).toHaveCount(0);
+  await gm.locator('#view-settings [data-open-workshop]').tap();
+  await expect(gm).toHaveURL(/#\/workshop$/);
+  await expect(gm.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Settings');
+  await gm.locator('#view-workshop [data-share-all]').tap();
   await expect(gm.locator('#toasts')).toContainText('Nothing to share yet. Create custom content (a status, item, skill, monster, NPC, bundle, map, feat, story, or ready gate) in the Workshop first.');
 });
 
@@ -655,7 +669,7 @@ test('Table pack in a live room warns before apply and syncs house rules and sho
   expect(playerShop?.[0]).toBe('b:dagger');
 
   await test.step('on a seated player phone, table options are never offered while library entries still import', async () => {
-    await paste(player, code);
+    await paste(player, code, { asPlayer: true });
     const pw = win(player, 'Import custom content');
     await expect(pw).toBeVisible();
     await expect(pw.locator('[data-imp-table-opt]')).toHaveCount(0);
@@ -711,7 +725,7 @@ test('Workshop Import focuses the window without raising a keyboard, supports ta
   expect((await save(dst)).rulesOverrides.xpPerLevel).toBe(75);
 
   await test.step('a preloaded table-only pack focuses the window instead of the disabled Import selected button', async () => {
-    await paste(dst, code);
+    await dst.evaluate(c => { location.hash = `#pack=${c}`; }, code);
     const pw = win(dst, 'Import custom content');
     await expect(pw).toBeVisible();
     await expect(pw.locator('.sys-actions button.primary')).toBeDisabled();
@@ -721,6 +735,7 @@ test('Workshop Import focuses the window without raising a keyboard, supports ta
   });
 
   await test.step('read-only tab strips a #pack= link and shows a short warning toast instead of opening the preview', async () => {
+    await go(dst, 'data');
     await dst.evaluate(() => {
       Object.defineProperty(hunterApp.store, 'readOnly', { value: true, configurable: true });
       location.hash = '#pack=HS1.cutshort';

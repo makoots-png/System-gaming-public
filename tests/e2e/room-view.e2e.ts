@@ -817,6 +817,21 @@ test('a GM saves a campaign backup at session start and End the night, wipes sto
 
   await openRoomView(gm);
   await expect(gm.locator(V + '[data-backupstate]')).toContainText('Session 1 (Session end)');
+  await expect(gm.locator(V + '[data-localbackup-ptr]')).toContainText('Backups on this device and export files are separate from the room backup.');
+  await gm.locator(V + '[data-openbackups]').tap();
+  await expect(gm).toHaveURL(/#\/settings\/backup$/);
+  await expect(gm.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Room');
+  await expect(gm.locator('#view-settings [data-room-backup]')).toBeVisible();
+  await expect(gm.locator('#view-settings [data-room-backup-note]')).toContainText(`Room ${code}:`);
+  await expect(gm.locator('#view-settings [data-room-backup-note]')).toContainText('Session 1 (Session end)');
+  await gm.locator('#back-bar [data-back-go]').tap();
+  await expect(gm).toHaveURL(/#\/room$/);
+  await expect(gm.locator('#back-bar')).toBeHidden();
+  await go(gm, 'data');
+  await gm.locator('#view-settings [data-open-room-backup]').tap();
+  await expect(gm).toHaveURL(/#\/room\/backup$/);
+  await expect(gm.locator('#back-bar [data-back-lbl]')).toHaveText('Back to Settings');
+  await expect(gm.locator(V + '[data-backupbox]')).toBeVisible();
   await gm.close();
 
   // Wiped GM device opens fresh, rejoins with room code + GM key, and restores from room

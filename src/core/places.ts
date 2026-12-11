@@ -10,6 +10,7 @@ import { CHRONICLE_WORDS } from './hunter/chronicle-view.ts';
 import { LEDGER_WORDS } from './ledger-copy.ts';
 import { HOUSE_RULES_WORDS } from './rule-fields.ts';
 import { KEYSTONE_WORDS } from './rules-text.ts';
+import { BACKUP_WORDS } from './room-backup.ts';
 import { TUTORIAL_WORDS } from './tutorial-gate.ts';
 
 /** Every registered top-level view id (route ids never change). */
@@ -390,6 +391,7 @@ export const PLACES: readonly PlaceRow[] = [
   { id: 'settings:settings-danger', label: 'Danger zone', group: null, who: 'both', target: { view: 'settings', tab: 'backup', part: 'settings-danger' }, shows: ['inside'], panel: 'settings-danger' },
 
   // ── in-view addressable parts & folds ──
+  { id: 'room:backup', label: BACKUP_WORDS.heading, group: null, who: 'gm', target: { view: 'room', part: 'backup' }, shows: ['inside'] },
   { id: 'rules:cheat', label: 'GM quick card', group: 'reference', who: 'gm', target: { view: 'rules', part: 'cheat' }, shows: ['inside'] },
   { id: 'gm:party', label: 'Party board', group: null, who: 'gm', target: { view: 'gm', part: 'party' }, shows: ['inside'] },
   { id: 'gm:ledger', label: LEDGER_WORDS.gmSectionTitle, group: null, who: 'gm', target: { view: 'gm', part: 'ledger' }, shows: ['inside'] },
@@ -426,6 +428,7 @@ export const PLACE_ALIASES: Readonly<Record<string, string>> = {
   tables: 'gm:tables',
   'roll-tables': 'gm:tables',
   'shop-stock': 'shop',
+  roster: 'status:party',
 };
 
 /** Legacy multi-segment hash paths mapped to canonical place ids (e.g. Prep and House rules when they lived inside GM Table). */

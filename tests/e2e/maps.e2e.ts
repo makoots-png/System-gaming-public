@@ -291,9 +291,11 @@ test('a map shared from the Workshop arrives on another phone with its walls and
 
   const other = (await device('other')).page;
   await setupGoblinDenGM(other);
-  await go(other, 'data');
-  await other.locator('#view-settings [data-paste]').fill(code);
-  await other.locator('#view-settings [data-read-code]').tap();
+  await go(other, 'workshop');
+  await other.locator('#view-workshop [data-import-pack]').tap();
+  const imp = other.locator('.sys-overlay.show', { hasText: 'Import custom content' });
+  await imp.locator('[data-imp-code]').fill(code);
+  await expect(imp.locator('[data-imp-preview]')).toBeVisible();
   await answerWindow(other, 'Import custom content', 'Add');
   const got = await other.evaluate(() => hunterApp.store.get().library.maps);
   expect(got.map((m: any) => [m.name, m.tiles, m.fog, m.sight, m.zones.map((z: any) => z.name)])).toEqual([['Frost Hall', MAP.tiles, true, 6, ['Ice']]]);

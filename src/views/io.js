@@ -3,10 +3,10 @@
 // and sharing the GM's custom content as a pack (src/core/pack.ts), in a code (src/edge/pack-code.ts) or a file (app.api.share).
 import { SCHEMA, exportedSave, hunterFile, savedItemBook } from '../core/save.ts';
 import { heardStep } from '../core/item-refs.ts';
-import { atHunter, atSettings } from '../core/save-step.ts';
+import { atSettings } from '../core/save-step.ts';
 import { withResetHour, withSound } from '../core/settings.ts';
-import { rename } from '../core/hunter/record.ts';
 import { withImportedHunters } from '../core/hunter/imported.ts';
+import { BACKUP_WORDS } from '../core/room-backup.ts';
 import {
   PACK_CAP,
   PACK_KINDS,
@@ -320,7 +320,7 @@ export function register(app) {
       const r = parsePack(raw);
       return 'why' in r ? { ok: false, error: FILE_ERROR[r.why] } : r;
     }
-    if (store.read(text).ok) return { ok: false, error: 'This is a campaign or hunter file, not a custom content pack. Open Settings > Save & Backup to import it.' };
+    if (store.read(text).ok) return { ok: false, error: 'This is a campaign or hunter file, not a custom content pack. Open Settings > Backup and restore to import it.' };
     return { ok: false, error: FILE_ERROR['not-a-pack'] };
   }
   const MERGE_HELP = 'Tap Add alongside existing to keep your entries and add these (duplicates get numbered, like "Frostbite 2"). Tap Replace matching entries to overwrite entries with the same name. Your save is backed up first.';
@@ -541,11 +541,6 @@ export function register(app) {
     return applyPackMerge(loaded, mode, tableApply);
   }
   const importPack = (r, o = {}) => openImportWindow({ loaded: r, ...o });
-  async function readPasted(box) {
-    const r = await decodePackText(box.value);
-    if ('why' in r) return void ui.warn({ tag: 'Import error', title: 'Code not read', body: CODE_ERROR[r.why] });
-    if (await importPack(r)) box.value = '';
-  }
 
   app.api.share = {
     open: shareOpen,
@@ -570,6 +565,10 @@ export function register(app) {
     .io-bk .bk-r{color:var(--cyan-dim);letter-spacing:.08em;text-transform:uppercase;font-size:12px}
     .io-sub{margin-top:16px;padding-top:14px;border-top:1px solid var(--border-1)}
     .io-sub h3{margin:0 0 6px;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan-dim)}
+    .io-ptr{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .io-ptr[hidden]{display:none}
+    .io-ptr .io-help{margin:0;flex:1 1 200px;min-width:0}
+    .io-ptr button{flex:0 0 auto;min-height:var(--ctl-h)}
     .io-meter{height:10px;border:1px solid var(--border-1);border-radius:4px;overflow:hidden;margin-top:6px;background:var(--surf-2)}
     .io-meter i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(var(--f,0));background:var(--cyan,#4dd8ff)}
     .io-meter.warn i{background:var(--red,#ff4d5e)}
@@ -606,6 +605,7 @@ export function register(app) {
 @media (pointer:coarse),(max-width:720px){
   .settings-tabs>button{min-height:44px}
   #view-settings input[type=file]{min-height:44px}
+  #view-settings .io-ptr button{min-height:44px}
 }
 @media (min-width:1100px){
   .settings-tabs{width:fit-content;border-bottom:0;gap:6px;padding:4px 0 6px}
@@ -614,6 +614,7 @@ export function register(app) {
   #view-settings[data-settings-tab="display"] > .panels,
   #view-settings[data-settings-tab="sound"] > .panels{max-width:800px;margin-inline:auto;gap:18px}
   #view-settings[data-settings-tab="backup"] > .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+  #view-settings[data-settings-tab="backup"] [data-io-share],
   #view-settings[data-settings-tab="backup"] .danger-zone{grid-column:1/-1}
 }
   `);
@@ -714,7 +715,8 @@ export function register(app) {
   function fillGeneral(el, force = false) {
     const s = store.get(), act = store.active(), q = x => el.querySelector(x), focus = force ? null : document.activeElement;
     const put = (sel, prop, val) => { const n = q(sel); if (n && n !== focus && n[prop] !== val) n[prop] = val; };
-    put('[data-set=hunterName]', 'value', act.name);
+    const nameEl = q('[data-active-hunter]');
+    if (nameEl && nameEl.textContent !== act.name) nameEl.textContent = act.name;
     put('[data-set=resetHour]', 'value', String(s.settings.dailyResetHour));
   }
 
@@ -738,6 +740,28 @@ export function register(app) {
       list.innerHTML = bks.length ? bks.map((b, i) => `<li><span class="bk-t">${ui.esc(new Date(b.at).toLocaleString())}</span><span class="bk-r">${ui.esc(backupLabel(b.reason))}</span><button type="button" data-restore="${i}" aria-label="Restore backup from ${ui.esc(new Date(b.at).toLocaleString())}, ${ui.esc(backupLabel(b.reason))}">Restore</button></li>`).join('')
         : '<li class="empty">No backups yet.</li>';
     }
+    const roomBox = q('[data-room-backup]');
+    if (roomBox) {
+      const seat = app.seat();
+      if (seat === 'gm') {
+        const code = app.api.sync.room() || '';
+        const bk = app.api.sync.roomBackup();
+        const note = bk
+          ? `Room ${code}: ${BACKUP_WORDS.summary(bk, iso => new Date(iso).toLocaleString())} Stored in the room, separate from backups on this device.`
+          : `Room ${code}: No room backup saved yet. Room backups are stored in the room, separate from backups on this device.`;
+        if (roomBox.dataset.sig !== note) {
+          roomBox.dataset.sig = note;
+          roomBox.innerHTML = `<h3>Room backup</h3><div class="io-ptr"><p class="io-help" data-room-backup-note>${ui.esc(note)}</p><button type="button" data-open-room-backup>Open Room backup</button></div>`;
+        }
+        roomBox.hidden = false;
+      } else {
+        if (roomBox.dataset.sig !== '') {
+          roomBox.dataset.sig = '';
+          roomBox.innerHTML = '';
+        }
+        roomBox.hidden = true;
+      }
+    }
     const used = store.used(), txt = q('[data-usage-text]'), meter = q('[data-meter]');
     if (used === null) { txt.textContent = 'Storage usage is unavailable.'; meter.hidden = true; return; }
     const pct = Math.min(100, Math.round(used / QUOTA * 100));
@@ -751,15 +775,20 @@ export function register(app) {
     mount(el) {
       el.closest('.panel')?.setAttribute('data-set-block', 'hunter-day');
       el.innerHTML = `<div class="io-grid">
-          ${ui.field('Active hunter name', '<input type="text" data-set="hunterName" maxlength="60" autocomplete="off">')}
           ${ui.field('Daily reset hour (0-23)', '<input type="number" data-set="resetHour" min="0" max="23" step="1" inputmode="numeric">')}
         </div>
-        <p class="io-help">Daily quests reset at this hour.</p>`;
+        <p class="io-help">Daily quests reset at this hour.</p>
+        <div class="io-sub io-ptr" data-roster-ptr>
+          <p class="io-help">Active hunter: <strong data-active-hunter></strong>. Switch, add, or rename hunters in the roster.</p>
+          <button type="button" class="quiet" data-open-roster>Open roster</button>
+        </div>`;
+      el.addEventListener('click', e => {
+        if (e.target.closest('[data-open-roster]')) app.open('roster');
+      });
       el.addEventListener('change', e => {
         const k = e.target.dataset && e.target.dataset.set; if (!k) return;
         const t = e.target;
-        const step = k === 'resetHour' ? atSettings(st => withResetHour(st, t.value))
-          : k === 'hunterName' ? atHunter(store.active().id, h => rename(h, t.value)) : null;
+        const step = k === 'resetHour' ? atSettings(st => withResetHour(st, t.value)) : null;
         // a refused setting is told, and the fields are drawn again from the save
         if (step && !ui.wrote('Settings', store.apply('settings', step))) fillGeneral(el, true);
       });
@@ -820,11 +849,17 @@ export function register(app) {
       el.innerHTML = `<div class="data-actions"><button type="button" class="primary" data-backup-now>Back up now</button></div>
         <ul class="io-bk" data-backups></ul>
         <p class="io-help" data-backup-cap-note>${ui.esc(backupCapNote(app.rules().backupCap))}</p>
+        <div class="io-sub" data-room-backup hidden></div>
         <div class="io-sub"><h3>Storage</h3>
           <div data-usage-text></div>
           <div class="io-meter" data-meter role="img" aria-label="Storage used"><i></i></div>
         </div>`;
       const $ = s => el.querySelector(s);
+      el.addEventListener('click', e => {
+        if (e.target.closest('[data-open-room-backup]')) app.open('room:backup');
+      });
+      app.on('sync:room', () => { if (el.isConnected) fillBackups(el); });
+      app.on('sync:status', () => { if (el.isConnected) fillBackups(el); });
       $('[data-backup-now]').addEventListener('click', () => {
         if (store.backupNow('manual')) ui.toast('System', 'Backup saved.');
         else ui.warn({ tag: 'Storage full', title: 'No backup saved', body: 'Storage is full, so a backup could not be saved. Export your data to keep a copy.' });
@@ -845,19 +880,34 @@ export function register(app) {
     update(el) { fillBackups(el); },
   });
 
+  function fillShare(el) {
+    const gm = app.isGM();
+    const gmRow = el.querySelector('[data-share-gm]');
+    const plRow = el.querySelector('[data-share-player]');
+    if (gmRow) gmRow.hidden = !gm;
+    if (plRow) plRow.hidden = gm;
+  }
+
   app.registerPanel({
     view: 'settings', id: 'settings-share', tab: 'backup', order: 30, title: 'Custom content',
     mount(el) {
       const box = el.closest('.panel');
       if (box) { box.setAttribute('data-set-block', 'save-backup'); box.setAttribute('data-io-share', ''); }
-      el.innerHTML = `<div class="data-actions"><button type="button" class="primary" data-share>Share custom content</button></div>
-        <p class="io-help">Send your statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, and ready gates to another device or campaign as a code, link, or file. You can also include house rules, shop stock, and roll tables. It never includes hunters or room keys.</p>
-        ${ui.field('Paste a code or link', '<textarea data-paste rows="3" spellcheck="false" autocomplete="off" placeholder="HS1.… or #pack=…"></textarea>')}
-        <div class="data-actions"><button type="button" data-read-code>Read code</button></div>
-        <p class="io-help">Use Import above for a shared file. You see a preview before anything changes.</p>`;
-      el.querySelector('[data-share]').addEventListener('click', () => { void shareOpen(); });
-      el.querySelector('[data-read-code]').addEventListener('click', () => { void readPasted(el.querySelector('[data-paste]')); });
+      el.innerHTML = `<div class="io-ptr" data-share-gm>
+          <p class="io-help">Share or import custom statuses, items, skills, monsters, NPCs, bundles, maps, feats, stories, ready gates, and table settings in the Workshop. You can also import a pack file under Export / Import above.</p>
+          <button type="button" class="primary" data-open-workshop>Open Workshop</button>
+        </div>
+        <div class="io-ptr" data-share-player hidden>
+          <p class="io-help">Custom content is created and shared in the Workshop (GM mode). If someone sent you a pack code or link, tap Import custom content below or open the link directly.</p>
+          <button type="button" data-import-pack>Import custom content</button>
+        </div>`;
+      el.addEventListener('click', e => {
+        if (e.target.closest('[data-open-workshop]')) { app.open('workshop'); return; }
+        if (e.target.closest('[data-import-pack]')) { void openImportWindow(); }
+      });
+      fillShare(el);
     },
+    update(el) { fillShare(el); },
   });
 
   app.registerPanel({
@@ -895,8 +945,8 @@ export function register(app) {
         { label: 'Export active hunter', who: 'both', meta: 'Backup and restore', group: 'This phone', icon: ic, keywords: ['save', 'download', 'hunter', 'backup'], open: () => app.open('settings:settings-export') },
         { label: 'Import save or pack file', who: 'both', meta: 'Backup and restore', group: 'This phone', icon: ic, keywords: ['import', 'restore', 'file', 'pack'], open: () => app.open('settings:settings-export') },
         { label: 'Back up now', who: 'both', meta: 'Backup and restore', group: 'This phone', icon: ic, keywords: ['backup', 'snapshot', 'save'], open: () => app.open('settings:settings-backups') },
-        { label: 'Share custom content', who: 'both', meta: 'Custom content pack', group: 'This phone', icon: ic, keywords: ['pack', 'code', 'link', 'share', 'homebrew'], open: () => { void shareOpen(); } },
-        { label: 'Import custom content', who: 'both', meta: 'Custom content pack', group: 'This phone', icon: ic, keywords: ['pack', 'code', 'link', 'import', 'homebrew'], open: () => { void openImportWindow(); } },
+        { label: 'Share custom content', who: 'gm', meta: 'Workshop', group: 'Prep', icon: placeIcon('workshop'), keywords: ['pack', 'code', 'link', 'share', 'homebrew'], open: () => { void shareOpen(); } },
+        { label: 'Import custom content', who: 'both', meta: 'Workshop · Custom content', group: 'This phone', icon: ic, keywords: ['pack', 'code', 'link', 'import', 'homebrew'], open: () => { void openImportWindow(); } },
         { label: 'Reset campaign', who: 'both', meta: 'Danger zone', group: 'This phone', icon: placeIcon('settings'), keywords: ['reset', 'wipe', 'fresh'], open: () => app.open('settings:settings-danger') },
       ];
     },

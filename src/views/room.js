@@ -16,6 +16,7 @@ import { rosterSignature, rosterStatus } from '../core/sync/connection.ts';
 import { LEDGER_WORDS } from '../core/ledger-copy.ts';
 import { LEDGER_LOAD_WORDS } from '../core/ledger-load.ts';
 import { STARTER_WORDS } from '../core/starter.ts';
+import { placeLabel } from '../core/places.ts';
 import { loadStarterCampaign } from './starter.js';
 /** Whether `v` is a room code (src/core/ids.ts `parseRoomCode`). */
 const isCode = v => parseRoomCode(v) !== null;
@@ -73,6 +74,9 @@ const STYLE = `
 .rm-fields{display:flex;flex-direction:column;gap:10px}.rm-fields .rm-row{align-items:flex-end}
 .rm-sec h3{margin:0 0 6px;font-size:13px;letter-spacing:.14em;color:var(--cyan-dim);text-transform:uppercase}
 .rm-rules{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-hair)}
+.rm-ptr{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-hair)}
+.rm-ptr p{margin:0!important;flex:1 1 180px;min-width:0}
+.rm-ptr button{flex:0 0 auto;min-height:var(--ctl-h)}
 #view-room input[type=password]{font-family:var(--font-body);font-size:16px;color:var(--ice);background:rgba(6,14,26,.9);border:1px solid var(--edge);padding:6px 9px;min-width:0}
 #view-room input[type=password]:focus{outline:none;border-color:var(--cyan)}
 .rm-sys-qr{display:flex;justify-content:center}
@@ -219,6 +223,10 @@ export function register(app) {
           <button type="button" data-restorebackup disabled>${esc(BACKUP_WORDS.restoreBtn)}</button>
         </div>
         <div class="sys-err" role="alert" data-bkerr></div>
+        <div class="rm-ptr" data-localbackup-ptr>
+          <p class="rm-sub">Backups on this device and export files are separate from the room backup.</p>
+          <button type="button" class="quiet" data-openbackups>${esc(placeLabel('backup'))}</button>
+        </div>
       </section>
       <details class="win" data-tools><summary>GM tools</summary>
         <div class="rm-fields">
@@ -423,6 +431,7 @@ export function register(app) {
     });
     q.leave.addEventListener('click', () => { Y().leave(); window.scrollTo(0, 0); });
     q.opentable.addEventListener('click', () => { app.go('gm'); });
+    q.openbackups.addEventListener('click', () => { app.open('backup'); });
     q.claimroom.addEventListener('click', async () => {
       if (app.seat() !== 'gm') return;
       const foreign = Y().foreignDocs();
@@ -720,5 +729,15 @@ export function register(app) {
     if (q.qr.dataset.sig === sig) return; q.qr.dataset.sig = sig; q.qr.innerHTML = sized(svg, px);
   }
 
-  app.registerView({ id: 'room', label: 'Room', icon: '◉', order: 99, when: () => !!Y() && Y().conn() !== 'off', mount, update: () => render() });
+  app.registerView({
+    id: 'room', label: 'Room', icon: '◉', order: 99,
+    when: () => !!Y() && Y().conn() !== 'off',
+    mount,
+    update: () => render(),
+    openPart(part) {
+      if (part === 'backup' && q && q.backupbox && !q.backupbox.hidden) {
+        q.backupbox.scrollIntoView({ block: 'start' });
+      }
+    },
+  });
 }

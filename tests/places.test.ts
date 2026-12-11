@@ -201,6 +201,7 @@ describe('hash addresses and aliases', () => {
     expect(parseHash('#/rules/cheat')).toEqual({ view: 'rules', tab: null, part: 'cheat', aliased: false });
     expect(parseHash('#/house-rules/damage')).toEqual({ view: 'house-rules', tab: null, part: 'damage', aliased: false });
     expect(parseHash('#/workshop/monster')).toEqual({ view: 'workshop', tab: 'monster', part: null, aliased: false });
+    expect(parseHash('#/room/backup')).toEqual({ view: 'room', tab: null, part: 'backup', aliased: false });
 
     expect(addressOf({ view: 'status' })).toBe('#/status');
     expect(addressOf({ view: 'status', tab: 'gear' })).toBe('#/status/gear');
@@ -230,6 +231,7 @@ describe('hash addresses and aliases', () => {
     expect(parseHash('#/gm/prep/cheat')).toEqual({ view: 'rules', tab: null, part: 'cheat', aliased: true });
     expect(parseHash('#/status/gear/skills')).toEqual({ view: 'status', tab: 'skills', part: null, aliased: true });
     expect(parseHash('#/shop')).toEqual({ view: 'status', tab: 'gear', part: 'shop', aliased: true });
+    expect(parseHash('#/roster')).toEqual({ view: 'status', tab: 'build', part: 'party', aliased: true });
     expect(parseHash('#/status/unknown-tab')).toEqual({ view: 'status', tab: null, part: null, aliased: false });
     expect(TAB_ALIASES['gm:prep']).toBe('prep');
     expect(tabAliasOf('gm', 'prep')).toBe('prep');
@@ -250,6 +252,8 @@ describe('hash addresses and aliases', () => {
     expect(resolvePlace('shop', 'gm')).toEqual({ view: 'status', tab: 'gear', part: 'shop', action: 'shop-editor' });
     expect(resolvePlace('rules', 'gm', 'damage')).toEqual({ view: 'rules', part: 'damage' });
     expect(resolvePlace('house-rules', 'gm', 'damage')).toEqual({ view: 'house-rules', part: 'damage' });
+    expect(resolvePlace('room:backup', 'gm')).toEqual({ view: 'room', part: 'backup' });
+    expect(resolvePlace('roster', 'player')).toEqual({ view: 'status', tab: 'build', part: 'party' });
     expect(resolvePlace('no-such-place')).toBeNull();
   });
 
