@@ -796,7 +796,7 @@ html:has(> body > .overlay.show) > body > .toast-box,html:has(> body > .ob-overl
   }
   body:has(> #desk-drawer:not([hidden])) #view-combat .win.cmb-ck.cmb-mapmode .cmb-rail-r-head,
   body:has(> #desk-drawer:not([hidden])) #view-combat .win.cmb-ck.cmb-mapmode [data-cardbox],
-  body:has(> #desk-drawer:not([hidden])) #view-combat .win.cmb-ck.cmb-mapmode.cmb-rtab-log .cmb-tools:not(.open),
+  body:has(> #desk-drawer:not([hidden])) #view-combat .win.cmb-ck.cmb-mapmode.cmb-rtab-log > [data-log],
   body:has(> #desk-drawer:not([hidden])) #view-combat .win.cmb-ck.cmb-mapmode [data-rail-toggle="right"]{display:none}
   body:has(> #desk-drawer:not([hidden])) #view-combat .win.cmb-ck.cmb-mapmode .cmb-ret{display:inline-flex}
   body:has(> #desk-drawer:not([hidden])) #view-combat .win[data-panel="table-hud"] > .panel-body[data-mode="map"] .tb-mapwrap{grid-template-columns:minmax(0,1fr)}

@@ -1456,7 +1456,8 @@ test('GM launches a ready gate via Start and an active gate via Quick start on G
   });
 
   await test.step('Active gate Quick start launches Wave 2 directly and matches manual Start fight scaling', async () => {
-    await gm.locator('#view-combat [data-rail-end]:visible, #view-combat [data-end]:visible').first().tap();
+    await gm.locator('#view-combat [data-tools-open]').tap();
+    await gm.locator('#view-combat [data-end]').tap();
     await dismissAll(gm, 6);
     await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight)).toBeNull();
     await go(gm, 'gates');
@@ -1483,7 +1484,8 @@ test('GM launches a ready gate via Start and an active gate via Quick start on G
     expect(quickState.bossHp).toBeGreaterThan(0);
 
     // End fight and launch the same Wave 2 via manual Start fight dialog to confirm identical scaling
-    await gm.locator('#view-combat [data-rail-end]:visible, #view-combat [data-end]:visible').first().tap();
+    await gm.locator('#view-combat [data-tools-open]').tap();
+    await gm.locator('#view-combat [data-end]').tap();
     await dismissAll(gm, 6);
     await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight)).toBeNull();
     await go(gm, 'gates');

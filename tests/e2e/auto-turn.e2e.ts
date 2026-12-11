@@ -8,7 +8,7 @@ import { abilityId } from '../../src/core/combat/ability-types.ts';
 import { REFUSAL_WORDS } from '../../src/core/combat/refusal-words.ts';
 import { percent, tiles } from '../../src/core/combat/space.ts';
 import { abilityOf } from '../../src/core/registry/ability-kinds.ts';
-import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, fightRow, chooseList, setupDoc, PHONE, SMALL_PHONE } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, fightRow, chooseList, setupDoc, PHONE, SMALL_PHONE, LAPTOP } from './helpers.ts';
 
 const SHOTS = join('.lead-scratch', 'shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -98,6 +98,8 @@ test('in Map view at 360 px, Auto turn sits in the top bar for one-tap monster p
   const barAuto = combat(page).locator('[data-bar] [data-auto]');
   await expect(barAuto).toBeVisible();
   await expect(barAuto).toHaveText('Auto turn');
+  await expect(combat(page).locator('[data-auto]:visible')).toHaveCount(1);
+  await expect(combat(page).locator('[data-rail-end]')).toHaveCount(0);
   const box = (await barAuto.boundingBox())!;
   expect(box.height, 'bar Auto turn >= 44 px').toBeGreaterThanOrEqual(44);
   expect(box.x + box.width, 'bar Auto turn fits 360 px').toBeLessThanOrEqual(SMALL_PHONE.width);
@@ -117,6 +119,7 @@ test('fudge forced d20 applies to Auto turn rolls and is spent just like a hand 
   await startSimpleMonsterFight(page, true);
 
   // Force natural 20 on the active monster so even with highest raw random (d20 = 20 for target), target's reaction is forced to 1 (crit).
+  await combat(page).locator('.cmb-card.turn [data-fudge-fold] > summary').tap();
   await combat(page).locator('.cmb-card.turn [data-fudge-force][data-face="20"]').tap();
   await expect(combat(page).locator('.cmb-card.turn [data-fudgeline]')).toContainText('Next d20 forced: 20');
   const ratId = await page.evaluate(() => hunterApp.store.get().fight.currentId as string);
@@ -245,4 +248,16 @@ test('on a mythic landing turn, Auto turn lands the standing omen on the aimed h
   await expect.poll(async () => (await fightRow(page, 'Brakk Ironhide')).hp).toBeLessThan(beforeHp);
   const mythicAt = await page.evaluate(() => hunterApp.store.get().fight.rows.find((r: any) => r.kind === 'monster').mythic.at as string);
   expect(mythicAt, 'omen landed and mythic returned to calm').toBe('calm');
+});
+
+test('on desktop 1280 Map view, Auto turn renders once in the rail foot and not twice on the unit card', async ({ device }) => {
+  const page = (await device('gm-desk-auto', { viewport: LAPTOP })).page;
+  await startSimpleMonsterFight(page, false);
+  await expect(combat(page).locator('[data-rail-foot] [data-auto]')).toBeVisible();
+  await expect(combat(page).locator('.cmb-card [data-auto]')).toHaveCount(0);
+  await expect(combat(page).locator('[data-auto]:visible')).toHaveCount(1);
+  // Collapsing the left rail moves the single Auto turn button to the top bar.
+  await page.keyboard.press('[');
+  await expect(combat(page).locator('[data-bar] [data-auto]')).toBeVisible();
+  await expect(combat(page).locator('[data-auto]:visible')).toHaveCount(1);
 });

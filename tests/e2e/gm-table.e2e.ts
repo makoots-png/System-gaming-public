@@ -323,8 +323,9 @@ test('GM launches a ready gate or active gate in 2 taps from GM Live -> Gate she
   });
 
   await test.step('Edit party opens the Start fight dialog on Wave 2; Start fight on active gate launches Wave 2 with Sump Troll', async () => {
-    // End Wave 1 so activeGateWave advances to Wave 2
-    await gm.locator('#view-combat [data-rail-end]:visible, #view-combat [data-end]:visible').first().tap();
+    // End Wave 1 via Fight tools (phone Map) so activeGateWave advances to Wave 2
+    await gm.locator('#view-combat [data-tools-open]').tap();
+    await gm.locator('#view-combat [data-end]').tap();
     await dismissAll(gm, 6);
     await expect.poll(() => gm.evaluate(() => hunterApp.store.get().fight)).toBeNull();
     await go(gm, 'gm');

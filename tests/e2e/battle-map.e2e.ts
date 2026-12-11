@@ -413,11 +413,18 @@ test('a GM\'s fight opens on the map, and while it runs the screen is the fight:
   await expect(map(gm).locator('[data-hot]')).toBeVisible();
   await expect(map(gm).locator('[data-hot] .mp-hb').first()).toBeVisible();
   for (const hidden of ['[data-build]', '[data-log]', '[data-end]', '.cmb-list']) await expect(combat(gm).locator(hidden)).toBeHidden();
+  await expect(combat(gm).locator('[data-rail-end]')).toHaveCount(0);
   await combat(gm).locator('[data-tools-open]').tap();
   const tools = combat(gm).getByRole('dialog', { name: 'Fight tools' });
   for (const shown of ['[data-build]', '[data-log]', '[data-end]']) await expect(tools.locator(shown)).toBeVisible();
   await tools.locator('[data-toolsx]').tap();
   await expect(tools).toBeHidden();
+  await expect(combat(gm).locator('[data-tools-open]')).toBeFocused();
+  await combat(gm).locator('[data-tools-open]').tap();
+  await expect(tools).toBeVisible();
+  await gm.keyboard.press('Escape');
+  await expect(tools).toBeHidden();
+  await expect(combat(gm).locator('[data-tools-open]')).toBeFocused();
   await go(player, 'combat');
   await expect(combat(player).locator('[data-fview="map"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(map(player).locator('[data-frame]')).toBeVisible();
@@ -623,11 +630,14 @@ test('in List view a running fight tucks Fudge, Auto-play, Add to the fight and 
     await expect(tools.locator(shown)).toBeVisible();
   }
   await expect(tools.locator('[data-eyesrow]')).toBeHidden();
+  await expect(tools.locator('[data-log]')).toHaveCount(0);
+  await expect(combat(gm).locator('[data-log]')).toBeVisible();
   await tools.locator('[data-fudge-side="party"]', { hasText: '+' }).tap();
   await expect(combat(gm).locator('[data-tools-open] .cmb-fdot')).toHaveCount(1);
   await expect(combat(gm).locator('[data-tools-open]')).toHaveAttribute('aria-label', 'Fight tools, fudge on');
   await tools.locator('[data-toolsx]').tap();
   await expect(tools).toBeHidden();
+  await expect(combat(gm).locator('[data-tools-open]')).toBeFocused();
   await expect(combat(gm).locator('[data-log]')).toBeVisible();
 
   // Reopen and close with Escape.
@@ -635,6 +645,7 @@ test('in List view a running fight tucks Fudge, Auto-play, Add to the fight and 
   await expect(tools).toBeVisible();
   await gm.keyboard.press('Escape');
   await expect(tools).toBeHidden();
+  await expect(combat(gm).locator('[data-tools-open]')).toBeFocused();
 
   // Pressing q in running List opens Fight tools and focuses the Quick add field.
   await gm.keyboard.press('q');
@@ -642,6 +653,7 @@ test('in List view a running fight tucks Fudge, Auto-play, Add to the fight and 
   await expect(tools.locator('[data-qline]')).toBeFocused();
   await gm.keyboard.press('Escape');
   await expect(tools).toBeHidden();
+  await expect(combat(gm).locator('[data-tools-open]')).toBeFocused();
 });
 
 test('the GM taps See as a goblin and the hidden hunter it cannot see leaves the map; Everything brings it back dimmed', async ({ device }) => {

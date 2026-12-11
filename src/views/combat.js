@@ -1245,8 +1245,8 @@ export function register(app) {
 .cmb-threat ul{list-style:none;margin:0;padding:0;display:grid;gap:2px;font-size:13px}.cmb-threat li{display:flex;justify-content:space-between;gap:8px}
 .cmb-tools{display:contents}
 .cmb-toolshead{display:none}
-.win.cmb-mapmode .cmb-tools:not(.open){display:none}
-.win.cmb-toolmode:not(.cmb-mapmode) .cmb-tools:not(.open) > :not([data-loglbl]):not([data-log]){display:none}
+.win.cmb-toolmode .cmb-tools:not(.open){display:none}
+.win.cmb-mapmode > [data-loglbl],.win.cmb-mapmode > [data-log]{display:none}
 .win.cmb-toolmode .cmb-tools.open{display:flex;flex-direction:column;gap:10px;position:fixed;left:0;right:0;bottom:var(--nav-h,0px);max-height:78vh;overflow:auto;z-index:31;background:var(--ground);border-top:1px solid var(--line-bright);padding:10px 12px 14px;box-shadow:0 -8px 24px rgba(0,0,0,.5)}
 .win.cmb-toolmode .cmb-tools.open > *{flex:0 0 auto}
 .win.cmb-toolmode .cmb-tools.open .cmb-toolshead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -1256,6 +1256,8 @@ export function register(app) {
 .cmb-fudge{display:flex;flex-direction:column;gap:6px}.cmb-fudge[hidden]{display:none}.cmb-fudge .cmb-step{justify-content:space-between}.cmb-fudge .cmb-step .lbl{flex:1 1 auto;min-width:0}
 .cmb-fdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px rgba(255,201,77,.7);margin-left:6px;vertical-align:middle}
 .cmb-fz{display:flex;flex-direction:column;gap:6px}.cmb-fz .seg>button{min-width:0}
+.cmb-fz-fold>summary{display:flex;align-items:center;gap:6px;min-height:var(--ctl-h);font-size:13px;color:var(--cyan-dim)}
+.cmb-fz-fold[open]>.cmb-fz{margin-top:6px}
 .cmb-npcskill:empty{display:none}.cmb-nskill{flex:1 1 100%;min-width:0}.cmb-nskill[hidden]{display:none}
 .cmb-npcauto{display:flex;flex-direction:column;gap:8px}.cmb-npcauto[hidden]{display:none}.cmb-npcauto .seg>button{min-width:0}
 .cmb-autorow{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -1276,11 +1278,7 @@ export function register(app) {
   .win.cmb-mapmode [data-tools-open],.win.cmb-mapmode [data-next],.win.cmb-mapmode [data-auto]{padding:0 8px;white-space:nowrap}
 }
 @media (min-width:1100px){.win.cmb-toolmode .cmb-tools.open{left:auto;top:0;bottom:0;width:min(520px,100vw);max-height:none;border-top:none;border-left:1px solid var(--line-bright)}}
-.cmb-sheetbar,.cmb-rail-head,.cmb-rail-foot,.cmb-rail-r-head,.cmb-ret,.cmb-gmbar{display:none}
-@media (max-width:1099px){
-  .win.cmb-mapmode .cmb-gmbar:not(:empty){display:flex;gap:8px;align-items:center}
-  .win.cmb-mapmode .cmb-gmbar>button{flex:1 1 0;min-height:var(--control-h)}
-}
+.cmb-sheetbar,.cmb-rail-head,.cmb-rail-foot,.cmb-rail-r-head,.cmb-ret{display:none}
 .cmb-rail-l{display:contents}
 .cmb-main.map{grid-template-columns:minmax(0,1fr)}
 @media (max-width:1099px){
@@ -1380,10 +1378,8 @@ export function register(app) {
   }
   .win.cmb-ck.cmb-mapmode [data-cardbox] .cmb-card{border:0;background:transparent;padding:4px}
   .win.cmb-ck.cmb-mapmode.cmb-rtab-log [data-cardbox]{display:none}
-  .win.cmb-ck.cmb-mapmode.cmb-rtab-log .cmb-tools:not(.open){display:contents}
-  .win.cmb-ck.cmb-mapmode.cmb-rtab-log .cmb-tools:not(.open) > :not([data-log]){display:none}
-  .win.cmb-ck.cmb-mapmode.cmb-rtab-log .cmb-tools:not(.open) > [data-log]{
-    grid-area:rail-r-body;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  .win.cmb-ck.cmb-mapmode.cmb-rtab-log:not(.cmb-no-r) > [data-log]{
+    display:flex;grid-area:rail-r-body;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;
     background:var(--surf-0);border:1px solid var(--border-1);border-top:0;border-radius:0 0 var(--radius-1) var(--radius-1);
     margin-top:-6px;padding:8px 10px;
   }
@@ -1407,8 +1403,7 @@ export function register(app) {
       "rail-l map";
   }
   .win.cmb-ck.cmb-mapmode.cmb-no-r .cmb-rail-r-head,
-  .win.cmb-ck.cmb-mapmode.cmb-no-r [data-cardbox],
-  .win.cmb-ck.cmb-mapmode.cmb-no-r.cmb-rtab-log .cmb-tools:not(.open){display:none}
+  .win.cmb-ck.cmb-mapmode.cmb-no-r [data-cardbox]{display:none}
   .win.cmb-ck.cmb-mapmode.cmb-no-l.cmb-no-r{
     grid-template-columns:minmax(0,1fr);
     grid-template-areas:
@@ -1457,8 +1452,20 @@ export function register(app) {
   /** The fight the Build drawer's hand is for: the one on screen, null when none or it has ended. */
   const drawerFight = f => (f && f.phase !== 'ended' ? f.id : null);
   const overTo = next => { over = next; render(); };
+  /** Closes Fight tools and returns focus to its opener when closed by Close or Escape while the view stays active. */
+  const closeTools = (restoreFocus = false) => {
+    const wasTools = over.at === 'tools';
+    const tl = root && root.querySelector('[data-tools]');
+    const ae = document.activeElement;
+    const inTools = Boolean(tl && ae && tl.contains(ae));
+    overTo({ at: 'none' });
+    if (wasTools && (restoreFocus || inTools || !ae || ae === document.body) && root && !root.closest('[hidden]')) {
+      const btn = root.querySelector('[data-tools-open]');
+      if (btn instanceof HTMLElement && btn.offsetParent !== null) btn.focus({ preventScroll: true });
+    }
+  };
   /** A sheet over the fight is taken down by Escape or a tab (src/core/windows.ts `shut`): nothing is open over it after. */
-  const shutOver = () => overTo({ at: 'none' });
+  const shutOver = () => (over.at === 'tools' ? closeTools() : overTo({ at: 'none' }));
   /** The Fight tools show over the fight they were opened on, while it runs (Map or List view). */
   const toolsShown = (f, toolMode) => toolMode && over.at === 'tools' && !!f && over.of === f.id;
   /** The screen's Build drawer: open, but on a desktop once a fight is under way (D02). */
@@ -1597,7 +1604,7 @@ export function register(app) {
       <div class="lbl">Statuses</div><div class="cmb-conds" data-part="conds"></div><ul class="cmb-fx" data-part="fx" data-attr="hidden:noFx"></ul>
       <div class="cmb-line cmb-cforge-row"><button type="button" data-fk="cforge" data-cforge title="Add status (S)" aria-keyshortcuts="s">+ Status</button></div>
       <div class="slot cmb-npcskill" data-part="npcSkillBox"></div>
-      <div class="slot cmb-fz" data-part="fudgeBox"></div>
+      <details class="ui-fold cmb-fz-fold" data-fudge-fold><summary data-part="fudgeSummary"></summary><div class="slot cmb-fz" data-part="fudgeBox"></div></details>
       <div class="slot cmb-adj" data-part="adjustRollBox"></div>
       <div class="cmb-line"><span class="slot" data-part="lifeAct"></span>
         <span class="slot" data-part="spriteAct"></span>
@@ -1619,7 +1626,7 @@ export function register(app) {
    * What `r`'s card shows (`cardTemplate`): every number of fight-view.ts `cardOf` by its name (a new one needs only its
    * node in the template), the bars' shares, and the words and controls from this phone's state.
    */
-  function cardDesc(f, r, ro) {
+  function cardDesc(f, r, ro, mapMode = false) {
     const R = rules(), k = cardOf(f, r, R), now = k.turn, remote = isRemote(r), pic = rowIcon(r, holderHunter(r));
     // the row holds the life of every body, a player's hunter's too: its word is the row's (row-life.ts `lifeWord`)
     const word = lifeWord(r);
@@ -1678,7 +1685,7 @@ export function register(app) {
     const waitDodge = running(f) && !!f.dodge;
     const autoGroup = autoGroupOf(r);
     const turnAct = now && !k.down && autoGroup && running(f)
-      ? `<div class="cmb-auto"><button type="button" class="primary" data-fk="auto" data-auto="${esc(r.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>${autoSegHtml(autoGroup, 'card')}</div>`
+      ? `<div class="cmb-auto">${mapMode ? '' : `<button type="button" class="primary" data-fk="auto" data-auto="${esc(r.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>`}${autoSegHtml(autoGroup, 'card')}</div>`
       : '';
     return {
       ...base,
@@ -1697,7 +1704,7 @@ export function register(app) {
       ].join(''),
       removeLabel: `Remove ${r.name} from the fight`,
       npcSkillBox: npcSkillCard(f, r, R),
-      fudgeLine: fudgeLine(k), fudgeBox: fudgeCard(r, k), adjustRollBox: adjustRollCard(r, k),
+      fudgeLine: fudgeLine(k), fudgeSummary: fudgeSummary(k), fudgeBox: fudgeCard(r, k), adjustRollBox: adjustRollCard(r, k),
     };
   }
 
@@ -1815,7 +1822,8 @@ export function register(app) {
           <button type="submit" class="primary" data-qadd>Add</button></form><p class="cmb-qerr" role="alert" data-qerr hidden></p></fieldset>
       </div></details></div>
       <div data-odds hidden></div>
-      <div class="lbl sec" data-loglbl>Fight log</div><ul class="cmb-log" data-log aria-live="polite"></ul></div>
+      </div>
+      <div class="lbl sec" data-loglbl>Fight log</div><ul class="cmb-log" data-log aria-live="polite"></ul>
     </section>`;
     /** @param {string} s */
     const $q = s => el.querySelector(s);
@@ -1954,7 +1962,7 @@ export function register(app) {
       }
       if (b.hasAttribute('data-rail-end')) { overTo({ at: 'none' }); return endEncounter(); }
       if (b.hasAttribute('data-tools-open')) { overTo(over.at !== 'tools' && f ? { at: 'tools', of: f.id } : { at: 'none' }); return; }
-      if (b.hasAttribute('data-toolsx')) { overTo({ at: 'none' }); return; }
+      if (b.hasAttribute('data-toolsx')) { closeTools(true); return; }
       if (b.dataset.pick) { // A3: under 1100 px the order sits above the card; on desktop Map mode, select, show Unit and pan
         const id = b.dataset.pick;
         const deskMap = !NARROW.matches && running(f) && fightView() === 'map';
@@ -2261,6 +2269,8 @@ export function register(app) {
   /** The line at the top of a card while its row has a weight or a forced next roll: "Fudge +2", "Next d20 forced: 20". */
   const fudgeLine = k => (k.fudge !== 0 || k.forced !== null
     ? `<div class="cmb-x" data-fudgeline>${k.fudge !== 0 ? `<b>Fudge ${signed(k.fudge)}</b>` : ''}${k.forced !== null ? `<b>Next d20 forced: ${k.forced}</b>` : ''}</div>` : '');
+  /** The folded summary label on a unit card for per-unit Fudge and Force next d20, with the gold dot while set. */
+  const fudgeSummary = k => `Fudge and next d20${k.fudgeOwn !== 0 || k.forced !== null ? '<i class="cmb-fdot" aria-hidden="true"></i><span class="sr-only"> on</span>' : ''}`;
   /** A card's own controls: the row's stepper and its Force next d20 choice. */
   function fudgeCard(r, k) {
     const face = [[20, 'Natural 20', '20'], [1, 'Natural 1', '1'], [null, 'Don\'t force', 'Off']];
@@ -2331,8 +2341,8 @@ export function register(app) {
     const head = act ? `Round ${firstTurn ? firstTurn.round : 1}<small>Turn: ${esc(firstTurn ? firstTurn.row.name : '-')}</small><small data-ahead>Next: ${turn.slice(1).map(t => esc(t.row.name)).join(' → ') || '-'}</small>`
       : f && f.phase === 'ended' ? 'Fight over<small>Tap End fight to see the summary</small>'
         : n ? 'Ready to fight<small>Tap Start fight to begin</small>' : 'No fight<small>Add hunters and monsters below</small>';
-    if (!gm) return n ? { tools: '', railRound: '', railFoot: '', gmBar: '', head: `${elsewhere}<div class="cmb-head">${head}<small>View only: the GM runs the fight.</small></div>`, acts: '<button type="button" data-dismiss data-localdismiss>Dismiss this fight</button>' }
-      : { tools: '', railRound: '', railFoot: '', gmBar: '', head: `${elsewhere}<p class="empty" data-idle>The GM is not running a fight.</p>`, acts: '' };
+    if (!gm) return n ? { tools: '', railRound: '', railFoot: '', head: `${elsewhere}<div class="cmb-head">${head}<small>View only: the GM runs the fight.</small></div>`, acts: '<button type="button" data-dismiss data-localdismiss>Dismiss this fight</button>' }
+      : { tools: '', railRound: '', railFoot: '', head: `${elsewhere}<p class="empty" data-idle>The GM is not running a fight.</p>`, acts: '' };
     const seg = n && f.phase !== 'ended' ? `<div class="seg cmb-view" role="group" aria-label="Fight view">${FIGHT_VIEWS.map(v => `<button type="button" data-fk="fv-${v}" data-fview="${v}" aria-pressed="${fightView() === v}">${v === 'map' ? 'Map' : 'List'}</button>`).join('')}</div>` : '';
     const toolsBtn = act
       ? `<button type="button" data-fk="tools" data-tools-open aria-expanded="${tools}" aria-label="${fudgeShown(f) ? 'Fight tools, fudge on' : 'Fight tools'}">Tools${fudgeShown(f) ? '<i class="cmb-fdot" aria-hidden="true"></i>' : ''}</button>`
@@ -2342,9 +2352,6 @@ export function register(app) {
       const group = c && isUp(c) ? autoGroupOf(c) : null;
       const autoBtn = c && group
         ? `<button type="button" data-fk="bar-auto" data-auto="${esc(c.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>`
-        : '';
-      const thumbAutoBtn = c && group
-        ? `<button type="button" data-fk="gmbar-auto" data-auto="${esc(c.id)}" data-auto-at="${f.now}"${waitDodge ? ' disabled' : ''}>${esc(AUTO_PLAY_WORDS.step)}</button>`
         : '';
       const desk = !!(app.layout && app.layout.desktop());
       const rs = desk ? readRails() : { left: false, right: false, tab: 'unit' };
@@ -2362,14 +2369,12 @@ export function register(app) {
         railFoot: leftRailOpen
           ? `${nextBtn}${autoBtn}<button type="button" data-fk="rail-add" data-rail-add>+ Add</button><button type="button" data-fk="rail-end" data-rail-end>End fight</button>`
           : '',
-        gmBar: !desk ? `${thumbAutoBtn}<button type="button" data-fk="gmbar-end" data-rail-end>End fight</button>` : '',
       };
     }
     return {
       tools: '',
       railRound: '',
       railFoot: '',
-      gmBar: '',
       head: `${elsewhere}<div class="cmb-head">${head}</div>`,
       acts: `${seg}${toolsBtn}${f && f.phase === 'setup' && n ? `<div class="seg cmb-surp" role="group" aria-label="Surprised">${[['', 'No surprise'], ['party', 'Party surprised'], ['foe', 'Foes surprised']].map(([v, l]) => `<button type="button" data-fk="surp-${v || 'none'}" data-surp="${v}" aria-pressed="${(surprised || '') === v}">${l}</button>`).join('')}</div>` : ''}${f && f.phase === 'setup' ? `<button type="button" class="primary" data-fk="start" data-start${n ? '' : ' disabled'}>Start fight</button>` : ''}
       ${act ? `<button type="button" class="primary" data-fk="next" data-next aria-label="Next turn" title="Next turn (N)" aria-keyshortcuts="n"${waitDodge ? ' disabled' : ''}>Next</button>` : ''}
@@ -2537,21 +2542,22 @@ export function register(app) {
     win.classList.toggle('cmb-rtab-log', deskMap && rails.tab === 'log');
     tl.classList.toggle('open', tools); ui.sheet('fightTools', tools, shutOver);
     if (tools !== tl.hasAttribute('role')) { if (tools) tl.setAttribute('role', 'dialog'); else tl.removeAttribute('role'); }
+    const logHost = mapMode && tools ? tl : win;
+    if (logBox.parentElement !== logHost) logHost.append(logLbl, logBox);
     drawLog(logBox, f ? f.log.map(l => (app.isGM() ? l.text : (l.table ?? l.text))) : []);
     const mode = idle ? 'idle' : f && n ? 'fight' : 'empty';
     if (main.dataset.mode !== mode) {
       main.dataset.mode = mode;
       slotTo('hides');
       main.innerHTML = mode === 'fight'
-        ? `<div class="cmb-main"><div class="cmb-rail-l" data-rail-l><div class="cmb-rail-head"><span class="cmb-rail-title" data-rail-round></span><button type="button" class="quiet cmb-rail-btn" data-fk="col-l" data-rail-toggle="left" aria-label="Collapse turn order" title="Collapse turn order ([)" aria-keyshortcuts="[">◂</button></div><ul class="cmb-list" aria-label="Turn order"></ul><div class="cmb-rail-foot" data-rail-foot></div></div><div data-mapbox></div><div class="cmb-gmbar" data-gmbar role="group" aria-label="Fight actions"></div><div class="cmb-rail-r-head" data-rail-r-head><div class="cmb-rtabs" role="tablist" aria-label="Combat inspector"><button type="button" role="tab" data-fk="rt-unit" data-rail-tab="unit" aria-selected="true" tabindex="0">Unit</button><button type="button" role="tab" data-fk="rt-log" data-rail-tab="log" aria-selected="false" tabindex="-1">Log</button><button type="button" role="tab" data-fk="rt-journal" data-rail-tab="journal" aria-selected="false" tabindex="-1">Journal</button><button type="button" role="tab" data-fk="rt-dice" data-rail-tab="dice" aria-selected="false" tabindex="-1">Dice</button></div><button type="button" class="quiet cmb-rail-btn" data-fk="col-r" data-rail-toggle="right" aria-label="Collapse inspector" title="Collapse inspector (])" aria-keyshortcuts="]">▸</button></div><div data-cardbox><div class="cmb-sheetbar"><button type="button" class="quiet cmb-sheetmore" data-sheetmore aria-expanded="false">Details</button><button type="button" class="quiet cmb-sheetx" data-sheetclose>Close</button></div></div></div>`
+        ? `<div class="cmb-main"><div class="cmb-rail-l" data-rail-l><div class="cmb-rail-head"><span class="cmb-rail-title" data-rail-round></span><button type="button" class="quiet cmb-rail-btn" data-fk="col-l" data-rail-toggle="left" aria-label="Collapse turn order" title="Collapse turn order ([)" aria-keyshortcuts="[">◂</button></div><ul class="cmb-list" aria-label="Turn order"></ul><div class="cmb-rail-foot" data-rail-foot></div></div><div data-mapbox></div><div class="cmb-rail-r-head" data-rail-r-head><div class="cmb-rtabs" role="tablist" aria-label="Combat inspector"><button type="button" role="tab" data-fk="rt-unit" data-rail-tab="unit" aria-selected="true" tabindex="0">Unit</button><button type="button" role="tab" data-fk="rt-log" data-rail-tab="log" aria-selected="false" tabindex="-1">Log</button><button type="button" role="tab" data-fk="rt-journal" data-rail-tab="journal" aria-selected="false" tabindex="-1">Journal</button><button type="button" role="tab" data-fk="rt-dice" data-rail-tab="dice" aria-selected="false" tabindex="-1">Dice</button></div><button type="button" class="quiet cmb-rail-btn" data-fk="col-r" data-rail-toggle="right" aria-label="Collapse inspector" title="Collapse inspector (])" aria-keyshortcuts="]">▸</button></div><div data-cardbox><div class="cmb-sheetbar"><button type="button" class="quiet cmb-sheetmore" data-sheetmore aria-expanded="false">Details</button><button type="button" class="quiet cmb-sheetx" data-sheetclose>Close</button></div></div></div>`
         : mode === 'empty' ? '<p class="empty">Add party hunters, monsters or shadows to begin.</p>' : '';
     }
     win.classList.toggle('cmb-ck', mode === 'fight'); // D02: desktop cockpit (CSS applies at >=1100 only)
     if (mode === 'fight' && f) {
-      const rr = main.querySelector('[data-rail-round]'), rf = main.querySelector('[data-rail-foot]'), gb = main.querySelector('[data-gmbar]');
+      const rr = main.querySelector('[data-rail-round]'), rf = main.querySelector('[data-rail-foot]');
       if (rr && rr.textContent !== bd.railRound) rr.textContent = bd.railRound;
       if (rf && rf.innerHTML !== bd.railFoot) rf.innerHTML = bd.railFoot;
-      if (gb && gb.innerHTML !== bd.gmBar) gb.innerHTML = bd.gmBar;
       for (const tb of main.querySelectorAll('[data-rail-tab]')) {
         if (!(tb instanceof HTMLElement)) continue;
         const on = tb.dataset.railTab === rails.tab;
@@ -2602,10 +2608,13 @@ export function register(app) {
           if (!cardShown) return;
           const [card] = keyed(cardBox, fc ? [gm ? 'card' : 'card:ro'] : [], () => ui.h(cardTemplate(!gm)));
           if (!card || !fc) return;
-          const amt = card.dataset.cid !== fc.id && card.querySelector('[data-amt]');
+          const switched = card.dataset.cid !== fc.id;
+          const amt = switched && card.querySelector('[data-amt]');
           if (amt) amt.value = amounts.get(fc.id) ?? '';
-          const pipsWas = card.dataset.cid === fc.id ? Number(card.dataset.charge || -1) : -1;
-          bind(card, cardDesc(f, fc, !gm));
+          const fzFold = switched && card.querySelector('[data-fudge-fold]');
+          if (fzFold) fzFold.open = false;
+          const pipsWas = !switched ? Number(card.dataset.charge || -1) : -1;
+          bind(card, cardDesc(f, fc, !gm, mapMode));
           if (gm && f.phase !== 'ended' && fc.kind === 'hunter' && fc.npc) {
             const ctl = card.querySelector('[data-npc-skill-ctl]'), inp = ctl && ctl.querySelector('[data-npc-skill-row]');
             if (ctl && inp && !inp.matches(':active')) syncNpcSkillControl(ctl, fc.npc.skill, rules());

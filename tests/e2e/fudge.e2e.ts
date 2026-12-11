@@ -85,11 +85,17 @@ test('the GM fudges the hunters +2 in three taps and the player\'s phone shows a
 
 test('the GM forces a foe\'s next roll to 20 and the card says so until that roll', async ({ device }) => {
   const { gm, rat } = await fightOn(device, true);
-  await test.step('the rat\'s card: Next roll 20 is pressed and the card says so', async () => {
+  await test.step('the rat\'s card: per-unit Fudge starts folded; opening it and forcing 20 lights both dots and updates the card', async () => {
     await combat(gm).locator(`[data-tok="${rat}"]`).tap();
     const card = combat(gm).locator('.cmb-card', { hasText: MONSTER });
+    const fold = card.locator('[data-fudge-fold]');
+    await expect(fold).not.toHaveAttribute('open', '');
+    await expect(card.locator('[data-fudge-force][data-face="20"]')).toBeHidden();
+    await fold.locator('summary').tap();
+    await expect(fold).toHaveAttribute('open', '');
     await card.locator('[data-fudge-force][data-face="20"]').tap();
     await expect(card.locator('[data-fudge-force][data-face="20"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(fold.locator('summary .cmb-fdot')).toHaveCount(1);
     await expect(card.locator('[data-fudgeline]')).toContainText('Next d20 forced: 20');
     await expect(combat(gm).locator('[data-tools-open] .cmb-fdot')).toHaveCount(1);
   });
@@ -98,6 +104,7 @@ test('the GM forces a foe\'s next roll to 20 and the card says so until that rol
     await card.locator('[data-ab]').first().tap();
     await answerWindow(gm, /on…|at…/, HUNTER);
     await expect(card.locator('[data-fudgeline]')).toHaveCount(0);
+    await expect(card.locator('[data-fudge-fold] summary .cmb-fdot')).toHaveCount(0);
     await expect(card.locator('[data-fudge-force][data-face=""]')).toHaveAttribute('aria-pressed', 'true');
     await expect(combat(gm).locator('[data-tools-open] .cmb-fdot')).toHaveCount(0);
   });
