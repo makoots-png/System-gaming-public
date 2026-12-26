@@ -54,6 +54,13 @@ describe('e2e shard allocator', () => {
     }
   });
 
+  test('every live non-feel browser test file has a row in tests/e2e-timings.json', () => {
+    const files = discoverE2eFiles(DEFAULT_E2E_DIR, true);
+    const timings = loadTimings(DEFAULT_TIMINGS_PATH);
+    const missing = files.filter(f => !(f in timings));
+    expect(missing, "Add a row to tests/e2e-timings.json with each file's seconds from `bunx playwright test <file> --workers=1`").toEqual([]);
+  });
+
   test('unknown new e2e files are assigned using the median duration and never dropped', () => {
     const timings = { 'a.e2e.ts': 100, 'b.e2e.ts': 40, 'c.e2e.ts': 10 };
     expect(medianDuration(timings)).toBe(40);

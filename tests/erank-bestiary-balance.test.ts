@@ -1,5 +1,6 @@
 // Balance and sprite-resolution checks for the B1b E-rank bestiary expansion (5 regulars, 1 elite, 3 real E bosses).
-import { describe, expect, test } from 'bun:test';
+import { describe, expect } from 'bun:test';
+import { recordSteps, simTest, workBudget } from './models/sim-budget.ts';
 import { RULES } from '../src/core/rules.ts';
 import { freshSave } from '../src/core/save.ts';
 import { PREGENS, starterCampaign } from '../src/core/starter.ts';
@@ -53,7 +54,10 @@ function runOdds(foes: readonly { slug: string; count: number; role: 'pack' | 'b
   );
   const added = reduce(null, { type: 'add', fightId: fightId('b1b'), rows: [...hRows, ...fRows], openings: [] }, { rules: RULES });
   let r: OddsRun = oddsStep(IDLE, { type: 'ask', fight: added.fight as never, seed: 2026, of: runs }, RULES);
-  while (r.state === 'running') r = oddsStep(r, { type: 'step', commands: 500 }, RULES);
+  while (r.state === 'running') {
+    r = oddsStep(r, { type: 'step', commands: 500 }, RULES);
+    recordSteps(500);
+  }
   if (r.state !== 'done') throw new Error('oddsStep did not finish');
   const rd = readOdds(r.odds);
   const medHp = rd.party.reduce((s, p) => s + p.hp.mid / p.hpMax, 0) / rd.party.length;
@@ -62,7 +66,7 @@ function runOdds(foes: readonly { slug: string; count: number; role: 'pack' | 'b
 }
 
 describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
-  test('all 9 new E-rank seeds carry expected kinds, footprints, non-scripted status, and PNG figure mappings', () => {
+  simTest('all 9 new E-rank seeds carry expected kinds, footprints, non-scripted status, and PNG figure mappings', () => {
     const expected: readonly [string, 'normal' | 'elite' | 'boss', SpritePngId | null, { w: number; h: number } | undefined][] = [
       ['tunnel-rat', 'normal', 'enemy-tunnel-rat', undefined],
       ['mire-stalker', 'normal', 'enemy-mire-stalk', undefined],
@@ -82,9 +86,10 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
       expect(monsterFigure(m), slug).toBe(fig);
       expect(monsterSheetOf(m, RULES).hpMax, slug).toBeGreaterThan(0);
     }
-  });
+  }, workBudget(0));
 
-  test('party of 4 E-rank starters clears normal packs, elite pack, and all 3 E bosses inside B1b balance bands', () => {
+  // Measured steps: 42,500 (party) and 25,500 (solo); a step here is 500 odds commands.
+  simTest('party of 4 E-rank starters clears normal packs, elite pack, and all 3 E bosses inside B1b balance bands', () => {
     const normalScenarios: readonly [string, { slug: string; count: number; role: 'pack' }[]][] = [
       ['3 Tunnel Rats', [{ slug: 'tunnel-rat', count: 3, role: 'pack' }]],
       ['2 Mire Stalkers + 1 Ash Wisp', [{ slug: 'mire-stalker', count: 2, role: 'pack' }, { slug: 'ash-wisp', count: 1, role: 'pack' }]],
@@ -125,9 +130,9 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
       expect(res.rounds, `${label} rounds`).toBeLessThanOrEqual(8.5);
       expect(res.medHp, `${label} medHp`).toBeGreaterThanOrEqual(0.55);
     }
-  }, 60_000);
+  }, workBudget(0, 64_000));
 
-  test('lone E-rank starter clears personal gate against every new E regular with >= 90% avg win and >= 50% avg med HP', () => {
+  simTest('lone E-rank starter clears personal gate against every new E regular with >= 90% avg win and >= 50% avg med HP', () => {
     const party = starterPartyOf4();
     for (const slug of ['tunnel-rat', 'mire-stalker', 'hollow-thrall', 'ash-wisp', 'rustbone-sentinel'] as const) {
       const m = scaleMonsterForParty(seed(slug), { difficulty: DEFAULT_DIFFICULTY }, 'pack', 1, RULES);
@@ -144,7 +149,10 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
         expect(built, `${slug} soloFight`).not.toBeNull();
         if (!built) continue;
         let r: OddsRun = oddsStep(IDLE, { type: 'ask', fight: built.fight, seed: 2026, of: 100 }, built.R);
-        while (r.state === 'running') r = oddsStep(r, { type: 'step', commands: 500 }, built.R);
+        while (r.state === 'running') {
+          r = oddsStep(r, { type: 'step', commands: 500 }, built.R);
+          recordSteps(500);
+        }
         if (r.state !== 'done') throw new Error('solo odds failed');
         const rd = readOdds(r.odds);
         winSum += rd.won;
@@ -153,5 +161,5 @@ describe('B1b E-rank bestiary roster, sprites, and balance bands', () => {
       expect(winSum / party.length, `${slug} solo avg win`).toBeGreaterThanOrEqual(0.90);
       expect(hpSum / party.length, `${slug} solo avg med HP`).toBeGreaterThanOrEqual(0.50);
     }
-  }, 60_000);
+  }, workBudget(0, 39_000));
 });

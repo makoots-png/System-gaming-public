@@ -315,7 +315,7 @@ describe('golden path registry (scripts/golden-paths.ts)', () => {
 
     const steps = goldenSteps(['GP-03'], 'both', { E2E_PORT: '3721' }, null);
     expect(steps.map(s => s.cmd[0])).toEqual(['bun', 'bunx']);
-    expect(steps[0]!.cmd).toEqual(['bun', 'test', '--parallel=4', 'tests/guards.test.ts', 'tests/tutorial-gate.test.ts']);
+    expect(steps[0]!.cmd).toEqual(['bun', 'test', '--parallel=8', '--timeout=60000', 'tests/guards.test.ts', 'tests/tutorial-gate.test.ts']);
     expect(steps[1]!.cmd[0]).toBe('bunx');
     expect(steps[1]!.cmd).toContain('tests/e2e/tutorial-gate.e2e.ts');
     expect(steps[1]!.cmd).toContain('-g');

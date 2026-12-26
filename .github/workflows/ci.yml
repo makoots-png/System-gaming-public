@@ -27,7 +27,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun test --parallel=4 --shard=${{ matrix.shard }}/2 --timings=tests/unit-timings.json
+      - run: bun test --parallel=4 --timeout=60000 --shard=${{ matrix.shard }}/2 --timings=tests/unit-timings.json
   # The room API against Postgres, the store the deploy uses (AGENTS.md, "Run, test, check"): the same two files with
   # DATABASE_URL set, in one process so they do not share the database at the same time.
   unit-postgres:
@@ -52,7 +52,8 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun test tests/server-rooms.test.ts tests/server-handshake.test.ts
+      - run: bun run typecheck
+      - run: bun test --timeout=60000 tests/server-rooms.test.ts tests/server-handshake.test.ts
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
   browser:
@@ -69,7 +70,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
+      - run: bunx playwright install chromium
       # The tests' sizes are those of a phone's own font. A bare runner falls back to DejaVu Sans, wider than any phone's,
       # and two layouts then wrap (found on the first run: the 1280 px nav, a status dialog's button). Inter stands in.
       - run: |

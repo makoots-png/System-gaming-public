@@ -821,4 +821,86 @@ describe('multi-tile footprints (unit 8a-1)', () => {
     expect(small.has(1 * 4 + 3)).toBe(false);
     expect(large.has(1 * 4 + 3)).toBe(true);
   });
+
+  test('early-exit pathCost matches full-BFS reachable on maps with walls, rough ground, pits, and 1x1 or 2x2 bodies', () => {
+    const oldPathCost = (from: Place, to: Place, grid: Grid, bodies: readonly Place[], foot: Foot = ONE) =>
+      reachable(from, Infinity, grid, bodies, foot).find(r => r.place.x === to.x && r.place.y === to.y)?.steps ?? null;
+
+    // Handcrafted mixed-terrain map with a rough shortcut vs clear detour, a walled-off pocket, and a 2x2 obstacle.
+    const mixed = draw([
+      '....#....',
+      '.~~.#....',
+      '.~~..._..',
+      '....##...',
+      '.........',
+      '....#..#.',
+      '....#..#.',
+    ]);
+    const bigBody = covered({ place: place(5, 4), foot: F2 });
+    const obstacleBodies = [place(2, 4), ...bigBody];
+    for (const foot of [ONE, F2] as const) {
+      const from = place(0, 0);
+      for (let y = 0; y < mixed.grid.h; y++) {
+        for (let x = 0; x < mixed.grid.w; x++) {
+          const to = place(x, y);
+          const expected = oldPathCost(from, to, mixed.grid, obstacleBodies, foot);
+          expect(pathCost(from, to, mixed.grid, obstacleBodies, foot), `${foot.w}x${foot.h} to (${x},${y})`).toEqual(expected);
+          const wp = walkPath(from, to, mixed.grid, obstacleBodies, foot);
+          if (expected === null || x + foot.w > mixed.grid.w || y + foot.h > mixed.grid.h) {
+            expect(wp, `walkPath ${foot.w}x${foot.h} to (${x},${y})`).toBeNull();
+          } else {
+            expect(wp, `walkPath ${foot.w}x${foot.h} to (${x},${y})`).not.toBeNull();
+            if (same(from, to)) {
+              expect(wp, `walkPath self ${foot.w}x${foot.h}`).toEqual([]);
+            } else {
+              expect(wp![wp!.length - 1], `walkPath end ${foot.w}x${foot.h} to (${x},${y})`).toEqual(to);
+              let prev = from;
+              for (const step of wp!) {
+                expect(
+                  Math.max(Math.abs(step.x - prev.x), Math.abs(step.y - prev.y)),
+                  `walkPath neighbour ${foot.w}x${foot.h} (${prev.x},${prev.y})->(${step.x},${step.y})`,
+                ).toBe(1);
+                prev = step;
+              }
+            }
+          }
+        }
+      }
+      // Out-of-bounds targets return null for both old and new.
+      for (const bad of [place(-1, 0), place(0, -1), place(mixed.grid.w, 0), place(0, mixed.grid.h)]) {
+        expect(pathCost(from, bad, mixed.grid, obstacleBodies, foot)).toEqual(oldPathCost(from, bad, mixed.grid, obstacleBodies, foot));
+      }
+    }
+
+    // Off-grid start (-1, 0) has tile index -1; with no goal (`reachable`), walk must not early-exit at tile -1.
+    expect(reachable(place(-1, 0), 2, openGrid(4, 4), []).some(r => same(r.place, place(0, 0)))).toBe(true);
+
+    // Seeded maps with walls, rough ground, pits, cover, blocking 1x1 and 2x2 bodies, and 1x1 or 2x2 movers.
+    const palette: readonly Terrain[] = ['floor', 'floor', 'floor', 'floor', 'rough', 'rough', 'wall', 'cover', 'pit'];
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = rng(1000 + seed);
+      const w = 10, h = 8;
+      const tilesList: Terrain[] = Array.from({ length: w * h }, () => palette[r.int(0, palette.length - 1)]!);
+      const grid: Grid = { w, h, tiles: tilesList };
+      const foot = seed % 2 === 0 ? F2 : ONE;
+      const from = place(r.int(0, w - foot.w), r.int(0, h - foot.h));
+      // Clear start footprint so the mover can leave it.
+      for (const p of covered({ place: from, foot })) tilesList[p.y * w + p.x] = 'floor';
+      // Add blocking 1x1 and 2x2 bodies away from `from`.
+      const startSet = new Set(covered({ place: from, foot }).map(p => p.y * w + p.x));
+      const bodies: Place[] = [];
+      for (let b = 0; b < 4; b++) {
+        const bf = b === 0 ? F2 : ONE;
+        const bp = place(r.int(0, w - bf.w), r.int(0, h - bf.h));
+        const cov = covered({ place: bp, foot: bf });
+        if (cov.every(p => !startSet.has(p.y * w + p.x))) bodies.push(...cov);
+      }
+      const refMap = new Map(reachable(from, Infinity, grid, bodies, foot).map(m => [m.place.y * w + m.place.x, m.steps]));
+      for (let t = 0; t < 25; t++) {
+        const to = t === 0 ? from : place(r.int(0, w - 1), r.int(0, h - 1));
+        const expected = refMap.get(to.y * w + to.x) ?? null;
+        expect(pathCost(from, to, grid, bodies, foot), `seed ${seed} ${foot.w}x${foot.h} (${from.x},${from.y})->(${to.x},${to.y})`).toEqual(expected);
+      }
+    }
+  });
 });

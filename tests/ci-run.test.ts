@@ -8,12 +8,19 @@ import {
   makeGitEquiv,
   PUBLIC_RUNS,
   runCi,
+  SUITE_LOCK_WRAPPER,
+  UNIT,
   WORKFLOW,
   type CiDeps,
   type GitResult,
   type GitRunner,
   type PauseTracker,
 } from '../scripts/ci-run.ts';
+
+const isUnitCmd = (cmd: readonly string[]): boolean => cmd.includes('bun') && cmd.includes('test');
+const LOCK_PREFIX = SUITE_LOCK_WRAPPER.join(' ');
+const LOCKED_UNIT = `${LOCK_PREFIX} ${UNIT.join(' ')}`;
+const LOCKED_BROWSER = `${LOCK_PREFIX} bunx playwright test`;
 
 const WORKFLOW_YAML = readFileSync(WORKFLOW, 'utf8');
 
@@ -292,7 +299,7 @@ describe('runCi orchestration', () => {
     expect(code).toBe(0);
     const out = h.logs.join('\n');
     expect(out).toContain('== CI path: green CI reused (run 44757307967, tree aaaaaaaaaaaa matched 27582aee3285 (differs only by screenshots), https://github.com/the-owner/System-gaming-public/actions/runs/44757307967).');
-    expect(h.spawns.some(s => s.cmd[0] === 'bun' && s.cmd[1] === 'test')).toBe(false);
+    expect(h.spawns.some(s => isUnitCmd(s.cmd))).toBe(false);
   });
 
   test('shots-only push prints no unit or browser tests needed, skips GitHub, runs 3 tsc only', async () => {
@@ -301,6 +308,7 @@ describe('runCi orchestration', () => {
     expect(code).toBe(0);
     expect(h.fetches).toEqual([]);
     expect(h.logs.join('\n')).toContain('== CI path: no unit or browser tests needed');
+    expect(UNIT).toEqual(['bun', 'test', '--parallel=8', '--timeout=60000', '--timings=tests/unit-timings.json']);
     expect(h.spawns.map(s => s.cmd.join(' '))).toEqual([
       'bunx tsc --noEmit',
       'bunx tsc -p tsconfig.views.json --noEmit',
@@ -317,12 +325,13 @@ describe('runCi orchestration', () => {
     expect(out).toContain('sh scripts/ci-public.sh rerun');
     expect(out).toContain('CI_PUBLISH=1');
     expect(out).toContain('the Postgres room tests only run on the public repository');
+    expect(UNIT).toEqual(['bun', 'test', '--parallel=8', '--timeout=60000', '--timings=tests/unit-timings.json']);
     expect(h.spawns.map(s => s.cmd.join(' '))).toEqual([
       'bunx tsc --noEmit',
       'bunx tsc -p tsconfig.views.json --noEmit',
       'bunx tsc -p tsconfig.views.strict.json --noEmit',
-      'bun test --parallel=4',
-      'bunx playwright test',
+      LOCKED_UNIT,
+      LOCKED_BROWSER,
       'bunx playwright test tests/e2e/feel.e2e.ts --workers=1',
     ]);
   });
@@ -352,7 +361,7 @@ describe('runCi orchestration', () => {
     const code = await runCi(h.deps);
     expect(code).toBe(0);
     expect(h.spawns[0]!.cmd).toEqual(['sh', 'scripts/ci-public.sh', 'rerun']);
-    expect(h.spawns.some(s => s.cmd[0] === 'bun' && s.cmd[1] === 'test')).toBe(false);
+    expect(h.spawns.some(s => isUnitCmd(s.cmd))).toBe(false);
     expect(h.sleeps).toEqual([10_000, 60_000]);
     const out = h.logs.join('\n');
     expect(out).toContain('== CI path: dispatched CI (run 44760395501, tree bbbbbbbbbbbb, https://github.com/the-owner/System-gaming-public/actions/runs/44760395501).');
@@ -539,7 +548,7 @@ describe('runCi orchestration', () => {
     });
     expect(await runCi(toOlderGreen.deps)).toBe(0);
     expect(toOlderGreen.logs.join('\n')).toContain('== CI path: waited for CI (run 44757307967');
-    expect(toOlderGreen.spawns.some(s => s.cmd[0] === 'bun' && s.cmd[1] === 'test')).toBe(false);
+    expect(toOlderGreen.spawns.some(s => isUnitCmd(s.cmd))).toBe(false);
 
     let callsNone = 0;
     const toNone = makeHarness({
@@ -561,7 +570,7 @@ describe('runCi orchestration', () => {
     const noneOut = toNone.logs.join('\n');
     expect(noneOut).toContain('== CI path: local fallback');
     expect(noneOut).toContain('sh scripts/ci-public.sh rerun');
-    expect(toNone.spawns.some(s => s.cmd[0] === 'bun' && s.cmd[1] === 'test')).toBe(true);
+    expect(toNone.spawns.some(s => isUnitCmd(s.cmd))).toBe(true);
   });
 
   test('in-progress run polls runs list only until completed, then reuses green (waited for CI)', async () => {
@@ -711,7 +720,7 @@ describe('runCi orchestration', () => {
     expect(await runCi(h.deps)).toBe(0);
     expect(h.fetches).toEqual([]);
     expect(h.logs.join('\n')).toContain('== CI path: local fallback (CI_LOCAL=1, tree dc581e1abcc3; the Postgres room tests only run on the public repository).');
-    expect(h.spawns.some(s => s.cmd[0] === 'bun' && s.cmd[1] === 'test')).toBe(true);
+    expect(h.spawns.some(s => isUnitCmd(s.cmd))).toBe(true);
   });
 
   test('no-single-committed-tree fallback names HEAD tree for dirty checkouts and multi-commit pushes', async () => {
@@ -775,7 +784,7 @@ describe('runCi orchestration', () => {
     });
     expect(await runCi(h.deps)).toBe(0);
     expect(h.logs.join('\n')).toContain('== CI path: green CI reused (run 44757307967, tree 27582aee3285');
-    expect(h.spawns.some(s => s.cmd[0] === 'bun' && s.cmd[1] === 'test')).toBe(false);
+    expect(h.spawns.some(s => isUnitCmd(s.cmd))).toBe(false);
   });
 
   test('B7: prints notice for legacy CI_BROWSER_REMOTE and CI_UNIT_REMOTE and never trusts them', async () => {
@@ -832,7 +841,7 @@ describe('runCi orchestration', () => {
     const cmds = localGolden.spawns.map(s => s.cmd);
     expect(cmds.length).toBe(7);
     expect(cmds[4]!.slice(0, 5)).toEqual(['bunx', 'playwright', 'test', 'tests/e2e/tutorial-gate.e2e.ts', '-g']);
-    expect(cmds[5]).toEqual(['bunx', 'playwright', 'test']);
+    expect(cmds[5]).toEqual([...SUITE_LOCK_WRAPPER, 'bunx', 'playwright', 'test']);
     expect(cmds[6]).toEqual(['bunx', 'playwright', 'test', 'tests/e2e/feel.e2e.ts', '--workers=1']);
 
     // Non-golden src/ file inserts no golden pre-step.
@@ -845,8 +854,8 @@ describe('runCi orchestration', () => {
       'bunx tsc --noEmit',
       'bunx tsc -p tsconfig.views.json --noEmit',
       'bunx tsc -p tsconfig.views.strict.json --noEmit',
-      'bun test --parallel=4',
-      'bunx playwright test',
+      LOCKED_UNIT,
+      LOCKED_BROWSER,
       'bunx playwright test tests/e2e/feel.e2e.ts --workers=1',
     ]);
 

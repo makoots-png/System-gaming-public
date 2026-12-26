@@ -385,9 +385,17 @@ const STEPS = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1,
  * tile to one of the eight neighbours when every covered tile there is on the grid, walkable and not in `bodies`, and a
  * diagonal step does not have walls under both orthogonal steps. Steps count by 5-10-5 plus each step's highest covered
  * `enter` past one, so a search state is `(y * w + x) * 2 + odd`. Answers each top-left tile reached with its fewest
- * steps and the state that reached it, and each state's parent on its shortest walk.
+ * steps and the state that reached it, and each state's parent on its shortest walk. When `goal` is given, stops as
+ * soon as `goal` is reached at its fewest steps.
  */
-function walk(from: Place, limit: number, grid: Grid, bodies: readonly Place[], foot: Foot = ONE): { found: Map<number, { reach: MoveReach; state: number }>; parent: Map<number, number> } {
+function walk(
+  from: Place,
+  limit: number,
+  grid: Grid,
+  bodies: readonly Place[],
+  foot: Foot = ONE,
+  goal: Place | null = null,
+): { found: Map<number, { reach: MoveReach; state: number }>; parent: Map<number, number> } {
   const blocked = new Set(bodies.map(b => indexOf(grid, b)));
   const free = (x: number, y: number): boolean => fitsSet(grid, x, y, foot, blocked);
   const wall = (x: number, y: number): boolean => {
@@ -399,6 +407,7 @@ function walk(from: Place, limit: number, grid: Grid, bodies: readonly Place[], 
     }
     return false;
   };
+  const goalTile = goal && inside(grid, goal.x, goal.y) ? indexOf(grid, goal) : null;
   const best = new Map<number, number>(), parent = new Map<number, number>();
   const buckets: number[][] = [];
   const push = (state: number, steps: number, prev: number | null): void => {
@@ -413,7 +422,10 @@ function walk(from: Place, limit: number, grid: Grid, bodies: readonly Place[], 
     for (const state of buckets[steps] ?? []) {
       if (best.get(state) !== steps) continue;
       const tile = state >> 1, odd = state & 1, x = tile % grid.w, y = (tile - x) / grid.w;
-      if (!found.has(tile)) found.set(tile, { reach: { place: place(x, y), steps: tiles(steps) }, state });
+      if (!found.has(tile)) {
+        found.set(tile, { reach: { place: place(x, y), steps: tiles(steps) }, state });
+        if (goalTile !== null && tile === goalTile) return { found, parent };
+      }
       for (const [dx, dy] of STEPS) {
         const nx = x + dx, ny = y + dy, diagonal = dx !== 0 && dy !== 0;
         if (!free(nx, ny) || (diagonal && wall(nx, y) && wall(x, ny))) continue;
@@ -436,7 +448,10 @@ export function reachable(from: Place, limit: number, grid: Grid, bodies: readon
 
 /** The fewest steps of a walk from `from` to `to` around walls and the other bodies, or null when no walk gets there. */
 export function pathCost(from: Place, to: Place, grid: Grid, bodies: readonly Place[], foot: Foot = ONE): Tiles | null {
-  return reachable(from, Infinity, grid, bodies, foot).find(r => r.place.x === to.x && r.place.y === to.y)?.steps ?? null;
+  if (!inside(grid, to.x, to.y)) return null;
+  if (from.x === to.x && from.y === to.y) return tiles(0);
+  if (!fits(grid, to, foot, bodies)) return null;
+  return walk(from, Infinity, grid, bodies, foot, to).found.get(indexOf(grid, to))?.reach.steps ?? null;
 }
 
 /**
@@ -445,7 +460,7 @@ export function pathCost(from: Place, to: Place, grid: Grid, bodies: readonly Pl
  */
 export function walkPath(from: Place, to: Place, grid: Grid, bodies: readonly Place[], foot: Foot = ONE): Place[] | null {
   if (!inside(grid, to.x, to.y) || to.x + foot.w > grid.w || to.y + foot.h > grid.h) return null;
-  const { found, parent } = walk(from, Infinity, grid, bodies, foot), end = found.get(indexOf(grid, to));
+  const { found, parent } = walk(from, Infinity, grid, bodies, foot, to), end = found.get(indexOf(grid, to));
   if (!end) return null;
   const path: Place[] = [];
   for (let s: number | undefined = end.state; s !== undefined && parent.has(s); s = parent.get(s)) { const t = s >> 1; path.push(place(t % grid.w, Math.floor(t / grid.w))); }

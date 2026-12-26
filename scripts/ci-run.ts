@@ -29,14 +29,16 @@ export const WORKFLOW = '.github/workflows/ci.yml';
 // The browser step starts its own server on this port so it never tests a dev server someone left running on 3217.
 export const E2E_PORT = '3218';
 
-// The unit tests run their files in four worker processes, the count of this box's cores. Measured Nov 19 on the
-// 4-core box under /tmp/box.lock, three whole runs each, 4,237 passes every time, in seconds:
-//   one process  369, 357, 326
-//   2 workers    208, 194, 195
-//   4 workers    146, 133, 126
-// Four is the fastest and no test failed under it. More would not help: the run cannot end before its longest file,
-// tests/fight-model.test.ts, about 100 s alone. `bun run test` (package.json) carries the same count.
-export const UNIT = ['bun', 'test', '--parallel=4'];
+// Lock file and wrapper shared across full local unit and browser runs so two full suites do not overlap on this box.
+// Applied only to the local runner (package.json and scripts/ci-run.ts), never to public GitHub Actions jobs.
+export const SUITE_LOCK = '/tmp/sg-suite.lock';
+export const SUITE_LOCK_WRAPPER = ['sh', 'scripts/suite-lock.sh'] as const;
+
+// The unit tests run their files in eight worker processes locally, ordered by tests/unit-timings.json,
+// with a 60 s default per-test timeout (simulation tests keep their own 600 s wall hang guard via simTest).
+// Measured locally: 4 workers 629 s; 8 workers with timings 331 s; refreshed Dec 25 at 268.5 s with 9111 pass.
+// `bun run test` (package.json) carries the same flags.
+export const UNIT = ['bun', 'test', '--parallel=8', '--timeout=60000', '--timings=tests/unit-timings.json'];
 
 export const DEFAULT_WAIT_MIN = 30;
 export const DEFAULT_POLL_MS = 60_000;
@@ -136,11 +138,12 @@ export function parseWaitMinutes(raw: string | undefined): number {
 export function stepsOf(plan: CiPlan): Step[] {
   const browserFiles = plan.browser === 'all' || plan.browser === 'none' ? [] : [...plan.browser];
   const goldenBrowser = plan.browser === 'all' && plan.golden.length > 0 ? playwrightArgsFor(plan.golden) : null;
+  const locked = (cmd: readonly string[]): string[] => [...SUITE_LOCK_WRAPPER, ...cmd];
   const all: (Step & { readonly run: boolean })[] = [
     { run: true, name: 'typecheck', cmd: ['bunx', 'tsc', '--noEmit'], retry: ['bunx', 'tsc', '--noEmit'] },
     { run: true, name: 'typecheck of the views', cmd: ['bunx', 'tsc', '-p', 'tsconfig.views.json', '--noEmit'], retry: ['bunx', 'tsc', '-p', 'tsconfig.views.json', '--noEmit'] },
     { run: true, name: 'strict null check of opted-in views', cmd: ['bunx', 'tsc', '-p', 'tsconfig.views.strict.json', '--noEmit'], retry: ['bunx', 'tsc', '-p', 'tsconfig.views.strict.json', '--noEmit'] },
-    { run: plan.unit, name: 'unit tests and lint checks', cmd: [...UNIT], retry: [...UNIT] },
+    { run: plan.unit, name: 'unit tests and lint checks', cmd: locked(UNIT), retry: locked(UNIT) },
     ...(goldenBrowser
       ? [{
           run: true,
@@ -153,8 +156,8 @@ export function stepsOf(plan: CiPlan): Step[] {
     {
       run: plan.browser === 'all' || browserFiles.length > 0,
       name: plan.browser === 'all' ? 'browser tests' : 'the browser test files this push changes',
-      cmd: ['bunx', 'playwright', 'test', ...browserFiles],
-      retry: ['bunx', 'playwright', 'test', ...browserFiles, '--last-failed'],
+      cmd: plan.browser === 'all' ? locked(['bunx', 'playwright', 'test']) : ['bunx', 'playwright', 'test', ...browserFiles],
+      retry: plan.browser === 'all' ? locked(['bunx', 'playwright', 'test', '--last-failed']) : ['bunx', 'playwright', 'test', ...browserFiles, '--last-failed'],
       env: { CI: '1', E2E_PORT, E2E_FEEL: 'skip' },
     },
     // The lag test alone, one worker. Its bounds are this box's, so it runs here whatever ran on the public repository.

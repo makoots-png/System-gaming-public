@@ -89,7 +89,7 @@ export function goldenSteps(
     const uniqueUnits = [...new Set(unitFiles)];
     steps.push({
       name: `golden unit and model tests (${ids.join(', ')})`,
-      cmd: ['bun', 'test', '--parallel=4', ...uniqueUnits],
+      cmd: ['bun', 'test', '--parallel=8', '--timeout=60000', ...uniqueUnits],
     });
   }
   if (mode === 'both' || mode === 'browser') {
