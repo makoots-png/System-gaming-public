@@ -2511,7 +2511,7 @@ function joinedLiteralsOf(file: string, src: string): Words[] {
 
 /**
  * The owner's read-aloud world primer body (`WORLD_PRIMER` in `src/core/first-run.ts`) is in-world speech and exempt from
- * UI voice lints (`docs/guide/voice.md`). Drawer labels (`PRIMER_WORDS`, `LOADED`, `src/views/onboard.js`) stay linted.
+ * UI voice lints (`docs/guide/voice.md`). Drawer labels (`PRIMER_WORDS`, `src/views/onboard.js`) stay linted.
  */
 const EXEMPT_PRIMER_BODY = new Set(WORLD_PRIMER.map(p => p.replace(/\s+/g, ' ').trim()));
 

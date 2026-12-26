@@ -252,6 +252,10 @@ describe('turn economy (kits design 8.6, table 8.9.6)', () => {
     expect(hastened(row('a', 100, 1800), tick(1000), 500).at).toBe(tick(1300));
     expect(hastened(row('a', 100, 1300), tick(1000), 500).at).toBe(tick(1001));
     expect(hastened(row('a', 100, 1000), tick(1000), 500).at).toBe(tick(1000));
+    // fractional ticks (e.g. Packlord speed 112, interval 893, Pack Rally share 0.35 -> 312.55) round to a whole tick
+    const moved = hastened(row('a', 100, 950), tick(0), 0.35 * interval(112, STANDARD, R));
+    expect(moved.at).toBe(tick(950 - Math.round(0.35 * 893)));
+    expect(Number.isInteger(moved.at)).toBe(true);
   });
 
   test('an extra action is a turn at the next tick', () => {

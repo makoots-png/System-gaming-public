@@ -284,7 +284,7 @@ export function register(app) {
           '<h3>Guild archetypes (Core C gold cut, crystal share, and GM-run perks)</h3>' + summary,
         ];
       })() },
-      { id: 'gm', title: 'GM cheat-sheet', body: [
+      ...(app.isGM() ? [{ id: 'gm', title: 'GM cheat-sheet', body: [
         ul([`<b>Setting a DC:</b> use the rank table. E-rank uses Easy ${rt.E.dc[0]}, Standard ${rt.E.dc[1]}, and Hard ${rt.E.dc[2]}. Scale up for the party's rank.`,
           '<b>Monster stats on the fly:</b> tap Generate in the Bestiary to build a monster from a rank, archetype, and kind. The monster maker previews its HP, armor, resist, and speed.',
           `<b>Awarding XP:</b> use the monster XP column for each defeated monster. In a fight outside a gate, each hunter gets the full amount. In a fight inside a gate, hunters split the gate's XP (see Gates). A hunter levels up at ${esc(R.xpPerLevel)} × level.`,
@@ -292,7 +292,7 @@ export function register(app) {
           'Roll from the Dice tab or the Dice button. Every roll is logged with who rolled it.',
           'To switch this phone to GM mode, open More and tap Switch to GM. GM mode has XP grants, free stat edits, and gate and fight tools. In a room, the GM is the person who created it.',
           'The GM can change any number on this page in House rules, and updates appear here right away.']),
-      ] },
+      ] }] : []),
     ];
   }
 
@@ -511,7 +511,7 @@ export function register(app) {
     who: 'both',
     rows: () => sections().filter(s => s.id !== 'cheat').map(s => ({
       label: s.title,
-      who: 'both',
+      who: s.id === 'gm' ? 'gm' : 'both',
       meta: 'Rule',
       group: 'Rules',
       icon: placeIcon('rules'),

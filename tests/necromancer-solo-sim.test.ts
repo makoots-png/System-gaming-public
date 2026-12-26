@@ -79,7 +79,8 @@ const SOLO_ADDS_BUDGET = workBudget(ADDS_RUNS + 1, (ADDS_RUNS + 1) * SOLO_ARMY_S
 const NECROMANCER_BASELINES: Readonly<Record<MythicScriptId, number>> = {
   plain: 200,
   'angel-of-the-last-trumpet': 196,
-  'zaratan-the-island-that-wakes': 190,
+  // Hasten ticks are whole since this change, so Zaratan moved from 190 to 192.
+  'zaratan-the-island-that-wakes': 192,
   'the-fourth-rider': 194,
 };
 const PLAIN_SHADOW_HP_THRESHOLD = 0.85;

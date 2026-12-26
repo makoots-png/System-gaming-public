@@ -116,8 +116,9 @@ export const roundsOf = (ticks: number, R: { readonly fight: Pick<TimelineRules,
 /**
  * A turn brought earlier by `ticks` (kits design 8.6: a hasten, a turn reaction, an extra action), never before
  * `now + 1`, so nobody acts twice at one moment; a turn already at or before that is not moved later.
+ * `ticks` is rounded to a whole tick so fractional shares keep whole clocks.
  */
-export const hastened = <T extends Clock>(row: T, now: Tick, ticks: number): T => ({ ...row, at: tick(Math.min(row.at, Math.max(now + 1, row.at - ticks))) });
+export const hastened = <T extends Clock>(row: T, now: Tick, ticks: number): T => ({ ...row, at: tick(Math.min(row.at, Math.max(now + 1, row.at - Math.round(ticks)))) });
 // ── a body's turn extras (kits design 8.6, table 8.9.6) ──
 /** An extra action in a round: none taken (plain), or taken. */
 export const EXTRA_STATES = ['plain', 'taken'] as const;

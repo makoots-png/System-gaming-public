@@ -30,6 +30,7 @@ import { monsterRows } from '../src/core/combat/rows.ts';
 import { openGrid, place, tiles } from '../src/core/combat/space.ts';
 import type { Place } from '../src/core/combat/space.ts';
 import { tick } from '../src/core/combat/timeline.ts';
+import { parseFight, parseStatusDef } from '../src/core/combat/fight-parse.ts';
 import { abilityOf } from '../src/core/registry/ability-kinds.ts';
 import { baseStats } from '../src/core/stats.ts';
 
@@ -176,6 +177,27 @@ test('a mythic of any body plays plain with no gap in its guard: its armor and r
   const row = monsterRows(zaratan, [combatantId('z')], ON)[0]!;
   const zSheet = modified(row.origin, row.statuses, ON).sheet, zTarget = (bare.armor + bare.resist) / 2 + 15;
   expect([Math.abs(zSheet.armor - zTarget) <= 0.5, Math.abs(zSheet.resist - zTarget) <= 0.5]).toEqual([true, true]);
+});
+
+test('every shipped mythic status passes parseStatusDef, and saved fights with Even Guard load', () => {
+  for (const [id, s] of SCRIPTS) {
+    const statuses: MythicStatus[] = [...s.phases.flatMap(p => p.worn), ...movesOf(s).flatMap(([, m]) => (m.self ? [m.self] : []))];
+    for (const st of statuses) {
+      const parsed = parseStatusDef(JSON.parse(JSON.stringify(st.def)), RULES, st.key);
+      expect([id, st.key, parsed], `${id} status ${st.key} must pass parseStatusDef`).toEqual([id, st.key, st.def]);
+    }
+  }
+  const ON: Rules = { ...RULES, fight: { ...RULES.fight, mythic: { ...RULES.fight.mythic, scripts: true } } };
+  const ctx: Ctx = { rules: ON };
+  const plainRow: NewRow = { ...monsterRows({ name: 'A Mythic', rank: 'S', archetype: 'brute', kind: 'mythic', tweak: {}, abilities: [], statuses: [], script: 'plain' }, [combatantId('m')], ON)[0]!, place: place(5, 5) };
+  const zSeed = SEEDS.find(m => m.script === 'zaratan-the-island-that-wakes')!;
+  const zaratanRow: NewRow = { ...monsterRows(zSeed, [combatantId('z')], ON)[0]!, place: place(5, 5) };
+  for (const row of [plainRow, zaratanRow]) {
+    const setup = reduce(null, { type: 'add', fightId: fightId(`f-${row.id}`), rows: [row], openings: [], grid: openGrid(20, 12) }, ctx).fight;
+    const started = reduce(setup, { type: 'start', openings: [{ id: row.id, d20: 15, tie: 0 }] }, ctx).fight!;
+    expect(started.rows[0]!.statuses.some(s => s.key === statusKey('mythic-even-guard'))).toBe(true);
+    expect(parseFight(JSON.parse(JSON.stringify(started)), ON)).toEqual(started);
+  }
 });
 
 test('a move\'s ability is named for its key, cannot be avoided when sure, never lands on its own side and applies its status', () => {

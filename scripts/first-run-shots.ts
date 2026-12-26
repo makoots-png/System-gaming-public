@@ -19,7 +19,7 @@ async function phone(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPHONE_UA, serviceWorkers: 'block', reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.goto(url!);
-  await page.locator(`${OB} [data-yes]`).waitFor();
+  await page.locator(`${OB} [data-player]`).waitFor();
   return page;
 }
 
@@ -56,7 +56,6 @@ async function view(page: Page, id: string): Promise<void> {
 async function player(browser: Browser): Promise<void> {
   const page = await phone(browser);
   await shot(page, 1, 'welcome');
-  await page.locator(`${OB} [data-yes]`).tap();
   await page.locator(`${OB} [data-player]`).tap();
   await page.locator(`${OB} [data-name]`).fill('Mira Vale');
   await shot(page, 2, 'player-name');
@@ -76,11 +75,11 @@ async function player(browser: Browser): Promise<void> {
 
 async function gm(browser: Browser): Promise<void> {
   const page = await phone(browser);
-  await page.locator(`${OB} [data-yes]`).tap();
   await page.locator(`${OB} [data-gm]`).tap();
-  await page.locator(`${OB} [data-starter]`).tap();
+  await page.locator(`${OB} [data-gm-kind="starter"]`).tap();
+  await page.locator(`${OB} [data-gmoffline]`).tap();
   await shot(page, 4, 'gm-after-setup');
-  await clear(page, '[data-oblater]');
+  await clear(page, '[data-ok]');
   await view(page, 'room');
   await shot(page, 5, 'room-create-gm');
   await page.locator('#view-room [data-create]').tap();

@@ -39,7 +39,7 @@ const CRESCENDO: MythicStatus = {
 /** Half of the gap from a body's `from` to its `to`, read on its bare sheet: the amount that moves `from` to their mean. */
 const halfGap = (from: 'armor' | 'resist', to: 'armor' | 'resist'): Formula => ({
   kind: 'binary', op: '/', right: { kind: 'number', value: 2 },
-  left: { kind: 'binary', op: '-', left: { kind: 'sheet', whose: 'target', key: to }, right: { kind: 'sheet', whose: 'target', key: from } },
+  left: { kind: 'binary', op: '-', left: { kind: 'sheet', whose: 'user', key: to }, right: { kind: 'sheet', whose: 'user', key: from } },
 });
 /**
  * A mythic's guard has no gap: its armor and resist are each the mean of the two, the same sum. Worn by every phase of a

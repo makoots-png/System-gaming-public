@@ -2578,6 +2578,45 @@ describe('turn economy: an extra action, a hasten (kits design 8.6, table 8.9.6)
     const again = reduce(once, { type: 'act', by: id('A'), ability: TRANSFER.id, aim: id('B'), rolls: rolls(), force: true }, ctx).fight!;
     expect(body(again, 'B').at).toBe(tick(before));
   });
+  test('a hasten with a fractional share leaves a whole-number at and now, lets the hastened row act, and parseFight loads damaged fractional ticks', () => {
+    // Repro: Packlord at speed 112 (interval 893) uses Pack Rally (share 0.35 -> 312.55 ticks) on a remote ally well ahead.
+    const rally = ability('support', 'Pack Rally', null, { ...FAR, effect: null, ops: [{ op: 'hasten', share: 0.35 }] });
+    const fast = st('fast', null, { op: 'speed', pct: 12 }); // speed 100 -> 112, interval 893
+    const begin = [
+      add(row('A', 'party', { abilities: [rally], statuses: [fast] }), row('B', 'party', { abilities: [HIT], holder: { kind: 'remote', remote: sheetKey('d-p1:h1') } }), row('M', 'foe')),
+      start(['A', 20], ['B', 1], ['M', 2]),
+    ] as const;
+    const started = running(play(...begin));
+    expect(body(started, 'A').speed).toBe(112);
+    const beforeAt = body(started, 'B').at; // 950
+    const afterRally = running(play(...begin, { type: 'act', by: id('A'), ability: rally.id, aim: id('B'), rolls: rolls() }));
+    const expectedAt = tick(beforeAt - Math.round(0.35 * interval(112, abilityOf('strike', { id: abilityId('s'), name: 's' }, RULES).cost.time, RULES.fight)));
+    expect(afterRally.currentId).toBe(id('B'));
+    expect(afterRally.now).toBe(expectedAt);
+    expect(Number.isInteger(afterRally.now)).toBe(true);
+    expect(Number.isInteger(body(afterRally, 'B').at)).toBe(true);
+    // The room doc carries the exact same whole `now`, and the hastened ally can act on its turn.
+    const doc = fightDoc(afterRally, RULES, { by: 'd-gm' as DeviceId, at: '2026-11-14T12:00:00.000Z', was: null, keyOf: h => h as unknown as SheetKey });
+    expect(doc).not.toBeNull();
+    expect(doc!.ended).toBe(false);
+    if (doc && !doc.ended) expect(doc.now).toBe(afterRally.now);
+    const acted = reduce(afterRally, hit('B', 'M', HIT), ctx);
+    expect(acted.effects.some(e => e.type === 'refused')).toBe(false);
+    expect(parseFight(JSON.parse(JSON.stringify(afterRally)), RULES)).toEqual(afterRally);
+    // Legacy save damaged by fractional ticks before this fix still opens with rounded whole ticks.
+    const damaged = JSON.parse(JSON.stringify(afterRally));
+    damaged.now = 637.45;
+    damaged.rows = damaged.rows.map((x: { id: string; at: number }) => (x.id === 'B' ? { ...x, at: 637.45 } : x));
+    const recovered = parseFight(damaged, RULES);
+    expect(recovered).not.toBeNull();
+    expect(recovered?.phase).toBe('running');
+    if (recovered?.phase === 'running') {
+      expect(recovered.now).toBe(tick(637));
+      expect(body(recovered, 'B').at).toBe(tick(637));
+    }
+    expect(parseFight({ ...damaged, now: -1.5 }, RULES)).toBeNull();
+    expect(parseFight({ ...damaged, now: Number.NaN }, RULES)).toBeNull();
+  });
 });
 
 describe('a reaction (kits design 8.4, table 8.9.1)', () => {

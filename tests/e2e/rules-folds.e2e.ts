@@ -1,5 +1,5 @@
 // Rules section folds (d11) and shared .ui-fold disclosure marker (carried from review-d4).
-import { test, expect, setupGoblinDenGM, onboardPlayer, dismissAll, go, openQuickstart, SMALL_PHONE, LAPTOP } from './helpers.ts';
+import { test, expect, setupGoblinDenGM, onboardPlayer, createRoom, dismissAll, go, openQuickstart, SMALL_PHONE, LAPTOP } from './helpers.ts';
 
 test('Rules sections start folded under 2,000 px on 360 px phones, open on contents tap, search, and Changed only, and jump Back to top', async ({ device }) => {
   const gm = (await device('gm-rules-folds', { viewport: SMALL_PHONE })).page;
@@ -168,4 +168,30 @@ test('shared .ui-fold disclosure marker powers Rules sections, Bestiary Generate
   await go(player, 'rules');
   const pH = await player.evaluate(() => document.documentElement.scrollHeight);
   expect(pH, '360px player Rules initial scroll height stays under 2,000 px').toBeLessThan(2000);
+});
+
+test('GM cheat-sheet shows for a solo GM and a room GM, and is hidden from a room player', async ({ device }) => {
+  const gm = (await device('gm-cheat-vis', { viewport: SMALL_PHONE })).page;
+  await setupGoblinDenGM(gm);
+  await dismissAll(gm, 4);
+
+  // Solo GM mode sees GM cheat-sheet in Rules and TOC
+  await go(gm, 'rules');
+  await expect(gm.locator('#rr-gm')).toBeVisible();
+  await expect(gm.locator('#view-rules [data-rr-toc] a[data-to="#rr-gm"]')).toBeVisible();
+
+  // Room GM still sees GM cheat-sheet; room player does not
+  const code = await createRoom(gm);
+  await go(gm, 'rules');
+  await expect(gm.locator('#rr-gm')).toBeVisible();
+
+  const player = (await device('pl-cheat-vis', { viewport: SMALL_PHONE })).page;
+  await onboardPlayer(player, 'Sera', code);
+  await dismissAll(player, 4);
+  await expect.poll(() => player.evaluate(() => hunterApp.seat())).toBe('player');
+  await go(player, 'rules');
+  await expect(player.locator('#rr-gm')).toHaveCount(0);
+  await expect(player.locator('#rr-cheat')).toHaveCount(0);
+  await expect(player.locator('#view-rules [data-rr-toc] a[data-to="#rr-gm"]')).toHaveCount(0);
+  await expect(player.locator('#view-rules')).not.toContainText('GM cheat-sheet');
 });

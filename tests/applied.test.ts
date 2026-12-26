@@ -8,7 +8,7 @@ import { freshSave } from '../src/core/save.ts';
 import { setLevel } from '../src/core/hunter/progress.ts';
 import { raisedLine } from '../src/core/hunter/grant.ts';
 import type { Hunter, Rules, Save } from '../src/core/save.ts';
-import { TOLD, isRefused, refuse } from '../src/core/save-step.ts';
+import { TOLD, isRefused, refuse, writeInto } from '../src/core/save-step.ts';
 import type { SheetStatus, Source } from '../src/core/combat/effect-ops.ts';
 import { combatantId } from '../src/core/combat/ability-types.ts';
 import { BUILT_IN_STATUSES } from '../src/core/registry/statuses.ts';
@@ -25,7 +25,7 @@ import { parseItem } from '../src/core/registry/items.ts';
 import { itemDefDataOf } from '../src/core/registry/item-book.ts';
 import { bagOf } from '../src/core/hunter/inventory.ts';
 import { customId, rulesWith } from './fixtures/items.ts';
-import { REVIVE_HP } from '../src/core/hunter/vitals.ts';
+import { REVIVE_HP, WAYS_BACK } from '../src/core/hunter/vitals.ts';
 import type { Life } from '../src/core/hunter/vitals.ts';
 import { useItem } from '../src/core/hunter/use.ts';
 import { REFUSED_WORDS, soloAnswerBody, soloPlan, soloTaken } from '../src/core/gates/solo.ts';
@@ -898,5 +898,85 @@ describe('room-events hunter updates via atHunter (D1)', () => {
     fullPhone.receive(3, 'award', { to: ['d-player1:h1'], rewards: { job: 'Pyromancer' } });
     expect(fullPhone.hunter.job).toBeNull();
     expect(fullPhone.shown).toEqual([['Job not taken: Pyromancer (your class locker is full)']]);
+  });
+});
+
+describe('death and revive toasts through the real store writeInto path', () => {
+  /** Mirrors store.apply: mutates the live save in place with writeInto before tells run. */
+  function livePhone(o: { fight?: boolean; level?: number; life?: Life } = {}) {
+    const p = phone(o);
+    const liveDeps: ApplyDeps = {
+      ...p.deps,
+      once: (eid, step) => {
+        const next = appliedOnce(eid, step)(p.save);
+        if (isRefused(next)) return false;
+        writeInto(p.save, next);
+        return true;
+      },
+    };
+    const receive = (eid: number, type: string, payload: Raw): void => {
+      const ev = parseEvent(type, { eid: e(eid), ...payload });
+      if (!ev) throw new Error(`the ${type} event did not parse`);
+      applyRoomEvent(ev, liveDeps);
+    };
+    const poll = (events: readonly RoomEvent[]): void => {
+      const out = landAll(p.save, [], events, liveDeps);
+      writeInto(p.save, out.save);
+      for (const tell of out.tells) tell();
+    };
+    return { ...p, receive, poll };
+  }
+
+  const vitals = (life: Life, reason = '') => ({ to: ['d-player1:h1'], fight: 'f1', life, mana: 3, fatigue: 0, statuses: [], reason });
+
+  test('fight death toasts "You are dead" after writeInto mutates the live hunter', () => {
+    const p = livePhone({ fight: true, life: { at: 'up', hp: 10 } });
+    const liveHunter = p.hunter;
+    p.receive(1, 'vitals', vitals({ at: 'dead' }, 'Goblin hits Kai.'));
+    expect(p.hunter).toBe(liveHunter);
+    expect(liveHunter.life).toEqual({ at: 'dead' });
+    expect(p.toasts).toEqual(['You are dead. Goblin hits Kai. The GM\'s Revive brings you back during a fight.']);
+
+    // Same via landAll + writeInto (the room poll path in sync.ts)
+    const p2 = livePhone({ fight: true, life: { at: 'up', hp: 10 } });
+    p2.poll([parseEvent('vitals', { eid: e(2), ...vitals({ at: 'dead' }, 'Boss slams Kai.') })!]);
+    expect(p2.hunter.life).toEqual({ at: 'dead' });
+    expect(p2.toasts).toEqual(['You are dead. Boss slams Kai. The GM\'s Revive brings you back during a fight.']);
+  });
+
+  test('fight revive toasts "You are back up" after writeInto mutates the live hunter', () => {
+    const p = livePhone({ fight: true, level: 30, life: { at: 'dead' } });
+    const liveHunter = p.hunter;
+    p.receive(1, 'vitals', vitals({ at: 'up', hp: REVIVE_HP }));
+    expect(p.hunter).toBe(liveHunter);
+    expect(liveHunter.life).toEqual({ at: 'up', hp: REVIVE_HP });
+    expect(p.toasts).toEqual([`You are back up. ${raisedLine(30, liveHunter.level)}.`]);
+
+    // Same via landAll + writeInto
+    const p2 = livePhone({ fight: true, level: 1, life: { at: 'dead' } });
+    p2.poll([parseEvent('vitals', { eid: e(2), ...vitals({ at: 'up', hp: REVIVE_HP }) })!]);
+    expect(p2.hunter.life).toEqual({ at: 'up', hp: REVIVE_HP });
+    expect(p2.toasts).toEqual([`You are back up. ${raisedLine(1, 1)}.`]);
+  });
+
+  test('GM hp death outside a fight toasts "You are dead" after writeInto mutates the live hunter', () => {
+    const p = livePhone({ fight: false, life: { at: 'up', hp: 10 } });
+    const liveHunter = p.hunter;
+    p.receive(1, 'hp', { to: ['d-player1:h1'], hp: -999, mana: 0, fatigue: 0, reason: 'Poison trap.' });
+    expect(p.hunter).toBe(liveHunter);
+    expect(liveHunter.life).toEqual({ at: 'dead' });
+    expect(p.toasts).toEqual([
+      '-999 HP · Poison trap.',
+      `You are dead. Poison trap. ${WAYS_BACK} brings you back.`,
+    ]);
+
+    // Same via landAll + writeInto
+    const p2 = livePhone({ fight: false, life: { at: 'up', hp: 10 } });
+    p2.poll([parseEvent('hp', { eid: e(2), to: ['d-player1:h1'], hp: -50, mana: 0, fatigue: 0, reason: 'Collapsed roof.' })!]);
+    expect(p2.hunter.life).toEqual({ at: 'dead' });
+    expect(p2.toasts).toEqual([
+      '-50 HP · Collapsed roof.',
+      `You are dead. Collapsed roof. ${WAYS_BACK} brings you back.`,
+    ]);
   });
 });

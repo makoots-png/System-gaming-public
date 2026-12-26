@@ -62,7 +62,8 @@ const idText = (v: unknown): string | null => typeof v === 'string' && v.length 
 const num = (v: unknown, lo: number, hi: number): number | null => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null;
 const whole = (v: unknown, lo: number, hi: number): number | null => { const n = num(v, lo, hi); return n !== null && Number.isInteger(n) ? n : null; };
 const BIG = 1e9;
-const tickOf = (v: unknown): Tick | null => { const n = whole(v, 0, BIG); return n === null ? null : tick(n); };
+// Value is rounded to a whole tick so stored fractional ticks still load as whole clocks.
+const tickOf = (v: unknown): Tick | null => { const n = num(v, 0, BIG); return n === null ? null : tick(Math.round(n)); };
 const bool = (v: unknown): boolean | null => typeof v === 'boolean' ? v : null;
 /**
  * A row's tally as stored (row-tally.ts): each number in its bound, a field that does not read left out (it reads as

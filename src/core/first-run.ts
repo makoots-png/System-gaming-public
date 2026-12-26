@@ -1,13 +1,12 @@
 // first-run.ts: what a new person is told once, in one place. What the site is (`ABOUT`), what a room is (`ROOM_IS`),
-// each role's way to one (`ROOM_PATH`), the world read-aloud primer (`WORLD_PRIMER`), what loaded (`LOADED`), the ?
+// each role's way to one (`ROOM_PATH`), the world read-aloud primer (`WORLD_PRIMER`), the ?
 // guide's tips (`TIPS`), and the next steps after setup (`nextSteps`). The Front Door, GM setup, Hunter created
 // (src/views/onboard.js), the Room view (src/views/room.js) and the ? guide all read these, so their words cannot
 // drift apart. Pure: the view reads the facts from this phone and passes them in.
 import type { RoomCode } from './ids.ts';
 import type { Role, Seat } from './role.ts';
 import type { Rules } from './rules.ts';
-import { LEDGER_WORDS } from './ledger-copy.ts';
-import { STARTER_GATE, STARTER_NEXT } from './starter.ts';
+import { STARTER_NEXT } from './starter.ts';
 
 export const ABOUT = 'A tabletop RPG companion for The Hunter System. The GM runs gates, fights, and stories while you track your hunter, quests, and dice on your phone.';
 
@@ -112,15 +111,6 @@ export const PRIMER_WORDS = {
  */
 export const showsPrimer = (seat: Seat, roomRules: Pick<Rules, 'primer'> | null): boolean =>
   seat !== 'player' || Boolean(roomRules?.primer.on);
-
-/** Hunter created's line: the hunter, and its job when it has one. */
-export const createdLine = (name: string, job: string): string => `Your hunter ${name}${job ? ` (${job})` : ''} is ready.`;
-
-/** Campaign ready summary lines: concise confirmation of what the GM's choice loaded. */
-export const LOADED: Readonly<Record<'starter' | 'blank', string>> = {
-  starter: `Session 1 is ready: ${LEDGER_WORDS.gmSectionTitle} at ${STARTER_GATE.name}. ${STARTER_NEXT}`,
-  blank: 'A blank campaign is ready for your own hunters, gates, and quests.',
-};
 
 /** The ? guide's tips, one list per role; each room line uses the role's verb. */
 export const TIPS: Readonly<Record<Role, readonly string[]>> = {

@@ -140,10 +140,10 @@ const APPLIERS: { readonly [K in EventType]: Applier<K> | typeof GM_ONLY_READS }
     // the fight's own totals, its row's life among them: written on the sheet wherever the fight is, so a repeat changes nothing
     const next = sheetEdit(h, { type: 'totals', life: p.life, mana: p.mana, fatigue: p.fatigue, statuses: p.statuses }, app.rules());
     if (isRefused(next)) return { save: s, tell: nothing };
-    const had = new Set(h.conditions.map(c => c.key)), was = h.level, fatigueWas = h.fatigue; // the save is written into `h`: pre-write values are kept here
+    const had = new Set(h.conditions.map(c => c.key)), was = h.level, fatigueWas = h.fatigue, lifeWas = h.life; // the save is written into `h`: pre-write values are kept here
     return { save: withHunter(s, next), tell: () => {
       for (const st of p.statuses) if (!had.has(st.key)) statusToast(app, st);
-      fightLifeTold(app, h.life, next.life, p.reason, was, next.level);
+      fightLifeTold(app, lifeWas, next.life, p.reason, was, next.level);
       const recovered = fatigueWas - next.fatigue;
       if (next.life.at === 'up' && recovered > 0) {
         app.toast('! System', next.collapsed
@@ -481,8 +481,8 @@ function landAward(p: PayloadOf<'award'>, hids: string[], app: ApplyDeps): Land 
 }
 
 /** A4: a death is a toast too; the sheet's death panel and the Dead chip say how to come back. */
-function fallen(app: ApplyDeps, before: Hunter, after: Hunter, reason: string): void {
-  if (before.life.at === 'up' && after.life.at === 'dead') diedTold(app, reason, false);
+function fallen(app: ApplyDeps, before: Life, after: Life, reason: string): void {
+  if (before.at === 'up' && after.at === 'dead') diedTold(app, reason, false);
 }
 const diedTold = (app: ApplyDeps, reason: string, inFight: boolean): void => app.toast('Warning', `You are dead. ${reason || 'Your HP has reached 0.'} ${inFight ? 'The GM\'s Revive brings you back during a fight.' : `${WAYS_BACK} brings you back.`}`, { kind: 'warning' });
 /**
@@ -513,11 +513,12 @@ function landHp(p: PayloadOf<'hp'>, hids: string[], app: ApplyDeps): Land {
     const bits = [p.hp && `${money(p.hp)} HP`, p.mana && `${money(p.mana)} mana`, p.fatigue && `${money(p.fatigue)} fatigue`].filter(Boolean).join(', ');
     return forEach(save, hids, (s, h) => {
       if (app.hunter.fightOf({ hid: h.id })) return { save: s, tell: () => { app.hunter.gmHolds(); } };
+      const lifeWas = h.life; // the save is written into `h`: pre-write life is kept here
       const next = edits.reduce((x, e) => { const y = sheetEdit(x, e, app.rules()); return isRefused(y) ? x : y; }, h);
       return { save: withHunter(s, next), tell: () => {
         const bad = p.hp < 0 || p.fatigue > 0;
         app.toast(bad ? 'System' : '! System', p.reason ? `${bits} · ${p.reason}` : bits, { kind: bad ? 'warning' : 'good' });
-        fallen(app, h, next, p.reason);
+        fallen(app, lifeWas, next.life, p.reason);
       } };
     });
   };

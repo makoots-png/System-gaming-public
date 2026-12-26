@@ -149,9 +149,10 @@ async function gmStart(g: Phone, url: string): Promise<string> {
     await g.page.locator('.ob-overlay').waitFor();
     await shot(g, 'onboarding-welcome');
   });
-  for (const s of ['[data-yes]', '[data-gm]', '[data-starter]']) await pressIfShown(g, `.ob-overlay ${s}`);
-  await step(g, 1, 'campaign ready', async () => { await g.page.locator('.ob-overlay [data-oblater]').waitFor(); await shot(g, 'onboarding-campaign-ready'); });
-  await pressIfShown(g, '.ob-overlay [data-oblater]');
+  await pressIfShown(g, '.ob-overlay [data-gm]');
+  await step(g, 1, 'gm setup', async () => { await g.page.locator('.ob-overlay [data-gmoffline]').waitFor(); await shot(g, 'onboarding-gm-setup'); });
+  await pressIfShown(g, '.ob-overlay [data-gm-kind="starter"]');
+  await pressIfShown(g, '.ob-overlay [data-gmoffline]');
   await g.page.waitForTimeout(500);
   await closeWindows(g);
   await step(g, 1, 'gm view out of a room', async () => { await go(g, 'gm'); await shot(g, 'gm-view-no-room'); });
@@ -165,8 +166,7 @@ async function gmStart(g: Phone, url: string): Promise<string> {
 /** The player joins; with `shots` the onboarding, the refused code and the Room view out of a room are shot. */
 async function playerJoin(p: Phone, url: string, code: string, shots: boolean) {
   await openApp(p, url);
-  if (shots) await step(p, 1, 'onboarding welcome', async () => { await p.page.locator('.ob-overlay [data-yes]').waitFor(); await shot(p, 'onboarding-welcome'); });
-  await pressIfShown(p, '.ob-overlay [data-yes]');
+  if (shots) await step(p, 1, 'onboarding welcome', async () => { await p.page.locator('.ob-overlay [data-player]').waitFor(); await shot(p, 'onboarding-welcome'); });
   await pressIfShown(p, '.ob-overlay [data-player]');
   await p.page.fill('.ob-overlay [data-name]', HUNTER);
   if (shots) {

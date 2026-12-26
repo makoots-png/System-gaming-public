@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { ABOUT, AWAKENING_WORDS, BUILDER_WORDS, GM_SETUP_WORDS, LOADED, PRIMER_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER, createdLine, nextSteps, showsPrimer } from '../src/core/first-run.ts';
+import { ABOUT, AWAKENING_WORDS, BUILDER_WORDS, GM_SETUP_WORDS, PRIMER_WORDS, ROOM_IS, ROOM_PATH, TIPS, WELCOME_WORDS, WORLD_PRIMER, nextSteps, showsPrimer } from '../src/core/first-run.ts';
 import type { FirstRunFacts } from '../src/core/first-run.ts';
-import { LEDGER_WORDS } from '../src/core/ledger-copy.ts';
-import { EMPTY_SEAT_NAME, emptySeatStory } from '../src/core/empty-seat.ts';
-import { STARTER_GATE, STARTER_NEXT, STARTER_UNSPENT_HUNTER } from '../src/core/starter.ts';
+import { emptySeatStory } from '../src/core/empty-seat.ts';
+import { STARTER_UNSPENT_HUNTER } from '../src/core/starter.ts';
 import { RULES } from '../src/core/rules.ts';
 import { room } from './fixtures/ids.ts';
 
@@ -149,21 +148,6 @@ describe('the sentences a new person reads', () => {
     expect(ROOM_PATH.player).toContain('code or an invite link');
   });
 
-  test('Hunter created names the hunter, and its job when it has one', () => {
-    expect(createdLine('Nova Reed', '')).toBe('Your hunter Nova Reed is ready.');
-    expect(createdLine('Nova Reed', 'Ranger')).toBe('Your hunter Nova Reed (Ranger) is ready.');
-  });
-
-  test('LOADED.starter names The Ledger and Tidewall Cannery Gate, and never The Empty Seat or Start a story', () => {
-    expect(LOADED.starter).toContain(LEDGER_WORDS.gmSectionTitle);
-    expect(LOADED.starter).toContain(LEDGER_WORDS.gmReadySeatsLabel);
-    expect(LOADED.starter).toContain(LEDGER_WORDS.gmStartButton);
-    expect(LOADED.starter).toContain(STARTER_GATE.name);
-    expect(LOADED.starter).toContain(STARTER_NEXT);
-    expect(LOADED.starter).not.toContain(EMPTY_SEAT_NAME);
-    expect(LOADED.starter).not.toContain('Start a story');
-  });
-
   test('WORLD_PRIMER carries the owner\'s 10 world primer paragraphs', () => {
     expect(WORLD_PRIMER).toHaveLength(10);
     const full = WORLD_PRIMER.join('\n\n');
@@ -179,12 +163,11 @@ describe('the sentences a new person reads', () => {
   });
 
   test('every button and drawer label named in onboarding copy and Empty Seat GM notes exists in live UI source', async () => {
-    const [onboardSrc, firstRunSrc, gatesSrc, combatSrc, ledgerCopySrc, classOfferSrc, rulesTextSrc] = await Promise.all([
+    const [onboardSrc, firstRunSrc, gatesSrc, combatSrc, classOfferSrc, rulesTextSrc] = await Promise.all([
       Bun.file(`${ROOT}/src/views/onboard.js`).text(),
       Bun.file(`${ROOT}/src/core/first-run.ts`).text(),
       Bun.file(`${ROOT}/src/views/gates.js`).text(),
       Bun.file(`${ROOT}/src/views/combat.js`).text(),
-      Bun.file(`${ROOT}/src/core/ledger-copy.ts`).text(),
       Bun.file(`${ROOT}/src/core/hunter/class-offer.ts`).text(),
       Bun.file(`${ROOT}/src/core/rules-text.ts`).text(),
     ]);
@@ -192,8 +175,6 @@ describe('the sentences a new person reads', () => {
     const stepText = [
       ...nextSteps(player(), RULES).map(s => s.words),
       ...nextSteps(gm({ starterPoints: { name: STARTER_UNSPENT_HUNTER, points: 12 } }), RULES).map(s => s.words),
-      LOADED.starter,
-      LOADED.blank,
       ...TIPS.gm,
       ...TIPS.player,
       notes,
@@ -201,9 +182,6 @@ describe('the sentences a new person reads', () => {
 
     const checks: readonly { readonly label: string; readonly referencedIn: string; readonly uiSource: string; readonly uiFile: string }[] = [
       { label: 'Read aloud: World primer', referencedIn: onboardSrc, uiSource: onboardSrc, uiFile: 'src/views/onboard.js' },
-      { label: LEDGER_WORDS.gmSectionTitle, referencedIn: LOADED.starter, uiSource: ledgerCopySrc, uiFile: 'src/core/ledger-copy.ts' },
-      { label: LEDGER_WORDS.gmReadySeatsLabel, referencedIn: LOADED.starter, uiSource: ledgerCopySrc, uiFile: 'src/core/ledger-copy.ts' },
-      { label: LEDGER_WORDS.gmStartButton, referencedIn: LOADED.starter, uiSource: ledgerCopySrc, uiFile: 'src/core/ledger-copy.ts' },
       { label: 'Confirm allocation', referencedIn: stepText, uiSource: rulesTextSrc, uiFile: 'src/core/rules-text.ts' },
       { label: 'Mark as raiding', referencedIn: notes, uiSource: gatesSrc, uiFile: 'src/views/gates.js' },
       { label: 'Start fight', referencedIn: notes, uiSource: gatesSrc, uiFile: 'src/views/gates.js' },
@@ -228,7 +206,7 @@ describe('the sentences a new person reads', () => {
     expect(TIPS.gm.some(t => /create a room/.test(t))).toBe(true);
     expect(TIPS.gm.some(t => /GM -> Stories/.test(t))).toBe(true);
     expect(TIPS.player.some(t => /join your GM's room/.test(t))).toBe(true);
-    for (const t of [...TIPS.gm, ...TIPS.player, ...Object.values(LOADED), ...Object.values(PRIMER_WORDS), ...Object.values(WELCOME_WORDS), ...Object.values(GM_SETUP_WORDS), ...Object.values(BUILDER_WORDS), ABOUT, ROOM_IS, ...WORLD_PRIMER]) {
+    for (const t of [...TIPS.gm, ...TIPS.player, ...Object.values(PRIMER_WORDS), ...Object.values(WELCOME_WORDS), ...Object.values(GM_SETUP_WORDS), ...Object.values(BUILDER_WORDS), ABOUT, ROOM_IS, ...WORLD_PRIMER]) {
       expect(t).not.toMatch(/open a room|run a room/i);
       expect(t).not.toMatch(/[—!;]/);
     }
