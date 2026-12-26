@@ -26,7 +26,11 @@ import { tick } from '../src/core/combat/timeline.ts';
 import { reduce } from '../src/core/combat/fight.ts';
 import type { Command, Ctx, Fight } from '../src/core/combat/fight.ts';
 import { MAX_STATUSES } from '../src/core/combat/fight-types.ts';
-import { ITEM_BOUNDS, LOOT_ITEMS } from '../src/core/registry/items.ts';
+import { ITEM_BOUNDS, LOOT_ITEMS, BUILT_IN_ITEMS } from '../src/core/registry/items.ts';
+import { parseHeldItem } from '../src/core/registry/item-book.ts';
+import type { HeldItem } from '../src/core/registry/item-book.ts';
+import { isObj, items as newRepairItems, refill } from '../src/core/repair.ts';
+import type { RepairRun } from '../src/core/repair.ts';
 import { seedMonsters } from '../src/core/registry/monsters.ts';
 import { formulaOf, abilityOf } from '../src/core/registry/ability-kinds.ts';
 import { parseFormula, printFormula } from '../src/core/formula.ts';
@@ -1469,6 +1473,112 @@ describe('frozen schema-6 save fixture (tests/fixtures/save-v6.json, F17)', () =
     // Truncated / malformed JSON derived from the frozen fixture also never throws.
     for (const cut of [0, 1, 20, 200, FROZEN_TEXT.length - 5]) {
       expect(parseSave(FROZEN_TEXT.slice(0, cut), env()).kind).toBe('invalid');
+    }
+  });
+
+  test('repair.items fast path matches the old items() logic over 1,000 chained random steps on whole saves', () => {
+    // Reference copy of the pre-optimization items() logic.
+    const oldRepairItems = (run: RepairRun, value: unknown): HeldItem[] =>
+      (Array.isArray(value) ? value : []).filter(isObj).flatMap(raw => {
+        const qty = typeof raw.qty === 'number' && Number.isFinite(raw.qty) ? Math.max(1, Math.min(ITEM_BOUNDS.qty, Math.trunc(raw.qty))) : 1;
+        const t = parseHeldItem({ ...raw, id: 'i0', qty });
+        if (!t) return [];
+        const { id: _id, ...rest } = t;
+        return [refill<HeldItem>(run, raw, rest, 'i0', 'i')];
+      });
+
+    const builtInIds = [...BUILT_IN_ITEMS.keys()];
+    const validCustomId = customId('chained-blade');
+    let seed = 0x1337c0de;
+    const next = (): number => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
+    const rand = (n: number): number => next() % n;
+    const pick = <T>(xs: readonly T[]): T => xs[rand(xs.length)]!;
+
+    const randomRawItem = (existingIds: readonly string[]): unknown => {
+      const defId = rand(6) === 0 ? validCustomId : pick(builtInIds);
+      const id = existingIds.length && rand(4) === 0 ? pick(existingIds) : `i${1 + rand(30)}`;
+      switch (rand(12)) {
+        case 0: case 1: case 2: case 3: // canonical ref line
+          return { kind: 'ref', defId, qty: 1 + rand(5), id };
+        case 4: // reordered keys
+          return { id, kind: 'ref', qty: 1, defId };
+        case 5: // extra key
+          return { kind: 'ref', defId, qty: 1, id, extra: 'drop-me' };
+        case 6: // out-of-bounds / float / non-number qty
+          return { kind: 'ref', defId, qty: pick([0, -3, 1.7, ITEM_BOUNDS.qty + 50, '2', null, undefined]), id };
+        case 7: // bad or non-string id
+          return { kind: 'ref', defId, qty: 1, id: pick(['bad-id', '', 'i99999999999999999', 123, null, undefined]) };
+        case 8: // bad defId
+          return { kind: 'ref', defId: pick(['bad', 'b:BAD!', '', 42, null]), qty: 1, id };
+        case 9: // adhoc item
+          return { kind: 'adhoc', id, qty: 1 + rand(3), item: { name: 'Charm', rar: 'common', type: 'misc', slot: null, dice: '', bonus: {}, desc: '', armor: 0, resist: 0 } };
+        case 10: // non-object junk
+          return pick([null, 42, 'junk', [], { kind: 'other', id }]);
+        default: // duplicate canonical key order with bad id or max boundary qty
+          return { kind: 'ref', defId, qty: ITEM_BOUNDS.qty, id };
+      }
+    };
+
+    const e = env();
+    let save: Raw = copy(freshSave(e, { onboarded: true }));
+    // Start with two hunters so cross-hunter duplicate ids are exercised too.
+    save.hunters.push(copy(createHunter(save as Save, 'Hunter Two', RULES, NOW).hunter));
+
+    for (let step = 0; step < 1000; step++) {
+      // Mutate the whole save randomly at each chained step.
+      const h = pick(save.hunters as Raw[]);
+      const allIds = (save.hunters as Raw[]).flatMap(x => (Array.isArray(x.items) ? x.items : []).map((it: Raw) => (it && typeof it.id === 'string' ? it.id : '')).filter(Boolean));
+      const op = rand(8);
+      if (op <= 2) {
+        if (!Array.isArray(h.items)) h.items = [];
+        h.items.push(randomRawItem(allIds));
+        if (h.items.length > 24) h.items.splice(rand(h.items.length), 1);
+      } else if (op === 3 && Array.isArray(h.items) && h.items.length) {
+        const idx = rand(h.items.length);
+        h.items[idx] = randomRawItem(allIds);
+      } else if (op === 4 && Array.isArray(h.items) && h.items.length) {
+        h.items.splice(rand(h.items.length), 1);
+      } else if (op === 5) {
+        const slot = pick(SLOTS);
+        h.equipped[slot] = allIds.length && rand(2) === 0 ? pick(allIds) : null;
+      } else if (op === 6) {
+        h.life = { at: 'up', hp: 1 + rand(50) };
+        h.gold = rand(500);
+      } else if (op === 7) {
+        save.shop = rand(2) === 0 ? null : [DAGGER_DEF_ID, pick(builtInIds)];
+      }
+
+      // Compare old items() vs new items() on identical clones across all hunters with matching RepairRuns.
+      const cloneOld: Raw = copy(save);
+      const cloneNew: Raw = copy(save);
+      const runOld: RepairRun = { R: RULES, env: e, ids: new Set(), bad: [], owner: null };
+      const runNew: RepairRun = { R: RULES, env: e, ids: new Set(), bad: [], owner: null };
+      const huntersOld = cloneOld.hunters as Raw[];
+      const huntersNew = cloneNew.hunters as Raw[];
+      for (let hi = 0; hi < huntersOld.length; hi++) {
+        runOld.owner = huntersOld[hi] as Hunter;
+        runNew.owner = huntersNew[hi] as Hunter;
+        huntersOld[hi]!.items = oldRepairItems(runOld, huntersOld[hi]!.items);
+        huntersNew[hi]!.items = newRepairItems(runNew, huntersNew[hi]!.items);
+      }
+
+      expect(JSON.stringify(huntersNew.map(x => x.items)), `step ${step} items JSON`).toBe(JSON.stringify(huntersOld.map(x => x.items)));
+      expect([...runNew.ids], `step ${step} registered ids`).toEqual([...runOld.ids]);
+      const badSig = (run: RepairRun, hunters: Raw[]) => run.bad.map(([o, prefix, owner]) => [
+        prefix,
+        hunters.indexOf(owner as Raw),
+        owner ? (owner.items as unknown[]).indexOf(o) : -1,
+        o.id,
+      ]);
+      expect(badSig(runNew, huntersNew), `step ${step} bad ids`).toEqual(badSig(runOld, huntersOld));
+
+      // Also verify whole-save repair produces byte-identical JSON whether items() started from old or new, and chain it forward.
+      const repairedFromOld = repairSave(copy(cloneOld) as Save, e);
+      const repairedWhole = repairSave(copy(save) as Save, e);
+      expect(JSON.stringify(repairedWhole), `step ${step} whole-save JSON`).toBe(JSON.stringify(repairedFromOld));
+
+      // Carry the repaired save into the next step (periodically through JSON.parse/stringify as persistence does).
+      save = step % 5 === 0 ? copy(repairedWhole) : (repairedWhole as unknown as Raw);
     }
   });
 });

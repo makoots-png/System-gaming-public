@@ -6,6 +6,10 @@ import { CODEX_SEEN_MAX, newMonster } from '../src/core/save.ts';
 import type { CodexEntry, Monster } from '../src/core/save.ts';
 import { isRefused } from '../src/core/save-step.ts';
 import type { Refused } from '../src/core/save-step.ts';
+import { bestiaryGet, bestiaryList, bestiaryOf } from '../src/edge/bestiary.ts';
+import { RULES, rulesOf } from '../src/core/rules.ts';
+import { seedMonsters } from '../src/core/registry/monsters.ts';
+import type { Rules } from '../src/core/rules.ts';
 import { cid, mid } from './fixtures/ids.ts';
 
 const ok = <T>(r: T | Refused): T => { if (isRefused(r)) throw new Error(`refused: ${r.why}`); return r as T; };
@@ -154,5 +158,90 @@ describe('which codex entry is a monster\'s (the rule a player\'s bestiary reads
     expect(shelf.known.map(m => m.id)).toEqual(['m1']);
     expect(shelf.unknown).toBe(1);
     expect(shelf.roomOnly.map(([k]) => String(k))).toEqual(['troll|C']);
+  });
+});
+
+describe('cached bestiary (src/edge/bestiary.ts)', () => {
+  const oldList = (R: Rules, custom: readonly Monster[]) => [...seedMonsters(R), ...custom.map(m => ({ ...m, custom: true as const }))];
+  const oldGet = (R: Rules, custom: readonly Monster[], id: string) => oldList(R, custom).find(m => m.id === id) || null;
+  const deepFreeze = <T>(v: T): T => {
+    if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+      Object.freeze(v);
+      for (const child of Object.values(v as Record<string, unknown>)) deepFreeze(child);
+    }
+    return v;
+  };
+
+  test('bestiaryList and bestiaryGet equal the uncached lookup for every shipped and custom id, including duplicates', () => {
+    const seeds = seedMonsters(RULES);
+    const dupSeedId = seeds[0]!.id;
+    const custom: Monster[] = [
+      mon('m1', 'First Custom'),
+      mon('m1', 'Second Custom Same Id'),
+      { ...mon('m2', 'Shadowed Seed'), id: dupSeedId },
+      mon('m3', 'Unique Custom'),
+    ];
+    expect(bestiaryList(RULES, custom)).toEqual(oldList(RULES, custom));
+    for (const id of [...seeds.map(s => s.id), 'm1', 'm3', 'missing-id']) {
+      expect(bestiaryGet(RULES, custom, id), id).toEqual(oldGet(RULES, custom, id));
+    }
+    // First match wins: seed wins over custom with same id, first custom wins over second custom with same id.
+    expect(bestiaryGet(RULES, custom, dupSeedId)?.name).toBe(seeds[0]!.name);
+    expect(bestiaryGet(RULES, custom, 'm1')?.name).toBe('First Custom');
+  });
+
+  test('editing a custom monster or a rule that changes monster stats shows on the next read', () => {
+    const customA: Monster[] = [mon('m1', 'Cave Spider')];
+    expect(bestiaryGet(RULES, customA, 'm1')?.name).toBe('Cave Spider');
+    const customB: Monster[] = [mon('m1', 'Frost Spider')];
+    expect(bestiaryGet(RULES, customB, 'm1')?.name).toBe('Frost Spider');
+
+    const goblinBefore = bestiaryGet(RULES, customB, 'seed:goblin')!;
+    const bumpedRules = rulesOf({ rankTable: { E: { xp: RULES.rankTable.E.xp * 3 } } });
+    const goblinAfter = bestiaryGet(bumpedRules, customB, 'seed:goblin')!;
+    expect(goblinAfter.xp).toBe(goblinBefore.xp! * 3);
+    expect(goblinAfter).toEqual(oldGet(bumpedRules, customB, 'seed:goblin'));
+  });
+
+  test('building a 200-entry codex calls seedMonsters once, and frozen cached rows reject mutation while read paths succeed', () => {
+    let seedCalls = 0;
+    const spySeeds = (R: Rules): Monster[] => {
+      seedCalls++;
+      return seedMonsters(R).map(m => deepFreeze(m));
+    };
+    const custom: Monster[] = Array.from({ length: 160 }, (_, i) => mon(`m${i + 1}`, `Boss ${i + 1}`));
+    // Prime and deep-freeze all cached rows in the snapshot.
+    const snap = bestiaryOf(RULES, custom, spySeeds);
+    for (const row of snap.rows) deepFreeze(row);
+    expect(seedCalls).toBe(1);
+
+    // Mutating a cached row must throw.
+    expect(() => { (bestiaryGet(RULES, custom, 'seed:goblin', spySeeds) as { name: string }).name = 'Mutated'; }).toThrow();
+    expect(() => { (bestiaryGet(RULES, custom, 'm1', spySeeds) as { name: string }).name = 'Mutated'; }).toThrow();
+
+    // Mutating the fresh array returned by bestiaryList does not corrupt the cache.
+    const copy = bestiaryList(RULES, custom, spySeeds);
+    copy.pop();
+    copy.reverse();
+    expect(bestiaryList(RULES, custom, spySeeds).length).toBe(snap.rows.length);
+
+    // Build a 200-entry codex doc whose docInfo calls bestiaryList once per entry.
+    const allRows = bestiaryList(RULES, custom, spySeeds);
+    const codex: Record<string, CodexEntry> = {};
+    for (let i = 0; i < 200; i++) {
+      const m = allRows[i % allRows.length]!;
+      const name = i < allRows.length ? m.name : `${m.name} Variant ${i}`;
+      const day = new Date(Date.UTC(2026, 0, 1 + i)).toISOString();
+      codex[codexKey(name, m.rank)] = entry({ name, rank: m.rank, kills: i + 1, firstAt: day, lastAt: day, monsterId: m.id });
+    }
+    const doc = codexDoc(codex, key => {
+      const m = monsterOfKind(codex, bestiaryList(RULES, custom, spySeeds), key as ReturnType<typeof codexKey>);
+      return m ? { hpMax: 30, armor: 2, resist: 1, speed: 100, abilities: m.abilities.slice(0, 4).map(a => a.name) } : { hpMax: 0, armor: 0, resist: 0, speed: 0, abilities: [] };
+    }, '2026-11-26T00:00:00.000Z');
+    expect(doc).not.toBeNull();
+    expect(doc!.entries.length).toBeGreaterThan(50);
+    expect(seedCalls, '200-entry codex build invokes seedMonsters exactly once').toBe(1);
+    expect(playerShelf(codex, bestiaryList(RULES, custom, spySeeds)).known.length).toBeGreaterThan(0);
+    expect(seedCalls).toBe(1);
   });
 });

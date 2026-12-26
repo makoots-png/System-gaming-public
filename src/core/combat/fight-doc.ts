@@ -552,22 +552,50 @@ function docStanding(s: MythicStanding, hpMax: number, shownIds: ReadonlySet<str
 const aimOf = (aim: Place | CombatantId): CombatantId | DocPlace => typeof aim === 'string' ? aim : { x: aim.x, y: aim.y };
 
 // ── shipped keystone defs: reconstructed on read instead of carried in wire.defs ──
-/** One shipped keystone status def and its key-sorted canonical JSON for wire matching. */
-type ShippedDef = { readonly def: StatusDef; readonly json: string };
-/** Key-sorted canonical JSON so a fresh def from registry/keystones.ts matches one reordered by parseStatusDef. */
-const canonicalJson = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) =>
-  (x !== null && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
+/**
+ * Structural JSON equality (independent of object key order), matching `JSON.stringify` semantics:
+ * object keys with value `undefined` count as absent; non-finite numbers (`NaN`, `Infinity`) and array elements of
+ * `undefined` compare equal to `null`.
+ */
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a === 'number' && !Number.isFinite(a)) a = null;
+  if (typeof b === 'number' && !Number.isFinite(b)) b = null;
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      const av = a[i], bv = b[i];
+      if (!sameJson(av === undefined ? null : av, bv === undefined ? null : bv)) return false;
+    }
+    return true;
+  }
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  let n = 0;
+  for (const k in x) {
+    if (!Object.hasOwn(x, k)) continue;
+    const xv = x[k];
+    if (xv === undefined) continue;
+    if (!Object.hasOwn(y, k)) return false;
+    const yv = y[k];
+    if (yv === undefined || !sameJson(xv, yv)) return false;
+    n++;
+  }
+  for (const k in y) if (Object.hasOwn(y, k) && y[k] !== undefined) n--;
+  return n === 0;
+}
 /**
  * Every status def shipped by KEYSTONES under RULES: the 41 base worn defs, 7 awakened worn defs, and 23 child
  * statuses applied by their triggers, thresholds, and ends, keyed by canonical StatusKey. Derived once from KEYSTONES.
  */
-function buildKeystoneStatusDefs(): ReadonlyMap<StatusKey, ShippedDef> {
-  const out = new Map<StatusKey, ShippedDef>();
+function buildKeystoneStatusDefs(): ReadonlyMap<StatusKey, StatusDef> {
+  const out = new Map<StatusKey, StatusDef>();
   const recordOps = (ops: readonly LandOp[]): void => {
     for (const op of ops) if (op.op === 'applyStatus') record(op.key, op.def);
   };
   const record = (key: StatusKey, def: StatusDef): void => {
-    if (!out.has(key)) out.set(key, { def, json: canonicalJson(def) });
+    if (!out.has(key)) out.set(key, def);
     for (const tr of def.triggers ?? []) recordOps(tr.ops);
     if ('stack' in def && def.stack?.threshold) recordOps(def.stack.threshold.ops);
     if (def.end) recordOps(def.end.ops);
@@ -586,21 +614,19 @@ function buildKeystoneStatusDefs(): ReadonlyMap<StatusKey, ShippedDef> {
   }
   return out;
 }
-const KEYSTONE_STATUS_DEFS: ReadonlyMap<StatusKey, ShippedDef> = buildKeystoneStatusDefs();
+const KEYSTONE_STATUS_DEFS: ReadonlyMap<StatusKey, StatusDef> = buildKeystoneStatusDefs();
 /** The shipped keystone StatusDef for `key` under `RULES`, or null when `key` is not a shipped keystone status. */
 export function keystoneStatusDef(key: StatusKey): StatusDef | null {
-  return KEYSTONE_STATUS_DEFS.get(key)?.def ?? null;
+  return KEYSTONE_STATUS_DEFS.get(key) ?? null;
 }
 /** The shipped keystone or class StatusDef for `key` under `RULES`, or null when `key` is neither. */
 export function shippedStatusDef(key: StatusKey): StatusDef | null {
-  return KEYSTONE_STATUS_DEFS.get(key)?.def ?? classStatusDef(key);
+  return KEYSTONE_STATUS_DEFS.get(key) ?? classStatusDef(key);
 }
-/** Whether `def` matches the shipped keystone or class StatusDef under `key` by key-sorted canonical JSON. */
+/** Whether `def` matches the shipped keystone or class StatusDef under `key` structurally. */
 function isShippedDef(key: StatusKey, def: StatusDef): boolean {
-  const shipped = KEYSTONE_STATUS_DEFS.get(key);
-  if (shipped !== undefined) return shipped.json === canonicalJson(def);
-  const cls = classStatusDef(key);
-  return cls !== null && canonicalJson(cls) === canonicalJson(def);
+  const shipped = shippedStatusDef(key);
+  return shipped !== null && sameJson(shipped, def);
 }
 
 // ── the wire: the doc as the room stores and sends it ──
@@ -676,7 +702,7 @@ const unlessNull = <K extends string, V>(k: K, v: V | null): { [P in K]?: V } =>
 /** Whether `s.def` matches what `DOCS.fight` resolves under `s.key` when `b` is left out: `defs[s.key]` first, else shipped keystone. */
 function knownDef(s: DocStatus, defs: Readonly<Record<string, StatusDef>>): boolean {
   if (!s.def) return false;
-  if (Object.hasOwn(defs, s.key)) return canonicalJson(defs[s.key]) === canonicalJson(s.def);
+  if (Object.hasOwn(defs, s.key)) return sameJson(defs[s.key], s.def);
   return isShippedDef(s.key, s.def);
 }
 /**
@@ -690,7 +716,7 @@ function grievousVariant(s: DocStatus, defs: Readonly<Record<string, StatusDef>>
   const cut = grievousCutOf(s.def);
   if (cut === null || !Number.isInteger(cut)) return null;
   const max = isGrievousKey(s.key) ? GRIEVOUS_MAX : GRIEVOUS_LEGACY_MAX;
-  return canonicalJson(withGrievousCut(base, cut, max)) === canonicalJson(s.def) ? cut : null;
+  return sameJson(withGrievousCut(base, cut, max), s.def) ? cut : null;
 }
 function statusWire(s: DocStatus, defs: Record<string, StatusDef>): Record<string, unknown> {
   const known = knownDef(s, defs), cut = known ? null : grievousVariant(s, defs);

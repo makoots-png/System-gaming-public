@@ -7,7 +7,7 @@
 // each with the hunter that holds it, so the save's repair can point that hunter's references at the new ids.
 // Pure, and a leaf of the save: it imports nothing that reads a save.
 
-import { SAVE_ID_RE } from './ids.ts';
+import { SAVE_ID_RE, parseItemDefId } from './ids.ts';
 import type { DeviceId } from './ids.ts';
 import { parseHeldItem } from './registry/item-book.ts';
 import { ITEM_BOUNDS } from './registry/items.ts';
@@ -102,16 +102,36 @@ export function refill<T extends { id: string }>(run: RepairRun, raw: Rec, t: Om
   claimId(run, o, prefix);
   return o;
 }
+/** Whether `raw` is already a canonical `ref` bag line (`kind, defId, qty, id` in order, string id, in-bounds integer qty, valid defId). */
+function canonicalRef(raw: Rec): raw is Extract<HeldItem, { kind: 'ref' }> {
+  if (raw.kind !== 'ref') return false;
+  const keys = Object.keys(raw);
+  if (keys.length !== 4 || keys[0] !== 'kind' || keys[1] !== 'defId' || keys[2] !== 'qty' || keys[3] !== 'id') return false;
+  return isStr(raw.id)
+    && typeof raw.qty === 'number' && Number.isInteger(raw.qty) && raw.qty >= 1 && raw.qty <= ITEM_BOUNDS.qty
+    && isStr(raw.defId) && parseItemDefId(raw.defId) === raw.defId;
+}
+
 /** A hunter's bag lines, each read by `parseHeldItem` whatever its id; one it refuses is dropped, one without a good id gets a new one. */
-export const items = (run: RepairRun, value: unknown): HeldItem[] =>
-  (Array.isArray(value) ? value : []).filter(isObj).flatMap(raw => {
+export const items = (run: RepairRun, value: unknown): HeldItem[] => {
+  if (!Array.isArray(value)) return [];
+  const out: HeldItem[] = [];
+  for (const raw of value) {
+    if (!isObj(raw)) continue;
+    if (canonicalRef(raw)) {
+      claimId(run, raw, 'i');
+      out.push(raw);
+      continue;
+    }
     // a count out of its bound is clamped (as the by-value reader did), so a line is dropped only for what it names
     const qty = typeof raw.qty === 'number' && Number.isFinite(raw.qty) ? Math.max(1, Math.min(ITEM_BOUNDS.qty, Math.trunc(raw.qty))) : 1;
     const t = parseHeldItem({ ...raw, id: 'i0', qty });
-    if (!t) return [];
+    if (!t) continue;
     const { id: _id, ...rest } = t;
-    return [refill<HeldItem>(run, raw, rest, 'i0', 'i')];
-  });
+    out.push(refill<HeldItem>(run, raw, rest, 'i0', 'i'));
+  }
+  return out;
+};
 /** Saved skills, each read by `parseSkill`; one it refuses (no name) is dropped, one without an id takes the default's. */
 export const skills = (run: RepairRun, value: unknown): Skill[] =>
   (Array.isArray(value) ? value : []).filter(isObj).flatMap(raw => { const t = parseSkill(raw); return t ? [refill<Skill>(run, raw, t, 's0', 's')] : []; });

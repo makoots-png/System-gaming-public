@@ -23,7 +23,11 @@ import { withKeystones } from './fixtures/keystone-rules.ts';
 import { abilityOf } from '../src/core/registry/ability-kinds.ts';
 import { line, reduce } from '../src/core/combat/fight.ts';
 import type { Command, Ctx, Fight, NewRow } from '../src/core/combat/fight.ts';
-import { DOC_DODGE_RUNS, DOC_MYTHICS, DOC_ROWS, TABLE_REFUSALS, band, docDodgeOptions, fightDoc, fightWire, tilesOfRuns } from '../src/core/combat/fight-doc.ts';
+import { DOC_DODGE_RUNS, DOC_MYTHICS, DOC_ROWS, TABLE_REFUSALS, band, docDodgeOptions, fightDoc, fightWire, sameJson, tilesOfRuns } from '../src/core/combat/fight-doc.ts';
+import { STAT_KEYS } from '../src/core/stats.ts';
+import { STAT_PAIRS } from '../src/core/hunter/keystones.ts';
+import { CLASS_SIGNATURES } from '../src/core/registry/class-powers.ts';
+import { CLASS_TREES } from '../src/core/registry/class-trees.ts';
 import { docDodge, saidOfDoc, saidOfFight } from '../src/core/combat/map-view.ts';
 import { MYTHIC_IDS, movesOf, mythicScriptOf } from '../src/core/registry/mythics.ts';
 import { seedMonsters } from '../src/core/registry/monsters.ts';
@@ -940,6 +944,166 @@ describe('dodge prompt in the fight doc', () => {
     const opts = docDodgeOptions(parsed.grid, parsed.rows, id('A'), tiles(2), { hit: [place(2, 2)], ring: [] })!;
     for (const p of [place(3, 2), place(4, 2), place(3, 3), place(4, 3)]) {
       expect(opts.tiles.some(t => t.place.x === p.x && t.place.y === p.y), `covered tile (${p.x},${p.y}) blocked`).toBe(false);
+    }
+  });
+
+  test('sameJson equals canonicalJson across every shipped status def, shuffled keys, single-field edits, undefined keys, and JSON edge cases', () => {
+    const canonicalJson = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) =>
+      (x !== null && typeof x === 'object' && !Array.isArray(x)
+        ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+        : x));
+    const oldEq = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
+
+    // Collect every shipped status def: built-ins, keystone worn + awakened + child statuses, and class statuses.
+    const defs: [string, StatusDef][] = Object.entries(RULES.conditions);
+    const seen = new Set<string>(defs.map(([k]) => k));
+    const addTree = (label: string, def: StatusDef): void => {
+      if (seen.has(label)) return;
+      seen.add(label);
+      defs.push([label, def]);
+      for (const tr of def.triggers ?? []) for (const op of tr.ops) if (op.op === 'applyStatus') addTree(`child:${op.key}`, op.def);
+      if ('stack' in def && def.stack?.threshold) for (const op of def.stack.threshold.ops) if (op.op === 'applyStatus') addTree(`child:${op.key}`, op.def);
+      if (def.end) for (const op of def.end.ops) if (op.op === 'applyStatus') addTree(`child:${op.key}`, op.def);
+    };
+    for (const stat of STAT_KEYS) {
+      const mk = keystoneOf({ tier: 'mark', stat }, RULES).worn;
+      if (mk) addTree(`mark:${stat}`, mk);
+      const ax = keystoneOf({ tier: 'apex', stat }, RULES).worn;
+      if (ax) addTree(`apex:${stat}`, ax);
+    }
+    for (const pair of STAT_PAIRS) {
+      const cf = keystoneOf({ tier: 'confluence', pair }, RULES);
+      if (cf.worn) addTree(`conf:${pair}`, cf.worn);
+      if (cf.awakened?.worn) addTree(`awak:${pair}`, cf.awakened.worn);
+    }
+    for (const [cname, sig] of Object.entries(CLASS_SIGNATURES)) {
+      if (!sig) continue;
+      if (sig.worn) addTree(`class:${cname}:worn:${sig.worn.key}`, sig.worn.def);
+      for (const st of sig.statuses ?? []) addTree(`class:${cname}:st:${st.key}`, st.def);
+      for (const act of sig.actives ?? []) for (const op of act.ops) if (op.op === 'applyStatus') addTree(`class:${cname}:act:${op.key}`, op.def);
+    }
+    for (const [cname, tree] of Object.entries(CLASS_TREES)) {
+      if (!tree) continue;
+      for (const node of tree.nodes) {
+        for (const gift of node.gifts) {
+          if (gift.kind === 'replace-worn') addTree(`tree:${cname}:${node.id}:${gift.worn.key}`, gift.worn.def);
+          else if (gift.kind === 'upgrade-status') addTree(`tree:${cname}:${node.id}:${gift.key}`, gift.def);
+          else if (gift.kind === 'replace-active') for (const op of gift.active.ops) if (op.op === 'applyStatus') addTree(`tree:${cname}:${node.id}:${op.key}`, op.def);
+        }
+      }
+    }
+    expect(defs.length).toBeGreaterThan(80);
+
+    // Deterministic PRNG for shuffling keys and mutating fields.
+    let seed = 0x51a7c0de;
+    const next = (): number => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0x100000000; };
+    const shuffleKeys = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(shuffleKeys);
+      if (v === null || typeof v !== 'object') return v;
+      const entries = Object.entries(v as Record<string, unknown>);
+      for (let i = entries.length - 1; i > 0; i--) {
+        const j = Math.floor(next() * (i + 1));
+        [entries[i], entries[j]] = [entries[j]!, entries[i]!];
+      }
+      return Object.fromEntries(entries.map(([k, val]) => [k, shuffleKeys(val)]));
+    };
+    const withUndefinedKeys = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(withUndefinedKeys);
+      if (v === null || typeof v !== 'object') return v;
+      const out: Record<string, unknown> = { __absentA: undefined };
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = withUndefinedKeys(val);
+      out.__absentB = undefined;
+      return out;
+    };
+
+    let sameLenOpChecks = 0, swappedOpChecks = 0;
+    for (const [name, def] of defs) {
+      const shuffled = shuffleKeys(def);
+      expect(sameJson(def, shuffled), `${name} shuffled keys equal`).toBe(oldEq(def, shuffled));
+      expect(sameJson(def, shuffled), `${name} shuffled is true`).toBe(true);
+
+      const withUndef = withUndefinedKeys(shuffled);
+      expect(sameJson(def, withUndef), `${name} undefined keys equal absent`).toBe(oldEq(def, withUndef));
+      expect(sameJson(withUndef, def), `${name} undefined keys symmetric`).toBe(oldEq(withUndef, def));
+      expect(sameJson(def, withUndef), `${name} undefined keys is true`).toBe(true);
+
+      // Single-field mutations: changed label, extra key, deleted key, mutated nested array element
+      const changedLabel = { ...def, label: `${def.label}!` };
+      expect(sameJson(def, changedLabel), `${name} changed label`).toBe(oldEq(def, changedLabel));
+      expect(sameJson(def, changedLabel)).toBe(false);
+
+      const extraKey = { ...def, extra: 1 };
+      expect(sameJson(def, extraKey), `${name} extra key`).toBe(oldEq(def, extraKey));
+      expect(sameJson(extraKey, def), `${name} extra key symmetric`).toBe(oldEq(extraKey, def));
+      expect(sameJson(def, extraKey)).toBe(false);
+
+      const { desc: _dropped, ...missingKey } = def;
+      expect(sameJson(def, missingKey), `${name} missing key`).toBe(oldEq(def, missingKey));
+      expect(sameJson(def, missingKey)).toBe(false);
+
+      const mutatedOps = { ...def, ops: [...def.ops, { op: 'root' as const }] };
+      expect(sameJson(def, mutatedOps), `${name} mutated ops`).toBe(oldEq(def, mutatedOps));
+      expect(sameJson(def, mutatedOps)).toBe(false);
+
+      // Equal-length array mutations: change a value inside ops[0], and swap two distinct ops when ops.length >= 2.
+      if (def.ops.length >= 1) {
+        sameLenOpChecks++;
+        const changedOp0 = { ...def, ops: [{ ...def.ops[0]!, op: `${def.ops[0]!.op}!` }, ...def.ops.slice(1)] };
+        expect(sameJson(def, changedOp0), `${name} equal-length ops[0] edit`).toBe(oldEq(def, changedOp0));
+        expect(sameJson(def, changedOp0), `${name} equal-length ops[0] edit is false`).toBe(false);
+        expect(sameJson(changedOp0, def), `${name} equal-length ops[0] edit symmetric`).toBe(false);
+      }
+      if (def.ops.length >= 2) {
+        const swapWith = def.ops.findIndex((op, idx) => idx > 0 && !oldEq(def.ops[0], op));
+        if (swapWith > 0) {
+          swappedOpChecks++;
+          const swappedOps = [...def.ops];
+          [swappedOps[0], swappedOps[swapWith]] = [swappedOps[swapWith]!, swappedOps[0]!];
+          const swapped = { ...def, ops: swappedOps };
+          expect(sameJson(def, swapped), `${name} swapped ops`).toBe(oldEq(def, swapped));
+          expect(sameJson(def, swapped), `${name} swapped ops is false`).toBe(false);
+          expect(sameJson(swapped, def), `${name} swapped ops symmetric`).toBe(false);
+        }
+      }
+    }
+    expect(sameLenOpChecks).toBeGreaterThan(50);
+    expect(swappedOpChecks).toBeGreaterThan(5);
+
+    // Direct equal-length array inequality pairs
+    for (const [a, b] of [[[1, 2], [1, 3]], [{ a: [{ n: 1 }] }, { a: [{ n: 2 }] }]] as [unknown, unknown][]) {
+      expect(sameJson(a, b)).toBe(false);
+      expect(sameJson(b, a)).toBe(false);
+      expect(sameJson(a, b)).toBe(oldEq(a, b));
+    }
+
+    // Cross-def pairs must match canonicalJson
+    for (let i = 0; i < Math.min(defs.length, 25); i++) {
+      for (let j = i + 1; j < Math.min(defs.length, 25); j++) {
+        const a = defs[i]![1], b = defs[j]![1];
+        expect(sameJson(a, b)).toBe(oldEq(a, b));
+      }
+    }
+
+    // JSON edge cases: undefined vs null in objects/arrays, NaN, Infinity, -Infinity, -0
+    const edgePairs: [unknown, unknown][] = [
+      [{ a: 1, b: undefined }, { a: 1 }],
+      [{ a: 1, b: undefined }, { a: 1, b: null }],
+      [{ a: 1, b: null }, { a: 1 }],
+      [[1, undefined, 3], [1, null, 3]],
+      [[1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY], [1, null, null, null]],
+      [{ x: Number.NaN }, { x: null }],
+      [{ x: Number.POSITIVE_INFINITY }, { x: null }],
+      [{ x: Number.NEGATIVE_INFINITY }, { x: Number.NaN }],
+      [{ x: -0 }, { x: 0 }],
+      [[1, undefined], [1]],
+      [undefined, null],
+      [undefined, undefined],
+      [null, null],
+      [{ a: [1, { k: undefined, v: Number.NaN }] }, { a: [1, { v: null }] }],
+    ];
+    for (const [a, b] of edgePairs) {
+      expect(sameJson(a, b), `edge ${JSON.stringify(a)} vs ${JSON.stringify(b)}`).toBe(oldEq(a, b));
+      expect(sameJson(b, a), `edge sym ${JSON.stringify(b)} vs ${JSON.stringify(a)}`).toBe(oldEq(b, a));
     }
   });
 });

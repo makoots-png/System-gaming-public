@@ -10,7 +10,7 @@
 import { sha256Hex } from '../sha256.ts';
 import { catalogOfItemDefId, isCustomItemDefId } from '../ids.ts';
 import type { CatalogId, HunterId, ItemDefId, SheetKey } from '../ids.ts';
-import { CATALOG_READ_MAX } from '../protocol.ts';
+import { CATALOG_MAX, CATALOG_READ_MAX, catalogDoc } from '../protocol.ts';
 import type { CatalogDoc, CatalogRead, RoomDocs, ServedSheet, Stored, StoredEvent } from '../protocol.ts';
 import { goods as walkGoods, heardStep, held as walkHeld, namedIds, namedIn, rewards as walkRewards } from '../item-refs.ts';
 import type { Rules } from '../rules.ts';
@@ -36,6 +36,25 @@ function canonicalJson(v: unknown): string {
 
 /** Deterministic SHA-256 hex digest of a `CatalogDoc`. */
 export const catalogDocHash = (doc: CatalogDoc): string => sha256Hex(canonicalJson(doc));
+
+/** Cached catalog doc and its canonical hash, keyed by the serialized catalog inputs (`items`, `statuses`, `shop`). */
+export type CatalogCache = { readonly text: string; readonly doc: CatalogDoc; readonly hash: string };
+
+/**
+ * Builds or reuses the GM's local catalog doc and canonical hash from `save`. Compares the serialized content of every
+ * input `catalogDoc` reads (`library.items`, `library.statuses`, `shop`), so unrelated writes reuse `prev` without
+ * sorting or hashing while any catalog edit recomputes once.
+ */
+export function cachedCatalog(
+  save: Pick<Save, 'library' | 'shop'>,
+  prev: CatalogCache | null,
+  hashOf: (doc: CatalogDoc) => string = catalogDocHash,
+): CatalogCache {
+  const text = JSON.stringify([save.library.items, save.library.statuses, save.shop]);
+  if (prev && prev.text === text) return prev;
+  const { doc } = catalogDoc(save, CATALOG_MAX);
+  return { text, doc, hash: hashOf(doc) };
+}
 
 /** Whether `save` has any GM catalog content worth publishing while alone (outside a room). */
 export function hasCatalogContent(save: Pick<Save, 'library' | 'shop'>): boolean {

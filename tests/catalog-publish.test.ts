@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  CATALOG_PUBLISH_CLEAN, CATALOG_PUBLISH_MS, catalogDocHash, catalogPublishStep, catalogReleaseStep,
+  CATALOG_PUBLISH_CLEAN, CATALOG_PUBLISH_MS, cachedCatalog, catalogDocHash, catalogPublishStep, catalogReleaseStep,
   catalogRetryWait, catalogSentStep, hasCatalogContent, mergeCatalogRead, wantedCatalogIds,
 } from '../src/core/sync/catalog-publish.ts';
-import type { CatalogPublish } from '../src/core/sync/catalog-publish.ts';
+import type { CatalogCache, CatalogPublish } from '../src/core/sync/catalog-publish.ts';
 import { adoptCatalogDoc } from '../src/core/library.ts';
 import { fitted } from '../src/core/hunter/sheet.ts';
 import { heardStep } from '../src/core/item-refs.ts';
@@ -243,5 +243,72 @@ describe('player catalog read, staging, and conflict adoption', () => {
     expect(next.shop).toEqual([DAGGER_DEF_ID, SECRET_ID]);
     // Custom blade removed by server is kept in heardItems because hunter 0 holds it
     expect(next.heardItems[CUSTOM_BLADE_ID]?.name).toBe(CUSTOM_BLADE_DEF.name);
+  });
+
+  test('cachedCatalog skips hashing on HP changes and computes exactly one hash per item, status, or shop edit', () => {
+    let hashes = 0;
+    const countHash = (doc: CatalogDoc): string => { hashes++; return catalogDocHash(doc); };
+
+    const s0 = baseSave();
+    s0.library.items = { [CUSTOM_BLADE_ID]: CUSTOM_BLADE_DEF };
+    s0.library.statuses = { poisoned: { ...BUILT_IN_STATUSES.poisoned, label: 'Custom Poison' } };
+    s0.shop = [DAGGER_DEF_ID];
+
+    let cache: CatalogCache | null = null;
+    const step = (save: Save): CatalogCache => {
+      cache = cachedCatalog(save, cache, countHash);
+      const fresh = catalogDoc(save).doc;
+      expect(cache.doc).toEqual(fresh);
+      expect(cache.hash).toBe(catalogDocHash(fresh));
+      return cache;
+    };
+
+    const first = step(s0);
+    expect(hashes).toBe(1);
+
+    // Unrelated HP / gold / hunter changes compute no new hash and reuse the cached object.
+    const hpChanged: Save = {
+      ...s0,
+      hunters: s0.hunters.map((h, i) => (i === 0 ? { ...h, gold: h.gold + 50, life: { at: 'up' as const, hp: 1 } } : h)),
+    };
+    expect(step(hpChanged)).toBe(first);
+    expect(hashes).toBe(1);
+
+    // Editing a library item computes exactly one new hash.
+    const itemEdited: Save = {
+      ...hpChanged,
+      library: { ...hpChanged.library, items: { [CUSTOM_BLADE_ID]: { ...CUSTOM_BLADE_DEF, name: 'Rift Fang +1' } } },
+    };
+    const afterItem = step(itemEdited);
+    expect(hashes).toBe(2);
+    expect(afterItem.hash).not.toBe(first.hash);
+
+    // Another HP change after the item edit computes no new hash.
+    const hpChangedAgain: Save = {
+      ...itemEdited,
+      hunters: itemEdited.hunters.map((h, i) => (i === 0 ? { ...h, life: { at: 'up' as const, hp: 5 } } : h)),
+    };
+    expect(step(hpChangedAgain)).toBe(afterItem);
+    expect(hashes).toBe(2);
+
+    // Editing a library status computes exactly one new hash.
+    const statusEdited: Save = {
+      ...hpChangedAgain,
+      library: { ...hpChangedAgain.library, statuses: { poisoned: { ...BUILT_IN_STATUSES.poisoned, label: 'Venom' } } },
+    };
+    const afterStatus = step(statusEdited);
+    expect(hashes).toBe(3);
+    expect(afterStatus.hash).not.toBe(afterItem.hash);
+
+    // Editing the shop computes exactly one new hash (both list edit and reset to null).
+    const shopEdited: Save = { ...statusEdited, shop: [DAGGER_DEF_ID, CUSTOM_BLADE_ID] };
+    const afterShop = step(shopEdited);
+    expect(hashes).toBe(4);
+    expect(afterShop.hash).not.toBe(afterStatus.hash);
+
+    const shopReset: Save = { ...shopEdited, shop: null };
+    const afterReset = step(shopReset);
+    expect(hashes).toBe(5);
+    expect(afterReset.hash).not.toBe(afterShop.hash);
   });
 });

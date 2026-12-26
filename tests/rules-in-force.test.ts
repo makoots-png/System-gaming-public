@@ -7,12 +7,12 @@ import type { BoundCatalog } from '../src/edge/rules.ts';
 import { RULES } from '../src/core/rules.ts';
 import { roomRulesOf } from '../src/core/hunter/build.ts';
 import type { RoomRules } from '../src/core/protocol.ts';
-import { freshSave, repairSave } from '../src/core/save.ts';
+import { freshSave, newMonster, repairSave } from '../src/core/save.ts';
 import type { ParseEnv } from '../src/core/save.ts';
 import type { StatusDef } from '../src/core/combat/effect-ops.ts';
 import { resolveDef } from '../src/core/registry/item-book.ts';
 import { CUSTOM_BLADE_DEF, CUSTOM_BLADE_ID, DAGGER_DEF_ID, FOREIGN_CHARM_DEF, FOREIGN_CHARM_ID } from './fixtures/items.ts';
-import { dev } from './fixtures/ids.ts';
+import { dev, mid } from './fixtures/ids.ts';
 
 const AT = '2026-11-18T10:00:00.000Z';
 const ENV: ParseEnv = { now: new Date(AT), newDeviceToken: () => 'test-device-token-0123456789abcd', newDeviceId: () => dev('d-me') };
@@ -65,6 +65,15 @@ test('every repair of the save gives the overrides and the GM\'s statuses new ob
   expect(save.rulesOverrides).not.toBe(ov);
   expect(save.library.statuses).not.toBe(statuses);
   expect([save.rulesOverrides, save.library.statuses]).toEqual([ov, statuses]);
+});
+
+test('every repair of the save gives save.monsters a new array, so the bestiary memo sees each write', () => {
+  const base = freshSave(ENV, { onboarded: true });
+  const save = { ...base, monsters: [{ ...newMonster(), id: mid('m1'), name: 'Cave Stalker' }] };
+  const before = save.monsters;
+  repairSave(save, ENV, 'kept');
+  expect(save.monsters).not.toBe(before);
+  expect(save.monsters).toEqual(before);
 });
 
 test('bindCatalog layers catalog defs over heardItems and catalog statuses over built-ins, memoized by reference', () => {

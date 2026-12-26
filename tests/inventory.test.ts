@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { BORROW_WORDS, BUY_REFUSALS, BUY_WORDS, GEAR_WORDS, SHOP_CLOSED, SHOP_MAX, SHOP_STOCK_WORDS, WEAR_EVENTS, WEAR_STATES, addGold, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, handLockedBy, inShop, putItem, removeItem, sell, sellPrice, sellable, setGold, shopCreditLine, shopOpen, shopToggled, takeItems, unequip, wearMove, wearOf, wearPlan, wearSet, withShop, wornCount, wornOf, writeShopItem } from '../src/core/hunter/inventory.ts';
+import { BORROW_WORDS, BUY_REFUSALS, BUY_WORDS, GEAR_WORDS, SHOP_CLOSED, SHOP_MAX, SHOP_STOCK_WORDS, WEAR_EVENTS, WEAR_STATES, addGold, bagOf, borrowConfirm, buy, buyPlan, buyWords, detachItem, editItem, equip, fitWorn, handLockedBy, inShop, putItem, removeItem, sell, sellPrice, sellable, setGold, shopCreditLine, shopOpen, shopToggled, takeItems, unequip, wearMove, wearOf, wearPlan, wearSet, withShop, wornCount, wornOf, writeShopItem } from '../src/core/hunter/inventory.ts';
 import type { WearEvent, WearState, WearWhy } from '../src/core/hunter/inventory.ts';
 import { LOADOUT_WORDS, saveLoadout, swapLoadout } from '../src/core/hunter/loadouts.ts';
 import { borrowCap } from '../src/core/hunter/revive-standing.ts';
 import { parseSheetHunter } from '../src/core/hunter/hunter.ts';
-import { hunterSheet } from '../src/core/hunter/sheet.ts';
+import { buildOf, hunterSheet, worn as sheetWorn } from '../src/core/hunter/sheet.ts';
+import { BUILT_IN_ITEMS } from '../src/core/registry/items.ts';
 import { heldPowers, hunterAbilities, hunterRow } from '../src/core/combat/rows.ts';
 import { GEAR, IN_BAG, SHIELD, reparsedWorn, wearBy } from './models/gear-events.ts';
 import { adhocGrant, itemDefDataOf, refGrant } from '../src/core/registry/item-book.ts';
@@ -721,5 +722,62 @@ describe('the shop is closed to the dead (the owner, Nov 19: "Whole shop should 
     expect(BUY_WORDS['borrow-off']({ name: 'Health Potion', rank: 'E', price: 50, have: 10, need: 40, debt: 0, cap: 0, available: 0 })).toBe('Health Potion costs 50 gold, and you have 10 gold. Shop borrowing is off.');
     expect(BUY_WORDS.dead({ name: 'Health Potion', rank: 'E', price: 50, have: 10, need: 40, debt: 0, cap: 150, available: 150 })).toBe(SHOP_CLOSED);
     expect(SHOP_CLOSED).toBe(`The shop is closed while you are dead. You cannot buy or sell. ${WAYS_BACK} brings you back. The GM or another hunter can give you a Resurrection Crystal.`);
+  });
+});
+
+describe('wornOf and sheet worn resolve only worn items identically to full-bag resolution', () => {
+  test('equals old bagOf+find versions on 5,000 random bags with duplicate ids, unknown items, qty > 1, 2H weapons, rings, and extra defs', () => {
+    const oldWornOf = (h: Pick<Hunter, 'items' | 'equipped'>, R: Rules, extra?: Rules['items']) => {
+      const bag = bagOf(h, R, extra);
+      return fitWorn(s => { const id = h.equipped[s]; return id ? bag.find(i => i.id === id) : undefined; });
+    };
+    const oldSheetWorn = (h: Hunter, R: Rules) => {
+      const bag = bagOf(h, R), slots = oldWornOf(h, R);
+      return Object.values(slots).flatMap(id => bag.find(i => i.id === id) ?? []);
+    };
+
+    const builtInIds = [...BUILT_IN_ITEMS.keys()];
+    const unknownIds: ItemDefId[] = ['b:nonexistent-gear' as ItemDefId, FOREIGN_CHARM_ID];
+    const allDefIds: ItemDefId[] = [...builtInIds, ...unknownIds];
+    const extraBook = { [FOREIGN_CHARM_ID]: FOREIGN_CHARM_DEF };
+    const adhocTemplates: ItemTemplate[] = [
+      shield,
+      ring('Silver Ring'),
+      { ...shield, name: 'Greatbow', type: 'weapon', slot: 'weapon', twoHanded: true, dice: '1d8', attack: 'shot' },
+      { ...shield, name: 'Iron Helm', type: 'armor', slot: 'head' },
+      { ...shield, name: 'Steel Greaves', type: 'armor', slot: 'legs' },
+      potion,
+    ];
+    const base = hunter();
+
+    let seed = 0x20261225;
+    const next = (): number => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
+    const rand = (n: number): number => next() % n;
+    const pick = <T>(xs: readonly T[]): T => xs[rand(xs.length)]!;
+
+    for (let trial = 0; trial < 5000; trial++) {
+      const bagLen = rand(14);
+      const idPool = Array.from({ length: Math.max(2, Math.min(8, bagLen)) }, (_, i) => iid(`i${i + 1}`));
+      const items: HeldItem[] = [];
+      for (let j = 0; j < bagLen; j++) {
+        // Intentionally allow duplicate ids, qty > 1, unknown defIds, and adhoc items.
+        const id = pick(idPool);
+        const qty = rand(4) === 0 ? 2 + rand(4) : 1;
+        if (rand(3) === 0) items.push({ kind: 'adhoc', id, qty, item: itemDefDataOf(pick(adhocTemplates)) });
+        else items.push({ kind: 'ref', id, defId: pick(allDefIds), qty });
+      }
+      const equipped = Object.fromEntries(SLOTS.map(s => [
+        s,
+        rand(3) === 0 ? null : rand(5) === 0 ? iid('i999') : pick(idPool),
+      ])) as Record<Slot, ReturnType<typeof iid> | null>;
+      const h: Hunter = { ...base, items, equipped };
+      const extra = rand(2) === 0 ? extraBook : undefined;
+
+      expect(wornOf(h, RULES, extra), `trial ${trial} wornOf`).toEqual(oldWornOf(h, RULES, extra));
+      expect(sheetWorn(h, RULES), `trial ${trial} sheet.worn`).toEqual(oldSheetWorn(h, RULES));
+      if (trial % 25 === 0) {
+        expect(buildOf(h, RULES).gear.length).toBe(sheetWorn(h, RULES).length);
+      }
+    }
   });
 });

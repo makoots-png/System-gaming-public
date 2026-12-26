@@ -5,8 +5,9 @@ import { enhance } from './pick.js';
 import { parseItemDefId } from '../core/ids.ts';
 import { isRefused } from '../core/save-step.ts';
 import { RANKS, rankIdx } from '../edge/rules.ts';
+import { bestiaryGet, bestiaryList, bestiaryOf } from '../edge/bestiary.ts';
 import {
-  ARCHETYPE_LIST, MONSTER_BOUNDS, MONSTER_KINDS, MONSTER_TRAITS, TRAIT_LABEL, copiesOf, monsterScript, monsterSheetOf, parseMonster, seedMonsters, statBlock as statBlockOf, xpOf, monsterXp,
+  ARCHETYPE_LIST, MONSTER_BOUNDS, MONSTER_KINDS, MONSTER_TRAITS, TRAIT_LABEL, copiesOf, monsterScript, monsterSheetOf, parseMonster, statBlock as statBlockOf, xpOf, monsterXp,
 } from '../core/registry/monsters.ts';
 import { ARCHETYPE_ATTACKS, ATTACK_ID } from '../core/registry/abilities.ts';
 import { oneOf } from '../core/one-of.ts';
@@ -50,13 +51,13 @@ export function register(app) {
 
   /** @type {import('../core/api.ts').BestiaryApi['statBlock']} */
   const statBlock = (rank, o = {}) => statBlockOf(app.rules(), rank, { ...o, kind: o.kind ?? (o.boss ? 'boss' : o.elite ? 'elite' : undefined) });
-  // Seeds are built lazily from the (possibly GM-overridden) rank table so edits to RULES flow through.
-  const seeds = () => seedMonsters(app.rules());
+  // Seeds and the combined bestiary are memoized in src/edge/bestiary.ts by `(app.rules(), custom())` identity.
   const custom = () => store.get().monsters;
+  const seeds = () => bestiaryOf(app.rules(), custom()).seeds;
   /** @type {import('../core/api.ts').BestiaryApi['list']} */
-  const list = () => [...seeds(), ...custom().map(m => ({ ...m, custom: /** @type {const} */ (true) }))];
+  const list = () => bestiaryList(app.rules(), custom());
   /** @type {import('../core/api.ts').BestiaryApi['get']} */
-  const get = id => list().find(m => m.id === id) || null;
+  const get = id => bestiaryGet(app.rules(), custom(), id);
 
   // Combatants for combat.add: n copies, A/B/C suffix when n > 1, each with the monster's skills and starting statuses
   // (monsterRows in src/core/combat/rows.ts), with the entry's id for the fight's loot and extraction. Run outside a

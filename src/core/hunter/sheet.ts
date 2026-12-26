@@ -16,9 +16,10 @@ import { tick } from '../combat/timeline.ts';
 import { checkPenalty } from './penalty.ts';
 import { weightOf } from '../registry/items.ts';
 import type { Slot } from '../registry/items.ts';
+import { resolveItem } from '../registry/item-book.ts';
 import type { HeldItem, ResolvedItem } from '../registry/item-book.ts';
 import type { ItemId } from '../ids.ts';
-import { bagOf, wornOf } from './inventory.ts';
+import { fitWorn } from './inventory.ts';
 import type { StatWeights } from '../registry/jobs.ts';
 import { keystoneOf } from '../registry/keystones.ts';
 import type { Keystone } from '../registry/keystones.ts';
@@ -90,9 +91,23 @@ function sum(bonuses: readonly Bonus[]): Bonus {
 }
 
 /** What `h` wears, resolved under `R`: only a worn item adds to the sheet. */
-const worn = (h: SheetHunter, R: SheetRules): ResolvedItem[] => {
-  const bag = bagOf(h, R), slots = wornOf(h, R);
-  return Object.values(slots).flatMap(id => bag.find(i => i.id === id) ?? []);
+export const worn = (h: SheetHunter, R: SheetRules): ResolvedItem[] => {
+  const resolved = new Map<ItemId, ResolvedItem>();
+  const slots = fitWorn(s => {
+    const id = h.equipped[s];
+    if (!id) return undefined;
+    let it = resolved.get(id);
+    if (!it) {
+      const line = h.items.find(i => i.id === id);
+      if (!line) return undefined;
+      it = resolveItem(line, R);
+      resolved.set(id, it);
+    }
+    return it;
+  });
+  const out: ResolvedItem[] = [];
+  for (const id of Object.values(slots)) if (id) out.push(resolved.get(id)!);
+  return out;
 };
 
 const gearOf = (i: ResolvedItem): GearPiece =>

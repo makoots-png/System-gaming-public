@@ -26,6 +26,7 @@
 //   stamped         the time in the id of the last event this page made (`stampTime` in src/core/protocol.ts), so the
 //                   next id is later and two ids of this page never meet
 //   catPub          the GM's catalog publish machine (src/core/sync/catalog-publish.ts): clean, due, sending, conflict
+//   catCache        the GM's last local catalog input text beside its doc and hash (`cachedCatalog`), reused while unchanged
 //   catReq          open catalog PUT/GET AbortController, aborted on reset or save replacement
 //   catLinkGen      link gen in which a room-catalog link PUT is in flight (null when idle)
 //   catActive       the player phone's active synced catalog for the current link gen (`bindCatalog`)
@@ -56,10 +57,10 @@ import { bagDefs } from '../core/registry/item-book.ts';
 import type { ItemDefData } from '../core/registry/item-book.ts';
 import { adoptCatalogDoc } from '../core/library.ts';
 import {
-  CATALOG_CONFLICT_WORDS, CATALOG_PUBLISH_CLEAN, catalogDocHash, catalogPublishStep, catalogReleaseStep,
+  CATALOG_CONFLICT_WORDS, CATALOG_PUBLISH_CLEAN, cachedCatalog, catalogDocHash, catalogPublishStep, catalogReleaseStep,
   catalogSentStep, hasCatalogContent, mergeCatalogRead, wantedCatalogIds,
 } from '../core/sync/catalog-publish.ts';
-import type { CatalogPublish, CatalogPublishEvent } from '../core/sync/catalog-publish.ts';
+import type { CatalogCache, CatalogPublish, CatalogPublishEvent } from '../core/sync/catalog-publish.ts';
 import { awayDeps, landAll } from './room-events.ts';
 import type { ApplyDeps, PageLanded } from './room-events.ts';
 import { upgradeRefused } from './upgrade.ts';
@@ -313,6 +314,7 @@ export function register(app: SyncHost): void {
   let boundSeen: HunterId | null = bound()?.id ?? null;
   let removal: RemovedNotice = NO_REMOVAL;
   let catPub: CatalogPublish = CATALOG_PUBLISH_CLEAN;
+  let catCache: CatalogCache | null = null;
   let catReq: AbortController | null = null;
   let catLinkGen: Gen | null = null;
   let catActive: HeldCatalog | null = null;
@@ -1635,7 +1637,9 @@ export function register(app: SyncHost): void {
   }
   /** The local catalog doc, its canonical hash, the `ifRev` to send, and whether it differs from `catalogSent`. */
   function localCatalog(): { readonly doc: CatalogDoc; readonly hash: string; readonly ifRev: number; readonly dirty: boolean } {
-    const s = store.get(), { doc } = catalogDoc(s, CATALOG_MAX), hash = catalogDocHash(doc);
+    const s = store.get();
+    catCache = cachedCatalog(s, catCache);
+    const { doc, hash } = catCache;
     const sent = sy().catalogSent, sameId = !!sent && sent.id === s.library.catalogId;
     return { doc, hash, ifRev: sameId ? sent.rev : 0, dirty: !sameId || sent.hash !== hash };
   }

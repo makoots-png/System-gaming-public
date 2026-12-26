@@ -76,8 +76,12 @@ export function fitWorn(named: (slot: Slot) => Pick<ResolvedItem, 'id' | 'slot' 
  * under `R` (`fitWorn`), so an edit of a def that no longer fits its slot takes it off on every phone that reads it.
  */
 export function wornOf(h: { readonly items: readonly HeldItem[]; readonly equipped: Readonly<Record<Slot, ItemId | null>> }, R: BagRules, extra?: ItemBook): Record<Slot, ItemId | null> {
-  const bag = bagOf(h, R, extra);
-  return fitWorn(s => { const id = h.equipped[s]; return id ? bag.find(i => i.id === id) : undefined; });
+  return fitWorn(s => {
+    const id = h.equipped[s];
+    if (!id) return undefined;
+    const line = h.items.find(i => i.id === id);
+    return line ? resolveItem(line, R, extra) : undefined;
+  });
 }
 
 /** Whether a resolved item stacks: it has no slot. */
