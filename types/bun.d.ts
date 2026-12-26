@@ -52,6 +52,8 @@ declare const Bun: {
   serve(options: { port?: number; hostname?: string; fetch(req: Request, server: BunServer): Response | Promise<Response> }): BunServer;
   SQL: new (url: string) => BunSqlClient;
   CryptoHasher: new (algorithm: 'sha256') => BunCryptoHasher;
+  gzipSync(data: Uint8Array, options?: { level?: number }): Uint8Array<ArrayBuffer>;
+  gunzipSync(data: Uint8Array): Uint8Array<ArrayBuffer>;
   write(path: string, data: Uint8Array | string): Promise<number>;
   build(options: {
     entrypoints: string[];
@@ -184,6 +186,14 @@ declare module 'node:worker_threads' {
     once(event: 'message', listener: (value: unknown) => void): this;
     terminate(): Promise<number>;
   }
+}
+
+declare module 'node:zlib' {
+  export const constants: {
+    readonly BROTLI_PARAM_QUALITY: number;
+  };
+  export function brotliCompressSync(buf: Uint8Array, options?: { params?: Record<number, number> }): Uint8Array<ArrayBuffer>;
+  export function brotliDecompressSync(buf: Uint8Array): Uint8Array<ArrayBuffer>;
 }
 
 interface Buffer extends Uint8Array<ArrayBuffer> {

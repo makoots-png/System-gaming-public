@@ -4,6 +4,7 @@
 // message, sheet or doc may hold is src/core/protocol.ts. Everything a room holds is in its store: this file keeps no
 // room state of its own, so a restart changes nothing a player sees.
 
+import { brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { CLAIM_CODE_LEN, CODE_CHARS, CODE_LEN, parseClaimCode } from './src/core/ids.ts';
 import type { ClaimCode } from './src/core/ids.ts';
 import { catalogIdOf } from './src/core/catalog-id.ts';
@@ -20,22 +21,120 @@ import { RULES, rulesOf } from './src/core/rules.ts';
 const NO_CACHE = /\.(html|js|css)$/;
 const PRIMER_ART = /^\/intro\/primer\//;
 const SPRITE_PNG = /^\/sprites\/.+\.png$/;
+const COMPRESSIBLE_TYPE = /^(?:text\/|application\/manifest\+json|image\/svg\+xml)/;
+const STATIC_BR_QUALITY = 9;
+const STATIC_GZ_LEVEL = 6;
+const JSON_GZIP_MIN = 1024;
+const JSON_GZIP_LEVEL = 3;
 const BASE_HEADERS = { 'Server-Timing': 'hunter-api', 'X-Content-Type-Options': 'nosniff' };
 
-/** A value made on first use and kept: the build, and this process's database. */
+type StaticEncoding = 'identity' | 'gzip' | 'br';
+type PreparedFile = {
+  readonly type: string;
+  readonly body: Uint8Array<ArrayBuffer>;
+  readonly br: Uint8Array<ArrayBuffer> | null;
+  readonly gzip: Uint8Array<ArrayBuffer> | null;
+  readonly hash: string;
+};
+
+/** Picks the best supported encoding from `Accept-Encoding` (RFC 9110 §12.5.3); ties prefer `br` over `gzip`. */
+function pickEncoding(header: string | null, allowBr: boolean, allowGzip: boolean): StaticEncoding {
+  if (!header || (!allowBr && !allowGzip)) return 'identity';
+  let brQ: number | null = null, gzQ: number | null = null, starQ: number | null = null;
+  for (const part of header.split(',')) {
+    const segs = part.split(';');
+    const coding = (segs[0] ?? '').trim().toLowerCase();
+    if (!coding) continue;
+    let q = 1;
+    let valid = true;
+    for (let i = 1; i < segs.length; i++) {
+      const param = segs[i]!.trim();
+      if (/^q=/i.test(param)) {
+        const parsed = Number(param.slice(2).trim());
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) { valid = false; break; }
+        q = parsed;
+      }
+    }
+    if (!valid) continue;
+    if (coding === 'br') brQ = brQ === null ? q : Math.max(brQ, q);
+    else if (coding === 'gzip' || coding === 'x-gzip') gzQ = gzQ === null ? q : Math.max(gzQ, q);
+    else if (coding === '*') starQ = starQ === null ? q : Math.max(starQ, q);
+  }
+  const br = allowBr ? (brQ ?? starQ ?? 0) : 0;
+  const gz = allowGzip ? (gzQ ?? starQ ?? 0) : 0;
+  if (br > 0 && br >= gz) return 'br';
+  if (gz > 0) return 'gzip';
+  return 'identity';
+}
+
+/** Weak entity-tag comparison for `If-None-Match` (RFC 9110 §13.1.2). */
+function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+  const trimmed = ifNoneMatch.trim();
+  if (trimmed === '*') return true;
+  const stripWeak = (tag: string): string => (tag.startsWith('W/') ? tag.slice(2) : tag);
+  const target = stripWeak(etag);
+  for (const raw of trimmed.split(',')) {
+    const candidate = raw.trim();
+    if (candidate && stripWeak(candidate) === target) return true;
+  }
+  return false;
+}
+
+/** Hashes every built file for ETags and pre-compresses served text files once per process. */
+function prepareStatic(b: Built): Map<string, PreparedFile> {
+  const out = new Map<string, PreparedFile>();
+  for (const [path, file] of b.files) {
+    const hash = new Bun.CryptoHasher('sha256').update(file.body).digest('hex').slice(0, 16);
+    let br: Uint8Array<ArrayBuffer> | null = null;
+    let gzip: Uint8Array<ArrayBuffer> | null = null;
+    if (COMPRESSIBLE_TYPE.test(file.type)) {
+      const brBuf = brotliCompressSync(file.body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: STATIC_BR_QUALITY } });
+      if (brBuf.byteLength < file.body.byteLength) br = brBuf;
+      const gzBuf = Bun.gzipSync(file.body, { level: STATIC_GZ_LEVEL });
+      if (gzBuf.byteLength < file.body.byteLength) gzip = gzBuf;
+    }
+    out.set(path, { type: file.type, body: file.body, br, gzip, hash });
+  }
+  return out;
+}
+
+/** A value made on first use and kept: the build, its compressed static assets, and this process's database. */
 function once<T>(make: () => T): () => T {
   let made: { value: T } | null = null;
   return () => (made ??= { value: make() }).value;
 }
 const built = once((): Promise<Built> => buildApp());
+const staticAssets = once(async (): Promise<Map<string, PreparedFile>> => prepareStatic(await built()));
 
-async function staticFile(path: string): Promise<Response | null> {
-  const file = (await built()).files.get(path);
+async function staticFile(req: Request, path: string): Promise<Response | null> {
+  const file = (await staticAssets()).get(path);
   if (!file) return null;
-  const headers: Record<string, string> = { ...BASE_HEADERS, 'Content-Type': file.type };
-  if (NO_CACHE.test(path)) headers['Cache-Control'] = 'no-cache';
-  else if (PRIMER_ART.test(path) || SPRITE_PNG.test(path)) headers['Cache-Control'] = 'public, max-age=3600';
-  return new Response(file.body, { headers });
+  const enc = pickEncoding(req.headers.get('accept-encoding'), file.br !== null, file.gzip !== null);
+  const etag = enc === 'br' ? `"${file.hash}-br"` : enc === 'gzip' ? `"${file.hash}-gz"` : `"${file.hash}"`;
+  const body = enc === 'br' ? file.br! : enc === 'gzip' ? file.gzip! : file.body;
+  const cacheControl = NO_CACHE.test(path)
+    ? 'no-cache'
+    : (PRIMER_ART.test(path) || SPRITE_PNG.test(path))
+      ? 'public, max-age=3600'
+      : null;
+
+  if (etagMatches(req.headers.get('if-none-match'), etag)) {
+    const headers: Record<string, string> = { ...BASE_HEADERS, ETag: etag, Vary: 'Accept-Encoding' };
+    if (cacheControl) headers['Cache-Control'] = cacheControl;
+    return new Response(null, { status: 304, headers });
+  }
+
+  const headers: Record<string, string> = {
+    ...BASE_HEADERS,
+    'Content-Type': file.type,
+    'Content-Length': String(body.byteLength),
+    ETag: etag,
+    Vary: 'Accept-Encoding',
+  };
+  if (cacheControl) headers['Cache-Control'] = cacheControl;
+  if (enc !== 'identity') headers['Content-Encoding'] = enc;
+  return new Response(req.method === 'HEAD' ? null : body, { status: 200, headers });
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -708,7 +807,29 @@ export function database(url: string | undefined, open: (url: string) => Promise
 }
 
 // ── API ──
-const J = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+const JSON_ENC = new TextEncoder();
+/** JSON API reply; gzips bodies over 1 KB when the request accepts gzip, never touching `/stream`. */
+function jsonReply(body: unknown, status = 200, req?: Request): Response {
+  const json = JSON.stringify(body);
+  const headers: Record<string, string> = {
+    ...BASE_HEADERS,
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Vary: 'Accept-Encoding',
+  };
+  if (req && pickEncoding(req.headers.get('accept-encoding'), false, true) === 'gzip') {
+    const raw = JSON_ENC.encode(json);
+    if (raw.byteLength > JSON_GZIP_MIN) {
+      const gz = Bun.gzipSync(raw, { level: JSON_GZIP_LEVEL });
+      if (gz.byteLength < raw.byteLength) {
+        headers['Content-Encoding'] = 'gzip';
+        return new Response(gz, { status, headers });
+      }
+    }
+  }
+  return new Response(json, { status, headers });
+}
+const J = (body: unknown, status = 200): Response => jsonReply(body, status);
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
 const sha = async (t: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), b => b.toString(16).padStart(2, '0')).join('');
@@ -867,6 +988,8 @@ function openStream(req: Request, code: RoomCode, dev: DeviceId | null, wakes: W
 }
 
 async function api(req: Request, parts: string[], database: Database, wakes: WakeHub, streamOpts: ResolvedStreamOptions, server?: BunServer): Promise<Response> {
+  // Shadows module-level J so replies inside api() carry req and can be gzipped.
+  const J = (body: unknown, status = 200): Response => jsonReply(body, status, req);
   const m = req.method, now = Date.now(), db = await database.now();
   if (parts[0] === 'health' && parts.length === 1) {
     if (db.at === 'ready') {
@@ -1130,7 +1253,7 @@ export function serverOf(database: Database, stream?: StreamOptions): ServerHand
       if (req.method !== 'GET' && req.method !== 'HEAD') return J(apiError('method'), 405);
       if (path === '/') path = '/index.html';
       if (path.split('/').some(s => s.startsWith('.'))) return new Response('Not found', { status: 404, headers: BASE_HEADERS });
-      return (await staticFile(path)) ?? new Response('Not found', { status: 404, headers: BASE_HEADERS });
+      return (await staticFile(req, path)) ?? new Response('Not found', { status: 404, headers: BASE_HEADERS });
     } catch (e) {
       console.error('[server]', messageOf(e));
       return J(apiError('serverError'), 500);
@@ -1147,6 +1270,7 @@ export const handler = serverOf({ kind: Bun.env.DATABASE_URL ? 'postgres' : 'mem
 if (import.meta.main) {
   const port = Bun.env.PORT ? Number(Bun.env.PORT) : 3000;
   const { build } = await built();
+  await staticAssets();
   const db = await processDatabase().now();
   const server = Bun.serve({ port, fetch: handler });
   let stopping = false;
